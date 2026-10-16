@@ -26,6 +26,9 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
 3. Read [api-gateway-schema.md](api-gateway-schema.md) and its canonical metadata reference,
    the matching recipe below, and only used node contracts. Follow their Ports, context roots,
    execution/transaction policy and expression-safe IDs; do not infer handles from memory.
+   Select the smallest sufficient native graph. Reuse checks and state/transaction protection
+   actually enforced by the selected operators; add only confirmed business-specific rules or
+   necessary checks outside that coverage. Do not assume a platform guarantee from its name.
    For typed values or context expressions, read [value-expressions.md](value-expressions.md).
    Update affected contract fields with the graph using actual behavior and confirmed requirements.
 4. Validate the complete changed graph and business contract against the actual request, metadata
@@ -72,14 +75,18 @@ or an unknown contract path, select its exact category/path in
   for writes, [sql-run-base.md](recipes/sql-run-base.md) plus
   [update](recipes/sql-run-update.md) or [batch](recipes/sql-run-batch.md).
 - **Derived/default fields, payload assembly or next-code:** read
-  [data-shaping-define-assignment.md](recipes/data-shaping-define-assignment.md) before
-  considering `script`. Prefer `define-data` / `assignment` for these operations.
+  [data-shaping-define-assignment.md](recipes/data-shaping-define-assignment.md).
+  Use native `map` / `define-data` / `assignment` for these operations.
 - **Dictionary/user/unit/JSON/SQL references:** read
   [metadata-reference-fields.md](metadata-reference-fields.md) when those columns affect
   responses, save payloads or Swagger; labels are response-only, and dictionary codes need evidence.
-- **Branch, validation gate or script:** read [branch-flow.md](recipes/branch-flow.md)
-  or [script-node.md](recipes/script-node.md), as used. For a `check` node, also read
+- **Branch or business-specific validation gate:** read [branch-flow.md](recipes/branch-flow.md).
+  For a `check` node, also read
   `api-patterns.md`'s check behavior: failed rows are data, not an execution-stopping error.
+- **Explicit developer request to use or edit Script:** read
+  [script-node.md](recipes/script-node.md) and its selected contract. Otherwise do not add Script;
+  report an unexpressible native requirement as a concrete capability gap first. Preserve existing
+  Script nodes when the requested edit does not change them.
 - **Nested templates/dynamic keys/loops:** read
   [expression-templates.md](expression-templates.md). For unfamiliar functions, read
   [expression-functions.md](recipes/expression-functions.md); use the

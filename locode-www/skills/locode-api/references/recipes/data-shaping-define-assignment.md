@@ -4,9 +4,9 @@ Use this recipe when an API needs business data shaping: default values, derived
 payload assembly, max-number/next-code generation, copying request/session fields, merging objects,
 appending list items, or deleting properties.
 
-Prefer `define-data` and `assignment` before `script` for deterministic data changes. Use `script`
-only when the logic needs imperative loops, complex library calls, or behavior that backend
-expressions/functions cannot express.
+Use native `map`, `define-data` and `assignment` for deterministic data changes. Do not add Script
+for loops, library calls or an unsupported expression unless the developer explicitly requests
+Script. First explain the concrete native capability gap; complexity alone does not select Script.
 
 ## Decision Table
 

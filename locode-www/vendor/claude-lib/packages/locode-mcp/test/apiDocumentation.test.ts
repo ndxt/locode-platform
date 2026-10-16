@@ -245,6 +245,35 @@ test('omitted contracts and fakeData survive without inference or schema regener
   );
 });
 
+test('metadata save normalizes the summary and existing mirrors before independent readback', async () => {
+  const detail = 'x'.repeat(255) + '😀 full description';
+  const draft = {
+    ...structuredClone(baseDraft),
+    dataOptDescJson: { ...baseDraft.dataOptDescJson, description: detail },
+    schemaProps: {
+      gatewayEditorDocument: {
+        ...baseDraft.schemaProps.gatewayEditorDocument,
+        meta: { optDesc: 'old summary', fakeData: detail },
+      },
+      meta: { optDesc: 'old summary', taskType: 'P' },
+    },
+  };
+  const original = structuredClone(draft);
+  const run = fixture({ draft });
+  const saved = await run.save({ optDesc: detail, fakeData: detail });
+  const stored = run.stored();
+  assert.equal(stored.optDesc, 'x'.repeat(255));
+  assert.equal(stored.fakeData, detail);
+  const props = stored.schemaProps as Record<string, any>;
+  assert.equal(props.gatewayEditorDocument.meta.optDesc, stored.optDesc);
+  assert.equal(props.meta.optDesc, stored.optDesc);
+  assert.equal(props.gatewayEditorDocument.meta.fakeData, detail);
+  assert.deepEqual(stored.dataOptDescJson, draft.dataOptDescJson);
+  assert.deepEqual(stored.extProps, draft.extProps);
+  assert.equal((saved as Record<string, unknown>).verified, true);
+  assert.deepEqual(draft, original);
+});
+
 test('empty arrays/text and requestBody:null explicitly clear only the named fields', async () => {
   const run = fixture({
     readback: (draft) =>

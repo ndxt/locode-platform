@@ -707,23 +707,6 @@ export function validateGatewayApiStaticDocument(
   const edges = normalizeEdges(document.edges);
   if (hasCheck(selectedChecks, 'graph')) issues.push(...validateGatewayApiPersistedShape(document));
 
-  // Both OPT_DESC columns are varchar(256); H2 precision counts UTF-16 units.
-  const description = isRecord(document.meta) ? document.meta.optDesc : undefined;
-  if (
-    hasCheck(selectedChecks, 'graph') &&
-    typeof description === 'string' &&
-    description.length > 256
-  ) {
-    addIssue(issues, {
-      ruleId: 'document-description-too-long',
-      category: 'graph',
-      message: '接口说明 meta.optDesc 不能超过256个 UTF-16 单元；详细设计请保存在需求或模型文档中',
-      target: 'meta.optDesc',
-      expected: 256,
-      actual: description.length,
-    });
-  }
-
   if (hasCheck(selectedChecks, 'graph')) validateGraph(issues, nodes, edges);
   if (hasCheck(selectedChecks, 'ports')) validatePorts(issues, nodes, edges);
   if (hasCheck(selectedChecks, 'control-flow')) validateControlFlow(issues, nodes, edges);

@@ -20,6 +20,7 @@ import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.dde.service.impl.ApiMetaDataServiceImpl;
 import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
@@ -92,6 +93,58 @@ class WorkspaceApiJsonH2Test {
                     .getJSONObject("gatewayEditorDocument").containsKey("updatedNull"));
             Assertions.assertEquals(1, environment.jdbc.queryForObject("select count(*) from F_OPT_API_DRAFT", Integer.class));
         }
+    }
+
+    @Test
+    void overlongWorkspaceAndNativeSavesReadBackTheSameSafeDescriptionAndPublishWithoutDrift() {
+        try (Environment environment = new Environment(); var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject source = draft("long-description");
+            String full = "a".repeat(255) + "😀more details";
+            source.put("optDesc", full);
+            JSONObject schema = source.getJSONObject("schemaProps");
+            schema.put("meta", JSONObject.of("optDesc", full));
+            schema.getJSONObject("gatewayEditorDocument").getJSONObject("meta").put("optDesc", full);
+            String executableBefore = source.getJSONObject("dataOptDescJson").toJSONString();
+            String metadataBefore = source.getJSONObject("extProps").toJSONString();
+            WorkspaceSyncCommitCommand command = command(source);
+            environment.workspace.commit("app", command, environment.user);
+            Assertions.assertEquals(full, command.getOperations().get(0).getDraft().getString("optDesc"));
+            OptApiDraft saved = environment.drafts.getObjectById("long-description");
+            assertDescription(saved, "a".repeat(255));
+            Assertions.assertEquals(executableBefore, saved.getDataOptDescJson().toJSONString());
+            Assertions.assertEquals(metadataBefore, saved.getExtProps().toJSONString());
+            JSONObject readback = environment.workspace.getContents("app", JSONArray.of(
+                    JSONObject.of("remoteId", "long-description", "fileType", "api")))
+                    .getJSONArray("items").getJSONObject(0).getJSONObject("draft");
+            assertDescription(readback.toJavaObject(OptApiDraft.class), "a".repeat(255));
+            saved.setOptDesc("😀".repeat(129));
+            environment.artifact("update", saved, true);
+            OptApiDraft after = environment.drafts.getObjectById("long-description");
+            assertDescription(after, "😀".repeat(128));
+            Assertions.assertEquals(ApiPublicationDigest.digest(after),
+                    ApiPublicationDigest.digest(environment.definitions.getObjectById("long-description")));
+            Assertions.assertEquals("😀".repeat(128), environment.raw("F_OPT_API_INFO", "opt_desc", "long-description"));
+            Assertions.assertEquals(executableBefore, after.getDataOptDescJson().toJSONString());
+            Assertions.assertEquals(metadataBefore, after.getExtProps().toJSONString());
+        }
+    }
+
+    @Test
+    void nativeCreateAndPublishNormalizeDescriptionInDraftAndFormalStorage() {
+        try (Environment environment = new Environment(); var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            OptApiDraft source = draft("native-long").toJavaObject(OptApiDraft.class);
+            source.setOptDesc("说".repeat(300));
+            environment.artifact("create", source, true);
+            assertDescription(environment.drafts.getObjectById("native-long"), "说".repeat(256));
+            Assertions.assertEquals("说".repeat(256), environment.definitions.getObjectById("native-long").getOptDesc());
+        }
+    }
+
+    private static void assertDescription(OptApiDraft draft, String expected) {
+        Assertions.assertEquals(expected, draft.getOptDesc());
+        JSONObject schema = draft.getSchemaProps();
+        Assertions.assertEquals(expected, schema.getJSONObject("gatewayEditorDocument").getJSONObject("meta").getString("optDesc"));
+        if (schema.containsKey("meta")) Assertions.assertEquals(expected, schema.getJSONObject("meta").getString("optDesc"));
     }
 
     @Test
@@ -177,6 +230,9 @@ class WorkspaceApiJsonH2Test {
             jdbc = new JdbcTemplate(source);
             for (Class<?> type : List.of(ApplicationInfo.class, ApplicationDocument.class, OptApiDraft.class, OptApiInfo.class)) {
                 ProjectWriteGateManagerH2Test.schema(jdbc, type);
+            }
+            for (String table : List.of("F_OPT_API_DRAFT", "F_OPT_API_INFO")) {
+                jdbc.execute("alter table " + table + " alter column OPT_DESC varchar(256)");
             }
             jdbc.execute("alter table F_APPLICATION_DOCUMENT alter column DOC_CONTENT clob");
             jdbc.update("insert into F_APPLICATION_INFO(APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY,PROJECT_REVISION,GENERATION)"

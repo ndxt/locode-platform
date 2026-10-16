@@ -1,7 +1,9 @@
 # Script Node
 
-Use this only when built-in Gateway nodes cannot express the transformation. Prefer metadata,
-SQL, and data-processing nodes for ordinary CRUD, filtering, mapping, and sorting.
+Read this recipe and select Script only when the developer explicitly requests using or editing
+it. New graph logic otherwise uses native metadata CRUD, SQL, mapping and data-processing nodes.
+If those cannot express the requirement, explain that capability gap first; do not silently fall
+back to Script. Preserve an existing Script during unrelated edits unless its refactor is requested.
 
 ## Backend Behavior
 

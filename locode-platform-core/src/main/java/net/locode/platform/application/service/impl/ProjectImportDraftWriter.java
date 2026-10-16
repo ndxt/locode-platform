@@ -21,6 +21,7 @@ import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptDataScope;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.dde.utils.ApiDescription;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
@@ -168,7 +169,7 @@ public class ProjectImportDraftWriter {
         switch (kind) {
             case "module" -> nativeDraft = body.toJavaObject(ModuleInfo.class);
             case "page" -> { PageDraft value = body.toJavaObject(PageDraft.class); value.setDeleted(false); value.setPublishTime(null); nativeDraft = value; }
-            case "api" -> { OptApiDraft value = body.toJavaObject(OptApiDraft.class); value.setDeleted(false); value.setOptStatus("N"); value.setPublishTime(null); value.setLastRunTime(null); value.setNextRunTime(null); nativeDraft = value; }
+            case "api" -> { OptApiDraft value = body.toJavaObject(OptApiDraft.class); ApiDescription.normalize(value); value.setDeleted(false); value.setOptStatus("N"); value.setPublishTime(null); value.setLastRunTime(null); value.setNextRunTime(null); nativeDraft = value; }
             case "flow" -> { FlowInfo value = body.toJavaObject(FlowInfo.class); value.setFlowVersion(0); value.setFlowState(FlowInfo.FLOW_STATE_DRAFT); value.setFlowPublishTime(null); value.setDeleted(false); value.setFirstNodeId(null); nativeDraft = value; }
             default -> throw invalid();
         }

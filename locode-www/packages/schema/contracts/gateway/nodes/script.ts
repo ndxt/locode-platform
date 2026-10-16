@@ -39,7 +39,7 @@ export const scriptContract: GatewayNodeContract = {
   icon: 'Code',
   color: '#a855f7',
   description:
-    '使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果',
+    '仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: scriptProps,
   ports: {

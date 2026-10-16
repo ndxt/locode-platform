@@ -7,14 +7,15 @@ sufficient for a conceptual explanation; read graph or save recipes only when do
 | ---------------------------------------- | ---------------------- | ---------------------- |
 | Query/path/cookie/header descriptors     | `extProps.params`      | `extProps.params`      |
 | JSON body contract                       | `extProps.requestBody` | `extProps.requestBody` |
-| Actual HTTP response payload            | `extProps.responses`   | `extProps.responses`   |
+| Actual HTTP response payload             | `extProps.responses`   | `extProps.responses`   |
 | Purpose, limitations, supported synonyms | `meta.optDesc`         | root `optDesc`         |
 | Mock/example text                        | `meta.fakeData`        | root `fakeData`        |
 
-`meta.optDesc` is limited to 256 UTF-16 code units in draft and formal storage, as counted by
-JavaScript string `length` (an emoji can occupy two units). Write a concise purpose within that
-limit; keep detailed requirements/design in the requirement or model document. Do not silently
-truncate the description or treat an oversized value as ready to save.
+`meta.optDesc` is a display summary. Saving automatically truncates it to at most 256 UTF-16
+code units without splitting a surrogate pair (an emoji can occupy two units); an oversized
+summary does not block saving. Editor, MCP and backend use the same saved value. Keep any existing
+independent detailed description, executable nodes, SQL/scripts and request/response contracts
+complete; this summary rule does not truncate them.
 
 `params` is an array with paramName, paramIn, type, description, required and supported schema
 constraints. `paramIn` permits only `query`, `path`, `cookie`, `header`; never `body`.

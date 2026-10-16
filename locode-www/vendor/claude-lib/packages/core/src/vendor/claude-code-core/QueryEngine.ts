@@ -1042,7 +1042,7 @@ export class QueryEngine {
                   id: createMessageId('batch_continue'),
                   createdAt: Date.now(),
                   role: 'user',
-                  content: `Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
+                  content: `Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Reuse existing answers and authorization; choose the recommended approach for ordinary decisions already delegated to you. If a genuinely unresolved user decision is required, call AskUserQuestion when available and wait for its answer before dependent work; a text-only request to choose does not create an interactive question. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
                   metadata: { runtime: 'batch_continuation', isMeta: true },
                 });
                 await this.persistTranscript();

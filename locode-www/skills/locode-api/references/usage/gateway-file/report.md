@@ -17,9 +17,9 @@ Use `report` for Word/formatted-document downloads. The node generates a file da
 
 Required report config:
 
-- `data`: object data for the Freemarker template. Prefer a `script` node to merge main record,
-  detail rows, totals, and display text into one object, then bind
-  `{ "__type__": "variable", "value": "node_script" }`.
+- `data`: object data for the Freemarker template. Use native SQL, `map`, `define-data` or
+  `assignment` to assemble main record, detail rows, totals and display text, then bind the actual
+  dataset ID. Report native capability gaps first; Script requires an explicit developer request.
 - `templateFile`: uploaded `.docx` template reference. Supported value kinds are `fileId`,
   `filePath`, and `variable`. Use the actual file id or resource path returned by the upload/readback; never invent a template reference.
 - `fileName`: output name without `.doc`, `.docx`, or `.pdf`; backend appends `.docx` when

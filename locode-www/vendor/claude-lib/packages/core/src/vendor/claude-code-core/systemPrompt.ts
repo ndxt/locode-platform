@@ -41,6 +41,13 @@ export function buildSystemPrompt(input: {
     '- Keep code identifiers, API names, file paths, commands, and framework names in their technically correct form.',
     '',
     'Tool rules:',
+    ...(input.tools.some((tool) => tool.name === 'AskUserQuestion')
+      ? [
+          "- Reuse the user's existing answers and authorization. For ordinary implementation choices already delegated to you, choose the recommended approach and continue without asking again.",
+          '- When a genuinely unresolved user decision is required, call AskUserQuestion with concrete options and wait for its answer before any dependent tool call or write. Do not ask the user to choose only in ordinary text, claim to be waiting without a question request, or treat silence as a choice.',
+          "- An incomplete batch is not permission to bypass a required user decision. Independent work may continue only when it does not depend on that answer; record the affected target's concern accurately.",
+        ]
+      : []),
     ...(input.tools.some((tool) => tool.name === 'ToolSearch')
       ? [
           '- Specialized tools are omitted from the initial schema. Use ToolSearch with the needed capability or exact tool names to discover them before calling. Discovery does not grant permission.',

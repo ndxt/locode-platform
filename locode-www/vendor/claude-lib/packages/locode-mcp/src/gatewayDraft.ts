@@ -1,4 +1,5 @@
 import { firstString, isRecord } from './utils.js';
+import { normalizeGatewayApiDescription } from '@shenbi/schema';
 import type { GatewayContractInferenceResult } from './gatewayContractInference.js';
 
 export interface LocodeGatewayDocument {
@@ -47,7 +48,7 @@ export function backendDraftToGatewayDocument(
     Array.isArray(storedDocument.nodes) &&
     Array.isArray(storedDocument.edges)
   ) {
-    return {
+    return normalizeGatewayApiDescription({
       ...storedDocument,
       id: firstString(raw, ['optApiId']) ?? firstString(storedDocument, ['id']) ?? fallback.id,
       name: firstString(raw, ['optName']) ?? firstString(storedDocument, ['name']) ?? fallback.name,
@@ -68,14 +69,14 @@ export function backendDraftToGatewayDocument(
           'fakeData',
         ]),
       },
-    } as LocodeGatewayDocument;
+    } as LocodeGatewayDocument);
   }
 
   const flow = parseJsonLike(raw.dataOptDescJson);
   const flowRecord = isRecord(flow) ? flow : {};
   const fullDocument = flowRecord.type === 'api-gateway' ? flowRecord : {};
 
-  return {
+  return normalizeGatewayApiDescription({
     ...fullDocument,
     id: firstString(fullDocument, ['id']) ?? fallback.id,
     name: firstString(fullDocument, ['name']) ?? firstString(raw, ['optName']) ?? fallback.name,
@@ -104,7 +105,7 @@ export function backendDraftToGatewayDocument(
         'fakeData',
       ]),
     },
-  };
+  });
 }
 
 export function gatewayDocumentToBackendFlow(
@@ -170,6 +171,7 @@ export function gatewayDocumentToDraftFields(
   document: LocodeGatewayDocument,
   previousFlow?: unknown,
 ): Record<string, unknown> {
+  document = normalizeGatewayApiDescription(document);
   return {
     dataOptDescJson: gatewayDocumentToBackendFlow(document, previousFlow),
     schemaProps: buildGatewaySchemaProps(document),
@@ -185,6 +187,7 @@ export function gatewayDocumentToDraftFields(
 }
 
 export function buildGatewaySchemaProps(document: LocodeGatewayDocument): Record<string, unknown> {
+  document = normalizeGatewayApiDescription(document);
   return {
     gatewayEditorDocument: document,
     ...(document.params !== undefined ? { params: document.params } : {}),

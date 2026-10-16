@@ -1,4 +1,5 @@
 import type { LocodeApiReviewedMetadata } from './types.js';
+import { truncateGatewayApiDescription } from '@shenbi/schema';
 import { isRecord, parseOptionalJsonObject } from './utils.js';
 
 const extKeys = ['params', 'requestBody', 'responses'] as const;
@@ -47,7 +48,12 @@ export function readReviewedApiMetadata(value: unknown): LocodeApiReviewedMetada
       throw new Error('Each reviewedMetadata.responses item requires a string statusCode.');
     }
   }
-  return structuredClone(value) as LocodeApiReviewedMetadata;
+  return {
+    ...structuredClone(value),
+    ...(typeof value.optDesc === 'string'
+      ? { optDesc: truncateGatewayApiDescription(value.optDesc) }
+      : {}),
+  } as LocodeApiReviewedMetadata;
 }
 
 export function readApiExtProps(draft: Record<string, unknown>): Record<string, unknown> {
@@ -82,13 +88,31 @@ export function mergeReviewedApiMetadata(
     if (key === 'requestBody' && metadata[key] === null) delete extProps[key];
     else extProps[key] = metadata[key];
   }
-  return {
+  const updated: Record<string, unknown> = {
     ...draft,
     extProps,
     ...Object.fromEntries(
       textKeys.filter((key) => owns(metadata, key)).map((key) => [key, metadata[key]]),
     ),
   };
+  if (typeof updated.optDesc === 'string') {
+    updated.optDesc = truncateGatewayApiDescription(updated.optDesc);
+    const schemaProps = parseOptionalJsonObject(updated.schemaProps);
+    if (schemaProps) {
+      const next = { ...schemaProps };
+      if (isRecord(next.gatewayEditorDocument) && isRecord(next.gatewayEditorDocument.meta)) {
+        next.gatewayEditorDocument = {
+          ...next.gatewayEditorDocument,
+          meta: { ...next.gatewayEditorDocument.meta, optDesc: updated.optDesc },
+        };
+      }
+      if (isRecord(next.meta) && owns(next.meta, 'optDesc')) {
+        next.meta = { ...next.meta, optDesc: updated.optDesc };
+      }
+      updated.schemaProps = next;
+    }
+  }
+  return updated;
 }
 
 function canonicalJson(value: unknown): string | undefined {

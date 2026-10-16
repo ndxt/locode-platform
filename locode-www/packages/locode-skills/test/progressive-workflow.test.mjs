@@ -115,3 +115,47 @@ test('progressive workflow keeps authorization boundaries and explicit batch com
   assert.match(readme, /不自动覆盖 DB 发布等未纳入[\s\n]+范围的高风险写/);
   assert.match(readme, /现有 MCP 批量数组协议仍兼容/);
 });
+
+test('business workflow routing reuses native capabilities without per-action Gateway wrappers', async () => {
+  const [entry, actions, patterns, ontology] = await Promise.all([
+    read('SKILL.md'),
+    readFile(join(repositoryRoot, 'skills/locode-flow/references/action-workflow.md'), 'utf8'),
+    readFile(join(repositoryRoot, 'skills/locode-flow/references/flow-patterns.md'), 'utf8'),
+    readFile(join(repositoryRoot, 'skills/locode-ontology/references/objects-actions.md'), 'utf8'),
+  ]);
+
+  assert.doesNotMatch(entry, /actions to APIs/);
+  assert.match(entry, /actual\s+`implementation\.kind`/);
+  assert.match(entry, /reusing native workflow capabilities first/);
+  assert.doesNotMatch(actions, /Use `callGateway` for backend calls/);
+  assert.match(actions, /Use `callGateway` for a selected Gateway API/);
+  assert.match(actions, /Prefer\s+a thin business save chain/);
+  assert.match(
+    actions,
+    /`create-flow`\/`submit-flow` operators may participate in that necessary business save/,
+  );
+  assert.match(actions, /current page\/runtime's verified native workflow integration contract/);
+  assert.match(actions, /Gateway node names are not PageSchema Action types/);
+  assert.match(actions, /Direct page HTTP is not required by\s+native workflow reuse/);
+  assert.match(
+    actions,
+    /management REST endpoint guarded by `requireAdmin` is not an ordinary employee runtime entry/,
+  );
+  assert.match(
+    actions,
+    /unavailable, report that concrete platform gap instead of inventing an endpoint/,
+  );
+  assert.match(
+    actions,
+    /custom Gateway workflow APIs only when the developer explicitly requests them/,
+  );
+  assert.match(patterns, /query\/submit CRUD patterns above do not require wrapping/);
+  assert.match(
+    patterns,
+    /inside a necessary business save or explicitly requested custom Gateway workflow API/,
+  );
+  assert.match(ontology, /rather than generating one API per semantic action/);
+  assert.match(ontology, /`workflow`, `metaobject`, `function` or\s+`dde-api`/);
+  assert.match(ontology, /`startApiId` only when an actual custom start API is used/);
+  assert.match(ontology, /does not create an employee runtime endpoint or grant access/);
+});

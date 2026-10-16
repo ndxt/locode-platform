@@ -245,6 +245,55 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
   });
 
+  it('persists a normalized API summary and sends matching native fields without modifying the caller', async () => {
+    const node = createApiNode();
+    const baseVfs = createBaseVfs(node) as IndexedDBFileSystemAdapter;
+    vi.spyOn(baseVfs, 'getWorkspaceMeta').mockResolvedValue(undefined);
+    vi.spyOn(baseVfs, 'getFileSyncState').mockResolvedValue(undefined);
+    vi.spyOn(baseVfs, 'writeFileAtomic').mockResolvedValue(undefined as never);
+    const request = vi.fn();
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app1',
+      baseVfs,
+      client: { request } as never,
+    });
+    vi.spyOn(
+      adapter as unknown as { ensureWorkspaceSyncReady: () => Promise<void> },
+      'ensureWorkspaceSyncReady',
+    ).mockResolvedValue(undefined);
+    const detail = 'x'.repeat(255) + '😀 full detailed content';
+    const content = createGatewaySchema('API 1');
+    (content.meta as Record<string, unknown>).optDesc = detail;
+    content.extProps = {
+      requestBody: { description: detail },
+      responses: [{ description: detail }],
+    };
+    const original = structuredClone(content);
+    await adapter.writeFile('project', node.id, content);
+    const persisted = vi.mocked(baseVfs.writeFile).mock.calls[0]![2] as Record<string, any>;
+    expect(persisted.meta.optDesc).toBe('x'.repeat(255));
+    expect(persisted.nodes).toEqual(content.nodes);
+    expect(persisted.extProps).toEqual(content.extProps);
+    const operation = await (
+      adapter as unknown as {
+        buildWorkspaceUpsertOperation: (
+          projectId: string,
+          node: FSNodeMetadata,
+          content: FileContent,
+        ) => Promise<{ draft: Record<string, any> }>;
+      }
+    ).buildWorkspaceUpsertOperation('project', node, content);
+    expect(operation.draft.optDesc).toBe(persisted.meta.optDesc);
+    expect(operation.draft.schemaProps.gatewayEditorDocument.meta.optDesc).toBe(
+      persisted.meta.optDesc,
+    );
+    expect(operation.draft.extProps.requestBody).toEqual(
+      (content.extProps as Record<string, unknown>).requestBody,
+    );
+    expect(content).toEqual(original);
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it.each(['existing-common-identity', 'native-current-common'])(
     'new model defaults to the observed common identity %s',
     async (moduleId) => {

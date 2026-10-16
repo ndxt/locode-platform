@@ -54,15 +54,31 @@ class ApiPublicationTest {
     }
 
     @Test
-    void overlongDescriptionCannotReachPublishedStorageOrCacheRefresh() {
-        draft.setOptDesc("x".repeat(257));
-        ObjectException error = Assertions.assertThrows(ObjectException.class,
-                () -> manager.publishOptApiDraft("api", "author"));
-        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, error.getExceptionCode());
-        Assertions.assertEquals("optDesc", ((JSONObject) error.getObjectData()).getString("field"));
-        Mockito.verifyNoInteractions(definitions, routes, apiCache);
-        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any(String[].class), Mockito.any(OptApiDraft.class));
-        Assertions.assertNull(draft.getPublishTime());
+    void publicationUsesTheExactReviewedStoredDraftWithoutMigratingHistoricalMirrors() {
+        draft.setOptDesc("x".repeat(256));
+        draft.setSchemaProps(JSONObject.of("gatewayEditorDocument", JSONObject.of("meta",
+                JSONObject.of("optDesc", "historical mirror".repeat(30)))));
+        String originalSchema = draft.getSchemaProps().toJSONString();
+        String reviewed = ApiPublicationDigest.digest(draft);
+        OptApiInfo published = manager.publishOptApiDraft("api", "author", reviewed);
+        Assertions.assertEquals("x".repeat(256), published.getOptDesc());
+        Assertions.assertEquals(originalSchema, draft.getSchemaProps().toJSONString());
+        Assertions.assertEquals(reviewed, ApiPublicationDigest.digest(draft));
+        Assertions.assertEquals(reviewed, ApiPublicationDigest.digest(published));
+        Mockito.verify(drafts).updateObject(Mockito.eq(new String[]{"publishTime"}), Mockito.same(draft));
+        Mockito.verify(definitions).saveNewObject(published);
+        Mockito.verify(routes).rebuildMetadataTree("app");
+        Mockito.verify(apiCache).evict("api");
+    }
+
+    @Test
+    void publicationDoesNotManufactureAnAbsentMirrorAfterTheFreshPreview() {
+        draft.setOptDesc("stored summary");
+        draft.setSchemaProps(JSONObject.of("gatewayEditorDocument", JSONObject.of("meta", new JSONObject())));
+        String reviewed = ApiPublicationDigest.digest(draft);
+        OptApiInfo published = manager.publishOptApiDraft("api", "author", reviewed);
+        Assertions.assertFalse(draft.getSchemaProps().getJSONObject("gatewayEditorDocument").getJSONObject("meta").containsKey("optDesc"));
+        Assertions.assertEquals(reviewed, ApiPublicationDigest.digest(published));
     }
 
     @Test

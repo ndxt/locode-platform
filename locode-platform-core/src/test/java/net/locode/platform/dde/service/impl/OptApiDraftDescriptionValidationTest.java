@@ -1,10 +1,10 @@
 package net.locode.platform.dde.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.ObjectException;
 import net.locode.platform.application.service.ArtifactModuleResolver;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.utils.ApiDescription;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,18 +14,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
-import java.sql.SQLException;
 
 class OptApiDraftDescriptionValidationTest {
     private OptApiInfoManagerImpl manager;
     private OptApiDraftDao drafts;
-    private ArtifactModuleResolver modules;
 
     @BeforeEach
     void setUp() {
         manager = new OptApiInfoManagerImpl();
         drafts = Mockito.mock(OptApiDraftDao.class);
-        modules = Mockito.mock(ArtifactModuleResolver.class);
+        ArtifactModuleResolver modules = Mockito.mock(ArtifactModuleResolver.class);
         ReflectionTestUtils.setField(manager, "optApiDraftDao", drafts);
         ReflectionTestUtils.setField(manager, "artifactModuleResolver", modules);
         Mockito.when(drafts.getObjectById("api")).thenReturn(draft("existing"));
@@ -43,45 +41,26 @@ class OptApiDraftDescriptionValidationTest {
     }
 
     @Test
-    void invalidCreateIsRejectedBeforeAnyPersistenceOrModuleMutation() {
-        OptApiDraft incoming = draft("长".repeat(257));
-        ObjectException error = Assertions.assertThrows(ObjectException.class,
-                () -> manager.createOptApiDraft(incoming));
-        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, error.getExceptionCode());
-        JSONObject details = (JSONObject) error.getObjectData();
-        Assertions.assertEquals("optDesc", details.getString("field"));
-        Assertions.assertEquals(256, details.getIntValue("maxLength"));
-        Assertions.assertEquals(257, details.getIntValue("actualLength"));
-        Assertions.assertFalse(details.toJSONString().contains(incoming.getOptDesc()));
-        Assertions.assertFalse(error.getMessage().contains(incoming.getOptDesc()));
-        Assertions.assertNull(incoming.getCreateTime());
-        Mockito.verifyNoInteractions(drafts, modules);
+    void overlongCreateAndUpdateStoreTheDisplayPrefixWithoutRejecting() {
+        OptApiDraft created = draft("长".repeat(257));
+        Assertions.assertSame(created, manager.createOptApiDraft(created));
+        Assertions.assertEquals("长".repeat(256), created.getOptDesc());
+        Mockito.verify(drafts).saveNewObject(created);
+        OptApiDraft updated = draft("x".repeat(1000));
+        Assertions.assertSame(updated, manager.saveOptApiDraft(updated));
+        Assertions.assertEquals("x".repeat(256), updated.getOptDesc());
+        Mockito.verify(drafts).updateObject(updated);
+        OptApiDraft withoutId = draft("中".repeat(258));
+        withoutId.setOptApiId(null);
+        manager.saveOptApiDraft(withoutId);
+        Assertions.assertNotNull(withoutId.getOptApiId());
+        Assertions.assertEquals("中".repeat(256), withoutId.getOptDesc());
+        Mockito.verify(drafts).saveNewObject(withoutId);
     }
 
     @Test
-    void invalidUpdateAndSaveDoNotWriteOrChangeTheExistingDraft() {
-        OptApiDraft incoming = draft("x".repeat(257));
-        Assertions.assertThrows(ObjectException.class, () -> manager.updateOptApiDraft(incoming));
-        Assertions.assertThrows(ObjectException.class, () -> manager.saveOptApiDraft(incoming));
-        incoming.setOptApiId(null);
-        Assertions.assertThrows(ObjectException.class, () -> manager.saveOptApiDraft(incoming));
-        Assertions.assertNull(incoming.getOptApiId());
-        Mockito.verifyNoInteractions(drafts, modules);
-    }
-
-    @Test
-    void exactBoundaryIsStoredUnchangedForCreateAndUpdate() {
-        OptApiDraft incoming = draft("说".repeat(256));
-        Assertions.assertSame(incoming, manager.createOptApiDraft(incoming));
-        Assertions.assertSame(incoming, manager.updateOptApiDraft(incoming));
-        Assertions.assertEquals("说".repeat(256), incoming.getOptDesc());
-        Mockito.verify(drafts).saveNewObject(incoming);
-        Mockito.verify(drafts).updateObject(incoming);
-    }
-
-    @Test
-    void omittedAndEmptyDescriptionsKeepTheExistingPersistenceContract() {
-        for (String description : new String[]{null, ""}) {
+    void exactBoundaryAndOmittedDescriptionsAreUnchanged() {
+        for (String description : new String[]{null, "", "说".repeat(256), "😀".repeat(128)}) {
             OptApiDraft incoming = draft(description);
             manager.updateOptApiDraft(incoming);
             Assertions.assertEquals(description, incoming.getOptDesc());
@@ -90,25 +69,48 @@ class OptApiDraftDescriptionValidationTest {
     }
 
     @Test
-    void supplementaryCharactersFollowTheActualH2StorageBoundary() throws Exception {
-        String emoji = new String(Character.toChars(0x1f600));
-        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:api_description_validation")) {
+    void truncationNeverSplitsASurrogatePairAndMatchesActualH2Storage() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:api_description_normalization")) {
             connection.createStatement().execute("create table description_probe(opt_desc varchar(256))");
             try (PreparedStatement insert = connection.prepareStatement("insert into description_probe values(?)")) {
-                OptApiDraft allowed = draft(emoji.repeat(128));
-                manager.createOptApiDraft(allowed);
-                insert.setString(1, allowed.getOptDesc());
-                Assertions.assertEquals(1, insert.executeUpdate());
-
-                OptApiDraft rejected = draft(emoji.repeat(129));
-                ObjectException error = Assertions.assertThrows(ObjectException.class,
-                        () -> manager.createOptApiDraft(rejected));
-                Assertions.assertEquals(258, ((JSONObject) error.getObjectData()).getIntValue("actualLength"));
-                insert.setString(1, rejected.getOptDesc());
-                SQLException storageError = Assertions.assertThrows(SQLException.class, insert::executeUpdate);
-                Assertions.assertEquals("22001", storageError.getSQLState());
-                Mockito.verify(drafts, Mockito.never()).saveNewObject(rejected);
+                for (String description : new String[]{"😀".repeat(129), "a".repeat(255) + "😀tail",
+                        "a".repeat(254) + "😀tail", "中".repeat(257), "x".repeat(257)}) {
+                    OptApiDraft incoming = draft(description);
+                    manager.createOptApiDraft(incoming);
+                    String normalized = incoming.getOptDesc();
+                    Assertions.assertTrue(normalized.length() <= 256);
+                    Assertions.assertTrue(description.startsWith(normalized));
+                    Assertions.assertFalse(Character.isHighSurrogate(normalized.charAt(normalized.length() - 1)));
+                    Assertions.assertEquals(normalized, ApiDescription.truncate(normalized));
+                    insert.setString(1, normalized);
+                    Assertions.assertEquals(1, insert.executeUpdate());
+                }
+                Assertions.assertEquals("a".repeat(255), ApiDescription.truncate("a".repeat(255) + "😀tail"));
+                Assertions.assertEquals("a".repeat(254) + "😀", ApiDescription.truncate("a".repeat(254) + "😀tail"));
             }
         }
+    }
+
+    @Test
+    void canonicalEditorMirrorMatchesWhileExecutableAndDetailedMetadataRemainWhole() {
+        String full = "detailed".repeat(80);
+        JSONObject executable = JSONObject.of("description", full, "nodes", JSONObject.of("scriptText", full, "sql", full));
+        JSONObject metadata = JSONObject.of("requestBody", JSONObject.of("description", full),
+                "responses", JSONObject.of("description", full));
+        OptApiDraft incoming = draft("a".repeat(255) + "😀tail");
+        incoming.setDataOptDescJson(executable);
+        incoming.setExtProps(metadata);
+        incoming.setSchemaProps(JSONObject.of("meta", JSONObject.of("unrelated", full),
+                "gatewayEditorDocument", JSONObject.of("meta", JSONObject.of("optDesc", full),
+                "nodes", JSONObject.of("scriptText", full))));
+        manager.createOptApiDraft(incoming);
+        Assertions.assertEquals(incoming.getOptDesc(), incoming.getSchemaProps().getJSONObject("gatewayEditorDocument")
+                .getJSONObject("meta").getString("optDesc"));
+        Assertions.assertSame(executable, incoming.getDataOptDescJson());
+        Assertions.assertSame(metadata, incoming.getExtProps());
+        Assertions.assertFalse(incoming.getSchemaProps().getJSONObject("meta").containsKey("optDesc"));
+        Assertions.assertEquals(full, executable.getString("description"));
+        Assertions.assertEquals(full, incoming.getSchemaProps().getJSONObject("gatewayEditorDocument")
+                .getJSONObject("nodes").getString("scriptText"));
     }
 }

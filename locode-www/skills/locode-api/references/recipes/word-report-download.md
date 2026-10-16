@@ -11,13 +11,13 @@ Return that file through the final `end` node.
 Flow:
 
 ```text
-start -> sql-query/detail nodes -> script(optional) -> report -> end(file)
+start -> sql-query/detail nodes -> native data shaping if needed -> report -> end(file)
 ```
 
 Required node config:
 
 - `report.data`: object data for the template, usually
-  `{ "__type__": "variable", "value": "node_script" }`.
+  `{ "__type__": "variable", "value": "report_data" }` for a native shaped object.
 - `report.templateFile`: uploaded Word template reference. Use one of:
   - `{ "__type__": "fileId", "value": "<fileId>" }`
   - `{ "__type__": "filePath", "value": "<applicationId>:blank-cert/templates/空白证书申领表.docx" }`
@@ -33,8 +33,8 @@ Required edges:
 ```json
 [
   {
-    "source": "node_script",
-    "sourceHandle": "output",
+    "source": "node_query",
+    "sourceHandle": "rows",
     "target": "node_report",
     "targetHandle": "data"
   },
@@ -47,10 +47,11 @@ Required edges:
 ]
 ```
 
-If no script is needed, connect the object-producing query/detail node directly to
+The edge example connects an object-producing `sql-query` directly to
 `node_report.data`. When using `sql-query`, set `firstRowAsObject: true` for single-record report
-headers. Use a script node when the template needs assembled text, detail arrays, totals, or mixed
-main/detail data.
+headers and bind `report.data` to that actual node ID. For assembled text, detail arrays, totals or
+mixed main/detail data, use native SQL or `map` / `define-data` / `assignment` and its real ports.
+Report an unexpressible capability first; Script requires an explicit developer request.
 
 ## Template Data
 
@@ -58,7 +59,7 @@ Freemarker placeholders in the Word template must match camelCase backend fields
 columns are consumed as camelCase after the backend conversion, so `APPLY_ORGANIZATION` becomes
 `applyOrganization` and `BLANK_CERT_TYPE` becomes `blankCertType`.
 
-For main/detail forms, prefer a script node that returns a single object:
+For main/detail forms, assemble a single object through native data shaping:
 
 ```json
 {

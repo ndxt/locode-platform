@@ -1,4 +1,5 @@
 import type { ContractPort } from '@shenbi/schema';
+import { normalizeGatewayApiDescription } from '@shenbi/schema';
 import type {
   GatewayBranchCondition,
   GatewayDocumentMeta,
@@ -387,7 +388,7 @@ function normalizeMeta(document: GatewayDocumentSchema): GatewayDocumentMeta {
         : '/';
 
   const meta = getGatewayDefaultMeta({
-    ...document.meta,
+    ...normalizeGatewayApiDescription(document).meta,
     routeUrl,
     taskType,
   });
@@ -870,9 +871,14 @@ export function buildGatewaySchemaProps(
   document: GatewayDocumentSchema,
   schemaProps?: Record<string, unknown>,
 ): Record<string, unknown> {
+  const normalized = applyGatewayMetaToDocument(document);
+  const previousMeta = schemaProps?.meta;
   return {
     ...(schemaProps ?? {}),
-    gatewayEditorDocument: applyGatewayMetaToDocument(document),
+    ...(isRecord(previousMeta) && Object.prototype.hasOwnProperty.call(previousMeta, 'optDesc')
+      ? { meta: { ...previousMeta, optDesc: normalized.meta?.optDesc ?? null } }
+      : {}),
+    gatewayEditorDocument: normalized,
   };
 }
 

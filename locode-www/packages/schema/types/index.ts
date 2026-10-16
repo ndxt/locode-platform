@@ -33,3 +33,4 @@ export * from './workflow-layout';
 export * from './workflow-flow-intent';
 
 export * from './table-design-structure';
+export * from './gateway-api-description';

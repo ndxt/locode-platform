@@ -50,8 +50,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Use Gateway template syntax only in `queryParams` values, for example
   `{ "__type__": "template", "value": "${__request_params.userName}" }`.
 - `queryParams` accepts raw constants or `template`, not `variable`, according to the editor
-  contract. For POST/PUT fields, first extract them from `__request_body` in an upstream `script`
-  following [script-node.md](script-node.md), then use a template such as
+  contract. For POST/PUT fields, first assemble them from `__request_body` with native
+  `define-data` / `assignment`, then use a template such as
   `{ "__type__": "template", "value": "=node_body.applyId" }`.
   Do not bind `queryParams` directly to `__request_body`; `isAppendRequestParams` only appends
   `__request_params`. Check the raw submitted body type before changing the extraction graph.

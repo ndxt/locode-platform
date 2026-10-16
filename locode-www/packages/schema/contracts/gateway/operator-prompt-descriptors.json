@@ -157,7 +157,7 @@
   },
   "script": {
     "returnData": true,
-    "describe": "**功能描述** 利用Nashorn（Java的嵌入式JavaScript引擎），通过js脚本对进行处理"
+    "describe": "仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。JavaScript 由 GraalJS 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果。"
   },
   "encrypt": {
     "returnData": true,

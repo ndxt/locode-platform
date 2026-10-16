@@ -678,34 +678,27 @@ describe('Locode API typed profile', () => {
     expect(result.data).toMatchObject({ validationPassed: false, nativeSaved: false });
   });
 
-  it('rejects an overlong UTF-16 description before writing and returns bounded schema-only diagnostics without normalizing input', async () => {
+  it('normalizes an oversized display summary before the candidate write without changing logic or input', async () => {
     const pilot = setup();
     const api = submitted(pilot.order);
-    const invalid = { ...api, meta: { ...api.meta, optDesc: '\u{1F600}'.repeat(128) + 'x' } };
-    const original = structuredClone(invalid);
+    const candidate = { ...api, meta: { ...api.meta, optDesc: 'x'.repeat(255) + '😀tail' } };
+    const original = structuredClone(candidate);
     const result = await pilot.delegate(async function* () {
       yield start();
       await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
-      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid });
-      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
-      expect(rejected.data).toMatchObject({
-        issueCount: 1,
-        issuesTruncated: false,
-        issues: [
-          { ruleId: 'document-description-too-long', target: 'meta.optDesc', expected: 256 },
-        ],
-      });
-      expect(JSON.stringify(rejected)).not.toContain(invalid.meta.optDesc);
-      expect(invalid).toEqual(original);
-      expect(pilot.workspace.writes).toHaveLength(0);
-      const boundary = { ...api, meta: { ...api.meta, optDesc: '\u{1F600}'.repeat(128) } };
-      expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: boundary })).isError).not.toBe(
+      expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: candidate })).isError).not.toBe(
         true,
       );
+      const saved = JSON.parse(pilot.workspace.current().content);
+      expect(saved.meta.optDesc).toBe('x'.repeat(255));
+      expect(saved.nodes).toEqual(candidate.nodes);
+      expect(saved.edges).toEqual(candidate.edges);
+      expect(saved.extProps).toEqual(candidate.extProps);
+      expect(candidate).toEqual(original);
       await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
       await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
       yield terminal();
-      return 'accepted only the explicitly corrected boundary';
+      return 'saved the normalized display summary';
     });
     expect(result.isError).not.toBe(true);
     expect(pilot.workspace.writes).toHaveLength(1);
@@ -722,7 +715,7 @@ describe('Locode API typed profile', () => {
       await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
       const checked = pilot.workspace.current();
       const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
-        api: { ...api, meta: { ...api.meta, optDesc: 'x'.repeat(257) } },
+        api: { ...api, edges: [] },
       });
       expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
       expect(pilot.workspace.current()).toEqual(checked);

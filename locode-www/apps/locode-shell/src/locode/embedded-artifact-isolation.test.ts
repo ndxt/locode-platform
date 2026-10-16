@@ -293,7 +293,7 @@ describe('embedded artifact target isolation through the native VFS and runtime 
         paths: ['/workspace/Old.api.json'],
       });
       expect(validated.isError).not.toBe(true);
-      expect(JSON.stringify(validated)).toContain('document-description-too-long');
+      expect(JSON.stringify(validated)).toContain('end-node-count-invalid');
       const staged = await f.run('mcp__locode_artifact__stage', {
         paths: ['/workspace/Old.api.json'],
       });

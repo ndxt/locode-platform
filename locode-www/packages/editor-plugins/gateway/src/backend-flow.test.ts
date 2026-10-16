@@ -10,6 +10,52 @@ import {
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
 
+it('keeps API display summaries aligned across editor save and independent native read', () => {
+  const document = createBranchDocument();
+  const description = 'x'.repeat(255) + '😀 full detail';
+  document.meta = { ...document.meta, optDesc: description, fakeData: description };
+  document.extProps = { requestBody: { description }, responses: [{ description }] };
+  const original = structuredClone(document);
+  const normalized = applyGatewayMetaToDocument(document);
+  expect(normalized.meta?.optDesc).toBe('x'.repeat(255));
+  expect(normalized.meta?.fakeData).toBe(description);
+  expect(normalized.extProps).toEqual(document.extProps);
+  expect(normalized.nodes).toEqual(document.nodes);
+  const draft = {
+    optApiId: document.id,
+    optDesc: normalized.meta?.optDesc,
+    schemaProps: buildGatewaySchemaProps(document),
+  };
+  expect(backendDraftToGatewayDocument(draft).meta?.optDesc).toBe('x'.repeat(255));
+  expect(readMcpDraft(draft, { id: document.id, name: document.name }).meta?.optDesc).toBe(
+    'x'.repeat(255),
+  );
+  expect(document).toEqual(original);
+});
+
+it('updates only an existing root summary mirror when saving an editor document', () => {
+  const document = createBranchDocument();
+  document.meta = { ...document.meta, optDesc: 'x'.repeat(255) + '😀tail' };
+  const previous = { meta: { optDesc: 'old summary', custom: 'retained' }, unrelated: 'retained' };
+  const original = structuredClone(previous);
+  const schema = buildGatewaySchemaProps(document, previous);
+  expect(schema.meta).toEqual({ optDesc: 'x'.repeat(255), custom: 'retained' });
+  expect((schema.gatewayEditorDocument as GatewayDocumentSchema).meta?.optDesc).toBe(
+    'x'.repeat(255),
+  );
+  expect(schema.unrelated).toBe('retained');
+  expect(previous).toEqual(original);
+  expect(buildGatewaySchemaProps(document)).not.toHaveProperty('meta');
+  expect(buildGatewaySchemaProps(document, { meta: { custom: true } }).meta).toEqual({
+    custom: true,
+  });
+  delete document.meta.optDesc;
+  expect(buildGatewaySchemaProps(document, previous).meta).toEqual({
+    optDesc: null,
+    custom: 'retained',
+  });
+});
+
 describe('persisted optional request body metadata', () => {
   it('keeps explicit defaults for newly created documents', () => {
     expect(getGatewayDefaultMeta().requestBodyType).toBe('obj');

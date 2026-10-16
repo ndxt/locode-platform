@@ -13,6 +13,21 @@ In Web/virtual /workspace, use the host's resource reader and exact skill://loco
 the linked references/... path. Do not guess server names or local paths. Use a suggested URI
 on a 404; list the matching resource directory only when a route does not identify the file.
 
+## Minimal native implementation
+
+Use the fewest nodes that express the confirmed business behavior through native operators,
+metadata CRUD, `map`, `define-data`, `assignment`, branches and supported SQL. A semantic ontology
+action does not require a new API; reuse its actual native implementation or existing artifact.
+Do not recreate authentication, generic input checks, workflow state guards or transaction handling
+already enforced by the selected platform capability. Verify its actual boundary; keep project-specific
+rules, required access restrictions and honest handling of unknown results. Missing platform checks
+are a capability gap, not permission to omit them or claim they exist.
+
+New or replacement graph logic uses no `script` by default. Only an explicit developer request to
+use or edit Script permits selecting it; complex logic or an unsupported native expression is not
+an automatic fallback. Explain the concrete native capability gap first. Preserve existing Script
+nodes during unrelated edits; remove or refactor them only when that change is explicitly requested.
+
 ## Choose the task
 
 - **Contract concepts, field locations or dynamic Swagger documentation:** read
@@ -43,9 +58,9 @@ envelope; confirm the active output mode through the canonical metadata referenc
 Preserve exact Long primary-key strings end to end. Confirm the real wire representation before
 declaring integer-only response schemas; see the canonical metadata reference for safe-number and
 decimal-string rules.
-Gateway JS scripts receive live Java objects through Graal, rather than HTTP JSON. Before
-reading JavaBean datasets or serializing data across script nodes, read the current
+Only for an explicitly requested use or edit of Script, read the current
 [script node contract](references/nodes/gateway-data-proc/script.md) and the selected query or
-create-flow contract. Keep typed template/formula reflection separate from JS property access.
+create-flow contract before accessing JavaBean datasets. Graal receives live Java objects, not
+HTTP JSON; keep its access rules separate from typed template/formula reflection.
 Reuse scoped authorization and obey tool gates; requested read-only inspection needs
 no invented extra confirmation. Never execute business writes merely to explain documentation.

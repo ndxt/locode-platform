@@ -40,7 +40,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `join` -> `gateway-data-proc/join.md` - 类似数据库 JOIN 操作，对两个数据集进行左右连接; ports: left:in:array, right:in:array, output:out:array
 - `map` -> `gateway-data-proc/map.md` - 将对象或数组中的内容通过表达式映射生成新对象或数组; ports: input:in:any, output:out:any
 - `minus` -> `gateway-data-proc/minus.md` - 求两个集合的差集数据，筛选主数据中主键不在从数据集中的记录; ports: main:in:array, sub:in:array, output:out:array
-- `script` -> `gateway-data-proc/script.md` - 使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
+- `script` -> `gateway-data-proc/script.md` - 仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
 - `signature` -> `gateway-data-proc/signature.md` - 对文件或数据进行数字签名与验签，支持 SM2_WITH_SM3 算法; ports: input:in:any, output:out:any
 - `sort` -> `gateway-data-proc/sort.md` - 将指定的数据根据排序字段进行排序; ports: input:in:array, output:out:array
 - `sort-as-tree` -> `gateway-data-proc/sort-as-tree.md` - 按照父子关系进行树形排序，生成深度优先遍历的列表; ports: input:in:array, output:out:array

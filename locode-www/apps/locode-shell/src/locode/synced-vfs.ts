@@ -91,6 +91,7 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
+  normalizeGatewayApiDescription,
   validatePageStaticDocument,
   type PageSchema,
 } from '@shenbi/schema';
@@ -593,7 +594,10 @@ function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
     JSON.stringify({
       fileType: node.fileType,
       name: getNodeName(node, content),
-      content,
+      content:
+        node.fileType === 'api' && isGatewayDocument(content)
+          ? normalizeGatewayApiDescription(content)
+          : content,
     }),
   );
 }
@@ -5874,6 +5878,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         shellText('messages.theResourceIsMissingOrRecycledAndCannotBeSavedLocalContent'),
       );
     const node = await this.baseVfs.getNode(projectId, fileId);
+    if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
+      content = normalizeGatewayApiDescription(content);
+    }
     if (node?.type === 'file' && node.fileType === 'flow') {
       const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
       if (blockReason) {
@@ -7909,7 +7916,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         lastUpdateTime: now,
       } satisfies PageDraftPayload;
     } else if (node.fileType === 'api') {
-      const gatewayDocument = isGatewayDocument(content) ? content : undefined;
+      const gatewayDocument = isGatewayDocument(content)
+        ? normalizeGatewayApiDescription(content)
+        : undefined;
       let previousSchemaProps: Record<string, unknown> = {};
       const remoteExists =
         existingLink?.remoteExists !== false &&

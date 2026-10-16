@@ -505,34 +505,31 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
-    void descriptionRejectionKeepsWorkspaceRevisionAndReturnsARepairableField() {
+    void descriptionNormalizationCommitsWithoutRewritingTheFrozenRequest() {
         var apis = new net.locode.platform.dde.service.impl.OptApiInfoManagerImpl();
         var drafts = Mockito.mock(net.locode.platform.dde.dao.OptApiDraftDao.class);
         ReflectionTestUtils.setField(apis, "optApiDraftDao", drafts);
+        var modules = Mockito.mock(net.locode.platform.application.service.ArtifactModuleResolver.class);
+        ReflectionTestUtils.setField(apis, "artifactModuleResolver", modules);
+        Mockito.when(modules.resolveApiModule("app", "orders")).thenReturn("orders");
         ReflectionTestUtils.setField(manager, "optApiInfoManager", apis);
+        Mockito.doAnswer(call -> { workspace.setDocContent(call.getArgument(1)); return null; })
+            .when(documents).updateLockedDocument(Mockito.eq(workspace), Mockito.anyString(), Mockito.anyString(), Mockito.any());
         WorkspaceSyncCommitCommand request = command("requirement");
         var operation = request.getOperations().get(0);
         operation.setFileType("api");
         operation.getNode().put("fileType", "api");
         operation.getNode().remove("docType");
         operation.setDraft(JSONObject.of("moduleId", "orders", "optDesc", "x".repeat(257)));
-        String before = workspace.getDocContent();
-
-        ObjectException error = Assertions.assertThrows(ObjectException.class,
-                () -> manager.commit("app", request, user));
-        JSONObject details = (JSONObject) error.getObjectData();
-        Assertions.assertEquals("WORKSPACE_ARTIFACT_VALIDATION_FAILED", details.getString("code"));
-        Assertions.assertEquals("rejected", details.getString("status"));
-        Assertions.assertEquals("optDesc", details.getString("field"));
-        Assertions.assertEquals(256, details.getJSONObject("cause").getIntValue("maxLength"));
-        Assertions.assertEquals(request.getOperationId(), details.getString("operationId"));
-        Assertions.assertEquals(operation.getRemoteId(), details.getString("remoteId"));
-        Assertions.assertEquals("0", details.getString("currentRevision"));
-        Assertions.assertEquals(before, workspace.getDocContent());
+        JSONObject committed = manager.commit("app", request, user);
+        Assertions.assertEquals("committed", committed.getString("status"));
+        Assertions.assertEquals("1", committed.getString("revision"));
+        var saved = org.mockito.ArgumentCaptor.forClass(net.locode.platform.dde.po.OptApiDraft.class);
+        Mockito.verify(drafts).saveNewObject(saved.capture());
+        Assertions.assertEquals("x".repeat(256), saved.getValue().getOptDesc());
         Mockito.verify(drafts).getObjectById(operation.getRemoteId());
-        Mockito.verifyNoMoreInteractions(drafts);
-        Mockito.verify(documents, Mockito.never()).updateLockedDocument(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
         Assertions.assertEquals(257, operation.getDraft().getString("optDesc").length());
+        Assertions.assertTrue(manager.commit("app", request, user).getBooleanValue("idempotentReplay"));
     }
 
     @Test

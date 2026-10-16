@@ -19,7 +19,11 @@ import {
   type LocodeApiWriterContext,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import { LOCODE_API_WRITER_AGENT } from './locodeApiWriterAgent.js';
-import { validateGatewayApiPersistedShape, validateGatewayApiStaticDocument } from '@shenbi/schema';
+import {
+  normalizeGatewayApiDescription,
+  validateGatewayApiPersistedShape,
+  validateGatewayApiStaticDocument,
+} from '@shenbi/schema';
 
 export const LOCODE_API_DELEGATE_TOOL_NAME = 'mcp__locode_api__delegate';
 export const LOCODE_API_CONTEXT_TOOL_NAME = 'mcp__locode_api__context';
@@ -396,7 +400,9 @@ export function createLocodeApiRuntimeToolFactory(
                 'LOCODE_API_REPAIR_LIMIT',
               );
             await refresh(bound);
-            const api = (input as { api: Record<string, unknown> }).api;
+            const api = normalizeGatewayApiDescription(
+              (input as { api: Record<string, unknown> }).api,
+            );
             await assertApi(api, bound.order);
             const preflight = validateGatewayApiStaticDocument(api);
             if (!preflight.ok) {

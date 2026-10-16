@@ -93,7 +93,7 @@ Use this checklist before finalizing Gateway API JSON.
 - Simple GET/DELETE SQL lookups that bind URL params directly use `isAppendRequestParams: true`
   without duplicate same-name `queryParams`; explicit `queryParams` are reserved for renamed,
   defaulted, derived, or body-extracted values.
-- POST/PUT body fields used by a SQL query are first extracted by an upstream `script` node and then
+- POST/PUT body fields used by a SQL query are first assembled by native `define-data` / `assignment` and then
   mapped through templates such as `=node_body.applyId`; `sql-query.queryParams` does not reference
   `__request_body` directly, and `isAppendRequestParams` is not used as a body-field shortcut.
 - SQL query result aliases do not rename normal physical columns to camelCase; result keys rely on
@@ -127,7 +127,9 @@ Use this checklist before finalizing Gateway API JSON.
   `order`; each expression is boolean true/false, uses backend expression functions when needed,
   outgoing edges use `sourceHandle` equal to the condition id or `else`, and editor JSON edges do
   not contain `expression`.
-- Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
+- New or changed Script logic has an explicit developer request; unsupported native logic alone
+  does not authorize Script. Preserve existing Script nodes during unrelated edits.
+- Requested Script nodes have non-empty `config.scriptText` containing `runOpt(bizModel)`; they do not use
   legacy `config.code` or `config.variableName`.
 - Check nodes use `checkRules[].checkField`, `checkRules[].ruleId`, and `checkRules[].params`; no
   `fieldName` / `ruleParams` aliases remain.

@@ -50,7 +50,11 @@ Use this reference before choosing the workflow shape.
 
 ## Gateway Workflow Operations
 
-`create-flow`, `submit-flow`, `task-list`, `task-manager`, `flow-runtime`, `flow-dispatch`, `flow-status`, and `flow-script` are Gateway API nodes, not page Action nodes. For those, switch to `locode-api`, read `references/nodes/index.md`, then open the matching `gateway-workflow` node contract file.
+Prefer the verified native business workflow integration described in `action-workflow.md` for
+ordinary workflow operations. The query/submit CRUD patterns above do not require wrapping
+native workflow start, approval, rejection or todo operations in separate Gateway APIs.
+
+`create-flow`, `submit-flow`, `task-list`, `task-manager`, `flow-runtime`, `flow-dispatch`, `flow-status`, and `flow-script` are Gateway API nodes, not page Action nodes. Use them inside a necessary business save or explicitly requested custom Gateway workflow API; switch to `locode-api`, read `references/nodes/index.md`, then the matching `gateway-workflow` node contract. Their availability does not require generating a separate workflow wrapper or copying engine state/recovery logic into the business graph.
 
 ## Approval Workflow Files
 

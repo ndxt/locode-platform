@@ -1,17 +1,19 @@
-import { randomUUID } from '../../runtime/ids.js'
+import { randomUUID } from '../../runtime/ids.js';
 import {
   ASK_USER_QUESTION_TOOL_NAME,
   type AskUserQuestionAnnotation,
   type AskUserQuestionInput,
   type AskUserQuestionOutput,
   parseAskUserQuestionInput,
-} from '../../protocol/userQuestions.js'
-import type { RuntimeTool } from '../types.js'
-import { toolError, toolResult } from '../types.js'
+} from '../../protocol/userQuestions.js';
+import type { RuntimeTool } from '../types.js';
+import { toolError, toolResult } from '../types.js';
 
 const ASK_USER_QUESTION_TOOL_PROMPT = [
   'Use this tool when you need to ask the user questions during execution.',
   'Use it to gather preferences or requirements, clarify ambiguous instructions, get implementation decisions, or offer direction choices.',
+  'Reuse existing user answers and authorization; do not ask again about ordinary choices the user has already delegated to you.',
+  'When an unresolved user decision is required, call this tool instead of listing choices only in ordinary text, and wait for the answer before dependent actions. Silence is not a selection.',
   'Provide 1 to 4 concise questions. Each question must have a short header and 2 to 4 mutually exclusive options unless multiSelect is true.',
   'Users can always provide a custom answer through the UI, so do not add an "Other" option yourself.',
   'If an option is recommended, put it first and end its label with "(Recommended)".',
@@ -21,7 +23,7 @@ const ASK_USER_QUESTION_TOOL_PROMPT = [
   'Do not use preview options with multiSelect questions.',
   'In plan mode, use this to clarify requirements or compare implementation approaches before finalizing the plan.',
   'Do not use this for plan approval. Use ExitPlanMode for plan approval, and do not refer to a hidden plan in the question text.',
-].join(' ')
+].join(' ');
 
 export function createAskUserQuestionTool(): RuntimeTool {
   return {
@@ -93,8 +95,8 @@ export function createAskUserQuestionTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const parsed = parseAskUserQuestionInput(input)
-      if (!parsed.ok) return toolError(parsed.error)
+      const parsed = parseAskUserQuestionInput(input);
+      if (!parsed.ok) return toolError(parsed.error);
 
       const decision = yield* context.services.permissionChannel.request({
         requestId: randomUUID(),
@@ -104,24 +106,24 @@ export function createAskUserQuestionTool(): RuntimeTool {
         message: 'Answer questions?',
         agentId: context.agentId,
         forceAsk: true,
-      })
+      });
 
       if (decision.behavior === 'deny') {
-        return toolError(decision.message ?? 'User declined to answer questions.')
+        return toolError(decision.message ?? 'User declined to answer questions.');
       }
       if (decision.behavior !== 'allow') {
-        return toolError('AskUserQuestion only supports allow or deny permission decisions.')
+        return toolError('AskUserQuestion only supports allow or deny permission decisions.');
       }
 
-      let answeredInput = parsed.input
+      let answeredInput = parsed.input;
       if (decision.updatedInput !== undefined) {
-        const updated = parseAskUserQuestionInput(decision.updatedInput)
-        if (!updated.ok) return toolError(updated.error)
-        answeredInput = updated.input
+        const updated = parseAskUserQuestionInput(decision.updatedInput);
+        if (!updated.ok) return toolError(updated.error);
+        answeredInput = updated.input;
       }
-      return toolResultFromInput(answeredInput)
+      return toolResultFromInput(answeredInput);
     },
-  }
+  };
 }
 
 function toolResultFromInput(input: AskUserQuestionInput) {
@@ -129,28 +131,28 @@ function toolResultFromInput(input: AskUserQuestionInput) {
     questions: input.questions,
     answers: input.answers ?? {},
     ...(input.annotations ? { annotations: input.annotations } : {}),
-  }
-  return toolResult(formatAskUserQuestionResult(output), output)
+  };
+  return toolResult(formatAskUserQuestionResult(output), output);
 }
 
 function formatAskUserQuestionResult(output: AskUserQuestionOutput): string {
-  const blocks = output.questions.flatMap(question => {
-    const answer = output.answers[question.question]?.trim()
-    if (!answer) return []
-    const annotation = output.annotations?.[question.question]
-    return [formatAnswerBlock(question.question, answer, annotation)]
-  })
+  const blocks = output.questions.flatMap((question) => {
+    const answer = output.answers[question.question]?.trim();
+    if (!answer) return [];
+    const annotation = output.annotations?.[question.question];
+    return [formatAnswerBlock(question.question, answer, annotation)];
+  });
 
   if (blocks.length === 0) {
-    return 'User did not provide any answers. Continue with the available context.'
+    return 'User did not provide any answers. Continue with the available context.';
   }
 
   return [
     'User has answered your questions:',
     blocks.join('\n\n'),
     '',
-    'You can now continue with the user\'s answers in mind.',
-  ].join('\n')
+    "You can now continue with the user's answers in mind.",
+  ].join('\n');
 }
 
 function formatAnswerBlock(
@@ -158,11 +160,11 @@ function formatAnswerBlock(
   answer: string,
   annotation: AskUserQuestionAnnotation | undefined,
 ): string {
-  const lines = [`- ${JSON.stringify(question)}=${JSON.stringify(answer)}`]
+  const lines = [`- ${JSON.stringify(question)}=${JSON.stringify(answer)}`];
   if (annotation?.preview) {
-    lines.push('  selected preview:')
-    for (const line of annotation.preview.split('\n')) lines.push(`  ${line}`)
+    lines.push('  selected preview:');
+    for (const line of annotation.preview.split('\n')) lines.push(`  ${line}`);
   }
-  if (annotation?.notes?.trim()) lines.push(`  user notes: ${annotation.notes.trim()}`)
-  return lines.join('\n')
+  if (annotation?.notes?.trim()) lines.push(`  user notes: ${annotation.notes.trim()}`);
+  return lines.join('\n');
 }

@@ -30,8 +30,10 @@ dependent work. These are developer workflows; Agent Bubble uses its application
 
 - Support requirements alone, a selected business model, or both. Resolve named inputs to real
   files and read their identity/content. When a model is selected, use `locode-ontology`: retain
-  its source/revision and map properties to fields, actions to APIs, reviewed states/roles/transitions
-  to workflows. Unbound actions are not errors by themselves. Resolve conflicting requirements
+  its source/revision and map properties to fields. Resolve actions through their actual
+  `implementation.kind`, reusing native workflow capabilities first instead of mapping every
+  action to a new Gateway API. Reviewed states/roles/transitions inform workflows. Unbound
+  actions are not errors by themselves. Resolve conflicting requirements
   before dependent generation; assumptions are not confirmed business rules.
 - A table, page, API or flow can be created or edited independently. Do not force other artifact
   types, model approval or new orchestration into that scope. Read existing targets and preserve

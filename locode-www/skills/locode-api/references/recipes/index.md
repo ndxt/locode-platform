@@ -7,7 +7,8 @@ for every recipe; graph authoring still follows `api-gateway-schema.md` and sele
 - `page-callgateway-map.md`: map page methods to query, detail, save, and delete API ids.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.
-- `script-node.md`: Gateway Script node backend field names and `runOpt(bizModel)` shape.
+- `script-node.md`: only for an explicit developer request to use or edit Script; backend field
+  names and `runOpt(bizModel)` shape. Native capability gaps do not automatically select Script.
 - `metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, grouping, and sorting.
 - `metadata-query-list.md`: shared list query pagination and node-level required fields.
 - `metadata-query-list-basic.md`: no-filter or exact-filter list query.
@@ -31,7 +32,7 @@ for every recipe; graph authoring still follows `api-gateway-schema.md` and sele
 - `sql-run-batch.md`: row-by-row SQL execution where `runParams` resolves to an array of objects.
 - `data-shaping-define-assignment.md`: build or mutate business payloads with `define-data` and
   `assignment`; use for defaults, derived fields, max-number/next-code generation with
-  `nextValue`, merge, append, delete, and save payload assembly before falling back to `script`.
+  `nextValue`, merge, append, delete, and save payload assembly without a Script fallback.
 - `excel-download.md`: Excel download APIs using `sql-query -> excel-out -> end(file)` or
   `sql-query.offlineFile=true`.
 - `word-report-download.md`: Word/formatted document downloads using a `.docx` Freemarker template,

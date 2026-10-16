@@ -115,7 +115,8 @@ Common processing nodes:
   values.
 - `assignment`: mutates a writable dataset for derived fields, defaults, merge, append, delete, and
   next-code assignment.
-- `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
+- `script`: only for an explicit developer request to use or edit Script; it is not a fallback
+  when native expressions are insufficient. Preserve existing nodes during unrelated edits.
 - `query`, `update`, `sql-query`, `sql-run`: use when the business API should bind real metadata or database logic.
 
 Use the exact node-contract links in `api-authoring-workflow.md` for common nodes. If the node kind or path is
@@ -127,7 +128,7 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
 - Each edge has `id`, `source`, `sourceHandle`, `target`, and `targetHandle`.
 - `source` and `target` must be existing node ids.
 - Connect request/data flow from `start` through processing nodes to `end`.
-- Keep ids readable, for example `edge-start-script`.
+- Keep ids readable, for example `edge_start_query`.
 - Node ids are backend dataset variable names. Use expression-safe ids matching `[A-Za-z_][A-Za-z0-9_]*`, for example `node_query`; do not use hyphens like `node-query`.
 - `sourceHandle` must be one of the source node contract's output port ids, and `targetHandle`
   must be one of the target node contract's input port ids. Read each selected node's `Ports`
@@ -136,11 +137,11 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
 - Branch editor JSON stores conditions on the branch node. Branch outgoing edges set
   `sourceHandle` to a condition id or `else`; do not put `expression` on edges.
 - Except for `branch`, a node has at most one outgoing edge. For normal multi-step logic, connect
-  nodes serially, for example `start -> sql-run -> script -> sql-run -> end`.
+  nodes serially, for example `start -> query -> map -> end`.
 - Do not connect multiple edges to the same `target + targetHandle`. If two upstream values are
-  needed, merge them in an upstream data-shaping node such as `define-data` / `assignment`, or a
-  `script` node when expressions are not enough, and connect one edge to the
-  downstream input handle.
+  needed, assemble them with native `map` / `define-data` / `assignment`, then connect one edge
+  to the downstream input handle. Report a concrete native capability gap when those cannot
+  express the requirement; do not select Script without an explicit developer request.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Context Root Access
