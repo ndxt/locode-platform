@@ -11,8 +11,6 @@ import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.service.PasswordChangeChallengeManager;
-import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.service.UserInfoManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,13 +23,12 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class CurrentUserPasswordManagerTest {
-    private final CurrentUserPasswordManager manager = new CurrentUserPasswordManager();
+    private final CurrentUserPasswordManagerImpl.ChallengeStore store = mock(CurrentUserPasswordManagerImpl.ChallengeStore.class);
+    private final CurrentUserPasswordManagerImpl manager = new CurrentUserPasswordManagerImpl(store);
     private final UserInfoDao users = mock(UserInfoDao.class);
     private final UserInfoManager passwords = mock(UserInfoManager.class);
-    private final UserAuthManager auth = mock(UserAuthManager.class);
     private final LoginInfoDao logins = mock(LoginInfoDao.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final PasswordChangeChallengeManager challenges = mock(PasswordChangeChallengeManager.class);
     private final UserInfo user = new UserInfo();
     private final MockHttpServletRequest request = new MockHttpServletRequest();
     private final LoginDto dto = new LoginDto();
@@ -40,17 +37,14 @@ class CurrentUserPasswordManagerTest {
     void setUp() {
         ReflectionTestUtils.setField(manager, "userInfoDao", users);
         ReflectionTestUtils.setField(manager, "userInfoManager", passwords);
-        ReflectionTestUtils.setField(manager, "userAuthManager", auth);
         ReflectionTestUtils.setField(manager, "loginInfoDao", logins);
         ReflectionTestUtils.setField(manager, "passwordEncoder", encoder);
-        ReflectionTestUtils.setField(manager, "challenges", challenges);
         user.setUserCode("fixture-user");
         user.setUserStatus("T");
         when(users.getObjectById("fixture-user")).thenReturn(user);
         dto.setPassword("FixtureOld123!");
         dto.setNewPassword("FixtureNew456!");
         when(encoder.checkPassword(user, dto.getPassword())).thenReturn(true);
-        when(challenges.resolve(any())).thenThrow(new ObjectException(302, "permission required"));
     }
 
     private String login() {
@@ -72,7 +66,7 @@ class CurrentUserPasswordManagerTest {
         verify(passwords).changeUserPassword(dto, 1);
         verify(logins).closeAutoLogin("fixture-user", "fixture-device", token);
         verify(logins, never()).closeAutoLogin(anyString(), anyString());
-        verifyNoInteractions(challenges);
+        verifyNoInteractions(store);
     }
 
     @Test
@@ -91,7 +85,7 @@ class CurrentUserPasswordManagerTest {
         ApiClientAuthenticationContext.setPrincipal(request, null);
         McpAccessTokenAuthenticationContext.setPrincipal(request, new McpAccessTokenPrincipal());
         assertThrows(ObjectException.class, () -> manager.changePassword(dto, request));
-        verifyNoInteractions(passwords, logins, users, challenges);
+        verifyNoInteractions(passwords, logins, users, store);
     }
 
     @Test
@@ -125,19 +119,25 @@ class CurrentUserPasswordManagerTest {
 
     @Test
     void expiredPermissionIsConsumedBeforeUpdateWithoutCreatingLogin() {
-        doReturn("fixture-user").when(challenges).resolve(request);
+        request.getSession().setAttribute("passwordChangeChallenge", "fixture-nonce");
+        doReturn("fixture-user").when(store).resolve(any(), any());
+        when(store.consume(any(), any(), eq("fixture-user"))).thenReturn(true);
         user.setPwdExpiredTime(new Date(System.currentTimeMillis() - 60_000));
         manager.changePassword(dto, request);
-        var order = inOrder(challenges, passwords);
-        order.verify(challenges).consume(request, "fixture-user");
+        var order = inOrder(store, passwords);
+        order.verify(store).consume(any(), any(), eq("fixture-user"));
         order.verify(passwords).changeUserPassword(dto, 1);
-        assertNull(request.getSession(false));
+        // 不建立登录态：仅携带改密许可的匿名会话，改密后许可即清除
+        assertNull(request.getSession().getAttribute("userInfo"));
+        assertNull(request.getSession().getAttribute("loginInfo"));
+        assertNull(request.getSession().getAttribute("passwordChangeChallenge"));
         verifyNoInteractions(logins);
     }
 
     @Test
     void oldPermissionCannotChangePasswordAfterAnotherDeviceAlreadyChangedIt() {
-        doReturn("fixture-user").when(challenges).resolve(request);
+        request.getSession().setAttribute("passwordChangeChallenge", "fixture-nonce");
+        doReturn("fixture-user").when(store).resolve(any(), any());
         user.setPwdExpiredTime(new Date(System.currentTimeMillis() + 60_000));
         assertThrows(ObjectException.class, () -> manager.changePassword(dto, request));
         verifyNoInteractions(passwords, logins);

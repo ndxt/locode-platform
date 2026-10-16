@@ -6,7 +6,7 @@ import net.locode.platform.framework.session.CheckFailLogs;
 import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
-import net.locode.platform.system.service.PasswordChangeChallengeManager;
+import net.locode.platform.system.service.CurrentUserPasswordManager;
 import org.junit.jupiter.api.*;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -19,7 +19,7 @@ class ExpiredPasswordLoginTest {
     private final UserAuthManagerImpl auth = new UserAuthManagerImpl();
     private final UserInfoDao users = mock(UserInfoDao.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
-    private final PasswordChangeChallengeManager grants = mock(PasswordChangeChallengeManager.class);
+    private final CurrentUserPasswordManager grants = mock(CurrentUserPasswordManager.class);
     private final UserInfo user = new UserInfo();
     private final LoginDto dto = new LoginDto();
 
@@ -27,7 +27,7 @@ class ExpiredPasswordLoginTest {
     void setUp() {
         ReflectionTestUtils.setField(auth, "userInfoDao", users);
         ReflectionTestUtils.setField(auth, "passwordEncoder", encoder);
-        ReflectionTestUtils.setField(auth, "passwordChangeChallenges", grants);
+        ReflectionTestUtils.setField(auth, "currentUserPasswordManager", grants);
         user.setUserCode("expired-fixture");
         user.setUserStatus("T");
         user.setPwdExpiredTime(new Date(System.currentTimeMillis() - 60_000));
@@ -42,7 +42,7 @@ class ExpiredPasswordLoginTest {
         when(encoder.checkPassword(user, dto.getPassword())).thenReturn(true);
         var request = new MockHttpServletRequest();
         assertThrows(ObjectException.class, () -> auth.userLogin(dto, request));
-        verify(grants).issue(request, user.getUserCode());
+        verify(grants).issuePasswordChangeChallenge(request, user.getUserCode());
         assertNull(request.getSession(false));
     }
 
@@ -53,7 +53,7 @@ class ExpiredPasswordLoginTest {
         user.setUserStatus("F");
         when(encoder.checkPassword(user, dto.getPassword())).thenReturn(true);
         assertThrows(ObjectException.class, () -> auth.userLogin(dto, request));
-        verify(grants, never()).issue(any(), any());
+        verify(grants, never()).issuePasswordChangeChallenge(any(), any());
     }
 
     @Test

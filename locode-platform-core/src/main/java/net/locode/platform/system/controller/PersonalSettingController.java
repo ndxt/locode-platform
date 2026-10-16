@@ -27,7 +27,7 @@ import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.PasswordChangeResult;
-import net.locode.platform.system.service.impl.CurrentUserPasswordManager;
+import net.locode.platform.system.service.CurrentUserPasswordManager;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.*;

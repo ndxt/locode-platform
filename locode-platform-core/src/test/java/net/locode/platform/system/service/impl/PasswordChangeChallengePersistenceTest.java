@@ -1,6 +1,10 @@
-package net.locode.platform.system.service;
+package net.locode.platform.system.service.impl;
 
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.system.dao.LoginInfoDao;
+import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.service.UserInfoManager;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,7 +56,7 @@ class PasswordChangeChallengePersistenceTest {
     private DataSourceTransactionManager transactionManager;
     private JdbcTemplate jdbc;
     private MutableClock clock;
-    private PasswordChangeChallengeManager manager;
+    private CurrentUserPasswordManagerImpl manager;
 
     @BeforeEach
     void setUp() {
@@ -70,14 +74,14 @@ class PasswordChangeChallengePersistenceTest {
             for (boolean sessionRedis : List.of(false, true)) {
                 try (var context = context(cacheRedis, sessionRedis)) {
                     var request = new MockHttpServletRequest();
-                    var bean = context.getBean(PasswordChangeChallengeManager.class);
+                    var bean = context.getBean(CurrentUserPasswordManagerImpl.class);
                     if (sessionRedis) {
                         Assertions.assertNotNull(bean);
                         Assertions.assertFalse(context.containsBean("sessionDataSource"));
                     } else {
                         Assertions.assertFalse(context.containsBean("sessionRedisTemplate"));
-                        bean.issue(request, "fixture-user");
-                        Assertions.assertEquals("fixture-user", bean.resolve(request));
+                        bean.issuePasswordChangeChallenge(request, "fixture-user");
+                        Assertions.assertEquals("fixture-user", bean.resolvePasswordChangeChallenge(request));
                     }
                 }
             }
@@ -87,16 +91,16 @@ class PasswordChangeChallengePersistenceTest {
     @Test
     void enabledRedisDoesNotFallBackWhenBeanOrStorageIsUnavailable() {
         try (var context = new AnnotationConfigApplicationContext()) {
-            context.register(PasswordChangeChallengeManager.class);
+            context.register(CurrentUserPasswordManagerImpl.class);
             var failure = Assertions.assertThrows(BeanCreationException.class, context::refresh);
             Assertions.assertInstanceOf(NoSuchBeanDefinitionException.class, failure.getMostSpecificCause());
         }
         var redis = Mockito.mock(StringRedisTemplate.class);
         Mockito.when(redis.opsForValue()).thenThrow(new DataAccessResourceFailureException("fixture unavailable"));
-        var redisManager = new PasswordChangeChallengeManager(redis, null, null, true, clock);
+        var redisManager = new CurrentUserPasswordManagerImpl(redis, null, null, true, clock);
         var request = new MockHttpServletRequest();
         Assertions.assertThrows(DataAccessResourceFailureException.class,
-                () -> redisManager.issue(request, "fixture-user"));
+                () -> redisManager.issuePasswordChangeChallenge(request, "fixture-user"));
         Assertions.assertNull(request.getSession().getAttribute(ATTRIBUTE));
         Assertions.assertEquals(0, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM LOCODE_PASSWORD_CHANGE_CHALLENGE", Integer.class));
@@ -105,22 +109,22 @@ class PasswordChangeChallengePersistenceTest {
     @Test
     void grantIsBoundToUserAndSessionAndExpiresExactlyAfterFiveMinutes() {
         var request = issue();
-        Assertions.assertEquals("fixture-user", manager.resolve(request));
+        Assertions.assertEquals("fixture-user", manager.resolvePasswordChangeChallenge(request));
         Assertions.assertEquals(clock.millis() + Duration.ofMinutes(5).toMillis(), jdbc.queryForObject(
                 "SELECT EXPIRES_AT FROM LOCODE_PASSWORD_CHANGE_CHALLENGE", Long.class));
         String nonce = (String) request.getSession().getAttribute(ATTRIBUTE);
         UUID.fromString(nonce);
         var other = snapshot(request, "different-session");
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(other));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(other, "fixture-user"));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(request, "other-user"));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(request, null));
-        Assertions.assertEquals("fixture-user", manager.resolve(request));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(other));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(other, "fixture-user"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "other-user"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, null));
+        Assertions.assertEquals("fixture-user", manager.resolvePasswordChangeChallenge(request));
         clock.advance(Duration.ofMinutes(5).minusMillis(1));
-        Assertions.assertEquals("fixture-user", manager.resolve(request));
+        Assertions.assertEquals("fixture-user", manager.resolvePasswordChangeChallenge(request));
         clock.advance(Duration.ofMillis(1));
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(request));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(request, "fixture-user"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(request));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "fixture-user"));
     }
 
     @Test
@@ -129,32 +133,32 @@ class PasswordChangeChallengePersistenceTest {
         var stale = snapshot(first, first.getSession().getId());
         var replacement = snapshot(first, first.getSession().getId());
         var secondManager = jdbcManager(dataSource);
-        secondManager.issue(replacement, "replacement-user");
+        secondManager.issuePasswordChangeChallenge(replacement, "replacement-user");
         Assertions.assertNotEquals(stale.getSession().getAttribute(ATTRIBUTE),
                 replacement.getSession().getAttribute(ATTRIBUTE));
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(stale));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(stale, "fixture-user"));
-        manager.clear(stale);
-        Assertions.assertEquals("replacement-user", manager.resolve(replacement));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(stale));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(stale, "fixture-user"));
+        manager.clearPasswordChangeChallenge(stale);
+        Assertions.assertEquals("replacement-user", manager.resolvePasswordChangeChallenge(replacement));
         Assertions.assertEquals(1, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM LOCODE_PASSWORD_CHANGE_CHALLENGE", Integer.class));
-        secondManager.consume(replacement, "replacement-user");
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(replacement));
+        secondManager.consumePasswordChangeChallenge(replacement, "replacement-user");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(replacement));
     }
 
     @Test
     void clearRevokesSharedGrantAndMissingSessionOrNonceNeverCreatesPermission() {
         var request = issue();
         var stale = snapshot(request, request.getSession().getId());
-        jdbcManager(dataSource).clear(request);
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(stale));
+        jdbcManager(dataSource).clearPasswordChangeChallenge(request);
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(stale));
         var empty = new MockHttpServletRequest();
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(empty));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(empty, "fixture-user"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(empty));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(empty, "fixture-user"));
         Assertions.assertNull(empty.getSession(false));
         empty.getSession().setAttribute(ATTRIBUTE, "unknown-nonce");
-        Assertions.assertThrows(ObjectException.class, () -> manager.resolve(empty));
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(empty, "fixture-user"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(empty));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(empty, "fixture-user"));
     }
 
     @Test
@@ -173,7 +177,7 @@ class PasswordChangeChallengePersistenceTest {
                     ready.countDown();
                     Assertions.assertTrue(start.await(5, TimeUnit.SECONDS));
                     try {
-                        selected.consume(concurrent, "fixture-user");
+                        selected.consumePasswordChangeChallenge(concurrent, "fixture-user");
                         return true;
                     } catch (ObjectException expected) {
                         return false;
@@ -189,7 +193,7 @@ class PasswordChangeChallengePersistenceTest {
                 }
             }
             Assertions.assertEquals(1, successes);
-            Assertions.assertThrows(ObjectException.class, () -> manager.consume(request, "fixture-user"));
+            Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "fixture-user"));
         } finally {
             pool.shutdownNow();
         }
@@ -202,11 +206,11 @@ class PasswordChangeChallengePersistenceTest {
         jdbc.execute("CREATE TABLE PASSWORD_CHANGE_FIXTURE (ID INTEGER PRIMARY KEY)");
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.update("INSERT INTO PASSWORD_CHANGE_FIXTURE VALUES (1)");
-            manager.consume(request, "fixture-user");
+            manager.consumePasswordChangeChallenge(request, "fixture-user");
             status.setRollbackOnly();
         });
         Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM PASSWORD_CHANGE_FIXTURE", Integer.class));
-        Assertions.assertThrows(ObjectException.class, () -> jdbcManager(dataSource).consume(stale, "fixture-user"));
+        Assertions.assertThrows(ObjectException.class, () -> jdbcManager(dataSource).consumePasswordChangeChallenge(stale, "fixture-user"));
     }
 
     @Test
@@ -214,11 +218,11 @@ class PasswordChangeChallengePersistenceTest {
         var request = issue();
         var old = snapshot(request, request.getSession().getId());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-            manager.issue(request, "replacement-user");
+            manager.issuePasswordChangeChallenge(request, "replacement-user");
             status.setRollbackOnly();
         });
-        Assertions.assertThrows(ObjectException.class, () -> manager.consume(old, "fixture-user"));
-        Assertions.assertEquals("replacement-user", jdbcManager(dataSource).resolve(request));
+        Assertions.assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(old, "fixture-user"));
+        Assertions.assertEquals("replacement-user", jdbcManager(dataSource).resolvePasswordChangeChallenge(request));
     }
 
     @Test
@@ -228,29 +232,29 @@ class PasswordChangeChallengePersistenceTest {
         new ResourceDatabasePopulator(new ClassPathResource("session/schema-h2.sql")).execute(firstDataSource);
         var firstManager = jdbcManager(firstDataSource);
         var request = new MockHttpServletRequest();
-        firstManager.issue(request, "fixture-user");
+        firstManager.issuePasswordChangeChallenge(request, "fixture-user");
         JdbcDataSource reopenedDataSource = dataSource(url);
         new ResourceDatabasePopulator(new ClassPathResource("session/schema-h2.sql")).execute(reopenedDataSource);
         var reopened = jdbcManager(reopenedDataSource);
-        Assertions.assertEquals("fixture-user", reopened.resolve(request));
-        reopened.consume(request, "fixture-user");
-        Assertions.assertThrows(ObjectException.class, () -> firstManager.consume(request, "fixture-user"));
+        Assertions.assertEquals("fixture-user", reopened.resolvePasswordChangeChallenge(request));
+        reopened.consumePasswordChangeChallenge(request, "fixture-user");
+        Assertions.assertThrows(ObjectException.class, () -> firstManager.consumePasswordChangeChallenge(request, "fixture-user"));
     }
 
     @Test
     void jdbcFailureNeverFallsBackOrIssuesLocalPermission() {
         var request = issue();
         jdbc.execute("DROP TABLE LOCODE_PASSWORD_CHANGE_CHALLENGE");
-        Assertions.assertThrows(DataAccessException.class, () -> manager.resolve(request));
-        Assertions.assertThrows(DataAccessException.class, () -> manager.consume(request, "fixture-user"));
+        Assertions.assertThrows(DataAccessException.class, () -> manager.resolvePasswordChangeChallenge(request));
+        Assertions.assertThrows(DataAccessException.class, () -> manager.consumePasswordChangeChallenge(request, "fixture-user"));
         var empty = new MockHttpServletRequest();
-        Assertions.assertThrows(DataAccessException.class, () -> manager.issue(empty, "fixture-user"));
+        Assertions.assertThrows(DataAccessException.class, () -> manager.issuePasswordChangeChallenge(empty, "fixture-user"));
         Assertions.assertNull(empty.getSession().getAttribute(ATTRIBUTE));
     }
 
     private MockHttpServletRequest issue() {
         var request = new MockHttpServletRequest();
-        manager.issue(request, "fixture-user");
+        manager.issuePasswordChangeChallenge(request, "fixture-user");
         return request;
     }
 
@@ -262,8 +266,8 @@ class PasswordChangeChallengePersistenceTest {
         return request;
     }
 
-    private PasswordChangeChallengeManager jdbcManager(DataSource source) {
-        return new PasswordChangeChallengeManager(null, source,
+    private CurrentUserPasswordManagerImpl jdbcManager(DataSource source) {
+        return new CurrentUserPasswordManagerImpl(null, source,
                 new DataSourceTransactionManager(source), false, clock);
     }
 
@@ -291,7 +295,15 @@ class PasswordChangeChallengePersistenceTest {
                     bean -> ((AbstractBeanDefinition) bean).addQualifier(
                             new AutowireCandidateQualifier(SpringSessionTransactionManager.class)));
         }
-        context.register(PasswordChangeChallengeManager.class);
+        context.registerBean(UserInfoDao.class, () -> Mockito.mock(UserInfoDao.class));
+        context.registerBean(UserInfoManager.class, () -> Mockito.mock(UserInfoManager.class));
+        context.registerBean(LoginInfoDao.class, () -> Mockito.mock(LoginInfoDao.class));
+        context.registerBean(PasswordEncoder.class, () -> Mockito.mock(PasswordEncoder.class));
+        // DAO mock 仍会被扫描 @Autowired setDataSource，提供 Primary 占位数据源消歧；
+        // Impl 构造器用 @SpringSessionDataSource qualifier 解析，qualifier 优先于 Primary，不受影响
+        context.registerBean("dataSource", DataSource.class, () -> Mockito.mock(DataSource.class),
+                bean -> bean.setPrimary(true));
+        context.register(CurrentUserPasswordManagerImpl.class);
         context.refresh();
         return context;
     }
