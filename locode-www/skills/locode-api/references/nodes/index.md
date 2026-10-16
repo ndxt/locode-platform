@@ -92,8 +92,8 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `branch` -> `gateway-flow/branch.md` - 根据条件走不同路径; ports: condition:in:any, true:out:any, false:out:any
 - `loop-break` -> `gateway-flow/loop-break.md` - 提前结束循环并跳到循环外继续执行; ports: input:in:any, output:out:any
 - `loop-continue` -> `gateway-flow/loop-continue.md` - 跳过当前剩余步骤，直接进入下一次循环; ports: input:in:any, output:out:any
-- `loop-end` -> `gateway-flow/loop-end.md` - 结束当前循环体并输出汇总结果; ports: input:in:any, output:out:any
-- `loop-start` -> `gateway-flow/loop-start.md` - 开始遍历数组或集合，并把当前项送入循环体; ports: items:in:array, item:out:any
+- `loop-end` -> `gateway-flow/loop-end.md` - 标记循环体边界；循环完成后沿出口继续，不创建数据集或自动汇总; ports: input:in:any, output:out:any
+- `loop-start` -> `gateway-flow/loop-start.md` - 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代; ports: items:in:array, item:out:any
 
 ## gateway-http
 

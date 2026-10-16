@@ -17,13 +17,13 @@ writable dataset with `define-data`, or assign to a prior node dataset variable.
 
 ## assignType Usage
 
-| assignType | Use                                         |
-| ---------- | ------------------------------------------- |
-| `assign`   | Replace the whole target dataset/value      |
-| `property` | Set one property named by `property`        |
-| `merge`    | Merge object fields into the target object  |
-| `append`   | Append data under the named `property` list |
-| `delete`   | Delete the named `property`                 |
+| assignType | Use                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------- |
+| `assign`   | Replace the whole target dataset/value                                                               |
+| `property` | Set one property named by `property`                                                                 |
+| `merge`    | Merge object fields into the target object                                                           |
+| `append`   | Append to the collection selected by `targetData`; `property` does not select the append destination |
+| `delete`   | Delete the named `property`                                                                          |
 
 Assign one generated code field:
 

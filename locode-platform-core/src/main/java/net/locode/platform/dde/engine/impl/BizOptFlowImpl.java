@@ -422,25 +422,27 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
         int maxLoopTimes = OptNodeParamUtil.getIntParam(cycleNode, varTrains, "maxLoopTimes", 10000);
         int loopTimes = 0;
         while (iter != null) {
-            // 循环计数在迭代开始时递增，确保 maxLoopTimes=N 时最多执行 N 次
-            loopTimes++;
-            if (loopTimes > maxLoopTimes) {
-                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
-                        messageSource.getMessage("dde.611.cycle_max_loop_exceeded", new Object[]{maxLoopTimes}, dataOptContext.getLocale()));
-            }
-            //rang循环
+            // 先确认存在下一项；终止检查本身不占用一次循环额度。
             if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
                 boolean isRangeEnd = ( rangeStep > 0 && (Integer) iter >= rangeEnd) || (rangeStep < 0 && (Integer) iter <= rangeEnd);
                 if (isRangeEnd) {
                     break;
                 }
-                bizModel.putDataSet(cycleNode.getId(), iter);
             } else {
-                //foreach循环 和 search tree
                 //noinspection unchecked
                 if (!((Iterator<Object>) iter).hasNext()) {
                     break;
                 }
+            }
+            // 仍在获取下一项和执行循环体之前校验，禁止第 N+1 项产生业务副作用。
+            if (loopTimes >= maxLoopTimes) {
+                throw new ObjectException(ObjectException.RUN_FUNC_NOT_CORRECT,
+                        messageSource.getMessage("dde.611.cycle_max_loop_exceeded", new Object[]{maxLoopTimes}, dataOptContext.getLocale()));
+            }
+            loopTimes++;
+            if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
+                bizModel.putDataSet(cycleNode.getId(), iter);
+            } else {
                 //noinspection unchecked
                 Object value = ((Iterator<Object>) iter).next();
                 bizModel.putDataSet(cycleNode.getId(), value);

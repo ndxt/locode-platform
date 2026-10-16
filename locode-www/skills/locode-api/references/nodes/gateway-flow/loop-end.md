@@ -6,7 +6,9 @@ Source: `packages/schema/contracts/gateway`
 - kind: `loop-end`
 - nodeType: `finish-cycle`
 - category: `gateway-flow`
-- description: 结束当前循环体并输出汇总结果
+- description: 标记循环体边界；循环完成后沿出口继续，不创建数据集或自动汇总
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-flow/loop-end.md).
 
 ## Config Props
 

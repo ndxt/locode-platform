@@ -67,3 +67,46 @@ export function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunV
     updatedAt: record.updatedAt,
   };
 }
+
+/** Merge a delayed initial list without dropping updates received after its read. */
+export function mergeSubagentRunViews(
+  current: AgentSubagentRunView[],
+  incoming: AgentSubagentRunView[],
+): AgentSubagentRunView[] {
+  return incoming.reduceRight((merged, next) => upsertSubagentRunView(merged, next), current);
+}
+
+/** Keep a late persistence promise from reopening the same finished child run. */
+export function upsertSubagentRunView(
+  current: AgentSubagentRunView[],
+  next: AgentSubagentRunView,
+): AgentSubagentRunView[] {
+  const index = current.findIndex((run) => run.runId === next.runId);
+  if (index === -1) return [next, ...current];
+  const previous = current[index]!;
+  if (isTerminalSubagentRunView(previous.state) && !isTerminalSubagentRunView(next.state)) {
+    return current;
+  }
+  // A terminal result outranks an in-flight active write even when its promise
+  // resolves later or a wall-clock timestamp has moved backwards.
+  if (
+    previous.updatedAt > next.updatedAt &&
+    !(isTerminalSubagentRunView(next.state) && !isTerminalSubagentRunView(previous.state))
+  ) {
+    return current;
+  }
+  const updated = current.slice();
+  updated[index] = next;
+  return updated;
+}
+
+function isTerminalSubagentRunView(state: AgentSubagentRunView['state']): boolean {
+  return (
+    state === 'completed' ||
+    state === 'incomplete' ||
+    state === 'failed' ||
+    state === 'conflicted' ||
+    state === 'canceled' ||
+    state === 'interrupted'
+  );
+}

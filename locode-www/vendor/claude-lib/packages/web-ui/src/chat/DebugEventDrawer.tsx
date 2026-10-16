@@ -43,9 +43,12 @@ export function DebugEventDrawer({
   const [page, setPage] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const selectedTraceId = debug?.selectedTraceId ?? debug?.activeTraceId;
+  const requestedRun = debug?.runs.find((run) => run.runId === debug?.selectedRunId);
   const selectedRunId =
-    debug?.selectedRunId ??
-    debug?.runs.find((run) => run.traceId === selectedTraceId && !run.parentRunId)?.runId;
+    requestedRun && requestedRun.traceId !== selectedTraceId
+      ? undefined
+      : (debug?.selectedRunId ??
+        debug?.runs.find((run) => run.traceId === selectedTraceId && !run.parentRunId)?.runId);
   const runOptions = useMemo(() => buildRunOptions(debug?.runs ?? []), [debug?.runs]);
   const traceEvents = useMemo(
     () =>
@@ -113,7 +116,11 @@ export function DebugEventDrawer({
   }, [follow, open, rawEvents.length, traceEvents.length]);
 
   if (!open) return null;
-  const selectedRun = debug?.runs.find((run) => run.runId === selectedRunId);
+  const selectedRun = debug?.runs.find(
+    (run) => run.traceId === selectedTraceId && run.runId === selectedRunId,
+  );
+  const awaitingSelectedRun = Boolean(selectedTraceId && !selectedRun);
+  const runStatus = selectedRun?.status ?? (awaitingSelectedRun ? 'loading' : 'idle');
   const requestAttemptCount = traceEvents.filter((event) =>
     /model\.upstream\.attempt\.started$/i.test(event.type),
   ).length;
@@ -146,8 +153,10 @@ export function DebugEventDrawer({
         <div className="inline-title">
           <Bug size={16} />
           <strong>{i18n.t('debug.title', { ns: 'agentChat' })}</strong>
-          <span className={`trace-status trace-status-${selectedRun?.status ?? 'idle'}`}>
-            {selectedRun?.status ?? 'idle'}
+          <span className={`trace-status trace-status-${runStatus}`}>
+            {awaitingSelectedRun
+              ? i18n.t('runtime.hostStatus.loading', { ns: 'agentChat' })
+              : runStatus}
           </span>
         </div>
         <div className="debug-header-actions">
@@ -183,8 +192,12 @@ export function DebugEventDrawer({
             }}
             disabled={!debug?.runs.length}
           >
-            {!debug?.runs.length ? (
-              <option value="">{i18n.t('debug.memoryEvents', { ns: 'agentChat' })}</option>
+            {!selectedRun ? (
+              <option value={selectedRunId ?? ''}>
+                {awaitingSelectedRun
+                  ? `${i18n.t('runtime.hostStatus.loading', { ns: 'agentChat' })} · ${selectedRunId ?? selectedTraceId}`
+                  : i18n.t('debug.memoryEvents', { ns: 'agentChat' })}
+              </option>
             ) : null}
             {runOptions.map(({ run, depth }) => (
               <option value={run.runId} key={run.runId}>

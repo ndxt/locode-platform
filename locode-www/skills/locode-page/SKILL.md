@@ -10,6 +10,13 @@ Create and repair concrete PageSchema JSON. Keep structure and behavior here; us
 required even when the user did not ask for visual polish. JSON is the default; an explicit TSX
 request or a capability PageSchema cannot express follows the separate TSX workflow in `locode`.
 
+New pages default to PC when no surface is explicitly requested: `.page.json`, `fileType:"page"`,
+`surface:"page"`; do not ask merely to confirm this default. Explicit mobile-only work follows
+`locode-mobile`. For explicit PC-and-mobile work, this skill owns the PC document; use separate
+document IDs, surface-specific navigation and acceptance for its mobile counterpart. Editing an
+existing target preserves its surface unless conversion is explicitly requested. Follow
+`skill://locode/references/business-delivery-workflow.md` for conflicting choices and source records.
+
 ## Choose the smallest applicable workflow
 
 1. Read the actual target, requirements and bound API/metadata contracts before changing behavior.

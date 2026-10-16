@@ -23,6 +23,14 @@ plan references its overall plan by the real document ID; task IDs are unique wi
 Read the parent plan's relevant goals/constraints, then details only for the next working batch.
 Do not automatically copy every local task into the overall plan or overwrite another person's plan.
 
+For planned page work, record the applicable surface scope and its source: PC by platform default
+when no surface was requested, explicit mobile-only, or explicit PC and mobile. Do not present the
+default as developer confirmation or ask merely to confirm it. Follow the page-surface selection
+rules in `skill://locode/references/business-delivery-workflow.md`: preserve existing targets on
+edits, resolve conflicting explicit choices, and plan independent document IDs, navigation and
+acceptance for both surfaces when both were requested. Existing mobile pages alone do not choose
+the surface for new pages. Reuse the agreed scope when resuming; do not silently convert targets.
+
 For planned database work, retain two independent actual targets: the application-bound resourceId
 and the native design docId. Read explicit choices from the session or complete selected plan,
 then resolve them through locode-db. One candidate may be selected automatically; multiple

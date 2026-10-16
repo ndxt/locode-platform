@@ -59,11 +59,18 @@ dependent work. These are developer workflows; Agent Bubble uses its application
 
 Invoke only the skills for artifacts being changed:
 
+For new pages without an explicit surface requirement, default to PC: `.page.json`,
+`fileType:"page"`, `surface:"page"`. Do not ask merely to confirm this default. Honor explicit
+mobile-only or PC-and-mobile scope; preserve an existing target's surface on edits. Apply the
+page-surface selection rules in `references/business-delivery-workflow.md` when choosing or
+planning page outputs; a mobile example or active mobile document is not a new-page requirement.
+
 | Current task                                             | Skill / required route                                                      |
 | -------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Requirement analysis, clarification or change            | `locode-requirements`                                                       |
 | DB metadata or table structure                           | `locode-db`                                                                 |
 | PageSchema JSON                                          | `locode-page`; visible backend/admin pages also require `locode-page-theme` |
+| Explicit mobile page or existing mobile target edit      | `locode-mobile`; PC-and-mobile work follows each surface's own route        |
 | React/TSX page explicitly requested, or JSON impractical | `locode-react-page`; JSON remains the default                               |
 | Gateway API                                              | `locode-api`                                                                |
 | Menu definition or backend menu sync                     | `locode-menu`                                                               |

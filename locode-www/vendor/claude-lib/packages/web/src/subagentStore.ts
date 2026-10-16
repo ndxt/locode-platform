@@ -137,134 +137,39 @@ export class BrowserSubagentRunStore {
     return records.slice(0, Math.max(0, query.limit ?? records.length));
   }
 
+  /** Pure display projection; this does not read or write IndexedDB. */
+  projectSnapshot(
+    snapshot: SubagentRunSnapshotLike,
+    context: RecordSubagentEventContext = {},
+  ): WebSubagentRunRecord {
+    return projectSubagentRunRecord(snapshot, context);
+  }
+
   async upsertSnapshot(
     snapshot: SubagentRunSnapshotLike,
     context: RecordSubagentEventContext = {},
   ): Promise<WebSubagentRunRecord> {
+    return await this.persistSnapshot(snapshot, context, false);
+  }
+
+  private async persistSnapshot(
+    snapshot: SubagentRunSnapshotLike,
+    context: RecordSubagentEventContext,
+    streamEvent: boolean,
+  ): Promise<WebSubagentRunRecord> {
     return await this.db.transaction('rw', this.db.subagentRuns, async () => {
       const existing = await this.db.subagentRuns.get(snapshot.runId);
-      const now = context.now ?? new Date().toISOString();
-      const identity = stableSubagentIdentity(
-        snapshot.runId,
-        snapshot.displayName ?? existing?.displayName,
-      );
-      const result = asRecord(snapshot.result);
-      const usage = asRecord(result?.usage);
-      const metrics = asRecord(result?.metrics);
-      const state = normalizeSubagentState(snapshot.state, result?.status);
-      const record: WebSubagentRunRecord = {
-        id: snapshot.runId,
-        runId: snapshot.runId,
-        rootRunId: snapshot.rootRunId || existing?.rootRunId || snapshot.runId,
-        parentRunId: snapshot.parentRunId ?? existing?.parentRunId,
-        traceId: snapshot.traceId || existing?.traceId || context.traceId || snapshot.runId,
-        projectId: context.projectId ?? existing?.projectId,
-        sessionId: context.sessionId ?? snapshot.sessionId ?? existing?.sessionId,
-        rootSessionId: context.rootSessionId ?? snapshot.rootSessionId ?? existing?.rootSessionId,
-        agentId: snapshot.agentId || existing?.agentId || snapshot.runId,
-        engineId: context.engineId ?? existing?.engineId,
-        displayName: identity.displayName,
-        colorIndex: identity.colorIndex,
-        role: snapshot.agentType || existing?.role || 'general-purpose',
-        description: snapshot.description || existing?.description || 'Subagent task',
-        access: snapshot.access ?? existing?.access ?? 'read',
-        writeScopes: snapshot.writeScopes ?? existing?.writeScopes ?? [],
-        background: snapshot.background ?? existing?.background ?? false,
-        model: snapshot.model ?? existing?.model,
-        provider: context.provider ?? existing?.provider,
-        clientBuildId: context.clientBuildId ?? existing?.clientBuildId,
-        hostInstanceId: context.hostInstanceId ?? existing?.hostInstanceId,
-        pageWorkflowProtocolVersion:
-          context.pageWorkflowProtocolVersion ?? existing?.pageWorkflowProtocolVersion,
-        toolRegistryFingerprint:
-          context.toolRegistryFingerprint ?? existing?.toolRegistryFingerprint,
-        historicalRuntime: existing?.historicalRuntime,
-        terminalSource:
-          terminalSource(result, state, snapshot.schedulerErrorCode) ?? existing?.terminalSource,
-        activeMs:
-          activeDurationMs(
-            snapshot,
-            existing,
-            state,
-            now,
-            numberValue(metrics?.permissionWaitMs),
-            numberValue(metrics?.writerWaitMs),
-          ) ?? existing?.activeMs,
-        permissionWaitMs: numberValue(metrics?.permissionWaitMs) ?? existing?.permissionWaitMs,
-        writerWaitMs:
-          numberValue(metrics?.writerWaitMs) ?? snapshot.queueWaitMs ?? existing?.writerWaitMs,
-        lastMilestone:
-          stringValue(metrics?.lastMilestone) ??
-          stringValue(metrics?.phase) ??
-          existing?.lastMilestone,
-        state,
-        latestActivity:
-          snapshot.currentActivity ??
-          (state === 'conflicted' ? stringArray(result?.blockers)[0] : undefined) ??
-          existing?.latestActivity,
-        retryAt:
-          state === 'queued' && snapshot.retryReason === 'network'
-            ? snapshot.retryAt
-            : state === 'waiting_rate_limit'
-              ? (snapshot.retryAt ?? existing?.retryAt)
-              : undefined,
-        retryReason:
-          state === 'queued' && snapshot.retryReason === 'network' ? 'network' : undefined,
-        schedulerRequestId:
-          state === 'queued' && snapshot.retryReason === 'network'
-            ? snapshot.schedulerRequestId
-            : undefined,
-        limitingDimension:
-          state === 'waiting_rate_limit'
-            ? (snapshot.limitingDimension ?? existing?.limitingDimension)
-            : undefined,
-        attempt: snapshot.attempt ?? existing?.attempt,
-        queueWaitMs: snapshot.queueWaitMs ?? existing?.queueWaitMs,
-        schedulerPoolId: snapshot.schedulerPoolId ?? existing?.schedulerPoolId,
-        schedulerErrorCode: snapshot.schedulerErrorCode ?? existing?.schedulerErrorCode,
-        summary: stringValue(result?.summary) ?? existing?.summary,
-        errorCode:
-          stringValue(result?.errorCode) ?? snapshot.schedulerErrorCode ?? existing?.errorCode,
-        errorMessage: stringValue(result?.errorMessage) ?? existing?.errorMessage,
-        inputTokens: numberValue(usage?.inputTokens) ?? existing?.inputTokens,
-        inputCacheTokens: numberValue(usage?.inputCacheTokens) ?? existing?.inputCacheTokens,
-        outputTokens: numberValue(usage?.outputTokens) ?? existing?.outputTokens,
-        phase: stringValue(metrics?.phase) ?? existing?.phase,
-        turns: numberValue(metrics?.turns) ?? existing?.turns,
-        modelRequests: numberValue(metrics?.modelRequests) ?? existing?.modelRequests,
-        modelDurationMs: numberValue(metrics?.modelDurationMs) ?? existing?.modelDurationMs,
-        resourceReads: numberValue(metrics?.resourceReads) ?? existing?.resourceReads,
-        uniqueResourceReads:
-          numberValue(metrics?.uniqueResourceReads) ?? existing?.uniqueResourceReads,
-        duplicateResourceReads:
-          numberValue(metrics?.duplicateResourceReads) ?? existing?.duplicateResourceReads,
-        contextPackResources:
-          numberValue(metrics?.contextPackResources) ?? existing?.contextPackResources,
-        contextLoads: numberValue(metrics?.contextLoads) ?? existing?.contextLoads,
-        writeCalls: numberValue(metrics?.writeCalls) ?? existing?.writeCalls,
-        editCalls: numberValue(metrics?.editCalls) ?? existing?.editCalls,
-        submitAttempts: numberValue(metrics?.submitAttempts) ?? existing?.submitAttempts,
-        submitRejected: numberValue(metrics?.submitRejected) ?? existing?.submitRejected,
-        submitSucceeded: numberValue(metrics?.submitSucceeded) ?? existing?.submitSucceeded,
-        schemaIssueCount: numberValue(metrics?.schemaIssueCount) ?? existing?.schemaIssueCount,
-        validateCalls: numberValue(metrics?.validateCalls) ?? existing?.validateCalls,
-        validateSucceeded: numberValue(metrics?.validateSucceeded) ?? existing?.validateSucceeded,
-        diffCalls: numberValue(metrics?.diffCalls) ?? existing?.diffCalls,
-        diffSucceeded: numberValue(metrics?.diffSucceeded) ?? existing?.diffSucceeded,
-        firstWriteAfterMs: numberValue(metrics?.firstWriteAfterMs) ?? existing?.firstWriteAfterMs,
-        createdAt: dateValue(snapshot.createdAt) ?? existing?.createdAt ?? now,
-        startedAt:
-          dateValue(snapshot.startedAt) ??
-          existing?.startedAt ??
-          (state === 'queued' || state === 'waiting_rate_limit' || state === 'waiting_writer'
-            ? undefined
-            : now),
-        completedAt:
-          dateValue(snapshot.completedAt) ??
-          existing?.completedAt ??
-          (TERMINAL_STATES.has(state) ? now : undefined),
-        updatedAt: now,
-      };
+      const state = normalizeSubagentState(snapshot.state, asRecord(snapshot.result)?.status);
+      // Recheck inside the write transaction: a stream fallback may have read
+      // an active record before the coordinator's terminal snapshot was saved.
+      if (
+        existing &&
+        TERMINAL_STATES.has(existing.state) &&
+        (streamEvent || !TERMINAL_STATES.has(state))
+      ) {
+        return existing;
+      }
+      const record = projectSubagentRunRecord(snapshot, context, existing);
       await this.db.subagentRuns.put(record);
       return record;
     });
@@ -286,7 +191,7 @@ export class BrowserSubagentRunStore {
     try {
       if (type === 'subagent_start') {
         const runId = stringValue(input.runId) ?? agentId;
-        return await this.upsertSnapshot(
+        return await this.persistSnapshot(
           {
             runId,
             rootRunId: stringValue(input.rootRunId) ?? context.rootRunId ?? runId,
@@ -315,6 +220,7 @@ export class BrowserSubagentRunStore {
             startedAt: dateValue(input.startedAt),
           },
           context,
+          true,
         );
       }
 
@@ -330,7 +236,7 @@ export class BrowserSubagentRunStore {
           stringValue(input.state) ??
           stringValue(resultRecord?.status) ??
           (input.isError === true ? 'failed' : 'completed');
-        return await this.upsertSnapshot(
+        return await this.persistSnapshot(
           {
             ...snapshotFromRecord(existing),
             state,
@@ -339,6 +245,7 @@ export class BrowserSubagentRunStore {
             result,
           },
           context,
+          true,
         );
       }
 
@@ -352,7 +259,7 @@ export class BrowserSubagentRunStore {
           nested.retryReason === 'network' &&
           nested.phase === 'retrying' &&
           nextState === 'queued';
-        return await this.upsertSnapshot(
+        return await this.persistSnapshot(
           {
             ...snapshotFromRecord(existing),
             state: nextState,
@@ -383,6 +290,7 @@ export class BrowserSubagentRunStore {
             schedulerErrorCode: stringValue(nested?.errorCode) ?? existing.schedulerErrorCode,
           },
           context,
+          true,
         );
       }
 
@@ -394,25 +302,151 @@ export class BrowserSubagentRunStore {
   }
 
   async recoverInterrupted(query: Pick<SubagentRunQuery, 'projectId' | 'sessionId'> = {}) {
-    const records = await this.list({ ...query, includeTerminal: false });
-    if (records.length === 0) return 0;
-    const now = new Date().toISOString();
-    await this.db.subagentRuns.bulkPut(
-      records.map((record) => ({
-        ...record,
-        state: 'interrupted' as const,
-        retryAt: undefined,
-        retryReason: undefined,
-        schedulerRequestId: undefined,
-        limitingDimension: undefined,
-        errorCode: 'AGENT_HOST_RESTARTED',
-        errorMessage: 'The browser host restarted before this subagent completed.',
-        completedAt: now,
-        updatedAt: now,
-      })),
-    );
-    return records.length;
+    return await this.db.transaction('rw', this.db.subagentRuns, async () => {
+      const records = await this.list({ ...query, includeTerminal: false });
+      if (records.length === 0) return 0;
+      const now = new Date().toISOString();
+      await this.db.subagentRuns.bulkPut(
+        records.map((record) => ({
+          ...record,
+          state: 'interrupted' as const,
+          retryAt: undefined,
+          retryReason: undefined,
+          schedulerRequestId: undefined,
+          limitingDimension: undefined,
+          errorCode: 'AGENT_HOST_RESTARTED',
+          errorMessage: 'The browser host restarted before this subagent completed.',
+          completedAt: now,
+          updatedAt: now,
+        })),
+      );
+      return records.length;
+    });
   }
+}
+
+function projectSubagentRunRecord(
+  snapshot: SubagentRunSnapshotLike,
+  context: RecordSubagentEventContext,
+  existing?: WebSubagentRunRecord,
+): WebSubagentRunRecord {
+  const state = normalizeSubagentState(snapshot.state, asRecord(snapshot.result)?.status);
+  const now = context.now ?? new Date().toISOString();
+  const identity = stableSubagentIdentity(
+    snapshot.runId,
+    snapshot.displayName ?? existing?.displayName,
+  );
+  const result = asRecord(snapshot.result);
+  const usage = asRecord(result?.usage);
+  const metrics = asRecord(result?.metrics);
+  const record: WebSubagentRunRecord = {
+    id: snapshot.runId,
+    runId: snapshot.runId,
+    rootRunId: snapshot.rootRunId || existing?.rootRunId || snapshot.runId,
+    parentRunId: snapshot.parentRunId ?? existing?.parentRunId,
+    traceId: snapshot.traceId || existing?.traceId || context.traceId || snapshot.runId,
+    projectId: context.projectId ?? existing?.projectId,
+    sessionId: context.sessionId ?? snapshot.sessionId ?? existing?.sessionId,
+    rootSessionId: context.rootSessionId ?? snapshot.rootSessionId ?? existing?.rootSessionId,
+    agentId: snapshot.agentId || existing?.agentId || snapshot.runId,
+    engineId: context.engineId ?? existing?.engineId,
+    displayName: identity.displayName,
+    colorIndex: identity.colorIndex,
+    role: snapshot.agentType || existing?.role || 'general-purpose',
+    description: snapshot.description || existing?.description || 'Subagent task',
+    access: snapshot.access ?? existing?.access ?? 'read',
+    writeScopes: snapshot.writeScopes ?? existing?.writeScopes ?? [],
+    background: snapshot.background ?? existing?.background ?? false,
+    model: snapshot.model ?? existing?.model,
+    provider: context.provider ?? existing?.provider,
+    clientBuildId: context.clientBuildId ?? existing?.clientBuildId,
+    hostInstanceId: context.hostInstanceId ?? existing?.hostInstanceId,
+    pageWorkflowProtocolVersion:
+      context.pageWorkflowProtocolVersion ?? existing?.pageWorkflowProtocolVersion,
+    toolRegistryFingerprint: context.toolRegistryFingerprint ?? existing?.toolRegistryFingerprint,
+    historicalRuntime: existing?.historicalRuntime,
+    terminalSource:
+      terminalSource(result, state, snapshot.schedulerErrorCode) ?? existing?.terminalSource,
+    activeMs:
+      activeDurationMs(
+        snapshot,
+        existing,
+        state,
+        now,
+        numberValue(metrics?.permissionWaitMs),
+        numberValue(metrics?.writerWaitMs),
+      ) ?? existing?.activeMs,
+    permissionWaitMs: numberValue(metrics?.permissionWaitMs) ?? existing?.permissionWaitMs,
+    writerWaitMs:
+      numberValue(metrics?.writerWaitMs) ?? snapshot.queueWaitMs ?? existing?.writerWaitMs,
+    lastMilestone:
+      stringValue(metrics?.lastMilestone) ?? stringValue(metrics?.phase) ?? existing?.lastMilestone,
+    state,
+    latestActivity:
+      snapshot.currentActivity ??
+      (state === 'conflicted' ? stringArray(result?.blockers)[0] : undefined) ??
+      existing?.latestActivity,
+    retryAt:
+      state === 'queued' && snapshot.retryReason === 'network'
+        ? snapshot.retryAt
+        : state === 'waiting_rate_limit'
+          ? (snapshot.retryAt ?? existing?.retryAt)
+          : undefined,
+    retryReason: state === 'queued' && snapshot.retryReason === 'network' ? 'network' : undefined,
+    schedulerRequestId:
+      state === 'queued' && snapshot.retryReason === 'network'
+        ? snapshot.schedulerRequestId
+        : undefined,
+    limitingDimension:
+      state === 'waiting_rate_limit'
+        ? (snapshot.limitingDimension ?? existing?.limitingDimension)
+        : undefined,
+    attempt: snapshot.attempt ?? existing?.attempt,
+    queueWaitMs: snapshot.queueWaitMs ?? existing?.queueWaitMs,
+    schedulerPoolId: snapshot.schedulerPoolId ?? existing?.schedulerPoolId,
+    schedulerErrorCode: snapshot.schedulerErrorCode ?? existing?.schedulerErrorCode,
+    summary: stringValue(result?.summary) ?? existing?.summary,
+    errorCode: stringValue(result?.errorCode) ?? snapshot.schedulerErrorCode ?? existing?.errorCode,
+    errorMessage: stringValue(result?.errorMessage) ?? existing?.errorMessage,
+    inputTokens: numberValue(usage?.inputTokens) ?? existing?.inputTokens,
+    inputCacheTokens: numberValue(usage?.inputCacheTokens) ?? existing?.inputCacheTokens,
+    outputTokens: numberValue(usage?.outputTokens) ?? existing?.outputTokens,
+    phase: stringValue(metrics?.phase) ?? existing?.phase,
+    turns: numberValue(metrics?.turns) ?? existing?.turns,
+    modelRequests: numberValue(metrics?.modelRequests) ?? existing?.modelRequests,
+    modelDurationMs: numberValue(metrics?.modelDurationMs) ?? existing?.modelDurationMs,
+    resourceReads: numberValue(metrics?.resourceReads) ?? existing?.resourceReads,
+    uniqueResourceReads: numberValue(metrics?.uniqueResourceReads) ?? existing?.uniqueResourceReads,
+    duplicateResourceReads:
+      numberValue(metrics?.duplicateResourceReads) ?? existing?.duplicateResourceReads,
+    contextPackResources:
+      numberValue(metrics?.contextPackResources) ?? existing?.contextPackResources,
+    contextLoads: numberValue(metrics?.contextLoads) ?? existing?.contextLoads,
+    writeCalls: numberValue(metrics?.writeCalls) ?? existing?.writeCalls,
+    editCalls: numberValue(metrics?.editCalls) ?? existing?.editCalls,
+    submitAttempts: numberValue(metrics?.submitAttempts) ?? existing?.submitAttempts,
+    submitRejected: numberValue(metrics?.submitRejected) ?? existing?.submitRejected,
+    submitSucceeded: numberValue(metrics?.submitSucceeded) ?? existing?.submitSucceeded,
+    schemaIssueCount: numberValue(metrics?.schemaIssueCount) ?? existing?.schemaIssueCount,
+    validateCalls: numberValue(metrics?.validateCalls) ?? existing?.validateCalls,
+    validateSucceeded: numberValue(metrics?.validateSucceeded) ?? existing?.validateSucceeded,
+    diffCalls: numberValue(metrics?.diffCalls) ?? existing?.diffCalls,
+    diffSucceeded: numberValue(metrics?.diffSucceeded) ?? existing?.diffSucceeded,
+    firstWriteAfterMs: numberValue(metrics?.firstWriteAfterMs) ?? existing?.firstWriteAfterMs,
+    createdAt: dateValue(snapshot.createdAt) ?? existing?.createdAt ?? now,
+    startedAt:
+      dateValue(snapshot.startedAt) ??
+      existing?.startedAt ??
+      (state === 'queued' || state === 'waiting_rate_limit' || state === 'waiting_writer'
+        ? undefined
+        : now),
+    completedAt:
+      dateValue(snapshot.completedAt) ??
+      existing?.completedAt ??
+      (TERMINAL_STATES.has(state) ? now : undefined),
+    updatedAt: now,
+  };
+  return record;
 }
 
 export function createBrowserSubagentRunStore(

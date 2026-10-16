@@ -6,12 +6,14 @@ Source: `packages/schema/contracts/gateway`
 - kind: `loop-start`
 - nodeType: `loop-start`
 - category: `gateway-flow`
-- description: 开始遍历数组或集合，并把当前项送入循环体
+- description: 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-flow/loop-start.md).
 
 ## Config Props
 
 - `cycleType`: enum; default=forEach; enum=forEach | range | traverseTree; setter=enum - 循环方式：forEach|range|traverseTree，默认forEach
-- `loopObject`: string; expression; default=; setter=expression; dependsOn={"field":"cycleType","op":"in","values":["forEach","traverseTree"]} - forEach/traverseTree 的遍历对象，通常为数据集引用
+- `loopObject`: string; expression; default=; setter=expression; dependsOn={"field":"cycleType","op":"in","values":["forEach","traverseTree"]} - forEach/traverseTree 的遍历对象；每轮当前值写入本循环节点 ID 的数据集
 - `rangeBegin`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 起始值，默认0
 - `rangeEnd`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 结束值（不包含），默认0
 - `rangeStep`: number; default=1; dependsOn={"field":"cycleType","value":"range"} - range 步长，默认1

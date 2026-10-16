@@ -11,6 +11,15 @@ Preserve existing document ids and page metadata; allocate new ids using
 `skill://locode/references/artifact-identity.md`.
 Ordinary generation does not require ontology. Menu visibility is not API data permission.
 
+Use this route when mobile output is explicitly requested or when editing an existing mobile
+target. New pages without an explicit surface requirement default to PC through `locode-page`;
+do not infer mobile scope from approval/personnel use cases, examples or an open mobile page.
+Explicit mobile-only scope creates only the requested mobile pages. Explicit PC-and-mobile scope
+uses independent document IDs, corresponding navigation and separate acceptance for each surface.
+Preserve an existing target's surface on edits unless conversion is explicitly requested; this
+rule does not convert existing mobile pages to PC. Use
+`skill://locode/references/business-delivery-workflow.md` for source records and conflicting choices.
+
 ## Required starting context
 
 Read `references/mobile-page-schema.md`, `references/mobile-patterns.md`, and

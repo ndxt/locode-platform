@@ -31,6 +31,14 @@ from data samples remains an assumption until adopted. Reuse built-in users, uni
 workflow capabilities when applicable; configuring their business use is different from rebuilding
 those systems. Ontology is not required for a complete requirements document.
 
+For page delivery, retain an explicit PC, mobile-only or PC-and-mobile requirement and its actual
+source. If no surface was requested, record PC as the platform default, not a developer-confirmed
+requirement, and do not ask merely to confirm that default. Existing mobile pages, examples and
+approval/personnel use cases do not imply mobile-only scope. Explicit conflicting surface choices
+need clarification for the affected pages. Hand off the choice/source and separate acceptance for
+explicit dual-surface work to `skill://locode/references/business-delivery-workflow.md`; editing an
+existing page preserves its surface unless the developer explicitly requests conversion.
+
 ## Clarifications
 
 Ask for the decision and its business consequence, using concrete alternatives where helpful.

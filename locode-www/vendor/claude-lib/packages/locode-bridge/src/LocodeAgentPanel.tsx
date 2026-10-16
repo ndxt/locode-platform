@@ -91,6 +91,7 @@ import {
   type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
 import { LatestWorkspaceRefresh } from './workspaceRefresh.js';
+import { SubagentPersistenceQueue } from './subagentPersistenceQueue.js';
 import {
   LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY,
   prepareLocodeDesignPlanFilePath,
@@ -187,7 +188,11 @@ import {
   isLocodeAgentDebugCommand,
   type LocodeAgentDebugCommand,
 } from './agentDebugCommands.js';
-import { subagentRunView } from './subagentRunView.js';
+import {
+  mergeSubagentRunViews,
+  subagentRunView,
+  upsertSubagentRunView,
+} from './subagentRunView.js';
 import {
   isConfirmedDictionaryWrite,
   publishConfirmedDictionaryWriteRefresh,
@@ -404,8 +409,14 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [agentDebugVisible, setAgentDebugVisible] = useState(false);
   const [agentDebugRuns, setAgentDebugRuns] = useState<AgentTraceRunView[]>([]);
   const [agentDebugEvents, setAgentDebugEvents] = useState<AgentTraceEventView[]>([]);
-  const [agentDebugSelectedTraceId, setAgentDebugSelectedTraceId] = useState<string>();
-  const [agentDebugSelectedRunId, setAgentDebugSelectedRunId] = useState<string>();
+  const [agentDebugSelection, setAgentDebugSelection] = useState<{
+    traceId?: string;
+    runId?: string;
+  }>({});
+  const agentDebugSelectionRef = useRef(agentDebugSelection);
+  const agentDebugReadGenerationRef = useRef(0);
+  const { traceId: agentDebugSelectedTraceId, runId: agentDebugSelectedRunId } =
+    agentDebugSelection;
   const [agentDebugActiveTraceId, setAgentDebugActiveTraceId] = useState<string>();
   const [agentDebugLoading, setAgentDebugLoading] = useState(false);
   const [agentDebugExporting, setAgentDebugExporting] = useState(false);
@@ -531,7 +542,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      await refreshAgentDebug(host);
+      await refreshAgentDebug(host, undefined, undefined, () => !disposed);
       if (!disposed) timer = setTimeout(() => void poll(), 2_000);
     };
     timer = setTimeout(() => void poll(), 2_000);
@@ -1103,17 +1114,39 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       return;
     }
     let disposed = false;
+    const session = host.session;
+    setSubagentThread(undefined);
+    const context = subagentPersistenceContext(host);
+    const persistence = new SubagentPersistenceQueue(
+      (run) => host.subagentStore.upsertSnapshot(run, context),
+      (error) => console.warn('[agent-subagent-store] failed to persist run', error),
+    );
+    // A host can resume a plan's original session in place. Project its current
+    // native runs before any storage wait, replacing the previous session's squad.
+    const liveRuns = session.listSubagents();
+    setSubagentRuns(
+      liveRuns.map((run) => subagentRunView(host.subagentStore.projectSnapshot(run, context))),
+    );
+    for (const run of liveRuns) persistence.enqueue(run);
     void refreshSubagentRuns(host);
-    const unsubscribe = host.session.subscribeSubagents((update) => {
-      if (update.run.background) {
+    const unsubscribe = session.subscribeSubagents((update) => {
+      if (
+        disposed ||
+        hostRef.current !== host ||
+        host.session !== session ||
+        !hostHasCurrentOwner(host)
+      )
+        return;
+      if (update.run.background || isTerminalSubagentState(update.run.state)) {
         setTimelineItems((current) =>
           reduceBackgroundSubagentRunUpdate(current, update.run, update.event),
         );
       }
-      void persistSubagentRun(host, update.run).then((view) => {
-        if (disposed || !view) return;
-        setSubagentRuns((current) => upsertSubagentRunView(current, view));
-      });
+      // Native state is authoritative even while IndexedDB is busy. This is a
+      // display projection, not a durable-save acknowledgement.
+      const view = subagentRunView(host.subagentStore.projectSnapshot(update.run, context));
+      setSubagentRuns((current) => upsertSubagentRunView(current, view));
+      persistence.enqueue(update.run);
       applyRuntimePermissionEvent(update.event, permissionRunIdentity(update.run));
       if (isTerminalSubagentState(update.run.state)) {
         finalizePendingPermissionsForRun(
@@ -1125,8 +1158,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     return () => {
       disposed = true;
       unsubscribe();
+      persistence.close();
     };
-  }, [host]);
+  }, [host, host?.session]);
 
   useEffect(() => {
     return bus.subscribe((event) => {
@@ -1525,40 +1559,20 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   async function refreshSubagentRuns(nextHost = hostRef.current) {
     if (!nextHost) return;
-    const liveRuns = nextHost.session.listSubagents();
-    if (liveRuns.length > 0) {
-      await Promise.all(liveRuns.map((run) => persistSubagentRun(nextHost, run)));
-    }
+    const session = nextHost.session;
     const records = await nextHost.subagentStore.list({
       projectId: nextHost.projectId,
-      sessionId: nextHost.session.id,
+      sessionId: session.id,
       newestFirst: true,
       limit: 100,
     });
-    setSubagentRuns(records.map(subagentRunView));
-  }
-
-  async function persistSubagentRun(
-    nextHost: LocodeRuntimeHost,
-    run: SubagentRun,
-  ): Promise<AgentSubagentRunView | undefined> {
-    try {
-      const record = await nextHost.subagentStore.upsertSnapshot(run, {
-        projectId: nextHost.projectId,
-        sessionId: nextHost.session.id,
-        rootSessionId: nextHost.session.id,
-        engineId: nextHost.engineId,
-        provider: nextHost.provider,
-        clientBuildId: nextHost.runtimeIdentity.clientBuildId,
-        hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
-        pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
-        toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
-      });
-      return subagentRunView(record);
-    } catch (error) {
-      console.warn('[agent-subagent-store] failed to persist run', error);
-      return undefined;
-    }
+    if (
+      hostRef.current !== nextHost ||
+      nextHost.session !== session ||
+      !hostHasCurrentOwner(nextHost)
+    )
+      return;
+    setSubagentRuns((current) => mergeSubagentRunViews(current, records.map(subagentRunView)));
   }
 
   async function openSubagentThread(runId: string) {
@@ -1624,6 +1638,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
   }
 
+  function selectAgentDebugTrace(traceId?: string, runId?: string): void {
+    const selection = { traceId, runId };
+    agentDebugSelectionRef.current = selection;
+    agentDebugReadGenerationRef.current += 1;
+    setAgentDebugSelection(selection);
+    setAgentDebugEvents([]);
+    setAgentDebugWarning(undefined);
+  }
+
   async function refreshAgentDebug(
     nextHost = hostRef.current,
     requestedTraceId?: string,
@@ -1631,26 +1654,42 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     canApply = () => true,
   ): Promise<void> {
     if (!nextHost) return;
+    const isScopeCurrent = () =>
+      canApply() &&
+      hostHasCurrentOwner(nextHost) &&
+      (hostRef.current === nextHost ||
+        hostCacheRef.current.get(nextHost.engineId)?.host === nextHost);
+    if (!isScopeCurrent()) return;
+    if (requestedTraceId) {
+      const current = agentDebugSelectionRef.current;
+      selectAgentDebugTrace(
+        requestedTraceId,
+        requestedRunId ?? (current.traceId === requestedTraceId ? current.runId : undefined),
+      );
+    }
+    const selection = agentDebugSelectionRef.current;
+    const generation = ++agentDebugReadGenerationRef.current;
+    const isCurrent = () => generation === agentDebugReadGenerationRef.current && isScopeCurrent();
     setAgentDebugLoading(true);
     try {
-      await nextHost.traceRecorder.flush();
-      if (!canApply()) return;
+      // Read the committed local snapshot. Full flush also waits for a moving
+      // event chain and the sidecar mirror; export keeps that stronger barrier.
       const records = await nextHost.traceRecorder.listRuns({
         projectId: nextHost.projectId,
         limit: 200,
         newestFirst: true,
       });
-      if (!canApply()) return;
+      if (!isCurrent()) return;
       const requestRecords = await nextHost.db.aiRequestLogs
         .where('projectId')
         .equals(nextHost.projectId)
         .toArray();
-      if (!canApply()) return;
+      if (!isCurrent()) return;
       const subagentRecords = await nextHost.subagentStore.list({
         projectId: nextHost.projectId,
         limit: 500,
       });
-      if (!canApply()) return;
+      if (!isCurrent()) return;
       const subagentsByRunId = new Map(subagentRecords.map((record) => [record.runId, record]));
       const requestSummaries = aggregateTraceRequestRecords(requestRecords);
       const runs = records.map((record) =>
@@ -1661,31 +1700,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           subagentsByRunId.get(record.runId),
         ),
       );
-      const requestedRun = requestedRunId
-        ? runs.find(
-            (run) =>
-              run.runId === requestedRunId &&
-              (!requestedTraceId || run.traceId === requestedTraceId),
-          )
-        : undefined;
-      const currentRun = agentDebugSelectedRunId
-        ? runs.find((run) => run.runId === agentDebugSelectedRunId)
-        : undefined;
-      const preferredTraceId =
-        requestedTraceId ??
-        requestedRun?.traceId ??
-        currentRun?.traceId ??
-        agentDebugSelectedTraceId ??
-        agentDebugActiveTraceId;
+      const activeTrace = activeTraceContextRef.current;
       const traceId =
-        preferredTraceId && runs.some((run) => run.traceId === preferredTraceId)
-          ? preferredTraceId
-          : runs[0]?.traceId;
-      const selectedRun =
-        requestedRun ??
-        (currentRun?.traceId === traceId ? currentRun : undefined) ??
-        runs.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
-        runs.find((run) => run.traceId === traceId);
+        selection.traceId ??
+        (activeTrace?.sessionId === nextHost.session.id ? activeTrace.traceId : undefined) ??
+        runs[0]?.traceId;
+      const selectedRun = selection.runId
+        ? runs.find((run) => run.traceId === traceId && run.runId === selection.runId)
+        : (runs.find((run) => run.traceId === traceId && run.runId === run.rootRunId) ??
+          runs.find((run) => run.traceId === traceId));
       let eventRecords: WebAgentTraceEventRecord[] = [];
       let totalEventRecords = 0;
       if (traceId) {
@@ -1699,10 +1722,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           nextHost.db.agentTraceEvents.where('traceId').equals(traceId).count(),
         ]);
       }
-      if (!canApply()) return;
+      if (!isCurrent()) return;
       setAgentDebugRuns(runs);
-      setAgentDebugSelectedTraceId(traceId);
-      setAgentDebugSelectedRunId(selectedRun?.runId);
+      const resolvedSelection = { traceId, runId: selection.runId ?? selectedRun?.runId };
+      agentDebugSelectionRef.current = resolvedSelection;
+      setAgentDebugSelection(resolvedSelection);
       setAgentDebugEvents(dedupeTraceEventRecords(eventRecords).map(traceEventView));
       const mirror = nextHost.traceRecorder.getMirrorStatus();
       const serverBuildId = nextHost.traceRecorder.getServerBuildId();
@@ -1726,9 +1750,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           : undefined,
       );
     } catch (error) {
-      if (canApply()) setAgentDebugWarning(`Trace 读取失败：${errorToMessage(error)}`);
+      if (isCurrent()) setAgentDebugWarning(`Trace 读取失败：${errorToMessage(error)}`);
     } finally {
-      if (canApply()) setAgentDebugLoading(false);
+      if (isCurrent()) setAgentDebugLoading(false);
     }
   }
 
@@ -2605,7 +2629,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
     activeTraceContextRef.current = trace;
     setAgentDebugActiveTraceId(trace.traceId);
-    setAgentDebugSelectedTraceId(trace.traceId);
+    selectAgentDebugTrace(trace.traceId, trace.runId);
     const migration: { prompt?: string; count: number } = await preparePageWorkflowMigration(
       nextHost,
       text,
@@ -2751,7 +2775,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         await refreshAttachmentHistory(nextHost);
         await refreshSessions(nextHost);
         await refreshQueuedUserInputs(nextHost);
-        await refreshAgentDebug(nextHost, trace.traceId);
+        await refreshAgentDebug(nextHost);
       }
     }
     return preflightFailed ? { attachments: inputAttachments } : undefined;
@@ -2940,8 +2964,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         sidecarWarning = `浏览器本地 Trace 已清理，但无法连接 sidecar 完成清理（${errorToMessage(error)}），服务端 JSONL 可能仍有残留。`;
       }
       if (traceId === agentDebugActiveTraceId) setAgentDebugActiveTraceId(undefined);
-      setAgentDebugSelectedTraceId(undefined);
-      setAgentDebugSelectedRunId(undefined);
+      selectAgentDebugTrace();
       await refreshAgentDebug(nextHost);
       if (sidecarWarning) {
         setAgentDebugWarning((current) =>
@@ -2977,35 +3000,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     if (!permissionEvent || event.type === 'subagent_event') {
       setTimelineItems((current) => reduceTimelineEvent(current, event));
     }
-    if (
-      event.type === 'subagent_start' ||
-      event.type === 'subagent_event' ||
-      event.type === 'subagent_result'
-    ) {
-      const nextHost = hostRef.current;
-      const trace = activeTraceContextRef.current;
-      if (nextHost) {
-        void nextHost.subagentStore
-          .recordStreamEvent(event, {
-            projectId: nextHost.projectId,
-            sessionId: nextHost.session.id,
-            rootSessionId: nextHost.session.id,
-            engineId: nextHost.engineId,
-            provider: nextHost.provider,
-            traceId: trace?.traceId,
-            rootRunId: trace?.rootRunId,
-            parentRunId: trace?.runId,
-            clientBuildId: nextHost.runtimeIdentity.clientBuildId,
-            hostInstanceId: nextHost.runtimeIdentity.hostInstanceId,
-            pageWorkflowProtocolVersion: nextHost.runtimeIdentity.pageWorkflowProtocolVersion,
-            toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
-          })
-          .then((next) => {
-            if (!next) return;
-            setSubagentRuns((current) => upsertSubagentRunView(current, subagentRunView(next)));
-          });
-      }
-    }
+    // Current Max/Mini sessions expose subscribeSubagents(). Persist its
+    // authoritative snapshots once; streamed events still feed the transcript,
+    // raw-event view and permission queue without a second IndexedDB write.
     const run =
       event.type === 'subagent_event'
         ? subagentRunsRef.current.find((item) => item.agentId === event.agentId)
@@ -3511,6 +3508,20 @@ function AgentPanelPlaceholder({ title, detail }: { title: string; detail: strin
   );
 }
 
+function subagentPersistenceContext(host: LocodeRuntimeHost) {
+  return {
+    projectId: host.projectId,
+    sessionId: host.session.id,
+    rootSessionId: host.session.id,
+    engineId: host.engineId,
+    provider: host.provider,
+    clientBuildId: host.runtimeIdentity.clientBuildId,
+    hostInstanceId: host.runtimeIdentity.hostInstanceId,
+    pageWorkflowProtocolVersion: host.runtimeIdentity.pageWorkflowProtocolVersion,
+    toolRegistryFingerprint: host.runtimeIdentity.toolRegistryFingerprint,
+  };
+}
+
 function normalizeStoredRoleModels(
   value: Partial<Record<AgentSubagentRole, string>> | undefined,
 ): Partial<Record<AgentSubagentRole, string>> {
@@ -3535,18 +3546,6 @@ function normalizeSubagentRoleModels(
       availableModels.has(entry[1]),
     ),
   );
-}
-
-function upsertSubagentRunView(
-  current: AgentSubagentRunView[],
-  next: AgentSubagentRunView,
-): AgentSubagentRunView[] {
-  const index = current.findIndex((run) => run.runId === next.runId);
-  if (index === -1) return [next, ...current];
-  if (current[index]?.updatedAt > next.updatedAt) return current;
-  const updated = current.slice();
-  updated[index] = next;
-  return updated;
 }
 
 function isTerminalSubagentState(state: AgentSubagentRunView['state']): boolean {

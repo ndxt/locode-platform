@@ -497,7 +497,7 @@ export function reduceTimelineEvent(
         }),
         (item) =>
           item.type === 'subagent'
-            ? event.runId === item.runId &&
+            ? (!event.runId || event.runId === item.runId) &&
               item.runState !== undefined &&
               isTerminalSubagentRunState(item.runState)
               ? item
@@ -537,13 +537,15 @@ export function reduceTimelineEvent(
         }),
         (item) =>
           item.type === 'subagent'
-            ? {
-                ...item,
-                eventCount: item.eventCount + 1,
-                latestEventType: event.event.type,
-                latestActivity: describeSubagentActivity(event.event, item.latestActivity),
-                updatedAt: createdAt,
-              }
+            ? item.runState !== undefined && isTerminalSubagentRunState(item.runState)
+              ? item
+              : {
+                  ...item,
+                  eventCount: item.eventCount + 1,
+                  latestEventType: event.event.type,
+                  latestActivity: describeSubagentActivity(event.event, item.latestActivity),
+                  updatedAt: createdAt,
+                }
             : item,
       );
     case 'subagent_result':
@@ -559,15 +561,15 @@ export function reduceTimelineEvent(
           agentType: 'agent',
           description: 'Subagent result',
           async: false,
-          status:
-            event.state === 'incomplete' ? 'incomplete' : event.isError ? 'error' : 'succeeded',
+          status: subagentTimelineStatus(event.state ?? (event.isError ? 'failed' : 'completed')),
           eventCount: 0,
-          latestActivity: event.isError ? 'Failed' : 'Completed',
+          latestActivity: subagentResultActivity(event),
           startedAt: createdAt,
           completedAt: createdAt,
           durationMs: 0,
           result: event.result,
           runState: event.state ?? (event.isError ? 'failed' : 'completed'),
+          errorCode: event.errorCode,
           createdAt,
           updatedAt: createdAt,
         }),
@@ -579,12 +581,15 @@ export function reduceTimelineEvent(
                   ...item,
                   runId: event.runId ?? item.runId,
                   displayName: event.displayName ?? item.displayName,
-                  status: event.isError ? 'error' : 'succeeded',
-                  latestActivity: event.isError ? 'Failed' : 'Completed',
+                  status: subagentTimelineStatus(
+                    event.state ?? (event.isError ? 'failed' : 'completed'),
+                  ),
+                  latestActivity: subagentResultActivity(event),
                   completedAt: createdAt,
                   durationMs: Math.max(0, createdAt - item.startedAt),
                   result: event.result,
                   runState: event.state ?? (event.isError ? 'failed' : 'completed'),
+                  errorCode: event.errorCode,
                   updatedAt: createdAt,
                 } as SubagentTimelineItem)
             : item,
@@ -667,8 +672,8 @@ export function reduceTimelineEvent(
 }
 
 /**
- * Projects session-level background run snapshots into the compact parent
- * timeline. Foreground runs continue to use their ordered stream events.
+ * Projects background snapshots and authoritative foreground terminals into
+ * the parent timeline. Active foreground output uses its ordered stream events.
  */
 export function reduceBackgroundSubagentRunUpdate(
   items: TimelineItem[],
@@ -676,7 +681,7 @@ export function reduceBackgroundSubagentRunUpdate(
   event?: AgentStreamEvent,
   createdAt = Date.now(),
 ): TimelineItem[] {
-  if (!run.background) return items;
+  if (!run.background && !isTerminalSubagentRunState(run.state)) return items;
   const existingIndex = items.findIndex(
     (item) =>
       item.type === 'subagent' &&
@@ -684,6 +689,14 @@ export function reduceBackgroundSubagentRunUpdate(
   );
   const existing = existingIndex >= 0 ? items[existingIndex] : undefined;
   const previous = existing?.type === 'subagent' ? existing : undefined;
+  if (
+    previous?.runId === run.runId &&
+    previous.runState !== undefined &&
+    isTerminalSubagentRunState(previous.runState) &&
+    !isTerminalSubagentRunState(run.state)
+  ) {
+    return items;
+  }
   const status = subagentTimelineStatus(run.state);
   const result = run.result;
   const errorCode = result?.errorCode ?? run.schedulerErrorCode;
@@ -709,7 +722,7 @@ export function reduceBackgroundSubagentRunUpdate(
     displayName: run.displayName,
     agentType: run.agentType,
     description: run.description,
-    async: true,
+    async: run.background === true,
     parentToolUseId: previous?.parentToolUseId,
     status,
     eventCount:
@@ -742,6 +755,11 @@ function subagentTimelineStatus(state: SubagentRunState): SubagentTimelineItem['
   if (state === 'completed') return 'succeeded';
   if (state === 'incomplete') return 'incomplete';
   return isTerminalSubagentRunState(state) ? 'error' : 'running';
+}
+
+function subagentResultActivity(event: Extract<AgentStreamEvent, { type: 'subagent_result' }>) {
+  const state = event.state ?? (event.isError ? 'failed' : 'completed');
+  return state === 'completed' ? 'Completed' : (event.errorCode ?? state.replaceAll('_', ' '));
 }
 
 function isTerminalSubagentRunState(state: SubagentRunState): boolean {

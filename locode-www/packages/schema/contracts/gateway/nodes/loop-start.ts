@@ -1,6 +1,13 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, expressionStringProp, numberProp, propEntry, textProp,} from '../props';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  enumOption,
+  enumProp,
+  expressionStringProp,
+  numberProp,
+  propEntry,
+  textProp,
+} from '../props';
 
 const gatewayCycleTypeOptions = [
   enumOption('forEach', 'For Each'),
@@ -22,7 +29,9 @@ export const loopStartProps: ContractProps = [
     }),
   ),
   propEntry('loopObject', {
-    ...expressionStringProp('forEach/traverseTree 的遍历对象，通常为数据集引用'),
+    ...expressionStringProp(
+      'forEach/traverseTree 的遍历对象；每轮当前值写入本循环节点 ID 的数据集',
+    ),
     dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
     resetOnHidden: 'default',
   }),
@@ -81,7 +90,7 @@ export const loopStartContract: GatewayNodeContract = {
   category: 'gateway-flow',
   icon: 'Play',
   color: '#14b8a6',
-  description: '开始遍历数组或集合，并把当前项送入循环体',
+  description: '开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: loopStartProps,
   ports: {

@@ -1,5 +1,5 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 
 export const loopEndProps: ContractProps = [];
 
@@ -10,7 +10,7 @@ export const loopEndContract: GatewayNodeContract = {
   category: 'gateway-flow',
   icon: 'Square',
   color: '#0f766e',
-  description: '结束当前循环体并输出汇总结果',
+  description: '标记循环体边界；循环完成后沿出口继续，不创建数据集或自动汇总',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: loopEndProps,
   ports: {
