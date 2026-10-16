@@ -11,13 +11,18 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
-import net.locode.platform.application.service.ProjectImportApplyManager.*;
+import net.locode.platform.application.service.ProjectImportApplyManager.Decision;
+import net.locode.platform.application.service.ProjectImportApplyManager.FrozenPlan;
+import net.locode.platform.application.service.ProjectImportApplyManager.ObjectAction;
+import net.locode.platform.application.service.ProjectImportApplyManager.OntologyShadow;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.util.*;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 class ProjectImportDraftSourceTest {

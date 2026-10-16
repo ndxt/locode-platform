@@ -7,11 +7,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.apache.commons.lang3.StringUtils;
 
-import java.sql.Connection;
-import java.sql.DatabaseMetaData;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
+import java.sql.*;
 import java.util.*;
 
 /** Strict JDBC evidence. No SQL execution, inferred defaults, or partial-success fallback. */

@@ -9,9 +9,8 @@ import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
-import java.util.function.Supplier;
+import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
@@ -26,6 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.function.Supplier;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;

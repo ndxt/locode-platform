@@ -3,16 +3,16 @@ package net.locode.platform.ontology;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
-import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
 import net.locode.platform.application.service.impl.WorkspaceGateTestFixture;
+import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
 import net.locode.platform.ontology.service.OntologyDocumentStore;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.mockito.Mockito;
 
 import java.util.UUID;
 

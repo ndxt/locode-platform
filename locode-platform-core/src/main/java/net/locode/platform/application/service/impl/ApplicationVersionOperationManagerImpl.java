@@ -24,11 +24,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.util.Collection;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /** Short journal transactions only. Git and domain writes are orchestrated by their owning manager. */
 @Service("applicationVersionOperationManager")

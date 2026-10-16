@@ -4,24 +4,18 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-
-import jakarta.persistence.Basic;
-import jakarta.persistence.Column;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-
-import net.locode.platform.application.dao.ModuleInfoDao;
+import jakarta.persistence.*;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Change;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Decision;
-import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.dde.dao.OptApiDraftDao;
@@ -34,7 +28,6 @@ import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -44,11 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /** Real native draft DAOs preserve current runtime receipts without accepting archived runtime. */
 class ProjectRestoreDraftWriterH2Test {

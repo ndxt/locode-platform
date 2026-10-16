@@ -18,11 +18,7 @@ import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /** Real organization/rank expression execution; only native directory reads use isolated fixtures. */
 class FlowAssigneeDepartmentTest {

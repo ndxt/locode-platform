@@ -3,8 +3,8 @@ package net.locode.platform.application.service;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.system.po.UserInfo;
 
-import java.util.function.Supplier;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** 项目内容写入共用的同事务行锁和客户端代数门禁。 */
 public interface ProjectWriteGateManager {

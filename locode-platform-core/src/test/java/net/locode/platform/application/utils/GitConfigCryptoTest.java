@@ -4,6 +4,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.security.SecurityOptUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+
 import java.util.Base64;
 
 class GitConfigCryptoTest {

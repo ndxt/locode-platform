@@ -7,12 +7,15 @@ import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CurrentUserPasswordManager;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Date;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class ExpiredPasswordLoginTest {

@@ -1,8 +1,7 @@
 package net.locode.platform.resource.po;
 
-import com.alibaba.fastjson2.annotation.JSONField;
-
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;

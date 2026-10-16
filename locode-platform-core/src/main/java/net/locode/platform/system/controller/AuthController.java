@@ -66,6 +66,15 @@ public class AuthController extends BaseController {
     @Autowired
     private AuthProperties authProperties;
 
+    @Autowired
+    protected UserAuthManager userAuthManager;
+
+    @Autowired
+    protected CodeVerifyManager codeVerifyManager;
+
+    @Autowired
+    protected TenantManager tenantManager;
+
     @Operation(summary = "获取公开登录配置")
     @GetMapping("/loginConfig")
     @WrapUpResponseBody
@@ -76,14 +85,6 @@ public class AuthController extends BaseController {
         return config;
     }
 
-    @Autowired
-    protected UserAuthManager userAuthManager;
-
-    @Autowired
-    protected CodeVerifyManager codeVerifyManager;
-
-    @Autowired
-    protected TenantManager tenantManager;
     /**
      * 获取验证码
      *

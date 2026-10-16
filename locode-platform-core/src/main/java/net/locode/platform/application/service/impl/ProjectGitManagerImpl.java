@@ -11,11 +11,7 @@ import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
-import net.locode.platform.application.service.ApplicationVersionOperationManager;
-import net.locode.platform.application.service.GitRepoManager;
-import net.locode.platform.application.service.ProjectGitManager;
-import net.locode.platform.application.service.ProjectSnapshotManager;
-import net.locode.platform.application.service.ProjectVersionArtifactManager;
+import net.locode.platform.application.service.*;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
@@ -28,16 +24,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
+import java.util.*;
 
 /** Synchronous orchestration. Database journal transactions never contain Git or ZIP work. */
 @Service("projectGitManager")

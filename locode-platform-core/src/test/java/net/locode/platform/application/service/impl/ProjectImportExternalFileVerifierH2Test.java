@@ -8,11 +8,16 @@ import jakarta.persistence.Table;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.file.dao.*;
-import net.locode.platform.file.po.*;
+import net.locode.platform.file.dao.FileDownloadAuthDao;
+import net.locode.platform.file.dao.FileFolderInfoDao;
+import net.locode.platform.file.dao.FileInfoDao;
+import net.locode.platform.file.dao.FileLibraryInfoDao;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.system.po.UserInfo;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -20,7 +25,10 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 class ProjectImportExternalFileVerifierH2Test {
     private SingleConnectionDataSource database; private JdbcTemplate jdbc; private ProjectImportExternalFileVerifier verifier; private ApplicationInfo app;

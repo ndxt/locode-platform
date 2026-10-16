@@ -13,14 +13,7 @@ import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.framework.common.I18nSupport;
 
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
-import java.util.TreeSet;
+import java.util.*;
 
 /** A file commit replaces one native definition, retaining all other committed bodies byte for byte. */
 final class ProjectObjectCommitArchive {

@@ -3,26 +3,26 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
-import net.locode.platform.application.utils.ApplicationConfigurationFields;
-import net.locode.platform.application.utils.WorkspaceReferences;
-import net.locode.platform.page.dao.PageDraftDao;
-import net.locode.platform.page.dao.PageDefineDao;
-import net.locode.platform.page.po.PageDraft;
-import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Change;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Decision;
+import net.locode.platform.application.utils.ApplicationConfigurationFields;
+import net.locode.platform.application.utils.WorkspaceReferences;
+import net.locode.platform.page.dao.PageDefineDao;
+import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.impl.PageDefineManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.Map;
 import java.util.List;
+import java.util.Map;
 
 class ApplicationRuntimePagesTest {
     @Test void referencesAreAtomicAndRejectLegacyOrIncompleteValues() {

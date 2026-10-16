@@ -1,7 +1,6 @@
 package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -13,23 +12,14 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.resource.dao.DataCatalogDao;
-import net.locode.platform.resource.dao.DataCheckRuleDao;
-import net.locode.platform.resource.dao.DataDictionaryDao;
-import net.locode.platform.resource.dao.DataServiceDao;
-import net.locode.platform.resource.dao.RoleFormulaDao;
-import net.locode.platform.resource.po.DataCatalog;
-import net.locode.platform.resource.po.DataCheckRule;
-import net.locode.platform.resource.po.DataDictionary;
-import net.locode.platform.resource.po.DataService;
-import net.locode.platform.resource.po.RoleFormula;
+import net.locode.platform.resource.dao.*;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.datasource.DataSourceUtils;
@@ -40,15 +30,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /** 实际平台库的批量目标证明；领域原生读取、共享资源与外部附件分别核权限，未知证明保持阻断。 */
 @Component("projectImportBindingVerifier")

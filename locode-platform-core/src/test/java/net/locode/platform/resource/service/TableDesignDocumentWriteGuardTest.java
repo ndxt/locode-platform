@@ -6,10 +6,10 @@ import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.service.ApplicationDocumentWriteGuard;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
-import net.locode.platform.application.service.ApplicationDocumentWriteGuard;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -20,11 +20,11 @@ import net.locode.platform.resource.po.TableStruct;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.List;
 import java.util.Date;
+import java.util.List;
 
 /** Native reads are mocks: this is a real guard regression, never a field existence claim. */
 class TableDesignDocumentWriteGuardTest {
