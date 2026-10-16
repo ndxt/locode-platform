@@ -9,8 +9,8 @@ export interface ShellSettings {
 export const defaultShellSettings: ShellSettings = {
   apiBaseUrl: 'http://10.0.2.2:8080/apis',
   h5BaseUrl: 'http://10.0.2.2:8890/applications',
-  applicationId: 'TestOnt02',
-  entryPageId: '8fc902b78d630ad07ab90569170495f2',
+  applicationId: 'Pntkpkaw',
+  entryPageId: 'b47297c03c5fccc96f7f39babff17790',
 };
 
 export type ShellSettingsError = 'apiBaseUrlInvalid' | 'h5BaseUrlInvalid' | 'applicationIdRequired';

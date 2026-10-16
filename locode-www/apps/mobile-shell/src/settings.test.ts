@@ -33,7 +33,7 @@ describe('parseShellSettings', () => {
         h5BaseUrl: defaultShellSettings.h5BaseUrl,
         applicationId: defaultShellSettings.applicationId,
       }),
-    ).toBe('8fc902b78d630ad07ab90569170495f2');
+    ).toBe('b47297c03c5fccc96f7f39babff17790');
     expect(
       resolveEntryPageId({
         apiBaseUrl: 'http://10.0.2.2:8080/apis',

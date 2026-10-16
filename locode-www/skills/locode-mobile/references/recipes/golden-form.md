@@ -4,12 +4,15 @@ Use this as the default route page pattern for mobile create/edit pages and PC f
 
 ## Page Skeleton
 
-- Root `Container`: full-height column with `background: "#f5f5f5"`.
-- Fixed `NavBar`: title/back and optional lightweight save action for short forms. Back uses
+- Root `Container`: full-height column (`height: "100dvh"` or `"100vh"`, `overflow: "hidden"`) with
+  `background: "#f5f5f5"`.
+- Leading `SafeArea(position="top")` + fixed `NavBar` (or `*-header` row `Container`): placed as the
+  first direct children of the root `Container` so standalone H5 renders the header while
+  `mobile-shell` automatically strips it and uses the native navigation bar. Back uses
   `{ "type": "navigate", "back": true }`.
 - Scroll zone: one flex child with `overflow: "auto"` containing `Form` sections.
-- Fixed bottom action bar: outside the scroll zone, with a block primary `Button` and
-  `SafeArea(position="bottom")`.
+- Fixed bottom action bar: outside the scroll zone, with a block primary `Button`, `12px` bottom
+  padding, and `SafeArea(position="bottom")`.
 
 ## Form Capture
 

@@ -27,6 +27,7 @@ import { createApplicationRuntimeRouterAdapter } from './runtime-router';
 import type { CapabilityStore } from './agent/capability-store';
 import { AgentRuntimeContext } from './agent/agent-runtime-context';
 import { SystemPickerRuntimeProvider } from '@shenbi/locode-runtime-components';
+import { isNativeShellRuntime, stripMobileNativeShellHeader } from '../shell-session';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -169,12 +170,23 @@ function RuntimePageViewContent({
     ...(onRouteResultConsumed ? { onRouteResultConsumed } : {}),
   });
 
-  const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema, resolver]);
+  const runtimeSurface = resolvePageSchemaSurface(schema, surface);
+  const nativeShell = isNativeShellRuntime();
+  const effectiveBody = useMemo(
+    () =>
+      runtimeSurface === 'mobile' && nativeShell
+        ? stripMobileNativeShellHeader(schema.body)
+        : schema.body,
+    [nativeShell, runtimeSurface, schema.body],
+  );
+  const compiledBody = useMemo(
+    () => compileSchema(effectiveBody, resolver),
+    [effectiveBody, resolver],
+  );
   const compiledDialogs = useMemo(
     () => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined),
     [schema, resolver],
   );
-  const runtimeSurface = resolvePageSchemaSurface(schema, surface);
   const agentRuntimeContextValue = useMemo(
     () => ({
       capabilityStore,

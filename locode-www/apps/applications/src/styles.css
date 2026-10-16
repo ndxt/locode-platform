@@ -1,3 +1,8 @@
+:root {
+  --locode-safe-area-top: 12px;
+  --locode-safe-area-bottom: 24px;
+}
+
 html,
 body,
 #root {
@@ -9,6 +14,19 @@ body,
 body {
   background: #f5f7fb;
   color: #1f2937;
+}
+
+.adm-safe-area-position-top {
+  padding-top: calc(
+    max(env(safe-area-inset-top, 0px), var(--locode-safe-area-top, 12px)) * var(--multiple, 1)
+  );
+}
+
+.adm-safe-area-position-bottom {
+  padding-bottom: calc(
+    max(env(safe-area-inset-bottom, 0px), var(--locode-safe-area-bottom, 24px)) *
+      var(--multiple, 1)
+  );
 }
 
 .runtime-center {

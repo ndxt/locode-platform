@@ -84,9 +84,17 @@ params.<primaryKey>`, not `state.detail.<primaryKey>` alone.
   `flexDirection: column`, and `overflow: hidden`. Root `height: "100%"` alone is invalid.
 - The scrolling list zone, not the whole page, owns vertical scroll and has `flex: "1 1 auto"`,
   `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
-- `SafeArea` is allowed and recommended for top/bottom insets, but it stays outside the record
-  scroll or inside a fixed action/header zone. It does not satisfy the root viewport-height
-  requirement by itself.
+- `SafeArea` is required for top/bottom insets on full-viewport mobile shells (`100dvh`/`100vh`),
+  staying outside the record scroll or inside a fixed action/header zone:
+  - Place `SafeArea(position="top")` (`*-safe-top`) and a single top header (`NavBar` or `*-header`
+    row `Container`) as the first direct children of the root shell so standalone H5 renders the
+    header while `mobile-shell` strips them cleanly.
+  - Header back buttons must use `{ "type": "navigate", "back": true }` instead of forward
+    navigation to a parent `pageId`.
+  - Place `SafeArea(position="bottom")` (`*-safe-bottom`) as the last flex-none child of the root
+    shell (or inside the fixed bottom action bar) and keep `12px–16px` bottom margin/padding on the
+    sheet or action bar above it so content never collides with the Android/iOS gesture bar.
+  - `SafeArea` does not satisfy the root viewport-height requirement by itself.
 - Advanced filters are not expanded as a PC-like form by default; use `Popup`, `Dropdown`, or a
   compact filter entry.
 - Search history, quick filters, and advanced search controls are not permanently expanded in the

@@ -24,8 +24,12 @@ rule does not convert existing mobile pages to PC. Use
 
 Read `references/mobile-page-schema.md`, `references/mobile-patterns.md`, and
 `references/runtime-rules.md` before generating. Use the phone viewport preset (375px unless the
-project specifies another), fixed/sticky navigation, one scrollable content area, and SafeArea for
-fixed bottom actions. Do not substitute desktop Table, Drawer, Typography, or desktop grid layouts.
+project specifies another), a single top header zone (`SafeArea(top)` + `NavBar` or `*-header` row)
+with `{ "type": "navigate", "back": true }` so standalone H5 has title/back while `mobile-shell`
+auto-strips the duplicate header and drives native title/back, one scrollable content area, and
+`SafeArea(bottom)` at the bottom of every full-viewport shell (`100dvh`/`100vh`) or fixed bottom
+action bar with comfortable bottom margin/padding above the system gesture bar. Do not substitute
+desktop Table, Drawer, Typography, or desktop grid layouts.
 
 Keep business `description`, requirement-backed `aliases`, and native `paramsSchema` fields.
 When defining inputs, prefill, or converting a PC page, read `references/page-input.md`; preserve the

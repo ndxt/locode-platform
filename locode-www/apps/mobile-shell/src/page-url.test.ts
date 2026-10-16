@@ -24,8 +24,8 @@ describe('buildShellBootstrapDocument', () => {
   it('writes the token for the page origin and opens the page without putting the token in the address', () => {
     const pageUrl = buildShellPageUrl(
       'http://10.0.2.2:8890/applications',
-      'TestOnt02',
-      '8fc902b78d630ad07ab90569170495f2',
+      'Pntkpkaw',
+      'b47297c03c5fccc96f7f39babff17790',
     );
     const document = buildShellBootstrapDocument(pageUrl, 'session-token</script>');
 

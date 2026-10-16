@@ -19,9 +19,14 @@
   scrollable region should be the record area, normally `PullToRefresh` or an inner `Container` with
   `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
 
-- `SafeArea` participates in the fixed shell, not the record scroll. Use `SafeArea(position="top")`
-  before or inside the fixed header when needed, and `SafeArea(position="bottom")` as a flex-none
-  sibling after the scroll zone or inside a fixed bottom action bar. Do not put the `NavBar` inside a
+- `SafeArea` participates in the fixed shell, not the record scroll. Place `SafeArea(position="top")`
+  (id `*-safe-top`) and a single header (`NavBar` or `*-header` row) as the first direct children of
+  the root shell so standalone H5 shows the header while `mobile-shell` automatically strips it and
+  uses the native navigation bar. Wire back buttons to `{ "type": "navigate", "back": true }`
+  instead of forward navigation to a parent `pageId`. Always place `SafeArea(position="bottom")`
+  (id `*-safe-bottom`) as the last flex-none child after the scroll zone or inside a fixed bottom
+  action bar, and keep `12px–16px` bottom margin/padding on the card sheet or action bar above it so
+  content does not sit tight against the bottom gesture indicator. Do not put the `NavBar` inside a
   scroll container and expect `SafeArea` to keep it visible.
 
 - Mobile `InfiniteScroll` lists start with `hasMore: false` or an equivalent first-page-ready gate.

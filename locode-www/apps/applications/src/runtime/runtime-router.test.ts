@@ -70,6 +70,23 @@ describe('runtime-router', () => {
     });
   });
 
+  it('keeps the application query when navigating between direct page routes', () => {
+    expect(
+      resolveRuntimeNavigateTarget(
+        { pageId: 'detail', query: { requestId: 'LV-1' } },
+        {
+          pathname: '/page/list',
+          search: '?applicationId=app-1&__locodePreview=draft',
+          hash: '',
+        },
+      ),
+    ).toEqual({
+      pathname: '/page/detail',
+      search: '?__locodePreview=draft&applicationId=app-1&requestId=LV-1',
+      hash: '',
+    });
+  });
+
   it('adapter routes push, replace, back, and setQuery through react-router navigate', () => {
     const navigate = vi.fn() as unknown as NavigateFunction;
     const onBackResult = vi.fn();

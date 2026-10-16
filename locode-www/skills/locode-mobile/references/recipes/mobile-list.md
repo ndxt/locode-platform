@@ -4,14 +4,19 @@ Use this for mobile list pages and PC Table conversions.
 
 ## Structure
 
-- `NavBar`: page title, back, and primary page action.
+- `SafeArea(position="top")` + `NavBar` (or `*-header` row): placed as the first direct children of
+  the root shell for page title, `{ "type": "navigate", "back": true }`, and primary page action.
+  Standalone H5 shows this header; `mobile-shell` automatically strips it and uses the native
+  navigation bar.
 - Root shell: full viewport flex column with `height: "100dvh"` or `height: "100vh"`,
   `overflow: "hidden"`, `display: "flex"`, and `flexDirection: "column"`. Do not rely on
   `height: "100%"` alone.
 - Fixed or sticky header zone: keep `NavBar` and the search/filter entry outside the scrollable list.
-- `SafeArea`: use `SafeArea(position="top")` only as part of the fixed header/shell when top inset is
-  needed, and `SafeArea(position="bottom")` after the scroll zone or inside a fixed bottom action
-  bar. Do not put header controls inside the record scroll because SafeArea cannot pin them.
+- `SafeArea`: place `SafeArea(position="top")` (id `*-safe-top`) before the fixed header, and always
+  place `SafeArea(position="bottom")` (id `*-safe-bottom`) as the last flex-none child after the
+  scroll zone or inside a fixed bottom action bar so list sheets and batch bars have comfortable
+  clearance above the system gesture bar. Do not put header controls inside the record scroll because
+  SafeArea cannot pin them.
 - `SearchBar`: keyword search only when search is frequent; otherwise expose search/filter through a
   compact button, `Popup`, or `Dropdown`.
 - Search entry: for non-primary search, put a search icon/button in `NavBar.right` and render the
@@ -31,7 +36,9 @@ Use this for mobile list pages and PC Table conversions.
 - `SwipeAction`: secondary or destructive per-record actions, wrapping the repeated `List.Item`.
 - `InfiniteScroll`: load more data at the bottom.
 - `Empty`/`ErrorBlock`/`Skeleton`: empty, error, and loading states.
-- `SafeArea`: add bottom safe-area only when the page has a fixed bottom action bar.
+- `SafeArea(position="bottom")`: always include at the bottom of the full-viewport root shell (or
+  inside the fixed bottom action bar) and keep `12px–16px` bottom margin on rounded sheet containers
+  above it.
 - Selection mode: when batch operations exist, switch the header to cancel/selected-count/select-all,
   add `Checkbox` as the row `prefix`, and add a fixed bottom action bar for batch commands.
 

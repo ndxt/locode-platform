@@ -26,14 +26,35 @@ contracts:
 Component nodes use `component` for the registered mobile component name. Every component node must
 include a stable page-local `id`, and every component id must be unique within the whole document.
 
-## Mobile Root Layout
+## Mobile Root Layout, Header/Back & Safe Area
 
-- Start with a vertical structure: `SafeArea`, `NavBar`, `Tabs`, `List`, `Card`, `Form`, or `Space`
-  depending on the page role.
+- Start with a vertical structure: a full-viewport root `Container` (`height: "100dvh"` or
+  `"100vh"`, `overflow: "hidden"`, `display: "flex"`, `flexDirection: "column"`) containing top
+  `SafeArea(position="top")`, a single top header (`NavBar` or `*-header` row), one scrollable
+  content region, optional fixed bottom action bar, and a trailing `SafeArea(position="bottom")`.
 - Root content should fit a 375px phone width. Avoid hard-coded widths over `100%` or `375`.
 - Prefer vertical scrolling and bottom/top overlays. Do not recreate desktop sidebars inside phone
   width.
-- Use `SafeArea` near full-screen top/bottom areas and fixed bottom navigation.
+- **Dual-runtime header & back convention (H5 direct access + native `mobile-shell`)**:
+  - Keep a single top `SafeArea(position="top")` (id ending with `-safe-top`) and a single top
+    header (`NavBar` or a row `Container` whose id ends with `-header` / `-navbar` / `-top-bar`) as
+    the first direct children of the root shell container.
+  - Standalone H5 renders this top header normally. When opened inside `mobile-shell`
+    (`__locodeShell=1`), the runtime automatically strips the leading `SafeArea(top)` and top header
+    node, adds `12px` top breathing room when the first content card starts with `margin: "0 ..."`,
+    syncs `pageSchema.name` to the native navigation bar title, and drives back navigation via
+    `window.history.back()`.
+  - Always wire header back actions (`NavBar.events.onBack` or header back `Button.events.onClick`)
+    to `{ "type": "navigate", "back": true }` (with `result` when returning after a mutation). Never
+    hardcode a forward `navigate` to a parent `pageId` on a back button, or browser/WebView history
+    depth will grow instead of popping.
+- **Top & bottom SafeArea and gesture-bar breathing room**:
+  - Every full-viewport mobile shell (`100dvh`/`100vh`) must end with `SafeArea(position="bottom")`
+    (id ending with `-safe-bottom`) as a flex-none child after the scroll container or inside the
+    fixed bottom action bar—even on list, workbench, or detail pages that do not have bottom buttons.
+  - Keep `12px–16px` bottom margin or padding on the sheet card (`margin: "0 12px 12px"`) or bottom
+    action bar (`padding: "4px 16px 12px"`) immediately above `SafeArea(position="bottom")` so cards
+    and actions stay visually separated from the Android/iOS home indicator pill.
 
 ## Expressions And Actions
 

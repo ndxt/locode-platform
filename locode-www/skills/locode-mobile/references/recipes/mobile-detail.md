@@ -4,9 +4,12 @@ Use this for mobile detail route pages.
 
 ## Components
 
-- `NavBar`: title/back/actions.
-- Fixed page shell from `golden-detail.md`: `NavBar`, one scrollable content area, optional bottom
-  action bar.
+- `SafeArea(position="top")` + `NavBar` (or `*-header` row): placed as the first direct children of
+  the root shell for title/back/actions (`{ "type": "navigate", "back": true }`), compatible with
+  both standalone H5 and `mobile-shell` auto-stripping.
+- Fixed page shell from `golden-detail.md`: leading `SafeArea(top)` + header, one scrollable content
+  area (with `12px–16px` bottom margin on rounded sheet containers), optional bottom action bar, and
+  a trailing `SafeArea(position="bottom")` at the end of the root shell.
 - `Card`: group key information.
 - `List`/`List.Item`: key-value-like detail rows.
 - `Collapse`: optional secondary sections.

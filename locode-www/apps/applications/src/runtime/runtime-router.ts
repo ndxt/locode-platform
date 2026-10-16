@@ -144,9 +144,17 @@ export function resolveRuntimeNavigateTarget(
   const pageId = firstString(target.pageId, target.fileId);
   if (pageId) {
     const targetApplicationId = firstString(target.applicationId) ?? applicationId;
+    // Direct page routes carry the application in the query. Dropping it would change the
+    // runtime auth context and force a full sign-in check on every page navigation.
+    const directApplicationId = targetApplicationId
+      ? undefined
+      : new URLSearchParams(location.search).get('applicationId')?.trim() || undefined;
     return {
       pathname: firstString(target.pathname) ?? buildRuntimePagePath(targetApplicationId, pageId),
-      search: buildRuntimePageSearch(location.search, query),
+      search: buildRuntimePageSearch(
+        location.search,
+        directApplicationId ? { applicationId: directApplicationId, ...query } : query,
+      ),
       hash: firstString(target.hash) ?? location.hash,
     };
   }

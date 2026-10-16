@@ -16,7 +16,16 @@
 
 - Mobile mutation success that returns to a previous route must use `navigate` with `back: true` and
   a `result` payload such as `{ changed: true, entity, operation, primaryKey, patch }`. Use plain
-  `{ "type": "navigate", "back": true }` only for cancel/back actions that did not change data.
+  `{ "type": "navigate", "back": true }` for cancel/back actions that did not change data. Never
+  implement a back button with a forward `{ "type": "navigate", "to": { "pageId": "..." } }`,
+  because pushing a new history entry breaks both browser back and `mobile-shell` WebView back.
+
+- Every route page must support both standalone H5 access and `mobile-shell` WebView embedding:
+  place `SafeArea(position="top")` and a single top `NavBar` (or `*-header` row `Container`) as the
+  first direct children of the root shell container, and keep a meaningful `pageSchema.name`.
+  Standalone H5 renders the in-page header; `mobile-shell` strips the leading `SafeArea(top)` +
+  header node, displays `pageSchema.name` in the native navigation bar, and triggers
+  `window.history.back()` when the user taps the shell back button or Android system back.
 
 - Cached parent pages handle mutation returns in `lifecycle.onShow`. Read `event.result` or
   `routeResult`; if `event.result.changed` matches the current entity/key, detail pages reload

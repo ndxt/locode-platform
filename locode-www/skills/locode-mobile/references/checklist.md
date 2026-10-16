@@ -36,14 +36,22 @@ Use this checklist before finalizing `.mobile.json`.
   business primary key in both `to.query` and `to.params`.
 - Detail pages use `state.detail.<primaryKey> || params.<primaryKey>` for edit/toggle/delete actions,
   not `state.detail.<primaryKey>` alone.
-- List page `NavBar` and search/filter entry remain reachable after the records scroll; the record
-  list is the scrollable region, not the whole phone page losing its header.
-- List page root shell uses viewport height (`100dvh`/`100vh`) and `overflow: hidden`; it does not
-  rely on root `height: "100%"` alone.
-- List scroll zone has `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or
-  `overflow: "auto"`.
-- `SafeArea(top/bottom)` is outside the record scroll or inside a fixed action/header zone; it is not
-  used as a substitute for fixing root height.
+- List page `NavBar` (or `*-header` row) and search/filter entry remain reachable after the records
+  scroll; the record list is the scrollable region, not the whole phone page losing its header.
+- Top `SafeArea(position="top")` (id `*-safe-top`) and a single top header (`NavBar` or `*-header`
+  row `Container`) are placed as the first direct children of the root shell so standalone H5 shows
+  the header while `mobile-shell` automatically strips them and uses its native navigation bar.
+- Header back actions (`NavBar.events.onBack` or header back `Button.events.onClick`) use
+  `{ "type": "navigate", "back": true }` (with `result` when returning after a mutation), never a
+  hardcoded forward `navigate` to a parent `pageId`.
+- List/detail/workbench/form root shells use viewport height (`100dvh`/`100vh`) and
+  `overflow: hidden`; they do not rely on root `height: "100%"` alone.
+- Scroll zone has `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
+- `SafeArea(position="bottom")` (id `*-safe-bottom`) is included as the last flex-none child of
+  every full-viewport root shell (or inside the fixed bottom action bar) outside the record scroll,
+  and sheet containers / action bars above it keep `12px–16px` bottom margin or padding so content
+  does not sit tight against the system gesture bar. `SafeArea` is not used as a substitute for
+  fixing root height.
 - Search conditions are mobile-first: frequent keyword search may stay visible, but multi-field or
   advanced filters are collapsed into `Popup`/`Dropdown`/compact filter entry by default.
 - Search/history/filter shortcuts do not permanently crowd the browsing header. When search is not

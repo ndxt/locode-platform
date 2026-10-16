@@ -5,11 +5,20 @@ conversions.
 
 ## Page Skeleton
 
-- Root `Container`: full-height column, phone width, background `#f5f5f5`.
-- Fixed `NavBar`: title/back and one compact primary action or more-action trigger. Back uses
+- Root `Container`: full-height column (`height: "100dvh"` or `"100vh"`, `overflow: "hidden"`),
+  phone width, background `#f5f5f5`.
+- Leading `SafeArea(position="top")` + fixed `NavBar` (or `*-header` row `Container`): placed as the
+  first direct children of the root `Container` so standalone H5 shows the title/back bar while
+  `mobile-shell` automatically strips them and uses the native navigation bar. Back must use
   `{ "type": "navigate", "back": true }`.
 - Scroll zone: flex child with vertical scroll; content uses grouped `Card`, `List`, or `Collapse`.
-- Optional bottom action bar: use for one or two high-frequency actions, with `SafeArea(bottom)`.
+  When wrapping content in a rounded sheet container, keep `margin: "0 12px 12px"` (or `16px` bottom
+  margin) above the bottom action bar / `SafeArea(bottom)`.
+- Optional bottom action bar + mandatory `SafeArea(position="bottom")`: use a bottom action bar for
+  one or two high-frequency actions (`padding: "4px 16px 12px"`), and always place
+  `SafeArea(position="bottom")` (id `*-safe-bottom`) at the very bottom of the root shell (or inside
+  the bottom action bar) so detail sheets and buttons stay clear of the system gesture bar even when
+  action buttons are hidden.
 
 ## Information Hierarchy
 

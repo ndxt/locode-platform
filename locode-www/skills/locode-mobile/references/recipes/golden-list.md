@@ -7,11 +7,19 @@ Use this as the default pattern for PC Table/list conversions and new mobile man
 - Root `Container`: full viewport flex column, phone width, background `#f5f5f5`, no horizontal
   overflow, and no page-level vertical scroll. Use `height: "100dvh"` or `height: "100vh"` plus
   `overflow: "hidden"`; do not rely on `height: "100%"` alone.
-- Fixed header zone: `NavBar` plus a compact search/filter trigger row. Keep it outside the
-  scrollable list so title, back, create, search, and filter entry remain reachable after scrolling.
-- Safe areas: `SafeArea(position="top")` is an optional flex-none sibling before or inside the fixed
-  header; `SafeArea(position="bottom")` is an optional flex-none sibling after the scroll zone or
-  inside a fixed bottom action bar. `SafeArea` does not replace the viewport-height shell.
+- Fixed header zone: place `SafeArea(position="top")` (id `*-safe-top`) and a single `NavBar` (or
+  `*-header` row `Container`) as the first direct children of the root `Container`, followed by any
+  compact search/filter trigger row. Keep them outside the scrollable list so title, back, create,
+  search, and filter entry remain reachable after scrolling. In standalone H5 the header renders
+  normally; inside `mobile-shell`, the runtime automatically strips the leading `SafeArea(top)` +
+  header node and uses the native navigation bar. Wire back buttons to
+  `{ "type": "navigate", "back": true }` instead of forward navigation to a parent `pageId`.
+- Safe areas: `SafeArea(position="top")` is a flex-none sibling before the fixed header;
+  `SafeArea(position="bottom")` (id `*-safe-bottom`) is required as the last flex-none child after
+  the scroll zone (or inside a fixed bottom action bar) so the bottom of the list or sheet card stays
+  clear of the Android/iOS home indicator pill. Keep `12px–16px` bottom margin/padding on card sheets
+  or action bars above `SafeArea(position="bottom")`. `SafeArea` does not replace the viewport-height
+  shell.
 - Scroll zone: `PullToRefresh` wraps only the list content; the scroll zone owns vertical scroll with
   `flex: "1 1 auto"`, `minHeight: 0`, and `overflowY: "auto"` or `overflow: "auto"`.
 - Bottom: `InfiniteScroll` sits inside the scroll zone after records.

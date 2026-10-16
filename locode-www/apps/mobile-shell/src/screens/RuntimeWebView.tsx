@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement, type Ref } from 'react';
 import { ActivityIndicator, BackHandler, Text, TouchableOpacity, View } from 'react-native';
 import { useIsFocused, useNavigation } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   WebView as NativeWebView,
   type WebViewMessageEvent,
@@ -8,7 +9,13 @@ import {
   type WebViewProps,
 } from 'react-native-webview';
 import { useCurrentLocale } from '@shenbi/i18n/core';
-import { CLEAR_SHELL_STORAGE_SCRIPT, createBridgeScript, parseBridgeMessage } from '../bridge';
+import {
+  CLEAR_SHELL_STORAGE_SCRIPT,
+  createBridgeScript,
+  createSafeAreaScript,
+  GO_BACK_SCRIPT,
+  parseBridgeMessage,
+} from '../bridge';
 import { shellText } from '../i18n';
 import { buildShellBootstrapDocument, buildShellPageUrl } from '../page-url';
 import { useShellSession, useSignOut, useUpdateToken } from '../session';
@@ -23,6 +30,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
   const locale = useCurrentLocale();
   const navigation = useNavigation();
   const focused = useIsFocused();
+  const insets = useSafeAreaInsets();
   const signOut = useSignOut();
   const updateToken = useUpdateToken();
   const { settings, token } = useShellSession();
@@ -36,9 +44,11 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
   }, [pageId, settings]);
   const documentTokenRef = useRef<string | null>(null);
   const documentPageRef = useRef('');
+  const historyClearedRef = useRef(false);
   if (sourceUri !== documentPageRef.current) {
     documentPageRef.current = sourceUri;
     documentTokenRef.current = token;
+    historyClearedRef.current = false;
   } else if (!documentTokenRef.current && token) {
     documentTokenRef.current = token;
   }
@@ -48,7 +58,19 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
       documentToken && sourceUri ? buildShellBootstrapDocument(sourceUri, documentToken) : null,
     [documentToken, sourceUri],
   );
-  const injectedScript = useMemo(() => (token ? createBridgeScript(token) : ''), [token]);
+  const safeAreaScript = useMemo(
+    () => createSafeAreaScript({ topInset: insets.top, bottomInset: insets.bottom }),
+    [insets.bottom, insets.top],
+  );
+  const injectedScript = useMemo(
+    () =>
+      token ? createBridgeScript(token, { topInset: insets.top, bottomInset: insets.bottom }) : '',
+    [insets.bottom, insets.top, token],
+  );
+
+  const goBackInWebView = useCallback(() => {
+    webRef.current?.injectJavaScript(GO_BACK_SCRIPT);
+  }, []);
 
   useEffect(
     () =>
@@ -62,11 +84,11 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     if (!focused) return undefined;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!canGoBack) return false;
-      webRef.current?.goBack();
+      goBackInWebView();
       return true;
     });
     return () => subscription.remove();
-  }, [canGoBack, focused]);
+  }, [canGoBack, focused, goBackInWebView]);
 
   useEffect(() => {
     const showBack = canGoBack || navigation.canGoBack();
@@ -78,7 +100,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
             <TouchableOpacity
               accessibilityRole="button"
               onPress={() => {
-                if (canGoBack) webRef.current?.goBack();
+                if (canGoBack) goBackInWebView();
                 else navigation.goBack();
               }}
             >
@@ -87,7 +109,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
           )
         : () => null,
     });
-  }, [canGoBack, locale, navigation, pageTitle, title]);
+  }, [canGoBack, goBackInWebView, locale, navigation, pageTitle, title]);
 
   if (!settings || !token || !sourceUri || !bootstrap) return null;
 
@@ -134,11 +156,20 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
       }
       onLoadEnd={(event: { nativeEvent: { url: string } }) => {
         const url = event.nativeEvent.url || '';
-        if (url.includes('__locodePreview=') || url.includes('#/page/')) {
+        webRef.current?.injectJavaScript(safeAreaScript);
+        if (
+          !historyClearedRef.current &&
+          (url.includes('__locodePreview=') || url.includes('#/page/'))
+        ) {
+          historyClearedRef.current = true;
           webRef.current?.clearHistory?.();
+          setCanGoBack(false);
         }
       }}
-      onNavigationStateChange={(state: WebViewNavigation) => setCanGoBack(state.canGoBack)}
+      onNavigationStateChange={(state: WebViewNavigation) => {
+        if (!historyClearedRef.current) return;
+        setCanGoBack(state.canGoBack);
+      }}
       onError={() => setFailed(true)}
       onHttpError={(event: { nativeEvent: { url: string; statusCode: number } }) => {
         if (event.nativeEvent.url === sourceUri && event.nativeEvent.statusCode >= 400) {
@@ -150,6 +181,10 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
         if (!message) return;
         if (message.type === 'title') {
           if (message.title.trim()) setPageTitle(message.title.trim());
+          return;
+        }
+        if (message.type === 'navigation') {
+          setCanGoBack(message.canGoBack);
           return;
         }
         if (message.type === 'token') {
