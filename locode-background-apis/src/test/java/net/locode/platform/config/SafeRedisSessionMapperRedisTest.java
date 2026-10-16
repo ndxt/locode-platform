@@ -18,12 +18,7 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.session.FindByIndexNameSessionRepository;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Properties;
-import java.util.Set;
-import java.util.UUID;
+import java.util.*;
 
 /** Opt-in real Redis checks, using only a random namespace and no existing login sessions. */
 @EnabledIfSystemProperty(named = "locode.test.redis.config", matches = ".+")

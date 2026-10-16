@@ -3,7 +3,7 @@ package net.locode.platform.system.controller;
 import com.centit.support.common.ObjectException;
 import com.centit.support.image.CaptchaImageUtil;
 import net.locode.platform.system.dto.LoginDto;
-import net.locode.platform.system.service.impl.CurrentUserPasswordManager;
+import net.locode.platform.system.service.CurrentUserPasswordManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;

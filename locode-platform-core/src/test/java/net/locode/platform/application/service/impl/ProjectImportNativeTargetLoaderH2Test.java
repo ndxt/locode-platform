@@ -1,40 +1,50 @@
 package net.locode.platform.application.service.impl;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.support.common.ObjectException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import net.locode.platform.application.dao.*;
+import net.locode.platform.application.dao.ApplicationDocumentDao;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationResourcesDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ImportMappingObjectKey;
-import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportReferenceManager.ConvertedDefinition;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
-import net.locode.platform.application.po.*;
-import net.locode.platform.dde.dao.*;
-import net.locode.platform.dde.po.*;
+import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.dao.OptDataScopeDao;
+import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
-import net.locode.platform.ontology.po.OntologyDefine;
-import net.locode.platform.page.dao.*;
-import net.locode.platform.page.po.*;
+import net.locode.platform.page.dao.PageDefineDao;
+import net.locode.platform.page.dao.PageDraftDao;
+import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
-import net.locode.platform.resource.po.*;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.dao.RoleInfoDao;
-import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.po.*;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.lang.reflect.Field;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /** 原生H2平台表：真实typed键、归属、版本、回收和最终映射摘要，不使用来源快照冒充目标。 */
 class ProjectImportNativeTargetLoaderH2Test {

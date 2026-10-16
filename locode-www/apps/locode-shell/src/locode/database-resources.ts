@@ -2200,6 +2200,13 @@ function parseModuleTableDesignGraph(
     return undefined;
   }
   const databaseType = resolveSnapshotDatabaseType(value.databaseType, fallback.databaseType);
+  const viewport = isRecord(value.viewport)
+    ? {
+        x: pickNumber(value.viewport, ['x']) ?? 0,
+        y: pickNumber(value.viewport, ['y']) ?? 0,
+        zoom: pickNumber(value.viewport, ['zoom']) ?? 1,
+      }
+    : undefined;
   const tables = value.tables
     .map((item, index) => {
       if (!isRecord(item)) {
@@ -2231,6 +2238,7 @@ function parseModuleTableDesignGraph(
     id,
     name,
     ...(databaseType ? { databaseType } : {}),
+    ...(viewport ? { viewport } : {}),
     tableIds,
     tables,
     relations: parseTableDesignRelations(value.relations),

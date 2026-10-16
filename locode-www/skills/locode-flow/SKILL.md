@@ -22,6 +22,13 @@ Read the matching guide, then only its relevant contracts and smallest example:
 
 For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save, independently reread the latest backend version, then update the plan. Generated/local files and successful tool calls alone do not establish runtime acceptance.
 
+For organizational approval assignment, prefer the workflow engine's existing user–department
+relations and administrative posts. Resolve the actual department scope and native administrative
+post/station codes before authoring assignment fields; a title such as department manager is not
+itself an application permission-role code. Use system-role assignment when the confirmed rule
+explicitly requires it. Follow the assignment section in `references/approval-flow-patterns.md`;
+clarify missing or ambiguous organization data without inventing assignees or creating roles.
+
 ## Validation
 
 For generated definitions or ActionChains, check `references/checklist.md` and `references/validation-rules.md`. In Web/IndexedDB or virtual `/workspace`, inspect the real content inline; do not run shell/Node validators or delegate merely to run them. Report manual findings and unresolved checks explicitly.

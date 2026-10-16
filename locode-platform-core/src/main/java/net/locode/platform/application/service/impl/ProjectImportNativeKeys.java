@@ -9,7 +9,10 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.framework.common.I18nSupport;
 import org.springframework.jdbc.datasource.DataSourceUtils;
 
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.*;
 
 /** 按声明原生主键批量匹配；真实列容量、字符集与排序规则参与证明，不能以Java字符串相等替代。 */

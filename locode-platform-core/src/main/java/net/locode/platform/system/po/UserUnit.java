@@ -59,7 +59,7 @@ public class UserUnit {
     private String postRank;
 
     @Column(name = "REL_TYPE")
-    @Schema(title = "关联类型", description = "T：为主， F：兼职，I，O")
+    @Schema(title = "关联类型", description = "T：从属关系，F：工作关系，I，O")
     @DictionaryMap(fieldName="relTypeText", value = ConstValueRepo.DATA_CATALOG_REL_TYPE)
     private String relType;
 

@@ -3,7 +3,6 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
-
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.model.BizModel;
@@ -11,16 +10,15 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.workflow.dao.FlowInfoDao;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowTransition;
 import net.locode.platform.workflow.po.NodeInfo;
-import net.locode.platform.workflow.dao.FlowInfoDao;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.context.support.StaticMessageSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Locale;
 
@@ -63,6 +61,24 @@ class FlowDefinitionQueryOperationTest {
         Assertions.assertFalse(records.getJSONObject(0).containsKey("flowJsonDesc"));
         Assertions.assertFalse(records.getJSONObject(0).containsKey("definition"));
         Mockito.verify(definitions, Mockito.never()).getFlowDefineWithReferencesById(Mockito.anyString(), Mockito.anyInt());
+    }
+
+    @Test void crossModuleQueryUsesRealResolverWithThreeRetiredContainers() throws Exception {
+        Mockito.doCallRealMethod().when(modules).getCommonModule("app");
+        var rows = new java.util.ArrayList<ModuleInfo>();
+        for (String id : java.util.List.of("app_db", "app_files", "app_flow", "common-real-id")) {
+            ModuleInfo row = new ModuleInfo(); row.setModuleId(id);
+            row.setApplicationId("app"); row.setModuleType("C"); rows.add(row);
+        }
+        Mockito.when(modules.listObjectsByProperties(java.util.Map.of("applicationId", "app", "moduleType", "C")))
+                .thenReturn(rows);
+        Mockito.when(definitions.getFlowDefineById("f1", 4)).thenReturn(definition("B"));
+        BizModel model = new BizModel();
+        Assertions.assertEquals(ResponseData.RESULT_OK, operation.runOpt(model,
+                node(JSONObject.of("flowCode", "f1", "flowVersion", 4)), context).getCode());
+        Assertions.assertEquals(4, ((JSONArray) model.getDataSet("definition")).getJSONObject(0).getIntValue("flowVersion"));
+        Assertions.assertEquals(4, rows.size());
+        Mockito.verify(definitions, Mockito.never()).getLastVersionFlowByCode(Mockito.anyString());
     }
 
     @Test void rejectsDisabledAndLeavesNoDataset() {

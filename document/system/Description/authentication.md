@@ -12,9 +12,14 @@
 已登录操作以真实浏览器 Session 的身份为准，无需提交用户编号；提交其他用户身份会被拒绝。
 API Client 或 MCP PAT 不能代替浏览器 Session 授权自助改密。
 
-登录旧密码正确但已过期时，服务端只签发绑定匿名 Session 的五分钟 Redis 改密许可，
+登录旧密码正确但已过期时，服务端只签发绑定匿名 Session 的五分钟单用途改密许可，
 不建立登录态。改密重新核验旧密码和验证码后原子消费许可；过期、重放和并发重复消费被拒绝。
 许可只存用户编号和会话 ID，不存密码或散列；匿名用户不能仅凭用户名改密。
+
+许可存储跟随 `framework.session-redis.enabled`：开启时使用 `sessionRedisTemplate`，
+关闭时使用现有 H2 会话数据源中的 `LOCODE_PASSWORD_CHANGE_CHALLENGE`，与缓存 Redis 开关独立。
+H2 按会话唯一替换许可，使其他实例持有的旧 nonce 也失效；消费检查 nonce、会话、用户及过期时间，
+以独立事务原子删除，后续改密事务回滚不会恢复许可。存储不可用时拒绝，不自动切换到进程内存。
 
 密码更新与当前自动登录凭据撤销共用数据库事务。撤销条件同时匹配用户、来源和 token，
 其他设备及同来源的新凭据保持有效。提交后清理用户缓存，失效当前 Session 并清除 Cookie。
@@ -23,6 +28,8 @@ API Client 或 MCP PAT 不能代替浏览器 Session 授权自助改密。
 
 Redis 许可回归测试可在本机隔离 Redis 启动后设置 `LOCODE_TEST_REDIS_PORT` 运行，
 测试仅连接 `127.0.0.1`，不读取部署凭据，也不清空整个数据库。
+`PasswordChangeChallengePersistenceTest` 使用独立临时 H2，覆盖四种缓存/会话开关组合、
+跨管理器重签撤销、错误身份、五分钟边界、并发一次消费、独立事务回滚及持久库重开。
 
 Docker 使用 `-e LOCODE_LOGIN_CAPTCHA_ENABLED=false` 关闭登录验证码；
 Kubernetes 在后台容器的 `env` 中设置同名变量（`value: "false"`）。

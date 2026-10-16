@@ -9,6 +9,8 @@ import {
   normalizeSavedTestArtifact,
   SAVED_TEST_ARTIFACT_NORMALIZER_ID,
   type ToolServices,
+  type ToolExecutionContext,
+  type TaskVerificationContentProjection,
 } from '@local/claude-code-agent-core/browser';
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
@@ -46,6 +48,7 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
@@ -109,6 +112,18 @@ export type LocodeArtifactStageScope =
   | { fileIds: readonly string[] };
 
 export interface LocodeArtifactRuntimeToolOptions {
+  /** Host-owned binding/native/durable-render attestation, never exposed in tool arguments. */
+  planContentProjection?:
+    | ((read: {
+        sessionId?: string | undefined;
+        identity: Record<string, string>;
+        source: string;
+      }) => Promise<TaskVerificationContentProjection | undefined>)
+    | undefined;
+  /** Recheck host-owned selections after permission waiting, immediately before native dispatch. */
+  beforeConfirmedWrite?:
+    | ((name: string, input: unknown, context: ToolExecutionContext) => Promise<void>)
+    | undefined;
   /** Actual workspace storage capability, independent of user authorization. Defaults to false. */
   allowReactPageFiles?: boolean | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
@@ -218,7 +233,8 @@ export function createLocodeArtifactRuntimeTools(
             } satisfies NonNullable<RuntimeTool['taskVerification']>,
           }
         : {}),
-      ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME
+      ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
+      definition.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME
         ? {
             taskEffect: 'prepare' as const,
             taskTargets: (_input: unknown, result: { data?: unknown }) =>
@@ -311,16 +327,26 @@ export function createLocodeArtifactRuntimeTools(
                   services.abortSignal.throwIfAborted();
                   if (typeof saved.source !== 'string')
                     throw new Error('Saved Markdown source is unavailable.');
+                  const identity = artifactReadIdentity(
+                    saved.ref,
+                    'md',
+                    service.applicationId,
+                    service.observedProjectGeneration(),
+                    resolved?.fileId,
+                  );
+                  const contentProjection =
+                    isRecord(saved.ref.raw) && saved.ref.raw.docType === 'plan'
+                      ? await options.planContentProjection?.({
+                          sessionId: services.sessionId,
+                          identity,
+                          source: saved.source,
+                        })
+                      : undefined;
                   return {
                     expected: expected.source,
                     actual: saved.source,
-                    identity: artifactReadIdentity(
-                      saved.ref,
-                      'md',
-                      service.applicationId,
-                      service.observedProjectGeneration(),
-                      resolved?.fileId,
-                    ),
+                    identity,
+                    ...(contentProjection ? { contentProjection } : {}),
                     valid: true,
                     details: [
                       `Markdown source read from backend document ${saved.ref.fileId}; content checks do not establish semantic correctness.`,
@@ -372,6 +398,20 @@ export function createLocodeArtifactRuntimeTools(
           }
         : {}),
       async *execute(input, context) {
+        if (
+          context.agentId &&
+          (definition.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME ||
+            (definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME &&
+              isRecord(input) &&
+              typeof input.stageId === 'string' &&
+              input.stageId.startsWith('locode-design-stage-')))
+        )
+          return toolError(
+            'Only the root agent may stage the application design-document selection.',
+            {
+              code: 'DESIGN_DOCUMENT_ROOT_REQUIRED',
+            },
+          );
         if (definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME) {
           try {
             const missing = await validateArtifactPublicationSkillReadiness(
@@ -392,6 +432,7 @@ export function createLocodeArtifactRuntimeTools(
             return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
           }
         }
+        let confirmedWrite = false;
         if (
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
           (definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME &&
@@ -427,7 +468,7 @@ export function createLocodeArtifactRuntimeTools(
                 : definition.name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME
                   ? '确认由原生服务核验原操作并封存未提交证据？此操作不会重放草稿提交。'
                   : definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
-                    ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
+                    ? '提交已暂存的 Locode 页面/接口/流程草稿或文档（含表设计）到后台？'
                     : definition.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME
                       ? '确认发布已预览的当前接口、页面或工作流版本？不执行业务操作或数据库 DDL。'
                       : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
@@ -462,10 +503,16 @@ export function createLocodeArtifactRuntimeTools(
           if (permission.behavior === 'deny') {
             return toolError(permission.message ?? `User rejected ${definition.name}.`, input);
           }
+          confirmedWrite = true;
         } else {
           yield* noToolEvents();
         }
+        let releaseConfirmedWriter: (() => void) | undefined;
         try {
+          if (confirmedWrite) {
+            releaseConfirmedWriter = await context.acquireWorkspaceWriter?.();
+            await options.beforeConfirmedWrite?.(definition.name, input, context);
+          }
           const runtimeInput =
             definition.name === LOCODE_API_SKELETON_TOOL_NAME
               ? input
@@ -658,6 +705,8 @@ export function createLocodeArtifactRuntimeTools(
             return toolError(JSON.stringify(diagnostic, null, 2), { error: diagnostic });
           }
           return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
+        } finally {
+          releaseConfirmedWriter?.();
         }
       },
     }),

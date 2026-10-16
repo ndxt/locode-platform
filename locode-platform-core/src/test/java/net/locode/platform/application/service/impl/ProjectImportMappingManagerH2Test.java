@@ -26,11 +26,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Field;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 /** Actual H2 mapping SQL/transaction tests. Target proof reads a typed test domain table, not a production codec fixture. */
 class ProjectImportMappingManagerH2Test {

@@ -17,7 +17,11 @@ export type {
 } from './researchPlatformFiles.js';
 export { createLocodeResearchRuntimeSearchProvider } from './researchRuntimeClient.js';
 export type { LocodeResearchRuntimeClientOptions } from './researchRuntimeClient.js';
-export { LocodeBusinessProgressService, renderBusinessPlan } from './businessProgressService.js';
+export {
+  LocodeBusinessProgressService,
+  renderBusinessPlan,
+  createBusinessPlanContentProjection,
+} from './businessProgressService.js';
 export type {
   LocodeBusinessProgressStageInput,
   LocodeBusinessPlanSnapshot,
@@ -107,6 +111,7 @@ export {
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
@@ -153,6 +158,8 @@ export { executeLocodeArtifactTool } from './toolHandlers.js';
 export type {
   LocodeApplicationInfo,
   LocodeArtifactInput,
+  LocodeDesignDocumentStageInput,
+  LocodeDesignDocumentSummary,
   LocodeArtifactDiffInput,
   LocodeArtifactDiffChange,
   LocodeArtifactDiffResult,

@@ -26,7 +26,7 @@
 - 合并以默认文件为基底，按分组 key 排序追加 objects/links/actions/policies/lifecycles/functions/projections。策略可在当前分组文件创建，重复 ID 报错，不覆盖；groups/valueTypes 仍由默认文件维护。策略没有 group 字段，归属从 workspace 文档索引和 x-ontology-group 读取。
 - 2026-09-15 起分组 policies 参与合并，并校验 policies.object；此前被忽略的重复或未完成策略会产生诊断，不自动迁移、删除或去重。该兼容修补不改变数据库、接口格式或评审门禁。
 - ontoCandidate 独立保存 candidateId、revision、内容 hash、来源、评审及历史，只有经确认后才用于模型或生成。列表在数据库限定应用/模块/类型和删除状态，按 DOC_NAME、DOC_ID 稳定分页，只读取当前页正文并返回摘要字段。
-- 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，修改正文会推进修订并使过期批准失效。
+- 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，修改正文会推进修订并使过期批准失效。内部 workspace 提交继承同事务项目门禁已验证的原 generation（包括 `0`），无有效 scope 时拒绝；不得重新读取当前代数填充旧任务。
 - 来源和需求引用使用真实工件 ID 与版本/hash；正文、workspace、发布快照不代替 Git 实际提交。
 
 ## 3. 发布快照

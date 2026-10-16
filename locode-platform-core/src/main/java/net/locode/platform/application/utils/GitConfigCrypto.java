@@ -1,7 +1,6 @@
 package net.locode.platform.application.utils;
 
 import com.centit.support.security.SecurityOptUtils;
-
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 

@@ -6,8 +6,10 @@ import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.CurrentUserPasswordManager;
 import net.locode.platform.system.service.UserInfoManager;
-import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -18,7 +20,9 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.util.UUID;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 class CurrentUserPasswordTransactionTest {
@@ -37,7 +41,7 @@ class CurrentUserPasswordTransactionTest {
         jdbc.update("insert into fixture_password values ('old')");
         jdbc.update("insert into F_LOGIN_INFO values ('fixture-user','web',?,'T')", request.getSession().getId());
         jdbc.update("insert into F_LOGIN_INFO values ('fixture-user','mobile','other-device','T')");
-        var target = new CurrentUserPasswordManager();
+        var target = new CurrentUserPasswordManagerImpl(mock(CurrentUserPasswordManagerImpl.ChallengeStore.class));
         var users = mock(UserInfoDao.class);
         var passwords = mock(UserInfoManager.class);
         var encoder = mock(PasswordEncoder.class);

@@ -6,14 +6,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.support.spring6.http.converter.FastJsonHttpMessageConverter;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
-
 import net.locode.platform.application.controller.ApplicationController;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.controller.WrapUpResponseBodyReturnValueHandler;
 import net.locode.platform.system.dto.McpAccessTokenPrincipal;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.McpAccessTokenManager;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

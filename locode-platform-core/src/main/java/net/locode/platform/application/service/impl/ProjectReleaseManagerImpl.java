@@ -14,11 +14,7 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.po.ApplicationVersionOperation;
-import net.locode.platform.application.service.ApplicationVersionOperationManager;
-import net.locode.platform.application.service.GitRepoManager;
-import net.locode.platform.application.service.ProjectReleaseManager;
-import net.locode.platform.application.service.ProjectSnapshotManager;
-import net.locode.platform.application.service.ProjectVersionArtifactManager;
+import net.locode.platform.application.service.*;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveIO;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
@@ -33,12 +29,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.Date;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 
 /** Formal native snapshot release; only the reservation and final receipt use shared DB transactions. */
 @Service("projectReleaseManager")

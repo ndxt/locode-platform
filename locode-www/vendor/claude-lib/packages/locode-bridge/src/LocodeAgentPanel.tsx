@@ -160,7 +160,6 @@ import {
 } from './queuedInputSubmission.js';
 import type { LocodeSavedTestCaseRunInput } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import {
-  autoHydrateLocodeDatabaseContext,
   isLocodeDatabaseActiveFile,
   isLocodeSelectedDatabaseContext,
   resolveLocodeDatabaseMcpActiveFile,
@@ -950,11 +949,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             }
             return execute(commandId, payload);
           },
-          getActiveFile: () =>
-            resolveLocodeDatabaseMcpActiveFile(
-              optionsRef.current.getActiveFile?.(),
-              autoHydratedDatabaseContextRef.current,
-            ),
         },
         locodeMenuMcpTools: {
           executeCommand: (commandId, payload) => {
@@ -1284,21 +1278,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         return;
       }
       autoHydratingDatabaseProjectRef.current = expectedProjectId;
-      const databaseContext = await autoHydrateLocodeDatabaseContext({
-        executeCommand: (commandId, payload) => execute(commandId, payload),
-        getActiveFile: () => optionsRef.current.getActiveFile?.(),
-        getSelectedDatabaseTarget: () => {
-          const previous = autoHydratedDatabaseContextRef.current;
-          return isLocodeSelectedDatabaseContext(previous) &&
-            previous.selectionSource !== 'single-candidate'
-            ? { resourceId: previous.resourceId, docId: previous.docId }
-            : undefined;
-        },
-        refreshWorkspace: () => optionsRef.current.refreshWorkspace?.(),
-        refreshWorkspaceFiles: async () => {
-          await refreshWorkspaceFiles(nextHost);
-        },
-      });
+      const databaseContext = await nextHost.hydrateDatabaseContext(nextHost.session.id);
       if (hostRef.current === nextHost && optionsRef.current.getProjectId() === expectedProjectId) {
         autoHydratedDatabaseContextRef.current = databaseContext;
         autoHydratedDatabaseProjectRef.current = expectedProjectId;
@@ -2417,8 +2397,24 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
         return;
       }
+      const draftRevision = promptRevisionRef.current;
+      const submittedHost = hostRef.current;
+      const submittedSessionId = submittedHost?.session.id;
       setPrompt('');
-      await submitToRuntime(text, { autoTitle: true });
+      const unacceptedInput = await submitToRuntime(text, { autoTitle: true });
+      if (
+        unacceptedInput &&
+        submittedHost &&
+        hostRef.current === submittedHost &&
+        submittedHost.session.id === submittedSessionId &&
+        hostHasCurrentOwner(submittedHost) &&
+        promptRevisionRef.current === draftRevision &&
+        attachmentsRef.current.length === 0
+      ) {
+        setPrompt((current) => (current === '' ? text : current));
+        attachmentsRef.current = unacceptedInput.attachments;
+        setAttachments(unacceptedInput.attachments);
+      }
     } catch (error) {
       addRuntimeError('Send failed', error);
     }
@@ -2542,7 +2538,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         await refreshSessions(nextHost);
       }
       const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
-      await consumeRuntimeSubmission(nextHost, text, { ...options, executionPolicy, planRequest });
+      return await consumeRuntimeSubmission(nextHost, text, {
+        ...options,
+        executionPolicy,
+        planRequest,
+      });
     } catch (error) {
       addRuntimeError('Run failed', error);
     } finally {
@@ -2655,6 +2655,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
+    let runtimeEventObserved = false;
+    let preflightFailed = false;
     try {
       const designPlanFilePath =
         runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
@@ -2701,6 +2703,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
               ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             };
       for await (const event of nextHost.session.send(input)) {
+        runtimeEventObserved = true;
         if (!hostHasCurrentOwner(nextHost)) break;
         addRuntimeEvent(event);
         if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
@@ -2733,6 +2736,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
       }
     } catch (error) {
+      if (!runtimeEventObserved) {
+        preflightFailed = await recordPreflightFailure(nextHost, trace, error, messageCreatedAt);
+      }
       if (!hostHasCurrentOwner(nextHost)) return;
       if (stopRequestedRef.current) {
         appendLocalSystemMessageToState(setTimelineItems, 'Run stopped', 'Interrupted by user.');
@@ -2747,6 +2753,63 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         await refreshQueuedUserInputs(nextHost);
         await refreshAgentDebug(nextHost, trace.traceId);
       }
+    }
+    return preflightFailed ? { attachments: inputAttachments } : undefined;
+  }
+
+  async function recordPreflightFailure(
+    nextHost: LocodeRuntimeHost,
+    trace: ReturnType<typeof createAgentTraceContext>,
+    error: unknown,
+    startedAt: number,
+  ): Promise<boolean> {
+    try {
+      const ownsSubmission = () =>
+        hostRef.current === nextHost &&
+        hostHasCurrentOwner(nextHost) &&
+        trace.sessionId === nextHost.session.id;
+      if (trace.level === 'off' || nextHost.traceRecorder.getLevel() === 'off' || !ownsSubmission())
+        return false;
+      await nextHost.traceRecorder.flush();
+      const engineEvents = await Promise.all(
+        ['core.runtime', 'pi-runtime'].map((source) =>
+          nextHost.traceRecorder.listEvents({
+            traceId: trace.traceId,
+            runId: trace.runId,
+            sessionId: nextHost.session.id,
+            source,
+            includeDetail: false,
+            limit: 1,
+          }),
+        ),
+      );
+      // An engine that already entered its run owns all subsequent terminal outcomes.
+      if (
+        !ownsSubmission() ||
+        nextHost.traceRecorder.getLevel() === 'off' ||
+        engineEvents.some((events) => events.length > 0)
+      )
+        return false;
+      emitAgentTrace(nextHost.traceRecorder, {
+        source: 'locode.bridge',
+        level: 'error',
+        category: 'run',
+        name: 'locode.run.preflight_failed',
+        context: trace,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        data: {
+          phase: 'preflight',
+          engineId: nextHost.engineId,
+          stopReason: 'error',
+          errors: [errorToMessage(error)],
+        },
+        error: error instanceof Error ? error : { message: errorToMessage(error) },
+      });
+      await nextHost.traceRecorder.flush();
+      return true;
+    } catch {
+      // Diagnostics must not replace the original error or infer an unobserved run state.
+      return false;
     }
   }
 
@@ -3931,7 +3994,7 @@ export function buildLocodePrompt(
       ? `databaseSelectionRequired: ${JSON.stringify(databaseSelectionRequired)}`
       : undefined,
     databaseSelectionRequired
-      ? 'Ask the developer to select the required database resource and design document before DB generation. A default flag or hidden AI snapshot is not a selection. Continue read-only discovery and unrelated tasks.'
+      ? "Database resourceId and tableDesign docId are independent choices. Use db_host get_selection for fresh candidates and select_targets for an explicit session choice or the current native plan's documented choices. Reuse a valid confirmed choice; do not ask the developer to retype known plan IDs. Multiple candidates or an invalid prior choice require clarification and permission; neither a default flag nor an active ER tab chooses a database. If the document status is create-required, stage one empty native document with mcp__locode_db__stage_design_document({name,moduleId,expectedNoDesignDocuments:true}), then use the original artifact commit and independently read that same docId. Never create another document after an unknown receipt, or duplicate existing shared tables to fill an ER. Continue read-only discovery and unrelated tasks."
       : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
     selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode

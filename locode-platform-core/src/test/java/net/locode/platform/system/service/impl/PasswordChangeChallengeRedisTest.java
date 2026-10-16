@@ -1,4 +1,4 @@
-package net.locode.platform.system.service;
+package net.locode.platform.system.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,10 +19,10 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 仅连接明确指定的本机隔离 Redis，不访问部署环境。 */
 @EnabledIfEnvironmentVariable(named = "LOCODE_TEST_REDIS_PORT", matches = "[0-9]+")
-class PasswordChangeChallengeManagerTest {
+class PasswordChangeChallengeRedisTest {
     private static LettuceConnectionFactory factory;
     private static StringRedisTemplate redis;
-    private PasswordChangeChallengeManager manager;
+    private CurrentUserPasswordManagerImpl manager;
     private final List<String> keys = new ArrayList<>();
 
     @BeforeAll
@@ -35,13 +36,13 @@ class PasswordChangeChallengeManagerTest {
     static void disconnect() { factory.destroy(); }
 
     @BeforeEach
-    void setUp() { manager = new PasswordChangeChallengeManager(redis); }
+    void setUp() { manager = new CurrentUserPasswordManagerImpl(redis, null, null, true, Clock.systemUTC()); }
 
     @AfterEach
     void cleanup() { keys.forEach(redis::delete); }
 
     private String issue(MockHttpServletRequest request) {
-        manager.issue(request, "fixture-user");
+        manager.issuePasswordChangeChallenge(request, "fixture-user");
         String key = "locode:auth:password-change:" + request.getSession().getAttribute("passwordChangeChallenge");
         keys.add(key);
         return key;
@@ -58,10 +59,10 @@ class PasswordChangeChallengeManagerTest {
         assertTrue(redis.getExpire(key) > 290 && redis.getExpire(key) <= 300);
         var other = new MockHttpServletRequest();
         other.getSession().setAttribute("passwordChangeChallenge", request.getSession().getAttribute("passwordChangeChallenge"));
-        assertThrows(ObjectException.class, () -> manager.resolve(other));
-        assertThrows(ObjectException.class, () -> manager.consume(other, "fixture-user"));
-        assertThrows(ObjectException.class, () -> manager.consume(request, "another-user"));
-        assertEquals("fixture-user", manager.resolve(request));
+        assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(other));
+        assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(other, "fixture-user"));
+        assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "another-user"));
+        assertEquals("fixture-user", manager.resolvePasswordChangeChallenge(request));
     }
 
     @Test
@@ -72,11 +73,11 @@ class PasswordChangeChallengeManagerTest {
         assertFalse(Boolean.TRUE.equals(redis.hasKey(first)));
         redis.expire(second, Duration.ofMillis(1));
         Thread.sleep(20);
-        assertThrows(ObjectException.class, () -> manager.resolve(request));
-        assertThrows(ObjectException.class, () -> manager.consume(request, "fixture-user"));
+        assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(request));
+        assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "fixture-user"));
         issue(request);
-        manager.clear(request);
-        assertThrows(ObjectException.class, () -> manager.resolve(request));
+        manager.clearPasswordChangeChallenge(request);
+        assertThrows(ObjectException.class, () -> manager.resolvePasswordChangeChallenge(request));
     }
 
     @Test
@@ -97,7 +98,7 @@ class PasswordChangeChallengeManagerTest {
                     concurrent.setSession(session);
                     ready.countDown();
                     start.await(5, TimeUnit.SECONDS);
-                    try { manager.consume(concurrent, "fixture-user"); return true; }
+                    try { manager.consumePasswordChangeChallenge(concurrent, "fixture-user"); return true; }
                     catch (ObjectException expected) { return false; }
                 }));
             }
@@ -107,7 +108,7 @@ class PasswordChangeChallengeManagerTest {
             for (var future : futures) if (future.get(10, TimeUnit.SECONDS)) successes++;
             assertEquals(1, successes);
             assertFalse(Boolean.TRUE.equals(redis.hasKey(key)));
-            assertThrows(ObjectException.class, () -> manager.consume(request, "fixture-user"));
+            assertThrows(ObjectException.class, () -> manager.consumePasswordChangeChallenge(request, "fixture-user"));
         } finally { pool.shutdownNow(); }
     }
 }

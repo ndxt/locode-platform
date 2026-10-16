@@ -2435,6 +2435,9 @@ importers:
 
   vendor/claude-lib/packages/locode-bridge:
     dependencies:
+      '@local/claude-code-agent-core':
+        specifier: workspace:*
+        version: link:../core
       '@local/claude-code-agent-locode-mcp':
         specifier: workspace:*
         version: link:../locode-mcp
@@ -2490,6 +2493,9 @@ importers:
 
   vendor/claude-lib/packages/locode-mcp:
     dependencies:
+      '@local/claude-code-agent-core':
+        specifier: workspace:*
+        version: link:../core
       '@local/claude-code-agent-runtime':
         specifier: workspace:*
         version: link:../node

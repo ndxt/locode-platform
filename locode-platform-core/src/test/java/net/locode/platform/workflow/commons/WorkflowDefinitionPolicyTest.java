@@ -1,9 +1,7 @@
 package net.locode.platform.workflow.commons;
 
 import com.centit.support.common.ObjectException;
-
 import net.locode.platform.workflow.po.FlowInfo;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

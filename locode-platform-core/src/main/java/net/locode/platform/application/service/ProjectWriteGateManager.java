@@ -3,8 +3,8 @@ package net.locode.platform.application.service;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.system.po.UserInfo;
 
-import java.util.function.Supplier;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /** 项目内容写入共用的同事务行锁和客户端代数门禁。 */
 public interface ProjectWriteGateManager {
@@ -31,4 +31,7 @@ public interface ProjectWriteGateManager {
 
     /** 内部批量写入必须加入已有同项目 scope，不从服务器当前代数造请求证据。 */
     void requireScope(String applicationId, WriteMode minimumMode);
+
+    /** 仅从同事务已验证的 scope 继承原代数；无 scope 时拒绝，不读取当前数据库代数。 */
+    String scopeGeneration(String applicationId);
 }

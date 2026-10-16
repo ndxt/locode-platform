@@ -12,7 +12,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
-import net.locode.platform.resource.service.ProjectResourceWriteManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -26,6 +25,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.service.ProjectResourceWriteManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.resource.service.TranslateColumn;
 import net.locode.platform.system.po.UserInfo;
@@ -33,10 +33,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
-import java.util.Set;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Tag(name = "表结构设计接口", description = "数据库表结构设计接口")
 @Controller

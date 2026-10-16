@@ -27,15 +27,14 @@ import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.PasswordChangeResult;
-import net.locode.platform.system.service.impl.CurrentUserPasswordManager;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
 import net.locode.platform.system.service.*;
 import net.locode.platform.system.utils.LoginUtil;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.session.web.http.HttpSessionIdResolver;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.session.web.http.HttpSessionIdResolver;
 
 import java.util.List;
 

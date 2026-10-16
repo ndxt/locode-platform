@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { serializeDesignDocument } from './design-document-save';
 import {
   ALL_DATABASE_GROUP_ID,
   createEmptyDatabaseDocument,
@@ -7,6 +8,91 @@ import {
 } from './document';
 
 describe('database document helpers', () => {
+  it('opens the current empty V1 native document without creating or changing its identity', () => {
+    const stored = {
+      type: 'database-er-module-table-design',
+      version: 1,
+      docId: 'existing-native-doc',
+      resourceId: 'db-a',
+      resourceName: 'Existing database',
+      tables: [],
+      views: [],
+      relations: [],
+      graph: { nodes: [], edges: [], viewport: { x: 3, y: 5, zoom: 0.8 } },
+      extension: { keep: true },
+    };
+    const before = JSON.stringify(stored);
+    const document = normalizeDatabaseDocument(stored, 'Existing design');
+    expect(document.docId).toBe('existing-native-doc');
+    expect(document.nodes).toEqual([]);
+    expect(document.resources).toEqual([{ resourceId: 'db-a', resourceName: 'Existing database' }]);
+    const canonical = serializeDesignDocument(document);
+    expect(canonical.version).toBe(2);
+    expect(canonical.extension).toEqual({ keep: true });
+    expect(canonical.graph.viewport).toEqual({ x: 3, y: 5, zoom: 0.8 });
+    expect(JSON.stringify(stored)).toBe(before);
+  });
+
+  it('preserves a V1 member and layout when saving the same document with a second database', () => {
+    const snapshot = { id: 'real-draft', columns: [{ name: 'ID', type: 'string' }] };
+    const document = normalizeDatabaseDocument({
+      type: 'database-er-module-table-design',
+      format: 'unified',
+      version: 1,
+      docId: 'same-doc',
+      resourceId: 'db-a',
+      resourceName: 'Database A',
+      tables: [{ id: 'node-a', tableName: 'EXISTING', sources: { draft: snapshot } }],
+      graph: {
+        tables: [{ id: 'node-a', position: { x: 12, y: 34 }, groupIds: ['group-a'] }],
+        groups: [{ id: 'group-a', label: 'Kept' }],
+        relations: [],
+      },
+      extension: { keep: 'business data' },
+    });
+    document.resources!.push({ resourceId: 'db-b', resourceName: 'Database B' });
+    const canonical = serializeDesignDocument(document);
+    expect(document.docId).toBe('same-doc');
+    expect(canonical.resources.map((resource) => resource.resourceId)).toEqual(['db-a', 'db-b']);
+    expect(canonical.tables[0]).toMatchObject({
+      id: 'node-a',
+      resourceId: 'db-a',
+      sources: { draft: snapshot },
+    });
+    expect(canonical.graph.tables).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'node-a',
+          position: { x: 12, y: 34 },
+          groupIds: ['group-a'],
+        }),
+      ]),
+    );
+    expect(canonical.extension).toEqual({ keep: 'business data' });
+  });
+
+  it('does not sanitize malformed canonical V2 or discard unmapped V1 content', () => {
+    expect(() =>
+      normalizeDatabaseDocument({
+        type: 'database-er-module-table-design',
+        format: 'unified',
+        version: 2,
+        resources: [],
+        tables: [],
+        graph: { tables: 'invalid' },
+      }),
+    ).toThrow();
+    expect(() =>
+      normalizeDatabaseDocument({
+        type: 'database-er-module-table-design',
+        version: 1,
+        resourceId: 'db',
+        tables: [],
+        graph: { nodes: [{ id: 'unmapped' }], edges: [] },
+      }),
+    ).toThrow();
+  });
+
   it('projects source properties and uppercases codes without changing business text or source snapshots', () => {
     const snapshot = {
       id: 'draft-source',

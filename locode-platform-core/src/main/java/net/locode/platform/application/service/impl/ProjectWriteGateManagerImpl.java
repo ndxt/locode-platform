@@ -124,6 +124,12 @@ public class ProjectWriteGateManagerImpl implements ProjectWriteGateManager {
     }
 
     @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String scopeGeneration(String applicationId) {
+        return Long.toString(currentScope(applicationId).application.getGeneration());
+    }
+
+    @Override
     public JSONObject projectState(String applicationId) {
         WriteGroup group = scopes.get();
         WriteScope scope = group == null ? null : group.projects.get(applicationId);

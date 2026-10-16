@@ -7,6 +7,10 @@ import {
 const DATABASE_NAME = 'locode-agent-checkpoints';
 const STORE_NAME = 'stage-records';
 
+function isProtectedDesignStage(stageId: string): boolean {
+  return stageId.startsWith('locode-design-slot-') || stageId.startsWith('locode-design-stage-');
+}
+
 function requestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
@@ -70,7 +74,8 @@ export class IndexedDbStageRepository implements StageRepository {
         const record = await requestResult(store.get(stageId));
         return record as LocodeStageRecord<TPayload, TResult> | undefined;
       });
-    } catch {
+    } catch (error) {
+      if (isProtectedDesignStage(stageId)) throw error;
       return await this.fallback.get<TPayload, TResult>(stageId);
     }
   }
@@ -80,7 +85,8 @@ export class IndexedDbStageRepository implements StageRepository {
       await this.withStore('readwrite', async (store) => {
         await requestResult(store.put(record));
       });
-    } catch {
+    } catch (error) {
+      if (isProtectedDesignStage(record.id)) throw error;
       await this.fallback.put(record);
     }
   }
@@ -94,7 +100,8 @@ export class IndexedDbStageRepository implements StageRepository {
       await this.withStore('readwrite', async (store) => {
         await requestResult(store.delete(stageId));
       });
-    } catch {
+    } catch (error) {
+      if (isProtectedDesignStage(stageId)) throw error;
       await this.fallback.delete(stageId);
     }
   }
@@ -105,6 +112,8 @@ export class IndexedDbStageRepository implements StageRepository {
         const records = (await requestResult(store.getAll())) as LocodeStageRecord[];
         for (const record of records) {
           if (
+            record.kind !== 'design-document-slot' &&
+            record.preparedRequest?.expectedNoDesignDocuments !== true &&
             record.workspaceCommitPending !== true &&
             record.permissionWritePending !== true &&
             Date.parse(record.expiresAt) <= now
@@ -118,6 +127,13 @@ export class IndexedDbStageRepository implements StageRepository {
   }
 
   async withLease<T>(stageId: string, work: () => Promise<T>): Promise<T> {
+    if (isProtectedDesignStage(stageId)) {
+      if (typeof navigator === 'undefined' || !navigator.locks)
+        throw new Error(
+          'Durable design creation requires browser-wide locks; no stage was created or replayed.',
+        );
+      return navigator.locks.request(`${DATABASE_NAME}:${stageId}`, work);
+    }
     const previous = this.leases.get(stageId) ?? Promise.resolve();
     let release!: () => void;
     const current = new Promise<void>((resolve) => {

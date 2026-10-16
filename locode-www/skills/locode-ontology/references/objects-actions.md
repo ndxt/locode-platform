@@ -12,6 +12,25 @@ The authoritative machine-readable format is `locode-platform-core/src/main/reso
 
 ## Incremental model editing
 
+For an existing live model in embedded ShenBi:
+
+1. Resolve its actual storage fileId/path with `mcp__locode_file__read` (`fileType: "ontology"`).
+   Keep that identity, application/module scope and semantic ontologyId unchanged.
+2. Use workspace `Read` once for the entire current path, omitting offset/limit, before small
+   `Edit` calls. Native `file_read` does not satisfy the workspace complete-read protection.
+3. `Edit` uses automatic workspace synchronization. Pending synchronization is not saved;
+   independently `mcp__locode_file__read` the original fileId and compare the intended fields,
+   scope and native revision. Matching native content needs no additional artifact commit.
+4. Use `mcp__locode_ontology__validate` and `mcp__locode_ontology__drift` for the saved module
+   with its real applicationId/moduleId; repeated reads are not model changes or approval.
+
+The current `artifact_validate`, `artifact_diff` and `artifact_stage` batch schemas do not accept
+ontology. Do not relabel it as another type or stage/commit again after an observed native save.
+`ontology_candidates` only discovers candidates; `ontology_query_draft`, `ontology_transition_draft`
+and `ontology_approval_draft` generate downstream fragments from approved designs. They cannot
+edit or approve the model. Use those generators only for their selected, supported route;
+an approval prerequisite is not resolved by repeatedly calling the generator.
+
 Keep storage fileId separate from the schema's semantic ontologyId; do not add root `id` or a
 `definition` wrapper to carry it. Resolve storage identity using
 `skill://locode/references/artifact-identity.md`. Existing path edits retain that identity.

@@ -5,6 +5,7 @@ import type { RuntimeTool } from '../packages/core/src/tools/types.js';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
 import { verifyUnchangedReadDispatch } from './unchanged-read-scenario.js';
+import { verifyFailedReadAfterMutation } from './failed-read-mutation-scenario.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -29,6 +30,10 @@ it('Claude bounds unchanged reads, performs uncertain-write readback and resets 
 
 it('Claude bounds compound-tool previews but allows confirmation and uncertain-write readback', async () => {
   await verifyUnchangedReadDispatch((options) => new ClaudeCodeRuntime(options), 'publication');
+});
+
+it('Claude freshly verifies failed reads after mutations without replaying uncertain writes', async () => {
+  await verifyFailedReadAfterMutation((options) => new ClaudeCodeRuntime(options));
 });
 
 describe('bounded tool failure evidence', () => {
@@ -133,6 +138,45 @@ describe('bounded tool failure evidence', () => {
       guard.after(call(), failure, tool);
       expect(guard.before(call(), tool)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
     }
+  });
+
+  it.each([false, true])(
+    'restarts failed read evidence after a mutation (uncertain=%s) without changing write backoff',
+    (uncertain) => {
+      const guard = new ToolLoopGuard(() => 1000);
+      const read = call({ path: 'design.db.json' }, 'Validate');
+      const write = call({ path: 'design.db.json', content: 'corrected' }, 'Write');
+      const writer = { effects: { workspace: 'write' } } satisfies Pick<RuntimeTool, 'effects'>;
+      for (let i = 0; i < 3; i++) guard.after(read, failure, readOnly);
+      expect(guard.before(read, readOnly)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+      guard.after(write, uncertain ? failure : { content: 'saved' }, writer);
+      expect(guard.before(read, readOnly)).toBeUndefined();
+      expect(guard.after(read, failure, readOnly).diagnostic).toBeUndefined();
+      expect(guard.before(read, readOnly)).toBeUndefined();
+      guard.after(read, failure, readOnly);
+      guard.after(read, failure, readOnly);
+      expect(guard.before(read, readOnly)?.diagnostic?.failures).toBe(3);
+      for (let i = 0; i < 3; i++) guard.after(write, failure, writer);
+      guard.after(call({ different: 'mutation' }, 'OtherWrite'), failure, writer);
+      expect(guard.before(write, writer)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+    },
+  );
+
+  it('uses trusted input-dependent observation classification for failed read invalidation', () => {
+    const guard = new ToolLoopGuard();
+    const preview = call({ confirm: false }, 'Publish');
+    const tool = {
+      effects: {
+        workspace: 'none',
+        external: 'write',
+        observationOnly: (input: unknown) => (input as { confirm: boolean }).confirm === false,
+      },
+    } satisfies Pick<RuntimeTool, 'effects'>;
+    for (let i = 0; i < 3; i++) guard.after(preview, failure, tool);
+    expect(guard.before(preview, tool)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+    guard.after(call({ confirm: true }, 'Publish'), failure, tool);
+    expect(guard.before(preview, tool)).toBeUndefined();
+    expect(guard.after(preview, failure, tool).diagnostic).toBeUndefined();
   });
 
   it('allows a fresh read after cooldown and changed results, without equating them with completion', () => {

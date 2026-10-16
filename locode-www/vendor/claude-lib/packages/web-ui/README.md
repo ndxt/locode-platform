@@ -6,6 +6,13 @@ a recorded call without a result stays unconfirmed. Failed results never synthes
 file-read/change cards from diagnostic metadata. A later permission event cannot replace a final
 outcome. These presentation rules do not retry tools or infer execution from message prose.
 
+The Debug drawer labels the recorded diagnostic code separately from the run outcome.
+The trace run summary retains an observed error code across events; the host can prefer a
+model-request diagnostic. That code can precede a later successful tool or an unrelated
+terminal and is not an authoritative stop reason. Read the current run result or the matching
+structured engine terminal for the actual stop reason. Retain original diagnostics and the
+legitimate run status; this caption neither clears errors nor changes execution or exports.
+
 `getLatestContextUsage(items, events, sessionId?)` selects the latest main-agent measurement
 for the requested session by `measuredAt` (receive time for legacy events). Child-agent
 measurements and `/context` snapshots never replace the current reading. Hosts should pass

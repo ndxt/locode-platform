@@ -2,6 +2,8 @@ import { resourceWriteStateResponse } from './resourceWriteState.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { LOCODE_DB_READ_CONTEXT_TOOL_NAME } from '../src/toolDefinitions.js';
 
 function fixture(withMetadata = false, denyDrafts = false) {
   const requests: string[] = [];
@@ -24,7 +26,15 @@ function fixture(withMetadata = false, denyDrafts = false) {
         data = withMetadata ? [{ tableId: 'meta-1', tableName: 'SAMPLE' }] : [];
       else if (path.endsWith('/res/table/list/db')) {
         if (denyDrafts) return Response.json({ code: 403, message: 'draft access denied' });
-        data = [{ tableId: 'draft-1', tableName: 'SAMPLE', publishStatus: 'N' }];
+        data = [
+          {
+            tableId: 'draft-1',
+            tableName: 'SAMPLE',
+            publishStatus: 'N',
+            metadataJson: {},
+            draftFingerprint: 'incomplete-list-baseline',
+          },
+        ];
       } else if (path.endsWith('/res/table/draft-1')) {
         data = {
           tableId: 'draft-1',
@@ -79,3 +89,26 @@ test('draft permission failure is not presented as an empty or complete context'
   const { service } = fixture(true, true);
   await assert.rejects(service.readDatabaseContext({ tableName: 'SAMPLE' }), /draft access denied/);
 });
+
+for (const withMetadata of [false, true]) {
+  test(`model draft baseline comes from complete native read (${withMetadata ? 'distinct metadata/draft' : 'draft only'})`, async () => {
+    const { service, requests, draftColumns } = fixture(withMetadata);
+    const read = service.readDatabaseContext.bind(service);
+    let nativeRead: Awaited<ReturnType<typeof read>> | undefined;
+    service.readDatabaseContext = async (input) => (nativeRead = await read(input));
+    const projected = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, {
+      resourceId: 'db',
+      tableId: 'draft-1',
+    })) as any;
+    assert.equal(projected.tableContext.draftFingerprint, 'baseline-1');
+    assert.equal(Object.hasOwn(projected.tableContext.rawTable, 'draftFingerprint'), false);
+    assert.equal(nativeRead?.tableContext?.draftFingerprint, 'baseline-1');
+    if (!withMetadata)
+      assert.equal(nativeRead?.tableContext?.rawTable.draftFingerprint, 'incomplete-list-baseline');
+    assert.deepEqual(
+      projected.tableContext[withMetadata ? 'draftColumns' : 'columns'],
+      draftColumns,
+    );
+    assert.equal(requests.filter((path) => path.endsWith('/res/table/draft-1')).length, 1);
+  });
+}

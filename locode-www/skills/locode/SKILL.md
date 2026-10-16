@@ -112,6 +112,11 @@ API, page and flow files follow `artifact_validate` → `artifact_diff` → `art
 artifactIndex to repair the exact fields. Schema errors show at most four issues; issueCount and
 issuesTruncated identify remaining errors without revealing rejected values. Validate again after
 repair; neither error diagnostics nor successful static checks prove runtime acceptance.
+Existing ontology files in embedded ShenBi use complete workspace `Read` → small `Edit` →
+automatic workspace synchronization → `mcp__locode_file__read` with the original storage fileId.
+The artifact batch tools do not accept ontology; do not repeat validate/diff/stage/commit under
+another fileType. Follow `skill://locode-ontology/references/objects-actions.md` for editing and
+`skill://locode-ontology/references/validation-security.md` for native review/publication.
 For a new plan in embedded ShenBi, use `mcp__locode_plan_host__create_plan` with project-relative
 `path`, complete Markdown `source` and `expectedAbsent:true`; it explicitly creates `docType:"plan"`.
 Ordinary `Write` defaults new Markdown to requirement. Do not infer plan type from its name or

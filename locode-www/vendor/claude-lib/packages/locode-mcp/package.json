@@ -34,6 +34,7 @@
     }
   },
   "dependencies": {
+    "@local/claude-code-agent-core": "workspace:*",
     "@locode2/skills": "workspace:*",
     "@local/claude-code-agent-runtime": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",

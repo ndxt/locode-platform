@@ -5,12 +5,9 @@ import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
-
 import net.locode.platform.resource.po.MetaColumn;
-
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
-
 import org.springframework.beans.BeanUtils;
 
 import java.sql.SQLException;

@@ -43,5 +43,9 @@ envelope; confirm the active output mode through the canonical metadata referenc
 Preserve exact Long primary-key strings end to end. Confirm the real wire representation before
 declaring integer-only response schemas; see the canonical metadata reference for safe-number and
 decimal-string rules.
+Gateway JS scripts receive live Java objects through Graal, rather than HTTP JSON. Before
+reading JavaBean datasets or serializing data across script nodes, read the current
+[script node contract](references/nodes/gateway-data-proc/script.md) and the selected query or
+create-flow contract. Keep typed template/formula reflection separate from JS property access.
 Reuse scoped authorization and obey tool gates; requested read-only inspection needs
 no invented extra confirmation. Never execute business writes merely to explain documentation.

@@ -18,7 +18,11 @@ export type {
   LocodeBusinessAcceptanceResult,
   LocodeBusinessAcceptanceObservation,
 } from './businessAcceptanceService.js';
-export { LocodeBusinessProgressService, renderBusinessPlan } from './businessProgressService.js';
+export {
+  LocodeBusinessProgressService,
+  renderBusinessPlan,
+  createBusinessPlanContentProjection,
+} from './businessProgressService.js';
 export type {
   LocodeBusinessProgressStageInput,
   LocodeBusinessPlanSnapshot,

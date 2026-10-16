@@ -4,7 +4,25 @@ Use this reference before creating, modifying, synchronizing, or publishing Loco
 
 ## Live Locode Mode
 
-When a live Locode DB resource or hidden DB AI context is available, select the explicit resourceId and design docId, and use the hidden per-database context files as the working surface. Do not create a new folder or `.db.json` file for generated metadata.
+When live resources are available, resolve resourceId and design docId independently, and use the
+hidden database context for actual table facts. Do not create an offline file or folder as a
+substitute for live shared metadata. This does not prohibit a real native table-design document
+created through the supported artifact contract.
+
+For this application, zero databases requires binding, one may be used automatically, and multiple
+require an explicit session/plan choice or clarification. Default flags and the active ER tab do
+not choose a multi-database target. List all native design documents separately: zero stages one
+native empty document, one uses it, multiple require a developer choice. A document may contain
+several databases; do not filter candidates by the current database or infer docId from resourceId.
+Invalid or conflicting explicit choices never fall back to another candidate.
+
+Embedded mcp__locode_db_host__select_targets confirms and persists exact target identities and their
+source; get_selection reports actual candidates and unresolved dimensions. For zero design
+documents, mcp__locode_db__stage_design_document prepares an empty native V2 document with
+expectedNoDesignDocuments:true; the original artifact commit and readback establish saving.
+Its native absence/revision guard prevents concurrent automatic creation. On conflict relist;
+on unknown retain the original stage/operation and recover its receipt only. Creating the design
+document does not create tables, synchronize metadata or execute DDL.
 
 Use these Agent tools when available:
 
@@ -109,7 +127,15 @@ After saving a draft, Page/Gateway/API generation still uses runtime `columns` u
 Publishing is a separate, confirmed operation:
 
 1. Ensure the draft is saved and there are no unsaved local edits.
-2. Call `mcp__locode_db__preview_publish_table_sql` with the canonical application identity, `resourceId`, and either `tableId` or `tableName`. A design `docId`/`fileId` is not a shared table identity and is not a DB tool parameter.
+2. Before physical creation/alteration, save and independently reread the corresponding design
+   in the explicitly selected native ER document. Check the plan's design-review policy and ER
+   instructions: missing plan policy or a conflict requires developer clarification before DDL.
+   Required review must approve the saved docId/version and exact structure; an explicit waiver
+   still retains normal SQL preview, publication permission and current fingerprints. See the
+   `ER Design Before Physical DDL` section in `../SKILL.md`.
+   Call `mcp__locode_db__preview_publish_table_sql` with the canonical application identity,
+   `resourceId`, and either `tableId` or `tableName`. A design `docId`/`fileId` is not a shared
+   table identity and is not a DB tool parameter.
 3. Inspect SQL, metadata before/after values, and the returned fingerprint. Supply that fingerprint when confirming publication.
 4. Call `mcp__locode_db__publish_table` with the exact reviewed `fingerprint` and `confirmPublish:true` within confirmed authorization. A conflict requires rereading and reviewing before any new publication request.
 5. Re-read the hidden DB context and target table context. After successful publish, use the refreshed `metadataTableId` for Gateway metadata nodes.

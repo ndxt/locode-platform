@@ -61,6 +61,8 @@ export class FileStageRepository implements StageRepository {
           // Read under the same lease as dispatch so cleanup cannot erase a newly pending write.
           if (
             record &&
+            record.kind !== 'design-document-slot' &&
+            record.preparedRequest?.expectedNoDesignDocuments !== true &&
             record.workspaceCommitPending !== true &&
             record.permissionWritePending !== true &&
             record.menuWritePending !== true &&

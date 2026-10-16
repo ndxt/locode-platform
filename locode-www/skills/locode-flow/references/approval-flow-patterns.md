@@ -29,6 +29,33 @@ Create DB metadata for custom business data by default unless the user rejects i
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
+## Resolve Approvers From Organization Data
+
+For organizational approvals, first use the workflow engine's existing user–department
+associations, administrative posts and stations. Business participant names such as employee,
+department manager or HR manager do not establish application `RoleInfo` codes. Do not create
+matching permission roles or hard-code user IDs merely to implement those titles.
+
+1. Resolve the unit scope from the confirmed business rule: for example, the applicant's
+   department or the actual personnel department. Read native workflow assignment metadata and
+   the relevant user–unit/post relations; do not silently use the developer's current department.
+2. Use the discovered administrative post code with `roleType: "XZ"`, or station code with
+   `roleType: "GW"` when the rule calls for a station. `roleCode` is the actual code returned by
+   that category's native metadata, not a translated title or invented `deptManager`/`hrManager`
+   identifier. Set the supported `unitExp`/department binding from that evidence: a post code
+   alone does not limit assignment to the applicant's department, and an empty unit may match
+   people across the tenant. Do not rely on the engine taking the first unit from an ambiguous
+   set. Confirmed multi-department approval needs an explicit supported expression or expanded
+   assignment, while preserving the requested multi-person convergence rule.
+3. Use `roleType: "RO"` for a system permission role only when the confirmed assignment rule
+   explicitly names such a role, using its real identity. Menu/API/data authorization remains
+   separate from deciding who handles a workflow node.
+4. Verify resolved assignees in the intended unit and preserve confirmed sequencing,
+   multi-person approval and initiator/self-approval rules. Missing relations, ambiguous unit or
+   post mapping, or an unresolved single-assignee choice block only the dependent step: ask the
+   developer with the actual candidates. Do not select the first user, substitute an
+   administrator/initiator, or add automatic approval as a fallback.
+
 ## Declarative Approve Rule (`optParam.approve`)
 
 An approval step is a `commonly` (C) node whose `properties.optParam` is a JSON **string**
@@ -168,7 +195,8 @@ Required interaction node properties:
 - `expireOpt`: `O` unless deadline handling is requested.
 - `optCode`: approval handling page id or file option value.
 - `optType`: `A` for specified person/role assignment, `B` for dynamic assignment.
-- `roleType`: approver role type. Ask the user when it is not specified.
+- `roleType`: assignment category resolved from the organization rule above; ask only when the
+  confirmed rule or native mapping remains missing or ambiguous.
 - `roleCode` or `powerExp`: required according to `roleType`.
 
 Do not use `roleType: "NO"` unless the user explicitly asks for no role assignment.

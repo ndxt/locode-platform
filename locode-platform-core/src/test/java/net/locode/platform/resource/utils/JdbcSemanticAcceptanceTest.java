@@ -5,11 +5,7 @@ import org.h2.api.Trigger;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
+import java.sql.*;
 
 /** Isolated native semantics, never a substitute for the fixed Agent-generated task. */
 class JdbcSemanticAcceptanceTest {

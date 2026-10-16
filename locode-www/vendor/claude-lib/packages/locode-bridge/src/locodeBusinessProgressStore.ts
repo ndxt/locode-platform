@@ -4,10 +4,13 @@ import {
   type BatchProgress,
   type BusinessProgressIdentity,
   type StorageAdapter,
+  type TaskVerificationContentProjection,
 } from '@local/claude-code-agent-core/browser';
 import {
   artifactDiffDigest,
   renderBusinessPlan,
+  createBusinessPlanContentProjection,
+  parseMarkdownPlan,
   type LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
@@ -237,6 +240,51 @@ export class LocodeBusinessProgressStore {
       );
     await this.sync(sessionId, structuredClone(saved.batch) as BatchProgress);
     this.deferredSynchronizations.delete(sessionId);
+  }
+
+  /** Read-only attestation for this session's own native plan and durable generated prose. */
+  async planContentProjection(
+    sessionId: string,
+    identity: Record<string, string>,
+    source: string,
+  ): Promise<TaskVerificationContentProjection | undefined> {
+    return this.serial(sessionId, async () => {
+      const binding = await this.binding(sessionId);
+      if (
+        !binding ||
+        !['ready', 'synchronized'].includes(binding.state) ||
+        binding.pendingPlanSync ||
+        !binding.projectionDigest ||
+        identity.applicationId !== binding.identity.applicationId ||
+        identity.fileId !== binding.identity.planDocId ||
+        identity.fileType !== 'md' ||
+        identity.generation !== binding.identity.generation
+      )
+        return;
+      const plan = await parseMarkdownPlan(source);
+      if (
+        (await artifactDiffDigest(this.taskIntents(plan, binding.selectedTaskIds))) !==
+          (await artifactDiffDigest(binding.taskIntents)) ||
+        (await artifactDiffDigest(plan.context)) !== binding.contextDigest
+      )
+        return;
+      const saved = await this.options.storage.readAgentMetadata('batch-progress-' + sessionId);
+      if (saved?.version !== 1 || !saved.batch) return;
+      const batch = structuredClone(saved.batch) as BatchProgress;
+      const progress = projectBusinessProgress(batch, {
+        identity: binding.identity,
+        evidence: batch.businessEvidence ?? [],
+      });
+      if (
+        (await artifactDiffDigest({ ...progress, identity: undefined })) !==
+        binding.projectionDigest
+      )
+        return;
+      return createBusinessPlanContentProjection(
+        source,
+        renderBusinessPlan(source, progress, binding.selectedTaskIds),
+      );
+    });
   }
 
   async findPlanSession(planDocId: string): Promise<string | undefined> {

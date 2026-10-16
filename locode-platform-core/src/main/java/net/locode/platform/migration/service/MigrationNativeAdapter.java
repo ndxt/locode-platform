@@ -2,9 +2,9 @@ package net.locode.platform.migration.service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.framework.certification.SecurityMetadata;

@@ -30,6 +30,9 @@ public class WorkspaceSyncCommitCommand implements Serializable {
     @Schema(title = "任务创建时的项目代数（十进制字符串）")
     private String expectedGeneration;
 
+    @Schema(title = "创建首份表设计文档时要求当前应用没有有效表设计文档")
+    private Boolean expectedNoDesignDocuments;
+
     @Schema(title = "操作列表")
     private List<WorkspaceSyncOperation> operations = new ArrayList<>();
 
@@ -38,6 +41,11 @@ public class WorkspaceSyncCommitCommand implements Serializable {
             String message = I18nSupport.getMessage("error.project_write.generation_required");
             throw new ObjectException(JSONObject.of("status", "rejected", "code", "PROJECT_GENERATION_REQUIRED", "retryable", false, "message", message),
                     ObjectException.DATA_VALIDATE_ERROR, message);
+        }
+        if (input.containsKey("expectedNoDesignDocuments")
+                && !Boolean.TRUE.equals(input.get("expectedNoDesignDocuments"))) {
+            String message = I18nSupport.getMessage("error.611.workspace_first_design_only");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, message);
         }
         return input.toJavaObject(WorkspaceSyncCommitCommand.class);
     }

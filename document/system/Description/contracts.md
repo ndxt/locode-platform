@@ -4,7 +4,7 @@
 
 | 合同 | 权威说明 |
 | --- | --- |
-| 验证码、loginConfig、自助改密、Redis一次性许可和退出 | [authentication](authentication.md) |
+| 验证码、loginConfig、自助改密、会话 Redis/H2 一次性许可和退出 | [authentication](authentication.md) |
 | JWT有效期、client_credentials、换发与无refresh_token | [m2m-token](m2m-token.md) |
 | LDAP/CAS/OIDC参数、HTTPS、敏感字段及SAML2预留 | [user-directories](user-directories.md) |
 | WX/DD/QQ/FS绑定、回调和扫码 | [third-party-login](third-party-login.md) |

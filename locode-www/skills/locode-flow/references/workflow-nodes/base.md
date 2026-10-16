@@ -22,7 +22,10 @@ Use this reference after selecting base workflow nodes for `.flow.json`.
 - Required for approval:
   - `optCode`: approval handling page id or file option value.
   - `optType`: `A` for specified person/role assignment, `B` for dynamic assignment.
-  - `roleType`: approver role category.
+  - `roleType`: assignment category. For organization-based approval, resolve actual user–unit
+    relations and administrative post (`XZ`) or station (`GW`) codes first; `RO` is a system
+    permission role only when explicitly required. See `../approval-flow-patterns.md` for unit
+    scope and missing/ambiguous mapping handling.
 - Role fields:
   - `roleType: "NO"` requires no role code, but use it only when explicitly requested.
   - `roleType: "EN"` requires `powerExp`.

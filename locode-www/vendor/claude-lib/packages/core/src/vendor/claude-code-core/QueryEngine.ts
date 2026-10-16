@@ -2449,6 +2449,7 @@ export class QueryEngine {
         workspace: this.container.adapters.workspace,
         currentDirectory: this.container.currentDirectory,
         abortSignal: this.container.abortController.signal,
+        sessionId: this.container.sessionId,
       },
       { finalSweep, captureExpected, requestedPaths, pathsFromWorkspaceRoot },
     );

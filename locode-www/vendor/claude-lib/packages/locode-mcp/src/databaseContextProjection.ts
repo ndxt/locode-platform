@@ -8,6 +8,9 @@ export function projectDatabaseContext(
   const { raw: _resourceRaw, ...resource } = read.resource;
   const tableContext = read.tableContext ? { ...read.tableContext } : undefined;
   if (tableContext) {
+    // Catalog rows can omit lazy draft content; their computed fingerprint is not an edit baseline.
+    const { draftFingerprint: _catalogFingerprint, ...rawTable } = tableContext.rawTable;
+    tableContext.rawTable = rawTable;
     // These views alias columns in readContext; keep distinct metadata/draft values.
     delete tableContext.metadataColumns;
     if (tableContext.columnsSource === 'draft') delete tableContext.draftColumns;
@@ -40,6 +43,6 @@ export function projectDatabaseContext(
     ...(tableContext ? { tableContext } : {}),
     issues: read.issues,
     discovery:
-      'Catalog pages are live, sorted by tableId; follow nextOffset for the complete catalog and restart if it changes. A selector returns only that table and its relations. columnsSource identifies columns; editable draft columns use draftColumns when metadata exists, otherwise columns. Use verificationLayer for fresh complete structural evidence. This view does not prove publication or business behavior.',
+      'Catalog pages are live, sorted by tableId; follow nextOffset for the complete catalog and restart if it changes. A selector returns only that table and its relations. columnsSource identifies columns; editable draft columns use draftColumns when metadata exists, otherwise columns. For draft saves, expectedFingerprint must use tableContext.draftFingerprint from the complete native draft read. rawTable contains descriptive table properties, not a separate edit baseline. Use verificationLayer for fresh complete structural evidence. This view does not prove publication or business behavior.',
   };
 }

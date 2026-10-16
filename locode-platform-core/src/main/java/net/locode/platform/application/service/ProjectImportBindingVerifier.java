@@ -1,12 +1,11 @@
 package net.locode.platform.application.service;
 
 import com.centit.support.common.ObjectException;
-import net.locode.platform.framework.common.I18nSupport;
-
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.system.po.UserInfo;
 
 import java.util.List;

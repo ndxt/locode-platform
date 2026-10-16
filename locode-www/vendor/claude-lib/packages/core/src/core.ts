@@ -274,6 +274,8 @@ export type { PermissionDecision, ToolPermissionRequest } from './protocol/permi
 
 export type {
   RuntimeTool,
+  TaskVerificationServices,
+  TaskVerificationContentProjection,
   ToolExecutionContext,
   ToolServices,
   ToolRegistry,

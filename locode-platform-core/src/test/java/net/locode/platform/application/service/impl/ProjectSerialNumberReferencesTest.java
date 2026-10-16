@@ -6,7 +6,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.InvocationTargetException;
-import java.util.List;
 
 class ProjectSerialNumberReferencesTest {
     private static SnapshotDefinition api(Object database, String operation) {

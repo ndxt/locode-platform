@@ -1,10 +1,8 @@
 package net.locode.platform.workflow.commons;
 
 import com.centit.support.common.ObjectException;
-
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.workflow.po.FlowInfo;
-
 import org.apache.commons.lang3.StringUtils;
 
 /** Shared policy for definition reads and NEW instances; existing instance execution is unchanged. */

@@ -1,7 +1,6 @@
 package net.locode.platform.application.service;
 
 import com.alibaba.fastjson2.JSONObject;
-
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.system.po.UserInfo;

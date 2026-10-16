@@ -1,5 +1,38 @@
 # Locode MCP
 
+`mcp__locode_db__stage_design_document` stages the first native ER document only after a complete
+current-application native inventory has zero active `tableDesign` documents. Supply an actual
+`moduleId`, `name`, optional workspace `path`, and `expectedNoDesignDocuments:true`. The tool stages
+an empty V2 design with independent empty `resources` and `tables`; it does not select a database,
+create tables, execute DDL, publish, or save a document. The root agent uses the normal reviewed
+`artifact_commit` permission channel. Commit locks the application/workspace, checks the exact
+discovery revision and all native active design documents, writes the original UUID/module identity,
+then independently reads back that identity and complete content before reporting completion.
+
+The durable first-design create slot is an index to the original artifact stage, never a second
+execution ledger or a committable stage. A native application/tenant/user fingerprint lets the same
+authenticated owner recover across token refresh while keeping other owners isolated. Undispatched
+or uncertain intent reuses the original stage; changed intent is rejected. Unknown outcomes read
+only the original receipt. Slot and original stage evidence survive ordinary cleanup. A definite
+rejection, or a completed document later deleted with fresh native zero-candidate discovery, may
+produce a newly reviewed stage without overwriting the original. Browser persistence failures or
+missing cross-tab locks fail closed for these protected keys, while other stage behavior is unchanged.
+The selected database resource and selected ER document remain independent; a multi-resource document
+does not select a default database. Host selection checks run again after write permission and writer
+lease acquisition, before native dispatch; receipt-only recovery keeps its original identity.
+
+Embedded discovery uses the host-only `readNativeDesignDocuments()` service method: one fresh native
+application document-list request with identity/application/deletion/duplicate validation. It returns
+all active `tableDesign` summaries without resource, module or format filtering. Local VFS placeholders
+and editor UI merged file lists cannot supply native document IDs or establish zero candidates.
+Database resource discovery also reads every native page with a fixed database-only query; malformed
+identities, duplicate/partial pages or changing totals fail instead of becoming a unique candidate.
+
+For draft column saves, copy `expectedFingerprint` only from `db_read_context`'s
+`tableContext.draftFingerprint`, paired with its complete native draft columns. The model-facing
+projection omits `rawTable.draftFingerprint`: catalog rows may omit lazy draft content, so that
+computed value is not a valid editing baseline. Internal raw reads and stale-save rejection remain.
+
 `mcp__locode_api__skeleton` accepts one reviewed create `work_order`, using the same typed
 contract as the ShenBi API writer. Read `locode` and `locode-api` Skills in the current session
 first. It independently reads actual application/module/workspace scope, verifies project

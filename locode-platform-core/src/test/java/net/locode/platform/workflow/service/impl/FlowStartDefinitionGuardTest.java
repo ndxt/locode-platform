@@ -1,7 +1,6 @@
 package net.locode.platform.workflow.service.impl;
 
 import com.centit.support.common.ObjectException;
-
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
@@ -10,7 +9,6 @@ import net.locode.platform.workflow.dao.FlowInstanceDao;
 import net.locode.platform.workflow.dto.CreateFlowOptions;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.po.FlowInstance;
-
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
@@ -18,6 +16,30 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class FlowStartDefinitionGuardTest {
+    @Test void crossModuleRetryResolvesCommonWithoutMovingAnExistingInstance() {
+        ModuleInfoDao modules = Mockito.mock(ModuleInfoDao.class, Mockito.CALLS_REAL_METHODS);
+        var rows = new java.util.ArrayList<ModuleInfo>();
+        for (String id : java.util.List.of("a1_db", "a1_files", "a1_flow", "common-native-id")) {
+            ModuleInfo row = new ModuleInfo(); row.setModuleId(id);
+            row.setApplicationId("a1"); row.setModuleType("C"); rows.add(row);
+        }
+        Mockito.doReturn(rows).when(modules).listObjectsByProperties(
+                java.util.Map.of("applicationId", "a1", "moduleType", "C"));
+        ReflectionTestUtils.setField(service, "moduleInfoDao", modules);
+        FlowInfo flow = definition("D"); flow.setModuleId("common-native-id");
+        Mockito.when(definitions.getFlowDefineById("f1", 1)).thenReturn(flow);
+        FlowInstance existing = new FlowInstance(); existing.setApplicationId("a1");
+        existing.setTopUnit("t1"); existing.setModuleId("common-native-id"); existing.setFlowVersion(1);
+        Mockito.when(instances.getObjectByProperties(ArgumentMatchers.anyMap())).thenReturn(existing);
+        Assertions.assertSame(existing, service.createInstance(
+                CreateFlowOptions.create().flow("f1").version(1).flowInst("existing"),
+                WorkflowExecutionContext.builder().topUnit("t1").applicationId("a1").moduleId("preacceptance").build()));
+        Assertions.assertEquals(1, existing.getFlowVersion());
+        Assertions.assertEquals("common-native-id", existing.getModuleId());
+        Mockito.verify(instances, Mockito.never()).saveNewObject(ArgumentMatchers.any(FlowInstance.class));
+        Mockito.verify(definitions, Mockito.never()).getLastVersion(Mockito.anyString());
+    }
+
     private final FlowInfoDao definitions = Mockito.mock(FlowInfoDao.class);
     private final FlowInstanceDao instances = Mockito.mock(FlowInstanceDao.class);
     private final FlowExecutionServiceImpl service = new FlowExecutionServiceImpl();

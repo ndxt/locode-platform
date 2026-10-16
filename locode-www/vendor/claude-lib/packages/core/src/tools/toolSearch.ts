@@ -80,6 +80,9 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
           explicitNames.length > 0 && remainingNames.length > 0
             ? `Request remaining names separately: ${remainingNames.join(', ')}`
             : '',
+          explicitNames.length === 0 && remainingNames.length > 0
+            ? `Additional matching tools remain undiscovered (${remainingNames.length}). Refine the query or request exact names to activate a missing capability; do not substitute another tool.`
+            : '',
         ]
           .filter(Boolean)
           .join('\n'),

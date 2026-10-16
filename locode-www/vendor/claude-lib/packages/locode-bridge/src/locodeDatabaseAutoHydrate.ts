@@ -3,20 +3,43 @@ import { isLocodeDatabaseSnapshotReference } from './locodeWorkspaceAdapter.js';
 
 const LIST_DATABASE_RESOURCES_COMMAND = 'locode.database.listResources';
 const LIST_TABLE_DESIGN_DOCUMENTS_COMMAND = 'locode.database.listTableDesignDocuments';
-const OPEN_DATABASE_RESOURCE_DRAFT_COMMAND = 'locode.database.openResourceDraft';
 
 export interface LocodeDatabaseTargetSelection {
   resourceId?: string | undefined;
   docId?: string | undefined;
+  resourceSource?: LocodeDatabaseTargetSource;
+  documentSource?: LocodeDatabaseTargetSource;
+  resourceConflict?: string;
+  documentConflict?: string;
+}
+
+export type LocodeDatabaseTargetSource =
+  | { kind: 'session' }
+  | { kind: 'plan'; planDocId: string; planDigest: string };
+
+export interface LocodeDatabaseTargetState {
+  status: 'selected' | 'selection-required' | 'create-required' | 'unavailable' | 'invalid';
+  id?: string;
+  source?: LocodeDatabaseTargetSource | { kind: 'single-candidate' };
+  reason?: string;
+}
+
+export interface LocodeDatabaseTargetResolution {
+  resource: LocodeDatabaseTargetState;
+  document: LocodeDatabaseTargetState;
+  resources: Array<{ serviceId: string; serviceName?: string; asDefault?: string }>;
+  documents: LocodeDatabaseDocumentCandidate[];
 }
 
 export interface LocodeDatabaseAutoHydrateBridge {
   executeCommand(commandId: string, payload?: unknown): Promise<unknown> | unknown;
-  getActiveFile?: (() => LocodeAgentActiveFile | undefined) | undefined;
-  /** A prior developer choice, never an automatically discovered hidden snapshot. */
-  getSelectedDatabaseTarget?: (() => LocodeDatabaseTargetSelection | undefined) | undefined;
-  refreshWorkspace?: (() => Promise<void> | void) | undefined;
-  refreshWorkspaceFiles?: (() => Promise<void> | void) | undefined;
+  /** Persisted developer choice; active files and default flags are not choices. */
+  getSelectedDatabaseTarget?:
+    | (() =>
+        | LocodeDatabaseTargetSelection
+        | undefined
+        | Promise<LocodeDatabaseTargetSelection | undefined>)
+    | undefined;
 }
 
 export interface LocodeDatabaseResourceCandidate {
@@ -30,12 +53,13 @@ export interface LocodeDatabaseResourceCandidate {
 export interface LocodeDatabaseDocumentCandidate {
   docId: string;
   docName?: string | undefined;
+  moduleId?: string | undefined;
   draftFileId?: string | undefined;
   resourceId?: string | undefined;
   resourceIds?: string[] | undefined;
 }
 
-export interface LocodeDatabaseSelectionRequired {
+export interface LocodeDatabaseSelectionRequired extends LocodeDatabaseTargetResolution {
   selectionRequired: 'resource' | 'document';
   resourceId?: string | undefined;
   docId?: string | undefined;
@@ -47,50 +71,39 @@ export interface LocodeAutoHydratedDatabaseContext extends LocodeAgentActiveFile
   fileId: string;
   resourceId: string;
   docId: string;
-  selectionSource: 'active-document' | 'developer-selection' | 'single-candidate';
+  selectionSource: 'developer-selection' | 'single-candidate';
+  targets: LocodeDatabaseTargetResolution;
 }
 
 export type LocodeDatabaseAutoHydrateResult =
   | LocodeAutoHydratedDatabaseContext
   | LocodeDatabaseSelectionRequired;
 
-export async function autoHydrateLocodeDatabaseContext(
+export async function discoverLocodeDatabaseTargets(
   bridge: LocodeDatabaseAutoHydrateBridge,
-): Promise<LocodeDatabaseAutoHydrateResult | undefined> {
+): Promise<LocodeDatabaseTargetResolution> {
   const resources = normalizeDatabaseResources(
     await bridge.executeCommand(LIST_DATABASE_RESOURCES_COMMAND),
   );
-  if (!resources.length) return undefined;
-
   const documents = normalizeDatabaseDocuments(
     await bridge.executeCommand(LIST_TABLE_DESIGN_DOCUMENTS_COMMAND),
   );
-  const activeFile = bridge.getActiveFile?.();
-  const activeDocument = isLocodeDatabaseDesignFile(activeFile)
-    ? documents.find(
-        (document) =>
-          document.docId === activeFile?.fileId || document.draftFileId === activeFile?.fileId,
-      )
-    : undefined;
-  const priorSelection = bridge.getSelectedDatabaseTarget?.();
-  const requestedDocId = activeDocument?.docId ?? normalizeString(priorSelection?.docId);
-  const document = requestedDocId
-    ? documents.find((candidate) => candidate.docId === requestedDocId)
-    : documents.length === 1
-      ? documents[0]
-      : undefined;
-  const activeResourceIds = activeDocument ? documentResourceIds(activeDocument) : [];
-  const priorResourceId =
-    !activeDocument || priorSelection?.docId === activeDocument.docId
-      ? normalizeString(priorSelection?.resourceId)
-      : undefined;
-  const requestedResourceId =
-    (activeResourceIds.length === 1 ? activeResourceIds[0] : undefined) ?? priorResourceId;
-  const resource = requestedResourceId
-    ? resources.find((candidate) => candidate.serviceId === requestedResourceId)
-    : selectLocodeDatabaseAutoHydrateResource(resources);
-
-  const candidates = {
+  const priorSelection = await bridge.getSelectedDatabaseTarget?.();
+  return {
+    resource: resolveTarget(
+      resources.map((item) => item.serviceId),
+      priorSelection?.resourceId,
+      priorSelection?.resourceSource,
+      priorSelection?.resourceConflict,
+      'unavailable',
+    ),
+    document: resolveTarget(
+      documents.map((item) => item.docId),
+      priorSelection?.docId,
+      priorSelection?.documentSource,
+      priorSelection?.documentConflict,
+      'create-required',
+    ),
     resources: resources.map(({ serviceId, serviceName, asDefault }) => ({
       serviceId,
       ...(serviceName ? { serviceName } : {}),
@@ -98,55 +111,65 @@ export async function autoHydrateLocodeDatabaseContext(
     })),
     documents,
   };
-  if (!resource) {
-    return {
-      selectionRequired: 'resource',
-      ...candidates,
-      ...(document ? { docId: document.docId } : {}),
-    };
-  }
-  if (!document) {
-    return { selectionRequired: 'document', resourceId: resource.serviceId, ...candidates };
-  }
+}
 
-  const opened = await bridge.executeCommand(OPEN_DATABASE_RESOURCE_DRAFT_COMMAND, {
-    resource: resource.resource,
-    docId: document.docId,
-    openTab: false,
-  });
-  const result = asRecord(opened);
-  const fileId = normalizeString(result?.fileId);
-  const openedDocument = asRecord(result?.document);
-  if (!fileId || normalizeString(openedDocument?.docId) !== document.docId) {
-    throw new Error('The opened database design document does not match the selected docId.');
-  }
+function resolveTarget(
+  ids: string[],
+  requested: string | undefined,
+  source: LocodeDatabaseTargetSource | undefined,
+  conflict: string | undefined,
+  empty: 'unavailable' | 'create-required',
+): LocodeDatabaseTargetState {
+  if (conflict || (requested && !ids.includes(requested)))
+    return {
+      status: 'invalid',
+      ...(requested ? { id: requested } : {}),
+      ...(source ? { source } : {}),
+      reason:
+        conflict ?? 'The explicitly selected target is no longer in this application catalog.',
+    };
+  if (requested) return { status: 'selected', id: requested, ...(source ? { source } : {}) };
+  if (ids.length === 1)
+    return { status: 'selected', id: ids[0]!, source: { kind: 'single-candidate' } };
+  return { status: ids.length ? 'selection-required' : empty };
+}
+
+export async function autoHydrateLocodeDatabaseContext(
+  bridge: LocodeDatabaseAutoHydrateBridge,
+): Promise<LocodeDatabaseAutoHydrateResult> {
+  const targets = await discoverLocodeDatabaseTargets(bridge);
+  const resourceId = targets.resource.status === 'selected' ? targets.resource.id : undefined;
+  const docId = targets.document.status === 'selected' ? targets.document.id : undefined;
+  if (!resourceId || !docId)
+    return {
+      ...targets,
+      selectionRequired: resourceId ? 'document' : 'resource',
+      ...(resourceId ? { resourceId } : {}),
+      ...(docId ? { docId } : {}),
+    };
+  const document = targets.documents.find((item) => item.docId === docId)!;
+
+  // A catalog identity is enough for context. Opening ER can refresh local snapshots;
+  // discovery must not open, migrate, synchronize or otherwise write a design document.
   const context: LocodeAutoHydratedDatabaseContext = {
-    fileId,
+    fileId: document.draftFileId ?? docId,
     ...(document.docName ? { fileName: document.docName } : {}),
-    ...(normalizeString(result?.filePath) ? { filePath: normalizeString(result?.filePath) } : {}),
     fileType: 'db',
-    resourceId: resource.serviceId,
-    docId: document.docId,
-    selectionSource: activeDocument
-      ? 'active-document'
-      : priorSelection
-        ? 'developer-selection'
-        : 'single-candidate',
+    resourceId,
+    docId,
+    selectionSource:
+      targets.resource.source?.kind === 'single-candidate' &&
+      targets.document.source?.kind === 'single-candidate'
+        ? 'single-candidate'
+        : 'developer-selection',
+    targets,
   };
-  await bridge.refreshWorkspace?.();
-  await bridge.refreshWorkspaceFiles?.();
   return context;
 }
 
 export function selectLocodeDatabaseAutoHydrateResource(
   resources: readonly LocodeDatabaseResourceCandidate[],
-  activeFile?: LocodeAgentActiveFile | undefined,
 ): LocodeDatabaseResourceCandidate | undefined {
-  if (isLocodeDatabaseDesignFile(activeFile)) {
-    const activeFileId = normalizeString(activeFile?.fileId);
-    const matches = resources.filter((resource) => resource.draftFileId === activeFileId);
-    if (matches.length === 1) return matches[0];
-  }
   return resources.length === 1 ? resources[0] : undefined;
 }
 
@@ -159,30 +182,21 @@ export function isLocodeSelectedDatabaseContext(
     value.fileId &&
     value.resourceId &&
     value.docId &&
-    ['active-document', 'developer-selection', 'single-candidate'].includes(value.selectionSource),
+    ['developer-selection', 'single-candidate'].includes(value.selectionSource),
   );
 }
 
 export function resolveLocodeDatabaseMcpActiveFile(
-  activeFile: LocodeAgentActiveFile | undefined,
+  _activeFile: LocodeAgentActiveFile | undefined,
   databaseContext: LocodeDatabaseAutoHydrateResult | undefined,
 ): LocodeAgentActiveFile | undefined {
   if (!isLocodeSelectedDatabaseContext(databaseContext)) return undefined;
-  if (
-    isLocodeDatabaseDesignFile(activeFile) &&
-    activeFile?.fileId !== databaseContext.fileId &&
-    activeFile?.fileId !== databaseContext.docId
-  )
-    return undefined;
+  // Viewing a different ER tab does not change the confirmed execution target.
   return databaseContext;
 }
 
 export function isLocodeDatabaseActiveFile(activeFile: LocodeAgentActiveFile | undefined): boolean {
   return activeFile?.fileType === 'db' || isHiddenDatabaseContext(activeFile);
-}
-
-function isLocodeDatabaseDesignFile(activeFile: LocodeAgentActiveFile | undefined): boolean {
-  return activeFile?.fileType === 'db' && !isHiddenDatabaseContext(activeFile);
 }
 
 function isHiddenDatabaseContext(activeFile: LocodeAgentActiveFile | undefined): boolean {
@@ -199,15 +213,19 @@ export function normalizeDatabaseResources(value: unknown): LocodeDatabaseResour
     ? value
     : Array.isArray(record?.resources)
       ? record.resources
-      : [];
-  return rawResources.flatMap((item) => {
+      : undefined;
+  if (!rawResources) throw new Error('The database resource candidate list is unavailable.');
+  const seen = new Set<string>();
+  return rawResources.map((item) => {
     const resource = asRecord(item);
     const serviceId = normalizeString(resource?.serviceId);
-    if (!resource || !serviceId) return [];
+    if (!resource || !serviceId || seen.has(serviceId))
+      throw new Error('The database resource candidate list is incomplete or ambiguous.');
+    seen.add(serviceId);
     const serviceName = normalizeString(resource.serviceName);
     const draftFileId = normalizeString(resource.draftFileId);
     const asDefault = normalizeString(resource.asDefault);
-    return [{ resource, serviceId, serviceName, draftFileId, asDefault }];
+    return { resource, serviceId, serviceName, draftFileId, asDefault };
   });
 }
 
@@ -217,12 +235,14 @@ function normalizeDatabaseDocuments(value: unknown): LocodeDatabaseDocumentCandi
     throw new Error('The database design document candidate list is unavailable.');
   }
   const documents = record.documents;
+  const seen = new Set<string>();
   return documents.flatMap((item) => {
     const document = asRecord(item);
     const docId = normalizeString(document?.docId);
-    if (!document || !docId) {
+    if (!document || !docId || seen.has(docId)) {
       throw new Error('The database design document candidate list is incomplete.');
     }
+    seen.add(docId);
     const resourceIds = Array.isArray(document.resources)
       ? document.resources.flatMap((ref) => {
           const resourceId = normalizeString(asRecord(ref)?.resourceId);
@@ -233,21 +253,13 @@ function normalizeDatabaseDocuments(value: unknown): LocodeDatabaseDocumentCandi
       {
         docId,
         docName: normalizeString(document.docName),
+        moduleId: normalizeString(document.moduleId),
         draftFileId: normalizeString(document.draftFileId),
         resourceId: normalizeString(document.resourceId),
         ...(resourceIds.length ? { resourceIds: [...new Set(resourceIds)] } : {}),
       },
     ];
   });
-}
-
-function documentResourceIds(document: LocodeDatabaseDocumentCandidate): string[] {
-  return [
-    ...new Set([
-      ...(document.resourceId ? [document.resourceId] : []),
-      ...(document.resourceIds ?? []),
-    ]),
-  ];
 }
 
 function normalizeString(value: unknown): string | undefined {

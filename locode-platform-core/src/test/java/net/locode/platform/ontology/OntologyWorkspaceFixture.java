@@ -3,12 +3,14 @@ package net.locode.platform.ontology;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
-import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
 import net.locode.platform.application.service.impl.WorkspaceGateTestFixture;
+import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
 import net.locode.platform.ontology.service.OntologyDocumentStore;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -31,6 +33,9 @@ final class OntologyWorkspaceFixture {
         var store = new OntologyDocumentStore();
         ReflectionTestUtils.setField(store, "documents", ReflectionTestUtils.getField(documents, "applicationDocumentDao"));
         ReflectionTestUtils.setField(store, "workspace", factory.getBeanProvider(WorkspaceSyncManager.class));
+        var gate = (ProjectWriteGateManager) ReflectionTestUtils.getField(workspace, "projectWriteGateManager");
+        Mockito.when(gate.scopeGeneration(Mockito.anyString())).thenReturn("0");
+        ReflectionTestUtils.setField(store, "projectWriteGate", gate);
         return store;
     }
 

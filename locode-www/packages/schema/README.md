@@ -10,6 +10,30 @@ Gateway `meta.optDesc` 的静态校验与后台草稿保存/发布共用 256 个
 
 Gateway `flow-query` 的 `queryType: definition` 默认返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。可选 `queryParams.includeDefinition: true` 在该记录的 `definition` 中附带同一正式版本的原生 `firstNodeId`、`nodeList`、`transList` 及 `flowCode/flowVersion/applicationId/topUnit/moduleId`；节点包含岗位、机构表达式和直接的 PageBinding `optParam`，不依赖设计器 `flowJsonDesc.attrs` 的版本或默认值。查询结果不是启动授权凭据，也不持有跨节点发布锁，`create-flow` 仍在共享草稿锁内再次核验所选正版本、启用状态和归属。读取 N 后并发发布 N+1 会使新建 N 被拒绝，重试需重新读取；不能传版本 0 并复用 N 的节点 ID。既有实例恢复不重新选择流程版本。
 
+Gateway 查询节点的数据集按实际节点 ID 引用，输出端口名只是连线身份，不会增加 JSON 包装层。
+`flow-query` 的 `flow/node/definition` 与 `task-list` 常规查询在 `isReturnPageInfo=false` 时根为
+`JSONArray`，内部 Graal 脚本可用 `Array.isArray`、`length`、索引和 `map`。为 `true` 时内部数据集是
+Java `PageQueryResult`：`var q = bizModel.getDataSet('nodeId')` 后用 `q.getObjList()` 取列表，用
+`q.getPageDesc().getTotalRows()` / `q.getPageDesc().getPageNo()` / `q.getPageDesc().getPageSize()` 取分页；内部 `q.objList` /
+`q.pageDesc` 为 `undefined`，不能将真实查询行静默当空数组。只有 HTTP 序列化后的 JSON 才以
+`{objList,pageDesc}` 字段表示分页结果；不能读取 `nodeId.records` / `nodeId.tasks`，也不为访问
+字段把整个 Java 对象做 `JSON.parse` 转换而损失原生数值语义。`task-list` 的 `taskType=nodeOperators` 始终直接返回数组，
+`isReturnPageInfo` 不改变该数组根；`pageNo/pageSize` 不参与分页，但仍须通过公共参数校验
+（`pageNo>=1`、`1<=pageSize<=1000`）。两类输出端口使用 `any` 表达真实的数组或分页对象形态，
+不修改原生序列化或引入别名读取。
+
+Gateway JS 由真实 Graal 执行，`BizModel.getDataSet` 不会先把 JavaBean 转成 HTTP JSON。
+`__session_user` 用 `getUserCode()` / `getUserName()` 读取必要字段，不返回整个用户对象；
+`create-flow` 直接返回 `FlowInstance`，内部用 `getFlowInstId()` / `getInstState()`，不读取
+`flow.flowInstId` 或不存在的 `flowId` 包装。typed 模板/公式通过反射访问
+`node_create_flow.flowInstId` 仍正确；不要全局替换为 JS 调用。
+JSONObject/Map 的字段可用 `get('字段')`，JSONArray/List 的索引和 `map` 仍可用。
+脚本返回的对象数组跨节点会成为脱离上下文的 Java `ArrayList<Map>`，直接 `JSON.stringify` 可能得到
+`[{},{}]`；先按已知业务字段投影普通 JS 对象，再序列化。例如已确认非空字段的记录可以
+`rows.map(function (r) { return { userCode: String(r.get('userCode')), unitCode: String(r.get('unitCode')) }; })`。
+主键保持原值的精确十进制字符串；不做整体 `JSON.parse(String(javaObject))`、`Number` 主键转换或
+未知字段导出。这些是内部脚本访问规则，不改变 HTTP JSON、原生序列化、权限或返回包装合同。
+
 - 定义页面 Schema 类型：
   - `PageSchema`
   - `SchemaNode`

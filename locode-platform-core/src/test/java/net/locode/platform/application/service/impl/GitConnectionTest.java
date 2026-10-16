@@ -14,6 +14,7 @@ import org.eclipse.jgit.transport.CredentialsProvider;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+
 import java.util.Collection;
 import java.util.List;
 

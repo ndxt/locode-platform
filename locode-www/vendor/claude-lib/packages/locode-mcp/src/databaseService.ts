@@ -1599,13 +1599,26 @@ export class LocodeDatabaseService {
   }
 
   private async readBoundResources(): Promise<LocodeDatabaseResourceSummary[]> {
-    const payload = await this.options.client.request<unknown>(
+    const rows = await readCompleteDatabaseRows(
+      this.options.client,
       `/app/info/resources/services/${this.options.applicationId}`,
-      {
-        query: { pageNo: 1, pageSize: 500, serviceType: 'D' },
-      },
+      'serviceId',
+      undefined,
+      { serviceType: 'D' },
     );
-    return normalizeResourceList(payload);
+    return rows.map((row) => {
+      if (
+        typeof row.serviceId !== 'string' ||
+        !row.serviceId.trim() ||
+        row.serviceId !== row.serviceId.trim() ||
+        (row.serviceType !== undefined && row.serviceType !== 'D') ||
+        (row.applicationId !== undefined && row.applicationId !== this.options.applicationId)
+      )
+        throw new Error(
+          'Database resource catalog has invalid native identity, application or service type.',
+        );
+      return normalizeResource(row);
+    });
   }
 
   private async readMetadataTables(resourceId: string): Promise<LocodeDatabaseTableOption[]> {
@@ -2360,17 +2373,11 @@ function normalizeColumnAlias(value: unknown): string | undefined {
   return normalized ? normalized.replace(/[^a-z0-9]/gi, '').toLowerCase() : undefined;
 }
 
-function normalizeResourceList(value: unknown): LocodeDatabaseResourceSummary[] {
-  return extractList<unknown>(value).flatMap(normalizeResource);
-}
-
-function normalizeResource(value: unknown): LocodeDatabaseResourceSummary[] {
-  if (!isRecord(value)) return [];
-  const serviceId = firstString(value, ['serviceId', 'databaseId', 'id']);
-  if (!serviceId) return [];
-  const serviceName = firstString(value, ['serviceName', 'databaseName', 'name']);
-  const dbtype = firstString(value, ['dbtype', 'databaseType']);
-  const serviceDesc = firstString(value, ['serviceDesc', 'description']);
+function normalizeResource(value: Record<string, unknown>): LocodeDatabaseResourceSummary {
+  const serviceId = value.serviceId as string;
+  const serviceName = firstString(value, ['serviceName']);
+  const dbtype = firstString(value, ['dbtype']);
+  const serviceDesc = firstString(value, ['serviceDesc']);
   const asDefault = firstString(value, ['asDefault']);
   const safeRaw: Record<string, unknown> = {
     serviceId,
@@ -2379,16 +2386,14 @@ function normalizeResource(value: unknown): LocodeDatabaseResourceSummary[] {
     ...(serviceDesc ? { serviceDesc } : {}),
     ...(asDefault ? { asDefault } : {}),
   };
-  return [
-    {
-      serviceId,
-      ...(serviceName ? { serviceName } : {}),
-      ...(dbtype ? { dbtype } : {}),
-      ...(serviceDesc ? { serviceDesc } : {}),
-      ...(asDefault ? { asDefault } : {}),
-      raw: safeRaw,
-    },
-  ];
+  return {
+    serviceId,
+    ...(serviceName ? { serviceName } : {}),
+    ...(dbtype ? { dbtype } : {}),
+    ...(serviceDesc ? { serviceDesc } : {}),
+    ...(asDefault ? { asDefault } : {}),
+    raw: safeRaw,
+  };
 }
 
 function requireNonEmptyString(value: unknown, fieldName: string): string {

@@ -30,8 +30,8 @@ import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserBindInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.service.CurrentUserPasswordManager;
 import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.service.PasswordChangeChallengeManager;
 import net.locode.platform.system.utils.LoginSessionHelper;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,7 +73,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     private SessionDataManager sessionDataManager;
 
     @Autowired
-    private PasswordChangeChallengeManager passwordChangeChallenges;
+    private CurrentUserPasswordManager currentUserPasswordManager;
 
     @Override
     public UserInfo fetchLoginUser(String userId) {
@@ -97,7 +97,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
-        passwordChangeChallenges.clear(request);
+        currentUserPasswordManager.clearPasswordChangeChallenge(request);
         UserInfo userInfo = validatePasswordCredential(loginUser, request);
         String topUnit = StringUtils.isBlank(loginUser.getTopUnit())
                 ? ConstValueRepo.SYSTEM_TENANT_TOP_UNIT : loginUser.getTopUnit();
@@ -155,7 +155,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
         if(userInfo.getPwdExpiredTime() != null && userInfo.getPwdExpiredTime().before(DatetimeOpt.currentUtilDate())){
             if (request != null) {
-                passwordChangeChallenges.issue(request, userInfo.getUserCode());
+                currentUserPasswordManager.issuePasswordChangeChallenge(request, userInfo.getUserCode());
             }
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
                 I18nSupport.getMessage("error.611.password_expired"));

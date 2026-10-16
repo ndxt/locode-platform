@@ -5,6 +5,7 @@ import {
   type BusinessProgress,
   type BusinessProgressEvidence,
   type BusinessProgressIdentity,
+  type TaskVerificationContentProjection,
 } from '@local/claude-code-agent-core/browser';
 import { artifactDiffDigest } from './artifactDiff.js';
 import {
@@ -166,6 +167,12 @@ export class LocodeBusinessProgressService {
   }
 }
 
+const progressTableHeader =
+  '| 目标 | 工作状态 | 保存 | 结构 | 验收条款 | 发布 | 运行 | 核验时间 | 原生身份 |';
+const progressTableRule = '| --- | --- | --- | --- | --- | --- | --- | --- | --- |';
+const progressFooter =
+  '上述记录来自本次执行账本的观测；工作状态与静态、发布、运行验收分别记录。历史结果不代表当前验收，阅读或勾选计划不会产生通过证据。';
+
 /** Update only designated generated prose. Preserve human-authored intent, tasks and decisions. */
 export function renderBusinessPlan(
   source: string,
@@ -208,8 +215,8 @@ export function renderBusinessPlan(
     `当前批次：${markdown(progress.objective)}。已登记目标：${progress.targets.length}；已登记需求：${progress.requirements?.knownIds.length ?? 0}。`,
     ...taskRows,
     '',
-    '| 目标 | 工作状态 | 保存 | 结构 | 验收条款 | 发布 | 运行 | 核验时间 | 原生身份 |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    progressTableHeader,
+    progressTableRule,
     ...rows,
     '',
     ...progress.targets
@@ -218,13 +225,65 @@ export function renderBusinessPlan(
         (target) =>
           `- ${markdown(target.path)}：${markdown(target.concern ?? target.blocker ?? '')}`,
       ),
-    '上述记录来自本次执行账本的观测；工作状态与静态、发布、运行验收分别记录。历史结果不代表当前验收，阅读或勾选计划不会产生通过证据。',
+    progressFooter,
     '<!-- /locode-plan-progress -->',
   ].join('\n');
   const region = findGeneratedPlanProgress(source);
   return region
     ? source.slice(0, region.start) + body + '\n' + source.slice(region.end)
     : source + (source.endsWith('\n') ? '\n' : '\n\n') + body + '\n';
+}
+
+/** Only a trusted host may supply the independently rendered, durable progress baseline. */
+export function createBusinessPlanContentProjection(
+  observedSource: string,
+  renderedSource: string,
+): TaskVerificationContentProjection | undefined {
+  const observed = findGeneratedPlanProgress(observedSource);
+  const rendered = findGeneratedPlanProgress(renderedSource);
+  if (
+    !observed ||
+    !rendered ||
+    observedSource.slice(observed.start, observed.end) !==
+      renderedSource.slice(rendered.start, rendered.end)
+  )
+    return;
+  const observedBody = observedSource.slice(0, observed.start) + observedSource.slice(observed.end);
+  return {
+    id: 'locode-bound-plan-generated-progress-v1',
+    normalize(value) {
+      if (typeof value !== 'string')
+        throw new Error('A bound Markdown plan comparison requires complete text.');
+      const region = findGeneratedPlanProgress(value);
+      if (!region) {
+        // The renderer's first append adds exactly one separator, outside the
+        // marker. Recognize only that exact observed append; never trim prose.
+        const appended = value + (value.endsWith('\n') ? '\n' : '\n\n');
+        return appended === observedBody ? appended : value;
+      }
+      // Historical frozen snapshots may contain an older generated table, but an
+      // arbitrary marker cannot hide human headings, tasks, or free-form prose.
+      const lines = value.slice(region.start, region.end).trimEnd().split('\n');
+      const table = lines.indexOf(progressTableHeader);
+      const footer = lines.indexOf(progressFooter);
+      const valid =
+        lines[0] === '<!-- locode-plan-progress -->' &&
+        lines[1] === '## 执行进展' &&
+        lines[2] === '' &&
+        /^当前批次：.*。已登记目标：\d+；已登记需求：\d+。$/.test(lines[3] ?? '') &&
+        table >= 5 &&
+        lines[table - 1] === '' &&
+        lines.slice(4, table - 1).every((line) => /^- [A-Za-z][A-Za-z0-9_-]*：/.test(line)) &&
+        lines[table + 1] === progressTableRule &&
+        footer === lines.length - 2 &&
+        lines[footer + 1] === '<!-- /locode-plan-progress -->' &&
+        lines
+          .slice(table + 2, footer)
+          .every((line) => line === '' || /^\| .* \|$/.test(line) || /^- .+：/.test(line));
+      if (!valid) throw new Error('The frozen progress region is not host-generated plan prose.');
+      return value.slice(0, region.start) + value.slice(region.end);
+    },
+  };
 }
 
 async function assertBaseline(

@@ -1,6 +1,11 @@
 package net.locode.platform.file.controller;
 
 import com.centit.support.common.ObjectException;
+import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.po.FileStoreInfo;
+import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.FileStore;
 import org.apache.tika.detect.AutoDetectReader;
 import org.apache.tika.detect.DefaultEncodingDetector;
 import org.junit.jupiter.api.Assertions;
@@ -9,13 +14,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
-
-import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.po.FileStoreInfo;
-import net.locode.platform.file.service.FileLibraryManager;
-import net.locode.platform.file.service.FileManager;
-import net.locode.platform.file.service.FileStore;
-
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 

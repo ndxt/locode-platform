@@ -530,7 +530,7 @@
     "retries": "Retries",
     "transport": "Transport",
     "protocol": "Protocol",
-    "error": "Error",
+    "error": "Diagnostic code (may precede the stop)",
     "mirrorLocal": "Mirror: local",
     "mirrorServer": "/ server",
     "mirrorPending": "/ pending",

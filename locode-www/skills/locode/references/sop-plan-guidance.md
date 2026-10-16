@@ -23,6 +23,25 @@ plan references its overall plan by the real document ID; task IDs are unique wi
 Read the parent plan's relevant goals/constraints, then details only for the next working batch.
 Do not automatically copy every local task into the overall plan or overwrite another person's plan.
 
+For planned database work, retain two independent actual targets: the application-bound resourceId
+and the native design docId. Read explicit choices from the session or complete selected plan,
+then resolve them through locode-db. One candidate may be selected automatically; multiple
+candidates without a clear choice require clarification. Zero databases requires binding; zero
+design documents uses the native empty-document stage/commit/readback contract. A document can
+include several databases, so do not infer or filter its identity from a resource. Confirmed
+choices persist with the original session and are revalidated on continuation. An open tab, stale
+ID or default flag cannot silently replace them. Record actual saved identities and evidence in
+progress without treating selection or an empty document as table creation, publication or acceptance.
+
+For planned physical table creation or structural changes, explicitly record whether ER design
+review is required and the applicable scope. Plan the sequence as native draft identities when
+needed → ER design saved/read back → required review of that saved version, or an explicit review
+waiver → SQL preview and authorized DDL → independent physical readback. If the selected plan
+does not state the review policy, or its policy conflicts with ER instructions, ask the developer
+before DDL; never default to a waiver. Retain the decision in the existing plan. A design change
+requires applying that policy again; no separate approval ledger or invented review metadata is
+needed. See `skill://locode-db/SKILL.md`.
+
 ## Create a new plan with its actual type
 
 For a new plan in embedded ShenBi, discover the browser-only `mcp__locode_plan_host__create_plan`.
@@ -64,6 +83,36 @@ Developers may merge, reorder, defer, cancel or skip suggested process steps wit
 exception. Retain a short decision when it explains remaining work; do not repeat a rejected
 suggestion while its conditions are unchanged. Skipping guidance does not turn unexecuted checks
 into passed acceptance. Actual writes still follow their scope and publication authorization.
+
+## Agree stages and human checkpoints while tailoring the plan
+
+During plan generation, discuss the applicable stages and transition review policy with the
+developer. Reuse explicit answers already given; ask only unresolved choices that affect the
+plan. The default stage outline is:
+
+| Stage | Typical scope, when requested/applicable |
+| --- | --- |
+| Requirements analysis | Requirements, business decisions, scope and acceptance criteria. |
+| Design | Ontology modelling when selected, ER/table design and relevant design decisions. |
+| Development | Pages, APIs, workflows and their requested navigation/authorization integration. |
+| Acceptance | Tests, independent verification, unresolved findings and delivery evidence. |
+
+Treat this as SOP tailoring, not a fixed artifact checklist or a new Agent mode. Small projects
+may explicitly choose no additional human confirmation between stages; more complex work normally
+requires review and confirmation before each next stage. Project size alone is not permission to
+skip a checkpoint. Agree the actual policy during planning and write each applicable transition as
+`human confirmation required` or `no additional human confirmation`, together with the results to
+review and, when required, the reviewer and confirmation evidence/version.
+
+During execution, finish and verify the current stage's agreed outputs before entering the next.
+A required checkpoint waits for the developer's actual confirmation of the current results;
+Agent-written completion text is not that confirmation. Missing or conflicting transition policy
+requires clarification rather than silent advancement. Reuse an applicable confirmed decision
+instead of asking again. Changes to the reviewed scope/results require checking that decision's
+coverage. Phase confirmation, ER design review and native write/publication permission have
+different purposes; one human review can cover several only when its explicit scope and versions
+do so. Retain those decisions in the existing Markdown plan, without adding a process engine,
+typed stage schema or separate approval ledger. Unrelated standalone work does not require a plan.
 
 ## Plain Markdown contract
 

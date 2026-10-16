@@ -18,8 +18,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.resource.vo.TableIndexInfo;
 import net.locode.platform.resource.utils.TableStructureState;
+import net.locode.platform.resource.vo.TableIndexInfo;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.*;

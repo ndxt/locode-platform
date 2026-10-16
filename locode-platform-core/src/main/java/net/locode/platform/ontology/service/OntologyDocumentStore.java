@@ -9,6 +9,7 @@ import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -26,6 +27,7 @@ public class OntologyDocumentStore {
     public static final String GROUP_KEY = "x-ontology-group";
     @Autowired private ApplicationDocumentDao documents;
     @Autowired private ObjectProvider<WorkspaceSyncManager> workspace;
+    @Autowired private ProjectWriteGateManager projectWriteGate;
 
     private static final String SCOPE_SQL = " from F_APPLICATION_DOCUMENT where APPLICATION_ID = ?"
         + " and MODULE_ID = ? and DOC_TYPE = ? and IS_DELETED = 'F'";
@@ -98,6 +100,7 @@ public class OntologyDocumentStore {
     }
 
     public void updateLockedDocument(ApplicationDocument row, String content, String user, Date time) {
+        String expectedGeneration = projectWriteGate.scopeGeneration(row.getApplicationId());
         Date now = time == null ? new Date() : time;
         String identity = key(row);
         JSONObject value = JSONObject.parseObject(content);
@@ -141,6 +144,7 @@ public class OntologyDocumentStore {
         command.setTransactionId(command.getOperationId());
         command.setClientId("ontology");
         command.setBaseRevision(snapshot.getString("revision"));
+        command.setExpectedGeneration(expectedGeneration);
         command.setOperations(List.of(operation));
         UserInfo current = new UserInfo();
         current.setUserCode(user);

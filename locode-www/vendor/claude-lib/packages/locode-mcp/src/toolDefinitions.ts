@@ -40,6 +40,7 @@ export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
 export const LOCODE_ID_GENERATE_TOOL_NAME = 'mcp__locode_id__generate';
 export const LOCODE_DB_LIST_RESOURCES_TOOL_NAME = 'mcp__locode_db__list_resources';
 export const LOCODE_DB_READ_CONTEXT_TOOL_NAME = 'mcp__locode_db__read_context';
+export const LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME = 'mcp__locode_db__stage_design_document';
 export const LOCODE_DB_READ_TABLE_DATA_TOOL_NAME = 'mcp__locode_db__read_table_data';
 export const LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__insert_table_rows';
 export const LOCODE_DB_UPDATE_TABLE_ROWS_TOOL_NAME = 'mcp__locode_db__update_table_rows';
@@ -663,6 +664,22 @@ const LOCODE_BASE_TOOLS: Array<{
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
+    name: LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
+    description:
+      'Stage the first native database ER design document only when the current application has no active tableDesign documents. Pass an actual moduleId, document name, optional workspace path and expectedNoDesignDocuments:true. This creates a reviewed empty V2 document stage with resources and tables empty; it does not select a database, save a document, create a table or execute DDL. Commit the returned original stage with artifact_commit, then independently read its exact fileId and select the saved document. The native commit atomically rechecks the complete application-wide candidate set and strict workspace revision; a stale discovery or existing document requires rediscovery. Preserve the original stage and operation receipt on unknown outcomes; never recreate or replay a write.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1 },
+        moduleId: { type: 'string', minLength: 1 },
+        path: { type: 'string', minLength: 1 },
+        expectedNoDesignDocuments: { type: 'boolean', const: true },
+      },
+      required: ['name', 'moduleId', 'expectedNoDesignDocuments'],
+      additionalProperties: false,
+    },
+  },
+  {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
       'Read selected table metadata and related references, or a compact catalog page with offset/limit (default 50, max 100; follow nextOffset). Paging cannot mix with table selectors or verification modes. columnsSource identifies columns; distinct editable draftColumns remain separate. For fresh native verificationLayer use draft (draft tableId) or metadata/physical (metadata tableId), with resourceId. Register complete intended /columns, /tableProperties, metadata /relations or physical /primaryKeys,/indexes,/importedKeys,/exportedKeys checks against the native target. For bounded three-layer differences and digests use compareLayers=true with resourceId, metadata tableId and draftTableId. Diagnostic reads do not prove publication or business behavior.',
@@ -919,7 +936,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Preview or replace complete columns and optional index definitions on an existing table draft. Supply expectedFingerprint from the draft context read before editing; stale saves fail without overwrite. Physical codes are uppercase. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
+      'Preview or replace complete columns and optional index definitions on an existing table draft. Supply expectedFingerprint from db_read_context tableContext.draftFingerprint, which is read from the complete native draft before editing; stale saves fail without overwrite. Physical codes are uppercase. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1576,6 +1593,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
