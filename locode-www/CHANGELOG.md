@@ -1,5 +1,39 @@
 # CHANGELOG
 
+## cloud-v0.1.67 - 2026-10-16
+
+- Version: 0.1.67
+- Previous tag: cloud-v0.1.66
+- Source commit: 4adfa7476a06d864d44ec8ce8c959d693a277804
+
+### Notes
+
+- 恢复应用入口默认框架，完善移动壳登录、会话恢复和无菜单入口。
+
+### Changes
+
+- 4adfa7476 Merge remote-tracking branch 'origin/master'
+- d574ab914 fix(runtime): restore application framework and improve mobile shell sessions
+- 9a626f040 feat(mobile-shell): 重做深色金标启动页并加入短暂品牌入场
+- 2fda709c4 整理代码
+- 1f1550245 refactor(auth): 改密自助服务接口化并合并挑战许可管理
+- 2980cf781 fix(auth): support password-change grants with H2 sessions
+- 76087cbb6 fix(agent): preserve authoritative run status and clarify workflow host contracts
+- 132edeb32 fix(workflow): ignore generated editor identities in publication digest
+- f15f918d0 docs(sop): 记录064至066修复与本轮发布证据
+- 886f4dcbd fix(workflow): 校验自动接口结果并初始化执行上下文
+- d2c2b54ec fix(agent): 统一数据库草稿指纹依据
+- a7871933f fix(workflow): resolve department scopes without arbitrary fallback
+- 3c99cf0bc fix(sop): preserve model review generation and reliable agent delivery
+- 1120a741d Merge remote-tracking branch 'origin/master'
+- 20cecf081 fix(agent): 修复计划自核验和重试终态并完善 SOP 生成规则
+- f06b8204e Merge remote-tracking branch 'origin/master'
+- 2c5ca9d7c fix(agent-ui): 删除遮挡工具栏的追加消息提示
+- 9192e2e38 Merge remote-tracking branch 'origin/master'
+- 15b983921 feat(mobile-shell): 新增移动端壳并接入滑动验证与自动登录
+- bc41ed3c8 feat(agent): 独立选择数据库和 ER 设计文档
+- a675bfa7a fix(application): 公共模块解析排除旧存储容器
+
 ## cloud-v0.1.66 - 2026-10-15
 
 - Version: 0.1.66
@@ -100,7 +134,6 @@
 - 85cf60bc8 chore: 合并云端发布期间的主分支文档更新
 - d383a4908 docs(agent): record synced runtime validation
 - bbb946255 docs(agent): clarify ShenBi MCP scope
-
 
 ## cloud-v0.1.65 - 2026-10-12
 
