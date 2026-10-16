@@ -6,8 +6,8 @@
   "apiBaseUrl": "API address",
   "h5BaseUrl": "H5 address",
   "applicationId": "Application ID",
-  "apiBaseUrlPlaceholder": "http://127.0.0.1:8080/apis",
-  "h5BaseUrlPlaceholder": "http://127.0.0.1:8890/applications",
+  "apiBaseUrlPlaceholder": "http://10.0.2.2:8080/apis",
+  "h5BaseUrlPlaceholder": "http://10.0.2.2:8890/applications",
   "applicationIdPlaceholder": "TestOnt02",
   "save": "Save",
   "signIn": "Sign in",
@@ -27,6 +27,7 @@
   "tokenMissing": "Sign-in succeeded, but no token was returned.",
   "requestFailed": "Request failed ({{status}}).",
   "backendRequestFailed": "The service returned a failure.",
+  "requestTimeout": "The request timed out. Try again.",
   "sessionExpired": "Your session has expired. Sign in again.",
   "captchaFailed": "Slide verification failed. Try again.",
   "saveFailed": "Could not save.",
@@ -41,5 +42,12 @@
   "more": "More",
   "unnamedMenu": "Untitled menu",
   "pageFailed": "Could not load the page.",
-  "interfaceLanguage": "Interface language"
+  "interfaceLanguage": "Interface language",
+  "loginSubtitle": "Sign in with your Locode account",
+  "showPassword": "Show password",
+  "hidePassword": "Hide password",
+  "rememberSignIn": "Remember sign-in",
+  "rememberHelp": "After you sign in, this device keeps the session and signs you in next time.",
+  "rememberHelpLabel": "About remembering sign-in",
+  "versionLabel": "Version {{version}}"
 }

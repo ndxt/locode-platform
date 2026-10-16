@@ -2,13 +2,15 @@ export interface ShellSettings {
   apiBaseUrl: string;
   h5BaseUrl: string;
   applicationId: string;
+  entryPageId?: string;
 }
 
-/** Local emulator defaults. adb reverse maps these ports back to the computer. */
+/** Emulator defaults. The virtual Wi-Fi gateway 10.0.2.2 is this computer. */
 export const defaultShellSettings: ShellSettings = {
-  apiBaseUrl: 'http://127.0.0.1:8080/apis',
-  h5BaseUrl: 'http://127.0.0.1:8890/applications',
+  apiBaseUrl: 'http://10.0.2.2:8080/apis',
+  h5BaseUrl: 'http://10.0.2.2:8890/applications',
   applicationId: 'TestOnt02',
+  entryPageId: '8fc902b78d630ad07ab90569170495f2',
 };
 
 export type ShellSettingsError = 'apiBaseUrlInvalid' | 'h5BaseUrlInvalid' | 'applicationIdRequired';
@@ -25,7 +27,26 @@ export function parseShellSettings(value: unknown): ParsedShellSettings {
   if (!h5BaseUrl) return { ok: false, key: 'h5BaseUrlInvalid' };
   const applicationId = typeof record.applicationId === 'string' ? record.applicationId.trim() : '';
   if (!applicationId) return { ok: false, key: 'applicationIdRequired' };
-  return { ok: true, settings: { apiBaseUrl, h5BaseUrl, applicationId } };
+  const entryPageId = typeof record.entryPageId === 'string' ? record.entryPageId.trim() : '';
+  return {
+    ok: true,
+    settings: {
+      apiBaseUrl,
+      h5BaseUrl,
+      applicationId,
+      ...(entryPageId ? { entryPageId } : {}),
+    },
+  };
+}
+
+/** Page opened after login when the application has no visible toolbar menu. */
+export function resolveEntryPageId(settings: ShellSettings): string {
+  const explicit = settings.entryPageId?.trim() ?? '';
+  if (explicit) return explicit;
+  if (settings.applicationId === defaultShellSettings.applicationId) {
+    return defaultShellSettings.entryPageId ?? '';
+  }
+  return '';
 }
 
 function normalizeHttpUrl(value: unknown): string | undefined {

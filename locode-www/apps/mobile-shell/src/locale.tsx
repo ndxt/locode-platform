@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {
   DEFAULT_LOCALE,
@@ -8,6 +9,7 @@ import {
   type SupportedLocale,
 } from '@shenbi/i18n/core';
 import { shellText } from './i18n';
+import { useShellColors } from './styles';
 
 const MOBILE_LOCALE_KEY = 'locode.mobileShell.locale';
 
@@ -30,19 +32,24 @@ async function selectMobileLocale(locale: SupportedLocale): Promise<void> {
   }
 }
 
-export function MobileLanguageSelector() {
+export function MobileLanguageSelector({ variant = 'text' }: { variant?: 'text' | 'segmented' }) {
   const locale = useCurrentLocale();
+  if (variant === 'segmented') return <SegmentedLanguages locale={locale} />;
+  return <TextLanguages locale={locale} />;
+}
+
+function TextLanguages({ locale }: { locale: string }) {
   return (
-    <View style={styles.languages} accessibilityLabel={shellText('interfaceLanguage')}>
+    <View style={textStyles.languages} accessibilityLabel={shellText('interfaceLanguage')}>
       {(['zh-CN', 'en-US'] as const).map((value) => (
         <TouchableOpacity
           key={value}
           accessibilityRole="button"
           accessibilityState={{ selected: locale === value }}
           onPress={() => void selectMobileLocale(value)}
-          style={styles.button}
+          style={textStyles.button}
         >
-          <Text style={[styles.label, locale === value && styles.selected]}>
+          <Text style={[textStyles.label, locale === value && textStyles.selected]}>
             {value === 'zh-CN' ? '中文' : 'English'}
           </Text>
         </TouchableOpacity>
@@ -51,7 +58,68 @@ export function MobileLanguageSelector() {
   );
 }
 
-const styles = StyleSheet.create({
+function SegmentedLanguages({ locale }: { locale: string }) {
+  const palette = useShellColors();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        bar: {
+          minHeight: 48,
+          flexDirection: 'row',
+          alignItems: 'center',
+          padding: 4,
+          borderRadius: 24,
+          backgroundColor: palette.surfaceContainerHigh,
+        },
+        segment: {
+          minWidth: 48,
+          minHeight: 40,
+          paddingHorizontal: 12,
+          borderRadius: 20,
+          alignItems: 'center',
+          justifyContent: 'center',
+        },
+        segmentOn: {
+          backgroundColor: palette.primaryContainer,
+        },
+        label: {
+          color: palette.onSurfaceVariant,
+          fontSize: 14,
+          lineHeight: 20,
+          fontWeight: '500',
+          includeFontPadding: false,
+        },
+        labelOn: {
+          color: palette.onPrimaryContainer,
+        },
+      }),
+    [palette],
+  );
+
+  return (
+    <View style={styles.bar} accessibilityLabel={shellText('interfaceLanguage')}>
+      {(['zh-CN', 'en-US'] as const).map((value) => {
+        const selected = locale === value;
+        return (
+          <Pressable
+            key={value}
+            accessibilityRole="button"
+            accessibilityState={{ selected }}
+            hitSlop={{ top: 4, bottom: 4 }}
+            onPress={() => void selectMobileLocale(value)}
+            style={[styles.segment, selected && styles.segmentOn]}
+          >
+            <Text style={[styles.label, selected && styles.labelOn]}>
+              {value === 'zh-CN' ? '中文' : 'EN'}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+const textStyles = StyleSheet.create({
   languages: { flexDirection: 'row', gap: 4 },
   button: { paddingHorizontal: 3, paddingVertical: 8 },
   label: { color: '#756b61', fontSize: 12 },

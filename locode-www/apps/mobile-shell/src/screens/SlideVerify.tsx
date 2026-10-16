@@ -1,17 +1,71 @@
-import { useRef, useState } from 'react';
-import { ActivityIndicator, PanResponder, Text, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, PanResponder, StyleSheet, Text, View } from 'react-native';
 import { shellText } from '../i18n';
-import { colors, sharedStyles } from '../styles';
+import { useShellColors } from '../styles';
 
-const THUMB_SIZE = 44;
+const THUMB_SIZE = 48;
 
 export function SlideVerify({
   disabled,
+  invalid = false,
   onVerified,
 }: {
   disabled?: boolean;
+  invalid?: boolean;
   onVerified: () => Promise<void>;
 }) {
+  const palette = useShellColors();
+  const styles = useMemo(
+    () =>
+      StyleSheet.create({
+        track: {
+          height: 56,
+          marginTop: 16,
+          justifyContent: 'center',
+          overflow: 'hidden',
+          borderWidth: 1,
+          borderColor: palette.outlineVariant,
+          borderRadius: 28,
+          backgroundColor: palette.surfaceContainerHigh,
+        },
+        trackInvalid: {
+          borderColor: palette.error,
+        },
+        trackPassed: {
+          borderColor: palette.primaryContainer,
+          backgroundColor: palette.primaryContainer,
+        },
+        label: {
+          paddingHorizontal: 56,
+          textAlign: 'center',
+          color: palette.onSurfaceVariant,
+          fontSize: 14,
+          lineHeight: 20,
+        },
+        labelPassed: {
+          color: palette.onPrimaryContainer,
+        },
+        thumb: {
+          position: 'absolute',
+          left: 0,
+          top: 4,
+          width: THUMB_SIZE,
+          height: THUMB_SIZE,
+          borderRadius: 24,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: palette.primary,
+        },
+        thumbText: {
+          color: palette.onPrimary,
+          fontSize: 22,
+          lineHeight: 26,
+          fontWeight: '500',
+          includeFontPadding: false,
+        },
+      }),
+    [palette],
+  );
   const [trackWidth, setTrackWidth] = useState(0);
   const [offset, setOffset] = useState(0);
   const [status, setStatus] = useState<'idle' | 'checking' | 'passed'>('idle');
@@ -66,20 +120,24 @@ export function SlideVerify({
 
   return (
     <View
+      testID="login-slide"
       accessibilityRole="adjustable"
       accessibilityLabel={shellText('slideHint')}
-      style={sharedStyles.slideTrack}
+      accessibilityState={{ disabled: !!disabled }}
+      pointerEvents={disabled ? 'none' : 'auto'}
+      style={[
+        styles.track,
+        invalid && styles.trackInvalid,
+        status === 'passed' && styles.trackPassed,
+      ]}
       onLayout={(event) => setTrackWidth(event.nativeEvent.layout.width)}
     >
-      <Text style={sharedStyles.slideLabel}>{label}</Text>
-      <View
-        style={[sharedStyles.slideThumb, { transform: [{ translateX: offset }] }]}
-        {...pan.panHandlers}
-      >
+      <Text style={[styles.label, status === 'passed' && styles.labelPassed]}>{label}</Text>
+      <View style={[styles.thumb, { transform: [{ translateX: offset }] }]} {...pan.panHandlers}>
         {status === 'checking' ? (
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={palette.onPrimary} />
         ) : (
-          <Text style={sharedStyles.slideThumbText}>{status === 'passed' ? '✓' : '›'}</Text>
+          <Text style={styles.thumbText}>{status === 'passed' ? '✓' : '›'}</Text>
         )}
       </View>
     </View>

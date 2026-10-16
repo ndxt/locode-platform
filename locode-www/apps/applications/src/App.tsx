@@ -150,6 +150,7 @@ const RUNTIME_ROUTE_QUERY_KEYS = [
   'pageId',
   'fileId',
   'applicationId',
+  '__locodeShell',
   RUNTIME_PREVIEW_QUERY_KEY,
 ] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
@@ -1219,10 +1220,8 @@ export function App() {
   ]);
 
   const loadedRuntimeSurface =
-    loadState.pageDetail?.surface ??
-    loadState.page?.surface ??
-    loadState.surface;
-  const renderWithoutApplicationShell = directPageRoute || loadedRuntimeSurface === 'mobile';
+    loadState.pageDetail?.surface ?? loadState.page?.surface ?? loadState.surface;
+  const renderWithoutApplicationShell = directPageRoute;
   const loadedRuntimeRouteIdentity = useMemo(() => {
     if (!loadState.page) {
       return undefined;
@@ -1723,7 +1722,7 @@ export function App() {
       : '';
     const className = [
       'runtime-page-shell',
-      'runtime-direct-page-shell',
+      renderWithoutApplicationShell ? 'runtime-direct-page-shell' : '',
       transitionClassName,
       visible ? '' : 'runtime-mobile-route-cache-hidden',
     ]
@@ -1754,7 +1753,7 @@ export function App() {
             : undefined
         }
       >
-        {renderIssueReturnAction(true)}
+        {renderIssueReturnAction(renderWithoutApplicationShell)}
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? applicationsText('applicationPage')}
         </h1>
@@ -1816,7 +1815,7 @@ export function App() {
 
     return (
       <div
-        className="runtime-mobile-route-cache runtime-direct-page-shell"
+        className={`runtime-mobile-route-cache${renderWithoutApplicationShell ? ' runtime-direct-page-shell' : ''}`}
         data-runtime-mobile-route-cache="true"
       >
         {entries.map((entry) => {
@@ -1870,17 +1869,19 @@ export function App() {
       {content}
     </ApplicationRuntimeLayout>
   );
+  const renderRouteContent = (content: ReactNode) =>
+    renderWithoutApplicationShell ? content : renderApplicationShell(content);
 
   if (loadState.loading || (!loadState.page && !loadState.error && !loadState.emptyEntry)) {
     if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
-      return renderMobileRouteCache(cachedMobileRouteEntry, 'enter');
+      return renderRouteContent(renderMobileRouteCache(cachedMobileRouteEntry, 'enter'));
     }
 
     if (shouldRenderMobileExitingPage) {
       if (cachedMobilePreviousEntry) {
-        return renderMobileRouteCache(cachedMobilePreviousEntry, 'exit');
+        return renderRouteContent(renderMobileRouteCache(cachedMobilePreviousEntry, 'exit'));
       }
-      return renderRuntimePageShell('exit');
+      return renderRouteContent(renderRuntimePageShell('exit'));
     }
 
     if (renderWithoutApplicationShell) {
@@ -1927,7 +1928,7 @@ export function App() {
   }
 
   if (currentMobilePageCacheEntry) {
-    return renderMobileRouteCache(currentMobilePageCacheEntry, 'enter');
+    return renderRouteContent(renderMobileRouteCache(currentMobilePageCacheEntry, 'enter'));
   }
 
   if (directPageRoute) {

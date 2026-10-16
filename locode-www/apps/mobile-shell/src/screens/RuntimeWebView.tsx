@@ -10,7 +10,7 @@ import {
 import { useCurrentLocale } from '@shenbi/i18n/core';
 import { CLEAR_SHELL_STORAGE_SCRIPT, createBridgeScript, parseBridgeMessage } from '../bridge';
 import { shellText } from '../i18n';
-import { buildShellPageUrl } from '../page-url';
+import { buildShellBootstrapDocument, buildShellPageUrl } from '../page-url';
 import { useShellSession, useSignOut, useUpdateToken } from '../session';
 import { colors, sharedStyles } from '../styles';
 import { registerWebViewCleaner } from '../webview-clean';
@@ -34,6 +34,20 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     if (!settings) return '';
     return buildShellPageUrl(settings.h5BaseUrl, settings.applicationId, pageId);
   }, [pageId, settings]);
+  const documentTokenRef = useRef<string | null>(null);
+  const documentPageRef = useRef('');
+  if (sourceUri !== documentPageRef.current) {
+    documentPageRef.current = sourceUri;
+    documentTokenRef.current = token;
+  } else if (!documentTokenRef.current && token) {
+    documentTokenRef.current = token;
+  }
+  const documentToken = documentTokenRef.current;
+  const bootstrap = useMemo(
+    () =>
+      documentToken && sourceUri ? buildShellBootstrapDocument(sourceUri, documentToken) : null,
+    [documentToken, sourceUri],
+  );
   const injectedScript = useMemo(() => (token ? createBridgeScript(token) : ''), [token]);
 
   useEffect(
@@ -75,7 +89,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     });
   }, [canGoBack, locale, navigation, pageTitle, title]);
 
-  if (!settings || !token || !sourceUri) return null;
+  if (!settings || !token || !sourceUri || !bootstrap) return null;
 
   if (failed) {
     return (
@@ -99,7 +113,7 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
     <WebView
       ref={webRef}
       style={sharedStyles.webView}
-      source={{ uri: sourceUri }}
+      source={{ html: bootstrap.html, baseUrl: bootstrap.baseUrl }}
       incognito
       sharedCookiesEnabled={false}
       thirdPartyCookiesEnabled={false}
@@ -118,6 +132,12 @@ export function RuntimeWebView({ pageId, title }: { pageId: string; title: strin
         request.url.startsWith('https://') ||
         request.url.startsWith('about:')
       }
+      onLoadEnd={(event: { nativeEvent: { url: string } }) => {
+        const url = event.nativeEvent.url || '';
+        if (url.includes('__locodePreview=') || url.includes('#/page/')) {
+          webRef.current?.clearHistory?.();
+        }
+      }}
       onNavigationStateChange={(state: WebViewNavigation) => setCanGoBack(state.canGoBack)}
       onError={() => setFailed(true)}
       onHttpError={(event: { nativeEvent: { url: string; statusCode: number } }) => {

@@ -136,11 +136,23 @@ async function requestJson(
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (options.token) headers['x-auth-token'] = options.token;
   if (options.body !== undefined && method !== 'GET') headers['Content-Type'] = 'application/json';
-  const response = await fetch(`${normalizeBaseUrl(baseUrl)}${path}`, {
-    method,
-    headers,
-    body: options.body !== undefined && method !== 'GET' ? JSON.stringify(options.body) : undefined,
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  let response: Response;
+  try {
+    response = await fetch(`${normalizeBaseUrl(baseUrl)}${path}`, {
+      method,
+      headers,
+      body:
+        options.body !== undefined && method !== 'GET' ? JSON.stringify(options.body) : undefined,
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (controller.signal.aborted) throw shellMessage('requestTimeout');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   const payload = await readJson(response);
   if (response.status === 401) throw shellMessage('sessionExpired', undefined, true);
   const unwrapped = unwrapData(payload);

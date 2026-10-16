@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultShellSettings, parseShellSettings } from './settings';
+import { defaultShellSettings, parseShellSettings, resolveEntryPageId } from './settings';
 
 describe('parseShellSettings', () => {
   it('keeps the origin and path and drops a token query', () => {
@@ -24,6 +24,23 @@ describe('parseShellSettings', () => {
       ok: true,
       settings: defaultShellSettings,
     });
+  });
+
+  it('opens the default draft page when this application has no stored entry page', () => {
+    expect(
+      resolveEntryPageId({
+        apiBaseUrl: defaultShellSettings.apiBaseUrl,
+        h5BaseUrl: defaultShellSettings.h5BaseUrl,
+        applicationId: defaultShellSettings.applicationId,
+      }),
+    ).toBe('8fc902b78d630ad07ab90569170495f2');
+    expect(
+      resolveEntryPageId({
+        apiBaseUrl: 'http://10.0.2.2:8080/apis',
+        h5BaseUrl: 'http://10.0.2.2:8890/applications',
+        applicationId: 'another-app',
+      }),
+    ).toBe('');
   });
 
   it('rejects addresses that are not http or https', () => {

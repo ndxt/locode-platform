@@ -6,8 +6,8 @@
   "apiBaseUrl": "API 地址",
   "h5BaseUrl": "H5 地址",
   "applicationId": "应用 ID",
-  "apiBaseUrlPlaceholder": "http://127.0.0.1:8080/apis",
-  "h5BaseUrlPlaceholder": "http://127.0.0.1:8890/applications",
+  "apiBaseUrlPlaceholder": "http://10.0.2.2:8080/apis",
+  "h5BaseUrlPlaceholder": "http://10.0.2.2:8890/applications",
   "applicationIdPlaceholder": "TestOnt02",
   "save": "保存",
   "signIn": "登录",
@@ -27,6 +27,7 @@
   "tokenMissing": "登录成功，但没有拿到令牌。",
   "requestFailed": "请求失败（{{status}}）。",
   "backendRequestFailed": "服务返回失败。",
+  "requestTimeout": "请求超时，请再试一次。",
   "sessionExpired": "登录已失效，请重新登录。",
   "captchaFailed": "滑动验证失败，请再试一次。",
   "saveFailed": "保存失败。",
@@ -41,5 +42,12 @@
   "more": "更多",
   "unnamedMenu": "未命名菜单",
   "pageFailed": "页面加载失败。",
-  "interfaceLanguage": "界面语言"
+  "interfaceLanguage": "界面语言",
+  "loginSubtitle": "使用 Locode 账号登录",
+  "showPassword": "显示密码",
+  "hidePassword": "隐藏密码",
+  "rememberSignIn": "记住登录",
+  "rememberHelp": "登录成功后会在这台设备上保留会话，下次打开自动登录。",
+  "rememberHelpLabel": "记住登录说明",
+  "versionLabel": "版本 {{version}}"
 }

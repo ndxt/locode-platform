@@ -229,6 +229,44 @@ describe('useLocodeAuth', () => {
     await host.unmount();
   });
 
+  it('restores the session from an access token written by the native shell', async () => {
+    setLocodeCache({ accessToken: 'token-shell' });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/sys/auth/currentUser')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { userCode: 'u1', loginName: 'UserD', userName: 'UserD' },
+          }),
+          { status: 200, headers: { 'x-auth-token': 'token-shell' } },
+        );
+      }
+      if (url.includes('/sys/auth/loginInfo')) {
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: { accessToken: 'token-shell', loginSource: 'mobile-shell' },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const host = await renderAuth();
+
+    await waitForAssertion(() => {
+      expect(host.auth.state.status).toBe('authenticated');
+    });
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/sys/auth/currentUser'))).toBe(
+      true,
+    );
+
+    await host.unmount();
+  });
+
   it('persists user, loginInfo, and the loginInfo accessToken after refresh', async () => {
     // Pre-populate cached user so refreshSession knows there's a session to validate.
     // Without cached user or bootstrap token, currentUser would be skipped.

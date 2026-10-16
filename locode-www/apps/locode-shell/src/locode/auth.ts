@@ -8,6 +8,7 @@ import {
   clearLocodeAuthCache,
   clearLocodeAutoLoginCredential,
   clearLocodeBootstrapAuth,
+  getAccessToken,
   getLocodeAutoLoginCredential,
   getLocodeCache,
   resolveLocodeApiPrefix,
@@ -590,7 +591,12 @@ export function useLocodeAuth(
     // credential, currentUser would return 401 anyway (no session cookie
     // expected on fresh login).
     const cache = getLocodeCache();
-    if (!cache.user && !context?.bootstrapToken && !getLocodeAutoLoginCredential()) {
+    if (
+      !getAccessToken() &&
+      !cache.user &&
+      !context?.bootstrapToken &&
+      !getLocodeAutoLoginCredential()
+    ) {
       markUnauthenticated();
       return false;
     }

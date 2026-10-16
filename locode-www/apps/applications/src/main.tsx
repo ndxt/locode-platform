@@ -8,6 +8,7 @@ import 'antd-mobile/es/global';
 import './styles.css';
 import { App } from './App';
 import { ApplicationsLocaleProvider, bootstrapApplicationsLocale } from './locale';
+import { waitForNativeShellSession } from './shell-session';
 
 const container = document.getElementById('root');
 
@@ -15,12 +16,14 @@ if (!container) {
   throw new Error('Root element not found');
 }
 
-void bootstrapApplicationsLocale().then(() => {
-  createRoot(container).render(
-    <ApplicationsLocaleProvider>
-      <HashRouter>
-        <App />
-      </HashRouter>
-    </ApplicationsLocaleProvider>,
-  );
-});
+void waitForNativeShellSession()
+  .then(() => bootstrapApplicationsLocale())
+  .then(() => {
+    createRoot(container).render(
+      <ApplicationsLocaleProvider>
+        <HashRouter>
+          <App />
+        </HashRouter>
+      </ApplicationsLocaleProvider>,
+    );
+  });

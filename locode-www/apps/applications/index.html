@@ -7,6 +7,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var match = document.cookie.match(/(?:^|; )locodeShell=([^;]*)/);
+        if (!match) return;
+        var token = '';
+        try {
+          token = decodeURIComponent(match[1]);
+        } catch (error) {
+          return;
+        }
+        if (!token) return;
+        var key = 'locode2_store';
+        var cache = {};
+        try {
+          var parsed = JSON.parse(localStorage.getItem(key) || '{}');
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) cache = parsed;
+        } catch (error) {}
+        cache.accessToken = token;
+        localStorage.setItem(key, JSON.stringify(cache));
+        document.cookie = 'locodeShell=; Max-Age=0; path=/';
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

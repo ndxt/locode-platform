@@ -12,6 +12,7 @@ import { fetchCurrentUser, fetchRuntimeMenus, loginWithAutoCredential } from '..
 import { displayShellMessage, shellError, shellText, ShellUiError } from '../i18n';
 import { MobileLanguageSelector } from '../locale';
 import { buildShellMenu, type ShellMenuEntry, type ShellTabs } from '../menu';
+import { resolveEntryPageId } from '../settings';
 import { restoreSession } from '../session-restore';
 import { useShellSession, useSignOut } from '../session';
 import {
@@ -113,6 +114,15 @@ export function ShellScreen() {
     );
   }
 
+  const entryPageId = settings ? resolveEntryPageId(settings) : '';
+  if (
+    !error &&
+    entryPageId &&
+    (!menu || (menu.tabs.length === 0 && menu.overflow.length === 0))
+  ) {
+    return <EntryPageStack pageId={entryPageId} />;
+  }
+
   if (error || !menu || (menu.tabs.length === 0 && menu.overflow.length === 0)) {
     return (
       <View style={sharedStyles.center}>
@@ -190,6 +200,21 @@ function ShellTabs({ menu }: { menu: ShellTabs }) {
         />
       ) : null}
     </Tab.Navigator>
+  );
+}
+
+function EntryPageStack({ pageId }: { pageId: string }) {
+  useCurrentLocale();
+  const title = shellText('shellTitle');
+  return (
+    <Stack.Navigator screenOptions={stackScreenOptions}>
+      <Stack.Screen
+        name="Page"
+        component={WebViewScreen}
+        initialParams={{ pageId, title }}
+        options={{ title }}
+      />
+    </Stack.Navigator>
   );
 }
 
