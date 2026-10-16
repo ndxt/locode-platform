@@ -40,6 +40,8 @@ headers 发送。既有单参数文件加载器与原生 fetch 仍可作为适�
 
 Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
 
+Descriptions 的标签和内容内边距统一为 `5px 8px`，设计预览与运行页共用渲染层样式。
+
 命名 `Form.Item` 的 `required: true` 同时提供基础必填校验。已有数组 `rules`（包括空数组）
 仅含 pattern 等其他校验时，渲染层合并必填规则并保留原规则，不修改源定义。
 规则显式声明 `required`（包括 `false`）或包含规则函数时，保留其控制语义；

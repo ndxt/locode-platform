@@ -21,6 +21,7 @@ import { setByPathMutable } from '../utils';
 export { ShenbiContext, useShenbi } from './shenbi-context';
 import { ShenbiContext, useShenbi } from './shenbi-context';
 import { Model as BuiltinModel } from './builtins/model';
+import './descriptions.css';
 
 /**
  * Ant Design 内部使用 `{...node.props}` 从 JSX children 提取 item 数据的容器组件。
@@ -269,6 +270,7 @@ function normalizeAntdCompatProps(componentType: string, props: Record<string, a
   }
   if (componentType === 'Descriptions') {
     delete props.dataSource;
+    props.className = appendClassName(props.className, 'shenbi-runtime-descriptions');
   }
   if ((componentType === 'Space' || componentType === 'Space.Compact') && 'direction' in props) {
     if (props.orientation === undefined) {

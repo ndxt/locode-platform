@@ -38,6 +38,14 @@ const flowStateLabels: Record<string, () => string> = {
   E: () => i18n.t('flowRelease.states.E', { ns: 'pluginAppSettings' }),
 };
 
+const flowStateColors: Record<string, string> = {
+  A: 'default',
+  B: 'success',
+  C: 'error',
+  D: 'error',
+  E: 'blue',
+};
+
 function invalidResponse(): never {
   throw createDisplayError(() =>
     i18n.t('flowRelease.invalidResponse', { ns: 'pluginAppSettings' }),
@@ -352,7 +360,11 @@ export function FlowReleasePanel({ context }: { context: BottomPanelTabRenderCon
             width: 96,
             minWidth: 96,
             title: i18n.t('flowRelease.state', { ns: 'pluginAppSettings' }),
-            render: (_, row) => <Tag>{flowStateLabels[row.flowState]?.() ?? row.flowState}</Tag>,
+            render: (_, row) => (
+              <Tag color={flowStateColors[row.flowState] ?? 'default'}>
+                {flowStateLabels[row.flowState]?.() ?? row.flowState}
+              </Tag>
+            ),
           },
           {
             key: 'time',

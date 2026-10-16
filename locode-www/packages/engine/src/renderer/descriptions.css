@@ -1,0 +1,11 @@
+.shenbi-runtime-descriptions.ant-descriptions.ant-descriptions-bordered
+  > .ant-descriptions-view
+  > table
+  > tbody
+  > .ant-descriptions-row
+  > :is(.ant-descriptions-item-label, .ant-descriptions-item-content),
+.shenbi-runtime-descriptions.ant-descriptions:not(.ant-descriptions-bordered)
+  .ant-descriptions-item-container
+  > :is(.ant-descriptions-item-label, .ant-descriptions-item-content) {
+  padding: 5px 8px;
+}
