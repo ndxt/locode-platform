@@ -288,34 +288,41 @@ export function formatSubagentResultsForParent(results: SubagentResult[]): strin
 }
 
 export function summarizeSubagentRuns(runs: SubagentRun[]): SubagentRunSummary[] {
-  return runs.map((run) => ({
-    runId: truncateSubagentText(run.runId, 256),
-    rootRunId: truncateSubagentText(run.rootRunId, 256),
-    agentId: truncateSubagentText(run.agentId, 256),
-    agentType: truncateSubagentText(run.agentType, 64),
-    displayName: truncateSubagentText(run.displayName, 64),
-    state: run.state,
-    background: run.background,
-    model: run.model ? truncateSubagentText(run.model, 128) : undefined,
-    currentActivity: run.currentActivity
-      ? truncateSubagentText(run.currentActivity, 256)
-      : undefined,
-    retryAt: run.retryAt,
-    retryReason: run.retryReason,
-    schedulerRequestId: run.schedulerRequestId,
-    limitingDimension: run.limitingDimension
-      ? truncateSubagentText(run.limitingDimension, 128)
-      : undefined,
-    attentionRequired: run.attentionRequired
-      ? {
-          ...run.attentionRequired,
-          requestId: truncateSubagentText(run.attentionRequired.requestId, 256),
-          toolName: truncateSubagentText(run.attentionRequired.toolName, 128),
-        }
-      : undefined,
-    errorCode: run.result?.errorCode ?? run.schedulerErrorCode,
-    summary: run.result?.summary ? truncateSubagentText(run.result.summary, 512) : undefined,
-  }));
+  return runs.map((run) => {
+    const errorCode = run.result?.errorCode ?? run.schedulerErrorCode;
+    return {
+      runId: truncateSubagentText(run.runId, 256),
+      rootRunId: truncateSubagentText(run.rootRunId, 256),
+      agentId: truncateSubagentText(run.agentId, 256),
+      agentType: truncateSubagentText(run.agentType, 64),
+      displayName: truncateSubagentText(run.displayName, 64),
+      state: run.state,
+      background: run.background,
+      ...(run.model ? { model: truncateSubagentText(run.model, 128) } : {}),
+      ...(run.currentActivity
+        ? { currentActivity: truncateSubagentText(run.currentActivity, 256) }
+        : {}),
+      ...(run.retryAt !== undefined ? { retryAt: run.retryAt } : {}),
+      ...(run.retryReason !== undefined ? { retryReason: run.retryReason } : {}),
+      ...(run.schedulerRequestId !== undefined
+        ? { schedulerRequestId: run.schedulerRequestId }
+        : {}),
+      ...(run.limitingDimension
+        ? { limitingDimension: truncateSubagentText(run.limitingDimension, 128) }
+        : {}),
+      ...(run.attentionRequired
+        ? {
+            attentionRequired: {
+              ...run.attentionRequired,
+              requestId: truncateSubagentText(run.attentionRequired.requestId, 256),
+              toolName: truncateSubagentText(run.attentionRequired.toolName, 128),
+            },
+          }
+        : {}),
+      ...(errorCode !== undefined ? { errorCode } : {}),
+      ...(run.result?.summary ? { summary: truncateSubagentText(run.result.summary, 512) } : {}),
+    };
+  });
 }
 
 export function formatSubagentRunsForTool(runs: SubagentRun[]): {

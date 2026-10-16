@@ -169,7 +169,13 @@ export async function readDatabaseLayerComparison(
     const compare = (column: string | undefined, key: string, a: unknown, b: unknown) => {
       scope.comparedValues++;
       if (canonical(a) !== canonical(b))
-        differences.push({ pair, column, field: key, left: a, right: b });
+        differences.push({
+          pair,
+          ...(column !== undefined ? { column } : {}),
+          field: key,
+          left: a,
+          right: b,
+        });
     };
     for (const name of [...new Set([...leftRows.keys(), ...rightRows.keys()])].sort()) {
       const a = leftRows.get(name),

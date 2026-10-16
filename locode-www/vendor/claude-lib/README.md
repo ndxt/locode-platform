@@ -17,6 +17,15 @@ npm test
 npm run build
 ```
 
+## Locode 集成严格检查
+
+在宿主 `locode-www` 运行 `corepack pnpm --filter @shenbi/locode-shell type-check`。
+该完整检查覆盖 IDE 源码、测试以及它们引用的本包源码，沿用宿主的 `strict`、
+`exactOptionalPropertyTypes` 和 `noUncheckedIndexedAccess`。IDE 的生产构建保留同一检查门禁。
+包自身的常规 `check` / `check:browser` / `build` 与这个集成检查分别运行和报告。
+修复可选字段时按字段合同处理省略与显式清空；可变账本和 stage 的 `undefined` 槽位必须保留
+已有对象键存在性、结构克隆与指纹语义。原生回读正文缺失仍返回实际结构校验诊断。
+
 ## 入口拆分
 
 根入口保持 Node 兼容，继续导出本地文件系统相关默认实现：

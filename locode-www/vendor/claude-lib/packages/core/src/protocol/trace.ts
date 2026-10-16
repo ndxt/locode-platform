@@ -117,20 +117,25 @@ export function createChildAgentTraceContext(
   input: Partial<AgentTraceContext> = {},
 ): AgentTraceContext {
   const runId = nonEmpty(input.runId) ?? createTraceId('run');
-  return createAgentTraceContext({
+  const child: Partial<AgentTraceContext> = {
     ...parent,
     ...input,
     traceId: parent.traceId,
     runId,
     rootRunId: parent.rootRunId,
     parentRunId: parent.runId,
-    rootSessionId: parent.rootSessionId ?? parent.sessionId,
-    parentSpanId: input.parentSpanId ?? parent.spanId,
-    spanId: input.spanId,
-    turnId: input.turnId,
-    modelRequestId: input.modelRequestId,
-    toolUseId: input.toolUseId,
-  });
+  };
+  const rootSessionId = parent.rootSessionId ?? parent.sessionId;
+  if (rootSessionId !== undefined) child.rootSessionId = rootSessionId;
+  else delete child.rootSessionId;
+  const parentSpanId = input.parentSpanId ?? parent.spanId;
+  if (parentSpanId !== undefined) child.parentSpanId = parentSpanId;
+  else delete child.parentSpanId;
+  // A child inherits its ancestry, but not the parent's current operation identifiers.
+  for (const key of ['spanId', 'turnId', 'modelRequestId', 'toolUseId'] as const) {
+    if (input[key] === undefined) delete child[key];
+  }
+  return createAgentTraceContext(child);
 }
 
 export function emitAgentTrace(

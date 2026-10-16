@@ -276,6 +276,7 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
       const surface = toFileSurface(value.fileType);
       const operation = value.operation === 'create' ? 'created' : 'updated';
       if (!fileId || !surface) return [];
+      const label = normalizeString(value.name);
       return [
         {
           targetId: `file:${fileId}`,
@@ -283,7 +284,7 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
           fileId,
           surface,
           action: value.published === true ? 'published' : operation,
-          ...(normalizeString(value.name) ? { label: normalizeString(value.name) } : {}),
+          ...(label ? { label } : {}),
         },
       ];
     });
@@ -306,6 +307,8 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
       const action = value.action === 'sort' ? 'moved' : value.action;
       if (!['create', 'update', 'delete', 'move'].includes(String(action))) return [];
       const menuId = normalizeString(value.moduleId);
+      const parentMenuId = normalizeString(value.parentId);
+      const label = normalizeString(value.moduleName);
       return [
         {
           targetId: `menu:${menuId ?? index}`,
@@ -319,12 +322,8 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
                   ? 'deleted'
                   : 'moved',
           ...(menuId ? { menuId } : {}),
-          ...(normalizeString(value.parentId)
-            ? { parentMenuId: normalizeString(value.parentId) }
-            : {}),
-          ...(normalizeString(value.moduleName)
-            ? { label: normalizeString(value.moduleName) }
-            : {}),
+          ...(parentMenuId ? { parentMenuId } : {}),
+          ...(label ? { label } : {}),
         },
       ];
     });
@@ -359,17 +358,17 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
             : nodeId
               ? [nodeId]
               : [];
-      if (targetNodeIds.length === 0 && !normalizeString(value.targetParentPath)) return [];
+      const parentPath = normalizeString(value.targetParentPath);
+      const label = normalizeString(value.nodeName);
+      if (targetNodeIds.length === 0 && !parentPath) return [];
       return (targetNodeIds.length ? targetNodeIds : [undefined]).map(
         (targetNodeId, targetIndex) => ({
           targetId: `workspace-node:${targetNodeId ?? `${index}:${targetIndex}`}`,
           kind: 'workspace-node' as const,
           action: targetAction,
           ...(targetNodeId ? { nodeId: targetNodeId } : {}),
-          ...(normalizeString(value.targetParentPath)
-            ? { parentPath: normalizeString(value.targetParentPath) }
-            : {}),
-          ...(normalizeString(value.nodeName) ? { label: normalizeString(value.nodeName) } : {}),
+          ...(parentPath ? { parentPath } : {}),
+          ...(label ? { label } : {}),
         }),
       );
     });

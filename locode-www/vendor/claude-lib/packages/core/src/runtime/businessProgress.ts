@@ -481,6 +481,8 @@ function projectArtifactIdentity(
   return Object.keys(result).length ? result : undefined;
 }
 
+function projectVerification(value: NonNullable<BatchItem['verification']>): BusinessVerification;
+function projectVerification(value: BatchItem['verification']): BusinessVerification | undefined;
 function projectVerification(value: BatchItem['verification']): BusinessVerification | undefined {
   if (!value) return undefined;
   return {

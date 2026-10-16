@@ -456,7 +456,7 @@ function getBranchEdgeInfo(
 
   const condition = conditions.find((item) => item.id === sourceHandle);
   return {
-    label: condition?.name,
+    ...(condition ? { label: condition.name } : {}),
     expression: condition?.expression || sourceHandle,
     stepOrder: String(condition?.order ?? edgeIndex + 1),
   };

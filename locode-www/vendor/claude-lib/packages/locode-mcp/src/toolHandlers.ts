@@ -901,9 +901,9 @@ async function executeLocodeArtifactToolInternal(
     const parsed = isRecord(input) ? input : {};
     return projectFileRead(
       await service.readFile({
-        fileId: typeof parsed.fileId === 'string' ? parsed.fileId : undefined,
-        path: typeof parsed.path === 'string' ? parsed.path : undefined,
-        fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
+        ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
+        ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
+        ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
       }),
     );
   }

@@ -33,19 +33,23 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   result?: TResult;
   /** Persist the exact atomic request before sending; uncertain outcomes are read back, never replayed. */
   preparedRequest?: Record<string, unknown>;
-  /** Persisted before dispatch; a later invocation must read the native receipt, never replay. */
-  workspaceCommitPending?: true;
+  /** Persisted before dispatch; a later invocation must read the native receipt, never replay.
+   * An observed rejection/completion explicitly clears the in-memory marker to undefined. */
+  workspaceCommitPending?: true | undefined;
   /** Native owner for the first-design create slot; never supplied by a model. */
   designDocumentOwnerFingerprint?: string;
   /** Persist before resolver IO; retries may only read the original operation outcome. */
   workspaceResolutionPending?: true;
-  /** Permission PUT was dispatched; retries only read the original role/application state. */
-  permissionWritePending?: true;
-  /** Menu batch PUT may have been dispatched; retries only reread the frozen application menu. */
-  menuWritePending?: true;
+  /** Permission PUT was dispatched; retries only read the original role/application state.
+   * Verified completion or rejection explicitly clears the in-memory marker. */
+  permissionWritePending?: true | undefined;
+  /** Menu batch PUT may have been dispatched; retries only reread the frozen application menu.
+   * Verified completion or rejection explicitly clears the in-memory marker. */
+  menuWritePending?: true | undefined;
   /** Retained proof also binds later GET readback to the exact originally observed fence. */
   workspaceNotCommittedProof?: LocodeWorkspaceNotCommittedProof;
-  error?: string;
+  /** Retried stages explicitly clear the previous error, preserving the captured record shape. */
+  error?: string | undefined;
   createdAt: string;
   updatedAt: string;
   expiresAt: string;

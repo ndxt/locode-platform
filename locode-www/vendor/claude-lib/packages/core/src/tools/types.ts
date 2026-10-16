@@ -225,5 +225,5 @@ export function toolError(
   data?: unknown,
   errorCode?: string,
 ): ToolExecutionResult {
-  return { content, isError: true, data, errorCode };
+  return { content, isError: true, data, ...(errorCode === undefined ? {} : { errorCode }) };
 }

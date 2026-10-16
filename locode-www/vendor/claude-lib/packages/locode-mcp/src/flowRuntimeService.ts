@@ -25,15 +25,13 @@ export class LocodeFlowRuntimeService {
     const total =
       firstNumber(pageDesc, ['totalRows', 'totalCount', 'total', 'recordCount', 'rowsCount']) ??
       rows.length;
+    const pageNo = firstNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex']);
+    const pageSize = firstNumber(pageDesc, ['pageSize']);
     return {
       rows,
       total,
-      ...(firstNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex']) !== undefined
-        ? { pageNo: firstNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex']) }
-        : {}),
-      ...(firstNumber(pageDesc, ['pageSize']) !== undefined
-        ? { pageSize: firstNumber(pageDesc, ['pageSize']) }
-        : {}),
+      ...(pageNo !== undefined ? { pageNo } : {}),
+      ...(pageSize !== undefined ? { pageSize } : {}),
     };
   }
 

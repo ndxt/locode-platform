@@ -264,15 +264,15 @@ export class LocodeMenuService {
       throw new Error('Menu application identity is missing or mismatched.');
     const raw = payload;
     this.options.projectGeneration.observe(raw.generation);
+    const applicationId = firstString(raw, ['applicationId']);
+    const appName = firstString(raw, ['appName']);
+    const topUnit = firstString(raw, ['topUnit']);
+    const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
     return {
-      ...(firstString(raw, ['applicationId'])
-        ? { applicationId: firstString(raw, ['applicationId']) }
-        : {}),
-      ...(firstString(raw, ['appName']) ? { appName: firstString(raw, ['appName']) } : {}),
-      ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
-      ...(firstString(raw, ['tenantName', 'topUnitName', 'unitName'])
-        ? { tenantName: firstString(raw, ['tenantName', 'topUnitName', 'unitName']) }
-        : {}),
+      ...(applicationId ? { applicationId } : {}),
+      ...(appName ? { appName } : {}),
+      ...(topUnit ? { topUnit } : {}),
+      ...(tenantName ? { tenantName } : {}),
       raw,
     };
   }
@@ -425,14 +425,13 @@ function applyMenuOperations(
         return;
       }
       const moduleName = normalizeString(operation.moduleName) ?? moduleId;
+      const pageCode = normalizeString(operation.pageCode);
       const item: EditableMenuItem = {
         moduleId,
         applicationId,
         moduleName,
         parentId,
-        ...(normalizeString(operation.pageCode)
-          ? { pageCode: normalizeString(operation.pageCode) }
-          : {}),
+        ...(pageCode ? { pageCode } : {}),
         iconUri: normalizeString(operation.iconUri) ?? DEFAULT_MENU_ICON,
         orderInd: 1,
         visible: operation.visible ?? true,
@@ -501,7 +500,7 @@ function applyMenuOperations(
         moduleName: existing.moduleName,
         parentId: existing.parentId,
         orderInd: existing.orderInd,
-        pageCode: existing.pageCode,
+        ...(existing.pageCode !== undefined ? { pageCode: existing.pageCode } : {}),
         cascade: {
           menuIds: removedIds,
           pageIds: [],

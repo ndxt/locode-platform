@@ -13,8 +13,9 @@ export interface BatchRequirements {
   source: string;
   knownIds: string[];
   rows: BatchRequirement[];
-  sourceFingerprint?: string;
-  error?: string;
+  /** Capture replaces or clears these mutable observations without changing ledger key presence. */
+  sourceFingerprint?: string | undefined;
+  error?: string | undefined;
   /** Machine checks belong to the local execution ledger, never to the Markdown source. */
   allocations?: Array<{ id: string; checks: BatchRequirement['checks'] }>;
   selectedIds?: string[];

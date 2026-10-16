@@ -824,8 +824,10 @@ function resolveReferenceSchema(
       schema = schema.items;
       if (/^\d+$/.test(segment)) continue;
     }
-    const properties = isRecord(schema.properties) ? schema.properties : undefined;
-    const next = properties?.[segment];
+    const properties: Record<string, unknown> | undefined = isRecord(schema.properties)
+      ? schema.properties
+      : undefined;
+    const next: unknown = properties?.[segment];
     if (!isRecord(next)) return undefined;
     schema = next;
   }

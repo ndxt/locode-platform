@@ -101,14 +101,16 @@ export async function readNativeApproval(
         'The published workflow definition has no authoritative node identity mapping.',
       );
     const definitions = flowJson.nodeList.filter((node) => node.nodeCode === expected.nodeCode);
+    const definitionNode = definitions[0];
     if (
       definitions.length !== 1 ||
-      typeof definitions[0].nodeId !== 'string' ||
-      !definitions[0].nodeId ||
-      definitions[0].nodeType !== 'C'
+      !definitionNode ||
+      typeof definitionNode.nodeId !== 'string' ||
+      !definitionNode.nodeId ||
+      definitionNode.nodeType !== 'C'
     )
       throw new Error('Reviewed node code does not select a unique native published node.');
-    const nodeParam = parseNativeNodeParam(definitions[0].optParam);
+    const nodeParam = parseNativeNodeParam(definitionNode.optParam);
     const rejectStrategy = isRecord(nodeParam?.approve) ? nodeParam.approve.reject : undefined;
     // This small closed-loop verifier supports immediate reject termination only. Routing or
     // return-to-start/previous-node policies need independent branch/continuation evidence.
@@ -138,9 +140,11 @@ export async function readNativeApproval(
     )
       throw new Error('Native business column identity is missing or ambiguous.');
     const primary = columns.filter((column) => column.primaryKey === true);
+    const primaryColumn = primary[0];
     if (
       primary.length !== 1 ||
-      primary[0].propertyName !== expected.business.keyProperty ||
+      !primaryColumn ||
+      primaryColumn.propertyName !== expected.business.keyProperty ||
       ![
         'string',
         'text',
@@ -151,7 +155,7 @@ export async function readNativeApproval(
         'double',
         'money',
         'boolean',
-      ].includes(String(primary[0].fieldType))
+      ].includes(String(primaryColumn.fieldType))
     )
       throw new Error('Only an explicit single primitive native primary key is supported.');
     if (
@@ -173,8 +177,8 @@ export async function readNativeApproval(
       application,
       status,
       definition,
-      nodeId: definitions[0].nodeId,
-      nodeCode: definitions[0].nodeCode,
+      nodeId: definitionNode.nodeId,
+      nodeCode: definitionNode.nodeCode,
       ...(rejectStrategy !== undefined ? { rejectStrategy } : {}),
       table,
       columns,
@@ -183,7 +187,7 @@ export async function readNativeApproval(
         topUnit: resource.topUnit,
         serviceType: resource.serviceType,
       },
-      keyType: primary[0].fieldType,
+      keyType: primaryColumn.fieldType,
     };
   };
   const before = await readFence();
@@ -215,6 +219,7 @@ export async function readNativeApproval(
   const node = nodes[0];
   if (
     nodes.length !== 1 ||
+    !node ||
     node.flowInstId !== input.flowInstId ||
     node.nodeId !== before.nodeId ||
     node.userCode !== expected.reviewerUserCode ||
@@ -387,15 +392,17 @@ async function readApplicationResource(
       throw new Error('Native resource pagination is incomplete or inconsistent.');
   }
   const matches = rows.filter((row) => row.serviceId === resourceId);
+  const resource = matches[0];
   if (
     rows.length !== total ||
     new Set(rows.map((row) => row.serviceId)).size !== rows.length ||
-    matches.length !== 1
+    matches.length !== 1 ||
+    !resource
   )
     throw new Error(
       'Selected database is not uniquely and explicitly bound to the current application.',
     );
-  return matches[0];
+  return resource;
 }
 
 function primitive(value: unknown): value is string | number | boolean {

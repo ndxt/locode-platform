@@ -1863,7 +1863,9 @@ function withExternalLocalFiles(schema: ToolInputSchema): ToolInputSchema {
         },
       },
     },
-    required: schema.required?.filter((field) => field !== 'artifacts'),
+    ...(schema.required
+      ? { required: schema.required.filter((field) => field !== 'artifacts') }
+      : {}),
     oneOf: [
       { required: ['artifacts'], not: { required: ['localFiles'] } },
       { required: ['localFiles'], not: { required: ['artifacts'] } },

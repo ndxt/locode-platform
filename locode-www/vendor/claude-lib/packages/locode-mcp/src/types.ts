@@ -34,7 +34,8 @@ export interface LocodeArtifactRef {
   fileId: string;
   fileType: LocodeArtifactType;
   name: string;
-  moduleId?: string;
+  /** Fresh native reads may explicitly clear a previously observed module assignment. */
+  moduleId?: string | undefined;
   path?: string;
   routeUrl?: string;
   raw: Record<string, unknown>;

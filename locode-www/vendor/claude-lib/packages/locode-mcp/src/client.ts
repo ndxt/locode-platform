@@ -70,7 +70,7 @@ export interface LocodeBackendResponse<T> {
 export class LocodeBackendClient {
   private readonly fetchImpl: typeof fetch;
   private readonly logger: LocodeDebugLogger;
-  private readonly auth?: LocodeAuthCredential;
+  private readonly auth: LocodeAuthCredential | undefined;
 
   constructor(private readonly options: LocodeBackendClientOptions = {}) {
     this.fetchImpl = resolveLocodeFetch(options.fetchImpl);

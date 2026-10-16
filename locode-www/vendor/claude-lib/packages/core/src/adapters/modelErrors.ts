@@ -118,8 +118,8 @@ export class StructuredModelError extends Error {
     this.code = input.code;
     this.source = input.source;
     this.retryable = input.retryable ?? false;
-    this.diagnostics = input.diagnostics;
-    this.details = input.details;
+    if (input.diagnostics !== undefined) this.diagnostics = input.diagnostics;
+    if (input.details !== undefined) this.details = input.details;
     this.cause = input.cause;
   }
 }

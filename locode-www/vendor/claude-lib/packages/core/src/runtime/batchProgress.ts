@@ -43,7 +43,8 @@ export interface BatchItem {
   checks: BatchCheck[];
   /** Registered upstream identities, append-only; no display names or implicit file aliases. */
   dependencies?: string[];
-  dependencyWait?: string[];
+  /** Mutable wait/verification slots retain explicit undefined when cleared in the ledger. */
+  dependencyWait?: string[] | undefined;
   /** Explicit predicate corrections, retained across compaction and session restarts. */
   checkRevisions?: Array<{
     at: number;
@@ -71,25 +72,27 @@ export interface BatchItem {
     resolution: string;
     priorFingerprint?: string;
   }>;
-  blocker?: string;
+  blocker?: string | undefined;
   /** Historical evidence only; a failed fresh read never counts as completion. */
   lastSuccessfulVerification?: BatchItem['verification'];
-  verificationRetry?: { failures: number; nextAttemptAt: number; error: string };
-  verification?: {
-    saved: boolean;
-    valid: boolean;
-    checksPassed: boolean;
-    readback: 'matched' | 'mismatch' | 'unknown';
-    /** A missing host capability, not an artifact failure or a user decision. */
-    unavailable?: boolean;
-    fingerprint?: string;
-    identity?: Record<string, string>;
-    /** Host-observed content revisions used for this verification. */
-    dependencies?: Record<string, string>;
-    requirements?: Record<string, string>;
-    checkedAt: number;
-    details: string[];
-  };
+  verificationRetry?: { failures: number; nextAttemptAt: number; error: string } | undefined;
+  verification?:
+    | {
+        saved: boolean;
+        valid: boolean;
+        checksPassed: boolean;
+        readback: 'matched' | 'mismatch' | 'unknown';
+        /** A missing host capability, not an artifact failure or a user decision. */
+        unavailable?: boolean;
+        fingerprint?: string;
+        identity?: Record<string, string>;
+        /** Host-observed content revisions used for this verification. */
+        dependencies?: Record<string, string>;
+        requirements?: Record<string, string>;
+        checkedAt: number;
+        details: string[];
+      }
+    | undefined;
 }
 
 export interface BatchProgress {
@@ -103,7 +106,7 @@ export interface BatchProgress {
   /** Explicit run boundary. It retains unfinished work and never verifies the task. */
   checkpoint?: { reason: string; requestedAt: number };
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
-  verificationRetryAt?: number;
+  verificationRetryAt?: number | undefined;
   /** Host-confirmed DB planning identity corrections; no business obligation is removed. */
   databaseAllocations?: DatabasePlanningAllocationAudit[];
   /** Trusted host observations only; public TodoWrite cannot supply runtime/publication proof. */

@@ -99,10 +99,10 @@ export class ToolCallAccumulator {
       const anonymousEntries = this.calls.filter(
         (candidate) => candidate.id === undefined && candidate.index === undefined,
       );
+      const anonymousEntry = anonymousEntries.length === 1 ? anonymousEntries[0] : undefined;
       const exactAnonymousSnapshot =
-        anonymousEntries.length === 1 &&
-        isExactIdentifiedSnapshot(anonymousEntries[0], fragment, normalizedName)
-          ? anonymousEntries[0]
+        anonymousEntry && isExactIdentifiedSnapshot(anonymousEntry, fragment, normalizedName)
+          ? anonymousEntry
           : undefined;
 
       if (exactAnonymousSnapshot) {
@@ -257,9 +257,9 @@ export class ToolCallAccumulator {
     } else if (!primary.inputText) {
       primary.inputText = secondary.inputText;
     }
-    primary.id ??= secondary.id;
-    primary.index ??= secondary.index;
-    primary.name ??= secondary.name;
+    if (secondary.id !== undefined) primary.id ??= secondary.id;
+    if (secondary.index !== undefined) primary.index ??= secondary.index;
+    if (secondary.name !== undefined) primary.name ??= secondary.name;
     primary.deltaCount += secondary.deltaCount;
     primary.snapshotCount += secondary.snapshotCount;
     primary.duplicateCount += secondary.duplicateCount;

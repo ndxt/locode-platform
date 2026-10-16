@@ -261,8 +261,9 @@ interface StagedArtifact {
   input: LocodeArtifactInput;
   fileId: string;
   name: string;
-  moduleId?: string;
-  path?: string;
+  /** Captured stage snapshots retain own undefined values when native ownership/path is absent. */
+  moduleId?: string | undefined;
+  path?: string | undefined;
   operation: 'create' | 'update';
 }
 
@@ -386,9 +387,9 @@ export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
   private readonly mcpClientId: string;
   private readonly mcpClientName: string;
-  private readonly mcpStatusUrl?: string;
-  private readonly mcpStatusScope?: string;
-  private readonly mcpStatusToken?: string;
+  private readonly mcpStatusUrl: string | undefined;
+  private readonly mcpStatusScope: string | undefined;
+  private readonly mcpStatusToken: string | undefined;
   private readonly fetchImpl: typeof fetch;
   private readonly stageRepository: StageRepository;
   private readonly stageAuthContextHash: string;
@@ -401,14 +402,18 @@ export class LocodeArtifactService {
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
   private readonly mcpActivityOutbox = new Map<string, McpActivityOutboxItem>();
   private readonly mcpActivityReportedIds = new Set<string>();
-  private mcpActivityOutboxTimer?: ReturnType<typeof setTimeout>;
-  private applicationContextCache?: { expiresAt: number; value: LocodeApplicationContext };
+  private mcpActivityOutboxTimer: ReturnType<typeof setTimeout> | undefined;
+  private applicationContextCache:
+    | { expiresAt: number; value: LocodeApplicationContext }
+    | undefined;
   private applicationContextGeneration = 0;
   private readonly projectGeneration = new ProjectGenerationSession();
-  private applicationContextPromise?: {
-    generation: number;
-    promise: Promise<LocodeApplicationContext>;
-  };
+  private applicationContextPromise:
+    | {
+        generation: number;
+        promise: Promise<LocodeApplicationContext>;
+      }
+    | undefined;
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
@@ -1028,11 +1033,12 @@ export class LocodeArtifactService {
       clientKind && ['codex', 'opencode', 'claude-code'].includes(clientKind)
         ? await inspectInstallation({ client: clientKind }).catch(() => undefined)
         : undefined;
+    const commonModuleId = this.commonModuleId(modules);
     return {
       application,
       modules,
       artifacts,
-      defaultModuleIds: { api: this.commonModuleId(modules) },
+      defaultModuleIds: commonModuleId === undefined ? {} : { api: commonModuleId },
       skills: listSkills().map((skill) => skill.name),
       skillBundle: {
         bundleVersion: manifest.bundleVersion,
@@ -1659,9 +1665,9 @@ export class LocodeArtifactService {
           {
             fileId: input.fileId,
             fileType: input.fileType,
-            moduleId: read.ref.moduleId,
+            ...(read.ref.moduleId === undefined ? {} : { moduleId: read.ref.moduleId }),
             name: read.ref.name,
-            content: read.content,
+            ...(read.content === undefined ? {} : { content: read.content }),
           },
         ]);
       },
@@ -2044,9 +2050,10 @@ export class LocodeArtifactService {
         validation.ok = false;
       }
       const path = resolveStagedArtifactDisplayPath({ input: artifact, fileId, name });
+      const docType = artifact.docType ?? firstString(existing?.raw, ['docType']);
       return {
         input: isDocumentArtifact(artifact.fileType)
-          ? { ...artifact, docType: artifact.docType ?? firstString(existing?.raw, ['docType']) }
+          ? { ...artifact, ...(docType === undefined ? {} : { docType }) }
           : artifact.fileType === 'flow' &&
               moduleId &&
               !collectWorkflowFlowSaveIssues(artifact.content).length
@@ -2301,7 +2308,9 @@ export class LocodeArtifactService {
         let writeAttempted = false;
         try {
           let outcome = readRecoveryOutcome(await this.client.request<unknown>(path), identity, {
-            priorProof: stage.workspaceNotCommittedProof,
+            ...(stage.workspaceNotCommittedProof === undefined
+              ? {}
+              : { priorProof: stage.workspaceNotCommittedProof }),
           });
           if (outcome.status === 'unknown' && confirmResolve && !stage.workspaceResolutionPending) {
             // Persist before resolver IO; a lost response must never dispatch the resolver again.
@@ -2316,7 +2325,12 @@ export class LocodeArtifactService {
                 expectedGeneration: identity.generation,
               }),
               identity,
-              { requireRequestProof: true, priorProof: stage.workspaceNotCommittedProof },
+              {
+                requireRequestProof: true,
+                ...(stage.workspaceNotCommittedProof === undefined
+                  ? {}
+                  : { priorProof: stage.workspaceNotCommittedProof }),
+              },
             );
             if (resolved.status === 'not-committed') {
               stage.workspaceNotCommittedProof = resolved.proof;
@@ -2324,7 +2338,9 @@ export class LocodeArtifactService {
             }
             if (resolved.status !== 'unknown') {
               outcome = readRecoveryOutcome(await this.client.request<unknown>(path), identity, {
-                priorProof: stage.workspaceNotCommittedProof,
+                ...(stage.workspaceNotCommittedProof === undefined
+                  ? {}
+                  : { priorProof: stage.workspaceNotCommittedProof }),
               });
               if (
                 outcome.status !== resolved.status ||
@@ -2430,12 +2446,8 @@ export class LocodeArtifactService {
         throw workspaceCommitFailure(error, stageId, this.applicationId, stage.preparedRequest);
       }
     }
-    const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
-      fileId: artifact.fileId,
-      ...(artifact.path ? { path: artifact.path } : {}),
-      fileType: artifact.input.fileType,
-      name: artifact.name,
-      moduleId:
+    const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => {
+      const moduleId =
         firstString(
           (Array.isArray(response.artifacts) ? response.artifacts : [])
             .filter(isRecord)
@@ -2444,12 +2456,19 @@ export class LocodeArtifactService {
                 result.remoteId === artifact.fileId && result.fileType === artifact.input.fileType,
             ),
           ['moduleId'],
-        ) ?? (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined),
-      operation: artifact.operation,
-      result: response,
-      published: false,
-      publishResult: null,
-    }));
+        ) ?? (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined);
+      return {
+        fileId: artifact.fileId,
+        ...(artifact.path ? { path: artifact.path } : {}),
+        fileType: artifact.input.fileType,
+        name: artifact.name,
+        ...(moduleId === undefined ? {} : { moduleId }),
+        operation: artifact.operation,
+        result: response,
+        published: false,
+        publishResult: null,
+      };
+    });
     for (let index = 0; index < stage.steps.length; index += 1) {
       stage.steps[index]!.state = 'completed';
       stage.steps[index]!.result = committed[index];
@@ -2879,8 +2898,8 @@ export class LocodeArtifactService {
         let current: Awaited<ReturnType<LocodeArtifactService['readFile']>>;
         try {
           current = await this.readFile({
-            fileId: artifact.fileId,
-            path: artifact.path,
+            ...(artifact.fileId === undefined ? {} : { fileId: artifact.fileId }),
+            ...(artifact.path === undefined ? {} : { path: artifact.path }),
             fileType: artifact.fileType,
           });
         } catch (error) {
@@ -3658,7 +3677,7 @@ export class LocodeArtifactService {
           client: this.client,
           applicationId: this.applicationId,
           expectedGeneration: () => this.projectGeneration.require(),
-          moduleId: this.moduleId,
+          ...(this.moduleId === undefined ? {} : { moduleId: this.moduleId }),
         },
         parsed,
       );
@@ -3984,13 +4003,12 @@ export class LocodeArtifactService {
       !/^(0|[1-9]\d*)$/.test(contentRevision)
     )
       throw new Error('Native saved artifact node/content versions are unavailable.');
+    const moduleId = firstString(node as unknown as Record<string, unknown>, ['remoteModuleId']);
     return {
       generation,
       nodeRevision,
       contentRevision,
-      ...(firstString(node as unknown as Record<string, unknown>, ['remoteModuleId'])
-        ? { moduleId: firstString(node as unknown as Record<string, unknown>, ['remoteModuleId']) }
-        : {}),
+      ...(moduleId === undefined ? {} : { moduleId }),
     };
   }
 
@@ -4522,15 +4540,15 @@ export class LocodeArtifactService {
     const payload = await this.client.request<unknown>(`/app/info/${this.applicationId}`);
     const raw = isRecord(payload) ? payload : {};
     this.projectGeneration.observe(raw.generation);
+    const applicationId = firstString(raw, ['applicationId']);
+    const appName = firstString(raw, ['appName']);
+    const topUnit = firstString(raw, ['topUnit']);
+    const tenantName = firstString(raw, ['tenantName', 'topUnitName', 'unitName']);
     return {
-      ...(firstString(raw, ['applicationId'])
-        ? { applicationId: firstString(raw, ['applicationId']) }
-        : {}),
-      ...(firstString(raw, ['appName']) ? { appName: firstString(raw, ['appName']) } : {}),
-      ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
-      ...(firstString(raw, ['tenantName', 'topUnitName', 'unitName'])
-        ? { tenantName: firstString(raw, ['tenantName', 'topUnitName', 'unitName']) }
-        : {}),
+      ...(applicationId === undefined ? {} : { applicationId }),
+      ...(appName === undefined ? {} : { appName }),
+      ...(topUnit === undefined ? {} : { topUnit }),
+      ...(tenantName === undefined ? {} : { tenantName }),
       raw,
     };
   }
@@ -4709,9 +4727,10 @@ export class LocodeArtifactService {
           node.type === 'file' && node.remoteId === artifact.fileId,
       );
       if (isDocumentArtifact(artifact.input.fileType) && artifact.input.docType === undefined) {
+        const docType = existing?.docType ?? defaultDocumentType(artifact.input.fileType);
         artifact.input = {
           ...artifact.input,
-          docType: existing?.docType ?? defaultDocumentType(artifact.input.fileType),
+          ...(docType === undefined ? {} : { docType }),
         };
       }
       const path = resolveArtifactPathInfo(artifact, existing, nodes);
@@ -4726,14 +4745,15 @@ export class LocodeArtifactService {
         nodes = result.nodes;
         parentId = result.parentId;
       }
+      const docType = isDocumentArtifact(artifact.input.fileType)
+        ? (artifact.input.docType ?? defaultDocumentType(artifact.input.fileType))
+        : undefined;
       const node: SharedFileTreeFileNode = {
         ...existing,
         id: existing?.id ?? artifact.fileId,
         type: 'file',
         fileType: artifact.input.fileType,
-        ...(isDocumentArtifact(artifact.input.fileType)
-          ? { docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType) }
-          : {}),
+        ...(docType === undefined ? {} : { docType }),
         name: path.fileName,
         parentId,
         remoteId: artifact.fileId,
@@ -4860,7 +4880,7 @@ export class LocodeArtifactService {
     }
     const document = bindWorkflowFlowSaveIntent(artifact.input.content, {
       id: artifact.fileId,
-      moduleId: artifact.moduleId,
+      ...(artifact.moduleId === undefined ? {} : { moduleId: artifact.moduleId }),
     }) as unknown as LocodeFlowDocument;
     return {
       ...common,
@@ -4962,10 +4982,11 @@ export class LocodeArtifactService {
   ): Promise<Record<string, unknown>> {
     const read = await this.readFile({ fileId: source.remoteId, fileType: source.fileType });
     const copiedInput = normalizeCopiedFileOperationInput(read, source.fileType, remoteId, name);
+    const docType = source.docType ?? firstString(read.ref.raw, ['docType']);
     const staged: StagedArtifact = {
       input: {
         fileType: source.fileType,
-        docType: source.docType ?? firstString(read.ref.raw, ['docType']),
+        ...(docType === undefined ? {} : { docType }),
         fileId: remoteId,
         name,
         ...copiedInput,
@@ -5492,19 +5513,27 @@ function walkGatewayActions(
 export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
   const applicationId = normalizeString(env.LOCODE_APPLICATION_ID);
   if (!applicationId) throw new Error('LOCODE_APPLICATION_ID is required.');
+  const baseUrl = normalizeString(env.LOCODE_BASE_URL);
+  const apiPrefix = normalizeString(env.LOCODE_API_PREFIX);
+  const auth = resolveLocodeAuthFromEnv(env);
+  const logFile = normalizeString(env.LOCODE_MCP_LOG_FILE);
+  const mcpClientName = normalizeString(env.LOCODE_MCP_CLIENT_NAME);
+  const mcpStatusUrl = normalizeString(env.LOCODE_MCP_STATUS_URL);
+  const mcpStatusScope = normalizeString(env.LOCODE_MCP_STATUS_SCOPE);
+  const mcpStatusToken = normalizeString(env.LOCODE_MCP_STATUS_TOKEN);
   return new LocodeArtifactService({
     applicationId,
-    baseUrl: normalizeString(env.LOCODE_BASE_URL),
-    apiPrefix: normalizeString(env.LOCODE_API_PREFIX),
-    auth: resolveLocodeAuthFromEnv(env),
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(apiPrefix === undefined ? {} : { apiPrefix }),
+    ...(auth === undefined ? {} : { auth }),
     debug: {
       enabled: isTruthyEnv(env.LOCODE_MCP_DEBUG),
-      logFile: normalizeString(env.LOCODE_MCP_LOG_FILE),
+      ...(logFile === undefined ? {} : { logFile }),
     },
-    mcpClientName: normalizeString(env.LOCODE_MCP_CLIENT_NAME),
-    mcpStatusUrl: normalizeString(env.LOCODE_MCP_STATUS_URL),
-    mcpStatusScope: normalizeString(env.LOCODE_MCP_STATUS_SCOPE),
-    mcpStatusToken: normalizeString(env.LOCODE_MCP_STATUS_TOKEN),
+    ...(mcpClientName === undefined ? {} : { mcpClientName }),
+    ...(mcpStatusUrl === undefined ? {} : { mcpStatusUrl }),
+    ...(mcpStatusScope === undefined ? {} : { mcpStatusScope }),
+    ...(mcpStatusToken === undefined ? {} : { mcpStatusToken }),
   });
 }
 
@@ -5935,12 +5964,11 @@ function summarizeGatewayNode(
   node: GatewayNodeRecord,
 ): LocodeApiTestContextResult['nodes'][number] {
   const config = getGatewayNodeConfig(node);
+  const label = firstString(node, ['label', 'name']);
   return {
     id: firstString(node, ['id']) ?? '',
     kind: getGatewayNodeKind(node),
-    ...(firstString(node, ['label', 'name'])
-      ? { label: firstString(node, ['label', 'name']) }
-      : {}),
+    ...(label === undefined ? {} : { label }),
     config,
     inputKeys: extractConfigKeys(config, ['params', 'query', 'body', 'where', 'input', 'filters']),
     outputKeys: extractConfigKeys(config, ['fields', 'columns', 'output', 'returnData', 'data']),
@@ -6023,27 +6051,24 @@ function normalizeExistingPageTestCases(
     const updatedAt = firstString(record, ['updatedAt']) ?? createdAt;
     const source = normalizeTestCaseSource(record.source) as LocodePageTestCaseDraft['source'];
     const content = normalizeExistingPageContent(record.content ?? record.contentJson);
+    const targetPath = firstString(record, ['targetPath']) ?? context.ref.path;
+    const createdBy = firstString(record, ['createdBy']);
+    const updatedBy = firstString(record, ['updatedBy']);
     return {
       caseId:
         firstString(record, ['caseId']) ?? createPageTestCaseId(context.ref, `case-${index + 1}`),
       applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
       targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
       targetFileType: context.ref.fileType === 'mobile' ? 'mobile' : 'page',
-      ...((firstString(record, ['targetPath']) ?? context.ref.path)
-        ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
-        : {}),
+      ...(targetPath ? { targetPath } : {}),
       name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
       enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
       source,
       tags: normalizeTagList(record.tags ?? record.tagsJson),
       content,
       ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
-      ...(firstString(record, ['createdBy'])
-        ? { createdBy: firstString(record, ['createdBy']) }
-        : {}),
-      ...(firstString(record, ['updatedBy'])
-        ? { updatedBy: firstString(record, ['updatedBy']) }
-        : {}),
+      ...(createdBy === undefined ? {} : { createdBy }),
+      ...(updatedBy === undefined ? {} : { updatedBy }),
       createdAt,
       updatedAt,
     };
@@ -6169,9 +6194,11 @@ function normalizePageSteps(
       }
       return [];
     }
+    const id = firstString(step, ['id']);
+    const name = firstString(step, ['name']);
     const normalizedStep: PageTestStep = {
-      ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
-      ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
+      ...(id === undefined ? {} : { id }),
+      ...(name === undefined ? {} : { name }),
       type: step.type as PageTestStep['type'],
       ...(isRecord(step.locator) ? { locator: normalizePageStepLocator(step.locator) } : {}),
       ...(Object.prototype.hasOwnProperty.call(step, 'value') ? { value: step.value } : {}),
@@ -6190,12 +6217,17 @@ function normalizePageSteps(
 function normalizePageStepLocator(
   value: Record<string, unknown>,
 ): NonNullable<PageTestStep['locator']> {
+  const nodeId = normalizeString(value.nodeId);
+  const component = normalizeString(value.component);
+  const role = normalizeString(value.role);
+  const text = normalizeString(value.text);
+  const css = normalizeString(value.css);
   return {
-    ...(normalizeString(value.nodeId) ? { nodeId: normalizeString(value.nodeId) } : {}),
-    ...(normalizeString(value.component) ? { component: normalizeString(value.component) } : {}),
-    ...(normalizeString(value.role) ? { role: normalizeString(value.role) } : {}),
-    ...(normalizeString(value.text) ? { text: normalizeString(value.text) } : {}),
-    ...(normalizeString(value.css) ? { css: normalizeString(value.css) } : {}),
+    ...(nodeId === undefined ? {} : { nodeId }),
+    ...(component === undefined ? {} : { component }),
+    ...(role === undefined ? {} : { role }),
+    ...(text === undefined ? {} : { text }),
+    ...(css === undefined ? {} : { css }),
   };
 }
 
@@ -6247,10 +6279,12 @@ function normalizePageMockRoutes(
   return value.filter(isRecord).flatMap((route) => {
     const path = firstString(route, ['path']);
     if (!path) return [];
+    const id = firstString(route, ['id']);
+    const method = normalizeHttpMethod(route.method);
     return [
       {
-        ...(firstString(route, ['id']) ? { id: firstString(route, ['id']) } : {}),
-        ...(normalizeHttpMethod(route.method) ? { method: normalizeHttpMethod(route.method) } : {}),
+        ...(id === undefined ? {} : { id }),
+        ...(method === undefined ? {} : { method }),
         path,
         response: route.response,
         ...(typeof route.delayMs === 'number' ? { delayMs: route.delayMs } : {}),
@@ -6279,27 +6313,24 @@ function normalizeExistingApiTestCases(
         record.content ?? record.contentJson,
         context.api,
       );
+      const targetPath = firstString(record, ['targetPath']) ?? context.ref.path;
+      const createdBy = firstString(record, ['createdBy']);
+      const updatedBy = firstString(record, ['updatedBy']);
       const draft: LocodeApiTestCaseDraft = {
         caseId:
           firstString(record, ['caseId']) ?? createApiTestCaseId(context.ref, `case-${index + 1}`),
         applicationId: firstString(record, ['applicationId']) ?? context.applicationId,
         targetFileId: firstString(record, ['targetFileId']) ?? context.ref.fileId,
         targetFileType: 'api',
-        ...((firstString(record, ['targetPath']) ?? context.ref.path)
-          ? { targetPath: firstString(record, ['targetPath']) ?? context.ref.path }
-          : {}),
+        ...(targetPath ? { targetPath } : {}),
         name: firstString(record, ['name']) ?? `用例 ${index + 1}`,
         enabled: typeof record.enabled === 'boolean' ? record.enabled : true,
         source,
         tags: normalizeTagList(record.tags ?? record.tagsJson),
         content,
         ...(record.lastRun !== undefined ? { lastRun: parseJsonValue(record.lastRun) } : {}),
-        ...(firstString(record, ['createdBy'])
-          ? { createdBy: firstString(record, ['createdBy']) }
-          : {}),
-        ...(firstString(record, ['updatedBy'])
-          ? { updatedBy: firstString(record, ['updatedBy']) }
-          : {}),
+        ...(createdBy === undefined ? {} : { createdBy }),
+        ...(updatedBy === undefined ? {} : { updatedBy }),
         createdAt,
         updatedAt,
       };
@@ -6508,10 +6539,13 @@ function normalizeApiTestSteps(
     if (method === 'GET' && Object.prototype.hasOwnProperty.call(step, 'body')) {
       throw new Error(`测试用例 ${caseName} 的 ${fieldName}[${index}] 是 GET，不能放 body。`);
     }
+    const id = firstString(step, ['id']);
+    const name = firstString(step, ['name']);
+    const fileId = firstString(step, ['fileId']);
     return {
-      ...(firstString(step, ['id']) ? { id: firstString(step, ['id']) } : {}),
-      ...(firstString(step, ['name']) ? { name: firstString(step, ['name']) } : {}),
-      ...(firstString(step, ['fileId']) ? { fileId: firstString(step, ['fileId']) } : {}),
+      ...(id === undefined ? {} : { id }),
+      ...(name === undefined ? {} : { name }),
+      ...(fileId === undefined ? {} : { fileId }),
       method,
       path: normalizeRoutePath(path),
       ...(isRecord(step.query) ? { query: step.query } : {}),
@@ -6571,10 +6605,12 @@ function normalizeAssertions(value: unknown): ApiTestAssertions {
     const target = firstString(assertion, ['target']);
     const operator = firstString(assertion, ['operator']);
     if (!target || !operator || !API_ASSERTION_OPERATORS.has(operator)) return [];
+    const id = firstString(assertion, ['id']);
+    const name = firstString(assertion, ['name']);
     return [
       {
-        ...(firstString(assertion, ['id']) ? { id: firstString(assertion, ['id']) } : {}),
-        ...(firstString(assertion, ['name']) ? { name: firstString(assertion, ['name']) } : {}),
+        ...(id === undefined ? {} : { id }),
+        ...(name === undefined ? {} : { name }),
         target,
         operator: operator as ApiTestAssertions[number]['operator'],
         ...(Object.prototype.hasOwnProperty.call(assertion, 'expected')
@@ -6831,7 +6867,7 @@ function normalizeRunTimeoutMs(value: unknown): number {
 
 function mergeSavedTestStats(targetResults: LocodeSavedTestTargetRunResult[]): LocodeTestCaseStats {
   const stats: LocodeTestCaseStats = { ...EMPTY_TEST_STATS };
-  const targetTypes = new Set<string>();
+  const targetTypes = new Set<NonNullable<LocodeTestCaseStats['targetFileType']>>();
   for (const item of targetResults) {
     stats.total += item.stats.total;
     stats.enabled += item.stats.enabled;
@@ -6842,7 +6878,8 @@ function mergeSavedTestStats(targetResults: LocodeSavedTestTargetRunResult[]): L
     if (item.stats.targetFileType) targetTypes.add(item.stats.targetFileType);
   }
   if (targetTypes.size === 1) {
-    stats.targetFileType = Array.from(targetTypes)[0] as LocodeTestCaseStats['targetFileType'];
+    const targetFileType = targetTypes.values().next().value;
+    if (targetFileType !== undefined) stats.targetFileType = targetFileType;
   }
   if (stats.failed > 0) stats.lastStatus = 'failed';
   else if (stats.enabled > 0 && stats.passed === stats.enabled) stats.lastStatus = 'passed';
@@ -7028,7 +7065,7 @@ async function runSavedApiRuntimeTestCase(
   logs.push(testLog('info', '执行模式：真实 Debug'));
   const remoteResult = await runGateway({
     fileId: testCase.targetFileId,
-    method: content.method,
+    ...(content.method === undefined ? {} : { method: content.method }),
     ...(isExpectedErrorCase(content) ? { requestValidation: 'negative-test' } : {}),
     ...(isRecord(content.query) || isRecord(content.params)
       ? { query: { ...(content.params ?? {}), ...(content.query ?? {}) } }
@@ -7036,8 +7073,8 @@ async function runSavedApiRuntimeTestCase(
     ...(content.body !== undefined ? { body: content.body } : {}),
   });
   requestLogs.push({
-    method: content.method,
-    path: content.path,
+    ...(content.method === undefined ? {} : { method: content.method }),
+    ...(content.path === undefined ? {} : { path: content.path }),
     ...(remoteResult.status !== null ? { status: remoteResult.status } : {}),
     request: content,
     response: remoteResult.data,
@@ -7141,20 +7178,22 @@ async function runSavedApiStep(
   const startedAt = Date.now();
   options.logs.push(testLog('info', `${options.cleanup ? '清理' : '执行'}步骤：${stepName}`));
   try {
+    const assertionContent: ApiRuntimeTestCaseContent = {
+      kind: 'api',
+      ...(input.assertions === undefined ? {} : { assertions: input.assertions }),
+    };
     const remoteResult = await options.runGateway({
       fileId,
-      method: input.method,
-      ...(isExpectedErrorCase({ kind: 'api', assertions: input.assertions })
-        ? { requestValidation: 'negative-test' }
-        : {}),
+      ...(input.method === undefined ? {} : { method: input.method }),
+      ...(isExpectedErrorCase(assertionContent) ? { requestValidation: 'negative-test' } : {}),
       ...(isRecord(input.query) || isRecord(input.params)
         ? { query: { ...(input.params ?? {}), ...(input.query ?? {}) } }
         : {}),
       ...(input.body !== undefined ? { body: input.body } : {}),
     });
     options.requestLogs.push({
-      method: input.method,
-      path: input.path,
+      ...(input.method === undefined ? {} : { method: input.method }),
+      ...(input.path === undefined ? {} : { path: input.path }),
       ...(remoteResult.status !== null ? { status: remoteResult.status } : {}),
       request: input,
       response: remoteResult.data,
@@ -7165,7 +7204,7 @@ async function runSavedApiStep(
       ...evaluateTestAssertions(input.assertions, remoteResult.status, remoteResult.data),
     ]);
     options.assertionResults.push(...assertions);
-    const error = savedGatewayError(remoteResult, { kind: 'api', assertions: input.assertions });
+    const error = savedGatewayError(remoteResult, assertionContent);
     const passed = !error && !assertions.some((item) => !item.passed);
     // A successful write can fail an acceptance assertion; keep its returned identity for cleanup.
     if (!remoteResult.error && remoteResult.executionAttempted && remoteResult.status !== null) {
@@ -7399,7 +7438,7 @@ function evaluateTestAssertions(
         : getJsonPathValue(assertionData, assertion.target);
     const passed = matchesTestAssertion(actualValue, assertion);
     return {
-      id: assertion.id,
+      ...(assertion.id === undefined ? {} : { id: assertion.id }),
       name: assertion.name ?? assertion.target,
       target: assertion.target,
       operator: assertion.operator,
@@ -7506,11 +7545,21 @@ function resolveApiStepTemplates(
   return {
     input: {
       ...step,
-      query: resolveTemplates(step.query, context, missing),
-      params: resolveTemplates(step.params, context, missing),
-      headers: resolveTemplates(step.headers, context, missing),
-      body: resolveTemplates(step.body, context, missing),
-      assertions: resolveTemplates(step.assertions, context, missing),
+      ...(step.query === undefined
+        ? {}
+        : { query: resolveTemplates(step.query, context, missing) }),
+      ...(step.params === undefined
+        ? {}
+        : { params: resolveTemplates(step.params, context, missing) }),
+      ...(step.headers === undefined
+        ? {}
+        : { headers: resolveTemplates(step.headers, context, missing) }),
+      ...(Object.prototype.hasOwnProperty.call(step, 'body')
+        ? { body: resolveTemplates(step.body, context, missing) }
+        : {}),
+      ...(step.assertions === undefined
+        ? {}
+        : { assertions: resolveTemplates(step.assertions, context, missing) }),
     },
     missing: Array.from(missing),
   };
@@ -7577,7 +7626,7 @@ function runSavedApiSandbox(content: ApiRuntimeContent): {
     data,
     requestLog: {
       method,
-      path: content.path,
+      ...(content.path === undefined ? {} : { path: content.path }),
       status,
       request: content,
       response: data,
@@ -7861,7 +7910,7 @@ function validateArtifactInput(
         artifactIndex,
         severity: issue.severity,
         code: issue.ruleId,
-        target: issue.target,
+        ...(issue.target === undefined ? {} : { target: issue.target }),
         message: issue.message,
       });
     }
@@ -7873,7 +7922,7 @@ function validateArtifactInput(
         artifactIndex,
         severity: issue.severity,
         code: issue.ruleId,
-        target: issue.target,
+        ...(issue.target === undefined ? {} : { target: issue.target }),
         message: issue.message,
       });
     }
@@ -7887,20 +7936,18 @@ function normalizeModuleInfo(value: unknown): LocodeModuleInfo | null {
   const applicationId = firstString(value, ['applicationId']);
   const moduleName = firstString(value, ['moduleName']);
   if (!moduleId || !applicationId || !moduleName) return null;
+  const preModuleId = firstString(value, ['preModuleId']);
+  const moduleType = firstString(value, ['moduleType']);
+  const orderInd = firstNumber(value, ['orderInd']);
+  const topUnit = firstString(value, ['topUnit']);
   return {
     moduleId,
     applicationId,
     moduleName,
-    ...(firstString(value, ['preModuleId'])
-      ? { preModuleId: firstString(value, ['preModuleId']) }
-      : {}),
-    ...(firstString(value, ['moduleType'])
-      ? { moduleType: firstString(value, ['moduleType']) }
-      : {}),
-    ...(firstNumber(value, ['orderInd']) !== undefined
-      ? { orderInd: firstNumber(value, ['orderInd']) }
-      : {}),
-    ...(firstString(value, ['topUnit']) ? { topUnit: firstString(value, ['topUnit']) } : {}),
+    ...(preModuleId === undefined ? {} : { preModuleId }),
+    ...(moduleType === undefined ? {} : { moduleType }),
+    ...(orderInd === undefined ? {} : { orderInd }),
+    ...(topUnit === undefined ? {} : { topUnit }),
     raw: value,
   };
 }
@@ -7940,6 +7987,7 @@ function normalizeApiRef(
   const fileId = firstString(value, ['optApiId']);
   const name = firstString(value, ['optName']);
   if (!fileId || !name) return null;
+  const routeUrl = firstString(value, ['routeUrl']);
   const path = resolveArtifactRefDisplayPath({
     fileId,
     fileType: 'api',
@@ -7953,7 +8001,7 @@ function normalizeApiRef(
     name,
     moduleId: firstString(value, ['moduleId']),
     path,
-    ...(firstString(value, ['routeUrl']) ? { routeUrl: firstString(value, ['routeUrl']) } : {}),
+    ...(routeUrl === undefined ? {} : { routeUrl }),
     raw: value,
   };
 }
@@ -8156,13 +8204,14 @@ function normalizeSharedFileTreeManifestState(
       },
     };
   }
+  const updatedBy = firstString(raw, ['updatedBy']);
   return {
     exists: true,
     manifest: {
       version: 1,
       applicationId: firstString(raw, ['applicationId']) ?? applicationId,
       updatedAt: firstString(raw, ['updatedAt']) ?? new Date().toISOString(),
-      ...(firstString(raw, ['updatedBy']) ? { updatedBy: firstString(raw, ['updatedBy']) } : {}),
+      ...(updatedBy === undefined ? {} : { updatedBy }),
       nodes: Array.isArray(raw.nodes) ? raw.nodes.flatMap(normalizeSharedFileTreeNode) : [],
       tombstones: Array.isArray(raw.tombstones)
         ? raw.tombstones.flatMap(normalizeSharedFileTreeTombstone)
@@ -8356,7 +8405,7 @@ function stageSummary(
     fileType: item.input.fileType,
     fileId: item.fileId,
     name: item.name,
-    moduleId: item.moduleId,
+    ...(item.moduleId === undefined ? {} : { moduleId: item.moduleId }),
     operation: item.operation,
     ...(item.path ? { path: item.path } : {}),
   };
@@ -8706,19 +8755,22 @@ function applyFileOperationLocally(
     };
   }
 
+  const newName = normalizeString(operation.newName);
   const copiedNodes = copySharedNodeSubtree(nodes, source, targetParentId, {
     now: options.now,
     plannedIds: options.plannedIds,
-    newName: normalizeString(operation.newName),
+    ...(newName === undefined ? {} : { newName }),
   });
   const createdNodes = copiedNodes.map((copiedNode) => {
     const { sourceId, ...node } = copiedNode;
     void sourceId;
     return node;
   });
+  const copiedRoot = createdNodes[0];
+  if (!copiedRoot) throw new Error('Copy operation did not produce a root node.');
   const nextNodes = applyAfterNodePlacement(
     [...nodes, ...createdNodes],
-    createdNodes[0]!.id,
+    copiedRoot.id,
     targetParentId,
     operation.afterNodeId,
   );
@@ -8731,7 +8783,7 @@ function applyFileOperationLocally(
       nodeName: source.name,
       targetParentId,
       targetParentPath,
-      newName: createdNodes[0]?.name,
+      newName: copiedRoot.name,
       createdNodeIds: createdNodes.map((node) => node.id),
     },
   };

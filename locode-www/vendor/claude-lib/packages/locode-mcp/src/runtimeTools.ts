@@ -364,7 +364,11 @@ export function createLocodeArtifactRuntimeTools(
                 )) as { artifacts: LocodeArtifactInput[] };
                 const expected = hydrated.artifacts[0]!;
                 const saved = await service.readFile({
-                  ...(expected.fileId ? { fileId: expected.fileId } : { path: expected.path }),
+                  ...(expected.fileId
+                    ? { fileId: expected.fileId }
+                    : expected.path !== undefined
+                      ? { path: expected.path }
+                      : {}),
                   fileType: expected.fileType,
                 });
                 services.abortSignal.throwIfAborted();
@@ -375,17 +379,18 @@ export function createLocodeArtifactRuntimeTools(
                   service.observedProjectGeneration(),
                   expected.fileId,
                 );
+                const { content: intendedContent, ...expectedMetadata } = expected;
                 const validation = await service.validateArtifactsWithContext([
                   {
-                    ...expected,
+                    ...expectedMetadata,
                     fileId: saved.ref.fileId,
-                    content: saved.content,
+                    ...(saved.content === undefined ? {} : { content: saved.content }),
                   },
                 ]);
                 return {
                   expected: /\.(api|page|mobile)\.json$/i.test(path)
-                    ? normalizeSavedTestArtifact(expected.content)
-                    : expected.content,
+                    ? normalizeSavedTestArtifact(intendedContent)
+                    : intendedContent,
                   actual: /\.(api|page|mobile)\.json$/i.test(path)
                     ? normalizeSavedTestArtifact(saved.content)
                     : saved.content,
@@ -498,7 +503,7 @@ export function createLocodeArtifactRuntimeTools(
                                             : '合并更新当前租户的数据字典？'
                                           : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
-            agentId: context.agentId,
+            ...(context.agentId !== undefined ? { agentId: context.agentId } : {}),
           });
           if (permission.behavior === 'deny') {
             return toolError(permission.message ?? `User rejected ${definition.name}.`, input);
@@ -558,6 +563,7 @@ export function createLocodeArtifactRuntimeTools(
                 : undefined,
             );
           const explicitPlan = isRecord(runtimeInput) ? runtimeInput.acceptancePlan : undefined;
+          const batchProgress = context.services.appState?.get().batchProgress;
           const result =
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
               ? explicitPlan
@@ -575,7 +581,7 @@ export function createLocodeArtifactRuntimeTools(
                   {
                     sessionId: context.services.sessionId,
                     signal: context.services.abortSignal,
-                    batchProgress: context.services.appState?.get().batchProgress,
+                    ...(batchProgress !== undefined ? { batchProgress } : {}),
                   },
                 );
           let output = result;

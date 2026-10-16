@@ -238,16 +238,15 @@ export class LocodeDatabaseService {
       if (!isRecord(value)) return [];
       const catalogCode = firstString(value, ['catalogCode', 'code']);
       if (!catalogCode) return [];
+      const catalogName = firstString(value, ['catalogName', 'name']);
+      const catalogType = firstString(value, ['catalogType']);
+      const topUnit = firstString(value, ['topUnit']);
       return [
         {
           catalogCode,
-          ...(firstString(value, ['catalogName', 'name'])
-            ? { catalogName: firstString(value, ['catalogName', 'name']) }
-            : {}),
-          ...(firstString(value, ['catalogType'])
-            ? { catalogType: firstString(value, ['catalogType']) }
-            : {}),
-          ...(firstString(value, ['topUnit']) ? { topUnit: firstString(value, ['topUnit']) } : {}),
+          ...(catalogName ? { catalogName } : {}),
+          ...(catalogType ? { catalogType } : {}),
+          ...(topUnit ? { topUnit } : {}),
           raw: { ...value },
         },
       ];
@@ -301,30 +300,23 @@ export class LocodeDatabaseService {
         if (!isRecord(value)) return [];
         const dataCode = firstString(value, ['dataCode', 'code']);
         if (!dataCode) return [];
+        const dataValue = firstString(value, ['dataValue', 'value', 'name']);
+        const parentCode = firstString(value, ['parentCode']);
+        const extraCode = firstString(value, ['extraCode']);
+        const dataStatus = firstString(value, ['dataStatus']);
+        const dataStyle = firstString(value, ['dataStyle']);
+        const dataDesc = firstString(value, ['dataDesc']);
+        const dataOrder = firstNumber(value, ['dataOrder', 'sortNumber']);
         return [
           {
             dataCode,
-            ...(firstString(value, ['dataValue', 'value', 'name'])
-              ? { dataValue: firstString(value, ['dataValue', 'value', 'name']) }
-              : {}),
-            ...(firstString(value, ['parentCode'])
-              ? { parentCode: firstString(value, ['parentCode']) }
-              : {}),
-            ...(firstString(value, ['extraCode'])
-              ? { extraCode: firstString(value, ['extraCode']) }
-              : {}),
-            ...(firstString(value, ['dataStatus'])
-              ? { dataStatus: firstString(value, ['dataStatus']) }
-              : {}),
-            ...(firstString(value, ['dataStyle'])
-              ? { dataStyle: firstString(value, ['dataStyle']) }
-              : {}),
-            ...(firstString(value, ['dataDesc'])
-              ? { dataDesc: firstString(value, ['dataDesc']) }
-              : {}),
-            ...(firstNumber(value, ['dataOrder', 'sortNumber']) !== undefined
-              ? { dataOrder: firstNumber(value, ['dataOrder', 'sortNumber']) }
-              : {}),
+            ...(dataValue ? { dataValue } : {}),
+            ...(parentCode ? { parentCode } : {}),
+            ...(extraCode ? { extraCode } : {}),
+            ...(dataStatus ? { dataStatus } : {}),
+            ...(dataStyle ? { dataStyle } : {}),
+            ...(dataDesc ? { dataDesc } : {}),
+            ...(dataOrder !== undefined ? { dataOrder } : {}),
             raw: { ...value },
           },
         ];
@@ -750,9 +742,10 @@ export class LocodeDatabaseService {
     } catch (error) {
       this.metadataTableContextCache.clear();
       const recovered = await this.rereadMetadataColumns(table.tableId, prepared);
+      const failureTarget = prepared[completedCount]?.columnName;
       throw new LocodePartialWriteError(error, {
         completedCount,
-        failureTarget: prepared[completedCount]?.columnName,
+        ...(failureTarget !== undefined ? { failureTarget } : {}),
         result: {
           ...baseResult,
           confirmed: true,
@@ -937,10 +930,10 @@ export class LocodeDatabaseService {
     const groups = await Promise.all(
       tablesInput.map(async (tableInput, tableIndex) => {
         const table = selectTable(tables, {
-          resourceId: input.resourceId,
-          tableId: tableInput.tableId,
-          tableName: tableInput.tableName,
-          tableKey: tableInput.tableKey,
+          ...(input.resourceId !== undefined ? { resourceId: input.resourceId } : {}),
+          ...(tableInput.tableId !== undefined ? { tableId: tableInput.tableId } : {}),
+          ...(tableInput.tableName !== undefined ? { tableName: tableInput.tableName } : {}),
+          ...(tableInput.tableKey !== undefined ? { tableKey: tableInput.tableKey } : {}),
         });
         if (!table) {
           throw new Error(`tables[${tableIndex}] 未匹配到元数据表。`);
@@ -1092,7 +1085,7 @@ export class LocodeDatabaseService {
           operation: 'create_draft_table',
           confirmed: true,
           resourceId: resource.serviceId,
-          tableId,
+          ...(tableId !== undefined ? { tableId } : {}),
           tableName,
           tableLabelName,
           endpoint: '/res/table',
@@ -1156,6 +1149,7 @@ export class LocodeDatabaseService {
       expectedFingerprint,
       metadataJson,
     };
+    const tableLabelName = firstString(currentPayload, ['tableLabelName']);
     if (input.confirmWrite !== true) {
       return createDraftMutationResult({
         operation: 'save_draft_table_columns',
@@ -1166,7 +1160,7 @@ export class LocodeDatabaseService {
           firstString(currentPayload, ['tableName', 'name']) ??
           draftTable.tableName ??
           draftTable.tableId,
-        tableLabelName: firstString(currentPayload, ['tableLabelName']),
+        ...(tableLabelName !== undefined ? { tableLabelName } : {}),
         endpoint: '/res/table',
         method: 'PUT',
         payload: body,
@@ -1195,7 +1189,7 @@ export class LocodeDatabaseService {
             firstString(currentPayload, ['tableName', 'name']) ??
             draftTable.tableName ??
             draftTable.tableId,
-          tableLabelName: firstString(currentPayload, ['tableLabelName']),
+          ...(tableLabelName !== undefined ? { tableLabelName } : {}),
           endpoint: '/res/table',
           method: 'PUT',
           payload: body,
@@ -1205,6 +1199,7 @@ export class LocodeDatabaseService {
       });
     }
     const nextDraft = { ...nextPayload };
+    const nextTableLabelName = firstString(nextDraft, ['tableLabelName']);
     return createDraftMutationResult({
       operation: 'save_draft_table_columns',
       confirmed: true,
@@ -1212,7 +1207,7 @@ export class LocodeDatabaseService {
       tableId: draftTable.tableId,
       tableName:
         firstString(nextDraft, ['tableName', 'name']) ?? draftTable.tableName ?? draftTable.tableId,
-      tableLabelName: firstString(nextDraft, ['tableLabelName']),
+      ...(nextTableLabelName !== undefined ? { tableLabelName: nextTableLabelName } : {}),
       endpoint: '/res/table',
       method: 'PUT',
       payload: body,
@@ -1421,15 +1416,14 @@ export class LocodeDatabaseService {
     );
     const childTableId = resolveMetadataTableId(tables, input.childTableId, input.childTableName);
     const relationId = normalizeString(input.relationId);
+    const relationComment = normalizeString(input.relationComment);
     const payload = {
       ...(relationId ? { relationId } : {}),
       parentTableId,
       childTableId,
       relationName,
       relationDetail,
-      ...(normalizeString(input.relationComment)
-        ? { relationComment: normalizeString(input.relationComment) }
-        : {}),
+      ...(relationComment ? { relationComment } : {}),
     };
     const method = relationId ? 'PUT' : 'POST';
     if (input.confirmWrite !== true) {
@@ -2432,18 +2426,15 @@ function normalizeDraftTable(value: unknown): LocodeDatabaseDraftTableOption[] {
   if (!isRecord(value)) return [];
   const tableId = firstString(value, ['tableId', 'id']);
   if (!tableId) return [];
+  const tableName = firstString(value, ['tableName', 'name']);
+  const tableLabelName = firstString(value, ['tableLabelName']);
+  const publishStatus = firstString(value, ['publishStatus']);
   return [
     {
       tableId,
-      ...(firstString(value, ['tableName', 'name'])
-        ? { tableName: firstString(value, ['tableName', 'name']) }
-        : {}),
-      ...(firstString(value, ['tableLabelName'])
-        ? { tableLabelName: firstString(value, ['tableLabelName']) }
-        : {}),
-      ...(firstString(value, ['publishStatus'])
-        ? { publishStatus: firstString(value, ['publishStatus']) }
-        : {}),
+      ...(tableName ? { tableName } : {}),
+      ...(tableLabelName ? { tableLabelName } : {}),
+      ...(publishStatus ? { publishStatus } : {}),
       raw: { ...value },
     },
   ];
@@ -2612,13 +2603,12 @@ function normalizeMetadataTable(value: unknown): LocodeDatabaseTableOption[] {
   const tableId = firstString(value, ['tableId', 'id']);
   const tableName = firstString(value, ['tableName', 'name', 'tableLabelName']);
   if (!tableId || !tableName) return [];
+  const tableLabelName = firstString(value, ['tableLabelName']);
   return [
     {
       tableId,
       tableName,
-      ...(firstString(value, ['tableLabelName'])
-        ? { tableLabelName: firstString(value, ['tableLabelName']) }
-        : {}),
+      ...(tableLabelName ? { tableLabelName } : {}),
       raw: { ...value },
     },
   ];
