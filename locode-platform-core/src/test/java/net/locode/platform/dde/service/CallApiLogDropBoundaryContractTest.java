@@ -1,6 +1,6 @@
 package net.locode.platform.dde.service;
 
-import net.locode.platform.dde.dao.CallApiLogDao;
+import net.locode.platform.dde.dao.CallApiLogStore;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.service.impl.CallApiLogManagerImpl;
 import net.locode.platform.dde.utils.ConstantValue;
@@ -16,7 +16,7 @@ class CallApiLogDropBoundaryContractTest {
 
     @Test
     void queueFullDropsDiagnosticLogWithoutChangingItsBoundedCapacity() throws Exception {
-        CallApiLogManagerImpl manager = new CallApiLogManagerImpl(mock(CallApiLogDao.class));
+        CallApiLogManagerImpl manager = new CallApiLogManagerImpl(mock(CallApiLogStore.class));
         Field field = CallApiLogManagerImpl.class.getDeclaredField("waitingForWriteLogs");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")

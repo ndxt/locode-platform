@@ -33,11 +33,11 @@ class CallApiLogEfficiencyTest {
                 hit("failed", "{\"runDuringTime\":1200,\"successPieces\":0,\"errorPieces\":1}"),
                 hit("missing", "{\"successPieces\":1,\"errorPieces\":0}")));
         Mockito.when(client.search(Mockito.any(SearchRequest.class), Mockito.eq(JsonData.class))).thenReturn(response);
-        CallApiLogDao dao;
+        EsCallApiLogStore dao;
         try (MockedStatic<IndexerSearcherFactory> factory = Mockito.mockStatic(IndexerSearcherFactory.class)) {
             factory.when(() -> IndexerSearcherFactory.obtainSearcher(properties.getElasticSearch(), CallApiLog.class))
                     .thenReturn(searcher);
-            dao = new CallApiLogDao(properties);
+            dao = new EsCallApiLogStore(properties);
         }
 
         JSONObject result = dao.statApiEfficiency("api-1", new Date(0), new Date(1000));

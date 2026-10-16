@@ -118,7 +118,11 @@ framework:
     port: 31729
     password: aescbc:EoY+lSH+AfBMQTKsN4IPSg==
     database: 4
+  # enabled: true 日志写 Elasticsearch（默认，行为不变）；false 为无 ES 的轻量部署：
+  # 操作日志/DDE API 调用日志改写本库 f_operation_log/f_call_api_log 表（先执行 deploy/sql/p13_create_log_tables.sql），
+  # 帮助文档全文检索关闭。timed-task-agent 是独立 JVM，其 yaml 必须同步设置，否则双写混乱。
   elastic-search:
+    enabled: true
     server-host-ip: 192.168.134.250
     server-host-port: 32641
     cluster-name: locode

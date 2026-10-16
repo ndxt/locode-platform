@@ -33,15 +33,18 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 @Service("optLogManager")
-public class ElkOptLogManagerImpl implements OperationLogWriter {
+@ConditionalOnProperty(prefix = "framework.elastic-search", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
+public class EsOptLogManagerImpl implements OperationLogWriter {
 
-    public static final Logger logger = LoggerFactory.getLogger(ElkOptLogManagerImpl.class);
+    public static final Logger logger = LoggerFactory.getLogger(EsOptLogManagerImpl.class);
     /** Elasticsearch 默认的 index.max_result_window。 */
     private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
     /** 请求参数：上一页返回的 search_after 游标。 */
@@ -58,7 +61,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     private final ESSearcher elkOptLogSearcher;
 
     @Autowired
-    public ElkOptLogManagerImpl(@Autowired ApplicationProperties applicationProperties) {
+    public EsOptLogManagerImpl(@Autowired ApplicationProperties applicationProperties) {
         this.elkOptLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), OperationLog.class);
         this.elkOptLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), OperationLog.class);
     }

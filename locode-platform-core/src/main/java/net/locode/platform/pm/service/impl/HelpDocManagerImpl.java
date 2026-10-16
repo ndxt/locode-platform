@@ -17,6 +17,7 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +32,13 @@ public class HelpDocManagerImpl implements HelpDocManager {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    /**
+     * 无 Elasticsearch 的小型部署（framework.elastic-search.enabled=false）：
+     * 帮助文档主数据本就在业务库，ES 只是二级检索索引，直接关闭索引维护与全文检索。
+     */
+    @Value("${framework.elastic-search.enabled:true}")
+    private boolean elasticEnabled;
 
 
     public ESIndexer fetchIndexer() {
@@ -74,7 +82,9 @@ public class HelpDocManagerImpl implements HelpDocManager {
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.saveHelpDoc(helpDoc);
         //索引
-        fetchIndexer().saveNewDocument(helpDoc);
+        if (elasticEnabled) {
+            fetchIndexer().saveNewDocument(helpDoc);
+        }
     }
 
     @Override
@@ -87,16 +97,20 @@ public class HelpDocManagerImpl implements HelpDocManager {
         helpDoc.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         helpDocDao.updateHelpDoc(helpDoc);
         //索引
-        HelpDoc fullDoc = helpDocDao.getHelpDoc(helpDoc.getDocId());
-        fetchIndexer().mergeDocument(fullDoc);
+        if (elasticEnabled) {
+            HelpDoc fullDoc = helpDocDao.getHelpDoc(helpDoc.getDocId());
+            fetchIndexer().mergeDocument(fullDoc);
+        }
     }
 
     @Override
     public void updateHelpDocContent(String docId, String docFile) {
         helpDocDao.updateHelpDocContent(docId, docFile);
         //索引
-        HelpDoc fullDoc = helpDocDao.getHelpDoc(docId);
-        fetchIndexer().mergeDocument(fullDoc);
+        if (elasticEnabled) {
+            HelpDoc fullDoc = helpDocDao.getHelpDoc(docId);
+            fetchIndexer().mergeDocument(fullDoc);
+        }
     }
 
     @Override
@@ -113,7 +127,9 @@ public class HelpDocManagerImpl implements HelpDocManager {
         helpDocDao.moveDocsOrder(doc.getApplicationId(), doc.getParentDocId(), doc.getDocOrder(), 10000000);
         helpDocDao.deleteHelpDoc(doc.getDocId());
         //索引
-        fetchIndexer().deleteDocument(doc.getDocId());
+        if (elasticEnabled) {
+            fetchIndexer().deleteDocument(doc.getDocId());
+        }
     }
 
     @Override
@@ -145,8 +161,10 @@ public class HelpDocManagerImpl implements HelpDocManager {
             helpDocDao.updateDocParent(doc.getDocId(), newParentDocId, docOrder);
         }
         //索引
-        HelpDoc fullDoc = helpDocDao.getHelpDoc(doc.getDocId());
-        fetchIndexer().mergeDocument(fullDoc);
+        if (elasticEnabled) {
+            HelpDoc fullDoc = helpDocDao.getHelpDoc(doc.getDocId());
+            fetchIndexer().mergeDocument(fullDoc);
+        }
     }
 
     private void assertTitle(String title) {
@@ -181,6 +199,11 @@ public class HelpDocManagerImpl implements HelpDocManager {
     //------- 全文检索
     @Override
     public List<Map<String, Object>> fullSearch(Map<String, Object> searchQuery, String keyWord, PageDesc pageDesc) {
+        if (!elasticEnabled) {
+            // ES 关闭时无检索索引，返回空页；/pm/help/search 端点保留。
+            pageDesc.setTotalRows(0);
+            return List.of();
+        }
         Pair<Long, List<Map<String, Object>>> searchResult = fetchSearcher().search(searchQuery,
                 keyWord, pageDesc.getPageNo(), pageDesc.getPageSize());
         if (searchResult == null) {

@@ -18,6 +18,10 @@ framework:
     cookie-secure: false
   rate-limit:
     enabled: false
+  # 本地 H2 无 Elasticsearch：日志改写本库（建表语句见 deploy/sql/p13_create_log_tables.sql，
+  # bootstrap/createTables.sql 已含同款表），帮助文档全文检索关闭。
+  elastic-search:
+    enabled: false
 
 platform:
   timed-tasks:

@@ -31,6 +31,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -42,10 +43,12 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
-@Repository(value = "callApiLogDao")
-public class CallApiLogDao {
+@Repository(value = "esCallApiLogStore")
+@ConditionalOnProperty(prefix = "framework.elastic-search", name = "enabled",
+        havingValue = "true", matchIfMissing = true)
+public class EsCallApiLogStore implements CallApiLogStore {
 
-    private final static Logger logger = LoggerFactory.getLogger(CallApiLogDao.class);
+    private final static Logger logger = LoggerFactory.getLogger(EsCallApiLogStore.class);
     /** Elasticsearch 默认的 index.max_result_window。 */
     private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
 
@@ -62,7 +65,7 @@ public class CallApiLogDao {
     private final ESIndexer callApiLogDetailIndexer;
     private final ESSearcher callApiLogDetailSearcher;
 
-    public CallApiLogDao(@Autowired ApplicationProperties applicationProperties) {
+    public EsCallApiLogStore(@Autowired ApplicationProperties applicationProperties) {
         this.callApiLogIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), CallApiLog.class);
         this.callApiLogSearcher = IndexerSearcherFactory.obtainSearcher(applicationProperties.getElasticSearch(), CallApiLog.class);
         this.callApiLogDetailIndexer = IndexerSearcherFactory.obtainIndexer(applicationProperties.getElasticSearch(), CallApiLogDetails.class);
@@ -73,6 +76,7 @@ public class CallApiLogDao {
      * 批量写入日志 - 使用 ES Bulk API 提高性能
      * @param callApiLogs 日志列表
      */
+    @Override
     public void saveLogs(List<CallApiLog> callApiLogs) {
         if (callApiLogs == null || callApiLogs.isEmpty()) {
             return;
@@ -126,6 +130,7 @@ public class CallApiLogDao {
      * 批量写入日志详情 - 使用 ES Bulk API 提高性能
      * @param callApiLogs 日志列表
      */
+    @Override
     public void saveLogDetails(List<CallApiLog> callApiLogs) {
         if (callApiLogs == null || callApiLogs.isEmpty()) {
             return;
@@ -139,6 +144,7 @@ public class CallApiLogDao {
         callApiLogDetailIndexer.saveNewDocuments(detailsList);
     }
 
+    @Override
     public CallApiLog getLog(String logId) {
         JSONObject object = callApiLogSearcher.getDocumentById("logId", logId);
         if(object==null){
@@ -147,6 +153,7 @@ public class CallApiLogDao {
         return object.toJavaObject(CallApiLog.class);
     }
 
+    @Override
     public List<CallApiLogDetail> listLogDetails(String logId) {
         JSONObject object = callApiLogDetailSearcher.getDocumentById("logId", logId);
         if(object==null){
@@ -155,6 +162,7 @@ public class CallApiLogDao {
         return JSONArray.parseArray(object.getString("detailLogs"), CallApiLogDetail.class);
     }
 
+    @Override
     public CallApiLog getLogWithDetail(String logId) {
         CallApiLog callLog = getLog(logId);
         if(callLog==null){
@@ -164,6 +172,7 @@ public class CallApiLogDao {
         return callLog;
     }
 
+    @Override
     public void deleteLogById(String logId) {
         // 主日志和明细日志分别存储在不同的索引中，必须同时清理。
         // 即使主日志删除失败，也尝试删除明细，避免遗留孤立的明细文档。
@@ -171,6 +180,7 @@ public class CallApiLogDao {
         callApiLogDetailIndexer.deleteDocument(logId);
     }
 
+    @Override
     public List<Map<String, Object>> listLogsByProperties(Map<String, Object> param, PageDesc pageDesc) {
         validatePagination(pageDesc);
         for(String sKey : param.keySet()){
@@ -239,6 +249,7 @@ public class CallApiLogDao {
         return utcTime.format(DateTimeFormatter.ISO_INSTANT);
     }
 
+    @Override
     public JSONArray statApiCallSum(String statType, String typeId, Date startDate, Date endDate){
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
 
@@ -308,6 +319,7 @@ public class CallApiLogDao {
         return result;
     }
 
+    @Override
     public JSONArray statCallSumByOs(String applicationId, Date startDate, Date endDate){
         BoolQuery boolQuery = BoolQuery.of(b -> b
                 .must(TermQuery.of(t -> t.field("applicationId").value(applicationId))._toQuery())
@@ -349,6 +361,7 @@ public class CallApiLogDao {
         return result;
     }
 
+    @Override
     public JSONArray statTopTask(String applicationId, String countType, int topSize, Date startDate, Date endDate)  {
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder()
                 .must(TermQuery.of(t -> t.field("applicationId").value(applicationId))._toQuery())
@@ -397,6 +410,7 @@ public class CallApiLogDao {
      * @param endDate 结束时间
      * @return 统计结果
      */
+    @Override
     public JSONObject statApiEfficiency(String optApiId, Date startDate, Date endDate){
         BoolQuery boolQuery = BoolQuery.of(b -> b
                 .must(TermQuery.of(t -> t.field("optApiId").value(optApiId))._toQuery())

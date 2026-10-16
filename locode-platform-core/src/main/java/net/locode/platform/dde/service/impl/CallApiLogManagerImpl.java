@@ -6,7 +6,7 @@ import com.centit.search.service.Impl.ESSearcher;
 import com.centit.support.algorithm.*;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
-import net.locode.platform.dde.dao.CallApiLogDao;
+import net.locode.platform.dde.dao.CallApiLogStore;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.CallApiLog;
 import net.locode.platform.dde.po.CallApiLogDetail;
@@ -38,7 +38,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     private static final int MAX_WAIT_WRITE_LOG_COUNT = 1000;
     /** 按 runId 查询日志的单次返回上限；runId 被关联方复用时（工作流批次、作业重试）可能对应多条日志。 */
     private static final int MAX_LOG_COUNT_BY_RUN_ID = 50;
-    private static CallApiLogDao backgroundTaskLogDao = null;
+    private static CallApiLogStore backgroundTaskLogDao = null;
     private static final LinkedBlockingQueue<CallApiLog> waitingForWriteLogs = new LinkedBlockingQueue<>(MAX_WAIT_WRITE_LOG_COUNT);
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(
             1,  // 只需要 1 个线程执行定时任务
@@ -101,9 +101,9 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     @Autowired
     private OptApiInfoDao  optApiInfoDao;
 
-    protected CallApiLogDao callApiLogDao;
+    protected CallApiLogStore callApiLogDao;
 
-    public CallApiLogManagerImpl(@Autowired CallApiLogDao callApiLogDao) {
+    public CallApiLogManagerImpl(@Autowired CallApiLogStore callApiLogDao) {
         this.callApiLogDao = callApiLogDao;
         CallApiLogManagerImpl.backgroundTaskLogDao = callApiLogDao;
     }

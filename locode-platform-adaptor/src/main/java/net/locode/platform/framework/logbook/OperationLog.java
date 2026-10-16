@@ -8,6 +8,10 @@ import com.centit.search.document.ESDocument;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
@@ -18,7 +22,13 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
+/**
+ * 双写注解：ES 场景按 @ESType 写索引；framework.elastic-search.enabled=false 时
+ * 由 DbOptLogManagerImpl 按本注解映射写 f_operation_log 表（OPT_TIME 为 epoch 毫秒）。
+ */
 @Data
+@Entity
+@Table(name = "f_operation_log")
 @ESType(indexName = "operation_logs", shards = 5)
 public class OperationLog implements ESDocument {
     /**
@@ -59,12 +69,15 @@ public class OperationLog implements ESDocument {
     public static final String P_OPT_LOG_METHOD_D = "delete";
 
     //es id 日志主键
+    @Id
+    @Column(name = "LOG_ID")
     @ESField(type = "keyword")
     private  String  logId;
 
     /**
      * 日志级别，用户可以自己解释这个属性
      */
+    @Column(name = "LOG_LEVEL")
     @ESField(type = "keyword")
     private String logLevel;
 
@@ -72,6 +85,7 @@ public class OperationLog implements ESDocument {
      * 操作用户
      */
     @DictionaryMap(value = "userCode", fieldName = "userName")
+    @Column(name = "USER_CODE")
     @ESField(type = "keyword")
     private String userCode;
 
@@ -79,65 +93,77 @@ public class OperationLog implements ESDocument {
      * 操作用户所属机构
      */
     @DictionaryMap(value = "unitCode", fieldName = "unitName")
+    @Column(name = "UNIT_CODE")
     @ESField(type = "keyword")
     private String unitCode;
 
+    @Column(name = "TOP_UNIT")
     @ESField(type = "keyword")
     private String topUnit;
     /**
      * 同一个请求同一个 协作号，主要用于调试和跟踪
      */
+    @Column(name = "CORRELATION_ID")
     @ESField(type = "keyword")
     private String correlationId;
 
     /**
      * 操作时间
      */
+    @Column(name = "OPT_TIME")
     @ESField(type = "date")
     private Long optTime;
 
     /**
      * 业务系统编号
      */
+    @Column(name = "APPLICATION_ID")
     @ESField(type = "keyword")
     private String applicationId;
 
     /**
      * 操作业务编号
      */
+    @Column(name = "MODULE_ID")
     @ESField(type = "keyword")
     private String moduleId;
 
     /**
      * 业务操作方法
      */
+    @Column(name = "OPT_METHOD")
     @ESField(type = "keyword")
     private String optMethod;
 
     /**
      * 业务对象组件，复合主键用&amp;连接格式与url参数类似
      */
+    @Column(name = "OPT_TAG")
     @ESField(type = "keyword")
     private String optTag;
 
+    @Column(name = "LOGIN_IP")
     @ESField(type = "keyword")
     private String loginIp;
 
     /**
      * 日志内容描述; 也可以是json
      */
+    @Column(name = "OPT_CONTENT")
     @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
     private String optContent;
 
     /**
      * 更新前旧值，json格式，这个字段不是必须的
      */
+    @Column(name = "NEW_VALUE")
     @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
     private String newValue;
 
     /**
      * 更新后新值，json格式，这个字段不是必须的
      */
+    @Column(name = "OLD_VALUE")
     @ESField(type = "text", query = true, highlight = true, analyzer = "ik_smart")
     private String oldValue;
 

@@ -30,7 +30,7 @@ class CallApiLogDateDecodingTest {
 
     private TimeZone originalTimeZone;
     private ESSearcher searcher;
-    private CallApiLogDao dao;
+    private EsCallApiLogStore dao;
 
     @BeforeEach
     void setup() {
@@ -41,7 +41,7 @@ class CallApiLogDateDecodingTest {
         try (MockedStatic<IndexerSearcherFactory> factory = Mockito.mockStatic(IndexerSearcherFactory.class)) {
             factory.when(() -> IndexerSearcherFactory.obtainSearcher(properties.getElasticSearch(), CallApiLog.class))
                     .thenReturn(searcher);
-            dao = new CallApiLogDao(properties);
+            dao = new EsCallApiLogStore(properties);
         }
     }
 

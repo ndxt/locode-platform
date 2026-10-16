@@ -74,7 +74,10 @@ framework:
     port: 31729
     password: 7SwNe2FC
     database: 4
+  # 必须与主应用 locode-background-apis 的 framework.elastic-search.enabled 保持一致：
+  # 本服务独立 JVM 写调用日志，开关不一致会导致 ES/数据库双写混乱。
   elastic-search:
+    enabled: true
     server-host-ip: 192.168.134.250
     server-host-port: 32641
     cluster-name: locode
