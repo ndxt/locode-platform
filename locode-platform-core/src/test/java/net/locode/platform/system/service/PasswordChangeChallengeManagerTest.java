@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +36,7 @@ class PasswordChangeChallengeManagerTest {
     static void disconnect() { factory.destroy(); }
 
     @BeforeEach
-    void setUp() { manager = new PasswordChangeChallengeManager(redis); }
+    void setUp() { manager = new PasswordChangeChallengeManager(redis, null, null, true, Clock.systemUTC()); }
 
     @AfterEach
     void cleanup() { keys.forEach(redis::delete); }
