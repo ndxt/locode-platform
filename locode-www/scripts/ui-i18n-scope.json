@@ -6393,16 +6393,6 @@
       "reason": "JSX style 标签内 CSS keyframes 源码，不显示为界面文字。"
     },
     {
-      "file": "packages/editor-ui/src/ui/StatusBar.tsx",
-      "text": "Schema: v1.0",
-      "reason": "Schema 版本与 TypeScript React 技术/格式标识，语言无关；其它平台状态和操作已翻译。"
-    },
-    {
-      "file": "packages/editor-ui/src/ui/StatusBar.tsx",
-      "text": "TypeScript React",
-      "reason": "Schema 版本与 TypeScript React 技术/格式标识，语言无关；其它平台状态和操作已翻译。"
-    },
-    {
       "file": "packages/editor-ui/src/ui/WorkspaceSearchPalette.tsx",
       "text": "files",
       "reason": "files/text 是查询类型 key；filter.all 是传给 tFiles 的资源 key，已有真实中英资源，无默认中文 fallback。"

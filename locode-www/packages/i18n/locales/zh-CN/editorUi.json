@@ -333,15 +333,10 @@
     }
   },
   "statusBar": {
-    "ready": "就绪",
-    "errors": "错误",
-    "warnings": "警告",
     "language": "语言",
-    "databaseDiff": {
-      "running": "数据库 Diff {{current}}/{{total}}",
-      "success": "数据库 Diff 完成 {{current}}/{{total}}",
-      "error": "数据库 Diff 失败 {{current}}/{{total}}"
-    }
+    "brand": "南大先腾 · 乐扣",
+    "hotline": "咨询热线 {{phone}}",
+    "copyright": "@2018 {{company}} 版权所有"
   },
   "titleBar": {
     "toggleSidebar": "切换侧边栏",

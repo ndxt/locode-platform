@@ -5197,7 +5197,7 @@ export function AppShell({
         </div>
       </div>
 
-      <StatusBar activeFileType={activeFileTab?.fileType} />
+      <StatusBar />
 
       {/* Schema JSON Viewer */}
       <SchemaJsonViewer

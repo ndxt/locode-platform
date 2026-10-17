@@ -333,15 +333,10 @@
     }
   },
   "statusBar": {
-    "ready": "Ready",
-    "errors": "Errors",
-    "warnings": "Warnings",
     "language": "Language",
-    "databaseDiff": {
-      "running": "Database diff {{current}}/{{total}}",
-      "success": "Database diff completed {{current}}/{{total}}",
-      "error": "Database diff failed {{current}}/{{total}}"
-    }
+    "brand": "Centit · Locode",
+    "hotline": "Hotline {{phone}}",
+    "copyright": "@2018 {{company}}. All rights reserved."
   },
   "titleBar": {
     "toggleSidebar": "Toggle Sidebar",

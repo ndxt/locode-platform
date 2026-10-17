@@ -1,9 +1,5 @@
 import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
-import {
-  useDiagnosticStore,
-  type DiagnosticFileProjection,
-  type DiagnosticSummary,
-} from '../store/diagnosticStore';
+import { useDiagnosticStore, type DiagnosticFileProjection } from '../store/diagnosticStore';
 
 // Temporarily suppress static diagnostics in page/API editors. Validation and
 // the diagnostic store remain available to non-visual consumers.
@@ -55,16 +51,4 @@ export function getPresentedFileErrorCountMap(): Record<string, number> {
     }
   }
   return counts;
-}
-
-export function getPresentedDiagnosticSummary(): DiagnosticSummary {
-  const summary: DiagnosticSummary = { errors: 0, warnings: 0, infos: 0, total: 0 };
-  for (const diagnostic of useDiagnosticStore.getState().getAllDiagnostics()) {
-    if (!isDiagnosticPresentationEnabled(diagnostic.file.type)) continue;
-    summary.total += 1;
-    if (diagnostic.level === 'error') summary.errors += 1;
-    else if (diagnostic.level === 'warning') summary.warnings += 1;
-    else summary.infos += 1;
-  }
-  return summary;
 }

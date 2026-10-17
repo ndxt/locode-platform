@@ -1,16 +1,56 @@
-import { render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { changeLanguage } from '@shenbi/i18n';
 import { StatusBar } from './StatusBar';
 import { useBackgroundTaskStore } from '../store/backgroundTaskStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 
 describe('StatusBar', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     useDiagnosticStore.setState({ files: {} });
     useBackgroundTaskStore.getState().reset();
+    await changeLanguage('zh-CN');
   });
 
-  it('页面诊断不计入全局计数，当前页隐藏诊断汇总', () => {
+  afterEach(async () => {
+    cleanup();
+    useDiagnosticStore.getState().clearAllDiagnostics();
+    useBackgroundTaskStore.getState().reset();
+    await changeLanguage('zh-CN');
+  });
+
+  it('shows the brand and exact company contact information with the registration link', () => {
+    render(<StatusBar />);
+
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent('咨询热线 025-84207500-100');
+    expect(footer).toHaveTextContent('@2018 江苏南大先腾信息产业股份有限公司 版权所有');
+    expect(screen.getByRole('img')).toHaveAccessibleName();
+    const registration = screen.getByRole('link', { name: '苏ICP备10211477号-3' });
+    expect(registration).toHaveAttribute('href', 'http://beian.miit.gov.cn/');
+    expect(registration).toHaveAttribute('target', '_blank');
+    expect(registration).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    expect(footer).not.toHaveTextContent(/Schema:|UTF-8|TypeScript React/);
+  });
+
+  it('translates the footer captions in English while retaining the legal registration and company name', async () => {
+    await changeLanguage('en-US');
+    render(<StatusBar />);
+
+    const footer = screen.getByRole('contentinfo');
+    expect(footer).toHaveTextContent(/Hotline 025-84207500-100/i);
+    expect(footer).toHaveTextContent(
+      /@2018 江苏南大先腾信息产业股份有限公司\. All rights reserved\./i,
+    );
+    expect(screen.getByRole('link', { name: '苏ICP备10211477号-3' })).toHaveAttribute(
+      'href',
+      'http://beian.miit.gov.cn/',
+    );
+    expect(footer).not.toHaveTextContent('咨询热线');
+    expect(footer).not.toHaveTextContent('版权所有');
+  });
+
+  it('omits diagnostic summaries and background progress without removing their stored state', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
       'provider.page': [
         {
@@ -40,17 +80,6 @@ describe('StatusBar', () => {
       ],
     });
 
-    const { rerender } = render(<StatusBar />);
-
-    expect(screen.getByText('错误: 0')).toBeInTheDocument();
-    expect(screen.getByText('警告: 0')).toBeInTheDocument();
-    rerender(<StatusBar activeFileType="page" />);
-    expect(screen.queryByText(/错误:/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/警告:/)).not.toBeInTheDocument();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(2);
-  });
-
-  it('在状态栏展示数据库 Diff 后台任务进度', () => {
     useBackgroundTaskStore.getState().upsertTask({
       taskId: 'database-diff:svc-1',
       kind: 'database-diff',
@@ -64,6 +93,14 @@ describe('StatusBar', () => {
 
     render(<StatusBar />);
 
-    expect(screen.getByText('数据库 Diff 3/18')).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent(
+      /就绪|错误:|警告:|数据库 Diff|Schema:|UTF-8|TypeScript React/,
+    );
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(2);
+    expect(useBackgroundTaskStore.getState().tasks['database-diff:svc-1']).toMatchObject({
+      current: 3,
+      total: 18,
+      status: 'running',
+    });
   });
 });

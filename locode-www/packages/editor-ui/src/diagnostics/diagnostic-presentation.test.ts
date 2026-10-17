@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
-  getPresentedDiagnosticSummary,
   getPresentedFileDiagnostics,
   getPresentedFileErrorCountMap,
   getPresentedFileProjection,
@@ -51,14 +50,13 @@ describe('static diagnostic presentation', () => {
         hasComponentErrors: false,
       });
       expect(getPresentedFileErrorCountMap()).toEqual({});
-      expect(getPresentedDiagnosticSummary().total).toBe(0);
       expect(state.getFileProjection(type)).toEqual(raw);
       expect(raw.fileErrorCount).toBe(1);
       expect(raw.fieldFirstMessage.save?.['0']?.value).toBe(`${type} diagnostic`);
     },
   );
 
-  it('preserves other file types and excludes hidden warnings and infos from summaries', () => {
+  it('preserves other file types and hides all diagnostic levels for suppressed editors', () => {
     const state = useDiagnosticStore.getState();
     for (const type of ['api', 'flow']) {
       state.replaceFileDiagnostics(type, {
@@ -68,9 +66,9 @@ describe('static diagnostic presentation', () => {
       });
     }
     expect(getPresentedFileDiagnostics('flow')).toHaveLength(3);
+    expect(getPresentedFileDiagnostics('api')).toEqual([]);
     expect(getPresentedFileProjection('flow').nodeErrorCount).toEqual({ node: 1 });
     expect(getPresentedFileErrorCountMap()).toEqual({ flow: 1 });
-    expect(getPresentedDiagnosticSummary()).toEqual({ errors: 1, warnings: 1, infos: 1, total: 3 });
     expect(state.getAllDiagnostics()).toHaveLength(6);
   });
 

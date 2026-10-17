@@ -24,6 +24,8 @@ AppShell 的二次插件上下文包装保持同一工作区及服务身份下�
 
 品牌图标统一存放在 `src/assets/locode-logo.png`，壳层通过 `src/assets/branding.ts` 的模块资源 URL 加载，Preview 与 Locode Shell 入口调用 `applyLocodeFavicon` 设置同一文件作为浏览器图标。资源随 Vite 打包，不要求宿主应用在 `public` 目录复制图标。
 
+底部状态栏固定为 22px 高，左侧展示南大先腾与乐扣标识，右侧依次为备案链接、版权信息、咨询热线，保持单行；窄屏可横向滚动查看全部内容。页脚标识使用 `src/assets/centit-locode-footer.png`，联系与备案信息集中在 `branding.ts`，提示文字由双语资源提供。状态栏不再订阅后台任务或诊断，也不展示 Schema、编码和编辑器类型；任务进度、问题列表及原始 store 继续由对应功能维护。
+
 JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRendererHistory` 转接到 `CanvasRendererDocumentContext`，由应用现有 TabManager 保存。切回仍打开文件恢复匹配正文的历史；关闭和远端替换重新初始化。此扩展不改变页面/Gateway 自有历史，不在 editor-ui 中另建文件状态仓库。
 
 - 宿主壳层与扩展点容器：
@@ -131,7 +133,7 @@ IDE 一级导航及主面板由当前插件贡献，宿主不内置“配置与�
 
 Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
 
-页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段、Problems 面板及状态栏统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
+页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段及 Problems 面板统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
 
 ## 何时放进这个包
 
