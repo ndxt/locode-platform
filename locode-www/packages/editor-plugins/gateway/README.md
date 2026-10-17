@@ -106,6 +106,8 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 ## 接口归属模块
 
+接口属性顶部的文件 ID 及复制操作由宿主 Inspector 统一提供；接口配置标题下不重复展示文件 ID，也不维护独立的剪贴板状态。插件仍使用真实 `fileId` 读取当前接口诊断。
+
 `GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。
 
 创建流程节点通过 `locode.flow.listGatewayFlowOptions` 传入当前文档的 `moduleId` 和 `fileId`，按接口所属模块加载流程选项；模块为空时，宿主读取当前应用真实的通用模块身份。`flowCode` 的常量模式使用下拉选项，模板和变量模式保留动态配置，不查询固定选项。模块切换重新加载列表，不自动改写已有流程编码。

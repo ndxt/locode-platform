@@ -113,9 +113,6 @@
   },
   "meta": {
     "title": "接口配置",
-    "fileId": "文件ID",
-    "copied": "已复制",
-    "copyFileId": "复制文件ID",
     "commonModule": "通用模块（默认）",
     "selectModule": "请选择模块",
     "invalidModules": "模块清单格式错误",

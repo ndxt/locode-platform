@@ -102,6 +102,7 @@ it('keeps an unsaved API settings draft and module request across language chang
   const original = JSON.stringify(meta);
   render(
     <GatewayDocumentConfigPanel
+      fileId="api-settings-file"
       pluginContext={{ backend: { applicationId: 'app', request } }}
       meta={meta}
       onChange={onChange}
@@ -110,6 +111,8 @@ it('keeps an unsaved API settings draft and module request across language chang
   await waitFor(() =>
     expect(screen.getByRole('option', { name: '用户通用模块' })).toBeInTheDocument(),
   );
+  expect(screen.queryByText('api-settings-file')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '复制文件ID' })).not.toBeInTheDocument();
   const draft = screen.getByRole('textbox', { name: 'routeUrl' });
   act(() => {
     draft.textContent = '/unsaved';
@@ -120,6 +123,8 @@ it('keeps an unsaved API settings draft and module request across language chang
     await i18n.changeLanguage('en-US');
   });
   expect(screen.getByText('API settings')).toBeInTheDocument();
+  expect(screen.queryByText('api-settings-file')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Copy file ID' })).not.toBeInTheDocument();
   expect(screen.getByRole('textbox', { name: 'routeUrl' })).toBe(draft);
   expect(draft.textContent).toBe('/unsaved');
   expect(screen.getByRole('option', { name: '用户通用模块' })).toBeInTheDocument();

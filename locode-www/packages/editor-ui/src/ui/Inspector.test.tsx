@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Inspector } from './Inspector';
 import type { InspectorTabContribution } from './inspector-tabs';
@@ -9,6 +9,38 @@ const TestIcon = ({ size, className }: { size?: number; className?: string }) =>
 );
 
 describe('Inspector', () => {
+  it.each(['api', 'flow', 'page', 'mobile', 'react-page', 'ontology'])(
+    'copies the full active %s file ID from the shared header',
+    async (type) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: { writeText },
+      });
+      try {
+        const fileId = `${type}-remote-file-id-012345678901234567890123456789`;
+        render(
+          <Inspector
+            activeFile={{ id: fileId, type }}
+            selectedNode={{ id: 'selected-node-id', component: 'Input' }}
+            tabs={[{ id: 'props', label: '属性', render: () => <div>属性内容</div> }]}
+          />,
+        );
+        expect(screen.getByText(fileId)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: '复制文件ID', exact: true }));
+        await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(fileId));
+        expect(await screen.findByRole('button', { name: '已复制', exact: true })).toBeVisible();
+      } finally {
+        if (clipboardDescriptor) {
+          Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+        } else {
+          Reflect.deleteProperty(navigator, 'clipboard');
+        }
+      }
+    },
+  );
+
   it('默认不内置业务 tabs', () => {
     render(<Inspector />);
 

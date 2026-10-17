@@ -107,6 +107,8 @@ IDE 一级导航及主面板由当前插件贡献，宿主不内置“配置与�
 `InspectorTabRenderContext.selection.onSelectNode`。插件从 Inspector 发起节点跳转时仍由宿主执行
 真实选择，确保大纲树、画布选区和属性面板保持一致。
 
+属性栏顶部由宿主统一展示当前文件 ID 及紧随其后的复制按钮，接口、流程、页面（含移动页面与 React 页面）和本体共用同一入口。复制使用活动文件的真实 `fileId`，不使用文档正文或选中节点的 ID；长 ID 可省略显示，剪贴板始终写入完整值。插件的属性内容不再重复显示文件身份行。
+
 `editor-ui` 内部如果需要从 `PluginContext` 读取宿主能力，也应优先对齐 `editor-plugin-api` 的 grouped accessor 风格，不要在宿主层重新发明一组零散 helper。
 
 ## 当前冻结规则

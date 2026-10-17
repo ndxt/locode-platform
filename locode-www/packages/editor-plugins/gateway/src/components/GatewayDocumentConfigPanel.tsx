@@ -1,7 +1,7 @@
 import { useCurrentLocale } from '@shenbi/i18n';
 import { gatewayText } from '../i18n';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Settings2 } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -320,19 +320,6 @@ export function GatewayDocumentConfigPanel({
   );
   const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
   const contract = useMemo(() => buildContract(normalizedMeta, modules), [normalizedMeta, modules]);
-  const [fileIdCopied, setFileIdCopied] = useState(false);
-  const handleCopyFileId = useCallback(async () => {
-    if (!fileId || !navigator.clipboard?.writeText) {
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(fileId);
-      setFileIdCopied(true);
-      window.setTimeout(() => setFileIdCopied(false), 2000);
-    } catch {
-      // 复制失败：静默，用户可重试
-    }
-  }, [fileId]);
   const selectedNode = useMemo<SchemaNode>(
     () => ({
       id: 'gateway-api-meta',
@@ -356,23 +343,6 @@ export function GatewayDocumentConfigPanel({
           <div className="gateway-config-panel__title">
             <div className="gateway-config-panel__name">{gatewayText('meta.title')}</div>
             <div className="gateway-config-panel__type">Gateway.API</div>
-            {fileId ? (
-              <div className="gateway-config-panel__file-id" title={fileId}>
-                <span className="gateway-config-panel__file-id-label">
-                  {gatewayText('meta.fileId')}
-                </span>
-                <span className="gateway-config-panel__file-id-value">{fileId}</span>
-                <button
-                  type="button"
-                  className="gateway-config-panel__file-id-copy"
-                  onClick={() => void handleCopyFileId()}
-                  title={gatewayText(fileIdCopied ? 'meta.copied' : 'meta.copyFileId')}
-                  aria-label={gatewayText(fileIdCopied ? 'meta.copied' : 'meta.copyFileId')}
-                >
-                  {fileIdCopied ? <Check size={12} /> : <Copy size={12} />}
-                </button>
-              </div>
-            ) : null}
           </div>
         </div>
       </div>

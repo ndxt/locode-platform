@@ -113,9 +113,6 @@
   },
   "meta": {
     "title": "API settings",
-    "fileId": "File ID",
-    "copied": "Copied",
-    "copyFileId": "Copy file ID",
     "commonModule": "Common module (default)",
     "selectModule": "Select a module",
     "invalidModules": "The module list format is invalid",
