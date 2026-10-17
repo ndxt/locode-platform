@@ -6,7 +6,7 @@ import { ConfigProvider, theme as antdTheme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '../../../packages/editor-ui/src/styles/editor-ui.css';
-import { ERCanvasRenderer } from '../../../packages/editor-plugins/database-er/src/components/ErCanvas';
+import { ErConsoleFixture } from './er-console-fixture';
 import { createDatabaseSchemaBundle } from '../../../packages/editor-plugins/database-er/src/adapters';
 import { computePhysicalDrift } from '../../../packages/editor-plugins/database-er/src/compare';
 import { useDatabaseErStore } from '../../../packages/editor-plugins/database-er/src/store';
@@ -93,7 +93,7 @@ const orderColumns: ColumnDef[] = [
 const draftTables: DraftTableSnapshot[] = [
   {
     id: 'draft-customer-11',
-    tableName: 'Customer_Account',
+    tableName: 'CUSTOMER_ACCOUNT',
     tableLabelName: '客户账户（蓝色·复合主键）',
     publishStatus: 'S',
     columns: customerColumns,
@@ -101,7 +101,7 @@ const draftTables: DraftTableSnapshot[] = [
   },
   {
     id: 'draft-order-22',
-    tableName: 'Biz_Orders',
+    tableName: 'BIZ_ORDERS',
     tableLabelName: '业务订单（黄色·可编辑数据）',
     publishStatus: 'W',
     columns: orderColumns,
@@ -220,7 +220,7 @@ function Fixture() {
   const [dark, setDark] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [notice, setNotice] = useState(
-    '点击表标题打开抽屉，在“数据”中验证查询、新增、编辑和删除。',
+    '点击表标题打开控制台设计，在“表数据”中验证查询、新增、编辑和删除。',
   );
   const [lastRequest, setLastRequest] = useState('尚未发起命令');
   const [mutations, setMutations] = useState<
@@ -267,7 +267,11 @@ function Fixture() {
                 }
                 if (command === 'locode.database.readCachedSchemaBundle')
                   return structuredClone(cachedBundle);
-                if (command === 'locode.database.persistResourceTableDesign') return undefined;
+                if (command === 'locode.database.persistTableDesign') return undefined;
+                if (command === 'locode.database.listResources')
+                  return {
+                    resources: [{ serviceId: RESOURCE_ID, serviceName: '内存验收库' }],
+                  };
                 if (command === 'locode.database.resolveTableDataSource') {
                   await sleep(200);
                   if (payload.resourceId !== RESOURCE_ID)
@@ -448,7 +452,7 @@ function Fixture() {
           {notice}
         </div>
         <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
-          <ERCanvasRenderer key={generation} context={context} />
+          <ErConsoleFixture key={generation} context={context} />
         </div>
       </main>
     </ConfigProvider>

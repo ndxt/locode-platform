@@ -54,7 +54,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={node}
         displayNode={display}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
         onPublishTable={preview}
@@ -70,11 +69,13 @@ describe('TableManager', () => {
     await screen.findByDisplayValue('NEW_COLUMN');
     fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
     expect(screen.getByRole('button', { name: '查看发布预览' })).toBeDisabled();
-    expect(screen.getByText('请先保存草稿改动')).toBeInTheDocument();
+    expect(
+      screen.getByText('表结构或属性有未保存修改，请先保存，再查看对应的 SQL。'),
+    ).toBeInTheDocument();
     expect(preview).toHaveBeenCalledTimes(1);
   });
 
-  it('explains a published table without pending SQL rather than creating a local SQL string', () => {
+  it('explains a published table without pending SQL using the saved design response', async () => {
     const node: TableNode = {
       id: 'ddl-empty',
       type: 'table',
@@ -96,19 +97,26 @@ describe('TableManager', () => {
       },
     } as DisplayTableNode);
     const preview = vi.fn();
+    const readDdl = vi.fn(async () => ({
+      createSql: 'CREATE TABLE T (ID BIGINT);',
+      publishSql: [],
+    }));
     render(
       <TableManager
         documentNode={node}
         displayNode={display}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
         onPublishTable={preview}
+        onReadTableDdl={readDdl}
         publishDisabledReason="当前没有待发布 SQL。"
       />,
     );
     fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
-    expect(screen.getByText('当前没有待发布 SQL。')).toBeInTheDocument();
+    await screen.findByText('CREATE TABLE T (ID BIGINT);');
+    fireEvent.click(screen.getByRole('tab', { name: '发布 SQL' }));
+    expect(screen.getByText('无发布 SQL，本次无需执行 DDL。')).toBeInTheDocument();
+    expect(readDdl).toHaveBeenCalledOnce();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '查看发布预览' })).toBeDisabled();
     expect(preview).not.toHaveBeenCalled();
@@ -137,7 +145,6 @@ describe('TableManager', () => {
         <TableManager
           documentNode={documentNode}
           displayNode={displayNode}
-          onClose={() => {}}
           onUpdateColumns={() => {}}
           onUpdateTableName={() => {}}
           onSaveColumns={save}
@@ -213,7 +220,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={displayNode}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
         onSaveColumns={save}
@@ -273,7 +279,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={displayNode}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
         onSaveColumns={save}
@@ -346,7 +351,6 @@ describe('TableManager', () => {
     const props = {
       documentNode: node,
       displayNode: display,
-      onClose: () => {},
       onUpdateColumns: () => {},
       onUpdateTableName: () => {},
       onSaveColumns: save,
@@ -436,7 +440,7 @@ describe('TableManager', () => {
       () => {},
       () => {},
     );
-    const props = { onClose: () => {}, onUpdateColumns: () => {}, onUpdateTableName: () => {} };
+    const props = { onUpdateColumns: () => {}, onUpdateTableName: () => {} };
     const view = render(
       <TableManager
         {...props}
@@ -489,7 +493,6 @@ describe('TableManager', () => {
       documentNode = { ...documentNode, data: { ...documentNode.data, columns } };
     });
     const props = {
-      onClose: () => {},
       onUpdateColumns: () => {},
       onUpdateTableName: () => {},
       onSaveColumns: onSave,
@@ -575,7 +578,6 @@ describe('TableManager', () => {
         documentNode={documentNode}
         displayNode={displayNode}
         onSaveProperties={save}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -645,13 +647,11 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
     );
 
-    expect(screen.getByText('客户表')).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /中文名/ })).toBeInTheDocument();
     expect(screen.getByText('客户编码')).toBeInTheDocument();
     expect(screen.queryByText('状态')).not.toBeInTheDocument();
@@ -690,7 +690,6 @@ describe('TableManager', () => {
         documentNode={null}
         displayNode={withCompareKinds(displayNode)}
         readOnly
-        onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
         onUpdateTableName={() => {}}
       />,
@@ -731,7 +730,6 @@ describe('TableManager', () => {
     return {
       documentNode,
       displayNode,
-      onClose: vi.fn(),
       onUpdateColumns: vi.fn(),
       onUpdateTableName: vi.fn(),
       onSaveColumns: vi.fn(async () => undefined),
@@ -909,7 +907,6 @@ describe('TableManager', () => {
         documentNode={null}
         displayNode={withCompareKinds(displayNode)}
         showMetadataSyncAction
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
         onSyncMetadata={onSyncMetadata}
@@ -976,7 +973,6 @@ describe('TableManager', () => {
         }}
         hasRemoteTableDataSource
         onTableDataPageChange={onTableDataPageChange}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1053,7 +1049,6 @@ describe('TableManager', () => {
             },
           }}
           onTableDataTabActiveChange={setActive}
-          onClose={() => {}}
           onUpdateColumns={() => {}}
           onUpdateTableName={() => {}}
         />
@@ -1132,7 +1127,6 @@ describe('TableManager', () => {
         }
         tableDataUnavailableReason={available ? undefined : '元数据读取失败'}
         tableDataActions={{ onUpdate }}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />
@@ -1191,7 +1185,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1262,7 +1255,6 @@ describe('TableManager', () => {
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
         fieldTypeLabels={{ string: '字符串', double: '双精度浮点型', datetime: '日期时间型' }}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1322,7 +1314,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1386,7 +1377,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1435,7 +1425,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1489,7 +1478,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1559,7 +1547,6 @@ describe('TableManager', () => {
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
         fieldTypeLabels={{ string: '字符串', long: '长整型' }}
-        onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
         onSaveColumns={onSaveColumns}
         onEditStateChange={onEditStateChange}
@@ -1577,7 +1564,6 @@ describe('TableManager', () => {
         documentNode={documentNode}
         displayNode={withCompareKinds(structuredClone(displayNode))}
         fieldTypeLabels={{ string: '字符串', long: '长整型' }}
-        onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
         onSaveColumns={onSaveColumns}
         onEditStateChange={onEditStateChange}
@@ -1647,7 +1633,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onSaveColumns={onSaveColumns}
         onPublishTable={onPublishTable}
@@ -1732,7 +1717,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1797,7 +1781,6 @@ describe('TableManager', () => {
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,
@@ -1865,7 +1848,6 @@ describe('TableManager', () => {
         displayNode={withCompareKinds(displayNode)}
         showMetadataSyncAction
         onSyncMetadata={() => {}}
-        onClose={() => {}}
         onUpdateColumns={() => {}}
         onUpdateTableName={() => {}}
       />,

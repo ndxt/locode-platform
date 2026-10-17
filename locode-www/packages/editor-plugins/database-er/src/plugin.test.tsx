@@ -26,6 +26,10 @@ describe('databaseErPlugin', () => {
     expect(
       databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes),
     ).toEqual([['db']]);
+    expect(databaseErPlugin.contributes?.bottomPanelTabs?.map((tab) => tab.id)).toEqual([
+      'database-design',
+    ]);
+    expect(databaseErPlugin.contributes?.bottomPanelTabs?.[0]?.fileTypes).toEqual(['db']);
   });
 
   it('registers the global resource editor command', () => {

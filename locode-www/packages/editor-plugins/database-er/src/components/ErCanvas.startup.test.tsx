@@ -7,7 +7,7 @@ import type {
   PluginPersistenceService,
   SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { ERCanvasRenderer } from './ErCanvas';
+import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
 import { waitForErCanvasPaint } from './er-canvas-startup';
 import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
 import { useDatabaseErStore } from '../store';

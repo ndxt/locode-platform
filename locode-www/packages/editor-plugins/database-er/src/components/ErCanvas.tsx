@@ -10,6 +10,11 @@ import {
 import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
+  DatabaseDesignPortal,
+  DATABASE_DESIGN_TAB_ID,
+  type DatabaseDesignPanels,
+} from '../design-panel';
+import {
   assertWorkspaceWritable,
   EDITOR_UNSAVED_TAB_REASON,
   History,
@@ -52,7 +57,6 @@ import {
   type MinimapModel,
 } from '@shenbi/editor-ui';
 import type { MetadataColumnBehaviorPersistenceFields } from '@shenbi/schema';
-import { resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
 import {
   Download,
   Filter,
@@ -168,6 +172,7 @@ import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
   editSessions?: DatabaseEditSessions | undefined;
+  designPanels: DatabaseDesignPanels;
   context: CanvasRendererRenderContext;
 }
 
@@ -530,7 +535,7 @@ function validateNewDraftTableForm(
   return undefined;
 }
 
-export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProps) {
+export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanvasRendererProps) {
   const locale = useErLocale();
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
@@ -562,7 +567,11 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const wasTableSearchActiveRef = useRef(false);
   const tableSearchViewportSnapshotRef = useRef<Viewport | null>(null);
   const selectedNodeIdRef = useRef<string | null>(null);
-  const tableDrawerHeightRef = useRef<number | undefined>(undefined);
+  const requestDesignPanelRef = useRef(context.canvasHost.interaction.requestBottomPanelTab);
+  requestDesignPanelRef.current = context.canvasHost.interaction.requestBottomPanelTab;
+  const openDesignPanel = useCallback(() => {
+    requestDesignPanelRef.current?.(DATABASE_DESIGN_TAB_ID);
+  }, []);
   const tableFocusRequestIdRef = useRef(0);
   const rendererLifecycleRef = useRef(0);
   const resourceLoadTokenRef = useRef(0);
@@ -607,7 +616,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [tableDrawerHeight, setTableDrawerHeight] = useState<number | undefined>(undefined);
   const [selectedTableData, setSelectedTableData] = useState<DatabaseTableDataReadResult | null>(
     null,
   );
@@ -679,21 +687,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     dataLeaveGuard.current = guard;
   }, []);
   const updateSelectedNodeId = useCallback(async (nodeId: string | null) => {
-    if (nodeId === selectedNodeIdRef.current) return;
-    if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return;
-    tableFocusRequestIdRef.current += 1;
+    if (nodeId === selectedNodeIdRef.current) return true;
+    const requestId = ++tableFocusRequestIdRef.current;
+    if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return false;
+    if (tableFocusRequestIdRef.current !== requestId) return false;
     selectedNodeIdRef.current = nodeId;
     setSelectedNodeId(nodeId);
+    return true;
   }, []);
-  const handleTableDrawerHeightChange = useCallback((height: number) => {
-    if (!Number.isFinite(height) || height <= 0) {
-      return;
-    }
-    tableDrawerHeightRef.current = height;
-    setTableDrawerHeight((current) =>
-      current !== undefined && Math.abs(current - height) < 0.5 ? current : height,
-    );
-  }, []);
+  useEffect(() => {
+    if (selectedNodeId || selectedRelationEdgeId) openDesignPanel();
+  }, [selectedNodeId, selectedRelationEdgeId, openDesignPanel]);
   const isCanvasInteracting = isNodeDragging || isViewportPanning;
   const feedbackAccess = useMemo(
     () =>
@@ -2338,12 +2342,9 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         }
         selectedNodeIdRef.current = nodeId;
         setSelectedNodeId(nodeId);
+        setSelectedRelationEdgeId(null);
       }
-      if (tableDrawerHeightRef.current === undefined) {
-        const initialHeight = resolveEditorDrawerHeight();
-        tableDrawerHeightRef.current = initialHeight;
-        setTableDrawerHeight(initialHeight);
-      }
+      openDesignPanel();
 
       for (let frame = 0; frame < 16; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -2383,7 +2384,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         const nextViewport = buildErTableFocusViewport({
           bounds,
           viewportSize: focusViewportSize,
-          drawerHeight: tableDrawerHeightRef.current ?? 0,
         });
         if (!nextViewport) {
           return 'focused';
@@ -2397,7 +2397,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       }
       return tableFocusRequestIdRef.current === requestId ? 'not-found' : 'superseded';
     },
-    [setViewportImmediately, viewportSize.height, viewportSize.width],
+    [openDesignPanel, setViewportImmediately, viewportSize.height, viewportSize.width],
   );
 
   const handleHoverColumn = useCallback((nodeId: string, columnName: string | null) => {
@@ -2749,7 +2749,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
   );
 
   const applyTemporarySearchLayout = useCallback(
-    (options: { duration?: number; hasBottomDrawer?: boolean } = {}) => {
+    (options: { duration?: number } = {}) => {
       if (!isTableSearchActive || filteredVisibleGraph.nodes.length === 0) {
         setTemporarySearchPositions(new Map());
         return;
@@ -2759,7 +2759,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         edges: filteredVisibleGraph.edges,
         measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
         viewportSize,
-        hasBottomDrawer: Boolean(options.hasBottomDrawer),
       });
       setTemporarySearchPositions(new Map(layoutResult.positions));
       fitTemporarySearchLayout(layoutResult, filteredVisibleGraph.nodes, options.duration);
@@ -3825,7 +3824,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         edges: visibleGraph.edges,
         measurements: toErAutoLayoutMeasurements(latestCanvasNodesRef.current),
         viewportSize,
-        hasBottomDrawer: Boolean(selectedNodeId),
       });
 
       const nextCanvasNodes = latestCanvasNodesRef.current.map((node) => {
@@ -3873,7 +3871,7 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
 
         void reactFlowInstance.current?.fitView({
           nodes: visibleGraph.nodes.map((node) => ({ id: node.id })),
-          padding: selectedNodeId ? 0.28 : 0.2,
+          padding: 0.2,
           duration,
           maxZoom: FIT_VIEW_MAX_ZOOM,
         });
@@ -3885,7 +3883,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
       document,
       isLocodeResourceFile,
       replaceDocument,
-      selectedNodeId,
       setViewportImmediately,
       visibleGraph.edges,
       visibleGraph.nodes,
@@ -3898,7 +3895,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     if (isTableSearchActive) {
       applyTemporarySearchLayout({
         duration: 220,
-        hasBottomDrawer: Boolean(selectedNodeId),
       });
       return;
     }
@@ -3909,7 +3905,6 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
     applyTemporarySearchLayout,
     cancelPendingTableFocus,
     isTableSearchActive,
-    selectedNodeId,
   ]);
 
   useEffect(() => {
@@ -4936,17 +4931,17 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
           if (shouldIgnoreNodeSelection(event.target)) {
             return;
           }
-          setSelectedRelationEdgeId(null);
           void focusTableNodeInVisibleArea(node.id, { select: true });
         }}
-        onPaneClick={() => {
-          updateSelectedNodeId(null);
+        onPaneClick={async () => {
+          if (!(await updateSelectedNodeId(null))) return;
           setSelectedRelationEdgeId(null);
         }}
-        onEdgeClick={(event, edge) => {
+        onEdgeClick={async (event, edge) => {
           event.stopPropagation();
-          updateSelectedNodeId(null);
-          setSelectedRelationEdgeId((current) => (current === edge.id ? null : edge.id));
+          if (!(await updateSelectedNodeId(null))) return;
+          setSelectedRelationEdgeId(edge.id);
+          openDesignPanel();
         }}
         onEdgeMouseEnter={(_, edge) => {
           if (!isCanvasInteractingRef.current) {
@@ -5256,143 +5251,146 @@ export function ERCanvasRenderer({ context, editSessions }: ERCanvasRendererProp
         />
       )}
 
-      {selectedRelationEdge && selectedRelationParent && selectedRelationChild && (
-        <RelationManager
-          key={`${fileId}:${selectedRelationEdge.id}`}
-          edge={selectedRelationEdge}
-          parent={selectedRelationParent}
-          child={selectedRelationChild}
-          readOnly={designLocked}
-          initialHeight={tableDrawerHeight}
-          onHeightChange={handleTableDrawerHeightChange}
-          onClose={() => setSelectedRelationEdgeId(null)}
-          publishDisabledReason={
-            buildRelationPublishRows(document, compareResult?.metadataSnapshot.tables ?? []).find(
-              (row) => row.edge.id === selectedRelationEdge.id,
-            )?.disabledReason
-          }
-          onPublish={
-            isLocodeResourceFile && commandAccess
-              ? async () => {
-                  const row = buildRelationPublishRows(
-                    latestDocumentRef.current,
-                    compareResultRef.current?.metadataSnapshot.tables ?? [],
-                  ).find((item) => item.edge.id === selectedRelationEdge.id);
-                  if (!row)
-                    throw new ErDisplayError(
-                      erMessage('ui.theRelationWasRemovedSelectARelationAgain'),
-                    );
-                  const relation = await publishRelation(row, operationIdentity);
-                  acceptPublishedRelation(row.edge.id, relation, operationIdentity);
-                }
-              : undefined
-          }
-          onSave={(values) =>
-            replaceDocument(
-              updateDocumentRelation(latestDocumentRef.current, selectedRelationEdge.id, values),
-            )
-          }
-        />
-      )}
+      <DatabaseDesignPortal panels={designPanels} fileId={fileId}>
+        {selectedRelationEdge && selectedRelationParent && selectedRelationChild && (
+          <RelationManager
+            key={`${fileId}:${selectedRelationEdge.id}`}
+            edge={selectedRelationEdge}
+            parent={selectedRelationParent}
+            child={selectedRelationChild}
+            readOnly={designLocked}
+            publishDisabledReason={
+              buildRelationPublishRows(document, compareResult?.metadataSnapshot.tables ?? []).find(
+                (row) => row.edge.id === selectedRelationEdge.id,
+              )?.disabledReason
+            }
+            onPublish={
+              isLocodeResourceFile && commandAccess
+                ? async () => {
+                    const row = buildRelationPublishRows(
+                      latestDocumentRef.current,
+                      compareResultRef.current?.metadataSnapshot.tables ?? [],
+                    ).find((item) => item.edge.id === selectedRelationEdge.id);
+                    if (!row)
+                      throw new ErDisplayError(
+                        erMessage('ui.theRelationWasRemovedSelectARelationAgain'),
+                      );
+                    const relation = await publishRelation(row, operationIdentity);
+                    acceptPublishedRelation(row.edge.id, relation, operationIdentity);
+                  }
+                : undefined
+            }
+            onSave={(values) =>
+              replaceDocument(
+                updateDocumentRelation(latestDocumentRef.current, selectedRelationEdge.id, values),
+              )
+            }
+          />
+        )}
 
-      {selectedNode ? (
-        <TableManager
-          key={`${fileId}:${selectedNode.id}`}
-          editSession={editSessions?.acquire(
-            fileId,
-            selectedNode.data.resourceId ?? document.locodeResource?.serviceId ?? '',
-            selectedNode.data.tableName,
-            document.protectionScope,
-          )}
-          documentNode={selectedDocumentNode}
-          displayNode={selectedNode}
-          readOnly={
-            designLocked ||
-            Boolean(selectedNode.data.isReadonly) ||
-            (isLocodeResourceFile && !selectedCompareTable)
-          }
-          missingDraftActions={
-            isSelectedOrphanReference
+        {selectedNode ? (
+          <TableManager
+            key={`${fileId}:${selectedNode.id}`}
+            editSession={editSessions?.acquire(
+              fileId,
+              selectedNode.data.resourceId ?? document.locodeResource?.serviceId ?? '',
+              selectedNode.data.tableName,
+              document.protectionScope,
+            )}
+            documentNode={selectedDocumentNode}
+            displayNode={selectedNode}
+            readOnly={
+              designLocked ||
+              Boolean(selectedNode.data.isReadonly) ||
+              (isLocodeResourceFile && !selectedCompareTable)
+            }
+            missingDraftActions={
+              isSelectedOrphanReference
+                ? {
+                    creating: isCreatingMissingDraft,
+                    disabled: designLocked || !commandAccess,
+                    error:
+                      missingDraftCreation?.nodeId === selectedNode.id
+                        ? missingDraftCreation.error
+                        : undefined,
+                    createDisabledReason: hasSelectedPhysicalTable
+                      ? erText(
+                          'ui.thePhysicalTableAlreadyExistsUseSynchronizationOrReverseEngineering',
+                        )
+                      : selectedDocumentNode?.data.tableType !== undefined &&
+                          selectedDocumentNode.data.tableType !== 'T'
+                        ? erText('ui.thisReferenceIsNotARegularTableATableDefinitionDraftCannot')
+                        : undefined,
+                    onCreate: handleCreateMissingDraft,
+                    onRemove: handleRemoveOrphanReference,
+                  }
+                : undefined
+            }
+            tableDataMode={isLocodeResourceFile ? 'remote' : 'mock'}
+            tableDataResult={selectedTableData}
+            tableDataLoading={selectedTableDataLoading}
+            tableDataError={selectedTableDataError}
+            hasRemoteTableDataSource={Boolean(selectedMetadataTableId) || selectedTableDataLoading}
+            tableDataUnavailableReason={selectedTableDataError ?? selectedDataSource.reason}
+            tableDataActions={selectedTableDataActions}
+            metadataColumns={selectedMetadataTable?.columns}
+            tableProperties={selectedTableProperties}
+            resourceName={
+              document.resources?.find((item) => item.resourceId === selectedNode.data.resourceId)
+                ?.resourceName ??
+              document.locodeResource?.serviceName ??
+              selectedNode.data.resourceId ??
+              ''
+            }
+            resourceOptions={tableResourceOptions}
+            canEditTableIdentity={
+              selectedNode.data.publishStatus === 'N' && !selectedMetadataTableId
+            }
+            onSaveProperties={isLocodeResourceFile ? handleSaveTableProperties : undefined}
+            onConfigureMetadataColumn={
+              selectedMetadataTableId ? handleConfigureMetadataColumn : undefined
+            }
+            onRefreshTableData={isLocodeResourceFile ? refreshSelectedTableData : undefined}
+            onTableDataTabActiveChange={
+              isLocodeResourceFile ? setSelectedTableDataActive : undefined
+            }
+            showMetadataSyncAction={canSyncSelectedNodeMetadata}
+            onUpdateColumns={handleUpdateColumns}
+            onUpdateTableName={handleUpdateTableName}
+            fieldTypeLabels={fieldTypeLabels}
+            onSaveColumns={handleSaveColumns}
+            onEditStateChange={reportTableEditState}
+            onDataLeaveGuardChange={registerDataLeaveGuard}
+            canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
+            saveDisabledReason={
+              isLocodeResourceFile && !selectedCompareTable?.draftTableId
+                ? erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft')
+                : undefined
+            }
+            onPublishTable={() =>
+              executePush(selectedNode.data.tableName, selectedNode.data.resourceId)
+            }
+            canPublishTable={canPublishSelectedTable}
+            isPublishingTable={publishingTableName === selectedNode.data.tableName}
+            publishDisabledReason={selectedTablePublishDisabledReason}
+            onReadTableDdl={readSelectedTableDdl}
+            ddlRevision={`${selectedDraftTable?.draftFingerprint ?? selectedDocumentNode?.data.draftFingerprint ?? ''}:${compareResult?.scannedAt ?? ''}`}
+            {...(canSyncSelectedNodeMetadata
               ? {
-                  creating: isCreatingMissingDraft,
-                  disabled: designLocked || !commandAccess,
-                  error:
-                    missingDraftCreation?.nodeId === selectedNode.id
-                      ? missingDraftCreation.error
-                      : undefined,
-                  createDisabledReason: hasSelectedPhysicalTable
-                    ? erText(
-                        'ui.thePhysicalTableAlreadyExistsUseSynchronizationOrReverseEngineering',
-                      )
-                    : selectedDocumentNode?.data.tableType !== undefined &&
-                        selectedDocumentNode.data.tableType !== 'T'
-                      ? erText('ui.thisReferenceIsNotARegularTableATableDefinitionDraftCannot')
-                      : undefined,
-                  onCreate: handleCreateMissingDraft,
-                  onRemove: handleRemoveOrphanReference,
+                  onSyncMetadata: () => {
+                    void executeMetadataSync(
+                      selectedNode.data.tableName,
+                      selectedNode.data.resourceId,
+                    );
+                  },
                 }
-              : undefined
-          }
-          tableDataMode={isLocodeResourceFile ? 'remote' : 'mock'}
-          tableDataResult={selectedTableData}
-          tableDataLoading={selectedTableDataLoading}
-          tableDataError={selectedTableDataError}
-          hasRemoteTableDataSource={Boolean(selectedMetadataTableId) || selectedTableDataLoading}
-          tableDataUnavailableReason={selectedTableDataError ?? selectedDataSource.reason}
-          tableDataActions={selectedTableDataActions}
-          metadataColumns={selectedMetadataTable?.columns}
-          tableProperties={selectedTableProperties}
-          resourceName={
-            document.resources?.find((item) => item.resourceId === selectedNode.data.resourceId)
-              ?.resourceName ??
-            document.locodeResource?.serviceName ??
-            selectedNode.data.resourceId ??
-            ''
-          }
-          resourceOptions={tableResourceOptions}
-          canEditTableIdentity={selectedNode.data.publishStatus === 'N' && !selectedMetadataTableId}
-          onSaveProperties={isLocodeResourceFile ? handleSaveTableProperties : undefined}
-          onConfigureMetadataColumn={
-            selectedMetadataTableId ? handleConfigureMetadataColumn : undefined
-          }
-          onRefreshTableData={isLocodeResourceFile ? refreshSelectedTableData : undefined}
-          onTableDataTabActiveChange={isLocodeResourceFile ? setSelectedTableDataActive : undefined}
-          showMetadataSyncAction={canSyncSelectedNodeMetadata}
-          initialHeight={tableDrawerHeight}
-          onHeightChange={handleTableDrawerHeightChange}
-          onClose={() => updateSelectedNodeId(null)}
-          onUpdateColumns={handleUpdateColumns}
-          onUpdateTableName={handleUpdateTableName}
-          fieldTypeLabels={fieldTypeLabels}
-          onSaveColumns={handleSaveColumns}
-          onEditStateChange={reportTableEditState}
-          onDataLeaveGuardChange={registerDataLeaveGuard}
-          canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
-          saveDisabledReason={
-            isLocodeResourceFile && !selectedCompareTable?.draftTableId
-              ? erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft')
-              : undefined
-          }
-          onPublishTable={() =>
-            executePush(selectedNode.data.tableName, selectedNode.data.resourceId)
-          }
-          canPublishTable={canPublishSelectedTable}
-          isPublishingTable={publishingTableName === selectedNode.data.tableName}
-          publishDisabledReason={selectedTablePublishDisabledReason}
-          onReadTableDdl={readSelectedTableDdl}
-          ddlRevision={`${selectedDraftTable?.draftFingerprint ?? selectedDocumentNode?.data.draftFingerprint ?? ''}:${compareResult?.scannedAt ?? ''}`}
-          {...(canSyncSelectedNodeMetadata
-            ? {
-                onSyncMetadata: () => {
-                  void executeMetadataSync(
-                    selectedNode.data.tableName,
-                    selectedNode.data.resourceId,
-                  );
-                },
-              }
-            : {})}
-        />
-      ) : null}
+              : {})}
+          />
+        ) : null}
+        {!selectedNode && !selectedRelationEdge && (
+          <div className="er-design-panel__empty">{erText('ui.selectATableOrRelationToEdit')}</div>
+        )}
+      </DatabaseDesignPortal>
     </div>
   );
 }

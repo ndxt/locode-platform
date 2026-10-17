@@ -163,24 +163,21 @@ describe('er-canvas-layout', () => {
     }
   });
 
-  it('builds a viewport that keeps the graph inside the bottom drawer safe area', () => {
+  it('builds a viewport that fits the resized canvas using standard bottom margins', () => {
     const result = buildErAutoLayout(
       [createTableNode('users', 8), createTableNode('ai_logs', 18)],
       {
-        viewportSize: { width: 1200, height: 900 },
-        hasBottomDrawer: true,
+        viewportSize: { width: 1200, height: 500 },
       },
     );
     const viewport = buildErAutoLayoutViewport({
       bounds: result.bounds,
-      viewportSize: { width: 1200, height: 900 },
+      viewportSize: { width: 1200, height: 500 },
       safeMargins: result.safeMargins,
       maxZoom: 1,
     })!;
 
     const screenBottom = viewport.y + (result.bounds!.y + result.bounds!.height) * viewport.zoom;
-    expect(screenBottom).toBeLessThanOrEqual(
-      900 - ER_AUTO_LAYOUT_CONFIG.safeMarginBottomWithDrawer,
-    );
+    expect(screenBottom).toBeLessThanOrEqual(500 - ER_AUTO_LAYOUT_CONFIG.safeMarginBottom);
   });
 });

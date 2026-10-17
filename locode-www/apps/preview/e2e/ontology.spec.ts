@@ -9,6 +9,48 @@ async function open(page: Page) {
 const viewportTransform = (page: Page) =>
   page.locator('.ontology-flow .react-flow__viewport').getAttribute('style');
 
+test('narrow console keeps labels on one line and scrolls tabs without hiding window controls', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+  const panel = page.getByTestId('host-bottom-panel');
+  await panel.evaluate((element) => {
+    element.style.width = '320px';
+  });
+  const tablist = panel.getByRole('tablist');
+  await expect(panel.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const metrics = await tablist.evaluate((element) => ({
+    scrollWidth: element.scrollWidth,
+    clientWidth: element.clientWidth,
+    labels: Array.from(element.querySelectorAll<HTMLElement>('[role=tab]')).map((tab) => ({
+      whiteSpace: getComputedStyle(tab).whiteSpace,
+      flexShrink: getComputedStyle(tab).flexShrink,
+      top: tab.getBoundingClientRect().top,
+      height: tab.getBoundingClientRect().height,
+    })),
+  }));
+  expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
+  expect(new Set(metrics.labels.map((label) => label.top)).size).toBe(1);
+  for (const label of metrics.labels) {
+    expect(label.whiteSpace).toBe('nowrap');
+    expect(label.flexShrink).toBe('0');
+    expect(label.height).toBeLessThanOrEqual(36);
+  }
+  await panel.getByRole('tab', { name: '版本管理', exact: true }).click();
+  const panelBounds = (await panel.boundingBox())!;
+  for (const name of ['最大化控制台', '关闭底部面板']) {
+    const button = panel.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    const bounds = (await button.boundingBox())!;
+    expect(bounds.x).toBeGreaterThanOrEqual(panelBounds.x);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(panelBounds.x + panelBounds.width);
+  }
+});
+
 test('model issues follow unsaved content in the console and leave the canvas clear', async ({
   page,
 }, testInfo) => {
@@ -33,7 +75,7 @@ test('model issues follow unsaved content in the console and leave the canvas cl
     (await panel.getByRole('tab').allTextContents()).map((label) =>
       label.replace(/\s*\d+$/, '').trim(),
     ),
-  ).toEqual(['问题', '字段', '校验与发布', '文件资源', '版本管理']);
+  ).toEqual(['问题', '设计', '校验与发布', '文件资源', '版本管理']);
   await page.screenshot({ path: testInfo.outputPath('ontology-console-problems.png') });
   await page.getByText('第二个模型', { exact: true }).click();
   await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(
@@ -165,14 +207,14 @@ test('creates fields, actions and permissions from an empty object, then binds a
   await inspector.getByRole('button', { name: '新增字段', exact: true }).click();
   const panel = page.getByTestId('host-bottom-panel');
   await expect(panel).toHaveCount(1);
-  await expect(panel.getByRole('tab', { name: '字段', exact: true })).toHaveAttribute(
+  await expect(panel.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
   const input = panel.getByRole('grid').locator('input:not([type=checkbox])');
   await input.fill('仓位');
   await page.getByRole('tab', { name: /^校验与发布/ }).click();
-  await page.getByRole('tab', { name: '字段', exact: true }).click();
+  await page.getByRole('tab', { name: '设计', exact: true }).click();
   await expect(panel.getByRole('gridcell', { name: '仓位', exact: true })).toBeVisible();
   await panel.getByRole('button', { name: '关闭底部面板' }).click();
   await inspector.getByRole('button', { name: '新增动作', exact: true }).click();
@@ -218,7 +260,7 @@ test('shared bottom panel maximizes, restores and keeps cell edits when switchin
   await page.getByText('第二个模型', { exact: true }).click();
   await expect(panel.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
   await page.getByText('库存本体论', { exact: true }).click();
-  await expect(panel.getByRole('tab', { name: '字段', exact: true })).toHaveAttribute(
+  await expect(panel.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );

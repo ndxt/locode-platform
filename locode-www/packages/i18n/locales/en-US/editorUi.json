@@ -660,11 +660,6 @@
       "moveUp": "Move up",
       "moveDown": "Move down"
     },
-    "drawer": {
-      "title": "Field details drawer",
-      "resize": "Resize drawer height",
-      "close": "Close"
-    },
     "tabs": {
       "loading": "Loading",
       "remoteConflict": "Remote MCP changes conflict with unsaved local content"

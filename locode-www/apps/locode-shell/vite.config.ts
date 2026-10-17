@@ -152,10 +152,6 @@ export default defineConfig(({ command }) => {
           __dirname,
           '../../packages/editor-ui/src/ui/JsonDocumentEditor.tsx',
         ),
-        '@shenbi/editor-ui/editor-drawer': path.resolve(
-          __dirname,
-          '../../packages/editor-ui/src/ui/EditorDrawer.tsx',
-        ),
         '@shenbi/editor-ui/canvas-controls': path.resolve(
           __dirname,
           '../../packages/editor-ui/src/canvas-controls.ts',

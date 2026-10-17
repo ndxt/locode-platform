@@ -10,7 +10,6 @@ export interface OntologyViewState {
   selectedByLayer: Partial<Record<OntologyLayer, string[]>>;
   search: string;
   drawer: { object: number; property?: number } | undefined;
-  drawerHeight: number;
   viewports: Partial<Record<OntologyLayer, OntologyViewport>>;
   positions: OntologyPositions;
   reveal: { target: string; sequence: number } | undefined;
@@ -22,7 +21,6 @@ const initial = (): OntologyViewState => ({
   selectedByLayer: {},
   search: '',
   drawer: undefined,
-  drawerHeight: 360,
   viewports: {},
   positions: {},
   reveal: undefined,

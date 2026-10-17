@@ -1,9 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
 import { erBatchFixture, erMultiBatchFixture, updateFixtureDrift } from './fixtures/er-batch-data';
 
+test.setTimeout(60_000);
+
 async function backend(page: Page, multi = false) {
   await page.route('**/apis/**', (route) => route.abort());
-  const { bundle } = multi ? erMultiBatchFixture() : erBatchFixture();
+  const { bundle, document } = multi ? erMultiBatchFixture() : erBatchFixture();
   const state = {
     calls: [] as {
       command: string;
@@ -14,6 +16,34 @@ async function backend(page: Page, multi = false) {
   await page.route('**/__er_fixture__/command', async (route) => {
     const { command, payload } = route.request().postDataJSON();
     state.calls.push({ command, payload });
+    if (command === 'locode.database.openResourceDraft')
+      return route.fulfill({
+        json: {
+          resource: { serviceId: 'fixture-db', serviceName: '测试数据库' },
+          fileId: 'local-db-file',
+          document,
+          schemaBundle: bundle,
+          schemaBundleSource: 'module',
+        },
+      });
+    if (command === 'locode.database.listResources')
+      return route.fulfill({
+        json: {
+          resources: multi
+            ? [
+                { serviceId: 'db-a', serviceName: '数据库 A' },
+                { serviceId: 'db-b', serviceName: '数据库 B' },
+              ]
+            : [{ serviceId: 'fixture-db', serviceName: '测试数据库' }],
+        },
+      });
+    if (command === 'locode.database.listPhysicalTables')
+      return route.fulfill({
+        json: bundle.physical.tables.map((table) => ({
+          tableName: table.tableName,
+          label: table.tableLabelName,
+        })),
+      });
     if (command === 'locode.database.enqueueDiffScan')
       return route.fulfill({ json: { status: 'success', message: 'ok' } });
     if (command === 'locode.database.readCachedSchemaBundle')
@@ -22,14 +52,14 @@ async function backend(page: Page, multi = false) {
       return route.fulfill({
         json: {
           fingerprint: `review-${payload.tableId}`,
-          sql: payload.tableName === 'orders' ? ['CREATE TABLE orders (id INT PRIMARY KEY)'] : [],
+          sql: payload.tableName === 'ORDERS' ? ['CREATE TABLE ORDERS (ID INT PRIMARY KEY)'] : [],
           metadataBefore: {},
           metadataAfter: { objectTitle: 'title' },
         },
       });
     if (command === 'locode.database.publishTable') {
       if (multi) return route.fulfill({ json: bundle });
-      if (payload.tableName === 'outside' && state.failOutside)
+      if (payload.tableName === 'OUTSIDE' && state.failOutside)
         return route.fulfill({
           status: 400,
           json: { message: '字段校验失败；请修复后重试。'.repeat(30) },
@@ -62,14 +92,14 @@ test('toolbar publishes across groups, keeps search selection, and retries only 
   await page.goto('/er-batch-e2e.html');
   await page.getByRole('textbox', { name: '搜索表', exact: true }).fill('orders');
   await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: '批量发布表' });
-  await expect(panel.getByRole('checkbox', { name: '选择表 outside', exact: true })).toHaveCount(0);
+  const panel = page.getByRole('dialog', { name: '发布', exact: true });
+  await expect(panel.getByRole('checkbox', { name: '选择表 OUTSIDE', exact: true })).toHaveCount(0);
   await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
-  await expect(panel.getByRole('checkbox', { name: '选择表 outside', exact: true })).toBeChecked();
-  await expect(panel.getByRole('checkbox', { name: '选择表 already', exact: true })).toBeDisabled();
+  await expect(panel.getByRole('checkbox', { name: '选择表 OUTSIDE', exact: true })).toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: '选择表 ALREADY', exact: true })).toBeDisabled();
   await panel.getByRole('textbox', { name: '搜索批量操作表' }).fill('orders');
   await panel.getByRole('button', { name: '预览变更（2）' }).click();
-  await expect(panel.getByLabel('发布 SQL 预览')).toContainText('outside');
+  await expect(panel.getByLabel('发布 SQL 预览')).toContainText('OUTSIDE');
   await panel.getByRole('button', { name: '确认发布（2）' }).click();
   await expect(panel).toContainText('成功 1 · 跳过 0 · 失败 1 · 待核实 0');
   state.failOutside = false;
@@ -77,7 +107,7 @@ test('toolbar publishes across groups, keeps search selection, and retries only 
   await panel.screenshot({ path: 'test-results/er-batch-partial.png' });
   const errorRow = panel
     .getByRole('row')
-    .filter({ has: page.getByRole('checkbox', { name: '选择表 outside', exact: true }) });
+    .filter({ has: page.getByRole('checkbox', { name: '选择表 OUTSIDE', exact: true }) });
   expect((await errorRow.boundingBox())!.height).toBeLessThan(100);
   await panel.getByRole('button', { name: '仅重试失败项（1）' }).click();
   await panel.getByRole('button', { name: '确认发布（1）' }).click();
@@ -100,7 +130,7 @@ test('reverse engineering includes physical-only tables without overwriting draf
   const panel = page.getByRole('dialog', { name: '批量反向工程表' });
   await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
   await expect(
-    panel.getByRole('checkbox', { name: '选择表 physical_only', exact: true }),
+    panel.getByRole('checkbox', { name: '选择表 PHYSICAL_ONLY', exact: true }),
   ).toBeChecked();
   await expect(panel.getByRole('button', { name: '确认反向工程（3）' })).toBeDisabled();
   await panel
@@ -112,38 +142,43 @@ test('reverse engineering includes physical-only tables without overwriting draf
     state.calls
       .filter((c) => c.command === 'locode.database.syncSingleTableMetadata')
       .map((c) => c.payload.tableName),
-  ).toEqual(['outside', 'already', 'physical_only']);
+  ).toEqual(['OUTSIDE', 'ALREADY', 'PHYSICAL_ONLY']);
 });
 
 test('active field edits block toolbar refresh and remain intact', async ({ page }) => {
   const state = await backend(page);
   await page.goto('/er-batch-e2e.html');
-  await page.locator('.react-flow__node').filter({ hasText: 'orders' }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'ORDERS' }).click();
   const add = page.getByRole('button', { name: '新增字段', exact: true });
   await add.click();
   const input = page.locator('.er-table-drawer__rdg input:not([type="checkbox"])');
   await input.fill('unsaved_field');
+  const console = page.getByTestId('host-bottom-panel');
+  await console.getByRole('tab', { name: /^问题/ }).click();
+  await expect(page.locator('.er-design-details')).toHaveCount(0);
+  await console.getByRole('tab', { name: '设计', exact: true }).click();
+  await expect(page.getByRole('gridcell', { name: 'UNSAVED_FIELD', exact: true })).toBeVisible();
   const before = state.calls.length;
   await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('请先在下方保存草稿');
-  await expect(page.getByRole('dialog', { name: '批量发布表' })).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: '发布', exact: true })).toHaveCount(0);
   expect(
     state.calls.slice(before).some((c) => c.command === 'locode.database.enqueueDiffScan'),
   ).toBe(false);
-  await expect(page.getByRole('gridcell', { name: 'unsaved_field', exact: true })).toBeVisible();
+  await expect(page.getByRole('gridcell', { name: 'UNSAVED_FIELD', exact: true })).toBeVisible();
 });
 
-test('the drawer publication entry selects only its own table', async ({ page }) => {
+test('the design publication entry selects only its own table', async ({ page }) => {
   const state = await backend(page);
   await page.goto('/er-batch-e2e.html');
-  await page.locator('.react-flow__node').filter({ hasText: 'orders' }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'ORDERS' }).click();
   await page
-    .getByRole('region', { name: '字段详情抽屉' })
+    .getByRole('region', { name: '表详情' })
     .getByRole('button', { name: '发布', exact: true })
     .click();
-  const panel = page.getByRole('dialog', { name: '批量发布表' });
-  await expect(panel.getByRole('checkbox', { name: '选择表 orders', exact: true })).toBeChecked();
-  await expect(panel.getByRole('checkbox', { name: '选择表 outside', exact: true })).toHaveCount(0);
+  const panel = page.getByRole('dialog', { name: '发布', exact: true });
+  await expect(panel.getByRole('checkbox', { name: '选择表 ORDERS', exact: true })).toBeChecked();
+  await expect(panel.getByRole('checkbox', { name: '选择表 OUTSIDE', exact: true })).toHaveCount(0);
   await panel.getByRole('button', { name: '预览变更（1）' }).click();
   await panel.getByRole('button', { name: '确认发布（1）' }).click();
   await expect(panel).toContainText('成功 1 · 跳过 0 · 失败 0 · 待核实 0');
@@ -159,10 +194,11 @@ test('multi-database same-name tables keep separate identities and current-view 
 }) => {
   const state = await backend(page, true);
   await page.goto('/er-batch-e2e.html?multi=1');
-  await page.getByRole('combobox', { name: '数据库筛选' }).selectOption('db-b');
+  await page.getByRole('button', { name: '数据库筛选', exact: true }).click();
+  await page.getByRole('menuitem', { name: '数据库 B', exact: true }).click();
   await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
-  const panel = page.getByRole('dialog', { name: '批量发布表' });
-  await expect(panel.getByRole('checkbox', { name: '选择表 orders', exact: true })).toHaveCount(1);
+  const panel = page.getByRole('dialog', { name: '发布', exact: true });
+  await expect(panel.getByRole('checkbox', { name: '选择表 ORDERS', exact: true })).toHaveCount(1);
   await panel.getByRole('button', { name: '预览变更（1）' }).click();
   await panel.getByRole('button', { name: '确认发布（1）' }).click();
   await expect
@@ -171,7 +207,7 @@ test('multi-database same-name tables keep separate identities and current-view 
   expect(
     state.calls.filter((c) => c.command === 'locode.database.publishTable').map((c) => c.payload),
   ).toEqual([
-    expect.objectContaining({ resourceId: 'db-b', tableId: 'draft-db-b', tableName: 'orders' }),
+    expect.objectContaining({ resourceId: 'db-b', tableId: 'draft-db-b', tableName: 'ORDERS' }),
   ]);
   expect(
     state.calls

@@ -11,12 +11,12 @@ export function erBatchFixture() {
     ['already', '库存商品', 'S', 'group-1'],
   ].map(([name, label, status, groupId], index) => ({
     id: `remote-${name}`,
-    tableName: name!,
+    tableName: name!.toUpperCase(),
     tableLabelName: label!,
     publishStatus: status as 'N' | 'W' | 'S',
     groupIds: [groupId!],
     position: { x: 60 + index * 420, y: 170 },
-    columns: [{ name: 'id', type: 'INT', fieldType: 'int', label: '编号', isPrimaryKey: true }],
+    columns: [{ name: 'ID', type: 'INT', fieldType: 'int', label: '编号', isPrimaryKey: true }],
   }));
   const metadata = {
     id: 'fixture-db',
@@ -32,7 +32,7 @@ export function erBatchFixture() {
       {
         ...tables[0]!,
         id: 'physical-extra',
-        tableName: 'physical_only',
+        tableName: 'PHYSICAL_ONLY',
         tableLabelName: '待同步物理表',
       },
     ],

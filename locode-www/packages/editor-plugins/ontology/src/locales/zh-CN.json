@@ -325,7 +325,7 @@
   "plugin.ModelEditor.returnToModelCanvas": "返回模型画布",
   "plugin.ModelEditor.advancedRulesJson": "高级规则 · JSON",
   "plugin.ModelEditor.aria-label.documentJson": "文档 JSON",
-  "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.field": "字段",
+  "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.design": "设计",
   "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.validationAndPublication": "校验与发布",
   "plugin.createOntologyStudioPlugin.contributes.inspectorTabs.label.property": "属性",
   "propertyDrawer.columns.name.fieldId": "字段 ID",

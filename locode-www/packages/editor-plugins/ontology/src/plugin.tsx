@@ -541,14 +541,15 @@ export function createOntologyStudioPlugin(
       bottomPanelTabs: [
         ...(['fields', 'review'] as const).map((tab) => ({
           id: `ontology-${tab}`,
-          label:
-            tab === 'fields'
+          get label() {
+            return tab === 'fields'
               ? ontologyText(
-                  'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.field',
+                  'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.design',
                 )
               : ontologyText(
                   'plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.validationAndPublication',
-                ),
+                );
+          },
           icon: tab === 'fields' ? TableProperties : ShieldCheck,
           order: tab === 'fields' ? 10 : 20,
           fileTypes: ['ontology'],

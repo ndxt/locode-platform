@@ -5,7 +5,7 @@ import type {
   CanvasRendererHostRuntime,
   CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { ERCanvasRenderer } from './ErCanvas';
+import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
 import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot } from '../compare';
 import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
@@ -744,6 +744,31 @@ describe('ER canvas search guard', () => {
     expect(useDatabaseErStore.getState().selectedGroupByFileId['db-search-guard-file']).toBe(
       'group-business',
     );
+  });
+
+  it('automatically opens relation design and preserves unsaved input across console tabs', async () => {
+    const { document } = seedPublishedRelationFixture();
+    const { container } = renderCanvas({ document });
+    expect(screen.getByRole('tab', { name: '问题', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    await selectCanvasRelation();
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: '关联名称' }), {
+      target: { value: 'edited_relation' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '问题', exact: true }));
+    expect(screen.queryByRole('textbox', { name: '关联名称' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: '设计', exact: true }));
+    expect(screen.getByRole('textbox', { name: '关联名称' })).toHaveValue('edited_relation');
+    expect(container.querySelectorAll('.er-design-details')).toHaveLength(1);
+    expect(container.querySelector('.editor-drawer, .editor-drawer__resize-handle')).toBeNull();
   });
 
   it('publishes a single selected relationship through the shared host command and preserves the graph', async () => {
@@ -1876,7 +1901,7 @@ describe('ER canvas search guard', () => {
 
     expect(result).toBe('revealed');
     expect(reactFlowMockState.instance.setViewport).not.toHaveBeenCalled();
-    expect(container.querySelector('.er-table-drawer')).toBeNull();
+    expect(container.querySelector('.er-design-details')).toBeNull();
     expect(
       (reactFlowMockState.props?.nodes as Array<{ selected?: boolean }>).some(
         (node) => node.selected,
@@ -1985,7 +2010,7 @@ describe('ER canvas search guard', () => {
       ).find((node) => node.id === 'table-blank-cert');
       expect(selectedNode?.selected).toBe(true);
     });
-    expect(container.querySelector('.er-table-drawer') === null).toBe(false);
+    expect(container.querySelector('.er-design-details') === null).toBe(false);
     expect(reactFlowMockState.instance.setViewport).toHaveBeenLastCalledWith(expect.any(Object), {
       duration: 240,
     });
@@ -2660,7 +2685,7 @@ describe('ER canvas search guard', () => {
     );
   });
 
-  it('centers manual table selection and Focus Selected above the current drawer', async () => {
+  it('centers manual table selection and Focus Selected in the actual canvas viewport', async () => {
     const { container } = renderCanvas();
     initializeReactFlow();
     reactFlowMockState.instance.setViewport.mockClear();
@@ -2687,9 +2712,12 @@ describe('ER canvas search guard', () => {
     await waitFor(() => {
       expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
     });
-    const drawer = container.querySelector<HTMLElement>('.er-table-drawer');
-    expect(drawer === null).toBe(false);
-    const drawerHeight = Number.parseFloat(drawer!.style.height);
+    expect(screen.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(container.querySelector('.er-design-details')).toBeInTheDocument();
+    expect(container.querySelector('.editor-drawer')).toBeNull();
     const viewport = reactFlowMockState.instance.setViewport.mock.calls[0]?.[0] as {
       x: number;
       y: number;
@@ -2698,9 +2726,7 @@ describe('ER canvas search guard', () => {
     const projectedCenterX = viewport.x + (100 + 380 / 2) * viewport.zoom;
     const projectedCenterY = viewport.y + (200 + 160 / 2) * viewport.zoom;
     expect(Math.abs(projectedCenterX - 600)).toBeLessThan(0.001);
-    expect(Math.abs(projectedCenterY - (104 + (900 - 104 - drawerHeight - 16) / 2))).toBeLessThan(
-      0.001,
-    );
+    expect(Math.abs(projectedCenterY - (104 + (900 - 104 - 16) / 2))).toBeLessThan(0.001);
     expect(reactFlowMockState.instance.setViewport.mock.calls[0]?.[1]).toEqual({ duration: 240 });
 
     reactFlowMockState.instance.setViewport.mockClear();
@@ -2803,7 +2829,7 @@ describe('ER canvas search guard', () => {
       await Promise.resolve();
     });
 
-    expect(container.querySelector('.er-table-drawer') === null).toBe(false);
+    expect(container.querySelector('.er-design-details') === null).toBe(false);
     expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(0);
   });
 
@@ -2935,7 +2961,7 @@ describe('ER canvas search guard', () => {
     );
   });
 
-  it('preserves a resized drawer height across table changes without refocusing on drag', async () => {
+  it('places table selection in the shared console without a second drawer or resize handle', async () => {
     const { container } = renderCanvas();
     initializeReactFlow();
     reactFlowMockState.instance.setViewport.mockClear();
@@ -2962,35 +2988,27 @@ describe('ER canvas search guard', () => {
     await waitFor(() => {
       expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(1);
     });
-    const firstDrawer = container.querySelector<HTMLElement>('.er-table-drawer')!;
-    const initialHeight = Number.parseFloat(firstDrawer.style.height);
-    const resizeHandle = firstDrawer.querySelector<HTMLElement>('.editor-drawer__resize-handle')!;
-    const focusCallsBeforeResize = reactFlowMockState.instance.setViewport.mock.calls.length;
-    const pointerEvent = (type: string, clientY: number) => {
-      const event = new Event(type, { bubbles: true });
-      Object.defineProperty(event, 'clientY', { value: clientY });
-      return event;
-    };
-
-    act(() => {
-      fireEvent(resizeHandle, pointerEvent('pointerdown', 600));
-      fireEvent(window, pointerEvent('pointermove', 500));
-      fireEvent(window, pointerEvent('pointerup', 500));
-    });
-    await waitFor(() => {
-      expect(Number.parseFloat(firstDrawer.style.height)).toBe(initialHeight + 100);
-    });
-    expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(focusCallsBeforeResize);
+    const hostConsole = screen.getByTestId('host-bottom-panel');
+    expect(hostConsole.querySelector('.er-design-details')).toBeInTheDocument();
+    expect(container.querySelector('.editor-drawer')).toBeNull();
+    expect(container.querySelector('.editor-drawer__resize-handle')).toBeNull();
+    expect(container.querySelector('.er-design-details__header')).toBeNull();
+    const focusCallsBeforeSwitch = reactFlowMockState.instance.setViewport.mock.calls.length;
+    fireEvent.click(screen.getByRole('tab', { name: '问题', exact: true }));
+    expect(hostConsole.querySelector('.er-design-details')).toBeNull();
 
     await selectNode(secondNode);
     await waitFor(() => {
       expect(reactFlowMockState.instance.setViewport.mock.calls.length).toBe(
-        focusCallsBeforeResize + 1,
+        focusCallsBeforeSwitch + 1,
       );
     });
-    const secondDrawer = container.querySelector<HTMLElement>('.er-table-drawer')!;
-    expect(secondDrawer === firstDrawer).toBe(false);
-    expect(Number.parseFloat(secondDrawer.style.height)).toBe(initialHeight + 100);
+    expect(screen.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(hostConsole.querySelectorAll('.er-design-details')).toHaveLength(1);
+    expect(container.querySelector('.editor-drawer__resize-handle')).toBeNull();
   });
 });
 

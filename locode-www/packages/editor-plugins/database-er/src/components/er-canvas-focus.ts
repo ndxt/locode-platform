@@ -16,13 +16,12 @@ export interface ErTableFocusInsets {
   left: number;
   top: number;
   right: number;
-  bottomGap: number;
+  bottom: number;
 }
 
 export interface ErTableFocusViewportOptions {
   bounds: ErTableFocusBounds;
   viewportSize: ErTableFocusViewportSize;
-  drawerHeight: number;
   insets?: Partial<ErTableFocusInsets>;
   padding?: number;
   minZoom?: number;
@@ -33,7 +32,7 @@ export const ER_TABLE_FOCUS_CONFIG = {
   insetLeft: 32,
   insetTop: 104,
   insetRight: 32,
-  drawerGap: 16,
+  insetBottom: 16,
   padding: 0.2,
   minZoom: 0.5,
   maxZoom: 1,
@@ -58,11 +57,7 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-/**
- * Fits one ER table into the part of the canvas that remains visible above the
- * bottom table drawer. The drawer overlays React Flow, so its height must be
- * treated as an inset instead of relying on React Flow's container dimensions.
- */
+/** Fits one table into the actual canvas viewport with space for its controls. */
 export function buildErTableFocusViewport(
   options: ErTableFocusViewportOptions,
 ): Viewport | undefined {
@@ -80,18 +75,14 @@ export function buildErTableFocusViewport(
     left: options.insets?.left ?? ER_TABLE_FOCUS_CONFIG.insetLeft,
     top: options.insets?.top ?? ER_TABLE_FOCUS_CONFIG.insetTop,
     right: options.insets?.right ?? ER_TABLE_FOCUS_CONFIG.insetRight,
-    bottomGap: options.insets?.bottomGap ?? ER_TABLE_FOCUS_CONFIG.drawerGap,
+    bottom: options.insets?.bottom ?? ER_TABLE_FOCUS_CONFIG.insetBottom,
   };
   const left = clamp(insets.left, 0, Math.max(0, viewportSize.width - 1));
   const top = clamp(insets.top, 0, Math.max(0, viewportSize.height - 1));
   const right = clamp(insets.right, 0, Math.max(0, viewportSize.width - left - 1));
-  const drawerHeight = Math.max(
-    0,
-    Number.isFinite(options.drawerHeight) ? options.drawerHeight : 0,
-  );
+  const bottom = clamp(insets.bottom, 0, Math.max(0, viewportSize.height - top - 1));
   const visibleWidth = viewportSize.width - left - right;
-  const visibleHeight =
-    viewportSize.height - top - drawerHeight - (drawerHeight > 0 ? insets.bottomGap : 0);
+  const visibleHeight = viewportSize.height - top - bottom;
   if (visibleWidth <= 0 || visibleHeight <= 0) {
     return undefined;
   }

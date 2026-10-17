@@ -134,9 +134,9 @@ export function Console({
       data-maximized={isMaximized}
       style={isMaximized ? { zIndex: 100 } : undefined}
     >
-      <div className="h-9 px-4 border-b border-border-ide flex items-center justify-between shrink-0">
+      <div className="h-9 min-w-0 px-4 border-b border-border-ide flex items-center shrink-0">
         <div
-          className="flex gap-4 h-full min-w-0 overflow-x-auto"
+          className="flex flex-1 flex-nowrap gap-4 h-full min-w-0 overflow-x-auto overflow-y-hidden"
           role="tablist"
           aria-label={t('bottomPanelChrome.title')}
         >
@@ -161,7 +161,7 @@ export function Console({
             );
           })}
         </div>
-        <div style={{ display: 'flex' }}>
+        <div className="flex shrink-0 items-center">
           <button
             type="button"
             className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
@@ -305,13 +305,13 @@ function ConsoleTab({
       aria-selected={active}
       onClick={onClick}
       className={`
-      h-full flex items-center px-1 text-[11px] font-medium cursor-pointer border-b-2 transition-colors
+      h-full flex shrink-0 items-center whitespace-nowrap px-1 text-[11px] font-medium cursor-pointer border-b-2 transition-colors
       ${active ? 'border-primary text-text-primary' : 'border-transparent text-text-secondary hover:text-text-primary'}
     `}
     >
       {label}
       {count !== undefined && (
-        <span className="ml-1 bg-bg-activity-bar px-1 rounded-full text-[10px] min-w-[14px] text-center border border-border-ide">
+        <span className="ml-1 shrink-0 bg-bg-activity-bar px-1 rounded-full text-[10px] min-w-[14px] text-center border border-border-ide">
           {count}
         </span>
       )}

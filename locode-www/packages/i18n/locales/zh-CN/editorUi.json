@@ -660,11 +660,6 @@
       "moveUp": "上移",
       "moveDown": "下移"
     },
-    "drawer": {
-      "title": "字段详情抽屉",
-      "resize": "调整抽屉高度",
-      "close": "关闭"
-    },
     "tabs": {
       "loading": "正在加载",
       "remoteConflict": "MCP 远端变更与本地未保存内容冲突"

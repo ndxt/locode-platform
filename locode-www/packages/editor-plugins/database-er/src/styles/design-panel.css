@@ -1,0 +1,19 @@
+.er-design-panel,
+.er-design-panel__content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.er-design-panel__content {
+  flex: 1;
+}
+
+.er-design-panel__empty {
+  padding: 16px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+}

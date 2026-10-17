@@ -145,7 +145,6 @@ export default defineConfig(({ command }) => {
         ...Object.entries({
           'context-schema-editor': 'context-schema-editor.tsx',
           'canvas-preview': 'canvas-preview.ts',
-          'editor-drawer': 'ui/EditorDrawer.tsx',
           'json-document-editor': 'ui/JsonDocumentEditor.tsx',
           'canvas-controls': 'canvas-controls.ts',
         }).map(([subpath, source]) => ({

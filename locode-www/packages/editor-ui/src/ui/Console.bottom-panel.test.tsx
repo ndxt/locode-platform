@@ -18,12 +18,12 @@ describe('Console plugin tabs', () => {
       activeFile: { fileId: 'a', fileType: 'ontology' },
       panelContext: { file: { id: 'a', type: 'ontology' } },
       tabs: [
-        { id: 'fields', label: '字段', badgeCount: () => 3, render: () => <div>对象字段内容</div> },
+        { id: 'fields', label: '设计', badgeCount: () => 3, render: () => <div>对象字段内容</div> },
       ],
     };
     const { rerender } = render(<Console {...props} />);
     expect(screen.getByText('对象字段内容')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: '字段 3' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '设计 3' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByTestId('host-bottom-panel')).toHaveStyle({ zIndex: '100' });
     fireEvent.click(screen.getByRole('button', { name: '还原控制台' }));
     expect(maximize).toHaveBeenCalledWith(false);
@@ -41,7 +41,8 @@ describe('Console plugin tabs', () => {
     ['react-page', ['问题', '调试', '文件资源', '版本管理']],
     ['api', ['问题', '日志与状态', '调试', '文件资源', '版本管理']],
     ['flow', ['问题', '文件资源', '版本管理']],
-    ['ontology', ['问题', '字段', '校验与发布', '文件资源', '版本管理']],
+    ['ontology', ['问题', '设计', '校验与发布', '文件资源', '版本管理']],
+    ['db', ['问题', '设计', '文件资源', '版本管理']],
     ['md', ['文件资源', '版本管理']],
     ['document', ['文件资源', '版本管理']],
   ])('shows the requested console tabs in order for %s files', (fileType, labels) => {
@@ -52,6 +53,13 @@ describe('Console plugin tabs', () => {
         tabs={[
           { id: 'file-version', label: '版本管理', order: 100, render: () => null },
           {
+            id: 'database-design',
+            label: '设计',
+            order: 10,
+            fileTypes: ['db'],
+            render: () => null,
+          },
+          {
             id: 'ontology-review',
             label: '校验与发布',
             order: 20,
@@ -60,7 +68,7 @@ describe('Console plugin tabs', () => {
           },
           {
             id: 'ontology-fields',
-            label: '字段',
+            label: '设计',
             order: 10,
             fileTypes: ['ontology'],
             render: () => null,
@@ -110,7 +118,7 @@ describe('Console plugin tabs', () => {
           problemFocusTick={1}
           tabs={[
             { id: 'file-version', label: '版本管理', render: versionRender },
-            { id: 'ontology-fields', label: '字段', render: fieldsRender },
+            { id: 'ontology-fields', label: '设计', render: fieldsRender },
           ]}
         />,
       );

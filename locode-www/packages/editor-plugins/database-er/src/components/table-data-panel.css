@@ -12,7 +12,7 @@
   --data-edit: var(--er-status-different-text, #b45309);
   --data-delete: var(--er-status-deleted-intent-header-bg, #ef4444);
   --data-bg: var(--er-drawer-panel-bg, var(--bg-panel, #fff));
-  --data-header-bg: var(--er-drawer-header-bg, var(--bg-panel, #f8fafc));
+  --data-header-bg: var(--er-data-header-bg, var(--bg-panel, #f8fafc));
 }
 .er-table-data .ant-table-wrapper .ant-table,
 .er-table-data .ant-table-wrapper .ant-table-tbody > tr > td {

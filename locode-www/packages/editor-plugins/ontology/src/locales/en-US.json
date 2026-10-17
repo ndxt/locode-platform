@@ -325,7 +325,7 @@
   "plugin.ModelEditor.returnToModelCanvas": "Return to model canvas",
   "plugin.ModelEditor.advancedRulesJson": "Advanced rules · JSON",
   "plugin.ModelEditor.aria-label.documentJson": "Document JSON",
-  "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.field": "Field",
+  "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.design": "Design",
   "plugin.createOntologyStudioPlugin.contributes.bottomPanelTabs.label.validationAndPublication": "Validation and publication",
   "plugin.createOntologyStudioPlugin.contributes.inspectorTabs.label.property": "Property",
   "propertyDrawer.columns.name.fieldId": "Field ID",

@@ -5,7 +5,7 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import '../../../packages/editor-ui/src/styles/editor-ui.css';
-import { ERCanvasRenderer } from '../../../packages/editor-plugins/database-er/src/components/ErCanvas';
+import { ErConsoleFixture } from './er-console-fixture';
 import { compareDatabaseSchemas } from '../../../packages/editor-plugins/database-er/src/compare';
 import { useDatabaseErStore } from '../../../packages/editor-plugins/database-er/src/store';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
@@ -75,7 +75,7 @@ function Fixture() {
         {notice || '批量操作验收 · 当前分组：出库申请'}
       </div>
       <div style={{ height: 'calc(100vh - 36px)', position: 'relative' }}>
-        <ERCanvasRenderer context={context} />
+        <ErConsoleFixture context={context} />
       </div>
     </ConfigProvider>
   );

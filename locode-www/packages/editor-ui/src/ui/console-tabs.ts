@@ -7,6 +7,7 @@ const contextualTabs: Record<string, readonly string[]> = {
   api: ['problems', 'output', 'debug'],
   flow: ['problems'],
   ontology: ['problems'],
+  db: ['problems'],
 };
 const builtinIds = new Set(['problems', 'output', 'debug', 'resources']);
 

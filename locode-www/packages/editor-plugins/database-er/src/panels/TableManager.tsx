@@ -8,18 +8,14 @@ import {
 } from '../i18n';
 import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
-import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
+import { DatabaseDesignDetails } from './DatabaseDesignDetails';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button } from 'antd';
 import {
-  CircleAlert,
-  CircleCheck,
-  CircleMinus,
   Columns3,
   Database,
   Download,
   FileCode2,
-  LayoutGrid,
   LoaderCircle,
   Play,
   Plus,
@@ -109,9 +105,6 @@ export interface TableManagerProps {
     | undefined;
   showMetadataSyncAction?: boolean | undefined;
   isSyncingMetadata?: boolean | undefined;
-  initialHeight?: number | undefined;
-  onHeightChange?: ((height: number) => void) | undefined;
-  onClose: () => void;
   onEditStateChange?: ((state: TableManagerEditState) => void) | undefined;
   onDataLeaveGuardChange?: TableDataPanelProps['onLeaveGuardChange'];
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
@@ -223,20 +216,6 @@ function renderColumnLayoutControl(hasChanges: boolean) {
       <Columns3 size={14} strokeWidth={2} />
     </button>
   );
-}
-
-function renderStatusIcon(status: DisplayTableNode['data']['displayStatus']) {
-  switch (status) {
-    case 'synced':
-      return <CircleCheck size={13} strokeWidth={2.4} />;
-    case 'different':
-      return <CircleAlert size={13} strokeWidth={2.2} />;
-    case 'deleted_intent':
-    case 'out_of_sync':
-      return <CircleMinus size={13} strokeWidth={2.15} />;
-    default:
-      return <LayoutGrid size={12} strokeWidth={2.1} />;
-  }
 }
 
 type TableDataRow = Record<string, unknown> & {
@@ -720,9 +699,6 @@ export function TableManager({
   onRefreshTableData,
   showMetadataSyncAction,
   isSyncingMetadata,
-  initialHeight,
-  onHeightChange,
-  onClose,
   onUpdateColumns,
   onUpdateTableName: _onUpdateTableName,
   fieldTypeLabels,
@@ -788,7 +764,6 @@ export function TableManager({
 
   const displayColumns = displayNode.data.columns;
   const hasPersistentSource = Boolean(documentNode);
-  const tableLabelName = normalizeDisplayText(displayNode.data.tableLabelName);
   const compareKind = displayNode.data.compareKind;
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
   const canSyncMetadataAction =
@@ -1774,7 +1749,7 @@ export function TableManager({
                 }}
               >
                 {isSavingColumns ? (
-                  <LoaderCircle size={14} className="er-table-drawer__action-icon--spinning" />
+                  <LoaderCircle size={14} className="er-design-details__action-icon--spinning" />
                 ) : (
                   <Save size={14} />
                 )}
@@ -1791,7 +1766,7 @@ export function TableManager({
                 }}
               >
                 {isPublishingTable ? (
-                  <LoaderCircle size={14} className="er-table-drawer__action-icon--spinning" />
+                  <LoaderCircle size={14} className="er-design-details__action-icon--spinning" />
                 ) : (
                   <Upload size={14} />
                 )}
@@ -1974,57 +1949,24 @@ export function TableManager({
 
   return (
     <>
-      <EditorDrawer
-        className="er-table-drawer"
-        initialHeight={initialHeight}
-        onHeightChange={onHeightChange}
-        onClose={onClose}
-        headerClassName={`er-table-drawer__header--display-${displayNode.data.displayStatus} er-table-drawer__header--kind-${displayNode.data.compareKind}`}
-        title={
-          <div
-            className="er-table-drawer__title"
-            title={
-              tableLabelName
-                ? `${displayNode.data.tableName}\n${tableLabelName}`
-                : displayNode.data.tableName
-            }
-          >
-            <span
-              className={[
-                'er-table-drawer__icon',
-                `er-table-drawer__icon--${displayNode.data.displayStatus}`,
-              ].join(' ')}
-              aria-hidden="true"
-            >
-              {renderStatusIcon(displayNode.data.displayStatus)}
-            </span>
-            <span className="er-table-drawer__title-text">
-              <span className="er-table-drawer__title-main">{displayNode.data.tableName}</span>
-              {tableLabelName ? (
-                <span className="er-table-drawer__title-label">{tableLabelName}</span>
-              ) : null}
-            </span>
-          </div>
-        }
+      <DatabaseDesignDetails
         actions={
-          <div className="er-table-drawer__header-actions">
-            {canSyncMetadataAction ? (
-              <button
-                type="button"
-                title={erText('ui.synchronizeToMetadata')}
-                aria-label={erText('ui.synchronizeToMetadata')}
-                className="er-table-drawer__header-action"
-                disabled={Boolean(isSyncingMetadata)}
-                onClick={onSyncMetadata}
-              >
-                {isSyncingMetadata ? (
-                  <LoaderCircle size={13} className="er-table-drawer__action-icon--spinning" />
-                ) : (
-                  <Download size={13} />
-                )}
-              </button>
-            ) : null}
-          </div>
+          canSyncMetadataAction ? (
+            <button
+              type="button"
+              title={erText('ui.synchronizeToMetadata')}
+              aria-label={erText('ui.synchronizeToMetadata')}
+              className="er-design-details__action"
+              disabled={Boolean(isSyncingMetadata)}
+              onClick={onSyncMetadata}
+            >
+              {isSyncingMetadata ? (
+                <LoaderCircle size={13} className="er-design-details__action-icon--spinning" />
+              ) : (
+                <Download size={13} />
+              )}
+            </button>
+          ) : null
         }
         tabs={[
           {
@@ -2151,7 +2093,7 @@ export function TableManager({
             ? structurePanel
             : activePanel
           : null}
-      </EditorDrawer>
+      </DatabaseDesignDetails>
       <MetadataColumnConfigDialog
         open={Boolean(metadataConfigColumn)}
         column={metadataConfigColumn}

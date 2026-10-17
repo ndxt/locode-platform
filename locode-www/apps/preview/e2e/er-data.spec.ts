@@ -5,7 +5,7 @@ test.setTimeout(60_000);
 
 async function openData(page: Page, query = '') {
   await page.goto('/er-data-e2e.html?delay=0' + query);
-  await page.locator('.react-flow__node').filter({ hasText: 'Customer_Account' }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'CUSTOMER_ACCOUNT' }).click();
   await page.getByRole('tab', { name: '表数据' }).click();
   const panel = page.locator('.er-table-data');
   await expect(panel.locator('[data-field="customerName"]').first()).toContainText(
@@ -71,19 +71,30 @@ test('bounded grid keeps scrollbars/footer visible and three colored actions equ
   });
   expect((await panel.locator('.er-table-data__savebar').boundingBox())!.y).toBe(footerY);
   await expect(actions.getByRole('button', { name: '编辑记录' })).toBeVisible();
-  const oldHeight = (await panel.locator('.ant-table-body').boundingBox())!.height;
-  await page.getByRole('separator', { name: '调整抽屉高度' }).press('ArrowUp');
-  await expect
-    .poll(async () => (await panel.locator('.ant-table-body').boundingBox())!.height)
-    .toBeGreaterThan(oldHeight);
+  const console = page.getByTestId('host-bottom-panel');
+  await expect(console.getByRole('tab').first()).toHaveText(/问题/);
+  await expect(console.getByRole('tab').nth(1)).toHaveText('设计');
+  await expect(console.getByRole('region', { name: '表详情' })).toBeVisible();
+  await expect(page.locator('.editor-drawer, .editor-drawer__resize-handle')).toHaveCount(0);
+  await expect(page.locator('.er-design-details__header')).toHaveCount(0);
+  await expect(console.getByRole('button', { name: '关闭底部面板', exact: true })).toBeVisible();
   await assertViewport(panel);
   await page.screenshot({ path: 'test-results/er-data-grid-light.png' });
+  await page.getByRole('tab', { name: '表结构', exact: true }).click();
+  await page.screenshot({ path: 'test-results/er-design-console.png' });
 });
 
 test('inline multi-row edits persist across ER tabs and save directly once', async ({ page }) => {
   const panel = await openData(page);
   await change(panel, 'customerName', '行内编辑客户');
   await change(panel, 'balance', '1234567890.25', 1);
+  await expect(panel.getByRole('status')).toContainText('修改 2');
+  await page.getByTestId('host-bottom-panel').getByRole('tab', { name: /^问题/ }).click();
+  await expect(panel).toHaveCount(0);
+  await page
+    .getByTestId('host-bottom-panel')
+    .getByRole('tab', { name: '设计', exact: true })
+    .click();
   await expect(panel.getByRole('status')).toContainText('修改 2');
   await page.getByRole('tab', { name: 'DDL', exact: true }).click();
   await page.getByRole('tab', { name: '表数据' }).click();
@@ -141,29 +152,28 @@ test('side viewer edits JSON without a modal and supports resizing, dark theme a
   expect(writes[0].payload.values.profile).toBe('{"externalId":9007199254740995,"region":"江苏"}');
 });
 
-test('table switch and drawer close offer stay/discard/save before leaving', async ({ page }) => {
+test('table switch and clearing canvas selection offer stay/discard/save before leaving', async ({
+  page,
+}) => {
   const panel = await openData(page);
   await change(panel, 'customerName', '离开保护');
-  await page.locator('.react-flow__node').filter({ hasText: 'Biz_Orders' }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'BIZ_ORDERS' }).click();
   const confirm = page.getByRole('dialog', { name: '还有未保存的数据修改' });
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: '继续编辑' }).click();
   await expect(panel.locator('[data-field="customerName"]').first()).toContainText('离开保护');
-  await page.locator('.react-flow__node').filter({ hasText: 'Biz_Orders' }).click();
+  await page.locator('.react-flow__node').filter({ hasText: 'BIZ_ORDERS' }).click();
   await confirm.getByRole('button', { name: '放弃修改' }).click();
-  await expect(page.getByRole('region', { name: '字段详情抽屉' })).toContainText('Biz_Orders');
-  await page.locator('.react-flow__node').filter({ hasText: 'Customer_Account' }).click();
+  await expect(page.locator('.react-flow__node.selected')).toContainText('BIZ_ORDERS');
+  await page.locator('.react-flow__node').filter({ hasText: 'CUSTOMER_ACCOUNT' }).click();
   await page.getByRole('tab', { name: '表数据' }).click();
   await expect(panel.locator('[data-field="customerName"]').first()).toContainText(
     '南京星河有限公司',
   );
   await change(panel, 'customerName', '关闭前保存');
-  await page
-    .getByRole('region', { name: '字段详情抽屉' })
-    .getByRole('button', { name: '关闭', exact: true })
-    .click();
+  await page.locator('.react-flow__pane').click({ position: { x: 10, y: 100 } });
   await confirm.getByRole('button', { name: '保存后离开' }).click();
-  await expect(page.getByRole('region', { name: '字段详情抽屉' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '表详情' })).toHaveCount(0);
   await expect
     .poll(async () => JSON.parse((await page.getByTestId('mutation-log').textContent())!).length)
     .toBe(1);

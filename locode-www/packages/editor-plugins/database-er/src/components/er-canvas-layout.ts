@@ -40,7 +40,6 @@ export interface ErAutoLayoutOptions {
   measurements?: readonly ErAutoLayoutMeasurement[] | ReadonlyMap<string, ErAutoLayoutMeasurement>;
   edges?: readonly ErAutoLayoutEdge[];
   viewportSize?: ErAutoLayoutSize;
-  hasBottomDrawer?: boolean;
   maxColumns?: number;
 }
 
@@ -78,7 +77,6 @@ export const ER_AUTO_LAYOUT_CONFIG = {
   safeMarginTop: 104,
   safeMarginRight: 96,
   safeMarginBottom: 96,
-  safeMarginBottomWithDrawer: 360,
   minSafeWidth: 360,
   minSafeHeight: 240,
 } as const;
@@ -139,14 +137,12 @@ function estimateNodeSize(
   };
 }
 
-function getSafeMargins(hasBottomDrawer: boolean | undefined): ErAutoLayoutSafeMargins {
+function getSafeMargins(): ErAutoLayoutSafeMargins {
   return {
     left: ER_AUTO_LAYOUT_CONFIG.safeMarginLeft,
     top: ER_AUTO_LAYOUT_CONFIG.safeMarginTop,
     right: ER_AUTO_LAYOUT_CONFIG.safeMarginRight,
-    bottom: hasBottomDrawer
-      ? ER_AUTO_LAYOUT_CONFIG.safeMarginBottomWithDrawer
-      : ER_AUTO_LAYOUT_CONFIG.safeMarginBottom,
+    bottom: ER_AUTO_LAYOUT_CONFIG.safeMarginBottom,
   };
 }
 
@@ -270,7 +266,7 @@ export function buildErAutoLayout(
   nodes: readonly ErLayoutNode[],
   options: ErAutoLayoutOptions = {},
 ): ErAutoLayoutResult {
-  const safeMargins = getSafeMargins(options.hasBottomDrawer);
+  const safeMargins = getSafeMargins();
   const measurementMap = buildMeasurementMap(options.measurements);
   const sizes = new Map<string, ErAutoLayoutSize>();
   nodes.forEach((node) => {
@@ -336,7 +332,7 @@ export function buildErAutoLayoutViewport(
     return undefined;
   }
 
-  const safeMargins = options.safeMargins ?? getSafeMargins(false);
+  const safeMargins = options.safeMargins ?? getSafeMargins();
   const safeWidth = Math.max(
     ER_AUTO_LAYOUT_CONFIG.minSafeWidth,
     viewportSize.width - safeMargins.left - safeMargins.right,

@@ -9,7 +9,7 @@ const node = (id: string, resourceId: string): TableNode => ({
   position: { x: 0, y: 0 },
   data: { tableName: id, resourceId, columns: [{ name: 'ID', type: 'BIGINT' }] },
 });
-describe('relationship property drawer', () => {
+describe('relationship design panel', () => {
   it('prevents a blind retry after a committed relation write whose refresh failed', async () => {
     const publish = vi.fn(async () => {
       throw Object.assign(new Error('元数据已写，刷新失败'), { committed: true });
@@ -26,7 +26,6 @@ describe('relationship property drawer', () => {
         child={node('C', 'db')}
         onSave={vi.fn()}
         onPublish={publish}
-        onClose={vi.fn()}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /发布当前关联/ }));
@@ -62,7 +61,6 @@ describe('relationship property drawer', () => {
         child={node('C', 'db')}
         onSave={save}
         onPublish={publish}
-        onClose={vi.fn()}
       />,
     );
     fireEvent.change(screen.getByLabelText('关联名称'), { target: { value: '明细关联' } });
@@ -76,7 +74,6 @@ describe('relationship property drawer', () => {
         child={node('C', 'db')}
         onSave={save}
         onPublish={publish}
-        onClose={vi.fn()}
       />,
     );
     expect(screen.getByLabelText('关联名称')).toHaveValue('明细关联');
@@ -90,7 +87,7 @@ describe('relationship property drawer', () => {
     expect(publish).toHaveBeenCalledTimes(2);
   });
 
-  it('locks edits, close and duplicate submission while publishing', async () => {
+  it('locks edits and duplicate submission while publishing', async () => {
     let finish!: () => void;
     const publish = vi.fn(
       () =>
@@ -98,7 +95,6 @@ describe('relationship property drawer', () => {
           finish = resolve;
         }),
     );
-    const close = vi.fn();
     render(
       <RelationManager
         edge={{
@@ -111,7 +107,6 @@ describe('relationship property drawer', () => {
         child={node('C', 'db')}
         onSave={vi.fn()}
         onPublish={publish}
-        onClose={close}
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: /发布当前关联/ }));
@@ -119,12 +114,8 @@ describe('relationship property drawer', () => {
     expect(publish).toHaveBeenCalledOnce();
     expect(screen.getByLabelText('关联名称')).toBeDisabled();
     expect(screen.getByRole('button', { name: '保存关联属性' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /关闭/ }));
-    expect(close).not.toHaveBeenCalled();
     finish();
     await waitFor(() => expect(screen.getByLabelText('关联名称')).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: /关闭/ }));
-    expect(close).toHaveBeenCalledOnce();
   });
 
   it('shows the current publish restriction and keeps read-only actions disabled', () => {
@@ -138,7 +129,6 @@ describe('relationship property drawer', () => {
         onPublish={publish}
         publishDisabledReason="请先发布父表和子表"
         readOnly
-        onClose={vi.fn()}
       />,
     );
     expect(screen.getByRole('button', { name: /发布当前关联/ })).toBeDisabled();
@@ -162,7 +152,6 @@ describe('relationship property drawer', () => {
         parent={node('P', 'db')}
         child={node('C', 'db')}
         onSave={save}
-        onClose={vi.fn()}
       />,
     );
     fireEvent.change(screen.getByLabelText('关联名称'), { target: { value: '明细关联' } });
@@ -182,7 +171,6 @@ describe('relationship property drawer', () => {
         child={node('C', 'db2')}
         onSave={vi.fn()}
         onPublish={vi.fn()}
-        onClose={vi.fn()}
       />,
     );
     expect(screen.getByText('跨数据库关联以虚线显示，仅保存在设计文档中。')).toBeInTheDocument();

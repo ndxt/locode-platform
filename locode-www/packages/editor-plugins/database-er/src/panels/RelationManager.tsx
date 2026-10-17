@@ -2,7 +2,7 @@ import { erText, useErLocale, erMessage, useErMessageState, ErDisplayError } fro
 import { normalizeDatabaseIdentifier } from '../table-identity';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Input, Select } from 'antd';
-import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
+import { DatabaseDesignDetails } from './DatabaseDesignDetails';
 import { Settings2, Plus, Trash2, Upload } from 'lucide-react';
 import { isCrossDatabaseRelation, relationDetails } from '../relation-properties';
 import type { RelationEdge, RelationEdgeData, TableNode } from '../types';
@@ -12,9 +12,6 @@ export function RelationManager({
   parent,
   child,
   onSave,
-  onClose,
-  initialHeight,
-  onHeightChange,
   readOnly = false,
   onPublish,
   publishDisabledReason,
@@ -23,9 +20,6 @@ export function RelationManager({
   parent: TableNode;
   child: TableNode;
   onSave(values: RelationEdgeData): void;
-  onClose(): void;
-  initialHeight?: number | undefined;
-  onHeightChange?: ((height: number) => void) | undefined;
   readOnly?: boolean;
   onPublish?: (() => Promise<void>) | undefined;
   publishDisabledReason?: string | undefined;
@@ -128,14 +122,7 @@ export function RelationManager({
     }
   }
   return (
-    <EditorDrawer
-      className="er-table-drawer"
-      title={erText('ui.relation', { value1: parent.data.tableName, value2: child.data.tableName })}
-      initialHeight={initialHeight}
-      onHeightChange={onHeightChange}
-      onClose={() => {
-        if (!locked.current) onClose();
-      }}
+    <DatabaseDesignDetails
       tabs={[
         {
           id: 'properties',
@@ -258,6 +245,6 @@ export function RelationManager({
           <Alert type="error" message={error} />
         ) : null}
       </div>
-    </EditorDrawer>
+    </DatabaseDesignDetails>
   );
 }

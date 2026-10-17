@@ -1,5 +1,7 @@
 {
   "ui": {
+    "design": "Design",
+    "selectATableOrRelationToEdit": "Select a table or relation to edit its design.",
     "failedToLoadPhysicalTablesRetryLater": "Failed to load physical tables. Retry later: {{value1}}",
     "publishTable": "Publish table",
     "publishChanges": "Publish changes",
@@ -521,7 +523,6 @@
     "enterARelationName": "Enter a relation name",
     "selectColumnsAtBothEndsOfTheRelation": "Select columns at both ends of the relation",
     "aColumnCannotBeMappedMoreThanOnce": "A column cannot be mapped more than once",
-    "relation": "Relation: {{value1}} → {{value2}}",
     "properties": "Properties",
     "relationDetails": "Relation details",
     "crossDatabaseRelationsUseDashedLinesAndAreStoredOnlyInThe": "Cross-database relations use dashed lines and are stored only in the design document.",

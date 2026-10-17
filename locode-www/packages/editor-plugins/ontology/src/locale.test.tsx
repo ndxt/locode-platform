@@ -7,6 +7,7 @@ import { SemanticRuleForm } from './SemanticRuleForm';
 import { modelGraph } from './model-graph';
 import { createModelDraft } from './model-creation';
 import { OntologyUiError, ontologyErrorText } from './i18n';
+import { createOntologyStudioPlugin } from './plugin';
 
 const model = {
   $schema: 'locode.business-ontology/v1',
@@ -40,6 +41,17 @@ afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
   await changeLocale('zh-CN');
+});
+
+it('names the existing bottom panel Design and updates its label without recreating the plugin', async () => {
+  const plugin = createOntologyStudioPlugin();
+  const design = plugin.contributes!.bottomPanelTabs![0]!;
+  expect(design.label).toBe('设计');
+  await changeLocale('en-US');
+  expect(design.label).toBe('Design');
+  expect(plugin.contributes!.bottomPanelTabs![0]).toBe(design);
+  await changeLocale('zh-CN');
+  expect(design.label).toBe('设计');
 });
 
 it.each([

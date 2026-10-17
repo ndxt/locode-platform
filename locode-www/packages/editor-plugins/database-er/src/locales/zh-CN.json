@@ -1,5 +1,7 @@
 {
   "ui": {
+    "design": "设计",
+    "selectATableOrRelationToEdit": "选择表或连线以编辑设计。",
     "failedToLoadPhysicalTablesRetryLater": "物理表读取失败，可稍后重试：{{value1}}",
     "publishTable": "发布表",
     "publishChanges": "发布修改",
@@ -521,7 +523,6 @@
     "enterARelationName": "请输入关联名称",
     "selectColumnsAtBothEndsOfTheRelation": "请选择关联两端的字段",
     "aColumnCannotBeMappedMoreThanOnce": "同一个字段不能重复映射",
-    "relation": "关联：{{value1}} → {{value2}}",
     "properties": "属性",
     "relationDetails": "关联详情",
     "crossDatabaseRelationsUseDashedLinesAndAreStoredOnlyInThe": "跨数据库关联以虚线显示，仅保存在设计文档中。",
