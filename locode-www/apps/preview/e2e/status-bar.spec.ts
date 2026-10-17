@@ -38,6 +38,14 @@ test('the company footer stays 22px high and on one accessible line in both lang
       const metrics = await footer.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
         const content = element.querySelector('.editor-status-bar__content')!;
+        const contentBounds = content.getBoundingClientRect();
+        const logoBounds = content.querySelector('img')!.getBoundingClientRect();
+        const infoBounds = content
+          .querySelector('.editor-status-bar__info')!
+          .getBoundingClientRect();
+        const hotlineBounds = content
+          .querySelector('.editor-status-bar__hotline')!
+          .getBoundingClientRect();
         return {
           height: bounds.height,
           bottom: bounds.bottom,
@@ -48,8 +56,13 @@ test('the company footer stays 22px high and on one accessible line in both lang
           clientWidth: element.clientWidth,
           overflowX: getComputedStyle(element).overflowX,
           whiteSpace: getComputedStyle(content).whiteSpace,
-          contentHeight: content.getBoundingClientRect().height,
-          contentWidth: content.getBoundingClientRect().width,
+          contentHeight: contentBounds.height,
+          contentWidth: contentBounds.width,
+          logoInset: logoBounds.left - contentBounds.left,
+          hotlineInset: contentBounds.right - hotlineBounds.right,
+          infoCenterOffset: (infoBounds.left + infoBounds.right - bounds.left - bounds.right) / 2,
+          leftGap: infoBounds.left - logoBounds.right,
+          rightGap: hotlineBounds.left - infoBounds.right,
         };
       });
       expect(metrics.height).toBe(22);
@@ -59,6 +72,13 @@ test('the company footer stays 22px high and on one accessible line in both lang
       expect(metrics.contentHeight).toBeLessThanOrEqual(22);
       expect(metrics.whiteSpace).toBe('nowrap');
       expect(metrics.overflowX).toBe('auto');
+      expect(metrics.logoInset).toBeCloseTo(12, 0);
+      expect(metrics.hotlineInset).toBeCloseTo(12, 0);
+      expect(metrics.leftGap).toBeGreaterThanOrEqual(16);
+      expect(metrics.rightGap).toBeGreaterThanOrEqual(16);
+      if (metrics.scrollWidth <= metrics.clientWidth) {
+        expect(Math.abs(metrics.infoCenterOffset)).toBeLessThanOrEqual(1);
+      }
       if (width === 320) {
         expect(metrics.scrollWidth).toBeGreaterThan(metrics.clientWidth);
         await registration.scrollIntoViewIfNeeded();
@@ -71,6 +91,9 @@ test('the company footer stays 22px high and on one accessible line in both lang
         expect(linkBounds!.x + linkBounds!.width).toBeLessThanOrEqual(
           footerBounds!.x + footerBounds!.width + 1,
         );
+        const hotline = footer.locator('.editor-status-bar__hotline');
+        await hotline.scrollIntoViewIfNeeded();
+        await expect(hotline).toBeInViewport({ ratio: 0.99 });
         expect(await footer.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
       }
       if (width === 1920 || width === 320) {

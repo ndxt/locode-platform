@@ -2,7 +2,7 @@ import { useCurrentLocale } from '@shenbi/i18n/core';
 import { ontologyText } from './i18n';
 import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Alert, Button, Checkbox } from 'antd';
-import { Plus, Settings2, TableProperties, Trash2 } from 'lucide-react';
+import { Plus, Settings2, Trash2 } from 'lucide-react';
 import {
   DataGrid,
   renderTextEditor,
@@ -235,17 +235,6 @@ export function PropertyDrawer({
       className="ontology-fields-panel ontology-ui"
       aria-label={ontologyText('propertyDrawer.PropertyDrawer.aria-label.fieldEditorPanel')}
     >
-      <div className="ontology-fields-heading">
-        <TableProperties size={16} />
-        <strong>{label(object.displayName) || label(object.id)}</strong>
-        <span className="ontology-muted">
-          {label(object.id)} · {properties.length}{' '}
-          {ontologyText('propertyDrawer.PropertyDrawer.fields')}
-        </span>
-        <Button size="small" disabled={readOnly} icon={<Plus size={14} />} onClick={onAdd}>
-          {ontologyText('propertyDrawer.PropertyDrawer.addField')}
-        </Button>
-      </div>
       {object.properties !== undefined &&
       (!Array.isArray(object.properties) || !object.properties.every(record)) ? (
         <p role="alert">
@@ -303,18 +292,6 @@ export function PropertyDrawer({
           }
         />
       )}
-      {!readOnly && (
-        <Button
-          type="text"
-          className="ontology-add-field"
-          icon={<Plus size={13} />}
-          onClick={onAdd}
-        >
-          {properties.length
-            ? ontologyText('propertyDrawer.PropertyDrawer.continueAddingFields')
-            : ontologyText('propertyDrawer.PropertyDrawer.addTheFirstField')}
-        </Button>
-      )}
       {properties.some((property) => propertyPrecisionError(property)) && (
         <Alert
           type="warning"
@@ -326,15 +303,22 @@ export function PropertyDrawer({
             .join('；')}
         />
       )}
-      <div className="ontology-drawer-footer">
-        {readOnly
-          ? ontologyText('propertyDrawer.PropertyDrawer.thisModelIsReadOnly')
-          : ontologyText('propertyDrawer.PropertyDrawer.clickACellToEditEnterConfirmsEsc')}
-        <span>
+      <div className="ontology-fields-footer">
+        <span className="ontology-fields-footer__hint">
+          {readOnly
+            ? ontologyText('propertyDrawer.PropertyDrawer.thisModelIsReadOnly')
+            : ontologyText('propertyDrawer.PropertyDrawer.clickACellToEditEnterConfirmsEsc')}{' '}
           {ontologyText(
             'propertyDrawer.PropertyDrawer.maintainPrimaryKeyAndRequiredSettingsSeparately',
           )}
         </span>
+        {!readOnly && (
+          <Button type="text" size="small" icon={<Plus size={13} />} onClick={onAdd}>
+            {properties.length
+              ? ontologyText('propertyDrawer.PropertyDrawer.continueAddingFields')
+              : ontologyText('propertyDrawer.PropertyDrawer.addTheFirstField')}
+          </Button>
+        )}
       </div>
     </section>
   );

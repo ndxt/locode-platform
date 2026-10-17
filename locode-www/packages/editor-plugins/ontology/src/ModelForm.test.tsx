@@ -112,10 +112,15 @@ it('uses the host Inspector and batches consecutive input as one undo preserving
   app.redo();
   expect(app.latest().objects[0]?.displayName).toBe('出库申请');
 });
-it('field click opens its drawer, and view changes keep selection and drawer state', async () => {
+it('field click opens title-free console content, and view changes keep selection and field state', async () => {
   const app = setup();
   fireEvent.click(await screen.findByTitle('数量 · amount · 点击编辑'));
-  expect(screen.getByLabelText('对象字段')).toBeTruthy();
+  const panel = screen.getByRole('region', { name: '字段编辑面板' });
+  expect(within(panel).getByRole('grid', { name: '对象字段' })).toBeTruthy();
+  expect(within(panel).queryByText('申请单', { exact: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: '新增字段', exact: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: /关闭/ })).toBeNull();
+  expect(within(panel).getByRole('button', { name: '继续新增字段' })).toBeTruthy();
   expect(app.store.acquire('first').get().drawer).toEqual({ object: 0, property: 1 });
   const before = app.store.acquire('first').get();
   fireEvent.click(screen.getByText('高级规则 · JSON'));
@@ -123,6 +128,19 @@ it('field click opens its drawer, and view changes keep selection and drawer sta
   fireEvent.click(screen.getByRole('button', { name: '返回模型画布' }));
   expect(app.store.acquire('first').get().drawer).toEqual(before.drawer);
   expect(app.replaceDocument).not.toHaveBeenCalled();
+});
+it('keeps adding fields from the console content without a duplicate title action', async () => {
+  const app = setup();
+  fireEvent.click(await screen.findByTitle('数量 · amount · 点击编辑'));
+  const panel = screen.getByRole('region', { name: '字段编辑面板' });
+  fireEvent.click(within(panel).getByRole('button', { name: '继续新增字段' }));
+  expect(app.latest().objects[0]?.properties).toHaveLength(3);
+  expect(app.latest().objects[0]?.properties.at(-1)).toMatchObject({
+    id: expect.stringMatching(/^field_/),
+    type: 'string',
+  });
+  app.undo();
+  expect(app.latest()).toEqual(model);
 });
 it('creation picker cancellation does not edit, and choosing an object creates one undoable draft', async () => {
   const app = setup();
@@ -187,6 +205,8 @@ it('read-only models allow browsing but cannot edit fields or create definitions
   ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: /编辑属性/ }));
   await waitFor(() => expect(screen.getByLabelText('对象字段')).toBeTruthy());
+  const panel = screen.getByRole('region', { name: '字段编辑面板' });
+  expect(within(panel).queryByRole('button', { name: /新增字段|继续新增字段/ })).toBeNull();
   expect(app.replaceDocument).not.toHaveBeenCalled();
 });
 it('search distinguishes objects from precise field targets', () => {

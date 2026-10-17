@@ -340,8 +340,6 @@
   "propertyDrawer.columns.name.description": "Description",
   "propertyDrawer.columns.name.settings": "Settings",
   "propertyDrawer.PropertyDrawer.aria-label.fieldEditorPanel": "Field editor panel",
-  "propertyDrawer.PropertyDrawer.fields": "fields",
-  "propertyDrawer.PropertyDrawer.addField": "Add field",
   "propertyDrawer.PropertyDrawer.invalidPropertyFormatCorrectItInAdvancedJson": "Invalid property format; correct it in advanced JSON. The original content has been retained.",
   "propertyDrawer.PropertyDrawer.aria-label.objectFields": "Object fields",
   "propertyDrawer.PropertyDrawer.continueAddingFields": "Continue adding fields",

@@ -8,6 +8,7 @@ import { modelGraph } from './model-graph';
 import { createModelDraft } from './model-creation';
 import { OntologyUiError, ontologyErrorText } from './i18n';
 import { createOntologyStudioPlugin } from './plugin';
+import { PropertyDrawer } from './PropertyDrawer';
 
 const model = {
   $schema: 'locode.business-ontology/v1',
@@ -52,6 +53,40 @@ it('names the existing bottom panel Design and updates its label without recreat
   expect(plugin.contributes!.bottomPanelTabs![0]).toBe(design);
   await changeLocale('zh-CN');
   expect(design.label).toBe('设计');
+});
+
+it.each([
+  [false, '继续新增字段', 'Continue adding fields'],
+  [true, '添加第一个字段', 'Add the first field'],
+])('retains the translated content-level field action with empty=%s', async (empty, zh, en) => {
+  const onAdd = vi.fn();
+  const content = structuredClone(model);
+  if (empty) content.objects[0]!.properties = [];
+  const before = JSON.stringify(content);
+  render(
+    <PropertyDrawer
+      model={content}
+      objectIndex={0}
+      readOnly={false}
+      onChange={vi.fn()}
+      onDialog={vi.fn()}
+      onAdd={onAdd}
+      registerCommit={() => () => {}}
+    />,
+  );
+  const panel = screen.getByRole('region', { name: '字段编辑面板' });
+  expect(within(panel).queryByText('用户订单', { exact: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: '新增字段', exact: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: /关闭/ })).toBeNull();
+  const add = within(panel).getByRole('button', { name: zh });
+  await changeLocale('en-US');
+  expect(screen.getByRole('region', { name: 'Field editor panel' })).toBe(panel);
+  expect(within(panel).getByRole('button', { name: en })).toBe(add);
+  expect(within(panel).queryByRole('button', { name: 'Add field', exact: true })).toBeNull();
+  expect(within(panel).queryByRole('button', { name: /close/i })).toBeNull();
+  fireEvent.click(add);
+  expect(onAdd).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(content)).toBe(before);
 });
 
 it.each([

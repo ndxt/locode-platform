@@ -340,8 +340,6 @@
   "propertyDrawer.columns.name.description": "说明",
   "propertyDrawer.columns.name.settings": "配置",
   "propertyDrawer.PropertyDrawer.aria-label.fieldEditorPanel": "字段编辑面板",
-  "propertyDrawer.PropertyDrawer.fields": "个字段",
-  "propertyDrawer.PropertyDrawer.addField": "新增字段",
   "propertyDrawer.PropertyDrawer.invalidPropertyFormatCorrectItInAdvancedJson": "属性格式不正确，请在高级 JSON 中修正；原文已保留。",
   "propertyDrawer.PropertyDrawer.aria-label.objectFields": "对象字段",
   "propertyDrawer.PropertyDrawer.continueAddingFields": "继续新增字段",

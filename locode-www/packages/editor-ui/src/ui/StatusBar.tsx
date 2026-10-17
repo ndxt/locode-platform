@@ -20,8 +20,10 @@ export function StatusBar() {
           </a>
           <span aria-hidden="true">|</span>
           <span>{t('statusBar.copyright', { company: companyBranding.companyName })}</span>
-          <span>{t('statusBar.hotline', { phone: companyBranding.supportPhone })}</span>
         </div>
+        <span className="editor-status-bar__hotline">
+          {t('statusBar.hotline', { phone: companyBranding.supportPhone })}
+        </span>
       </div>
     </footer>
   );

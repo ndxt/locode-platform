@@ -98,7 +98,12 @@ test('field editing, shared history, JSON and file switches retain context', asy
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
-  const grid = page.getByRole('grid', { name: '对象字段' });
+  const content = page.getByRole('region', { name: '字段编辑面板' });
+  await expect(content.getByText('出库申请明细', { exact: true })).toHaveCount(0);
+  await expect(content.getByRole('button', { name: '新增字段', exact: true })).toHaveCount(0);
+  await expect(content.getByRole('button', { name: /关闭/ })).toHaveCount(0);
+  await expect(content.getByRole('button', { name: '继续新增字段', exact: true })).toBeVisible();
+  const grid = content.getByRole('grid', { name: '对象字段' });
   await expect(grid).toBeVisible();
   const input = grid.locator('input:not([type=checkbox])');
   await expect(input).toBeVisible();
@@ -230,8 +235,8 @@ test('creates fields, actions and permissions from an empty object, then binds a
   await inspector.getByRole('button', { name: '修改 ID' }).click();
   const dialog = page.getByRole('dialog', { name: '修改语义 ID' });
   await dialog.getByLabel('新 ID').fill('warehouseReader');
-  await expect(dialog.getByRole('button', { name: '确认', exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '确定', exact: true })).toBeEnabled();
+  await dialog.getByRole('button', { name: '确定', exact: true }).click();
   await expect(dialog).toBeHidden();
   const model = await source(page);
   expect(model.objects[1].properties.at(-1)).toMatchObject({ displayName: '仓位', type: 'string' });
@@ -270,11 +275,16 @@ test('shared bottom panel maximizes, restores and keeps cell edits when switchin
   await panel.getByRole('button', { name: '配置字段 quantity' }).click();
   const dialog = page.getByRole('dialog', { name: '字段配置' });
   await dialog.getByLabel('名称', { exact: true }).fill('最大化配置');
-  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await dialog.getByRole('button', { name: '确定', exact: true }).click();
   await expect(dialog).toBeHidden();
   await panel.getByRole('button', { name: '还原控制台' }).click();
+  const content = panel.getByRole('region', { name: '字段编辑面板' });
+  await expect(content.getByRole('button', { name: /关闭/ })).toHaveCount(0);
+  await content.getByRole('button', { name: '继续新增字段', exact: true }).click();
+  await content.getByRole('grid').locator('input:not([type=checkbox])').fill('控制台新增字段');
   await panel.getByRole('button', { name: '关闭底部面板' }).click();
   await expect(page.getByTitle('最大化配置 · quantity · 点击编辑')).toBeVisible();
+  await expect(page.getByTitle(/^控制台新增字段 · field_.* · 点击编辑$/)).toBeVisible();
 });
 
 test('drag creates a relationship draft and empty-space continuation creates an atomic related object', async ({
@@ -394,7 +404,14 @@ test('visual matrix covers shared panel, semantic forms, errors, read-only and E
       await page.getByLabel('只读验收').uncheck();
       await page.getByText('库存 ER', { exact: true }).click();
       await page.locator('.react-flow__node').first().dblclick();
-      await expect(page.getByRole('separator', { name: '调整抽屉高度' })).toBeVisible();
+      const console = page.getByTestId('host-bottom-panel');
+      await expect(console.locator('.er-design-details')).toBeVisible();
+      await expect(console.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await expect(page.locator('.editor-drawer, .editor-drawer__resize-handle')).toHaveCount(0);
+      await expect(page.getByRole('separator', { name: '调整底部面板高度' })).toBeVisible();
       await shot('er-fields');
       await page.getByText('出库接口', { exact: true }).click();
       await page.locator('.gateway-canvas .react-flow__node').first().click();

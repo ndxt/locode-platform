@@ -241,14 +241,26 @@
 .ontology-field-highlight {
   background: color-mix(in srgb, var(--color-primary) 8%, var(--node-bg));
 }
-.ontology-drawer-footer {
+.ontology-fields-footer {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 36px;
   gap: 12px;
-  padding: 6px 12px;
+  padding: 4px 12px;
+  white-space: nowrap;
   border-top: 1px solid var(--border-ide);
   color: var(--text-secondary);
   font-size: 11px;
+}
+.ontology-fields-footer > button {
+  flex: 0 0 auto;
+}
+.ontology-fields-footer__hint {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
 }
 .ontology-json > textarea {
   flex: 1;
@@ -345,10 +357,10 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-width: 0;
   min-height: 0;
   background: var(--bg-panel);
 }
-.ontology-fields-heading,
 .ontology-section-heading {
   display: flex;
   align-items: center;
@@ -357,18 +369,8 @@
   border-bottom: 1px solid var(--border-ide);
   flex-shrink: 0;
 }
-.ontology-fields-heading > button,
 .ontology-section-heading > button {
   margin-left: auto;
-}
-.ontology-fields-heading strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ontology-add-field {
-  flex-shrink: 0;
-  text-align: left;
 }
 .ontology-panel-empty {
   padding: 24px;
