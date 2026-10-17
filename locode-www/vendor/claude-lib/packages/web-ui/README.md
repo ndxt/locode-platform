@@ -34,15 +34,26 @@ The slot accepts host-owned React content without adding host-specific configura
 adds a retry action for the failed state; the host owns fetching and runtime initialization.
 Hosts without an asynchronous catalog can omit the status and use the normal ready selector.
 
-The chat header keeps the engine and model selectors together in a single row with a 1:2 width
-ratio. Runtime controls occupy a second row and shrink proportionally instead of wrapping into
-additional rows. Model labels truncate when space is limited; menus remain available without
-clipping. Catalog retry stays beside the model selector.
+The chat header uses two configuration rows. The first contains engine and model selectors in a
+1:2 width ratio followed by the context usage ring. The second contains the subagent switch,
+in-progress/completed/error counts, and a labeled High/Medium/Low/Off thinking control. The count button
+remains available during runs and opens or closes squad details; the first count includes queued
+and waiting children, while interrupted or cancelled children remain terminal history. The counts
+align at the bottom; completed and error counts share a font, with errors in red. The tooltip and
+details use the same order and labels. Closing
+details, including with Escape, never stops a run. The old standalone squad bar is removed;
+avatars, summary counts, Stop all, role models, and individual runs now share the details panel,
+with a close button in its upper right. Child network retry notices stay available when collapsed.
+The subagent switch shares the engine selector's width across panel sizes. Controls stay in their
+rows at narrow widths, model labels truncate, and the details body scrolls
+between the header and composer. Catalog retry stays beside the model selector.
 
 The composer footer keeps the mode selector, tool icons, and Send/Stop button in one row. Tool
 icons and Send/Stop retain their size while the mode selector and shortcut hint yield space.
 At very narrow widths, the tools scroll horizontally within their own space without overlapping
 the Send/Stop button.
+During an active run, the supplemental input button uses only its icon and shares the right-hand
+action group with Stop. Its accessible label and tooltip retain queue, pending, and retry meaning.
 The shortcut hint hides in narrow composers and remains available in the Send button tooltip;
 the Send/Stop button stays at the bottom right.
 

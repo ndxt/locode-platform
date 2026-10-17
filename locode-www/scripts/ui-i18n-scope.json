@@ -7273,7 +7273,7 @@
       "reason": "π/C 为引擎图标字符，产品标识。"
     },
     {
-      "file": "vendor/claude-lib/packages/web-ui/src/chat/AgentSquadBar.tsx",
+      "file": "vendor/claude-lib/packages/web-ui/src/chat/AgentSquadDetails.tsx",
       "text": "tokens",
       "reason": "tokens 是模型计量单位，保持技术名称。"
     },

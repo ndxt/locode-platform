@@ -107,20 +107,21 @@
   "runtime": {
     "subagents": "Subagents",
     "allowSubagents": "Allow subagents",
+    "subagentStatus": "{{active}} in progress / {{completed}} completed / {{failed}} errors",
     "think": "Think",
-    "useThinking": "Use provider-native thinking",
     "events": "{{count}} events",
     "hostStatus": {
       "loading": "loading",
       "ready": "ready",
       "error": "error"
     },
-    "thinkingEffort": "Thinking effort",
-    "thinkingEffortTitle": "Thinking effort: {{label}}",
+    "thinkingEffort": "Thinking mode",
+    "thinkingEffortTitle": "Thinking mode: {{label}}",
     "effort": {
       "high": "High",
       "medium": "Medium",
-      "low": "Low"
+      "low": "Low",
+      "off": "Off"
     }
   },
   "timeline": {
@@ -265,9 +266,9 @@
     "squad": {
       "label": "Agent squad",
       "title": "Agent squad",
-      "activeCount": "{{count}} active",
-      "doneCount": "{{count}} completed",
-      "terminalCounts": "{{success}} succeeded / {{incomplete}} incomplete / {{failed}} failed",
+      "summaryCounts": "{{active}} in progress / {{completed}} completed / {{failed}} errors",
+      "closeDetails": "Close subagent details",
+      "closeThread": "Close subagent thread",
       "historicalRuntime": "legacy runtime",
       "stopAll": "Stop all",
       "roleModels": "Role models (same provider)",

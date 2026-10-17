@@ -1,17 +1,15 @@
 import { useTranslation } from '@shenbi/i18n';
-import type { ChatContextUsage } from './chatPanelTypes.js';
-import { ContextUsageRing } from './ContextUsageRing.js';
 import type { ThinkingEffortOption } from '../protocol.js';
 
 export function RuntimeControls({
   hostStatus,
-  rawEventCount,
-  showEventCount = true,
   running,
   subagentsEnabled,
   thinkingEnabled,
   thinkingEffort,
-  contextUsage,
+  subagentCounts,
+  subagentDetailsOpen,
+  onToggleSubagentDetails,
   showSubagents = true,
   showThinking = true,
   onSubagentsEnabledChange,
@@ -19,13 +17,13 @@ export function RuntimeControls({
   onThinkingEffortChange,
 }: {
   hostStatus: 'loading' | 'ready' | 'error';
-  rawEventCount: number;
-  showEventCount?: boolean;
   running: boolean;
   subagentsEnabled: boolean;
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffortOption;
-  contextUsage?: ChatContextUsage;
+  subagentCounts: { active: number; total: number; completed: number; failed: number };
+  subagentDetailsOpen: boolean;
+  onToggleSubagentDetails(): void;
   showSubagents?: boolean;
   showThinking?: boolean;
   onSubagentsEnabledChange(enabled: boolean): void;
@@ -37,46 +35,56 @@ export function RuntimeControls({
   return (
     <div className="chat-runtime-controls">
       {showSubagents && (
-        <SwitchButton
-          label={t('runtime.subagents')}
-          enabled={subagentsEnabled}
-          disabled={disabled}
-          title={t('runtime.allowSubagents')}
-          onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
-        />
-      )}
-      {showThinking && (
         <>
           <SwitchButton
-            label={t('runtime.think')}
-            enabled={thinkingEnabled}
+            label={t('runtime.subagents')}
+            enabled={subagentsEnabled}
             disabled={disabled}
-            title={t('runtime.useThinking')}
-            onToggle={() => onThinkingEnabledChange(!thinkingEnabled)}
+            title={t('runtime.allowSubagents')}
+            onToggle={() => onSubagentsEnabledChange(!subagentsEnabled)}
           />
-          <ThinkingEffortControl
-            value={thinkingEffort}
-            disabled={!thinkingEnabled || disabled}
-            onChange={onThinkingEffortChange}
-          />
+          <button
+            type="button"
+            className="subagent-status-button"
+            aria-label={t('runtime.subagentStatus', subagentCounts)}
+            title={t('runtime.subagentStatus', subagentCounts)}
+            aria-expanded={subagentDetailsOpen}
+            aria-haspopup="dialog"
+            disabled={!subagentsEnabled && subagentCounts.total === 0}
+            onClick={onToggleSubagentDetails}
+          >
+            <strong className="subagent-status-active">{subagentCounts.active}</strong>
+            <span aria-hidden="true">/</span>
+            <span className="subagent-status-completed">{subagentCounts.completed}</span>
+            <span aria-hidden="true">/</span>
+            <span className="subagent-status-failed">{subagentCounts.failed}</span>
+          </button>
         </>
       )}
-      {(showEventCount || hostStatus !== 'ready') && (
-        <span className="chat-event-count">
-          {hostStatus === 'ready'
-            ? t('runtime.events', { count: rawEventCount })
-            : t(`runtime.hostStatus.${hostStatus}`)}
-        </span>
+      {showThinking && (
+        <ThinkingEffortControl
+          value={thinkingEnabled ? thinkingEffort : 'off'}
+          disabled={disabled}
+          onChange={(value) => {
+            if (value === 'off') {
+              onThinkingEnabledChange(false);
+            } else {
+              onThinkingEffortChange(value);
+              if (!thinkingEnabled) onThinkingEnabledChange(true);
+            }
+          }}
+        />
       )}
-      <ContextUsageRing usage={contextUsage} />
     </div>
   );
 }
 
-const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingEffortOption }> = [
+type ThinkingMode = ThinkingEffortOption | 'off';
+const THINKING_EFFORT_OPTIONS: Array<{ value: ThinkingMode }> = [
   { value: 'high' },
   { value: 'medium' },
   { value: 'low' },
+  { value: 'off' },
 ];
 
 function ThinkingEffortControl({
@@ -84,13 +92,14 @@ function ThinkingEffortControl({
   disabled,
   onChange,
 }: {
-  value: ThinkingEffortOption;
+  value: ThinkingMode;
   disabled: boolean;
-  onChange(value: ThinkingEffortOption): void;
+  onChange(value: ThinkingMode): void;
 }) {
   const { t } = useTranslation('agentChat');
   return (
     <div className="thinking-effort-control" role="group" aria-label={t('runtime.thinkingEffort')}>
+      <span className="thinking-mode-label">{t('runtime.think')}</span>
       {THINKING_EFFORT_OPTIONS.map((option) => (
         <button
           key={option.value}

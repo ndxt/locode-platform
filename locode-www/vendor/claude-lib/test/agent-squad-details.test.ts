@@ -4,13 +4,14 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
-import {
-  AgentSquadBar,
-  type AgentSubagentRunView,
-  type AgentSubagentSquadSnapshot,
-} from '../packages/web-ui/src/index.js';
+import { AgentSquadDetails } from '../packages/web-ui/src/chat/AgentSquadDetails.js';
+import type {
+  AgentSubagentRunView,
+  AgentSubagentSquadSnapshot,
+} from '../packages/web-ui/src/chat/chatPanelTypes.js';
 import { useTailFollow } from '../packages/web-ui/src/chat/useTailFollow.js';
 import { getNextTailFollowState } from '../packages/web-ui/src/chat/tailFollow.js';
+import { getSubagentSquadCounts } from '../packages/web-ui/src/chat/subagentSquadCounts.js';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,11 +23,12 @@ afterEach(async () => {
     mountedRoot = undefined;
   }
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-describe('AgentSquadBar', () => {
+describe('AgentSquadDetails', () => {
   it('shows child network retries while collapsed and cancels only that child once', async () => {
     vi.useFakeTimers();
     const start = Date.parse('2026-10-15T03:30:00Z');
@@ -54,7 +56,9 @@ describe('AgentSquadBar', () => {
     const onCancelAll = vi.fn();
     const props = {
       enabled: true,
+      expanded: false,
       snapshot,
+      onClose: vi.fn(),
       onCancel,
       onCancelAll,
       onRoleModelChange: vi.fn(),
@@ -77,24 +81,186 @@ describe('AgentSquadBar', () => {
     expect(onCancel).toHaveBeenCalledOnce();
     expect(onCancel).toHaveBeenCalledWith('network-child');
     expect(onCancelAll).not.toHaveBeenCalled();
-    await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
+    props.expanded = true;
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    expect(container.querySelectorAll('.retry-wait-notice')).toHaveLength(1);
+    expect(container.querySelector('.agent-squad-panel-body .retry-wait-notice')).not.toBeNull();
     expect(container.querySelector('.state-queued .agent-run-meta')?.textContent).toContain(
       'Network retry',
     );
     expect(
       container.querySelector('.state-waiting_rate_limit .agent-run-meta')?.textContent,
     ).toContain('Rate limited');
+    snapshot.thread = {
+      runId: waiting.runId,
+      displayName: waiting.displayName,
+      role: waiting.role,
+      messages: [],
+    };
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    expect(container.querySelector('.agent-squad-panel')).toBeNull();
+    expect(container.querySelector('.agent-thread-body .retry-wait-notice')).not.toBeNull();
     snapshot.runs = [
       { ...waiting, state: 'running', retryReason: undefined, retryAt: undefined },
       snapshot.runs[1]!,
     ];
-    await act(() => mountedRoot?.render(createElement(AgentSquadBar, props)));
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
     expect(container.querySelector('.retry-wait-notice')).toBeNull();
   });
 
   it('stays hidden while the project-level feature is disabled and has no run history', async () => {
     const container = await renderSquad({ enabled: false });
     expect(container.innerHTML).toBe('');
+  });
+
+  it('keeps details controlled and closes them without canceling child runs', async () => {
+    await changeLanguage('en-US');
+    const snapshot: AgentSubagentSquadSnapshot = {
+      runs: [run('running-child', 'Curie', 'running', Date.now())],
+      availableModels: [],
+      primaryModel: 'primary',
+      roleModels: {},
+    };
+    const props = {
+      enabled: true,
+      expanded: true,
+      snapshot,
+      onClose: vi.fn(),
+      onOpen: vi.fn(),
+      onCloseThread: vi.fn(),
+      onCancel: vi.fn(),
+      onCancelAll: vi.fn(),
+      onRoleModelChange: vi.fn(),
+    };
+    const container = await renderSquad(props);
+    expect(container.querySelector('.agent-squad-bar')).toBeNull();
+    expect(container.querySelector('.agent-squad-panel[role="dialog"]')).not.toBeNull();
+    expect(container.querySelector('.agent-squad-panel-header .agent-avatar')).not.toBeNull();
+    const close = container.querySelector<HTMLButtonElement>('.agent-squad-close');
+    expect(close?.getAttribute('aria-label')).toBeTruthy();
+    await click(close);
+    expect(props.onClose).toHaveBeenCalledOnce();
+    expect(props.onCancel).not.toHaveBeenCalled();
+    expect(props.onCancelAll).not.toHaveBeenCalled();
+    expect(container.querySelector('.agent-squad-panel')).not.toBeNull();
+
+    props.expanded = false;
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    expect(container.querySelector('.agent-squad-panel')).toBeNull();
+    expect(container.querySelector('.agent-squad-summary')).toBeNull();
+  });
+
+  it('counts all nonterminal runs as in progress and keeps incomplete terminal runs separate', () => {
+    const states: AgentSubagentRunView['state'][] = [
+      'queued',
+      'waiting_rate_limit',
+      'waiting_writer',
+      'starting',
+      'running',
+      'waiting_permission',
+      'canceling',
+      'completed',
+      'incomplete',
+      'failed',
+      'conflicted',
+      'canceled',
+      'interrupted',
+    ];
+    expect(getSubagentSquadCounts(states.map((state) => ({ state })))).toEqual({
+      active: 7,
+      total: 13,
+      failed: 2,
+      completed: 1,
+    });
+    expect(
+      getSubagentSquadCounts([
+        { state: 'incomplete' },
+        { state: 'interrupted' },
+        { state: 'canceled' },
+      ]),
+    ).toEqual({ active: 0, total: 3, failed: 0, completed: 0 });
+    expect(getSubagentSquadCounts([])).toEqual({ active: 0, total: 0, failed: 0, completed: 0 });
+  });
+
+  it('summarizes Chinese counts in the same in-progress, completed and error order', async () => {
+    await changeLanguage('zh-CN');
+    const now = Date.now();
+    const states: AgentSubagentRunView['state'][] = [
+      'running',
+      'queued',
+      'completed',
+      'completed',
+      'completed',
+      'failed',
+      'conflicted',
+      'canceled',
+      'interrupted',
+      'incomplete',
+    ];
+    const container = await renderSquad({
+      enabled: true,
+      snapshot: {
+        runs: states.map((state, index) => run(`child-${index}`, `Agent ${index}`, state, now)),
+        availableModels: [],
+        primaryModel: 'primary',
+        roleModels: {},
+      },
+    });
+    expect(container.querySelector('.agent-squad-counts')?.textContent).toBe(
+      '进行中 2 / 已完成 3 / 错误 2',
+    );
+  });
+
+  it('anchors details below the toolbar and above the composer as the panel resizes', async () => {
+    let composerTop = 500;
+    let onResize: (() => void) | undefined;
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          onResize = callback;
+        }
+        observe = observe;
+        disconnect = disconnect;
+      },
+    );
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function () {
+      const top = this.classList.contains('composer') ? composerTop : 100;
+      return { top, bottom: top, left: 0, right: 400, width: 400, height: 0 } as DOMRect;
+    });
+    const container = document.createElement('div');
+    container.innerHTML =
+      '<aside class="chat-pane"><header class="chat-header"></header><div class="slot"></div><div class="composer"></div></aside>';
+    document.body.append(container);
+    mountedRoot = createRoot(container.querySelector('.slot')!);
+    const props = {
+      enabled: false,
+      expanded: true,
+      onClose: vi.fn(),
+      onRoleModelChange: vi.fn(),
+      onOpen: vi.fn(),
+      onCloseThread: vi.fn(),
+      onCancel: vi.fn(),
+      onCancelAll: vi.fn(),
+    };
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    expect(container.querySelector('.agent-squad-panel')).toBeNull();
+    props.enabled = true;
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    const panel = container.querySelector<HTMLElement>('.agent-squad-panel')!;
+    expect(panel.style.top).toBe('8px');
+    expect(panel.style.maxHeight).toBe('384px');
+    expect(observe).toHaveBeenCalledWith(container.querySelector('.chat-header'));
+    expect(observe).toHaveBeenCalledWith(container.querySelector('.composer'));
+
+    composerTop = 300;
+    await act(() => onResize?.());
+    expect(panel.style.maxHeight).toBe('184px');
+    props.expanded = false;
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
+    expect(disconnect).toHaveBeenCalledOnce();
   });
 
   it('renders a Codex-style roster and addresses each run by its stable runId', async () => {
@@ -122,30 +288,22 @@ describe('AgentSquadBar', () => {
       availableModels: ['primary-model', 'small-model'],
       primaryModel: 'primary-model',
       roleModels: {},
-      thread: {
-        runId: 'run-rate',
-        displayName: 'Curie',
-        role: 'explore',
-        messages: [{ id: 'message-1', role: 'assistant', text: 'Found the relevant files.' }],
-      },
     };
-    const container = await renderSquad({
+    const props = {
       enabled: true,
+      expanded: true,
       snapshot,
+      onClose: vi.fn(),
       onOpen,
       onCancel,
       onCancelAll,
       onCloseThread,
       onRoleModelChange,
-    });
+    };
+    const container = await renderSquad(props);
 
     expect(container.querySelectorAll('.agent-avatar-stack > .agent-avatar')).toHaveLength(6);
     expect(container.querySelector('.agent-avatar-more')?.textContent).toBe('+1');
-    expect(container.querySelector('.agent-thread-body')?.textContent).toContain(
-      'Found the relevant files.',
-    );
-
-    await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
     expect(
       [...container.querySelectorAll('.agent-squad-section-title')].some((title) =>
         /waiting|等待/i.test(title.textContent ?? ''),
@@ -175,7 +333,17 @@ describe('AgentSquadBar', () => {
 
     await click(rateLimitActions[0]);
     expect(onOpen).toHaveBeenCalledWith('run-rate');
+    snapshot.thread = {
+      runId: 'run-rate',
+      displayName: 'Curie',
+      role: 'explore',
+      messages: [{ id: 'message-1', role: 'assistant', text: 'Found the relevant files.' }],
+    };
+    await act(() => mountedRoot?.render(createElement(AgentSquadDetails, props)));
     expect(container.querySelector('.agent-squad-panel')).toBeNull();
+    expect(container.querySelector('.agent-thread-body')?.textContent).toContain(
+      'Found the relevant files.',
+    );
 
     await click(container.querySelector<HTMLButtonElement>('.agent-thread-header .icon-button'));
     expect(onCloseThread).toHaveBeenCalledTimes(1);
@@ -202,9 +370,11 @@ describe('AgentSquadBar', () => {
 
     await act(async () =>
       mountedRoot?.render(
-        createElement(AgentSquadBar, {
+        createElement(AgentSquadDetails, {
           enabled: true,
+          expanded: true,
           snapshot: snapshot(now + 20_000, now + 10_000),
+          onClose: vi.fn(),
           onRoleModelChange: vi.fn(),
           onOpen: vi.fn(),
           onCloseThread: vi.fn(),
@@ -246,7 +416,6 @@ describe('AgentSquadBar', () => {
       },
     });
 
-    await click(container.querySelector<HTMLButtonElement>('.agent-squad-summary'));
     const metrics = container.querySelector('.agent-run-metrics')?.textContent ?? '';
     expect(metrics).toContain('30/10');
     expect(metrics).toContain('9');
@@ -336,21 +505,23 @@ function avatarNames(container: HTMLElement): string[] {
 }
 
 async function renderSquad(
-  input: Partial<Parameters<typeof AgentSquadBar>[0]> & { enabled: boolean },
+  input: Partial<Parameters<typeof AgentSquadDetails>[0]> & { enabled: boolean },
 ): Promise<HTMLDivElement> {
   const container = document.createElement('div');
   document.body.append(container);
   mountedRoot = createRoot(container);
-  const props: Parameters<typeof AgentSquadBar>[0] = {
+  const props: Parameters<typeof AgentSquadDetails>[0] = {
     enabled: input.enabled,
+    expanded: input.expanded ?? true,
     snapshot: input.snapshot,
+    onClose: input.onClose ?? vi.fn(),
     onRoleModelChange: input.onRoleModelChange ?? vi.fn(),
     onOpen: input.onOpen ?? vi.fn(),
     onCloseThread: input.onCloseThread ?? vi.fn(),
     onCancel: input.onCancel ?? vi.fn(),
     onCancelAll: input.onCancelAll ?? vi.fn(),
   };
-  await act(async () => mountedRoot?.render(createElement(AgentSquadBar, props)));
+  await act(async () => mountedRoot?.render(createElement(AgentSquadDetails, props)));
   return container;
 }
 

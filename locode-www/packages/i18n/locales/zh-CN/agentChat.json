@@ -107,20 +107,21 @@
   "runtime": {
     "subagents": "子代理",
     "allowSubagents": "允许子代理",
+    "subagentStatus": "进行中 {{active}} / 已完成 {{completed}} / 错误 {{failed}}",
     "think": "思考",
-    "useThinking": "使用模型原生思考",
     "events": "{{count}} 个事件",
     "hostStatus": {
       "loading": "加载中",
       "ready": "就绪",
       "error": "错误"
     },
-    "thinkingEffort": "思考强度",
-    "thinkingEffortTitle": "思考强度：{{label}}",
+    "thinkingEffort": "思考模式",
+    "thinkingEffortTitle": "思考模式：{{label}}",
     "effort": {
       "high": "高",
       "medium": "中",
-      "low": "低"
+      "low": "低",
+      "off": "关"
     }
   },
   "timeline": {
@@ -263,9 +264,9 @@
     "squad": {
       "label": "Agent 小队",
       "title": "Agent 小队",
-      "activeCount": "{{count}} 个运行中",
-      "doneCount": "{{count}} 个已完成",
-      "terminalCounts": "成功 {{success}} / 未完成 {{incomplete}} / 失败 {{failed}}",
+      "summaryCounts": "进行中 {{active}} / 已完成 {{completed}} / 错误 {{failed}}",
+      "closeDetails": "关闭子代理详情",
+      "closeThread": "关闭子代理线程",
       "historicalRuntime": "旧版本运行",
       "stopAll": "全部停止",
       "roleModels": "角色模型（同一提供方）",

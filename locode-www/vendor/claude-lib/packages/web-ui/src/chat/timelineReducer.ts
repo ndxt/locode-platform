@@ -227,7 +227,7 @@ export function reduceTimelineEvent(
       );
     case 'scheduler_status':
       // Admission updates stay compact in the main timeline. Child runs expose
-      // their detailed state in AgentSquadBar and every event remains in Trace.
+      // their detailed state in AgentSquadDetails and every event remains in Trace.
       return items;
     case 'assistant_text_delta':
       return upsertById(

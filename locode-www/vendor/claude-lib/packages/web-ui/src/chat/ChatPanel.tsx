@@ -8,7 +8,8 @@ import type { CommandMatch, CommandSuggestion } from './commands/commandTypes.js
 import { Composer } from './Composer.js';
 import { RetryWaitNotice } from './RetryWaitNotice.js';
 import { DebugEventDrawer } from './DebugEventDrawer.js';
-import { AgentSquadBar } from './AgentSquadBar.js';
+import { AgentSquadDetails } from './AgentSquadDetails.js';
+import { getSubagentSquadCounts } from './subagentSquadCounts.js';
 import type { ModelSelection } from './modelOptions.js';
 import type { ChatModeOption, ThinkingEffortOption, WebUiEventBus } from '../protocol.js';
 
@@ -249,6 +250,23 @@ export function ChatPanelView({
   onDebugClear(traceId?: string): void;
 }) {
   const [debugOpen, setDebugOpen] = useState(false);
+  const [subagentDetailsOpen, setSubagentDetailsOpen] = useState(false);
+  useEffect(() => {
+    setSubagentDetailsOpen(false);
+  }, [currentSessionId, engineId]);
+  const subagentCounts = getSubagentSquadCounts(subagentSquad?.runs ?? []);
+  const closeSubagentDetails = useCallback(() => {
+    setSubagentDetailsOpen(false);
+    if (subagentSquad?.thread) onCloseSubagent();
+  }, [subagentSquad?.thread, onCloseSubagent]);
+  useEffect(() => {
+    if (!subagentDetailsOpen && !subagentSquad?.thread) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeSubagentDetails();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [subagentDetailsOpen, subagentSquad?.thread, closeSubagentDetails]);
   useEffect(() => {
     onDebugVisibilityChange?.(debugOpen);
     return () => onDebugVisibilityChange?.(false);
@@ -258,19 +276,7 @@ export function ChatPanelView({
     if ((agentDebug?.openToken ?? 0) > 0) setDebugOpen(true);
   }, [agentDebug?.openToken]);
 
-  const subagentBusy = Boolean(
-    subagentSquad?.runs.some((run) =>
-      [
-        'queued',
-        'waiting_rate_limit',
-        'waiting_writer',
-        'starting',
-        'running',
-        'waiting_permission',
-        'canceling',
-      ].includes(run.state),
-    ),
-  );
+  const subagentBusy = subagentCounts.active > 0;
   const permissionQueue = pendingPermissions ?? (pendingPermission ? [pendingPermission] : []);
   // The elapsed timer pauses for permissions; the root prompt remains the same run boundary.
   const retryRun = [...items]
@@ -292,6 +298,12 @@ export function ChatPanelView({
         modelSelection={modelSelection}
         modelSelectorFocusToken={modelSelectorFocusToken}
         subagentsEnabled={subagentsEnabled}
+        subagentCounts={subagentCounts}
+        subagentDetailsOpen={subagentDetailsOpen || Boolean(subagentSquad?.thread)}
+        onToggleSubagentDetails={() => {
+          if (subagentDetailsOpen || subagentSquad?.thread) closeSubagentDetails();
+          else setSubagentDetailsOpen(true);
+        }}
         thinkingEnabled={thinkingEnabled}
         thinkingEffort={thinkingEffort}
         contextUsage={contextUsage}
@@ -314,8 +326,10 @@ export function ChatPanelView({
         onShowDebug={() => setDebugOpen(true)}
         headerTrailingActionSlot={headerTrailingActionSlot}
       />
-      <AgentSquadBar
+      <AgentSquadDetails
         enabled={subagentsEnabled}
+        expanded={subagentDetailsOpen}
+        onClose={closeSubagentDetails}
         snapshot={subagentSquad}
         onRoleModelChange={onSubagentRoleModelChange}
         onOpen={onOpenSubagent}

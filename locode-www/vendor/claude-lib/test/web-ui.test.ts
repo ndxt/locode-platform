@@ -1253,7 +1253,10 @@ describe('web-ui components', () => {
       if (subagentsEnabled || hasRun) {
         expect(squadIndex).toBeGreaterThan(headerIndex);
         expect(timelineIndex).toBeGreaterThan(squadIndex);
-        if (hasRun) expect(chat).toContain('UI reviewer');
+        if (hasRun) {
+          expect(chat).toContain('0 in progress / 1 completed / 0 errors');
+          expect(chat).not.toContain('UI reviewer');
+        }
       } else {
         expect(squadIndex).toBe(-1);
         expect(timelineIndex).toBeGreaterThan(headerIndex);

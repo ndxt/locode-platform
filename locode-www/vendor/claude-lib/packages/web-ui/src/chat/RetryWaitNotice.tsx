@@ -31,7 +31,7 @@ export function RetryWaitNotice({
       for (const record of incoming) {
         if (runStartedAt !== undefined && record.createdAt < runStartedAt) continue;
         const event = record.event;
-        // Child events remain wrapped and have their own run controls in AgentSquadBar.
+        // Child events remain wrapped and have their own run controls in AgentSquadDetails.
         if (event.type === 'result' || event.type === 'runtime_error') next = undefined;
         if (event.type !== 'scheduler_status') continue;
         if (

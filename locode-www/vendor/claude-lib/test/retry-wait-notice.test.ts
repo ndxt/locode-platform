@@ -10,7 +10,9 @@ import { createWebUiEventBus, type WebUiEvent } from '../packages/web-ui/src/pro
 
 vi.mock('../packages/web-ui/src/chat/ChatTimeline.js', () => ({ ChatTimeline: () => null }));
 vi.mock('../packages/web-ui/src/chat/Composer.js', () => ({ Composer: () => null }));
-vi.mock('../packages/web-ui/src/chat/AgentSquadBar.js', () => ({ AgentSquadBar: () => null }));
+vi.mock('../packages/web-ui/src/chat/AgentSquadDetails.js', () => ({
+  AgentSquadDetails: () => null,
+}));
 vi.mock('../packages/web-ui/src/chat/ChatHeader.js', () => ({ ChatHeader: () => null }));
 vi.mock('../packages/web-ui/src/chat/DebugEventDrawer.js', () => ({
   DebugEventDrawer: () => null,

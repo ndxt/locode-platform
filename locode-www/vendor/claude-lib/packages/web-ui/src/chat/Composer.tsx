@@ -337,40 +337,42 @@ export function Composer({
               {composerHint}
             </span>
           )}
-          {(running && canQueueUserInput) || retryingSupplement ? (
-            <button
-              className="secondary-button composer-followup-button"
-              disabled={
-                !canSend || userInputQueue?.submitting || prompt.trimStart().startsWith('/')
-              }
-              onClick={onSend}
-              title={t(retryingSupplement ? 'composer.retryQueueHint' : 'composer.queueHint')}
-            >
-              <Send size={15} />
-              {t(
-                userInputQueue?.submitting
-                  ? 'composer.queueingInput'
-                  : retryingSupplement
-                    ? 'composer.retryQueueInput'
-                    : 'composer.queueInput',
-              )}
-            </button>
-          ) : null}
-          {!retryingSupplement && (
-            <button
-              className={
-                running ? 'primary-button send-button stop-button' : 'primary-button send-button'
-              }
-              disabled={running ? false : !canSend}
-              onClick={running ? onStop : onSend}
-              aria-label={running ? t('composer.stop') : t('composer.send')}
-              title={
-                running ? t('composer.stop') : `${t('composer.send')} · ${t('composer.shortcut')}`
-              }
-            >
-              {running ? <Square size={15} /> : <Play size={17} />}
-            </button>
-          )}
+          <div className="composer-run-actions">
+            {(running && canQueueUserInput) || retryingSupplement ? (
+              <button
+                className="secondary-button composer-followup-button"
+                disabled={
+                  !canSend || userInputQueue?.submitting || prompt.trimStart().startsWith('/')
+                }
+                onClick={onSend}
+                title={t(retryingSupplement ? 'composer.retryQueueHint' : 'composer.queueHint')}
+                aria-label={t(
+                  userInputQueue?.submitting
+                    ? 'composer.queueingInput'
+                    : retryingSupplement
+                      ? 'composer.retryQueueInput'
+                      : 'composer.queueInput',
+                )}
+              >
+                <Send size={15} aria-hidden="true" />
+              </button>
+            ) : null}
+            {!retryingSupplement && (
+              <button
+                className={
+                  running ? 'primary-button send-button stop-button' : 'primary-button send-button'
+                }
+                disabled={running ? false : !canSend}
+                onClick={running ? onStop : onSend}
+                aria-label={running ? t('composer.stop') : t('composer.send')}
+                title={
+                  running ? t('composer.stop') : `${t('composer.send')} · ${t('composer.shortcut')}`
+                }
+              >
+                {running ? <Square size={15} /> : <Play size={17} />}
+              </button>
+            )}
+          </div>
         </div>
       </div>
       {retryingSupplement && (

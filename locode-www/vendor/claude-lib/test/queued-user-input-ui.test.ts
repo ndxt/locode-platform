@@ -150,6 +150,15 @@ describe('durable supplementary message UI', () => {
     expect(container.querySelector('.composer-followup-button')?.getAttribute('title')).toContain(
       'at the next model request',
     );
+    const runActions = container.querySelector('.composer-run-actions')!;
+    const followup = runActions.querySelector<HTMLButtonElement>('.composer-followup-button')!;
+    expect(container.querySelector('.composer-actions')?.lastElementChild).toBe(runActions);
+    expect(container.querySelector('.composer-tools .composer-followup-button')).toBeNull();
+    expect(followup.textContent).toBe('');
+    expect(followup.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    expect(followup.getAttribute('aria-label')).toBe('Add message');
+    expect(runActions.children).toHaveLength(2);
+    expect(runActions.lastElementChild?.classList.contains('stop-button')).toBe(true);
     await act(() =>
       container.querySelector('textarea')!.dispatchEvent(
         new KeyboardEvent('keydown', {
@@ -177,12 +186,45 @@ describe('durable supplementary message UI', () => {
         }),
       ),
     );
-    expect(container.textContent).toContain('Retry saving supplement');
+    const retry = container.querySelector<HTMLButtonElement>('.composer-followup-button')!;
+    expect(retry.textContent).toBe('');
+    expect(retry.getAttribute('aria-label')).toBe('Retry saving supplement');
+    expect(retry.title).toContain('does not start a run');
     expect(container.textContent).toContain('does not start a run');
     expect(container.querySelector('.send-button')).toBeNull();
     await act(() =>
       (container.querySelector('.composer-followup-button') as HTMLButtonElement).click(),
     );
     expect(onSend).toHaveBeenCalledTimes(2);
+
+    await act(() => root!.render(React.createElement(Composer, props)));
+    await act(() =>
+      container.querySelector<HTMLButtonElement>('.composer-followup-button')!.click(),
+    );
+    expect(onSend).toHaveBeenCalledTimes(3);
+    expect(onStop).toHaveBeenCalledOnce();
+    for (const blocked of [
+      { canSend: false },
+      { userInputQueue: { pendingCount: 1, submitting: true } },
+      { prompt: '/context' },
+    ]) {
+      await act(() => root!.render(React.createElement(Composer, { ...props, ...blocked })));
+      const queue = container.querySelector<HTMLButtonElement>('.composer-followup-button')!;
+      expect(queue.disabled).toBe(true);
+      expect(queue.textContent).toBe('');
+      expect(container.querySelector<HTMLButtonElement>('.stop-button')?.disabled).toBe(false);
+      if ('userInputQueue' in blocked) {
+        expect(queue.getAttribute('aria-label')).toBe('Saving…');
+      }
+      await act(() => queue.click());
+      expect(onSend).toHaveBeenCalledTimes(3);
+    }
+
+    await act(() => changeLanguage('zh-CN'));
+    await act(() => root!.render(React.createElement(Composer, props)));
+    const localizedQueue = container.querySelector<HTMLButtonElement>('.composer-followup-button')!;
+    expect(localizedQueue.textContent).toBe('');
+    expect(localizedQueue.getAttribute('aria-label')).toBe('追加');
+    expect(localizedQueue.title).toContain('在下一次模型调用时加入');
   });
 });

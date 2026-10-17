@@ -28,7 +28,7 @@ export {
   buildAskUserQuestionUpdatedInput,
 } from './chat/AskUserQuestionPanel.js';
 export { Composer } from './chat/Composer.js';
-export { AgentSquadBar } from './chat/AgentSquadBar.js';
+export { AgentSquadDetails } from './chat/AgentSquadDetails.js';
 export { DebugEventDrawer } from './chat/DebugEventDrawer.js';
 export { DiffPreview } from './chat/DiffPreview.js';
 

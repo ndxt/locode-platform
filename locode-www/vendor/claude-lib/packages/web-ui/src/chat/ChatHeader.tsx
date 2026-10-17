@@ -5,6 +5,7 @@ import type { ChatContextUsage, ChatEngineOption, ChatSessionSummary } from './c
 import { ModelSelector } from './ModelSelector.js';
 import type { ModelOptions, ModelSelection } from './modelOptions.js';
 import { RuntimeControls } from './RuntimeControls.js';
+import { ContextUsageRing } from './ContextUsageRing.js';
 import { SessionTitleEditor } from './SessionTitleEditor.js';
 import type { ThinkingEffortOption } from '../protocol.js';
 import type { AgentCapabilities, AgentEngineId } from '@local/claude-code-agent-runtime/browser';
@@ -34,6 +35,9 @@ export function ChatHeader({
   modelSelection,
   modelSelectorFocusToken,
   subagentsEnabled,
+  subagentCounts,
+  subagentDetailsOpen,
+  onToggleSubagentDetails,
   thinkingEnabled,
   thinkingEffort,
   contextUsage,
@@ -68,6 +72,9 @@ export function ChatHeader({
   modelSelection: ModelSelection;
   modelSelectorFocusToken: number;
   subagentsEnabled: boolean;
+  subagentCounts: { active: number; total: number; completed: number; failed: number };
+  subagentDetailsOpen: boolean;
+  onToggleSubagentDetails(): void;
   thinkingEnabled: boolean;
   thinkingEffort: ThinkingEffortOption;
   contextUsage?: ChatContextUsage;
@@ -123,6 +130,13 @@ export function ChatHeader({
           canManageSessions={canManageSessions}
           onRenameSession={onRenameSession}
         />
+        {(showEventCount || hostStatus !== 'ready') && (
+          <span className="chat-event-count">
+            {hostStatus === 'ready'
+              ? t('runtime.events', { count: rawEventCount })
+              : t(`runtime.hostStatus.${hostStatus}`)}
+          </span>
+        )}
         <div className="chat-header-actions">
           <button
             className="icon-button subtle-button"
@@ -175,15 +189,16 @@ export function ChatHeader({
           onApply={onModelSelectionChange}
           onRetry={onRetryModelOptions}
         />
+        <ContextUsageRing usage={contextUsage} />
         <RuntimeControls
           hostStatus={hostStatus}
-          rawEventCount={rawEventCount}
-          showEventCount={showEventCount}
           running={running}
           subagentsEnabled={subagentsEnabled}
+          subagentCounts={subagentCounts}
+          subagentDetailsOpen={subagentDetailsOpen}
+          onToggleSubagentDetails={onToggleSubagentDetails}
           thinkingEnabled={thinkingEnabled}
           thinkingEffort={thinkingEffort}
-          contextUsage={contextUsage}
           showSubagents={engineId === 'claude' || engineId === 'pi'}
           showThinking={capabilities.thinking}
           onSubagentsEnabledChange={onSubagentsEnabledChange}
