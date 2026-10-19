@@ -529,6 +529,7 @@ export interface LocodePreviewHostBindings {
     userAvatarUrl?: string | undefined;
     vfsAdapter?: VirtualFileSystemAdapter | undefined;
     resolvedTopUnit?: string | undefined;
+    resolvedApplicationTopUnit?: string | undefined;
     resolvedTenantName?: string | undefined;
     resolvedTenantRole?: string | undefined;
     resolvedTenantRoleName?: string | undefined;
@@ -583,6 +584,9 @@ export function useLocodePreviewHost({
   const [bootstrappedApplication, setBootstrappedApplication] = useState<
     LocodeApplicationDetail | undefined
   >(undefined);
+  const [resolvedApplicationTopUnit, setResolvedApplicationTopUnit] = useState<string | undefined>(
+    undefined,
+  );
   const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
     status: 'idle',
   });
@@ -967,16 +971,19 @@ export function useLocodePreviewHost({
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
       setBootstrappedApplication(undefined);
+      setResolvedApplicationTopUnit(undefined);
       setProjectBootstrap({ status: 'idle' });
       return;
     }
     if (!resolvedApplicationId) {
       setBootstrappedApplication(undefined);
+      setResolvedApplicationTopUnit(undefined);
       setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
       return;
     }
     let cancelled = false;
     setProjectBootstrap({ status: 'loading' });
+    setResolvedApplicationTopUnit(undefined);
     void ensureLocodeProjectBootstrap(locodeClient, {
       applicationId: resolvedApplicationId,
       ...(bootstrapFallbackTopUnit ? { fallbackTopUnit: bootstrapFallbackTopUnit } : {}),
@@ -987,11 +994,13 @@ export function useLocodePreviewHost({
         }
         if (result.status === 'missing' || !result.project) {
           setBootstrappedApplication(undefined);
+          setResolvedApplicationTopUnit(undefined);
           setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
           notifyWarning(shellText('messages.theProjectDoesNotExistOrAccessIsDenied'));
           return;
         }
         setBootstrappedApplication(result.application);
+        setResolvedApplicationTopUnit(result.applicationTopUnit);
         setProjectBootstrap({
           status: 'ready',
           projectId: result.project.id ?? result.project.vfsProjectId,
@@ -1002,6 +1011,7 @@ export function useLocodePreviewHost({
           return;
         }
         setBootstrappedApplication(undefined);
+        setResolvedApplicationTopUnit(undefined);
         setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
         notifyWarning(
           error instanceof Error && error.message
@@ -1591,6 +1601,7 @@ export function useLocodePreviewHost({
         : {}),
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
       ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
+      ...(resolvedApplicationTopUnit ? { resolvedApplicationTopUnit } : {}),
       ...(resolvedTenantName ? { resolvedTenantName } : {}),
       ...(resolvedTenantRole ? { resolvedTenantRole } : {}),
       ...(resolvedTenantRoleName ? { resolvedTenantRoleName } : {}),

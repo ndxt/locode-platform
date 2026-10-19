@@ -163,6 +163,7 @@ import {
   buildLocodeTenantWorkbenchUrl,
   LOCODE_ADMIN_WORKSPACE_ID,
   parseLocodeShellContext,
+  resolveLocodeHostTopUnit,
   resolveLocodeShellWorkspaceId,
 } from '../../locode-shell/src/locode/context';
 import type {
@@ -4174,8 +4175,12 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     }
   }, [auth.state.status]);
 
-  const resolvedHostTopUnit =
-    previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const resolvedHostTopUnit = resolveLocodeHostTopUnit({
+    projectId: projectBootstrap.projectId,
+    resolvedApplicationTopUnit: previewShellProps.resolvedApplicationTopUnit,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+  });
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated' || !resolvedHostTopUnit) {

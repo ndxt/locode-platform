@@ -13,6 +13,8 @@ export interface LocodeProjectBootstrapResult {
   status: 'ready' | 'missing';
   project?: ActiveProjectConfig;
   application?: LocodeApplicationDetail;
+  /** Owner returned by the native application detail, before applying display fallbacks. */
+  applicationTopUnit?: string;
 }
 
 function mergeApplicationDetail(
@@ -58,10 +60,8 @@ export async function ensureLocodeProjectBootstrap(
     fallbackTopUnit?: string;
   },
 ): Promise<LocodeProjectBootstrapResult> {
-  const detail = mergeApplicationDetail(
-    await getLocodeApplicationDetail(client, input.applicationId),
-    input.fallbackTopUnit,
-  );
+  const nativeDetail = await getLocodeApplicationDetail(client, input.applicationId);
+  const detail = mergeApplicationDetail(nativeDetail, input.fallbackTopUnit);
   if (!detail.applicationId) {
     return { status: 'missing' };
   }
@@ -91,5 +91,6 @@ export async function ensureLocodeProjectBootstrap(
     status: 'ready',
     project,
     application,
+    ...(nativeDetail.topUnit?.trim() ? { applicationTopUnit: nativeDetail.topUnit.trim() } : {}),
   };
 }

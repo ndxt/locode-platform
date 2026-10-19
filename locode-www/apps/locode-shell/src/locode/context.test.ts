@@ -5,8 +5,55 @@ import {
   LOCODE_ADMIN_WORKSPACE_ID,
   LOCODE_IDE_WORKSPACE_ID,
   parseLocodeShellContext,
+  resolveLocodeHostTopUnit,
   resolveLocodeShellWorkspaceId,
 } from './context';
+
+describe('resolveLocodeHostTopUnit', () => {
+  it.each([
+    {
+      name: 'uses the loaded application owner instead of the selected tenant',
+      input: {
+        projectId: 'TestOnt02',
+        selectedTopUnit: 'Tudaelci',
+        resolvedTopUnit: 'Tudaelci',
+        resolvedApplicationTopUnit: 'Toftxj8v',
+      },
+      expected: 'Toftxj8v',
+    },
+    {
+      name: 'waits for the application owner instead of falling back to the selected tenant',
+      input: { projectId: 'TestOnt02', selectedTopUnit: 'Tudaelci', resolvedTopUnit: 'Tudaelci' },
+      expected: undefined,
+    },
+    {
+      name: 'does not use a blank application owner',
+      input: {
+        projectId: 'TestOnt02',
+        selectedTopUnit: 'Tudaelci',
+        resolvedApplicationTopUnit: '  ',
+      },
+      expected: undefined,
+    },
+    {
+      name: 'keeps the selected tenant for the admin workbench',
+      input: { selectedTopUnit: 'Tudaelci', resolvedTopUnit: 'Toftxj8v' },
+      expected: 'Tudaelci',
+    },
+    {
+      name: 'uses the resolved tenant when the workbench has no selection',
+      input: { resolvedTopUnit: 'Toftxj8v' },
+      expected: 'Toftxj8v',
+    },
+    {
+      name: 'normalizes empty workbench selection',
+      input: { projectId: ' ', selectedTopUnit: ' ', resolvedTopUnit: ' Toftxj8v ' },
+      expected: 'Toftxj8v',
+    },
+  ])('$name', ({ input, expected }) => {
+    expect(resolveLocodeHostTopUnit(input)).toBe(expected);
+  });
+});
 
 describe('parseLocodeShellContext', () => {
   it('keeps projectId empty for the bare shell entry URL', () => {
