@@ -280,12 +280,16 @@ export function GatewayDocumentConfigPanel({
         const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
         if (!Array.isArray(rows)) throw new Error(gatewayText('meta.invalidModules'));
         if (active) {
+          const storageModuleIds = new Set(
+            ['_db', '_files', '_flow'].map((suffix) => backend.applicationId + suffix),
+          );
           const currentModules = rows.filter(
             (row) =>
               row &&
               row.applicationId === backend.applicationId &&
               typeof row.moduleId === 'string' &&
               row.moduleId.trim() &&
+              !storageModuleIds.has(row.moduleId) &&
               typeof row.moduleName === 'string' &&
               row.moduleName.trim(),
           );
