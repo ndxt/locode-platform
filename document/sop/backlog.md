@@ -1,6 +1,22 @@
 # SOP 工作与试点问题清单
 
-更新日期：2026-10-16。状态：第一期实现、自动化及本地入口/资源验证完成，TestOnt02 真实试点由用户暂停。方案/执行及本轮测试结果在 [实施计划](process/01-sop-phase-one-plan.md)，当前合同在 [contracts](Description/contracts.md)。不将历史隔离测试或构建自动视为新流程现场验收。
+2026-10-19 11:58交接：ShenBi已通过正常menu快照/validate/stage/commit将根模块ec26343ccf0f08fc2b71c4指向现有PC我的请假7ed4be7eb6382b45bffd5f56830ff658；根独立GET原生ModuleInfo回读200/code0核符。正式PC定义GET200/code0，8890真实浏览器“新建申请”→四字段表单→取消关闭通过，无草稿参数、无业务提交，身份为管理员，不当A/M/B验收。应用首页仍自动跳旧mobile db08b51c，已独立重现；当前用正式PC直达链接交用户员工A开始，再按经理/人事独立登录验证。ShenBi本轮于11:58:13.232正常agent.run.completed/batch_checkpoint并持久98条压缩后消息，原21需求/目标历史保留，不因消息压缩推定丢失。四服务保持，原计划断点已保存，不重复发送或自动续跑打断外部测试。
+
+PILOT-087（P2，浏览器ShenBi缺少应用首页配置写能力）：appSetUp.pageCode仍是旧移动演示页；正式工具注册只有application:list，无application:update/appSetUp/homepage写入口。toolDefinitions.ts:305定义refresh只读列表，runtimeTools.ts:167与runtimeHost.ts:841的浏览器注册未注入首页写能力。11:53首页收尾追加已消费，但ShenBi重复ToolSearch未产生工件；root11:57:11具体要求止住，11:57:18实际消费后停止搜索并正常checkpoint。菜单commit不能替代应用配置，未猜测REST、借SQL/其它资源绕写或由Codex修改业务。此缺口不阻挡已验证的正式PC直达入口；首页设置仍待正规能力或用户配置，不将其记为已修。
+
+2026-10-19 11:43最新验收：PILOT-086源码9文件已提交推送当前master `11610dc16`。活动75/75、5173/preview完整strict检查及生产构建全0；core install/backend package/活动frozen安装全0，跳测构建不当测试。四服务已正常恢复8080=9016、3100=18120、5173=11984、8890=30080，真实工作区200/code0/revision1223；原293消息正文、6元数据/7历史child与15原生对象全等。session仅clientBuildId、hostInstanceId、topUnit因正常reload更新，不能称整个session逐字节相同；原绑定未改，host及getLocodeContext均为Toftxj8v。11:41:49已在原ShenBi正常GUI发送用户最新原文，trace_c6013f35/run_ac367373已实际upstream200与Read/Grep成功，无再次绑定拒绝。ShenBi正在核旧移动端首页/菜单与已发布PC页的路由；草稿或模型诊断不代替真实入口验收。外部A/M/B继续等待新建入口验证，Codex未修改业务工件或角色授权；线上角色实际保存仍待。
+
+最新覆盖（2026-10-19 11:29维护）：用户已明确恢复工作，并因缺少“新建请假”入口暂停外部A/M/B测试。09:59数据库暂停作为历史保留；本次维护前真实TestOnt02快照HTTP200/code0、revision1223及15个原生对象读取成功。11:02/11:03原ShenBi提交均在模型前被计划owner检查拒绝，实际绑定仍属Toftxj8v，错误host上下文却为Tudaelci，与PILOT-086同源；不重绑或修改原账本。原会话293消息、6份元数据、91条全部applied输入、15原生对象、VFS零outbox/冲突及用户失败请求已备份。11:29受控完成远端11文件和审阅修复9文件装载，四服务维护停止，正在要求的core安装、后台打包、活动frozen安装及活动检查；尚未恢复ShenBi或宣称页面/正式业务验收通过。业务开发仍只由原ShenBi会话完成，Codex协调、只读审阅和验证；若再次确证数据库中断则整轮暂停。
+
+PILOT-086（P1，IDE新增应用角色及ShenBi计划上下文归属错误）：新角色仍为 `roleType='S'`，空roleCode沿既有规则生成。五次真实POST在RolePowerController.java:97因应用/租户不一致正确拒绝；TestOnt02实际owner为Toftxj8v，错误host被selectedTopUnit=Tudaelci覆盖，随后也触发原计划绑定模型前拒绝。修复保留原生应用owner和管理工作台所选租户的不同用途；应用owner未加载时不猜测/回退租户，不改后台权限/归属/generation校验、原计划owner或任何授权。8文件修复及1个预览夹具exactOptional字段省略修正已独审；11:29由新loader单次受控加载，同步远端11文件共20个目标raw全符。活动75/75通过（context/bootstrap18、宿主hook42、角色命令14、管理host1，隔离/独审重叠不加），5173完整strict检查通过；两个候选完整CompilerHost覆盖检查0诊断，未放宽strict/exactOptional/noUnchecked或范围。完整活动生产构建/preview检查及服务恢复、真实role保存与原ShenBi续接仍在进行。用户角色及授权未写，Codex不修改TestOnt02业务工件。原8文件补丁SHA256为2562596CE832C57EF3E41786DE7911574A5898CE5B941EC802A6505FD27A7283；20文件清单6E39752D…96BC、最终loader12A42371…F126及全部回执在`C:/Users/codef/AppData/Local/Temp/locode-role-create-owner-20261019/maintenance-1114`，禁止重放。
+
+更新日期：2026-10-19。状态：用户已确认IDE修改完成，协同暂停解除；根于08:24:22从同一原session正常GUI显式继续，原99消息及83条applied输入保留。HEAD为`d10053990`，真实工作区读取HTTP200/code0、revision1030，三类发布状态均HTTP200/code0，界面稳定。下一批先修“我的请假”弹层并正常发布依赖只读API、核真实页面读回，再推进待办/统计及其余功能；尚无新增发布、UI或业务测试通过结论。08:04/08:07 HMR与协同暂停历史保留，本次未观察到数据库失败；若数据库再次中断仍按用户条件暂停整个工作。方案/执行及本轮测试结果在 [实施计划](process/01-sop-phase-one-plan.md)，当前合同在 [contracts](Description/contracts.md)。不将历史隔离测试或构建自动视为新流程现场验收。
+
+2026-10-19现场检查点（复用PILOT-081/055/063，不新增问题编号）：工作区正常提交revision1028包含原submit、原detail及原PC“我的请假”。fresh发布状态为六个其它请假API及三PC页面unpublished，submit仅有10-16旧发布且当前modified。8890的PC草稿确能渲染，但新建弹层数0；my正式运行入口HTTP200/业务604“接口不存在”，是尚未发布的实际运行阻断。余项为PC弹层控制、原生UserTask仅含flowInstId/nodeInstId所需的真实申请详情关联与翻页、统计日期/渲染映射，submit残余OP/CAS收敛与审批链快照，approve/reject/历史映射及真实实例终态，随后正常发布、实际流程和独立A/M/B验收。原ID全部保留，不将未完成项改记为通过。
+
+2026-10-19续接校准：T06/T07/T08继续采用极简业务编排，Script尽量少用而非强制为零，必要业务计算可保留简短脚本；参数校验、安全、防篡改、防注入等由平台和组件承担，不在API图重复实现。此用户最新规则覆盖PILOT-081早先零Script及详情空号分支建议，历史记录保留。下一批推进submit原生发起、受控详情与PC接线、原生待办分页及真实流程单号关联，不以接口数量凑任务或反复扩修approve；真实平台缺口在平台层处理，正式身份与业务运行仍须实际验收。
+
+PILOT-085再次不稳与暂停补记（10-17）：10:30原端点TCP可连接，但TestOnt02原生快照读取10秒超时，结合此前08S01及空Hikari池，依用户条件暂停整个工作。正常UI于10:31:16停止，原trace `23d9d401-6d01-4d1e-832e-a9be22c32eea` 第1279行为agent.run.failed/Stopped by user；第1281行10:31:16.836保存148条检查点，未伪造平台失败原因。两条纠正输入已在10:26:50.946变为applied并加入同一模型请求；旧monitor的pending2不是当前未消费证据。第二个Edit于10:26:47实际失败，恢复时先读原生结果，不重放未知写。10-19 07:53–07:55已重新取得TestOnt02快照HTTP200/code0、v2/revision1013及原计划/原生API读取证据，环境读取恢复；此时submit21节点/20边/3Script、approve8/7/0、detail3/2/0，仅是fresh原生快照，不等于新增保存、发布或业务通过。
 
 ## SOP-01 第一期集成与真实持续开发验收
 
@@ -24,7 +40,11 @@
 
 ## TestOnt02 试点问题与改进清单
 
-### 当前核对结果（2026-10-16）
+### 当前核对结果（2026-10-17）
+
+用户确认GLM5.3额度恢复并明确继续，昨日暂停已解除，监控恢复ACTIVE。四服务已由今日启动流程完成core install/backend package/frozen安装，当前master `00c611f72e`包含P081–083及P039；本轮未重新装载、改源或重启服务。09:36:50正常UI恢复原99条会话并显式继续，产生同session的新trace `df1b5d4b-e868-4bb0-987b-4ab0e0ba9745` / run `c191ec13-7957-4388-b087-102dae1ef43d`，首模型请求尚未出现。09:41:39 Vite因ER测试文件变动整页重载，原运行未观察到根终态，不伪造failed/completed或当仍在执行。重载后只读保存原100条完整消息（99+本次续接）、30目标及计划绑定记录，binding=synchronized、pendingPlanSync=false；这是特定记录备份，不是完整IDB备份。P085主库TCP及连接池随后自然恢复，09:56前原浏览器实际读取TestOnt02快照HTTP200/code0、mode=v2、generation=0、revision=1009，原页面、计划正文及云同步恢复；09:56:48.183在同原session正常UI明确继续一次，产生trace `e1931665-7664-48c2-98b8-b656e29b9b2b` / run `f7ad9be2-1c0a-4c2b-bd5a-bcde56345974`。此刻仅见运行启动与委派决策，首模型请求尚未观察；不把环境/原生读取恢复当业务验收完成，不重放未知写。以下10-16暂停、准备和加载描述均为历史，当前装载状态以前述合并与核验为准。
+
+2026-10-17 10:05续接覆盖：原数据库与原生读取保持已恢复。10:04正常UI已回到idle；同tab导航记录证明09:59:32.124发生页面reload（timeOrigin=2026-10-17T01:59:32.124Z），非本轮根代理调用，Vite日志无对应新HMR记录，来源未知，不推定为源码缺陷。第二次续接trace e1931665仍仅5条server metadata、client索引running，未见首模型、业务写或根终态，不将其认作当前仍活跃，也不补写failed/completed；原101条检查点保持。10:05:23根按既有授权在原UI从同session第三次明确继续一次，当时正在准备；随后实际trace_23d9d401-6d01-4d1e-832e-a9be22c32eea/run_a4ececa7-830c-4713-8dd1-e3977089f47d于10:11:53.220进入turn1，10:11:53.468发送glm-5.3模型请求，10:11:55.168上游HTTP200、.174收到首个message_start；10:13:27起真实TodoWrite及Read已执行，原检查点到107条。恢复校验约367秒，期间元数据读取及工作区提交处理栈有变化，不定性为死锁；未知提交仍不得重放。最新游标以monitor实际为准。此前中断证据保留，环境恢复和显式续接均不等于T06/T07/T08业务验收完成。
 
 用户已因 GLM5.3 额度用尽明确暂停试点，自动监控保持 PAUSED，四个本地服务当前停止。本轮最后真实终态为16:48:39.210 `agent.run.failed/error`（HTTP429），99消息检查点于16:48:39.357保存；不记为用户Stop或业务验收完成。用户随后单独授权将PILOT-039提升为P2，修复原144项严格类型问题、验证并提交推送；此代码工作不恢复模型或业务执行。已加载的074/075/077/079/080代码与本地文档提交主分支；用户随后要求直接使用当前分支，081–083的54文件已从保留分支快进合并到master，后续直接在master测试，无须切分支。源码合并不等于服务已启动或业务验收通过。084按用户澄清保留非阻断体验候选。恢复时需复核当前代码、依赖、登录与原断点，再由用户明确继续。
 
@@ -50,7 +70,7 @@
 
 11:20:51 本轮主运行正常停在 `batch_checkpoint`，162 条会话已保存。Curie/Turing 已真实超时且无业务写入；小队仍显示运行、会话工具卡误显成功，PILOT-075 已重新打开。11:39 原 UI 完整导出：client 10512 / server 6140 / detail 5256 / request 68，warnings 为空；原生 15 个对象另已只读备份，计划 revision 694、ER revision 237。会话导出不是完整 IndexedDB 执行账本备份。子代理表只读请求等待而同库 sessions 可读，未取得该表行，不据此断言具体磁盘锁或死锁原因。
 
-**尚未全部修复或完成验收。** 当前登记 82 项；编号包含用户咨询、正常保护、历史事故、业务缺口和测试成果，不等于 82 个待修代码缺陷。下表及后续事实覆盖各行保留的准备阶段措辞，历史证据不删除。
+**尚未全部修复或完成验收。** 当前登记 85 项；编号包含用户咨询、正常保护、历史事故、环境依赖、业务缺口和测试成果，不等于 85 个待修代码缺陷。下表及后续事实覆盖各行保留的准备阶段措辞，历史证据不删除。
 
 | 范围 | 当前结果 | 尚需完成 |
 | --- | --- | --- |
@@ -67,6 +87,7 @@
 | 078 | 同配置诊断及一次受控重启后恢复，未改隔离配置或代码 | 四服务及代理已正常；原初始化失败前因未确证，不能据次生 `-1` 错误推断持续配置错误或网络原因 |
 | 079 | 循环节点指导修复已独审并加载，活动资源回归通过 | 12 项 loop/查询内容合同包含于本轮 17 项资源回归，schema/Skills 构建及 11 技能检查通过；真实模型生成仍待继续 |
 | 080 | 已独审、受控加载，活动JDK17 38/38及core/backend重建、新后台启动通过 | exact N完成、N+1在取下一项及业务体前拒绝；本轮业务图按新边界生成和实际运行仍需验收 |
+| 085 | P1外部环境故障：MySQL连接及原生读取已恢复 | 原端点8条连接自然恢复、Hikari等待归零，TestOnt02快照HTTP200/code0；09:56:48原会话显式续接，业务验收待完成，非代码类型或GLM额度结论 |
 
 启动历史：JDK17 既有后台 JAR 的 PID17876 在 09:01 初始化失败并退出，Elasticsearch 客户端创建 NIO selector 时，底层回环连接被当时受限执行环境以 `java.net.SocketException: Permission denied: connect` 拒绝；这次失败不作为平台代码缺陷，也不据此推断旧后台停止原因。后续在当前授权环境中定位并修复 PILOT-076，09:51 已核实 8080、3100、5173、8890 全部正常，后台登录配置、两个前端的后台代理及 IDE Agent 代理通过，普通刷新恢复了原登录。用户外部配置保持不变，未开始新的试点业务运行；原失败证据保留。
 
@@ -190,6 +211,8 @@ PILOT-081隔离验证：4个canonical Skill与1个既有内容测试的冻结补
 
 PILOT-081新增生成原则（用户明确要求）：API默认极简，不重复平台已经提供的鉴权、流程状态、通用输入或事务检查；能力是否已提供仍以真实合同为准，不能以“极简”删掉授权或假定跨库原子性。默认不生成Script，只有开发者明确指定时才使用；优先原生算子、元数据CRUD、字段映射、define-data/assignment、条件组件和参数化SQL，原生表达不了先报告能力缺口，不自行升级为脚本。项目特有日期、额度等规则用最小声明式组件保留，修改旧API不无故重写已有Script；本轮明确要求简化的接口按新规则收敛。locode-api入口及常用recipe增量正在隔离准备，尚未加载；已向当前原UI追加该原则，替代A方案原先“小脚本投影”的技术实现建议。
 
+PILOT-081本轮静态复核（2026-10-17 10:07）：fresh原生GET快照中submit为21节点/20边/3个Script、approve为8/7/0、detail为3/2/0，native与editor镜像计数一致；保存时间分别仍为10-16 16:38:44、16:37:10、16:14:35，不是今日新保存或运行证据。最小修正为：submit以原生字段/组织筛选组件替代3个Script并去除不必要的启动意图/CAS；approve保留requestNo+原nodeInstId+opinion契约，以原生node查询的flowCode/flowOptId/nodeInstId精确AND关联，按原flowInstId的权威instState更新业务终态，不读取不存在的node_submit.result包装字段，并移除会改写原标签的flowOptTag赋值；detail保留requestNo_eq精确查询，在空号时以原生分支失败，实际数据范围权限另核。当前create-flow.flowOptId绑定的是requestNo，不是保存行Long主键。10:11:17原UI已接收这次补充、等待下一次模型调用，不把接收当消费或修复完成，不重复发送。完整静态审阅及原始快照在Temp `locode-sop-resume-20261017/native-minimal-apis-1007-static-review.md`、`native-minimal-apis-1007.json`；未调用业务、未发布，正式身份与业务运行验收仍待。
+
 PILOT-082（2026-10-16，正文要求选择却没有结构化选项和等待）：用户截图及原UI证实正文要求选A/B后，助手继续DB读取和台账操作。新trace `0c2f2ce9-e689-4d87-83ab-cb12797f5836` 同原session，首609条metadata没有AskUserQuestion调用，不能归因于选项面板丢失。现有工具已注册并通过forceAsk请求/等待答复；需核本轮可见性及提示约束，要求真实待用户决策时调用结构化提问并等待，已授权的普通决定按推荐方案执行，不在正文虚称等待。用户已手工确认A并加入请求，此次不重复提问或代改选择。状态：根因审计及隔离修复准备中，未加载；不通过正文正则猜测选项或自动代答，也不绕过权限。
 
 PILOT-081/082隔离准备完成：新增API极简指导15文件补丁 `77E5AD38…B03B5E`、结构提问5文件补丁 `2925DF7F…CD303` 均已独审APPROVE，与先前原生路由5文件互不重叠，合计25源文件尚未加载。API合同14/14、347份引用无漂移；结构提问真实core/PermissionChannel回归87/87及core noEmit通过，作者与独审同范围不相加。P082只修可用工具下的系统/持续执行提醒及提问描述，既有Ask执行、forceAsk、权限与UI等待保持；真实模型自然提问仍待现场验收。活动run期间继续冻结源与Skills，不将准备完成等同加载或推送。独审报告为Temp `locode-pilot-081api-082-independent-review-20261016/approval.md`。
@@ -197,6 +220,10 @@ PILOT-081/082隔离准备完成：新增API极简指导15文件补丁 `77E5AD38�
 PILOT-083（2026-10-16，API说明超长自动截断）：用户明确要求 `optDesc` 为不影响运行的说明文字，后台保存时超过字段上限应自动截断，而非拒绝并阻塞队列。此新产品规则替代P049/P055先前对该说明字段的超长拒绝策略，其它运行字段及校验不受影响。普通create/update/workspace及接收新正文的import统一说明与已存在的meta镜像；publish沿用已存draft的原摘要/CAS，不归一历史镜像。不裁剪SQL、脚本、请求响应定义或节点配置，不改精确native快照Restore及其身份/摘要保护，不迁移历史数据。状态：29文件隔离候选已独审APPROVE，真实Java17 53/53、前端128/128、3项noEmit及11Skills检查通过（作者/独审重叠不相加），尚未加载。唯一patch `4013D4CCF9C44EA85D833ECE6C7B5F84359B001A40ADD2F2F15DBF2970175D40`，manifest `C9CB91805B3CA9F1DC9B3121BB8A47A46EE46B63BF6AAF12264C9DD46947E58A`，证据 `C:/Users/codef/AppData/Local/Temp/locode-pilot-opt-desc-truncate-20261016`；旧候选均作废保留。独审发现的历史发布摘要自变及已有root镜像漏同步已修正并补反例。完成判据仍包括受控加载后的活动保存复验，隔离通过不等于当前服务已生效。
 
 PILOT-084（2026-10-16，`@`候选筛选提示不明显，非阻断体验候选）：当前工作区21个可见文件按浏览器zh-CN排序后，三个PC页面分别位于第8/10/12；候选构造默认 `maxResults=8` 并在合并文件与附件后截断，因此截图只能看到第8的请假统计。只读实际 `fs_nodes` 确认三个文件及原ID/路径完整，前8候选与截图逐项一致；活动源码实测输入 `@请假审批/pages/` 可返回三个页面。用户随后明确表示已理解筛选操作，原疑惑为误以为只有几个文件；不作为文件缺失、权限或业务阻断故障。取消默认截断的2文件候选已隔离准备、作者及root独立5/5回归通过（同范围不相加），包含21项/附件/目录筛选/键盘选第12且不发送；尚未加载，不纳入原54文件维护包，先保留现有行为。候选patch `1B6E17CCF2C41360D77A5DF4526D7F4A8D8E4FB168F0B0F1E82654CB2FA71B69`、manifest `DB7FE1FBCEAA62B3FD6F8D5C54B9023C05A2CF93C564C129A4DD42E562EE3F4B`，证据 `C:/Users/codef/AppData/Local/Temp/locode-pilot-084-at-suggestions-20261016`；原始实际目录及排序快照保留。
+
+PILOT-085（2026-10-17，P1外部环境依赖：主库MySQL连接不可用）：配置端点为远端 `192.168.134.250:30308/locodetest`，独立5秒TCP握手超时，Java同端点连接为SynSent。后台08:16:25起已有连接失效，08:17:42起持续报告HikariPool-locode-apis空池及MySQL Communications link failure；底层ConnectException超时，另见Connection reset，未记录SQLState。09:49只读线程dump中4个HTTP线程等待Hikari取连接、6个空闲，无Java死锁。public loginConfig可缓存返回200/code0，不能据此宣称业务API健康。未修改配置、猜测凭据、尝试数据库登录或重启远端服务；需要用户恢复数据库/所需内网，若地址变更则提供真实新地址。完成判据：该端点连接恢复、池可建立连接、原TestOnt02/计划原生读取成功，再从已保存的原100消息及原账本续接；不重建数据或重放旧写。脱敏证据为Temp `locode-resume-backend-wait-20261017-0949/sanitized-summary.json`、`thread-0949.txt`；会话及账本特定记录备份在 `locode-sop-resume-20261017/actual-session-and-ledger-after-reload.json`。同期ER测试文件触发Vite重载是独立中断事实，不能用它解释08:16已发生的主库断连，也未据此确认新的源码缺陷。
+
+PILOT-085恢复补记（09:56）：用户选择恢复现有数据库/网络后，原端点TCP握手恢复；Java PID17548未变，09:53:09–09:53:26自然建立8条Established连接，最后空池错误为09:53:04.785。09:54:59只读线程dump中Hikari取连接等待由4归零，无Java死锁。09:56前原浏览器实际GET `/apis/locode/app/workspace/TestOnt02/snapshot` 返回HTTP200/code0，mode=v2、generation=0、revision=1009；原页面、原计划正文及云同步恢复，已满足本项环境与原生读取恢复判据。未重启四服务、修改配置或数据库登录，也未把此前无根终态的run补写为failed/completed。09:56:48.183从正常UI在原session显式继续一次，新trace/run见当前恢复段；当时只见启动/委派决策，首模型请求及T06/T07/T08业务运行验收仍待。恢复证据另见同Temp目录 `natural-recovery-0955.json`、`thread-0955-recovered.txt`，不覆盖原故障证据。
 
 | 编号 | 当前缺口 | 原生事实与状态 | 下一步与完成判据 |
 | --- | --- | --- | --- |
