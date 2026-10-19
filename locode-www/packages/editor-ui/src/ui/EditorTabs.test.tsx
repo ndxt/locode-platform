@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 import { EditorTabs } from './EditorTabs';
 
 describe('EditorTabs', () => {
-  it('uses the table-design yellow for plan tabs while preserving requirement blue and icon shapes', () => {
+  it('uses orange for plan tabs while preserving table-design yellow, requirement blue and icon shapes', () => {
     render(
       <EditorTabs
         tabs={[
@@ -41,7 +41,7 @@ describe('EditorTabs', () => {
     const plan = screen.getByText('Plan').closest('.group')!.querySelector('svg')!;
     const requirement = screen.getByText('Requirement').closest('.group')!.querySelector('svg')!;
     const database = screen.getByText('Tables').closest('.group')!.querySelector('svg')!;
-    expect(plan.parentElement).toHaveStyle({ color: '#facc15' });
+    expect(plan.parentElement).toHaveStyle({ color: '#f97316' });
     expect(database.parentElement).toHaveStyle({ color: '#facc15' });
     expect(requirement.parentElement).toHaveStyle({ color: '#38bdf8' });
     expect(plan).toHaveClass('lucide-file-text');

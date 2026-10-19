@@ -41,8 +41,6 @@ export interface ExplorerTypeEntry {
   filterable: boolean;
 }
 
-const PLAN_AND_TABLE_ICON_COLOR = '#facc15';
-
 export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
   {
     key: 'ontology',
@@ -102,7 +100,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     labelZh: '计划',
     labelEn: 'Plan',
     icon: ClipboardList,
-    color: PLAN_AND_TABLE_ICON_COLOR,
+    color: '#f97316',
     creatable: true,
     filterable: true,
   },
@@ -126,7 +124,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     labelZh: '表结构',
     labelEn: 'Table design',
     icon: Database,
-    color: PLAN_AND_TABLE_ICON_COLOR,
+    color: '#facc15',
     creatable: true,
     filterable: true,
   },
