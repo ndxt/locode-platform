@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filesFromClipboard } from '../packages/web-ui/src/index.js'
+import { filesFromClipboard } from '../packages/web-ui/src/chat/clipboardAttachments.js'
 
 describe('web clipboard attachments', () => {
   it('extracts files from clipboard files', () => {
@@ -34,6 +34,61 @@ describe('web clipboard attachments', () => {
       items: [clipboardFileItem(file)],
     }))
     expect(files).toHaveLength(1)
+  })
+
+  it('extracts one image when clipboard views wrap it with different timestamps', async () => {
+    const imageFromFiles = new File(['png'], 'image.png', { type: 'image/png', lastModified: 1 })
+    const imageFromItems = new File(['png'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const files = filesFromClipboard(clipboardData({
+      files: [imageFromFiles],
+      items: [clipboardFileItem(imageFromItems)],
+    }), timestamp())
+    expect(files).toHaveLength(1)
+    expect(files[0].name).toBe('pasted-image-20260513-153012.png')
+    expect(await files[0].text()).toBe('png')
+  })
+
+  it('keeps separate images with identical metadata within one paste', async () => {
+    const first = new File(['first'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const second = new File(['other'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const files = filesFromClipboard(clipboardData({
+      files: [first, second],
+      items: [clipboardFileItem(first), clipboardFileItem(second)],
+    }), timestamp())
+    expect(files).toHaveLength(2)
+    expect(await Promise.all(files.map(file => file.text()))).toEqual(['first', 'other'])
+  })
+
+  it('extracts files when clipboard items contain no readable file', () => {
+    const image = new File(['png'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const unreadableItem = { ...clipboardFileItem(image), getAsFile: () => null }
+    const files = filesFromClipboard(clipboardData({
+      files: [image],
+      items: [clipboardTextItem(), unreadableItem],
+    }), timestamp())
+    expect(files).toHaveLength(1)
+    expect(files[0].name).toBe('pasted-image-20260513-153012.png')
+  })
+
+  it('keeps an intentional second paste of the same image', () => {
+    const image = new File(['png'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const data = clipboardData({ files: [image], items: [clipboardFileItem(image)] })
+    const firstPaste = filesFromClipboard(data, timestamp())
+    const secondPaste = filesFromClipboard(data, timestamp())
+    expect(firstPaste).toHaveLength(1)
+    expect(secondPaste).toHaveLength(1)
+  })
+
+  it('reads the file list once without materializing a second clipboard view', () => {
+    const image = new File(['png'], 'image.png', { type: 'image/png', lastModified: 2 })
+    const unreadItem = {
+      ...clipboardFileItem(image),
+      getAsFile: () => { throw new Error('second view read') },
+    }
+    expect(filesFromClipboard(clipboardData({
+      files: [image],
+      items: [unreadItem],
+    }), timestamp())).toHaveLength(1)
   })
 })
 

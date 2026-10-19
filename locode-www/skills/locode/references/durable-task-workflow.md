@@ -171,10 +171,13 @@ Never treat local prose, a completed stage or an IndexedDB record as proof of ba
 
 With a selected session binding, the host records actual saved/readback batch evidence locally
 before updating the plan's short system progress area. A failed plan save remains pending. Inspect
-the binding status and resolve the failed sync before final completion; do not regenerate saved
-artifacts. Conflicting manual edits require a latest-source merge and a fresh baseline. An unknown
+the binding status and report unsynchronized progress honestly; continue conversation, ledger updates
+and independent work. Plan synchronization is advisory and is not a precondition for all tools.
+Do not regenerate saved artifacts. Conflicting manual edits require a latest-source merge and a fresh baseline. An unknown
 commit reads only its original operation receipt, preserving application/operation/generation.
-No new POST is authorized merely because its earlier result is unknown. Plan readback acknowledges
+Retain the original pending request and protect that target and actual dependent operations; unrelated
+work may continue. No new POST to replay the original write is authorized merely because its earlier
+result is unknown. Plan readback acknowledges
 sync; avoid another rewrite solely to record that readback.
 
 ### Other Markdown document checkpoint

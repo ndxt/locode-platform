@@ -63,25 +63,15 @@ function requiresPlanReview(binding: Binding): boolean {
 
 function withPlanReviewContext(
   input: Parameters<AgentSession['send']>[0],
-  binding: Binding,
+  status: Awaited<ReturnType<LocodeBusinessProgressStore['status']>>,
 ): Parameters<AgentSession['send']>[0] {
   const context = [
     '<locode-context>',
-    'Plan continuation recovery (host-observed; not approval of a changed business scope):',
-    JSON.stringify({
-      planDocId: binding.identity.planDocId,
-      selectedTaskIds: binding.selectedTaskIds,
-      state: binding.state,
-      recovery: 'review-and-bind',
-      reason: binding.error === TASK_INTENT_CONFLICT ? 'task-intent' : 'plan-context',
-    })
-      .replaceAll('<', '\\u003c')
-      .replaceAll('>', '\\u003e'),
-    'A brief retry/continue asks to recover this existing session and scope. Inspect mcp__locode_plan_host__bind_plan with action=status. Use ToolSearch to discover mcp__locode_plan__read, then call it with this planDocId to read the complete current native plan. Review its selected tasks against the prior approved requirements and user decisions.',
-    'Only the fresh native plan read supplies the bind baseline: expectedGeneration=identity.generation, expectedNodeRevision=identity.nodeRevision, expectedContentRevision=identity.contentRevision, expectedDigest=digest. Never guess these values from ordinary Read text, the old binding status identity, or a prior tool result. Keep the original selectedTaskIds unless the developer explicitly changes the scope.',
-    'Preserve the original local ledger, frozen targets/checks, evidence, and pending/unknown receipts. Do not detach, reset, infer acceptance from Markdown progress, or recreate saved artifacts.',
-    'If the changed business scope is unclear or unapproved, ask the developer. Otherwise request an explicit bind through the existing permission channel using the freshly read native identity, revisions, digest and selectedTaskIds. Retry/continue does not itself approve binding or changed requirements.',
-    'After an approved bind, continue only within all previously agreed user restrictions and task boundaries. This recovery context does not authorize a later phase or waive any dependency.',
+    'Plan guidance (host-observed; advisory, not acceptance evidence):',
+    JSON.stringify(status).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e'),
+    'Continue the current user request using the original execution ledger and real dependencies. The Markdown progress projection may lag; its pending status or changed task context does not prevent chat, TodoWrite, or independent business work.',
+    'Retain the original pending operation and frozen content. Do not replay it, infer success, clear its ledger, or overwrite its native plan target while the result is unknown. Read only its original receipt. Other targets keep their own normal permission, CAS and dependency checks.',
+    'Read the current plan when relevant and explain changed scope or synchronization warnings. Follow the latest user instructions; request clarification only for a genuine ambiguity in the requested work. Rebinding is not a prerequisite for unrelated work.',
     '</locode-context>',
   ].join('\n');
   const text = (typeof input === 'string' ? input : input.text) + '\n\n' + context;
@@ -429,7 +419,15 @@ export class LocodeBusinessProgressStore {
     });
   }
 
-  /** User-initiated continuation recovers plan-only pending writes before allowing further mutations. */
+  /** Host-only identity for protecting the original unresolved plan target. */
+  async readPendingPlanWrite(sessionId: string) {
+    const binding = await this.binding(sessionId);
+    return binding?.pendingPlanSync?.stageId
+      ? { planDocId: binding.identity.planDocId, stageId: binding.pendingPlanSync.stageId }
+      : undefined;
+  }
+
+  /** Explicit plan synchronization/review; callers must not use it as a session or tool gate. */
   async prepareContinuation(sessionId: string) {
     await this.serial(sessionId, async () => {
       if (!this.synchronizationHolds.has(sessionId))
@@ -485,40 +483,34 @@ export class LocodeBusinessProgressStore {
             let releasePlan: (() => void) | undefined;
             let continuationInput = input;
             try {
-              const binding = await store.binding(session.id);
-              if (binding)
+              const status = await store.status(session.id);
+              if (status.bound && 'planDocId' in status && status.planDocId)
                 releasePlan = await acquireLocalLock(
-                  'locode-plan-run-' + scope + '-' + binding.identity.planDocId,
+                  'locode-plan-run-' + scope + '-' + status.planDocId,
                 );
-              try {
-                await store.prepareContinuation(session.id);
-              } catch (error) {
-                // The model must be able to read/review a drifted plan and request an
-                // explicit binding. Every mutation remains protected at tool execution.
-                // Ownership failures, unknown receipts and native identity drift still stop send.
-                const current = await store.binding(session.id);
-                if (
-                  !current ||
-                  !requiresPlanReview(current) ||
-                  !(error instanceof Error) ||
-                  error.message !== current.error
-                )
-                  throw error;
-                continuationInput = withPlanReviewContext(input, current);
-              }
-              if (continuationInput === input) {
-                const current = await store.binding(session.id);
-                if (
-                  current &&
-                  ['ready', 'synchronized'].includes(current.state) &&
-                  !current.pendingPlanSync?.stageId
-                ) {
+              // Derived Markdown synchronization is never a prerequisite for starting a model.
+              // The original session lock and native write protections remain authoritative.
+              if (
+                status.error ||
+                ('pendingPlanSync' in status && status.pendingPlanSync) ||
+                status.state === 'conflict'
+              ) {
+                continuationInput = withPlanReviewContext(input, status);
+              } else if (status.bound) {
+                try {
+                  const current = await store.binding(session.id);
                   const saved = await store.options.storage.readAgentMetadata(
                     'batch-progress-' + session.id,
                   );
                   const batch = saved?.batch as BatchProgress | undefined;
-                  if (saved?.version === 1 && batch?.checkpoint)
+                  if (current && saved?.version === 1 && batch?.checkpoint)
                     continuationInput = withBatchCheckpointContext(input, current, batch);
+                } catch (error) {
+                  continuationInput = withPlanReviewContext(input, {
+                    bound: false,
+                    state: 'conflict',
+                    error: error instanceof Error ? error.message : String(error),
+                  });
                 }
               }
               yield* target.send(continuationInput);
@@ -557,23 +549,15 @@ export class LocodeBusinessProgressStore {
             await this.save(sessionId, binding);
             return;
           }
-          const recovery = await this.options.service.resolveUncertainStage(
+          if (disposition === 'not-committed')
+            throw new Error('The original plan operation is closed; retain its recorded proof.');
+          const recovery = await this.options.service.recoverArtifactStageReceipt(
             binding.pendingPlanSync.stageId,
-            false,
           );
-          if (recovery.status === 'not-committed') {
-            binding.lastOperation = {
-              stageId: binding.pendingPlanSync.stageId,
-              status: 'not-committed',
-            };
-            delete binding.pendingPlanSync.stageId;
-            delete binding.pendingPlanSync.intendedDigest;
-            binding.state = 'pending';
-            await this.save(sessionId, binding);
-            return;
-          }
-          if (recovery.status !== 'committed')
-            throw new Error('Original plan write receipt remains unknown; only read its receipt.');
+          if (!recovery.committed?.some((entry) => entry.fileId === binding.identity.planDocId))
+            throw new Error(
+              'The original plan receipt did not acknowledge the selected native plan.',
+            );
           binding.pendingPlanSync.receiptCommitted = true;
           binding.lastOperation = {
             stageId: binding.pendingPlanSync.stageId,
@@ -870,6 +854,12 @@ export function createLocodePlanHostTools(store?: LocodeBusinessProgressStore): 
 export function withLocodePlanCheckpoint(
   tool: RuntimeTool,
   store: LocodeBusinessProgressStore,
+  protectPendingWrite?: (
+    tool: RuntimeTool,
+    input: unknown,
+    context: Parameters<RuntimeTool['execute']>[1],
+    pending: { planDocId: string; stageId: string },
+  ) => Promise<void>,
 ): RuntimeTool {
   return {
     ...tool,
@@ -886,23 +876,18 @@ export function withLocodePlanCheckpoint(
       const bindingRecovery =
         !context.agentId && (bindingAction === 'bind' || bindingAction === 'status');
       const observesOnly = tool.effects?.observationOnly?.(input) === true;
-      const changesPlanScope =
+      const writesTarget =
         tool.taskEffect === 'save' ||
-        tool.taskEffect === 'prepare' ||
-        changesLedger ||
         tool.effects?.workspace === 'write' ||
-        tool.effects?.external === 'write' ||
-        tool.managedDelegation === true ||
-        tool.name === 'Agent' ||
-        (!tool.effects && tool.name !== 'TodoWrite');
-      if (!bindingRecovery && !observesOnly && changesPlanScope) {
+        tool.effects?.external === 'write';
+      if (!bindingRecovery && !observesOnly && !changesLedger && writesTarget) {
         try {
           const rootSessionId = context.agentId
             ? context.trace?.rootSessionId
             : context.services.sessionId;
-          if (!rootSessionId)
-            throw new Error('Plan-protected child mutations require their original root session.');
-          await store.prepareContinuation(rootSessionId);
+          if (!rootSessionId) throw new Error('Mutations require their original root session.');
+          const pending = await store.readPendingPlanWrite(rootSessionId);
+          if (pending) await protectPendingWrite?.(tool, input, context, pending);
         } catch (error) {
           return { isError: true, content: error instanceof Error ? error.message : String(error) };
         }

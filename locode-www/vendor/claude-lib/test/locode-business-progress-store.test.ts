@@ -73,7 +73,7 @@ function fixture() {
       if (replyLost) throw new Error('Response lost after native commit');
       return { committed: [{ fileId: 'plan-1' }] };
     }),
-    resolveUncertainStage: vi.fn(async () => ({ status: 'committed' })),
+    recoverArtifactStageReceipt: vi.fn(async () => ({ committed: [{ fileId: 'plan-1' }] })),
     readArtifactStageDispatchState: vi.fn(async () => 'uncertain'),
   };
   const prepareStage = vi.fn(async () => undefined);
@@ -189,12 +189,15 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       expect(ledger.items[0]!.status).toBe('pending');
 
       f.change(f.snapshot().source + '\n## 新约束\n增加新的授权范围。\n');
-      const blocked = vi.fn();
-      expect(await runGuardedBatchUpdate(store, blocked)).toMatchObject({
-        isError: true,
-        content: expect.stringMatching(/plan context changed/),
+      await expect(store.prepareContinuation('session-1')).rejects.toThrow(/plan context changed/);
+      const continued = vi.fn();
+      const result = await runGuardedBatchUpdate(store, continued);
+      expect(result.isError).toBeUndefined();
+      expect(continued).toHaveBeenCalledOnce();
+      expect(await store.status('session-1')).toMatchObject({
+        state: 'conflict',
+        error: expect.stringMatching(/plan context changed/),
       });
-      expect(blocked).not.toHaveBeenCalled();
       expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
         ledger,
       );
@@ -231,7 +234,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     ['dependency', '- 依赖：无', '- 依赖：T02'],
     ['acceptance', '- 核对：T01-A01 保留现有权限。', '- 核对：T01-A01 移除现有权限。'],
   ])(
-    'blocks a real %s edit before the protected operation and retains the ledger',
+    'reports a real %s edit without blocking the independent ledger operation',
     async (_kind, before, after) => {
       const f = fixture();
       f.change(
@@ -247,14 +250,15 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       await store.bind('session-1', await f.baseline(), ledger);
       await f.persist(store, ledger);
       f.change(f.snapshot().source.replace(before, after));
+      await expect(store.prepareContinuation('session-1')).rejects.toThrow(/intent changed/);
       const executed = vi.fn();
       const result = await runGuardedBatchUpdate(store, executed);
-      expect(result).toMatchObject({
-        isError: true,
-        content: expect.stringMatching(/intent changed/),
+      expect(result.isError).toBeUndefined();
+      expect(executed).toHaveBeenCalledOnce();
+      expect(await store.status('session-1')).toMatchObject({
+        state: 'conflict',
+        error: expect.stringMatching(/intent changed/),
       });
-      expect(executed).not.toHaveBeenCalled();
-      expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
       expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
         ledger,
       );
@@ -406,7 +410,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     );
   });
 
-  it('blocks TodoWrite verification after selected plan drift while allowing its inspector', async () => {
+  it('allows actual TodoWrite verification and inspection while reporting selected plan drift', async () => {
     const f = fixture();
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
@@ -432,12 +436,12 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       { updates: [{ path: 'orders.api.json', status: 'verify' }] },
       container,
     );
-    expect(result.isError).toBe(true);
-    expect(calls).toBe(0);
+    expect(result.isError).toBeUndefined();
+    expect(calls).toBe(1);
     expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
     const inspected = await runTool(tool, { inspect: 'orders.api.json' }, container);
     expect(inspected.result.isError).toBeUndefined();
-    expect(calls).toBe(1);
+    expect(calls).toBe(2);
   });
 
   it('retains pendingPlanSync when staging fails and retries only the plan using the same ledger', async () => {
@@ -472,7 +476,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     });
     await expect(store.detach('session-1')).rejects.toThrow(/recovery/);
     await f.create().prepareContinuation('session-1');
-    expect(f.service.resolveUncertainStage).toHaveBeenCalledWith('stage-1', false);
+    expect(f.service.recoverArtifactStageReceipt).toHaveBeenCalledWith('stage-1');
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
     expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
     expect(await f.create().status('session-1')).toMatchObject({ state: 'synchronized' });
@@ -494,7 +498,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     f.restoreReplies();
     await f.create().prepareContinuation('session-1');
     expect(f.service.commitStage).toHaveBeenCalledTimes(2);
-    expect(f.service.resolveUncertainStage).toHaveBeenCalledWith('stage-1', false);
+    expect(f.service.recoverArtifactStageReceipt).toHaveBeenCalledWith('stage-1');
     expect(f.snapshot().source).toContain('in_progress');
     expect(await f.create().status('session-1')).toMatchObject({ state: 'synchronized' });
   });
@@ -516,7 +520,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     });
     await f.create().prepareContinuation('session-1');
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
-    expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
+    expect(f.service.recoverArtifactStageReceipt).not.toHaveBeenCalled();
     expect(await f.create().status('session-1')).not.toHaveProperty('pendingPlanSync');
   });
 
@@ -526,7 +530,9 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     await store.bind('session-1', await f.baseline(), batch());
     f.loseReply();
     await f.persist(store);
-    f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+    f.service.recoverArtifactStageReceipt.mockRejectedValue(
+      new Error('Original plan write receipt remains unknown.'),
+    );
     await expect(f.create().prepareContinuation('session-1')).rejects.toThrow(/unknown/);
     expect(f.service.commitStage).toHaveBeenCalledTimes(1);
     expect(f.service.stageBusinessProgressFromBatch).toHaveBeenCalledTimes(1);
@@ -685,7 +691,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
   });
 
   it.each(['task', 'context'])(
-    'allows a %s conflict to reach review with host recovery context and the original user text/ledger',
+    'allows a recorded %s conflict to reach chat with advisory context and the original user text/ledger',
     async (kind) => {
       const f = fixture();
       const store = f.create();
@@ -699,6 +705,10 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
             'Review the changed contract.',
           ),
       );
+      await expect(store.prepareContinuation('session-1')).rejects.toThrow(
+        kind === 'task' ? /intent changed/ : /plan context changed/,
+      );
+      await f.persist(store);
       const originalBinding = await f.storage.readAgentMetadata('locode-plan-binding-session-1');
       const sent = vi.fn();
       const input = { text: 'Continue by reviewing the original plan.', metadata: { keep: true } };
@@ -718,11 +728,13 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
         input.text,
       );
       expect(submitted.metadata).toBe(input.metadata);
-      expect(submitted.text).toContain('mcp__locode_plan__read');
-      expect(submitted.text).toContain('expectedContentRevision=identity.contentRevision');
+      expect(submitted.text).toContain('Plan guidance (host-observed; advisory');
+      expect(submitted.text).toContain(
+        'does not prevent chat, TodoWrite, or independent business work',
+      );
       expect(submitted.text).toContain('"planDocId":"plan-1"');
       expect(submitted.text).toContain('"selectedTaskIds":["T01"]');
-      expect(submitted.text).toContain('previously agreed user restrictions and task boundaries');
+      expect(submitted.text).toContain('Follow the latest user instructions');
       expect(await store.status('session-1')).toMatchObject({
         state: 'conflict',
         recovery: 'review-and-bind',
@@ -739,12 +751,13 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
   );
 
   it.each(['continue', '重试'])(
-    'adds review recovery for the short string %s without claiming permission or later-phase approval',
+    'adds advisory guidance for a recorded conflict on short %s without forcing rebinding',
     async (text) => {
       const f = fixture();
       const store = f.create();
       await store.bind('session-1', await f.baseline(), batch());
       f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+      await f.persist(store);
       const sent = vi.fn();
       const iterator = store
         .guardSession({
@@ -763,8 +776,9 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       expect(submitted.replace(/<locode-context>[\s\S]*?<\/locode-context>/g, '').trim()).toBe(
         text,
       );
+      expect(submitted).toContain('Rebinding is not a prerequisite for unrelated work');
       expect(submitted).toContain(
-        'Retry/continue does not itself approve binding or changed requirements',
+        'Other targets keep their own normal permission, CAS and dependency checks',
       );
       expect(submitted).not.toContain('T07');
       expect(f.service.commitStage).not.toHaveBeenCalled();
@@ -777,6 +791,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
     f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    await f.persist(store);
     const input = {
       text: '<locode-context>applicationId: app-1</locode-context>\n\n重试',
       createdAt: 1234,
@@ -1000,7 +1015,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     expect(sent.mock.calls[0]![0]).toBe(input);
   });
 
-  it('prioritizes native plan review over checkpoint guidance when both exist', async () => {
+  it('prioritizes a recorded synchronization warning over checkpoint guidance when both exist', async () => {
     const f = fixture();
     const store = f.create();
     const ledger = batch();
@@ -1008,6 +1023,8 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     await store.bind('session-1', await f.baseline(), ledger);
     await f.persist(store, ledger);
     f.change(f.snapshot().source.replace('Save the orders API.', 'Changed intent.'));
+    await expect(store.prepareContinuation('session-1')).rejects.toThrow(/intent changed/);
+    await f.persist(store, ledger);
     const sent = vi.fn();
     const iterator = store
       .guardSession({
@@ -1022,13 +1039,13 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     await iterator.next();
     await iterator.return?.();
     const submitted = sent.mock.calls[0]![0] as string;
-    expect(submitted).toContain('Plan continuation recovery');
-    expect(submitted).toContain('mcp__locode_plan__read');
+    expect(submitted).toContain('Plan guidance (host-observed; advisory');
+    expect(submitted).toContain('Read the current plan when relevant');
     expect(submitted).not.toContain('Checkpoint continuation guidance');
   });
 
   it.each(['unknown', 'identity', 'owner'])(
-    'does not downgrade a %s failure into a review send',
+    'allows a local %s warning to reach chat without automatic remote synchronization',
     async (kind) => {
       const f = fixture();
       const store = f.create();
@@ -1036,25 +1053,41 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       if (kind === 'unknown') {
         f.loseReply();
         await f.persist(store);
-        f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+        f.service.recoverArtifactStageReceipt.mockRejectedValue(
+          new Error('Original plan write receipt remains unknown.'),
+        );
       } else if (kind === 'identity') {
         f.snapshot().identity.generation = '99';
       }
+      const bindingBefore = await f.storage.readAgentMetadata('locode-plan-binding-session-1');
+      f.service.readBusinessProgressRecord.mockClear();
+      f.service.stageBusinessProgressFromBatch.mockClear();
+      f.service.commitStage.mockClear();
+      f.service.recoverArtifactStageReceipt.mockClear();
       const sent = vi.fn();
       const guarded = (kind === 'owner' ? f.create({ ...owner, userCode: 'other' }) : store)
         .guardSession({
           id: 'session-1',
           async *send() {
             sent();
-            yield { type: 'unexpected' };
+            yield { type: 'local-chat' };
           },
         } as never)
         .send('continue')
         [Symbol.asyncIterator]();
-      await expect(guarded.next()).rejects.toThrow(
-        kind === 'unknown' ? /unknown/ : kind === 'identity' ? /native identity/ : /another/,
-      );
-      expect(sent).not.toHaveBeenCalled();
+      try {
+        expect((await guarded.next()).done).toBe(false);
+        expect(sent).toHaveBeenCalledOnce();
+        expect(f.service.readBusinessProgressRecord).not.toHaveBeenCalled();
+        expect(f.service.stageBusinessProgressFromBatch).not.toHaveBeenCalled();
+        expect(f.service.commitStage).not.toHaveBeenCalled();
+        expect(f.service.recoverArtifactStageReceipt).not.toHaveBeenCalled();
+        expect(await f.storage.readAgentMetadata('locode-plan-binding-session-1')).toEqual(
+          bindingBefore,
+        );
+      } finally {
+        await guarded.return?.();
+      }
     },
   );
 
@@ -1113,7 +1146,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     expect(writes).not.toHaveBeenCalled();
   });
 
-  it('blocks managed delegation even though its effects are read-only', async () => {
+  it('leaves read-only managed delegation available when the Markdown context changed', async () => {
     const f = fixture();
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
@@ -1128,15 +1161,15 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
         effects: { workspace: 'none', external: 'read' },
         async *execute() {
           delegated();
-          return { content: 'unexpected delegation' };
+          return { content: 'Native delegation admitted' };
         },
       },
       store,
     );
     const container = createTestContainer({ cwd: process.cwd() });
     container.sessionId = 'session-1';
-    expect((await runTool(tool, {}, container)).result.isError).toBe(true);
-    expect(delegated).not.toHaveBeenCalled();
+    expect((await runTool(tool, {}, container)).result.isError).toBeUndefined();
+    expect(delegated).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -1147,7 +1180,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     ['mcp__locode_menu__commit', { workspace: 'none', external: 'write' }],
     ['Agent', { workspace: 'none' }],
     ['UnclassifiedCustomTool', undefined],
-  ])('blocks %s without relying on taskEffect during review', async (name, effects) => {
+  ])('does not add a global SOP gate to independent %s execution', async (name, effects) => {
     const f = fixture();
     const store = f.create();
     await store.bind('session-1', await f.baseline(), batch());
@@ -1161,20 +1194,20 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
         effects,
         async *execute() {
           executed();
-          return { content: 'unexpected mutation' };
+          return { content: 'Independent operation admitted' };
         },
       } as never,
       store,
     );
     const container = createTestContainer({ cwd: process.cwd() });
     container.sessionId = 'session-1';
-    expect((await runTool(tool, {}, container)).result.isError).toBe(true);
-    expect(executed).not.toHaveBeenCalled();
+    expect((await runTool(tool, {}, container)).result.isError).toBeUndefined();
+    expect(executed).toHaveBeenCalledOnce();
     expect(f.service.commitStage).not.toHaveBeenCalled();
   });
 
   it.each(['todos', 'checkpoint'])(
-    'blocks TodoWrite %s mutation while preserving list/inspect as pure observations',
+    'allows durable TodoWrite %s while preserving list/inspect as pure observations',
     async (field) => {
       const f = fixture();
       const store = f.create();
@@ -1195,7 +1228,12 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       container.sessionId = 'session-1';
       container.appState.set((state) => ({ ...state, batchProgress: batch() }));
       const tool = withLocodePlanCheckpoint(raw, store);
-      expect((await runTool(tool, { [field]: {} }, container)).result.isError).toBe(true);
+      expect((await runTool(tool, { [field]: {} }, container)).result.isError).toBeUndefined();
+      expect(executed).toHaveBeenCalledOnce();
+      expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
+      expect((await f.storage.readAgentMetadata('batch-progress-session-1'))?.batch).toEqual(
+        batch(),
+      );
       executed.mockClear();
       const metadataWrites = vi.spyOn(f.storage, 'writeAgentMetadata');
       for (const input of [{ inspect: 'orders.api.json' }, { list: { kind: 'targets' } }]) {
@@ -1213,7 +1251,9 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     await store.bind('session-1', await f.baseline(), batch());
     f.loseReply();
     await f.persist(store);
-    f.service.resolveUncertainStage.mockResolvedValue({ status: 'unknown' });
+    f.service.recoverArtifactStageReceipt.mockRejectedValue(
+      new Error('Original plan write receipt remains unknown.'),
+    );
     const container = createTestContainer({ cwd: process.cwd() });
     container.sessionId = 'session-1';
     container.appState.set((state) => ({ ...state, batchProgress: batch() }));
@@ -1240,6 +1280,11 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
         },
       },
       store,
+      async (_tool, input, _context, pending) => {
+        const value = input as { stageId?: string; confirmResolve?: boolean };
+        if (value.confirmResolve && value.stageId === pending.stageId)
+          throw new Error('The original plan operation remains unknown; retain its receipt.');
+      },
     );
     expect(
       (await runTool(preview, { stageId: 'stage-1', confirmResolve: false }, container)).result
@@ -1247,7 +1292,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
     ).toBeUndefined();
     expect(observed).toHaveBeenCalledOnce();
     expect(writes).not.toHaveBeenCalled();
-    expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
+    expect(f.service.recoverArtifactStageReceipt).not.toHaveBeenCalled();
     expect(
       (await runTool(preview, { stageId: 'stage-1', confirmResolve: true }, container)).result
         .isError,
@@ -1276,7 +1321,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
       (await runTool(tool, { action: 'bind', ...(await f.baseline()) }, container)).result.isError,
     ).toBe(true);
     expect(await store.status('session-1')).toMatchObject({ state: 'conflict' });
-    expect((await runTool(tool, { action: 'detach' }, container)).result.isError).toBe(true);
+    // A declined explicit bind never detaches or resets the old binding implicitly.
     expect(await store.findPlanSession('plan-1')).toBe('session-1');
     container.permissionChannel.request = async function* () {
       return { behavior: 'allow' };
@@ -1289,7 +1334,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
   });
 
   it.each([true, false])(
-    'blocks child mutations with original root review conflict (trace=%s)',
+    'keeps child writes local to their original root identity (trace=%s)',
     async (hasTrace) => {
       const f = fixture();
       const store = f.create();
@@ -1304,7 +1349,7 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
           effects: { workspace: 'write' },
           async *execute() {
             executed();
-            return { content: 'unexpected' };
+            return { content: 'Independent child write admitted' };
           },
         },
         store,
@@ -1317,8 +1362,10 @@ describe('ordinary Markdown plan binding and durable plan-only synchronization',
         services: { sessionId: 'child-session' },
       } as never);
       const result = await iterator.next();
-      expect(result.done && result.value.isError).toBe(true);
-      expect(executed).not.toHaveBeenCalled();
+      expect(result.done).toBe(true);
+      if (hasTrace) expect(result.done && result.value.isError).toBeUndefined();
+      else expect(result.done && result.value.isError).toBe(true);
+      expect(executed).toHaveBeenCalledTimes(hasTrace ? 1 : 0);
       expect(f.service.commitStage).not.toHaveBeenCalled();
     },
   );

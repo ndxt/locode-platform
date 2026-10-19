@@ -51,16 +51,18 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 ## 普通 MD 计划绑定、同步与恢复
 
+SOP和计划以提示为主、约束为辅，派生MD同步不能成为全会话或通用工具前置门槛。
+
 第一期实现已接线，集成与真实模型覆盖待核定。当前真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)。文件树普通Markdown `plan`为唯一用户入口，独立进度工作台/命令、正文 `locode-progress` JSON及旧活跃工具合同已移除；BatchProgress仍结构化。总体关联可在正文写实际文档ID/链接，没有新typed父字段或强制默认计划。
 
 `mcp__locode_plan__read`分页列候选或按planDocId读完整source/native基线/digest/任务诊断；`mcp__locode_plan__stage`以planDocId、expectedGeneration/expectedNodeRevision/expectedContentRevision/expectedDigest及合并后的source返回未保存artifact stage，评审提交原stage后独立读回。客户端不得用正文注入机器结果。
 
 Browser新增计划使用 `mcp__locode_plan_host__create_plan`，必填项目相对path、普通MD source、expectedAbsent:true；root沿现有许可新增docType=plan。已有任何同路径文档均拒绝，不覆盖或改型。普通Write默认新MD为requirement，不能靠命名声明为plan。只有后台独立读回确认才saved=true；已created但pending时保留documentId/Outbox，不能再次create或换ID。新建计划不产生任务绑定或实施授权，既有plan继续read/stage；外部stdio不提供浏览器host工具。
 
-浏览器根会话单一 `mcp__locode_plan_host__bind_plan`支持action bind/status/detach；bind使用真实planDocId、selectedTaskIds及read返回的exact baseline，保存owner、原engine/session和task/context意图摘要。绑定不会从MD生成batch或passed；实际scopes/验收映射分别登记，status报告taskScopeRegistered及未映射ID。dirty人工内容仍按宿主保护，任务意图/背景变化先conflict并重读评审，不自动清空原账本。detach保留计划/账本，有pending时拒绝丢弃。
+浏览器根会话单一 `mcp__locode_plan_host__bind_plan`支持action bind/status/detach；bind使用真实planDocId、selectedTaskIds及read返回的exact baseline，保存owner、原engine/session和task/context意图摘要。绑定不会从MD生成batch或passed；实际scopes/验收映射分别登记，status报告taskScopeRegistered及未映射ID。dirty人工内容仍按宿主保护，任务意图/背景变化保留conflict诊断并提示重读审阅，不以此阻断整个会话或无关工作，不自动清空原账本。detach保留计划/账本，有pending时拒绝丢弃。
 
 存储代理先持久真实batch到IndexedDB，再登记pendingPlanSync，以原生CAS只更新标记Markdown执行进展区；提交前存原stage恢复身份，committed后独立readback确认正文/修订，才清pending。工件成功计划失败只补计划；已派发unknown只读原operation，明确未派发/拒绝才可按最新基线重新暂存。计划同步不能关闭独立未知工件操作。
 
 绑定计划/会话send以Web Locks保护同origin与owner，拒绝重复派发；浏览器缺Web Locks时不承诺跨标签互斥而明确拒绝。索引核应用/租户/用户与原引擎，提示继续原session，不跨设备共享所有权。不同计划重合工件仍原生CAS保护，没有全局工件锁。
 
-刷新/中断保留用户暂停，由新用户继续恢复原session/完整本地ledger，先核原pending再核最新MD/待同步，不能用摘要重建unknown。关键持久化和正常批完成不停止运行，继续依赖就绪的小批；真正checkpoint、运行限制和Mini不支持策略仍按上节。关闭页面后台续跑现在及以后均不是需求。SOP裁剪以帮助提醒提供，允许修改/跳过；新格式和接线不关闭[A09真实恢复](../backlog.md)或历史业务验收。
+刷新/中断保留用户暂停，由新用户继续恢复原session/完整本地ledger，计划pending或冲突作为提示，不拦住聊天、记账和无关工作；仅涉及未知原目标或真实依赖时核原pending，不能用摘要重建unknown。关键持久化和正常批完成不停止运行，继续依赖就绪的小批；真正checkpoint、运行限制和Mini不支持策略仍按上节。关闭页面后台续跑现在及以后均不是需求。SOP裁剪以帮助提醒提供，允许修改/跳过；新格式和接线不关闭[A09真实恢复](../backlog.md)或历史业务验收。

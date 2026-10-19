@@ -58,6 +58,8 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   nodeIdForPath(path: string): Promise<string | undefined>;
   fileIdForPath(path: string): Promise<string | undefined>;
   pathForFileId(fileId: string): Promise<string | undefined>;
+  /** Resolve a native artifact remoteId, which may differ from its local VFS node id. */
+  pathForArtifactId(fileId: string): Promise<string | undefined>;
   refreshAfterRemoteWrite(): Promise<void>;
   reconcileCommittedArtifacts(fileIds: readonly string[]): Promise<string[]>;
   prepareArtifactStage(scope: LocodeArtifactStageScope): Promise<void>;
@@ -1025,6 +1027,16 @@ export function createLocodeWorkspaceAdapter({
     },
     async nodeIdForPath(path) {
       return (await findNodeByWorkspacePath(path))?.id;
+    },
+    async pathForArtifactId(fileId) {
+      invalidateNodeSnapshot();
+      for (const node of await listNodes()) {
+        if (node.type !== 'file') continue;
+        const state = await vfs.getFileSyncState?.(projectId, node.id);
+        if ((state?.remoteId ?? node.remoteId ?? node.id) === fileId)
+          return toWorkspaceRelativePath(node.path);
+      }
+      return undefined;
     },
     async pathForFileId(fileId) {
       const node = await findNodeById(fileId);

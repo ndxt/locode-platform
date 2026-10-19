@@ -45,7 +45,11 @@ import {
   type WebAttachmentRecord,
 } from '@local/claude-code-agent-web';
 import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+  LOCODE_PLAN_STAGE_TOOL_NAME,
+  LOCODE_FILE_OPERATION_STAGE_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
@@ -494,6 +498,7 @@ export async function createLocodeRuntimeHost(
     refreshWorkspace: options.refreshWorkspace,
     reconcileCommittedArtifacts: options.reconcileCommittedArtifacts,
     prepareArtifactStage: options.prepareArtifactStage,
+    planWriteWorkspace: options.workspace,
     resolveArtifactReference: options.resolveArtifactReference,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     runSavedTestCases: options.runSavedTestCases,
@@ -721,6 +726,8 @@ export type LocodeRuntimeToolRegistryOptions = {
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   progressStore?: LocodeBusinessProgressStore;
   currentSessionId?: (() => string | undefined) | undefined;
+  planWriteWorkspace?: Pick<LocodeWorkspaceAdapter, 'nodeIdForPath' | 'pathForArtifactId'>;
+
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   readSkillResource?: (uri: string) => Promise<unknown>;
@@ -881,7 +888,12 @@ export function createLocodeRuntimeToolRegistry(
         )
         .map((tool) =>
           registryOptions.progressStore
-            ? withLocodePlanCheckpoint(tool, registryOptions.progressStore)
+            ? withLocodePlanCheckpoint(
+                tool,
+                registryOptions.progressStore,
+                (tool, input, context, pending) =>
+                  protectPendingLocodePlanWrite(tool, input, context, pending, registryOptions),
+              )
             : tool,
         );
       if (registryOptions.chatMode !== 'design') {
@@ -890,6 +902,95 @@ export function createLocodeRuntimeToolRegistry(
       return discoverableTools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
     },
   };
+}
+
+/** Protect only the native target of an unresolved plan write, not unrelated tool execution. */
+export async function protectPendingLocodePlanWrite(
+  tool: RuntimeTool,
+  input: unknown,
+  context: Parameters<RuntimeTool['execute']>[1],
+  pending: { planDocId: string; stageId: string },
+  options: LocodeRuntimeToolRegistryOptions,
+): Promise<void> {
+  const value =
+    input && typeof input === 'object' && !Array.isArray(input)
+      ? (input as Record<string, unknown>)
+      : {};
+  const deny = () => {
+    throw new Error(
+      'Original plan write remains unresolved; only this native plan target is protected. Read its original receipt before overwriting it.',
+    );
+  };
+  const paths = [...(tool.effects?.workspaceWriteTargets?.(input) ?? [])];
+  const nodeIds: string[] = [];
+  if (tool.name === LOCODE_PLAN_STAGE_TOOL_NAME && value.planDocId === pending.planDocId) deny();
+  if (tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME && Array.isArray(value.paths)) {
+    for (const entry of value.paths) {
+      if (typeof entry === 'string') paths.push(entry);
+      else if (entry && typeof entry === 'object' && typeof entry.path === 'string')
+        paths.push(entry.path);
+    }
+  }
+  if (
+    [LOCODE_ARTIFACT_COMMIT_TOOL_NAME, LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME].includes(tool.name)
+  ) {
+    // Reinvoking the original uncertain artifact stage is receipt-only in commitStage.
+    if (tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME && value.stageId === pending.stageId) return;
+    if (typeof value.stageId !== 'string' || !options.locodeArtifactService)
+      throw new Error('Native stage identity is required before committing file targets.');
+    const targets = await options.locodeArtifactService.readStagedWriteTargets(value.stageId);
+    if (targets.fileIds.includes(pending.planDocId)) deny();
+    paths.push(...targets.paths);
+    nodeIds.push(...targets.nodeIds);
+  }
+  if (tool.name === LOCODE_FILE_OPERATION_STAGE_TOOL_NAME && Array.isArray(value.operations)) {
+    for (const operation of value.operations) {
+      if (
+        !operation ||
+        typeof operation !== 'object' ||
+        operation.action === 'copy' ||
+        operation.action === 'mkdir'
+      )
+        continue;
+      if (typeof operation.path === 'string') paths.push(operation.path);
+      if (typeof operation.nodeId === 'string') nodeIds.push(operation.nodeId);
+    }
+  }
+  if (!paths.length && !nodeIds.length) return;
+  const workspace = options.planWriteWorkspace;
+  if (!workspace)
+    throw new Error('Native workspace identity is required to inspect file write targets.');
+  const planPath = await workspace.pathForArtifactId(pending.planDocId);
+  if (!planPath)
+    throw new Error(
+      'The unresolved native plan path is unavailable; retain its original operation.',
+    );
+  const canonicalPlan = await context.services.workspace.resolvePath(
+    planPath,
+    context.services.currentDirectory,
+  );
+  const ancestorIds: string[] = [];
+  let ancestor = canonicalPlan;
+  while (ancestor) {
+    const id = await workspace.nodeIdForPath(ancestor);
+    if (id) ancestorIds.push(id);
+    const parent = ancestor
+      .replace(/\\/g, '/')
+      .replace(/\/+$/, '')
+      .replace(/\/[^/]*$/, '');
+    if (!parent || parent === ancestor) break;
+    ancestor = parent;
+  }
+  if (nodeIds.some((id) => ancestorIds.includes(id))) deny();
+  for (const path of paths) {
+    const canonical = await context.services.workspace.resolvePath(
+      path,
+      context.services.currentDirectory,
+    );
+    const prefix = canonical.replace(/\\/g, '/').replace(/\/+$/, '');
+    const target = canonicalPlan.replace(/\\/g, '/');
+    if (target === prefix || target.startsWith(prefix + '/')) deny();
+  }
 }
 
 export function dedupeRuntimeToolsByName(tools: RuntimeTool[]): RuntimeTool[] {

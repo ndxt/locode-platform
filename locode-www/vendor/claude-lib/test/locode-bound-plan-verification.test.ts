@@ -108,7 +108,9 @@ async function fixture(requirements = false) {
       };
       return { committed: [{ fileId: 'plan-1' }] };
     }),
-    resolveUncertainStage: vi.fn(async () => ({ status: 'unknown' })),
+    recoverArtifactStageReceipt: vi.fn(async () => {
+      throw new Error('Original plan write receipt remains unknown.');
+    }),
     readArtifactStageDispatchState: vi.fn(async () => 'uncertain'),
   };
   const store = new LocodeBusinessProgressStore({ storage, service: service as never, owner });
@@ -310,7 +312,7 @@ describe('trusted bound-plan generated progress comparison', () => {
         await f.store.planContentProjection('session-1', f.identity(), f.snapshot().source),
       ).toBeUndefined();
       expect(f.service.commitStage).toHaveBeenCalledTimes(commits);
-      expect(f.service.resolveUncertainStage).not.toHaveBeenCalled();
+      expect(f.service.recoverArtifactStageReceipt).not.toHaveBeenCalled();
     },
   );
 

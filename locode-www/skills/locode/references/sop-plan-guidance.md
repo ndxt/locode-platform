@@ -162,3 +162,11 @@ task IDs to the browser session, maintain the complete execution ledger locally,
 artifacts, then sync short Markdown progress. A successful artifact with pending plan sync is not
 generated again. Continue while IDE is open; after refresh/interruption recover the same session
 when the developer asks to continue. Closing the page ends execution; no background worker is used.
+
+### Keep SOP advisory during execution
+
+Plan formatting, progress synchronization and a failed individual step must not prevent continued
+conversation, durable progress recording or independent work. Explain the local issue briefly and
+continue what is ready under the user's current instruction. Retain unknown original requests and
+protect only their native targets and actual dependencies; never clear a receipt or replay a write
+to make a plan look synchronized. User pause and native authorization/save semantics still apply.

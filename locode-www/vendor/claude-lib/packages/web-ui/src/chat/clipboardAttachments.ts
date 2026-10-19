@@ -1,24 +1,13 @@
 export function filesFromClipboard(data: DataTransfer, now = new Date()): File[] {
-  const files = [
-    ...Array.from(data.files ?? []),
-    ...Array.from(data.items ?? [])
+  const clipboardFiles = Array.from(data.files ?? [])
+  // Both clipboard views describe the same files but may create different File wrappers.
+  const files = clipboardFiles.length > 0
+    ? clipboardFiles
+    : Array.from(data.items ?? [])
       .filter(item => item.kind === 'file')
       .map(item => item.getAsFile())
-      .filter((file): file is File => Boolean(file)),
-  ]
-  return dedupeFiles(files).map(file => normalizePastedImageName(file, now))
-}
-
-function dedupeFiles(files: File[]): File[] {
-  const seen = new Set<string>()
-  const out: File[] = []
-  for (const file of files) {
-    const key = [file.name, file.type, file.size, file.lastModified].join('\0')
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push(file)
-  }
-  return out
+      .filter((file): file is File => Boolean(file))
+  return files.map(file => normalizePastedImageName(file, now))
 }
 
 function normalizePastedImageName(file: File, now: Date): File {

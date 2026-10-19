@@ -747,6 +747,126 @@ export class LocodeArtifactService {
     });
   }
 
+  /** Host-only receipt recovery. This path can never dispatch or resolve a workspace write. */
+  async recoverArtifactStageReceipt(stageId: string): Promise<LocodeCommitResult> {
+    return this.stageRepository
+      .withLease(stageId, async () => {
+        const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+        if (
+          !stage ||
+          stage.kind !== 'artifact' ||
+          stage.applicationId !== this.applicationId ||
+          !(await this.matchesArtifactStageOwner(stage))
+        )
+          throw new Error('Artifact stage recovery identity is unavailable.');
+        if (stage.state === 'completed' && stage.result) return { ...stage.result, replayed: true };
+        if (
+          stage.state === 'closed-not-committed' ||
+          stage.workspaceCommitPending !== true ||
+          !stage.preparedRequest ||
+          !Array.isArray(stage.payload) ||
+          stage.payload.length === 0
+        )
+          throw new Error(
+            'WORKSPACE_RECEIPT_NOT_UNCERTAIN: retain the original dispatched stage; this check did not dispatch a write.',
+          );
+        try {
+          const request = stage.preparedRequest;
+          const baseRevision = validateProjectGeneration(request.baseRevision);
+          const operations = Array.isArray(request.operations) ? request.operations : [];
+          const targets = stage.payload.map((artifact) => {
+            const matches = operations.filter(
+              (operation) =>
+                isRecord(operation) &&
+                operation.kind === 'upsert' &&
+                operation.remoteId === artifact.fileId &&
+                operation.fileType === artifact.input.fileType,
+            );
+            const operation = matches.length === 1 ? matches[0] : undefined;
+            const nodeId = firstString(operation, ['nodeId']);
+            if (!isRecord(operation) || !nodeId || operation.publish !== false)
+              throw new Error('Frozen artifact target is unavailable or ambiguous.');
+            return {
+              nodeId,
+              remoteId: artifact.fileId,
+              fileType: artifact.input.fileType,
+              ...(artifact.input.docType ? { docType: artifact.input.docType } : {}),
+            };
+          });
+          const receipt = await this.readOriginalArtifactStageReceipt(stage);
+          const revision = validateProjectGeneration(receipt.revision);
+          if (BigInt(revision) <= BigInt(baseRevision))
+            throw new Error('Original workspace receipt did not advance its frozen revision.');
+          const nodes = Array.isArray(receipt.nodes) ? receipt.nodes : [];
+          for (const target of targets) {
+            const matching = nodes.filter((node) => isRecord(node) && node.id === target.nodeId);
+            const node = matching.length === 1 ? matching[0] : undefined;
+            if (
+              !isRecord(node) ||
+              node.remoteId !== target.remoteId ||
+              node.fileType !== target.fileType ||
+              (target.docType !== undefined && node.docType !== target.docType)
+            )
+              throw new Error(
+                'Original workspace receipt target differs from the frozen artifact.',
+              );
+            if (
+              Array.isArray(receipt.artifacts) &&
+              receipt.artifacts.some(
+                (artifact) =>
+                  isRecord(artifact) &&
+                  (artifact.nodeId === target.nodeId || artifact.remoteId === target.remoteId) &&
+                  (artifact.nodeId !== target.nodeId ||
+                    artifact.remoteId !== target.remoteId ||
+                    artifact.fileType !== target.fileType),
+              )
+            )
+              throw new Error('Original workspace receipt artifact metadata is inconsistent.');
+          }
+          stage.error = undefined;
+          return await this.completeArtifactStage(stage, receipt, { notifyWorkspace: false });
+        } catch {
+          throw workspaceCommitFailure(
+            new Error(
+              'Native receipt read did not resolve the original write; no write was replayed.',
+            ),
+            stage.id,
+            this.applicationId,
+            stage.preparedRequest,
+          );
+        }
+      })
+      .finally(() => this.invalidateApplicationContext());
+  }
+
+  private async readOriginalArtifactStageReceipt(
+    stage: LocodeStageRecord<StagedArtifact[], LocodeCommitResult>,
+  ): Promise<Record<string, unknown>> {
+    const request = stage.preparedRequest;
+    const operationId = firstString(request, ['operationId']);
+    const transactionId = firstString(request, ['transactionId']);
+    if (!request || !operationId || !transactionId)
+      throw new Error('Frozen workspace operation identity is missing.');
+    const generation = validateProjectGeneration(request.expectedGeneration);
+    const observed = await this.client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+    );
+    if (
+      !isRecord(observed) ||
+      observed.status !== 'committed' ||
+      observed.applicationId !== this.applicationId ||
+      observed.operationId !== operationId ||
+      !isRecord(observed.result) ||
+      observed.result.status !== 'committed' ||
+      observed.result.applicationId !== this.applicationId ||
+      observed.result.operationId !== operationId ||
+      observed.result.transactionId !== transactionId ||
+      observed.result.generation !== generation
+    )
+      throw new Error('Workspace receipt remains unknown or mismatched; no write was replayed.');
+    return observed.result;
+  }
+
   async readMcpArtifactStagePartialResult(
     stageId: string,
   ): Promise<LocodePartialWriteDetails | undefined> {
@@ -1836,6 +1956,40 @@ export class LocodeArtifactService {
     });
   }
 
+  /** Host-only frozen write scope, under the same owner and stage lease as commit. */
+  async readStagedWriteTargets(
+    stageId: string,
+  ): Promise<{ fileIds: string[]; paths: string[]; nodeIds: string[] }> {
+    return this.stageRepository.withLease(stageId, async () => {
+      const stage = await this.stageRepository.get(stageId);
+      if (
+        !stage ||
+        stage.applicationId !== this.applicationId ||
+        !(await this.matchesArtifactStageOwner(stage))
+      )
+        throw new Error('Stage write identity is unavailable.');
+      if (stage.kind === 'artifact') {
+        const artifacts = stage.payload as StagedArtifact[];
+        return { fileIds: artifacts.map((artifact) => artifact.fileId), paths: [], nodeIds: [] };
+      }
+      if (stage.kind === 'file-operation') {
+        const batch = stage.payload as StagedFileOperationBatch;
+        // Copy only creates new nodes; it does not mutate its source.
+        const mutations = batch.operations.filter(
+          (operation) => operation.action !== 'copy' && operation.action !== 'mkdir',
+        );
+        return {
+          fileIds: [],
+          paths: mutations.flatMap((operation) => (operation.path ? [operation.path] : [])),
+          nodeIds: batch.preview
+            .filter((operation) => operation.action !== 'copy' && operation.action !== 'mkdir')
+            .map((operation) => operation.nodeId),
+        };
+      }
+      throw new Error('Stage does not contain file write targets.');
+    });
+  }
+
   /** Host-only frozen DB targets; this does not reselect, commit or mutate a stage. */
   async readStagedDatabaseTargets(stageId: string) {
     const stage = await this.stageRepository.get<StagedArtifact[]>(stageId);
@@ -2175,27 +2329,7 @@ export class LocodeArtifactService {
           try {
             let receipt: unknown;
             if (readingReceipt) {
-              const operationId = firstString(stage.preparedRequest, ['operationId']);
-              if (!operationId || !firstString(stage.preparedRequest, ['transactionId']))
-                throw new Error('Frozen workspace operation identity is missing.');
-              const observed = await this.client.request<unknown>(
-                `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
-              );
-              if (
-                !isRecord(observed) ||
-                observed.status !== 'committed' ||
-                observed.applicationId !== this.applicationId ||
-                observed.operationId !== operationId ||
-                !isRecord(observed.result) ||
-                observed.result.applicationId !== this.applicationId ||
-                observed.result.operationId !== operationId ||
-                observed.result.transactionId !== stage.preparedRequest.transactionId ||
-                observed.result.generation !== frozenGeneration
-              )
-                throw new Error(
-                  'Workspace receipt remains unknown or mismatched; no write was replayed.',
-                );
-              receipt = observed.result;
+              receipt = await this.readOriginalArtifactStageReceipt(stage);
             } else {
               // Persist uncertainty before IO so runtime reconstruction cannot dispatch it again.
               stage.workspaceCommitPending = true;
@@ -2412,6 +2546,7 @@ export class LocodeArtifactService {
   private async completeArtifactStage(
     stage: LocodeStageRecord<StagedArtifact[], LocodeCommitResult>,
     response: Record<string, unknown>,
+    options: { notifyWorkspace?: boolean } = {},
   ): Promise<LocodeCommitResult> {
     const stageId = stage.id;
     if (stage.preparedRequest?.expectedNoDesignDocuments === true) {
@@ -2479,7 +2614,7 @@ export class LocodeArtifactService {
       revision: String(response.revision),
       updatedAt: new Date().toISOString(),
     };
-    await this.writeMcpWorkspaceChange(workspaceCheckpoint);
+    if (options.notifyWorkspace !== false) await this.writeMcpWorkspaceChange(workspaceCheckpoint);
     const result: LocodeCommitResult = {
       stageId,
       committed,

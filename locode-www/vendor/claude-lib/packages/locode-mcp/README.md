@@ -125,6 +125,16 @@ PageDraft payload, alongside API and flow ownership. The module travels in the p
 workspace prepared request; commit does not recalculate it from a path or later caller edits.
 An uncertain commit retains that same request and reads its original operation receipt.
 
+The internal host method `recoverArtifactStageReceipt` recovers an already-dispatched artifact
+stage by reading its original workspace operation only, under the original stage lease and owner.
+It supports existing Markdown plan updates independently of the narrower API absence resolver below.
+A matching application/operation/transaction/generation, advanced revision and native receipt nodes
+must acknowledge every frozen artifact identity/type before local completion. Unknown, mismatched,
+forbidden or failed reads retain the original request and pending marker; this method never sends a
+commit, resolver or status-notification POST. An undispatched stage is rejected atomically. A known
+plan receipt still requires independent native plan readback before `pendingPlanSync` is cleared.
+This host method is not registered as a model tool and does not authorize restaging an unknown write.
+
 `artifact_resolve_uncertain` is a separate recovery operation for an already-dispatched,
 uncertain stage containing one new, unpublished API. Its default reads the original native
 operation outcome only. `confirmResolve:true` can ask the native transaction resolver to prove

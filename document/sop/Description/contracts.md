@@ -2,6 +2,8 @@
 
 所属领域：sop。状态：第一期实现，待集成验收。更新/代码核验：2026-10-15。真源：[计划服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts)、[Markdown 解析](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/planMarkdown.ts)、[本地绑定](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts)。范围与状态见 [backlog](../backlog.md)。
 
+SOP过程和计划以提示为主、约束为辅。格式诊断、进度未同步或局部步骤失败不阻断会话、正常记账及无关工作；计划建议可由用户调整、跳过。真实未完成项继续如实报告。必要限制作用于未获授权的具体操作、结果未知的原操作及实际依赖，复用原生权限、身份、版本与回执，不建设SOP全局门禁。
+
 ## 1. 计划身份与用户入口
 
 应用文件树中的普通 Markdown 文档是唯一入口，`docType=plan`；现有计划类型过滤、编辑、保存、改名和移动保持。原生文档 ID、应用/租户归属、generation、node/content revision 是真实身份和保存基线，名称/目录不是身份。
@@ -64,7 +66,7 @@ stage 接收完整正文，但调用者须基于最新 source 只合并授权的
 
 验收来源通过 `TodoWrite.batch.requirementSource` 指向已登记、可独立读取的计划路径；`requirementIds` 可选地限定选定范围的真实验收 ID。`requirementAllocations=[{id,checks}]` 将真实 target/JSON Pointer 谓词存在本地，不写入 MD。源和目标独立 verify；未分配、缺目标、过期或未知保持未验收，计划勾选不变成 passed。
 
-绑定保留 owner(applicationId/topUnit/userCode)、engineId、sessionId、任务意图/背景摘要及原生基线。同计划已绑定其它原 session 时提示继续原会话，不能创建第二个根执行者；查看其它文件不切换工作。任务意图/背景变更先 conflict、重读评审并更新绑定，原 batch 的冻结意图、验收分母、历史操作和 pending 不自动删除。
+绑定保留 owner(applicationId/topUnit/userCode)、engineId、sessionId、任务意图/背景摘要及原生基线。同计划已绑定其它原 session 时提示继续原会话，不能创建第二个根执行者；查看其它文件不切换工作。任务意图/背景变更保留 conflict 诊断并提示重读审阅，不阻断聊天或无关工作；原 batch 的冻结意图、验收分母、历史操作和 pending 不自动删除。用户的新指令决定后续范围，计划变化本身不自动授权或否决所有业务操作。
 
 ## 5. 两次保存与 pendingPlanSync
 
@@ -75,15 +77,15 @@ stage 接收完整正文，但调用者须基于最新 source 只合并授权的
 3. 读取最新计划、核选定任务/背景意图，生成可读进展区，暂存计划。提交前保存 stageId/intendedDigest 等 pendingPlanSync，再提交。
 4. committed 回执成立后，独立读取计划全文、确认预期摘要与原生修订；仅此后清 pendingPlanSync。
 
-工件与计划非原子。计划失败只做剩余计划同步，不重新创建/保存已确认工件。状态 ready/synchronized/pending/conflict/unknown 及 pendingStageId、lastOperation 通过 status 可观察。出现 pending/conflict 时新写入前先恢复/核对，不隐瞒计划过时。
+工件与计划非原子。计划失败只做剩余计划同步，不重新创建/保存已确认工件。状态 ready/synchronized/pending/conflict/unknown 及 pendingStageId、lastOperation 通过 status 可观察。pending/conflict 通过既有状态和工具提示说明计划进度待同步，不作为 send、TodoWrite 或无关工件写入的前置条件。结果未知的原计划目标仍保留局部写入保护；原stage的回执读取不受此保护阻止。
 
 已派发计划 operation 结果未知只读原 receipt；unknown、错误身份或拒绝读取不授权另一 POST。明确未派发/明确拒绝是不同结果，可在保留历史后用最新基线重做计划暂存。回执证明 committed 仍须读回计划，读回不符保留待同步。计划同步不关闭独立未知工件操作。
 
 ## 6. 持续推进、停止与本地恢复
 
-IDE 运行且授权/依赖有效时持续“小批 → 实际保存/读回/verify → MD 同步 → 下一批”，不逐批请求继续，不把普通账本 persist 当 `TodoWrite.checkpoint`。显式 checkpoint 真实停止，剩余范围保持；用户暂停/取消、决策或授权缺口、依赖阻碍、预算/限流/无进展按引擎真实规则处理。
+IDE 运行且授权/依赖有效时持续“小批 → 实际保存/读回/verify → 下一批”，MD进度在现有边界尽力同步，不逐批请求继续，不把普通账本 persist 当 `TodoWrite.checkpoint`。显式 checkpoint 真实停止，剩余范围保持；用户暂停/取消、决策或授权缺口、依赖阻碍、预算/限流/无进展按引擎真实规则处理。
 
-刷新、中断、关闭后的新派发不自动恢复。用户继续时核身份、引擎和原 session，恢复完整 IndexedDB 账本，优先核 pending 原操作，再核最新 MD/待同步，计算剩余工作。保留用户暂停；普通重新连接不解除暂停。Max/Mini 支持矩阵以原协议为准，不能给 Mini 悄悄传不支持的 send 策略。
+刷新、中断、关闭后的新派发不自动恢复。用户继续时核身份、引擎和原 session，恢复完整 IndexedDB 账本，根据用户指令继续沟通和独立工作；原 pending、最新MD与待同步状态作为提示。只有再次涉及结果未知的原目标或真实依赖时，先核原操作，不重放它。保留用户暂停；普通重新连接不解除暂停。Max/Mini 支持矩阵以原协议为准，不能给 Mini 悄悄传不支持的 send 策略。
 
 本地恢复限定同浏览器存储域、站点、应用/租户/用户与原引擎。Web Locks 在同 origin、同 owner 内保护 plan/session 的 send；不能获取时拒绝重复运行，浏览器缺 Web Locks 时明确拒绝而不伪称跨标签互斥。非浏览器测试的进程锁不代表跨设备所有权。
 

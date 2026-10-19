@@ -1,5 +1,15 @@
 # SOP 工作与试点问题清单
 
+2026-10-19 16:49：SOP非阻断修复已加载，并在TestOnt02原ShenBi会话实测通过。原会话正常完成3次模型请求、2次TodoWrite账本读取和1次checkpoint，工具全部成功，以batch_checkpoint正常结束；新trace为trace_dc4b433a-cdc4-402c-9f32-39c51df963c1，110条metadata。原131消息保留为新138消息的完整前缀；21需求、30目标的冻结内容及任务状态保留。运行重核更新了校验时间与部分重试计数，不宣称整个账本逐字节相同。原计划未知stage、pendingPlanSync及21工件/正式flow v1保持，未重放或提交业务。用户40字及61404字节原图片草稿已恢复，未由Codex发送。
+
+本轮方案：修正MD回执误走API专用resolver，取消计划同步对send、TodoWrite及无关工件操作的全局前置；原unknown仅保护同一真实计划目标，原stage只读回执及其它工作继续沿既有权限/CAS。复用已有账本、状态与锁，不增加修复按钮、MD负证明、队列或SOP状态机。通用兜底建议限于未来复用上下文整理能力，不删除原请求、回执、账本或未消费输入来消除错误；本轮未实现该按钮。数据库默认稳定，不例行探测。业务T06/T07/T08及A/M/B闭环仍按真实结果单独验收。 已验证范围：隔离定向229/229与独立P089 19/19（共248项，不重复累计P088旧179或其中53项）；原完整shell106/preview154根类型检查及两个实际生产构建通过。将4个改动产品源全部纳入严格同图时，shell766→766、preview774→774，新增诊断0，存量问题完整保留，不表述为全源码严格检查通过。额外Bridge源别名/composite配置试验不构成标准包构建通过证据。core install、backend package、活动frozen install成功；跳测打包不当Java测试。实际浏览器单次PNG粘贴只新增1附件，复测附件已移除并保留用户原1图。证据统一在Temp/locode-p088-plan-receipt-20261019/minimal-nonblocking-load的preservation-result.json、verification-result.json、real-paste-result.json和verified-original-session.png；方案为同父目录sop-nonblocking-repair-plan.md。
+
+2026-10-19 15:33用户报错后核对（覆盖下方11:58等待测试状态）：用户已在原ShenBi会话续接，trace `7cd9a1d8-ad6a-49e9-9a64-947c71df626b` / run `1eef661c-718e-4d66-810a-1bc339cab1fa` 于15:29:35.848真实 `agent.run.failed/task_stalled`，131条消息已持久。15:19:14后台原计划commit确证MySQL `CJCommunicationsException` / EOF及 `JDBC rollback failed`，15:19:44事务连接创建失败。按用户“数据库再次中断则整轮暂停”的条件暂停SOP，不自动重启、续跑或重放。原计划stage `locode-stage-mvexbht0-21c2d3c5aa53e` 为MD update且 `workspaceCommitPending=true`；原operation独立GET为HTTP200/code0/status=unknown，不能清pending或根据当前文档内容推断提交成败。当前服务和用户未发送文字/图片附件保持。证据在 `C:/Users/codef/AppData/Local/Temp/locode-p088-plan-receipt-20261019`，包含原131消息、6元数据、完整stage、原回执及脱敏数据库错误摘录；尚未证明数据库持续故障或恢复，不因后来某次GET成功自动续跑。
+
+PILOT-088（P1，已修复并原会话验证）：根因是MD待同步错误进入仅新建API的resolver，加上send/工具前全局同步门槛。现仅只读恢复原回执，计划诊断以提示进入模型，正常记账及无关操作继续；原未知目标的新写局部保护，真实原生身份与VFS节点身份明确映射。原会话3工具全部成功，原unknown不清除、不重放；其余业务验收不据此关闭。
+
+PILOT-089（P2，已修复并真实粘贴复测）：clipboard files/items原被同时拼接，含lastModified的去重键无法可靠识别双视图。现每次粘贴只选一个有效文件视图，保留多图和再次粘贴；19项定向通过，当前原会话一次真实PNG粘贴只增加1个附件，未产生重复。复测附件已移除，用户原文字及1图草稿保留且未发送。
+
 2026-10-19 11:58交接：ShenBi已通过正常menu快照/validate/stage/commit将根模块ec26343ccf0f08fc2b71c4指向现有PC我的请假7ed4be7eb6382b45bffd5f56830ff658；根独立GET原生ModuleInfo回读200/code0核符。正式PC定义GET200/code0，8890真实浏览器“新建申请”→四字段表单→取消关闭通过，无草稿参数、无业务提交，身份为管理员，不当A/M/B验收。应用首页仍自动跳旧mobile db08b51c，已独立重现；当前用正式PC直达链接交用户员工A开始，再按经理/人事独立登录验证。ShenBi本轮于11:58:13.232正常agent.run.completed/batch_checkpoint并持久98条压缩后消息，原21需求/目标历史保留，不因消息压缩推定丢失。四服务保持，原计划断点已保存，不重复发送或自动续跑打断外部测试。
 
 PILOT-087（P2，浏览器ShenBi缺少应用首页配置写能力）：appSetUp.pageCode仍是旧移动演示页；正式工具注册只有application:list，无application:update/appSetUp/homepage写入口。toolDefinitions.ts:305定义refresh只读列表，runtimeTools.ts:167与runtimeHost.ts:841的浏览器注册未注入首页写能力。11:53首页收尾追加已消费，但ShenBi重复ToolSearch未产生工件；root11:57:11具体要求止住，11:57:18实际消费后停止搜索并正常checkpoint。菜单commit不能替代应用配置，未猜测REST、借SQL/其它资源绕写或由Codex修改业务。此缺口不阻挡已验证的正式PC直达入口；首页设置仍待正规能力或用户配置，不将其记为已修。

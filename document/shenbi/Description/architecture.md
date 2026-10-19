@@ -39,7 +39,7 @@ Max/Mini 的隔离恢复测试不证明真实 GLM 同条件恢复、UI 刷新/�
 
 第一期实现与当前真源为 [SOP 计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，集成/长期模型验收另核定。用户入口统一为文件树普通 Markdown `plan`，独立进度工作台/命令及正文 `locode-progress` JSON 合同已从活跃实现移除。MD记录目标、稳定任务/验收ID、风险和可读进展，Runtime内部BatchProgress保持完整结构化执行账本；正常多批持久化不调用停止型checkpoint。
 
-共用 `mcp__locode_plan__read/stage` 读取完整MD/native基线并暂存合并正文；Browser根会话的单一 `mcp__locode_plan_host__bind_plan` 用bind/status/detach关联明确任务、原session/engine与owner。存储代理先写真实batch到IndexedDB，再用pendingPlanSync和原工件stage/commit/CAS保存可读执行进展；工件成功计划失败不重放工件，unknown只读原operation。
+共用 `mcp__locode_plan__read/stage` 读取完整MD/native基线并暂存合并正文；Browser根会话的单一 `mcp__locode_plan_host__bind_plan` 用bind/status/detach关联明确任务、原session/engine与owner。存储代理先写真实batch到IndexedDB，再用pendingPlanSync和原工件stage/commit/CAS保存可读执行进展；工件成功计划失败不重放工件，unknown只读原operation。派生MD同步失败不阻断用户消息、正常记账或无关工作，只保护原未知写入目标及真实依赖；SOP过程以提示为主，不增加全局执行门禁。
 
 SOP按六因素裁剪，以对话帮助开发者自主选择。多计划可分工，总体关联只用正文实际文档ID/链接；没有新增typed父关系或强制默认计划。Web Locks保护同origin/owner的session与绑定plan send，重复send拒绝，无Web Locks时不伪称跨标签互斥。恢复限定同浏览器存储域、站点、应用/租户/用户及原引擎，继续原session；跨设备不共享执行所有权，多计划重合工件仍按原生CAS保护。
 
