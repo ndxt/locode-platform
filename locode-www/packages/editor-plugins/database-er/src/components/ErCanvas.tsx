@@ -3920,17 +3920,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const railActions = useMemo(
     () => [
       {
-        id: 'auto-layout',
-        title: isTableSearchActive
-          ? erText('ui.arrangeCurrentSearchResults')
-          : erText('ui.autoLayout'),
-        icon: <LayoutDashboard size={14} />,
-        disabled: isTableSearchActive
-          ? tableSearchResultCount === 0
-          : visibleGraph.nodes.length === 0,
-        onClick: handleAutoLayout,
-      },
-      {
         id: 'fit',
         title: erText('ui.fitView'),
         icon: <Focus size={14} />,
@@ -3942,6 +3931,17 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
         disabled: selectedVisibleNodes.length === 0,
         onClick: handleFocusSelection,
+      },
+      {
+        id: 'auto-layout',
+        title: isTableSearchActive
+          ? erText('ui.arrangeCurrentSearchResults')
+          : erText('ui.autoLayout'),
+        icon: <LayoutDashboard size={14} />,
+        disabled: isTableSearchActive
+          ? tableSearchResultCount === 0
+          : visibleGraph.nodes.length === 0,
+        onClick: handleAutoLayout,
       },
     ],
     [

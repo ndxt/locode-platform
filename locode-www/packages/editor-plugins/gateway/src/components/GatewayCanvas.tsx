@@ -898,15 +898,6 @@ export function GatewayCanvas({
   const railActions = useMemo(
     () => [
       {
-        id: 'auto-layout',
-        title: gatewayText('canvas.autoLayout'),
-        icon: <LayoutDashboard size={14} />,
-        disabled: readOnly || nodes.length === 0,
-        onClick: handleAutoLayoutClick,
-        onPointerEnter: openAutoLayoutDirectionMenu,
-        onPointerLeave: closeAutoLayoutDirectionMenu,
-      },
-      {
         id: 'fit-graph',
         title: gatewayText('canvas.fitGraph'),
         icon: <Focus size={14} />,
@@ -934,6 +925,15 @@ export function GatewayCanvas({
             maxZoom: FIT_VIEW_MAX_ZOOM,
           });
         },
+      },
+      {
+        id: 'auto-layout',
+        title: gatewayText('canvas.autoLayout'),
+        icon: <LayoutDashboard size={14} />,
+        disabled: readOnly || nodes.length === 0,
+        onClick: handleAutoLayoutClick,
+        onPointerEnter: openAutoLayoutDirectionMenu,
+        onPointerLeave: closeAutoLayoutDirectionMenu,
       },
     ],
     [

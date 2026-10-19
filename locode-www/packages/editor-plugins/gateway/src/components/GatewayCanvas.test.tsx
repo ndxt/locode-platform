@@ -37,15 +37,15 @@ afterEach(() => {
 });
 
 class ResizeObserverMock {
-  observe() {}
-  disconnect() {}
-  unobserve() {}
+  observe() { }
+  disconnect() { }
+  unobserve() { }
 }
 
 class DOMMatrixReadOnlyMock {
   m22 = 1;
 
-  constructor(_transform?: string) {}
+  constructor(_transform?: string) { }
 }
 
 function createDataTransferMock(initial: Record<string, string> = {}): DataTransfer {
@@ -72,7 +72,7 @@ function createDataTransferMock(initial: Record<string, string> = {}): DataTrans
       store.set(format, data);
       this.types = Array.from(store.keys());
     },
-    setDragImage() {},
+    setDragImage() { },
   } as unknown as DataTransfer;
 }
 
@@ -481,7 +481,7 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('抓手工具（H）')).toBeInTheDocument();
     expect(screen.getByTitle('自动布局')).toBeInTheDocument();
     expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
-    expect(screen.getByTitle('适应图形 (Shift+1)')).toBeInTheDocument();
+    expect(screen.getByTitle('适应画布 (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('聚焦选中节点 (Shift+3)')).toBeInTheDocument();
   });
 

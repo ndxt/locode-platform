@@ -2330,20 +2330,6 @@ function FlowCanvasInner({
   >(
     () => [
       {
-        id: 'auto-layout',
-        title: isAutoLayouting
-          ? workflowText('flowCanvas.toolbarActions.title.cancelLayoutCalculation')
-          : selectedNodeIds.length > 0 || selectedElement.kind === 'stage'
-            ? workflowText('flowCanvas.toolbarActions.title.arrangeSelectedArea')
-            : workflowText('flowCanvas.toolbarActions.title.arrangeLayout'),
-        icon: <WandSparkles size={14} />,
-        disabled: Boolean(suppliedReadOnly),
-        onClick: () => {
-          if (isAutoLayouting) closeLayoutPanel();
-          else setLayoutMenuOpen(true);
-        },
-      },
-      {
         id: 'fit',
         get title() {
           return workflowText('flowCanvas.toolbarActions.title.fitCanvas');
@@ -2359,6 +2345,20 @@ function FlowCanvasInner({
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
         disabled: selectedNodeIds.length === 0,
         onClick: handleFocusSelection,
+      },
+      {
+        id: 'auto-layout',
+        title: isAutoLayouting
+          ? workflowText('flowCanvas.toolbarActions.title.cancelLayoutCalculation')
+          : selectedNodeIds.length > 0 || selectedElement.kind === 'stage'
+            ? workflowText('flowCanvas.toolbarActions.title.arrangeSelectedArea')
+            : workflowText('flowCanvas.toolbarActions.title.arrangeLayout'),
+        icon: <WandSparkles size={14} />,
+        disabled: Boolean(suppliedReadOnly),
+        onClick: () => {
+          if (isAutoLayouting) closeLayoutPanel();
+          else setLayoutMenuOpen(true);
+        },
       },
     ],
     [
