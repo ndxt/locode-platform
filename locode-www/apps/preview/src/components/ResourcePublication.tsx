@@ -40,6 +40,12 @@ export const publicationLabels: Record<ResourcePublicationState, string> = {
     return previewText('unknownStatus');
   },
 };
+const publicationStateOrder: Record<ResourcePublicationState, number> = {
+  unpublished: 0,
+  modified: 1,
+  published: 2,
+  unknown: 3,
+};
 const phaseLabels: Record<ResourcePublicationResult['phase'], string> = {
   get queued() {
     return previewText('queued');
@@ -425,14 +431,20 @@ export function ResourcePublicationPanel({
     <>
       <Modal
         title={
-          <span className="publication-title">
-            <CloudUpload size={19} />
-            {previewText('publicationCenter')}
-          </span>
+          <div className="publication-heading">
+            <span className="publication-title">
+              <CloudUpload size={19} />
+              {previewText('publicationCenter')}
+            </span>
+            <span className="publication-description">
+              {previewText(
+                'managePagesAndAPIsInTheCurrentApplicationSavingPreservesDraftsPublishingUpdatesReleases',
+              )}
+            </span>
+          </div>
         }
         open={open}
-        centered
-        width={1100}
+        width={1200}
         style={{ maxWidth: 'calc(100vw - 32px)' }}
         onCancel={onClose}
         className="resource-publication-modal"
@@ -474,11 +486,6 @@ export function ResourcePublicationPanel({
           </div>
         }
       >
-        <p className="publication-description">
-          {previewText(
-            'managePagesAndAPIsInTheCurrentApplicationSavingPreservesDraftsPublishingUpdatesReleases',
-          )}
-        </p>
         <div className="publication-overview">
           <span>
             <i className="publication-dot pending" />
@@ -555,6 +562,34 @@ export function ResourcePublicationPanel({
               },
             ]}
           />
+          <div className="publication-progress" role={completed.length > 0 ? 'status' : undefined}>
+            {completed.length > 0 ? (
+              <>
+                <span>
+                  <Trans
+                    ns="previewFrontend"
+                    i18nKey="publicationResults"
+                    values={{
+                      success: completed.filter((result) => result.phase === 'success').length,
+                      skipped: completed.filter((result) => result.phase === 'skipped').length,
+                      failed: completed.filter((result) => result.phase === 'failed').length,
+                    }}
+                    components={{
+                      success: <span className="publication-stat-success" />,
+                      skipped: <span className="publication-stat-skipped" />,
+                      failed: <span className="publication-stat-failed" />,
+                    }}
+                  />
+                </span>
+                {busy
+                  ? previewText('publicationWorkingProgress', {
+                      done: finished,
+                      total: completed.length,
+                    })
+                  : ''}
+              </>
+            ) : null}
+          </div>
           <div className="publication-filter-actions">
             <Input
               aria-label={previewText('searchPublicationResources')}
@@ -575,29 +610,15 @@ export function ResourcePublicationPanel({
             </Tooltip>
           </div>
         </div>
-        {completed.length > 0 ? (
-          <div className="publication-progress" role="status">
-            {previewText('publicationResults', {
-              success: completed.filter((result) => result.phase === 'success').length,
-              skipped: completed.filter((result) => result.phase === 'skipped').length,
-              failed: completed.filter((result) => result.phase === 'failed').length,
-            })}
-            {busy
-              ? previewText('publicationWorkingProgress', {
-                  done: finished,
-                  total: completed.length,
-                })
-              : ''}
-          </div>
-        ) : null}
         <Table<ResourcePublicationTarget>
+          className="publication-table"
           rowKey={publicationKey}
           size="small"
           dataSource={visible}
           loading={loading && !busy}
           tableLayout="fixed"
-          pagination={{ pageSize: 20, hideOnSinglePage: true, size: 'small' }}
-          scroll={{ x: 990, y: 'min(50vh, 510px)' }}
+          pagination={{ defaultPageSize: 20, showSizeChanger: true, size: 'small' }}
+          scroll={{ x: 990, y: '100%' }}
           locale={{
             emptyText: query
               ? previewText('noMatchingPagesOrAPIs')
@@ -653,30 +674,33 @@ export function ResourcePublicationPanel({
                 return previewText('common.name');
               },
               dataIndex: 'name',
-              width: 250,
               ellipsis: true,
             },
             {
               get title() {
                 return previewText('common.type');
               },
-              width: 85,
+              width: 80,
               render: (_, target) => (
                 <span className="publication-muted">{typeLabels[target.fileType]}</span>
               ),
             },
             {
+              key: 'publicationStatus',
               get title() {
                 return previewText('publicationStatus');
               },
-              width: 115,
+              width: 120,
+              sorter: (a, b) =>
+                publicationStateOrder[a.status?.status ?? 'unknown'] -
+                publicationStateOrder[b.status?.status ?? 'unknown'],
               render: (_, target) => <ResourcePublicationBadge target={target} />,
             },
             {
               get title() {
                 return previewText('draft');
               },
-              width: 95,
+              width: 100,
               render: (_, target) => (
                 <span
                   title={
@@ -702,10 +726,14 @@ export function ResourcePublicationPanel({
               ),
             },
             {
+              key: 'publishTime',
               get title() {
                 return previewText('lastPublication');
               },
-              width: 155,
+              width: 140,
+              sorter: (a, b) =>
+                (new Date(a.status?.publishTime ?? 0).getTime() || 0) -
+                (new Date(b.status?.publishTime ?? 0).getTime() || 0),
               render: (_, target) => (
                 <span className="publication-time">
                   {target.status?.publishTime
