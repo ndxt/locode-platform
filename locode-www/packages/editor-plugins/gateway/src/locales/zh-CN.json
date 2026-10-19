@@ -45,7 +45,7 @@
     "autoLayoutDirection": "自动布局方向",
     "horizontal": "横向布局",
     "vertical": "纵向布局",
-    "fitGraph": "适应图形 (Shift+1)",
+    "fitGraph": "适应画布 (Shift+1)",
     "focusSelected": "聚焦选中节点 (Shift+3)"
   },
   "definition": {

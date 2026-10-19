@@ -186,7 +186,6 @@
   "flowCanvas.toolbarActions.title.arrangeSelectedArea": "Arrange selected area",
   "flowCanvas.toolbarActions.title.arrangeLayout": "Arrange layout",
   "flowCanvas.toolbarActions.title.fitCanvas": "Fit canvas",
-  "flowCanvas.toolbarActions.title.centerCanvas": "Center canvas",
   "flowCanvas.toolbarActions.title.locateSelectedNode": "Locate selected node",
   "flowCanvas.FlowCanvasInner.onConnectEnd.anOrdinaryNodeCanHaveOnlyOneOutgoing": "An ordinary node can have only one outgoing edge. Add a routing node after it to split paths.",
   "flowConfigPanel.FLOW_LAYOUT_OPTIONS.label.verticalLayout": "Vertical layout",

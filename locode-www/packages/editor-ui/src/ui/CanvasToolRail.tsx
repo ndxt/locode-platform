@@ -1,6 +1,6 @@
 import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import React from 'react';
-import { Focus, Hand, LocateFixed, MousePointer2 } from 'lucide-react';
+import { Focus, Hand, MousePointer2 } from 'lucide-react';
 import type { CanvasToolMode } from '../canvas/types';
 import { CanvasChromeButton } from './CanvasZoomHud';
 
@@ -12,6 +12,7 @@ export interface CanvasToolRailAction {
   onClick: () => void;
   onContextMenu?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   onPointerCancel?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerEnter?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerLeave?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerUp?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerDown?: React.PointerEventHandler<HTMLButtonElement> | undefined;
@@ -24,7 +25,6 @@ export interface CanvasToolRailProps {
   onSelectTool: () => void;
   onPanTool: () => void;
   onFit: () => void;
-  onCenter: () => void;
   onFocusSelection: () => void;
   actions?: CanvasToolRailAction[];
 }
@@ -36,7 +36,6 @@ export function CanvasToolRail({
   onSelectTool,
   onPanTool,
   onFit,
-  onCenter,
   onFocusSelection,
   actions,
 }: CanvasToolRailProps) {
@@ -49,12 +48,6 @@ export function CanvasToolRail({
       title: i18n.t('shellChrome.tools.fit', { ns: 'editorUi' }),
       icon: <Focus size={14} />,
       onClick: onFit,
-    },
-    {
-      id: 'center',
-      title: i18n.t('shellChrome.tools.center', { ns: 'editorUi' }),
-      icon: <LocateFixed size={14} />,
-      onClick: onCenter,
     },
     {
       id: 'focus-selection',
@@ -93,6 +86,7 @@ export function CanvasToolRail({
           {...(action.disabled !== undefined ? { disabled: action.disabled } : {})}
           onContextMenu={action.onContextMenu}
           onPointerCancel={action.onPointerCancel}
+          onPointerEnter={action.onPointerEnter}
           onPointerLeave={action.onPointerLeave}
           onPointerUp={action.onPointerUp}
           onPointerDown={action.onPointerDown}

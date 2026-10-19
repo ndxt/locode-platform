@@ -362,7 +362,7 @@ export function ModelGraph({
   const fit = () => {
     void flow?.fitView({ padding: 0.18, maxZoom: 1, duration: 160 });
   };
-  const center = (selection = false) => {
+  const focusSelection = () => {
     const selectedNodes = new Set(state.selected);
     graph.edges
       .filter((edge) => state.selected.includes(edge.id))
@@ -370,8 +370,7 @@ export function ModelGraph({
         selectedNodes.add(edge.source);
         selectedNodes.add(edge.target);
       });
-    const visible =
-      flow?.getNodes().filter((node) => !selection || selectedNodes.has(node.id)) ?? [];
+    const visible = flow?.getNodes().filter((node) => selectedNodes.has(node.id)) ?? [];
     if (!visible.length || !flow) return;
     const minX = Math.min(...visible.map((node) => node.position.x));
     const maxX = Math.max(
@@ -551,12 +550,9 @@ export function ModelGraph({
         } else if (event.shiftKey && event.code === 'Digit1') {
           event.preventDefault();
           fit();
-        } else if (event.shiftKey && event.code === 'Digit2') {
-          event.preventDefault();
-          center();
         } else if (event.shiftKey && event.code === 'Digit3') {
           event.preventDefault();
-          center(true);
+          focusSelection();
         }
       }}
     >
@@ -956,8 +952,7 @@ export function ModelGraph({
           onSelectTool={() => setMode('select')}
           onPanTool={() => setMode('pan')}
           onFit={fit}
-          onCenter={() => center()}
-          onFocusSelection={() => center(true)}
+          onFocusSelection={focusSelection}
         />
         <CanvasZoomHud
           scale={scale}

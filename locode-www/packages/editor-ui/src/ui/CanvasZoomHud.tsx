@@ -11,6 +11,7 @@ export interface CanvasChromeButtonProps {
   onClick: () => void;
   onContextMenu?: React.MouseEventHandler<HTMLButtonElement> | undefined;
   onPointerCancel?: React.PointerEventHandler<HTMLButtonElement> | undefined;
+  onPointerEnter?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerLeave?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerUp?: React.PointerEventHandler<HTMLButtonElement> | undefined;
   onPointerDown?: React.PointerEventHandler<HTMLButtonElement> | undefined;
@@ -24,6 +25,7 @@ export function CanvasChromeButton({
   onClick,
   onContextMenu,
   onPointerCancel,
+  onPointerEnter,
   onPointerLeave,
   onPointerUp,
   onPointerDown,
@@ -37,6 +39,7 @@ export function CanvasChromeButton({
       className={`canvas-chrome-button${active ? ' canvas-chrome-button--active' : ''}`}
       onContextMenu={onContextMenu}
       onPointerCancel={onPointerCancel}
+      onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
       onPointerUp={onPointerUp}
       onPointerDown={(event) => {

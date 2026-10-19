@@ -371,7 +371,7 @@
   "toPublishCount": "To publish <count>{{count}}</count>",
   "unknownPublicationCount": "Unknown status <count>{{count}}</count>",
   "publicationResourceTotal": "{{count}} items total",
-  "publicationResults": "Successful {{success}} · Skipped {{skipped}} · Failed {{failed}}",
+  "publicationResults": "<success>Successful {{success}}</success> · <skipped>Skipped {{skipped}}</skipped> · <failed>Failed {{failed}}</failed>",
   "synchronizationSummary": "Pending {{pending}} · Synchronizing {{syncing}} · Failed {{failed}} · Conflicts {{conflicts}} · Recovery {{recovery}}",
   "recoveryCopyCount": "Recovery Copies ({{count}})",
   "recoveryWorkingCopy": "Restore {{version}} as a Working Copy",

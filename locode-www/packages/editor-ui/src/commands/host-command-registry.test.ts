@@ -31,7 +31,6 @@ function createOptions(
     zoomCanvasOut: vi.fn(),
     resetCanvasZoom: vi.fn(),
     fitCanvasToViewport: vi.fn(),
-    centerCanvasStage: vi.fn(),
     focusCanvasSelection: vi.fn(),
     activeCanvasTool: 'select',
     setActiveCanvasTool: vi.fn(),
@@ -43,6 +42,24 @@ function createOptions(
 }
 
 describe('host-command-registry', () => {
+  it('keeps fit view available without a separate center command or shortcut', () => {
+    const options = createOptions();
+    const commands = createHostCommandRegistry(options);
+    const fit = commands.find((command) => command.id === 'canvas.fitView');
+
+    fit?.execute();
+
+    expect(fit?.shortcut).toBe('Shift+1');
+    expect(options.fitCanvasToViewport).toHaveBeenCalledOnce();
+    expect(commands.some((command) => command.id === 'canvas.centerStage')).toBe(false);
+    expect(
+      hostCommandsToShortcuts(commands).some((shortcut) => shortcut.keybinding === 'Shift+2'),
+    ).toBe(false);
+    expect(
+      hostCommandsToContextMenus(commands).some((menu) => menu.commandId === 'canvas.centerStage'),
+    ).toBe(false);
+  });
+
   it('keeps translated metadata live while command callbacks remain stable', () => {
     let locale = 'zh-CN';
     const t = vi.fn((key: string) => `${locale}:${key}`);

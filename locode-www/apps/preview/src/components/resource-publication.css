@@ -29,9 +29,55 @@
   box-shadow: 0 0 0 2px var(--color-bg-sidebar, #fff);
   pointer-events: none;
 }
+.resource-publication-modal {
+  top: 50px;
+  margin: 0 auto;
+  padding-bottom: 0;
+}
+.resource-publication-modal .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  height: calc(100dvh - 100px);
+}
+.resource-publication-modal .ant-modal-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.resource-publication-modal .ant-modal-header,
+.resource-publication-modal .ant-modal-footer,
+.resource-publication-modal .ant-modal-body > :not(.publication-table),
+.resource-publication-modal .ant-table-header,
+.resource-publication-modal .ant-pagination {
+  flex-shrink: 0;
+}
+.resource-publication-modal .publication-table,
+.resource-publication-modal .publication-table > .ant-spin,
+.resource-publication-modal .publication-table .ant-spin-container,
+.resource-publication-modal .publication-table .ant-table,
+.resource-publication-modal .publication-table .ant-table-container {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.resource-publication-modal .publication-table .ant-table-body {
+  flex: 1;
+  min-height: 0;
+}
+.publication-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding-right: 24px;
+}
 .publication-title {
   display: flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 9px;
   font-size: 17px;
 }
@@ -39,16 +85,16 @@
   color: #4263eb;
 }
 .publication-description {
-  margin: 10px 0 16px;
+  min-width: 0;
   color: var(--color-text-secondary, #64748b);
   font-size: 13px;
+  font-weight: 400;
 }
 .publication-overview {
   display: flex;
   align-items: center;
   gap: 24px;
-  padding: 12px 14px;
-  margin-bottom: 16px;
+  padding: 5px 14px;
   border: 1px solid var(--color-border, #e8edf3);
   border-radius: 8px;
   background: var(--color-bg-secondary, #f8fafc);
@@ -80,14 +126,20 @@
   color: var(--color-text-secondary, #64748b);
 }
 .publication-filters {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  margin: 16px 0 12px;
+  margin: 10px 0;
+}
+.publication-filters > .ant-segmented {
+  justify-self: start;
 }
 .publication-filter-actions {
   display: flex;
+  flex-shrink: 0;
+  grid-column: 3;
+  justify-self: end;
   gap: 8px;
   max-width: 340px;
 }
@@ -95,16 +147,38 @@
   width: 240px;
 }
 .publication-progress {
-  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  grid-column: 2;
+  justify-self: center;
+  gap: 4px;
+  margin: 0;
   font-size: 12px;
+  text-align: center;
   color: var(--color-text-secondary, #64748b);
+}
+.publication-progress:empty {
+  display: none;
+}
+.publication-stat-success {
+  color: #16a34a;
+}
+.publication-stat-skipped {
+  color: var(--color-text-secondary, #64748b);
+}
+.publication-stat-failed {
+  color: #dc2626;
 }
 .publication-footer {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 8px;
+}
+.resource-publication-modal .ant-modal-footer {
+  margin: 0;
 }
 .publication-footer-hint {
   color: var(--color-text-secondary, #64748b);
@@ -127,8 +201,9 @@
   font-size: 12px;
   font-weight: 500;
 }
-.resource-publication-modal .ant-table-tbody > tr > td {
-  padding-block: 11px;
+.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-thead > tr > th,
+.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-tbody > tr > td {
+  padding-block: 2px;
 }
 .publication-result {
   min-width: 0;
@@ -166,7 +241,26 @@
   margin-bottom: 12px;
   line-height: 1.7;
 }
+@media (max-width: 900px) {
+  .publication-filters {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .publication-progress {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .publication-filter-actions {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
 @media (max-width: 680px) {
+  .publication-filters {
+    display: flex;
+  }
+  .publication-progress {
+    align-self: center;
+  }
   .publication-filters,
   .publication-footer {
     align-items: flex-start;
