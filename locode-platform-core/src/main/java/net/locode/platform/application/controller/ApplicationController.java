@@ -10,7 +10,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.application.service.ApplicationConfigurationMigrationManager;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
@@ -55,9 +54,6 @@ public class ApplicationController  extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
-
-    @Autowired
-    private ApplicationConfigurationMigrationManager applicationConfigurationMigrationManager;
 
     @Autowired
     private WorkGroupManager workGroupManager;
@@ -224,28 +220,6 @@ public class ApplicationController  extends BaseController {
             .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("修改应用前端配置：" + applicationId));
-    }
-
-    @Operation(summary = "一次性项目配置迁移预检", description = "管理员手动预检字段归属，仅返回字段名与摘要")
-    @PostMapping("/configuration-migrations/{applicationId}/preflight")
-    @WrapUpResponseBody
-    public JSONObject preflightConfigurationMigration(@PathVariable String applicationId,
-            @RequestBody JSONObject input, HttpServletRequest request) {
-        if (input == null || input.keySet().stream().anyMatch(key -> !"fieldOwners".equals(key))
-                || (input.get("fieldOwners") != null && !(input.get("fieldOwners") instanceof JSONObject))) {
-            throw invalidConfiguration();
-        }
-        return applicationConfigurationMigrationManager.preflight(applicationId, input.getJSONObject("fieldOwners"),
-                SessionDataUtils.assertGetSessionUser(request));
-    }
-
-    @Operation(summary = "执行一次性项目配置迁移", description = "管理员核对预检摘要与三个字符串修订号后显式执行")
-    @PostMapping("/configuration-migrations/{applicationId}/apply")
-    @WrapUpResponseBody
-    public JSONObject applyConfigurationMigration(@PathVariable String applicationId,
-            @RequestBody JSONObject input, HttpServletRequest request) {
-        return applicationConfigurationMigrationManager.apply(applicationId, input,
-                SessionDataUtils.assertGetSessionUser(request));
     }
 
     private static ApplicationInfo applicationPatch(JSONObject input) {

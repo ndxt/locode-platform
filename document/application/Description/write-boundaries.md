@@ -123,7 +123,7 @@ S08-A 前端已落盘并定向验证：Workspace snapshot/changes/commit/reconci
 | --- | --- | --- |
 | 现有项目入口 | `apps/locode-shell/src/locode/useLocodePreviewHost.tsx`；`apps/preview/src/preview-plugin-registry.tsx` | 打开现有应用并注册原生版本工作台；不提供浏览器 OAuth 仓库登录、克隆或独立工程入口。 |
 | 原生 Git 配置与版本 | `packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx`；`packages/editor-plugins/app-settings/src/VersionWorkbenchView.tsx`；后端 `application/controller/GitVersionController.java` | 每个应用保存仓库配置，通过后端项目版本合同保存、同步、发布和恢复。仓库托管平台不决定项目身份。 |
-| 既存运行配置归属迁移 | 后端 `ApplicationController.java` 的 `configuration-migrations`；`ApplicationConfigurationMigrationManagerImpl.java` | 管理员显式预检并将混入 Git 配置的运行字段移回 `appSetUp`，保留现行原生 Git 仓库、分支和密文。旧仓库类型与明文令牌转换已移除。 |
+| 既存运行配置归属回填 | `locode-background-apis/deploy/sql/20261019_application_project_identity_backfill.sql` | 直连数据库批量补 `PROJECT_IDENTITY` 并将混入 Git 配置的运行字段移回 `appSetUp`，保留现行原生 Git 仓库、分支和密文。项目未上线，无在线迁移接口。 |
 
 新入口在 Issues 下、项目组员上：`issues/src/plugin.tsx:39` order90，IM 插件提供项目组员（`im/src/plugin.tsx`），新 `version-release` order95。复用工作台注册和主题；三个页面为 Git 保存/恢复、正式版本、功能复用。Git 配置只保留一个表单，其他页面链接它。`app-settings/README.md:9` 提到“版本”等设置 UI，但当前设置实现没有旧版本页，不能记录“清理旧版本页面”作为已查到事实。
 

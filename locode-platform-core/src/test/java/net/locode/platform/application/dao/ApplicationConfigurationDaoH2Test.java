@@ -55,30 +55,6 @@ class ApplicationConfigurationDaoH2Test {
         }
     }
 
-    @Test
-    void migrationRequiresAllThreeOriginalCountersInOneAtomicSqlStatement() throws Exception {
-        SingleConnectionDataSource platform = new SingleConnectionDataSource(
-                "jdbc:h2:mem:migration_cas_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "", true);
-        try {
-            schema(platform);
-            ApplicationInfoDao dao = new ApplicationInfoDao(); dao.setDataSource(platform);
-            ApplicationInfo application = dao.getApplicationForUpdate("app");
-            application.setGitConfig(null); application.setAppSetUp(JSONObject.of("useCss", true));
-            application.setGitConfigRevision(8L); application.setProjectRevision(6L); application.setGeneration(4L);
-            application.setLastUpdator("admin"); application.setLastUpdateTime(new java.util.Date());
-            Assertions.assertEquals(0, dao.applyConfigurationMigration(application, 7L, 5L, 2L));
-            Assertions.assertEquals("secret-ciphertext", dao.getObjectById("app").getGitConfig().getString("tokenCiphertext"));
-            Assertions.assertEquals(1, dao.applyConfigurationMigration(application, 7L, 5L, 3L));
-            ApplicationInfo migrated = dao.getObjectById("app");
-            Assertions.assertNull(migrated.getGitConfig()); Assertions.assertTrue(migrated.getAppSetUp().getBooleanValue("useCss"));
-            Assertions.assertEquals(8L, migrated.getGitConfigRevision()); Assertions.assertEquals(6L, migrated.getProjectRevision());
-            Assertions.assertEquals(4L, migrated.getGeneration());
-            Assertions.assertEquals(0, dao.applyConfigurationMigration(application, 7L, 5L, 3L));
-        } finally {
-            platform.destroy();
-        }
-    }
-
     private static JdbcTemplate schema(SingleConnectionDataSource platform) {
         JdbcTemplate jdbc = new JdbcTemplate(platform);
         List<String> columns = new ArrayList<>();

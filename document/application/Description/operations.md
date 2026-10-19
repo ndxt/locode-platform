@@ -4,14 +4,14 @@
 
 结构迁移文件：`document/platform/sql/20261002_application_git_config_schema.sql`。该脚本只扩容 Git 配置列、添加身份与三个计数器、核对类型和唯一索引；不包含任何配置值。执行前备份已有项目行，MySQL CLI 可直接 `source`；JDBC/Python 需移除 `DELIMITER` 行，将整个 `CREATE PROCEDURE ... END` 作为一个语句执行，随后依次 `CALL`、`DROP PROCEDURE` 和结构核验查询。结构不符会 `SIGNAL` 拒绝，DDL 不是事务回滚操作，应先在独立演练表核对。已有项目身份暂可空；新建库的 `createTables.sql` 定义为非空，历史身份回填完成后再审核收紧已有列。
 
-服务接口 `ApplicationConfigurationMigrationManager.preflight(applicationId, fieldOwners, user)` / `apply(applicationId, request, user)` 只供显式维护入口。HTTP 均需已有登录会话，管理员权限使用库中项目的真实租户核对；租户管理员维护本租户，系统管理员可逐项目维护全部历史记录，包括已删除项目的配置清理。没有自动启动迁移或普通读取回退。
+存量身份与配置归属回填：`locode-background-apis/deploy/sql/20261019_application_project_identity_backfill.sql`（项目未上线，变更直接通过数据解决，无在线迁移接口）。
 
-1. `POST /app/info/configuration-migrations/{applicationId}/preflight`，请求 `{}`。返回字段名、冲突字段、未知字段、`safeToApply`、`hasChanges`、摘要和三个字符串计数器，不返回原配置值、Token或密文。
-2. 未知字段需要管理员核对真实归属。当前可显式提交 `{"fieldOwners":{"确认属于运行设置的未知字段":"RUNTIME"}}` 再预检；无法确定归属时不能执行。已知字段不能通过此映射重分类。已知运行字段冲突按旧 `gitConfig` 值优先，既有 `appSetUp` 的 IM、移动端和其他扩展保留。
-3. `POST /app/info/configuration-migrations/{applicationId}/apply`，提交同一份 `fieldOwners`（无未知字段可为 `{}`）、预检 `fingerprint`、`expectedGitConfigRevision`、`expectedProjectRevision`、`expectedGeneration`。三个计数器必须原样为十进制字符串。执行会锁定项目行，再验证三个计数器和源内容摘要；不允许跳过预检摘要。
-4. 迁移后重新预检，要求 `hasChanges=false`，再核对项目运行设置和 Git 专用设置。重复执行无变化的预检请求不写库、不增加计数器。分项目执行，记录项目ID和成功/失败状态；不要记录请求里的配置值或密钥。
+1. 脚本前置盘点待迁移行与 `git_config` 键集合；存储过程发现任何非运行字段（Git 专属字段或未知字段，含 `tokenCiphertext`）即 `SIGNAL` 中止，此类项目需人工核清字段归属后另行处理，不得直改。
+2. `git_config` 为空的项目仅补 22 位 `PROJECT_IDENTITY`（`UUID_TO_BIN(UUID())` + base64url，与 `UuidOpt.getUuidAsString22()` 同构），不推进计数器。
+3. `git_config` 全为运行字段的项目用 `JSON_MERGE_PATCH` 并入 `appSetUp`、清空 `git_config`，并推进 `GIT_CONFIG_REVISION`/`PROJECT_REVISION`/`GENERATION` 各 +1。
+4. 脚本幂等（已迁移行自动跳过），尾部三项校验要求残留 NULL、格式非法、重复均为 0；执行前备份 `f_application_info`。依赖 MySQL 8。
 
-迁移只处理运行字段归属和现行原生 Git 合同，不转换旧仓库类型、URL、分支或明文令牌。现行 Git 配置继续使用 `repositoryUrl`、开发/发布分支与 `tokenCiphertext`；运行字段迁移保持已有分支、密文和真实 `projectIdentity`，不重新加密凭据。非法仓库 URL 或已有密文却缺身份时整个项目迁移失败。旧加密版本不会通过运行字段迁移变得可用，须由用户另行明确 REPLACE 或 CLEAR。
+回填只处理运行字段归属和现行原生 Git 合同，不转换旧仓库类型、URL、分支或明文令牌。现行 Git 配置继续使用 `repositoryUrl`、开发/发布分支与 `tokenCiphertext`；回填保持已有分支、密文和真实 `projectIdentity`，不重新加密凭据。旧加密版本不会通过回填变得可用，须由用户另行明确 REPLACE 或 CLEAR。
 
 ## Git Token 框架加密与重新配置
 

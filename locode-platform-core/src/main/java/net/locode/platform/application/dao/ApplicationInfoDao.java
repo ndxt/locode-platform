@@ -76,19 +76,6 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
                         + " where APPLICATION_ID = ? and PROJECT_REVISION = ? and APP_STATUS = 'T'", parameters.toArray());
     }
 
-    /** 一次性显式迁移专用CAS，禁止用于普通项目保存。 */
-    public int applyConfigurationMigration(ApplicationInfo application, Long expectedGitRevision,
-                                            Long expectedProjectRevision, Long expectedGeneration) {
-        return DatabaseOptUtils.doExecuteSql(this,
-                "update F_APPLICATION_INFO set PROJECT_IDENTITY = ?, git_config = ?, APP_SET_UP = ?, "
-                        + "GIT_CONFIG_REVISION = ?, PROJECT_REVISION = ?, GENERATION = ?, LAST_UPDATOR = ?, LAST_UPDATE_TIME = ? "
-                        + "where APPLICATION_ID = ? and GIT_CONFIG_REVISION = ? and PROJECT_REVISION = ? and GENERATION = ?",
-                new Object[]{application.getProjectIdentity(), jsonText(application.getGitConfig()), jsonText(application.getAppSetUp()),
-                        application.getGitConfigRevision(), application.getProjectRevision(), application.getGeneration(),
-                        application.getLastUpdator(), application.getLastUpdateTime(), application.getApplicationId(),
-                        expectedGitRevision, expectedProjectRevision, expectedGeneration});
-    }
-
     private static String jsonText(JSONObject value) {
         return value == null ? null : value.toJSONString();
     }
