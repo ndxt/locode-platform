@@ -465,7 +465,6 @@
     "zoomOut": "Zoom Out",
     "resetZoom": "Reset Zoom",
     "fitView": "Fit Canvas",
-    "centerStage": "Center Stage",
     "focusSelection": "Focus Selected Node",
     "resolveWorkspaceResource": "Resolve Workspace Resource",
     "openEngineResource": "Open Engine Resource",
@@ -496,7 +495,6 @@
       "zoomOut": "Zoom out the canvas viewport.",
       "resetZoom": "Reset the canvas zoom to 100%.",
       "fitView": "Fit the page into the current canvas viewport.",
-      "centerStage": "Center the stage in the current canvas viewport without changing zoom.",
       "focusSelection": "Center the currently selected node in the viewport.",
       "openEngineResource": "Open a Locode resource with engine-specific routing.",
       "openRuntimeResource": "Open a page resource in the applications runtime.",
@@ -624,7 +622,6 @@
       "select": "Selection Tool (V)",
       "pan": "Hand Tool (H)",
       "fit": "Fit View (Shift+1)",
-      "center": "Center Stage (Shift+2)",
       "focusSelection": "Focus Selected Node (Shift+3)"
     },
     "zoom": {

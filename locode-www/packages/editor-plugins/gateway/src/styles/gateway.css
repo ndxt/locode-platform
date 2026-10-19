@@ -487,7 +487,7 @@
 
 .gateway-auto-layout-menu {
   position: absolute;
-  top: calc(50% - 72px);
+  top: calc(50% - 32px);
   left: 56px;
   z-index: 90;
   display: flex;

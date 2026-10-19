@@ -13,7 +13,6 @@ function createProps() {
     onSelectTool: vi.fn(),
     onPanTool: vi.fn(),
     onFit: vi.fn(),
-    onCenter: vi.fn(),
     onFocusSelection: vi.fn(),
   };
 }
@@ -27,16 +26,21 @@ describe('CanvasToolRail', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
-  it('renders default actions for the page canvas', () => {
-    render(<CanvasToolRail {...createProps()} />);
+  it('keeps fit and focus actions without a separate center action', () => {
+    const props = createProps();
+    render(<CanvasToolRail {...props} />);
 
-    expect(screen.getByTitle('Fit View (Shift+1)')).toBeInTheDocument();
-    expect(screen.getByTitle('Center Stage (Shift+2)')).toBeInTheDocument();
-    expect(screen.getByTitle('Focus Selected Node (Shift+3)')).toBeInTheDocument();
+    fireEvent.click(screen.getByTitle('Fit View (Shift+1)'));
+    fireEvent.click(screen.getByTitle('Focus Selected Node (Shift+3)'));
+    expect(props.onFit).toHaveBeenCalledOnce();
+    expect(props.onFocusSelection).toHaveBeenCalledOnce();
+    expect(screen.queryByTitle('Center Stage (Shift+2)')).toBeNull();
   });
 
   it('renders custom secondary actions when provided', () => {
     const onCustomAction = vi.fn();
+    const onPointerEnter = vi.fn();
+    const onPointerLeave = vi.fn();
 
     render(
       <CanvasToolRail
@@ -47,13 +51,20 @@ describe('CanvasToolRail', () => {
             title: 'Fit Graph',
             icon: <Focus size={14} />,
             onClick: onCustomAction,
+            onPointerEnter,
+            onPointerLeave,
           },
         ]}
       />,
     );
 
-    fireEvent.click(screen.getByTitle('Fit Graph'));
+    const button = screen.getByTitle('Fit Graph');
+    fireEvent.pointerEnter(button);
+    fireEvent.pointerLeave(button);
+    fireEvent.click(button);
     expect(onCustomAction).toHaveBeenCalledTimes(1);
+    expect(onPointerEnter).toHaveBeenCalledOnce();
+    expect(onPointerLeave).toHaveBeenCalledOnce();
     expect(screen.queryByTitle('Center Stage (Shift+2)')).toBeNull();
   });
 });

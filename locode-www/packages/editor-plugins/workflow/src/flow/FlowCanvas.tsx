@@ -30,7 +30,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud, type CanvasToolMode } from '@shenbi/editor-ui';
 import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
-import { Focus, LocateFixed, WandSparkles } from 'lucide-react';
+import { Focus, WandSparkles } from 'lucide-react';
 import {
   DEFAULT_FLOW_EDGE_PROPERTIES,
   createFlowCanvasGroupNode,
@@ -2352,14 +2352,6 @@ function FlowCanvasInner({
         onClick: handleFit,
       },
       {
-        id: 'center',
-        get title() {
-          return workflowText('flowCanvas.toolbarActions.title.centerCanvas');
-        },
-        icon: <LocateFixed size={14} />,
-        onClick: handleFit,
-      },
-      {
         id: 'focus-selection',
         get title() {
           return workflowText('flowCanvas.toolbarActions.title.locateSelectedNode');
@@ -2485,7 +2477,6 @@ function FlowCanvasInner({
       zoomIn: handleZoomIn,
       zoomOut: handleZoomOut,
       fitCanvas: handleFit,
-      centerCanvas: handleFit,
       focusSelection: handleFocusSelection,
       getScale: () => instanceRef.current?.getZoom() ?? zoom,
       isSpacePanActive: () => isSpacePressed,
@@ -2559,7 +2550,6 @@ function FlowCanvasInner({
           onSelectTool={() => setActiveTool('select')}
           onPanTool={() => setActiveTool('pan')}
           onFit={handleFit}
-          onCenter={handleFit}
           onFocusSelection={handleFocusSelection}
           actions={toolbarActions}
         />

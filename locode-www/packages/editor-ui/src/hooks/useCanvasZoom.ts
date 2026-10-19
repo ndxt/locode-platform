@@ -58,7 +58,6 @@ export interface UseCanvasZoomReturn {
   zoomCanvasOut: () => void;
   resetCanvasZoom: () => void;
   fitCanvasToViewport: () => void;
-  centerCanvasStage: () => void;
   focusCanvasNode: (nodeSchemaId: string) => boolean;
   focusCanvasSelection: () => void;
   updateCanvasScalePreset: (nextScale: number) => void;
@@ -267,10 +266,6 @@ export function useCanvasZoom({
       centerCanvasOnStage(nextScale);
     });
   }, [canvasScrollRef, centerCanvasOnStage, getEffectiveStageHeight, stageWidth]);
-
-  const centerCanvasStage = React.useCallback(() => {
-    centerCanvasOnStage(canvasScale);
-  }, [canvasScale, centerCanvasOnStage]);
 
   const focusCanvasNode = React.useCallback(
     (nodeSchemaId: string) => {
@@ -495,7 +490,6 @@ export function useCanvasZoom({
     zoomCanvasOut,
     resetCanvasZoom,
     fitCanvasToViewport,
-    centerCanvasStage,
     focusCanvasNode,
     focusCanvasSelection,
     updateCanvasScalePreset,

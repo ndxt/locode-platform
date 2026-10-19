@@ -391,7 +391,6 @@ function InstanceCanvasInner({
       zoomIn: handleZoomIn,
       zoomOut: handleZoomOut,
       fitCanvas: handleFit,
-      centerCanvas: handleFit,
       focusSelection: handleFocusSelection,
       getScale: () => instanceRef.current?.getZoom() ?? zoom,
       isSpacePanActive: () => isSpacePressed,
@@ -450,7 +449,6 @@ function InstanceCanvasInner({
           onSelectTool={() => setActiveTool('select')}
           onPanTool={() => setActiveTool('pan')}
           onFit={handleFit}
-          onCenter={handleFit}
           onFocusSelection={handleFocusSelection}
         />
         <CanvasZoomHud

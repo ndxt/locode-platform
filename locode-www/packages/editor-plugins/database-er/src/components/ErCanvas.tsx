@@ -65,7 +65,6 @@ import {
   GitCompareArrows,
   LayoutDashboard,
   ListChecks,
-  LocateFixed,
   LoaderCircle,
   PlusSquare,
   RotateCcw,
@@ -3198,10 +3197,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     setShowZoomMenu(false);
   }, [cancelPendingTableFocus, visibleGraph.nodes]);
 
-  const handleCenterCurrentView = useCallback(() => {
-    handleFitCurrentView();
-  }, [handleFitCurrentView]);
-
   const handleFocusSelection = useCallback(() => {
     const selectedNode = selectedVisibleNodes.at(0);
     if (!selectedNode) {
@@ -3376,7 +3371,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       zoomIn: handleZoomIn,
       zoomOut: handleZoomOut,
       fitCanvas: handleFitCurrentView,
-      centerCanvas: handleCenterCurrentView,
       focusSelection: handleFocusSelection,
       revealTarget: (target) => {
         if (target.kind !== 'database-table' && target.kind !== 'database-relation') {
@@ -3391,7 +3385,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       runtimeReadyRef.current?.(null);
     };
   }, [
-    handleCenterCurrentView,
     handleFitCurrentView,
     handleFocusSelection,
     revealDatabaseTarget,
@@ -3944,12 +3937,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         onClick: handleFitCurrentView,
       },
       {
-        id: 'center',
-        title: erText('ui.centerStage'),
-        icon: <LocateFixed size={14} />,
-        onClick: handleCenterCurrentView,
-      },
-      {
         id: 'focus-selection',
         title: erText('ui.focusSelected'),
         icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
@@ -3960,7 +3947,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     [
       locale,
       handleAutoLayout,
-      handleCenterCurrentView,
       handleFitCurrentView,
       handleFocusSelection,
       isTableSearchActive,
@@ -4662,7 +4648,6 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           onSelectTool={() => setActiveTool('select')}
           onPanTool={() => setActiveTool('pan')}
           onFit={handleFitCurrentView}
-          onCenter={handleCenterCurrentView}
           onFocusSelection={handleFocusSelection}
           actions={railActions}
         />

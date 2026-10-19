@@ -344,7 +344,6 @@ export interface CanvasRendererHostRuntime {
   zoomOut?: (() => void) | undefined;
   resetZoom?: (() => void) | undefined;
   fitCanvas?: (() => void) | undefined;
-  centerCanvas?: (() => void) | undefined;
   focusSelection?: (() => void) | undefined;
   revealTarget?:
     | ((

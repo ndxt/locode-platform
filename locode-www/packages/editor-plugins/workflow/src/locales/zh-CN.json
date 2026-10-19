@@ -186,7 +186,6 @@
   "flowCanvas.toolbarActions.title.arrangeSelectedArea": "整理选中部分",
   "flowCanvas.toolbarActions.title.arrangeLayout": "整理布局",
   "flowCanvas.toolbarActions.title.fitCanvas": "适应画布",
-  "flowCanvas.toolbarActions.title.centerCanvas": "居中画布",
   "flowCanvas.toolbarActions.title.locateSelectedNode": "定位选中节点",
   "flowCanvas.FlowCanvasInner.onConnectEnd.anOrdinaryNodeCanHaveOnlyOneOutgoing": "普通节点最多只能有一条出线，请在节点后添加路由节点进行分流。",
   "flowConfigPanel.FLOW_LAYOUT_OPTIONS.label.verticalLayout": "垂直布局",

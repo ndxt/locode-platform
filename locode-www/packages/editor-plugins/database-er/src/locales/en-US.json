@@ -646,7 +646,6 @@
     "documentTableIncomplete": "The design document contains incomplete table references. The original file is preserved.",
     "documentLayoutInvalid": "The design document contains an invalid layout",
     "fitView": "Fit View (Shift+1)",
-    "centerStage": "Center Stage (Shift+2)",
     "focusSelected": "Focus Selected Node (Shift+3)",
     "uuid": "UUID",
     "sequence": "Sequence",
