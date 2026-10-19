@@ -1,5 +1,11 @@
 # SOP 与 Markdown 计划持续开发验证
 
+2026-10-19 18:33维护验收：P088/P089合并提交 `428ff1bcbb03` 已推送master。core install、backend package、活动pnpm frozen install均exit0（前两者跳测，仅为构建证据）；受影响editor-ui4/Gateway2/ontology1/ResourcePublication1共8文件87项全通过，shell与preview两个标准生产构建均通过。原248项定向修复源码字节未变，直接复用既有结果，不重复计数。四服务恢复，正常刷新自动恢复原登录，实际TestOnt02快照/contents/formalflow及Agent代理均成功；clientBuildId以428ff1bcbb03开头。
+
+保全：维护前后原160消息逐条相等，8元数据/8sidechains/7历史child/11附件、827stage（含原unknown）、draft links、revision1268快照/21工件及正式flow v1全等。session差异仅clientBuildId、hostInstanceId、toolRegistryFingerprint和projectName字段；两条工作区界面记录只更新时间，不声称整个session或工作区逐字节相同。UI导出ZIP中的messages是脱敏摘要，完整160消息另存before-agent.json/before-full-session.json；未把ZIP当完整IDB账本。
+
+业务分层：用户确认详情数据显示与审批通过。原ShenBi恢复统计body并正常停止后，根独立正式定义读取200/code0，page/structure与当前草稿相同，正式URL表单/两表/日期输入和清空通过。管理员日期查询实际HTTP200/业务708，说明当前身份不满足部门经理规则，未作为成功聚合或A/M/B验收；经理M的已通过申请聚合、筛选及数据范围仍待真实测试。未猜测凭据、扩权、提交申请或再审批。证据为Temp/locode-p088-plan-receipt-20261019/master-merge-1810中的各result、formal-stats-comparison.json、stats-administrator-readonly-query.json及两张恢复截图。A02其余边界和A03–A08保持未完成。
+
 2026-10-19 16:49：SOP非阻断修复已加载，并在TestOnt02原ShenBi会话实测通过。原会话正常完成3次模型请求、2次TodoWrite账本读取和1次checkpoint，工具全部成功，以batch_checkpoint正常结束；新trace为trace_dc4b433a-cdc4-402c-9f32-39c51df963c1，110条metadata。原131消息保留为新138消息的完整前缀；21需求、30目标的冻结内容及任务状态保留。运行重核更新了校验时间与部分重试计数，不宣称整个账本逐字节相同。原计划未知stage、pendingPlanSync及21工件/正式flow v1保持，未重放或提交业务。用户40字及61404字节原图片草稿已恢复，未由Codex发送。
 
 已验证范围：隔离定向229/229与独立P089 19/19（共248项，不重复累计P088旧179或其中53项）；原完整shell106/preview154根类型检查及两个实际生产构建通过。将4个改动产品源全部纳入严格同图时，shell766→766、preview774→774，新增诊断0，存量问题完整保留，不表述为全源码严格检查通过。额外Bridge源别名/composite配置试验不构成标准包构建通过证据。core install、backend package、活动frozen install成功；跳测打包不当Java测试。实际浏览器单次PNG粘贴只新增1附件，复测附件已移除并保留用户原1图。证据统一在Temp/locode-p088-plan-receipt-20261019/minimal-nonblocking-load的preservation-result.json、verification-result.json、real-paste-result.json和verified-original-session.png；方案为同父目录sop-nonblocking-repair-plan.md。 本轮方案：修正MD回执误走API专用resolver，取消计划同步对send、TodoWrite及无关工件操作的全局前置；原unknown仅保护同一真实计划目标，原stage只读回执及其它工作继续沿既有权限/CAS。复用已有账本、状态与锁，不增加修复按钮、MD负证明、队列或SOP状态机。通用兜底建议限于未来复用上下文整理能力，不删除原请求、回执、账本或未消费输入来消除错误；本轮未实现该按钮。数据库默认稳定，不例行探测。业务T06/T07/T08及A/M/B闭环仍按真实结果单独验收。
@@ -56,10 +62,10 @@
 | 本地保存       | 原session完整BatchProgress先存，关键工具/批边界记录，不按token落盘；原pending写前保留                               |
 | 运行中追加     | 同 run 下一安全请求只注入一次；未消费消息跨 checkpoint/Stop/error/压缩/刷新保留；回执丢失用原 clientID，不转重复 send |
 | DB/ER 选择     | 两轴独立核零/唯一/多候选；多个须会话/计划明确，否则询问；失效/冲突不退首项；零 ER 创建保存回读及原 receipt 防重复      |
-| 自动MD同步     | 只替换合法标记执行区，人工正文保留；原生CAS、独立readback后清pendingPlanSync                                        |
+| 自动MD同步     | 只替换合法标记执行区，人工正文保留；原生CAS、独立readback后清pendingPlanSync；失败保留待同步状态，不阻断正常记账或无关工作 |
 | 不确定计划写   | stage提交前存pending；已派发unknown只读原operation，零重放；明确未派发/拒绝单独归因                                 |
 | 部分保存       | 工件成功而MD失败仅补计划；MD已committed读回失败继续读，不能重新写工件                                               |
-| 人工变更       | 背景/选定任务意图变更先conflict，重读评审/rebind；进展文字不制造完成或删除历史账本                                  |
+| 人工变更       | 背景/选定任务意图变更记录conflict，相关目标重读评审/rebind；无关工作继续，进展文字不制造完成或删除历史账本            |
 | 原会话恢复     | 同origin/浏览器存储/app/tenant/user/engine定位原session，用户继续才send；不跨端猜账本                               |
 | 所有权         | Web Locks保护同owner plan/session send，重复send拒绝；无Web Locks明确拒绝，非浏览器进程锁不冒充跨端                 |
 | 多计划         | 独立会话/进展，正文关联可选；重合工件依native CAS，无全局对象串行承诺                                               |
@@ -70,7 +76,7 @@
 
 ## 真实持续开发与故障恢复
 
-固定实际计划、任务/模型/引擎、平台/环境、身份与授权，至少两到三批穿过两个实际相关领域。每批保存、独立读回/verify、MD同步后继续，不逐批停止或等“继续”。记录完整必需分母和未决项，不能用模型提前最终回答关闭未完成范围。
+固定实际计划、任务/模型/引擎、平台/环境、身份与授权，至少两到三批穿过两个实际相关领域。每批保存、独立读回/verify并记录MD同步状态后继续，不逐批停止或等“继续”；pendingPlanSync不阻断正常记账或无关下一批，unknown仅保护原目标的新写。记录完整必需分母和未决项，不能用模型提前最终回答关闭未完成范围。
 
 在模型等待、批间、verify后、工件保存或MD同步中刷新/中断；用户继续原session。分别注入工件响应未知、工件成功计划失败、MD CAS冲突、计划回执未知、MD已保存清pending前中断。核零额外业务POST、手工正文保护、原身份/结果/剩余工作；暂停、维护停止、transport/provider错误单独归因。
 

@@ -1,5 +1,11 @@
 # SOP 工作与试点问题清单
 
+2026-10-19 18:33最新覆盖：用户已确认“申请详情与审批”真实数据显示复测通过，原ShenBi会话也收到审批通过的确认；不再按此前UserB失败或等待详情修复阻断平台合并。P088/P089修复已正常合并并推送master `428ff1bcbb03aa6a59811b96cfcb7182ce85482a`（双亲fa2bb6e14/e3202af36）。42个远端文件与25个修复文件范围无交集，修复及3个用户保护文件raw不变。规定重建安装均成功，受影响8文件87测试及两个前端生产构建通过；原248项按未变字节沿用，不重复累计，不扩大为全源码严格检查通过。
+
+当前业务余项：统计页空body已由原ShenBi恢复，本轮trace_61ececa6于18:09:20.908正常batch_checkpoint并持久160消息。根在维护后独立读取正式统计定义HTTP200/code0，page/structure与revision1268的草稿一致；无draft参数页面的表单、两表、日期输入和清空已真实验证。当前管理员查询返回业务708（非部门经理），未绕过规则或扩权，经理M的真实部门数据汇总仍待验；不能把空表算统计通过。下一批复用用户已审批的原申请，核同部门已通过数据、日期/类型过滤、列表统计更新与权限范围，再补驳回及其余A02边界。A03–A08仍未结项。未发送的旧统计问题实际已于18:03由原UI消费，维护后未还原为草稿或重复发送。完整新备份及保全比较见Temp/locode-p088-plan-receipt-20261019/master-merge-1810；旧139消息备份只保留历史，未覆盖新结果。
+
+PILOT-032验收映射补记：统计目标声称“宿主/body深层比较器缺陷”的两条失败谓词实际少了Form下search-layout的`children/0`层。原生草稿与冻结expected都保留该层；fromDate的真实路径为`/body/0/children/0/children/0/children/0/children/1/props/rules/0/required`，toDate把Form.Item索引1改2，值均true。这是现有目标的谓词路径错误，尚不构成平台比较器缺陷；交原ShenBi用保留原验收意图的reviseChecks修正并重验，不修改页面凑检查、不清旧目标或需求分母。真实统计结果仍单独验收。
+
 2026-10-19 16:49：SOP非阻断修复已加载，并在TestOnt02原ShenBi会话实测通过。原会话正常完成3次模型请求、2次TodoWrite账本读取和1次checkpoint，工具全部成功，以batch_checkpoint正常结束；新trace为trace_dc4b433a-cdc4-402c-9f32-39c51df963c1，110条metadata。原131消息保留为新138消息的完整前缀；21需求、30目标的冻结内容及任务状态保留。运行重核更新了校验时间与部分重试计数，不宣称整个账本逐字节相同。原计划未知stage、pendingPlanSync及21工件/正式flow v1保持，未重放或提交业务。用户40字及61404字节原图片草稿已恢复，未由Codex发送。
 
 本轮方案：修正MD回执误走API专用resolver，取消计划同步对send、TodoWrite及无关工件操作的全局前置；原unknown仅保护同一真实计划目标，原stage只读回执及其它工作继续沿既有权限/CAS。复用已有账本、状态与锁，不增加修复按钮、MD负证明、队列或SOP状态机。通用兜底建议限于未来复用上下文整理能力，不删除原请求、回执、账本或未消费输入来消除错误；本轮未实现该按钮。数据库默认稳定，不例行探测。业务T06/T07/T08及A/M/B闭环仍按真实结果单独验收。 已验证范围：隔离定向229/229与独立P089 19/19（共248项，不重复累计P088旧179或其中53项）；原完整shell106/preview154根类型检查及两个实际生产构建通过。将4个改动产品源全部纳入严格同图时，shell766→766、preview774→774，新增诊断0，存量问题完整保留，不表述为全源码严格检查通过。额外Bridge源别名/composite配置试验不构成标准包构建通过证据。core install、backend package、活动frozen install成功；跳测打包不当Java测试。实际浏览器单次PNG粘贴只新增1附件，复测附件已移除并保留用户原1图。证据统一在Temp/locode-p088-plan-receipt-20261019/minimal-nonblocking-load的preservation-result.json、verification-result.json、real-paste-result.json和verified-original-session.png；方案为同父目录sop-nonblocking-repair-plan.md。
