@@ -1,5 +1,9 @@
 # SOP 与 Markdown 计划持续开发验证
 
+2026-10-19 18:56本批核验：trace_183c0408/run_97adda6d真实终态为18:50:37.476 batch_checkpoint，1687 metadata，171消息同刻持久。四个目标新鲜原生读回及独立账本复核通过：统计页7条、审批记录表draft 5条/metadata 5条/physical 8条；模型正文6/6/10为去重前口径，不据此累加。最终检查保持完整9列、4索引、主键/关联键和物理身份义务，四目标冻结expected/指纹不变。30目标顺序/scopes及21需求完整对象相等；原计划绑定内部unknown/pending未改。新消息真实工具仅TodoWrite、ToolSearch和三层db_read_context，无业务/DDL/工件提交调用。
+
+当前19 completed、5 in_progress、3 pending、3 blocked；四个旧concern文本仍逐字保留，无resolveConcern审计，不能按模型汇总写为备注已清。当前仅证明保存/结构层，未证明经理真实统计、完整业务闭环或物理约束/触发器/运行时行为。原UI已核idle、无活动child/权限/输入，未自动续跑。证据：master-merge-1810/after-sop-batch-1850-agent.json、after-sop-batch-1850-summary.json、after-sop-batch-1850-ui.json。
+
 2026-10-19 18:33维护验收：P088/P089合并提交 `428ff1bcbb03` 已推送master。core install、backend package、活动pnpm frozen install均exit0（前两者跳测，仅为构建证据）；受影响editor-ui4/Gateway2/ontology1/ResourcePublication1共8文件87项全通过，shell与preview两个标准生产构建均通过。原248项定向修复源码字节未变，直接复用既有结果，不重复计数。四服务恢复，正常刷新自动恢复原登录，实际TestOnt02快照/contents/formalflow及Agent代理均成功；clientBuildId以428ff1bcbb03开头。
 
 保全：维护前后原160消息逐条相等，8元数据/8sidechains/7历史child/11附件、827stage（含原unknown）、draft links、revision1268快照/21工件及正式flow v1全等。session差异仅clientBuildId、hostInstanceId、toolRegistryFingerprint和projectName字段；两条工作区界面记录只更新时间，不声称整个session或工作区逐字节相同。UI导出ZIP中的messages是脱敏摘要，完整160消息另存before-agent.json/before-full-session.json；未把ZIP当完整IDB账本。
