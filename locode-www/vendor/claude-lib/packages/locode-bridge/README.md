@@ -80,6 +80,10 @@ Manifest 目录关系或用户正文。
 宿主可通过 `CreateLocodeAgentPluginOptions.headerTrailingActionSlot` 在 Debug 前注入操作。
 Locode 的 MCP 接入按钮在此展示并复用宿主配置弹窗及实时连接状态。
 
+辅助面板的 `headerActionsContainer` 由编辑器标题栏提供，桥接层将其传入 `ChatPanel`，
+让新建会话、历史会话、清空当前历史、MCP 和调试共用标题栏右侧的一行。
+浮动与停靠切换保留同一个容器和聊天实例，不另建工具栏状态或重建会话。
+
 调试抽屉通过 `chat.debug.visibility` 通知宿主可见性。后台周期读取仅在运行中且
 抽屉打开时启用，并在上一轮结束后安排下一轮，避免慢查询堆积；关闭抽屉不关闭
 Trace 采集或清理历史。有限 Trace 查询按索引逐条读取，只保留排序所需的结果窗口，

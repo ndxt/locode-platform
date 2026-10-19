@@ -6,7 +6,7 @@ import 'antd/dist/reset.css';
 import { IndexedDBFileSystemAdapter, type FileTabState } from '@shenbi/editor-core';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
-import { AppShell, LocalWorkspacePersistenceAdapter } from '@shenbi/editor-ui';
+import { AppShell, CodexMcpSetupButton, LocalWorkspacePersistenceAdapter } from '@shenbi/editor-ui';
 import '@local/claude-code-agent-web-ui/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 import './ai-auxiliary-panel-e2e.css';
@@ -55,6 +55,7 @@ async function start(): Promise<void> {
   if (!container) throw new Error('Root element not found');
 
   const workspaceId = readWorkspaceId();
+  const workspaceReady = new URLSearchParams(window.location.search).get('ready') !== '0';
   const vfs = new IndexedDBFileSystemAdapter({ scopeKey: `e2e-${workspaceId}` });
   await vfs.initialize(workspaceId);
 
@@ -62,7 +63,15 @@ async function start(): Promise<void> {
     vfs,
     getProjectId: () => workspaceId,
     getProjectName: () => 'AI 浮窗验收项目',
-    isWorkspaceReady: () => true,
+    getLocodeContext: () => ({
+      applicationId: workspaceId,
+      topUnit: 'ai-auxiliary-panel-e2e-tenant',
+      userCode: 'ai-auxiliary-panel-e2e-user',
+    }),
+    isWorkspaceReady: () => workspaceReady,
+    headerTrailingActionSlot: (
+      <CodexMcpSetupButton onClick={() => undefined} className="icon-button subtle-button" />
+    ),
   });
   const persistenceAdapter = new LocalWorkspacePersistenceAdapter(window.localStorage);
 

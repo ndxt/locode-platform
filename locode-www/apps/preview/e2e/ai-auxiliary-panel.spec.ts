@@ -6,8 +6,44 @@ function workspaceId(testName: string): string {
   return `ai-float-${testName}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
-async function openFixture(page: Page, id: string): Promise<void> {
-  await page.goto(`/ai-auxiliary-panel-e2e.html?workspace=${encodeURIComponent(id)}`);
+async function openFixture(page: Page, id: string, ready = true): Promise<void> {
+  await page.route('**/api/agent*/**', async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/health')) {
+      await route.fulfill({ status: 503, body: '' });
+      return;
+    }
+    const body = path.endsWith('/model/options')
+      ? {
+          defaultProvider: 'openai',
+          defaultModel: 'local-e2e-model',
+          providers: [
+            {
+              provider: 'openai',
+              models: ['local-e2e-model'],
+              defaultModel: 'local-e2e-model',
+              contextWindowTokens: 200_000,
+            },
+          ],
+        }
+      : path.endsWith('/config')
+        ? { enabled: false }
+        : path.endsWith('/skills') || path.endsWith('/mcp/skills')
+          ? { skills: [] }
+          : path.endsWith('/resources') || path.endsWith('/skill-resources')
+            ? { resources: [] }
+            : path.endsWith('/instructions')
+              ? { instructions: [] }
+              : {};
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
+  });
+  await page.goto(
+    `/ai-auxiliary-panel-e2e.html?workspace=${encodeURIComponent(id)}&ready=${ready ? '1' : '0'}`,
+  );
   await expect(page.getByTestId('workspace-canvas')).toBeVisible();
   await expect(page.locator('.locode-agent-panel .composer textarea')).toBeVisible({
     timeout: 30_000,
@@ -44,13 +80,21 @@ test('AI Agents 在弹出、拖动、缩放和恢复停靠中保持聊天草稿�
   const frame = page.locator('[data-auxiliary-panel-mode]');
   const draft = '先保留这段未发送的聊天内容';
   await composer.fill(draft);
+  const originalComposer = await composer.elementHandle();
+  if (!originalComposer) throw new Error('Composer did not mount');
+  const assertComposerRetained = async () => {
+    await expect(composer).toHaveValue(draft);
+    expect(
+      await composer.evaluate((element, original) => element === original, originalComposer),
+    ).toBe(true);
+  };
 
   const dockedCanvasBox = await canvas.boundingBox();
   if (!dockedCanvasBox) throw new Error('Docked canvas has no bounding box');
 
-  await page.getByRole('button', { name: /\u5f39\u51faAI Agents|Pop out AI Agents/ }).click();
+  await page.getByRole('button', { name: /弹出AI 智能助手|Pop out AI agents/ }).click();
   await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
-  await expect(composer).toHaveValue(draft);
+  await assertComposerRetained();
   await expect(page.locator('[data-auxiliary-panel-resize]')).toHaveCount(8);
 
   const floatingCanvasBox = await canvas.boundingBox();
@@ -60,18 +104,19 @@ test('AI Agents 在弹出、拖动、缩放和恢复停靠中保持聊天草稿�
   const beforeDrag = await frame.boundingBox();
   if (!beforeDrag) throw new Error('Floating frame has no bounding box');
   await dragBy(page, frame.locator('[data-auxiliary-panel-drag-handle="true"]'), -160, 36);
-  await expect(composer).toHaveValue(draft);
+  await assertComposerRetained();
   const afterDrag = await frame.boundingBox();
   if (!afterDrag) throw new Error('Dragged frame has no bounding box');
   expect(afterDrag.x).toBeLessThan(beforeDrag.x - 100);
 
   const beforeResize = await frame.boundingBox();
   if (!beforeResize) throw new Error('Floating frame has no bounding box before resize');
+  // Grab the exposed outer corner instead of the portion beneath the composer.
   await dragBy(page, frame.locator('[data-auxiliary-panel-resize="se"]'), -60, -80, {
-    x: 4,
-    y: 4,
+    x: 18,
+    y: 18,
   });
-  await expect(composer).toHaveValue(draft);
+  await assertComposerRetained();
   const afterResize = await frame.boundingBox();
   if (!afterResize) throw new Error('Floating frame has no bounding box after resize');
   expect(afterResize.width).toBeLessThan(beforeResize.width);
@@ -79,22 +124,22 @@ test('AI Agents 在弹出、拖动、缩放和恢复停靠中保持聊天草稿�
   expect(afterResize.width).toBeGreaterThanOrEqual(360);
   expect(afterResize.height).toBeGreaterThanOrEqual(320);
 
-  await page
-    .getByRole('button', { name: /\u5c06AI Agents\u6062\u590d\u505c\u9760|Dock AI Agents/ })
-    .click();
+  await page.getByRole('button', { name: /将AI 智能助手恢复停靠|Dock AI agents/ }).click();
   await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
-  await expect(composer).toHaveValue(draft);
+  await assertComposerRetained();
 });
 
 test('浮动模式在隐藏重开和页面刷新后保持', async ({ page }) => {
   const id = workspaceId('persistence');
   await openFixture(page, id);
 
-  const panelToggle = page.getByRole('button', { name: 'AI Agents', exact: true });
+  const panelToggle = page.getByRole('button', { name: 'AI 智能助手', exact: true });
   const composer = page.locator('.locode-agent-panel .composer textarea');
   const draft = '隐藏后仍需保留的聊天草稿';
   await composer.fill(draft);
-  await page.getByRole('button', { name: /\u5f39\u51faAI Agents|Pop out AI Agents/ }).click();
+  const originalComposer = await composer.elementHandle();
+  if (!originalComposer) throw new Error('Composer did not mount');
+  await page.getByRole('button', { name: /弹出AI 智能助手|Pop out AI agents/ }).click();
   await expect(page.locator('[data-auxiliary-panel-mode]')).toHaveAttribute(
     'data-auxiliary-panel-mode',
     'floating',
@@ -103,12 +148,18 @@ test('浮动模式在隐藏重开和页面刷新后保持', async ({ page }) => 
   await panelToggle.click();
   await expect(page.locator('[data-auxiliary-panel-mode]')).toBeHidden();
   await expect(composer).toHaveValue(draft);
+  expect(
+    await composer.evaluate((element, original) => element === original, originalComposer),
+  ).toBe(true);
   await panelToggle.click();
   await expect(page.locator('[data-auxiliary-panel-mode]')).toHaveAttribute(
     'data-auxiliary-panel-mode',
     'floating',
   );
   await expect(composer).toHaveValue(draft);
+  expect(
+    await composer.evaluate((element, original) => element === original, originalComposer),
+  ).toBe(true);
 
   await page.waitForFunction(
     ({ workspace }) => {
@@ -177,4 +228,141 @@ test('停靠助手达到拖动上限后宽度保持不变，窗口缩小后发�
     .poll(async () => (await frame.boundingBox())?.width ?? Infinity)
     .toBeLessThan(limit.width);
   await assertSendFits();
+});
+
+const actionLabels = {
+  'zh-CN': ['新建会话', '会话历史', '清空当前会话历史', 'Locode MCP 配置', '打开 Agent 调试'],
+  'en-US': [
+    'New session',
+    'Session history',
+    'Clear current session history',
+    'Locode MCP Setup',
+    'Open Agent debug',
+  ],
+} as const;
+
+async function assertHeaderActionsFit(frame: Locator): Promise<void> {
+  const actions = frame.locator('[data-auxiliary-panel-header-actions]');
+  await expect(actions.getByRole('button')).toHaveCount(5);
+  const header = actions.locator('..');
+  const headerBounds = await header.boundingBox();
+  if (!headerBounds) throw new Error('Panel header has no bounds');
+  expect(headerBounds.height).toBe(32);
+  const buttonBounds = await actions.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return { x, y, width, height };
+    }),
+  );
+  for (const [index, bounds] of buttonBounds.entries()) {
+    expect(bounds.width).toBeGreaterThanOrEqual(24);
+    expect(bounds.y).toBeGreaterThanOrEqual(headerBounds.y);
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(headerBounds.y + headerBounds.height);
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(headerBounds.x + headerBounds.width);
+    expect(bounds.y).toBeCloseTo(buttonBounds[0]!.y, 0);
+    if (index > 0) {
+      const previous = buttonBounds[index - 1]!;
+      expect(bounds.x).toBeGreaterThanOrEqual(previous.x + previous.width);
+    }
+  }
+}
+
+async function assertActionTooltips(page: Page, frame: Locator, locale: keyof typeof actionLabels) {
+  const actions = frame.locator('[data-auxiliary-panel-header-actions]');
+  for (const label of actionLabels[locale]) {
+    const button = actions.getByRole('button', { name: label, exact: true });
+    await expect(button).toBeVisible();
+    await ((await button.isDisabled()) ? button.locator('..') : button).hover();
+    const tooltip = page.getByRole('tooltip', { name: label, exact: true });
+    await expect(tooltip).toBeVisible();
+    const bounds = await tooltip.boundingBox();
+    if (!bounds) throw new Error(`Tooltip has no bounds: ${label}`);
+    const viewport = page.viewportSize();
+    if (!viewport) throw new Error('Viewport size is unavailable');
+    expect(bounds.x, `${label} tooltip left edge`).toBeGreaterThanOrEqual(0);
+    expect(bounds.x + bounds.width, `${label} tooltip right edge`).toBeLessThanOrEqual(
+      viewport.width,
+    );
+  }
+  await page.mouse.move(10, 10);
+}
+
+test('五个会话操作移入32px标题栏，中英文提示完整，360px浮窗不遮挡且操作不会拖动面板', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openFixture(page, workspaceId('header-actions'));
+  const frame = page.locator('[data-auxiliary-panel-mode]');
+  const actions = frame.locator('[data-auxiliary-panel-header-actions]');
+  await expect(actions.getByRole('button', { name: '新建会话', exact: true })).toBeEnabled();
+  await assertHeaderActionsFit(frame);
+  await expect(frame.locator('.chat-title-row')).toBeHidden();
+  await expect(frame.locator('.chat-header .chat-header-actions')).toHaveCount(0);
+
+  await page.getByRole('button', { name: /弹出AI 智能助手|Pop out AI agents/ }).click();
+  await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    if (locale === 'en-US') {
+      await page.getByRole('button', { name: '语言', exact: true }).click();
+      await page.getByRole('button', { name: 'English', exact: true }).click();
+    }
+    await assertActionTooltips(page, frame, locale);
+    const beforeOperations = await frame.boundingBox();
+    const historyLabel = actionLabels[locale][1];
+    const history = actions.getByRole('button', { name: historyLabel, exact: true });
+    const menu = frame.getByRole('menu', { name: historyLabel, exact: true });
+    await history.click();
+    await expect(menu).toBeVisible();
+    await history.click();
+    await expect(menu).toBeHidden();
+    await history.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
+    await actions.getByRole('button', { name: actionLabels[locale][3], exact: true }).click();
+    await actions.getByRole('button', { name: actionLabels[locale][4], exact: true }).click();
+    const debug = frame.getByRole('dialog', {
+      name: locale === 'zh-CN' ? 'Agent 调试' : 'Agent debug',
+      exact: true,
+    });
+    await expect(debug).toBeVisible();
+    await debug
+      .getByRole('button', {
+        name: locale === 'zh-CN' ? '关闭 Agent 调试' : 'Close agent debug',
+        exact: true,
+      })
+      .click();
+    await expect(debug).toBeHidden();
+    expect(await frame.boundingBox()).toEqual(beforeOperations);
+    await assertHeaderActionsFit(frame);
+    await page.screenshot({ path: testInfo.outputPath(`assistant-titlebar-420-${locale}.png`) });
+  }
+
+  const width420 = await frame.boundingBox();
+  if (!width420) throw new Error('Floating panel has no bounds');
+  expect(width420.width).toBe(420);
+  await dragBy(page, frame.locator('[data-auxiliary-panel-resize="se"]'), -60, 0, { x: 18, y: 18 });
+  await expect.poll(async () => (await frame.boundingBox())?.width).toBe(360);
+  await assertHeaderActionsFit(frame);
+  await assertActionTooltips(page, frame, 'en-US');
+  await page.screenshot({ path: testInfo.outputPath('assistant-titlebar-360-en.png') });
+});
+
+test('禁用的新建与清空按钮仍显示对应的中英文功能提示', async ({ page }) => {
+  await openFixture(page, workspaceId('disabled-header-actions'), false);
+  const frame = page.locator('[data-auxiliary-panel-mode]');
+  const actions = frame.locator('[data-auxiliary-panel-header-actions]');
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    if (locale === 'en-US') {
+      await page.getByRole('button', { name: '语言', exact: true }).click();
+      await page.getByRole('button', { name: 'English', exact: true }).click();
+    }
+    for (const label of [actionLabels[locale][0], actionLabels[locale][2]]) {
+      const button = actions.getByRole('button', { name: label, exact: true });
+      await expect(button).toBeDisabled();
+      await button.locator('..').hover();
+      await expect(page.getByRole('tooltip', { name: label, exact: true })).toBeVisible();
+    }
+    await page.mouse.move(10, 10);
+  }
 });

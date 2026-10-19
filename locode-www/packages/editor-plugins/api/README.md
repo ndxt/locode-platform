@@ -36,6 +36,8 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 `auxiliaryPanels` 默认停靠在工作区右侧。面板可声明 `floatable: true`，由宿主提供应用内弹出、拖动、缩放和恢复停靠能力；浮动布局属于宿主状态，插件不应自行保存位置或创建浏览器窗口。未声明该字段的旧面板保持原有停靠行为。
 
+`render(context, panelContext)` 的第二参提供 `headerActionsContainer`，供面板通过 React portal 将自己的操作按钮放入宿主标题栏。标题栏目标在停靠、浮动和隐藏切换中保持同一 DOM，按钮与面板内容共用原有 React 状态及上下文；标题栏内的操作不会触发浮窗拖动。无标题栏或尚未挂载时该目标为 `null`，独立渲染时可省略第二参。插件不应查找宿主 DOM 或复制会话状态。
+
 ## 当前稳定服务面
 
 `PluginContext` 当前稳定且允许新插件直接使用的只有五类服务：

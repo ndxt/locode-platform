@@ -31,10 +31,13 @@ test('模型流缺少终止事件时保留部分回答，并可从 Agent 调试�
   await expect(incompleteCard).toContainText('Trace:');
   await expect(agentPanel.getByText('MODEL_STREAM_INCOMPLETE', { exact: true })).toBeVisible();
 
-  await agentPanel.locator('button[title="打开 Agent 调试"]').click();
+  await page
+    .locator('[data-auxiliary-panel-header-actions]')
+    .getByRole('button', { name: '打开 Agent 调试', exact: true })
+    .click();
   const debugDrawer = agentPanel.getByRole('dialog', { name: 'Agent 调试' });
   await expect(debugDrawer).toBeVisible();
-  await expect(debugDrawer.getByText(/Trace: (?!尚未开始)/)).toBeVisible();
+  await expect(debugDrawer.getByText(/^追踪：/)).toContainText('trace_');
   await expect(debugDrawer).toContainText('MODEL_STREAM_INCOMPLETE');
 
   const downloadPromise = page.waitForEvent('download');

@@ -70,8 +70,12 @@ export function createLocodeAgentPlugin(
               return i18n.t('bridge.title', { ns: 'agentChat' });
             },
           },
-          render: (pluginContext) => (
-            <LocodeAgentPanel options={options} pluginContext={pluginContext} />
+          render: (pluginContext, panelContext) => (
+            <LocodeAgentPanel
+              options={options}
+              pluginContext={pluginContext}
+              headerActionsContainer={panelContext?.headerActionsContainer}
+            />
           ),
         },
       ],

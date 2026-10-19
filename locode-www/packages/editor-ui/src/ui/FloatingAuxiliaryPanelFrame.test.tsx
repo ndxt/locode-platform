@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { createPortal } from 'react-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -67,7 +68,7 @@ describe('FloatingAuxiliaryPanelFrame', () => {
         onFloatingBoundsCommit={onCommit}
         onToggleFloating={vi.fn()}
       >
-        <div>Panel body</div>
+        {() => <div>Panel body</div>}
       </FloatingAuxiliaryPanelFrame>,
     );
 
@@ -130,7 +131,7 @@ describe('FloatingAuxiliaryPanelFrame', () => {
         onFloatingBoundsCommit={onCommit}
         onToggleFloating={vi.fn()}
       >
-        <div>Panel body</div>
+        {() => <div>Panel body</div>}
       </FloatingAuxiliaryPanelFrame>,
     );
 
@@ -218,13 +219,26 @@ describe('FloatingAuxiliaryPanelFrame', () => {
     expect(onCommit).toHaveBeenLastCalledWith(expected);
   });
 
-  it('停靠和浮动切换不会卸载面板内容', () => {
+  it('停靠和浮动切换保留标题栏 portal、面板状态且操作区不会触发拖动', () => {
     let mounts = 0;
-    function StatefulPanel() {
+    function StatefulPanel({ target }: { target: HTMLElement | null }) {
+      const [actions, setActions] = React.useState(0);
       React.useEffect(() => {
         mounts += 1;
       }, []);
-      return <input aria-label="draft" defaultValue="保留的草稿" />;
+      return (
+        <>
+          <input aria-label="draft" defaultValue="保留的草稿" />
+          {target
+            ? createPortal(
+                <button type="button" onClick={() => setActions((value) => value + 1)}>
+                  Header action {actions}
+                </button>,
+                target,
+              )
+            : null}
+        </>
+      );
     }
     const containerRef = { current: createContainer() };
     const props = {
@@ -241,19 +255,37 @@ describe('FloatingAuxiliaryPanelFrame', () => {
     };
     const view = render(
       <FloatingAuxiliaryPanelFrame {...props} floating={false}>
-        <StatefulPanel />
+        {(target) => <StatefulPanel target={target} />}
       </FloatingAuxiliaryPanelFrame>,
     );
     fireEvent.change(screen.getByLabelText('draft'), { target: { value: '尚未发送' } });
+    const actionsContainer = screen.getByRole('button', { name: 'Header action 0' }).parentElement;
+    expect(actionsContainer).toHaveAttribute('data-auxiliary-panel-header-actions', 'true');
+    expect(actionsContainer?.parentElement).toContainElement(
+      screen.getByRole('heading', { name: 'Assistant' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Header action 0' }));
 
     view.rerender(
       <FloatingAuxiliaryPanelFrame {...props} floating>
-        <StatefulPanel />
+        {(target) => <StatefulPanel target={target} />}
       </FloatingAuxiliaryPanelFrame>,
     );
 
     expect(mounts).toBe(1);
     expect(screen.getByLabelText('draft')).toHaveValue('尚未发送');
+    expect(screen.getByRole('button', { name: 'Header action 1' }).parentElement).toBe(
+      actionsContainer,
+    );
+    dispatchPointer(actionsContainer!, 'pointerdown', {
+      pointerId: 8,
+      clientX: 100,
+      clientY: 100,
+    });
+    dispatchPointer(document, 'pointermove', { pointerId: 8, clientX: 180, clientY: 140 });
+    dispatchPointer(document, 'pointerup', { pointerId: 8, clientX: 180, clientY: 140 });
+    expect(props.onFloatingBoundsCommit).not.toHaveBeenCalled();
+    expect(document.body.style.cursor).not.toBe('grabbing');
   });
 });
 
@@ -273,7 +305,7 @@ function renderFrame({ onCommit }: { onCommit: (bounds: FloatingAuxiliaryPanelBo
       onFloatingBoundsCommit={onCommit}
       onToggleFloating={vi.fn()}
     >
-      <div>Panel body</div>
+      {() => <div>Panel body</div>}
     </FloatingAuxiliaryPanelFrame>,
   );
 }

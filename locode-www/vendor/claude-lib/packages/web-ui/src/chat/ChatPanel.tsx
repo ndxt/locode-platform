@@ -34,6 +34,7 @@ export function ChatPanel({
   snapshot,
   bus,
   headerTrailingActionSlot,
+  headerActionsContainer,
   onRetryModelOptions,
   showContextSummary = true,
   showEventCount = true,
@@ -42,6 +43,7 @@ export function ChatPanel({
   snapshot: ChatSnapshot;
   bus: WebUiEventBus;
   headerTrailingActionSlot?: ReactNode;
+  headerActionsContainer?: HTMLElement | null | undefined;
   onRetryModelOptions?(): void;
   showContextSummary?: boolean;
   showEventCount?: boolean;
@@ -55,6 +57,7 @@ export function ChatPanel({
     <ChatPanelView
       {...snapshot}
       headerTrailingActionSlot={headerTrailingActionSlot}
+      headerActionsContainer={headerActionsContainer}
       onRetryModelOptions={onRetryModelOptions}
       showContextSummary={showContextSummary}
       showEventCount={showEventCount}
@@ -194,6 +197,7 @@ export function ChatPanelView({
   onResolvePermission,
   onOpenFile,
   headerTrailingActionSlot,
+  headerActionsContainer,
   onDebugLevelChange,
   onDebugVisibilityChange,
   onDebugConsoleMirrorChange,
@@ -242,6 +246,7 @@ export function ChatPanelView({
   ): void;
   onOpenFile(path: string): void;
   headerTrailingActionSlot?: ReactNode;
+  headerActionsContainer?: HTMLElement | null | undefined;
   onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void;
   onDebugVisibilityChange?(open: boolean): void;
   onDebugConsoleMirrorChange(enabled: boolean): void;
@@ -325,6 +330,7 @@ export function ChatPanelView({
         onDeleteSession={onDeleteSession}
         onShowDebug={() => setDebugOpen(true)}
         headerTrailingActionSlot={headerTrailingActionSlot}
+        headerActionsContainer={headerActionsContainer}
       />
       <AgentSquadDetails
         enabled={subagentsEnabled}

@@ -13,7 +13,7 @@ export interface FloatingAuxiliaryPanelBounds {
 }
 
 interface FloatingAuxiliaryPanelFrameProps {
-  children: React.ReactNode;
+  children: (headerActionsContainer: HTMLElement | null) => React.ReactNode;
   containerRef: React.RefObject<HTMLElement | null>;
   dockedWidth: number;
   floatable: boolean;
@@ -161,6 +161,9 @@ export function FloatingAuxiliaryPanelFrame({
   onToggleFloating,
 }: FloatingAuxiliaryPanelFrameProps) {
   const titleId = React.useId();
+  const [headerActionsContainer, setHeaderActionsContainer] = React.useState<HTMLDivElement | null>(
+    null,
+  );
   const frameRef = React.useRef<HTMLDivElement | null>(null);
   const interactionRef = React.useRef<ActivePointerInteraction | null>(null);
   const boundsRef = React.useRef(floatingBounds);
@@ -398,10 +401,16 @@ export function FloatingAuxiliaryPanelFrame({
             </button>
             <h2
               id={titleId}
-              className="min-w-0 truncate text-[11px] font-semibold text-text-secondary"
+              className="min-w-0 flex-1 truncate text-[11px] font-semibold text-text-secondary"
             >
               {label}
             </h2>
+            <div
+              ref={setHeaderActionsContainer}
+              data-auxiliary-panel-header-actions="true"
+              className="ml-auto flex shrink-0 items-center"
+              onPointerDown={(event) => event.stopPropagation()}
+            />
           </div>
         ) : (
           <h2 id={titleId} className="sr-only">
@@ -409,7 +418,9 @@ export function FloatingAuxiliaryPanelFrame({
           </h2>
         )}
 
-        <div className="flex-1 min-h-0 min-w-0 overflow-hidden">{children}</div>
+        <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+          {children(floatable ? headerActionsContainer : null)}
+        </div>
       </div>
 
       {floating

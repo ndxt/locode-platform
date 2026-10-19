@@ -32,9 +32,31 @@ export function FloatingTooltip({
   disabled = false,
 }: FloatingTooltipProps) {
   const tooltipId = React.useId();
+  const tooltipRef = React.useRef<HTMLDivElement>(null);
   const [tooltipPosition, setTooltipPosition] = React.useState<FloatingTooltipPosition | null>(
     null,
   );
+
+  React.useLayoutEffect(() => {
+    if (!tooltipPosition || !tooltipRef.current) {
+      return;
+    }
+    const rect = tooltipRef.current.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return;
+    }
+    const margin = 8;
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - margin - rect.width));
+    const top = Math.max(margin, Math.min(rect.top, window.innerHeight - margin - rect.height));
+    const shiftX = left - rect.left;
+    const shiftY = top - rect.top;
+    if (Math.abs(shiftX) > 0.5 || Math.abs(shiftY) > 0.5) {
+      setTooltipPosition({
+        left: tooltipPosition.left + shiftX,
+        top: tooltipPosition.top + shiftY,
+      });
+    }
+  }, [label, placement, tooltipPosition]);
 
   const showTooltip = React.useCallback(
     (target: HTMLElement) => {
@@ -77,12 +99,20 @@ export function FloatingTooltip({
       {tooltipPosition && typeof document !== 'undefined'
         ? createPortal(
             <div
+              ref={tooltipRef}
               id={tooltipId}
-              className="canvas-floating-tooltip pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary whitespace-nowrap shadow-md"
+              className="canvas-floating-tooltip pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary shadow-md"
               role="tooltip"
               style={{
                 left: tooltipPosition.left,
                 top: tooltipPosition.top,
+                boxSizing: 'border-box',
+                width: 'max-content',
+                maxWidth: 'calc(100vw - 16px)',
+                maxHeight: 'calc(100vh - 16px)',
+                whiteSpace: 'normal',
+                overflowWrap: 'anywhere',
+                overflow: 'hidden',
                 transform: getTooltipTransform(placement),
               }}
             >

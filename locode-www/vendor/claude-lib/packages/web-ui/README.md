@@ -29,6 +29,14 @@ to true and do not alter measurement, compaction, `/context`, or host error mess
 `ChatPanel.headerTrailingActionSlot` places host actions immediately before the Debug button.
 The slot accepts host-owned React content without adding host-specific configuration to Web UI.
 
+`ChatPanel.headerActionsContainer` lets a host place these existing actions in its title bar with
+a React portal. New session, history, clear history, host actions, and Debug keep their original
+handlers and state; without a host container they remain in the chat header. The hosted buttons
+use a compact single row. Hover and keyboard-focus tooltips use the same translated labels as
+their accessible names; disabled buttons still expose their hover hints. Session history stays
+in the chat configuration area and closes on an outside click or Escape. Empty hosted sessions
+omit the empty title row, while named sessions keep their title editor.
+
 `ChatSnapshot.modelOptionsStatus` reports the host's catalog loading state. During `loading` or
 `error`, the model selector displays that state and disables selection. `ChatPanel.onRetryModelOptions`
 adds a retry action for the failed state; the host owns fetching and runtime initialization.

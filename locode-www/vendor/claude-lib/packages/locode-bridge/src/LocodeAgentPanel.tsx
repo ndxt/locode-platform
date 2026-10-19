@@ -316,9 +316,14 @@ interface StreamingDocumentState {
 export interface LocodeAgentPanelProps {
   options: CreateLocodeAgentPluginOptions;
   pluginContext: PluginContext;
+  headerActionsContainer?: HTMLElement | null | undefined;
 }
 
-export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelProps) {
+export function LocodeAgentPanel({
+  options,
+  pluginContext,
+  headerActionsContainer,
+}: LocodeAgentPanelProps) {
   useCurrentLocale();
   const bus = useMemo(() => createWebUiEventBus(), []);
   const stageRepository = useMemo(() => new IndexedDbStageRepository(), []);
@@ -3397,6 +3402,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     <div className="locode-agent-panel">
       <ChatPanel
         bus={bus}
+        headerActionsContainer={headerActionsContainer}
         workspaceRoot={host?.workspace.cwd()}
         showContextSummary={false}
         showEventCount={false}

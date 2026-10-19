@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Bug, Eraser, History, Plus, Trash2 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ChatContextUsage, ChatEngineOption, ChatSessionSummary } from './chatPanelTypes.js';
@@ -59,6 +60,7 @@ export function ChatHeader({
   onDeleteSession,
   onShowDebug,
   headerTrailingActionSlot,
+  headerActionsContainer,
 }: {
   engineId: AgentEngineId;
   engineOptions: import('./chatPanelTypes.js').ChatEngineOption[];
@@ -96,17 +98,24 @@ export function ChatHeader({
   onDeleteSession(sessionId: string): void;
   onShowDebug(): void;
   headerTrailingActionSlot?: ReactNode;
+  headerActionsContainer?: HTMLElement | null | undefined;
 }) {
   const { t } = useTranslation('agentChat');
   const [historyOpen, setHistoryOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement | null>(null);
+  const actionsRef = useRef<HTMLDivElement | null>(null);
   const controlsDisabled = running || hostStatus === 'loading';
 
   useEffect(() => {
     if (!historyOpen) return;
 
     function handlePointerDown(event: MouseEvent) {
-      if (!headerRef.current?.contains(event.target as Node)) setHistoryOpen(false);
+      if (
+        !headerRef.current?.contains(event.target as Node) &&
+        !actionsRef.current?.contains(event.target as Node)
+      ) {
+        setHistoryOpen(false);
+      }
     }
 
     function handleKeyDown(event: globalThis.KeyboardEvent) {
@@ -121,58 +130,76 @@ export function ChatHeader({
     };
   }, [historyOpen]);
 
+  const actions = (
+    <div
+      className={`chat-header-actions${headerActionsContainer ? ' chat-header-actions--host' : ''}`}
+      ref={actionsRef}
+    >
+      <HeaderActionButton
+        className="icon-button subtle-button"
+        disabled={!canManageSessions}
+        onClick={onNewSession}
+        label={t('header.newSession')}
+      >
+        <Plus size={16} />
+      </HeaderActionButton>
+      <HeaderActionButton
+        className="icon-button subtle-button"
+        onClick={() => setHistoryOpen((open) => !open)}
+        label={t('sessions.history')}
+        aria-haspopup="menu"
+        aria-expanded={historyOpen}
+      >
+        <History size={16} />
+      </HeaderActionButton>
+      <HeaderActionButton
+        className="icon-button subtle-button danger-icon-button"
+        disabled={!canClearSessionHistory}
+        onClick={onClearSessionHistory}
+        label={t('header.clearSessionHistory')}
+      >
+        <Eraser size={15} />
+      </HeaderActionButton>
+      {headerTrailingActionSlot}
+      <HeaderActionButton
+        className="icon-button subtle-button"
+        onClick={onShowDebug}
+        label={t('header.showRawEvents')}
+      >
+        <Bug size={16} />
+      </HeaderActionButton>
+    </div>
+  );
+  const showTitleRow =
+    !headerActionsContainer ||
+    currentSessionTitle.trim() ||
+    showEventCount ||
+    hostStatus !== 'ready';
+
   return (
-    <div className="chat-header" ref={headerRef}>
-      <div className="chat-title-row">
-        <SessionTitleEditor
-          currentSessionId={currentSessionId}
-          currentSessionTitle={currentSessionTitle}
-          canManageSessions={canManageSessions}
-          onRenameSession={onRenameSession}
-        />
-        {(showEventCount || hostStatus !== 'ready') && (
-          <span className="chat-event-count">
-            {hostStatus === 'ready'
-              ? t('runtime.events', { count: rawEventCount })
-              : t(`runtime.hostStatus.${hostStatus}`)}
-          </span>
-        )}
-        <div className="chat-header-actions">
-          <button
-            className="icon-button subtle-button"
-            disabled={!canManageSessions}
-            onClick={onNewSession}
-            title={t('header.newSession')}
-          >
-            <Plus size={16} />
-          </button>
-          <button
-            className="icon-button subtle-button"
-            onClick={() => setHistoryOpen((open) => !open)}
-            title={t('sessions.history')}
-            aria-haspopup="menu"
-            aria-expanded={historyOpen}
-          >
-            <History size={16} />
-          </button>
-          <button
-            className="icon-button subtle-button danger-icon-button"
-            disabled={!canClearSessionHistory}
-            onClick={onClearSessionHistory}
-            title={t('header.clearSessionHistory')}
-          >
-            <Eraser size={15} />
-          </button>
-          {headerTrailingActionSlot}
-          <button
-            className="icon-button subtle-button"
-            onClick={onShowDebug}
-            title={t('header.showRawEvents')}
-          >
-            <Bug size={16} />
-          </button>
+    <div
+      className={`chat-header${headerActionsContainer ? ' chat-header--hosted' : ''}`}
+      ref={headerRef}
+    >
+      {headerActionsContainer ? createPortal(actions, headerActionsContainer) : null}
+      {showTitleRow ? (
+        <div className="chat-title-row">
+          <SessionTitleEditor
+            currentSessionId={currentSessionId}
+            currentSessionTitle={currentSessionTitle}
+            canManageSessions={canManageSessions}
+            onRenameSession={onRenameSession}
+          />
+          {(showEventCount || hostStatus !== 'ready') && (
+            <span className="chat-event-count">
+              {hostStatus === 'ready'
+                ? t('runtime.events', { count: rawEventCount })
+                : t(`runtime.hostStatus.${hostStatus}`)}
+            </span>
+          )}
+          {!headerActionsContainer ? actions : null}
         </div>
-      </div>
+      ) : null}
       <div className="chat-model-row">
         <AgentEngineSelector
           value={engineId}
@@ -251,6 +278,24 @@ export function ChatHeader({
         </div>
       )}
     </div>
+  );
+}
+
+function HeaderActionButton({
+  label,
+  children,
+  ...props
+}: Omit<ComponentProps<'button'>, 'title'> & { label: string }) {
+  const tooltipId = useId();
+  return (
+    <span className="chat-header-action">
+      <button {...props} type="button" aria-label={label} aria-describedby={tooltipId}>
+        {children}
+      </button>
+      <span id={tooltipId} className="chat-header-action-tooltip" role="tooltip">
+        {label}
+      </span>
+    </span>
   );
 }
 

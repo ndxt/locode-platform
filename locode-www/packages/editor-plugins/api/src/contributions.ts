@@ -266,6 +266,11 @@ export interface BottomPanelTabContribution extends LabeledRenderContribution<Bo
   onDeactivate?: (context: BottomPanelTabRenderContext) => void;
 }
 
+export interface AuxiliaryPanelRenderContext {
+  /** Stable host-owned title bar target; null when this panel has no visible title bar. */
+  headerActionsContainer: HTMLElement | null;
+}
+
 export interface AuxiliaryPanelContribution extends OrderedContribution {
   label: string;
   defaultOpen?: boolean;
@@ -280,7 +285,7 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
     inactiveStyle?: React.CSSProperties;
     title?: string;
   };
-  render: (context: PluginContext) => React.ReactNode;
+  render: (context: PluginContext, panelContext?: AuxiliaryPanelRenderContext) => React.ReactNode;
 }
 
 export interface WorkbenchViewRenderContext {

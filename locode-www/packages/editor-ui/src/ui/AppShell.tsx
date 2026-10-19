@@ -5189,7 +5189,9 @@ export function AppShell({
                   }}
                   onToggleFloating={handleToggleAuxiliaryPanelFloating}
                 >
-                  {panel.render(resolvedPluginContext)}
+                  {(headerActionsContainer) =>
+                    panel.render(resolvedPluginContext, { headerActionsContainer })
+                  }
                 </FloatingAuxiliaryPanelFrame>
               );
             })}
