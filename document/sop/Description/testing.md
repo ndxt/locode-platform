@@ -4,7 +4,7 @@
 
 ## 本轮账本效率优化
 
-基线为已加载的 `5b6c4cd33`/`363e58878`。本轮最终Core/Mini及7步相关构建结果如下；独审发现的A→B→A旧对象缓存误省写已补反例并修正为每storage最后owner快照，修后重新验证。三个前端构建均exit 0，尚未合并、加载或同步外装Skills，不把此前通过数当作本轮未执行项目的结果。下方上一轮成绩与保全事实保留，不累计为本轮通过。
+基线为已加载的 `5b6c4cd33`/`363e58878`。本轮最终Core/Mini及7步相关构建结果如下；独审发现的A→B→A旧对象缓存误省写已补反例并修正为每storage最后owner快照，修后重新验证。本轮已随 `809b4b0c3` 合并并完成活动加载、外装Skills同步；构建、恢复与保全按下述实际范围记录，不把此前通过数当作本轮未执行项目的结果。下方上一轮成绩与保全事实保留，不累计为本轮通过。
 
 | 检查           | 实际结果与边界                                                                                                                                         |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -22,7 +22,9 @@
 - 100个历史目标下执行无关Read、普通todos及后续聊天：Max账本写12→0、序列化metadata字节3,249,408→0；Mini写9→0、字节2,437,056→0。每引擎恢复读1次、核验读0次、脚本模型请求4次均不变；字节是传给adapter的JSON大小，不是IndexedDB实际磁盘写入；这是基于5b6相关源码的受控夹具对照，不是原线上会话写入观测。
 - 30个独立目标、脚本每轮一个TodoWrite：updates上限3→10时，两个引擎均请求11→4、工具10→3，核验读取60次保持。上限是单次参数容量，不是做满10项即暂停；对照使用当前省写实现，不冒称旧master与新代码的同一存储基准。
 
-证据：`Temp/ledger-efficiency-20261020/persistence-comparison.json`、`batching-final-measurements.json`及本轮构建/回归日志；资源检查在 `Temp/ledger-efficiency-docs-20261020`。计数只在测试夹具收集，无真实网络/业务写；不报告未测的LLM耗时、provider token或收益百分比。原失败日志/回执与冻结源hash保留，失败尝试不混入通过数。后续活动加载和代表性使用仍须实际记录。
+证据：`Temp/ledger-efficiency-20261020/persistence-comparison.json`、`batching-final-measurements.json`及本轮构建/回归日志；资源检查在 `Temp/ledger-efficiency-docs-20261020`。计数只在测试夹具收集，无真实网络/业务写；不报告未测的LLM耗时、provider token或收益百分比。原失败日志/回执与冻结源hash保留，失败尝试不混入通过数。活动加载结果另记如下，代表性真实LLM使用仍未测试，不推定业务或效率验收。
+
+本轮活动核验：`809b4b0c364075de6dc10bb8c51369f7f57d73cc`已安全快进主目录；规定JDK17 core install/backend package（均-DskipTests）、active frozen install及52项目含三前端构建全部通过，跳测打包不是Java测试。11个managed Skills/721文件规范化相等、unmanaged未变，原文件先raw备份；实际client为 `809b4b0c3640-2026-10-20T03:59:24.199Z`，原SID/claude/119消息恢复，115工具及updates上限10已核，退役顶层控制不存在、create_plan保持。原119消息、9agentMetadata/8sidechain/7run/14附件/26piEntries/827stage、采集21native drafts及5类响应相等，原未决stage仍failed且workspaceCommitPending=true，未清状态或重放；trace仍257，无新run/send。严格比较首次exit 1原样留存，独审仅接受3个runtime ID变化和markdown-view-modes、preview-debug:shell-session:TestOnt02、workspace-sync:project-revision三条record.updatedAt变化，其余采集字段相等、projectRevision仍1344，不称全库字节全等。证据：`Temp/ledger-efficiency-20261020/load/final-verification.json`及fresh-before目录的 `preservation-comparison.json`；未新增真实LLM使用或业务验收结论。
 
 ## 本轮隔离验证记录（2026-10-20，轻量清理）
 
