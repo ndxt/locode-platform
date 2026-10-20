@@ -41,7 +41,7 @@ function terminal(overrides: Partial<WebAgentTraceEventRecord> = {}): WebAgentTr
     event: 'agent.run.completed',
     terminal: true,
     sizeBytes: 100,
-    data: { data: { stopReason: 'batch_checkpoint' }, durationMs: 59000 },
+    data: { data: { stopReason: 'task_verified' }, durationMs: 59000 },
     ...overrides,
   };
 }
@@ -50,33 +50,34 @@ beforeEach(async () => {
 });
 describe('Real current root-run outcome presentation', () => {
   it.each([terminal(), terminal({ source: 'pi-runtime', event: 'run.completed' })])(
-    'restores batch_checkpoint only from a real engine root terminal',
+    'restores a result only from a real engine root terminal',
     (event) => {
       const result = locodeRunOutcome(run, [event])!;
       expect(result).toMatchObject({
         isError: false,
-        stopReason: 'batch_checkpoint',
+        stopReason: 'task_verified',
         runId: 'root',
       });
       const html = renderToStaticMarkup(React.createElement(ResultCard, { item: result }));
-      expect(html).toContain('本轮已在计划断点暂停');
-      expect(html).toContain('这不代表全部研发任务或验收已完成');
+      expect(html).toContain('运行完成');
+      expect(html).not.toContain('等待你继续');
       expect(html).toContain('当前运行结果');
-      expect(html).not.toContain('运行完成');
     },
   );
-  it('does not derive a normal checkpoint from tool success or model prose', () => {
+  it('does not derive a run result from tool success or model prose', () => {
     expect(
       locodeRunOutcome(run, [
         terminal({ source: 'locode.mcp', event: 'tool.execution.completed' }),
       ]),
     ).toBeUndefined();
     expect(
-      locodeRunOutcome(run, [terminal({ data: { data: { text: 'batch_checkpoint completed' } } })]),
+      locodeRunOutcome(run, [terminal({ data: { data: { text: 'task_verified completed' } } })]),
     ).toBeUndefined();
     expect(locodeRunOutcome(run, [terminal({ runId: 'other' })])).toBeUndefined();
     expect(locodeRunOutcome({ ...run, parentRunId: 'parent' }, [terminal()])).toBeUndefined();
-    expect(locodeRunOutcome({ ...run, status: 'error' }, [terminal()])).toBeUndefined();
+    expect(locodeRunOutcome({ ...run, status: 'error' }, [terminal()])).toMatchObject({
+      isError: true,
+    });
     expect(locodeRunOutcome({ ...run, status: 'running' }, [terminal()])).toBeUndefined();
   });
   it('retains a historical interruption and its actual error details', () => {
@@ -206,7 +207,7 @@ describe('Real current root-run outcome presentation', () => {
     expect(html).toContain('真实网络错误');
     expect(html).toContain('MODEL_NETWORK_ERROR');
   });
-  it('distinguishes a current checkpoint from an older failed run without offering that old retry', () => {
+  it('distinguishes a current result from an older failed run without offering that old retry', () => {
     const old = {
       ...locodeRunOutcome(run, [terminal()])!,
       id: 'old',
@@ -239,7 +240,7 @@ describe('Real current root-run outcome presentation', () => {
     expect(html).toContain('OLD_ABORT');
     expect(html).toContain('先前运行记录');
     expect(html).toContain('当前运行结果');
-    expect(html).toContain('本轮已在计划断点暂停');
+    expect(html).toContain('运行完成');
     expect(html).not.toContain('timeline-retry-button');
   });
   it('reads the current session/project and ignores outcomes predating its latest user message', async () => {
@@ -257,7 +258,7 @@ describe('Real current root-run outcome presentation', () => {
     ];
     expect(
       await readLocodeRunOutcome(recorder as never, 'session', 'project', messages),
-    ).toMatchObject({ stopReason: 'batch_checkpoint' });
+    ).toMatchObject({ stopReason: 'task_verified' });
     expect(recorder.listRuns).toHaveBeenCalledWith(
       expect.objectContaining({ sessionId: 'session', projectId: 'project' }),
     );
@@ -300,7 +301,7 @@ describe('Real current root-run outcome presentation', () => {
       })),
     ];
     const outcome = await readLocodeRunOutcome(recorder as never, 'session', 'project', messages);
-    expect(outcome).toMatchObject({ runId: 'root', stopReason: 'batch_checkpoint' });
+    expect(outcome).toMatchObject({ runId: 'root', stopReason: 'task_verified' });
     const userItems = transcriptToTimelineItems(messages);
     expect(userItems.filter((item) => item.type === 'user' && !item.inputKind)).toHaveLength(1);
     const currentError = {
@@ -323,10 +324,10 @@ describe('Real current root-run outcome presentation', () => {
     );
     expect(html).toContain('已自行恢复的工具错误');
     expect(html).not.toContain('先前运行记录');
-    expect(html).toContain('本轮已在计划断点暂停');
+    expect(html).toContain('运行完成');
     expect(html).not.toContain('timeline-retry-button');
   });
-  it('does not replace real failures with a positive checkpoint caption', () => {
+  it('does not replace real failures with a positive result caption', () => {
     const item = {
       ...locodeRunOutcome(run, [terminal()])!,
       isError: true,

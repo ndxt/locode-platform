@@ -306,7 +306,7 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     expect(f.requests).toEqual([]);
   });
 
-  it('keeps queued input at an explicit batch checkpoint instead of continuing the run', async () => {
+  it('keeps queued input after an explicit user interruption instead of continuing the run', async () => {
     const started = deferred();
     const release = deferred();
     const storage = createMemoryStorageAdapter();
@@ -321,16 +321,9 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
       async (request) => {
         started.resolve();
         await waitForSignal(release.promise, request.signal);
-        return (async function* (): AsyncIterable<ModelStreamEvent> {
-          yield {
-            type: 'tool_use_delta',
-            index: 0,
-            toolUseId: 'checkpoint',
-            name: 'TodoWrite',
-            inputDelta: JSON.stringify({ checkpoint: { reason: 'Agreed boundary' } }),
-          };
-          yield { type: 'message_stop', stopReason: 'tool_calls' };
-        })();
+        f.session.interrupt('Explicit user interruption');
+        request.signal?.throwIfAborted();
+        return answer();
       },
       {
         storage,
@@ -344,7 +337,10 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     release.resolve();
     const events = await running;
     expect(f.requests).toHaveLength(1);
-    expect(events.at(-1)).toMatchObject({ type: 'result', stopReason: 'batch_checkpoint' });
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: true });
+    expect(['error', 'aborted']).toContain(
+      events.at(-1)?.type === 'result' ? events.at(-1)!.stopReason : undefined,
+    );
     expect((await f.session.listUserInputQueue())[0]?.status).toBe('queued');
   });
 

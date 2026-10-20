@@ -8,8 +8,7 @@ import {
   MemoryStageRepository,
 } from '../packages/locode-mcp/src/stageRepository.js';
 import { withSessionRunOwnership } from '../packages/locode-bridge/src/sessionRunOwnership.js';
-import { readUncertainArtifactWrite } from '../packages/locode-bridge/src/uncertainArtifactWrite.js';
-import { withUncertainArtifactWriteProtection } from '../packages/locode-bridge/src/runtimeHost.js';
+import { withUncertainArtifactWriteProtection } from '../packages/locode-bridge/src/nativeWriteProtection.js';
 
 const owner = { applicationId: 'app', topUnit: 'tenant', userCode: 'user' };
 
@@ -59,89 +58,43 @@ describe('session safety independent of SOP scheduling', () => {
     await retry.return(undefined as never);
   });
 
-  it('uses only the retained original reference and actual stage target without changing old metadata', async () => {
+  it('never reads SOP history or native stages for task registration and non-file calls', async () => {
     const f = await uncertainFixture();
     const before = await f.storage.readAgentMetadata(f.key);
-    const pending = await readUncertainArtifactWrite(f.options);
-    expect(pending).toEqual({ stageId: 'original', fileId: 'native-plan' });
-    expect(await f.storage.readAgentMetadata(f.key)).toEqual(before);
-    expect(f.fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it.each(['not-dispatched', 'committed', 'foreign-owner', 'other-engine', 'no-pending'])(
-    'does not turn %s history into a plan admission gate',
-    async (kind) => {
-      const f = await uncertainFixture();
-      const metadata = await f.storage.readAgentMetadata(f.key);
-      const binding = metadata!.binding as Record<string, unknown>;
-      if (kind === 'foreign-owner') binding.owner = { ...owner, userCode: 'other' };
-      if (kind === 'other-engine') binding.engineId = 'pi';
-      if (kind === 'no-pending') delete binding.pendingPlanSync;
-      await f.storage.writeAgentMetadata(f.key, metadata!, 'session');
-      const stage = (await f.repository.get('original'))!;
-      if (kind === 'not-dispatched') {
-        stage.workspaceCommitPending = undefined;
-        stage.state = 'failed';
-      }
-      if (kind === 'committed') {
-        stage.state = 'completed';
-        stage.result = { committed: [] };
-      }
-      await f.repository.update(stage);
-      const before = await f.storage.readAgentMetadata(f.key);
-      expect(await readUncertainArtifactWrite(f.options)).toBeUndefined();
-      expect(await f.storage.readAgentMetadata(f.key)).toEqual(before);
-      expect(f.fetchImpl).not.toHaveBeenCalled();
-    },
-  );
-
-  it('lets TodoWrite and observation tools run without reading SOP metadata or synchronizing Markdown', async () => {
-    const read = vi.fn(async () => {
-      throw new Error('SOP history is unavailable');
-    });
+    const history = vi.spyOn(f.storage, 'readAgentMetadata');
+    const native = vi
+      .spyOn(f.repository, 'findUncertainWrites')
+      .mockRejectedValue(new Error('stage storage unavailable'));
     const execute = vi.fn();
-    for (const name of ['TodoWrite', 'Read']) {
+    for (const name of ['TodoWrite', 'Read', 'BusinessGateway']) {
       const tool: RuntimeTool = {
         name,
         description: '',
         inputSchema: {},
-        effects: { workspace: name === 'TodoWrite' ? 'write' : 'read' },
+        effects: { workspace: name === 'TodoWrite' ? 'write' : 'none', external: 'write' },
         async *execute() {
           execute();
           return { content: 'ok' };
         },
       };
-      const guarded = withUncertainArtifactWriteProtection(tool, { readUncertainWrite: read });
-      expect(await guarded.execute({ updates: [] }, {} as never).next()).toMatchObject({
+      const guarded = withUncertainArtifactWriteProtection(tool, {
+        locodeArtifactService: f.service,
+      });
+      const context = {
+        agentId: 'new-session',
+        trace: { rootSessionId: 'new-root' },
+        services: { sessionId: 'new-session' },
+      };
+      expect(await guarded.execute({}, context as never).next()).toMatchObject({
         done: true,
         value: { content: 'ok' },
       });
     }
-    expect(execute).toHaveBeenCalledTimes(2);
-    expect(read).not.toHaveBeenCalled();
-  });
-
-  it('checks child writes against their original root reference, without post-tool plan work', async () => {
-    const read = vi.fn(async () => undefined);
-    const tool: RuntimeTool = {
-      name: 'IndependentWrite',
-      description: '',
-      inputSchema: {},
-      effects: { external: 'write' },
-      async *execute() {
-        return { content: 'ok' };
-      },
-    };
-    const guarded = withUncertainArtifactWriteProtection(tool, { readUncertainWrite: read });
-    const context = {
-      agentId: 'child',
-      trace: { rootSessionId: 'root' },
-      services: { sessionId: 'child' },
-    };
-    expect(await guarded.execute({}, context as never).next()).toMatchObject({
-      value: { content: 'ok' },
-    });
-    expect(read).toHaveBeenCalledExactlyOnceWith('root');
+    expect(execute).toHaveBeenCalledTimes(3);
+    expect(native).not.toHaveBeenCalled();
+    expect(history).not.toHaveBeenCalled();
+    expect(await f.storage.readAgentMetadata(f.key)).toEqual(before);
+    expect(f.fetchImpl).not.toHaveBeenCalled();
   });
 });
 
@@ -185,6 +138,6 @@ async function uncertainFixture() {
     repository,
     fetchImpl,
     key,
-    options: { storage, service, sessionId: 'session', engineId: 'claude', owner },
+    service,
   };
 }

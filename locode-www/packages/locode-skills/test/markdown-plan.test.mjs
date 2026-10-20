@@ -32,10 +32,17 @@ test('plan content checker rejects retired tool callers and execution blocks', (
     'Use mcp__locode_plan_host__bind_plan before execution.\n',
     '```locode-progress\n{"targets":[]}\n```\n',
     '```task-requirements\n{"requirements":[]}\n```\n',
+    'Register batch.requirementSource from the Markdown plan.\n',
+    'Allocate requirementIds and requirementAllocations before work.\n',
+    'Use TodoWrite.checkpoint after each batch.\n',
+    'TodoWrite {"checkpoint":{"reason":"pause"}}\n',
   ]) {
     const result = validateFixture(source);
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /retired plan execution tool|embedded execution JSON/);
+    assert.match(
+      result.output,
+      /retired plan execution tool|embedded execution JSON|retired machine requirement control|retired model stopping control/,
+    );
   }
 });
 
@@ -45,7 +52,8 @@ test('plan content checker accepts ordinary Markdown and explicit creation with 
       '- 核对：T01-A01 金额分支选择预期审批人\n\n' +
       'Use mcp__locode_plan_host__create_plan only for a requested new plan.\n' +
       'Read/Edit the ordinary file and use native file_read for saved evidence.\n' +
-      'Do not introduce locode-progress or task-requirements JSON into the plan.\n',
+      'Use optional headings for the assigned scope, review, tests and progress.\n' +
+      'Use actual target checks and dependencies; recording progress and internal persistence do not stop the run.\n',
   );
   assert.equal(result.status, 0, result.output);
 });

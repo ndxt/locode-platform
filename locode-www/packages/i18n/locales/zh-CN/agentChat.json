@@ -128,8 +128,6 @@
     "stoppedByUser": "本轮已由你停止",
     "historicalRecord": "先前运行记录",
     "currentRunResult": "当前运行结果",
-    "batchCheckpoint": "本轮已在计划断点暂停",
-    "batchCheckpointDetail": "执行记录和本地断点已保留，等待你继续。这不代表全部研发任务或验收已完成。",
     "runInterrupted": "本轮运行已中断",
     "empty": "开始一次工作区对话",
     "scrollToBottom": "滚动到底部",

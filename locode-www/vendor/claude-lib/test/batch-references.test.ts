@@ -192,38 +192,3 @@ it.each([false, null, ['pending', 'approved']])(
     expect(f.batch.items[0]!.status).toBe('completed');
   },
 );
-
-it('enforces reference predicates discovered from the freshly read root plan in the same pass', async () => {
-  const f = fixture(),
-    plan = 'resource://plan';
-  f.batch.scopes[0]!.targets.push(plan);
-  f.batch.requirements = { source: plan, knownIds: [], rows: [] };
-  f.batch.items.push({
-    path: plan,
-    status: 'in_progress',
-    reviewed: true,
-    checks: [{ pointer: '/name', equals: 'plan' }],
-  });
-  f.batch.items[0]!.checks = [];
-  f.data.set(plan, {
-    name: 'plan',
-    requirements: [
-      {
-        id: 'REF-1',
-        criterion: 'Page must call actual saved API',
-        checks: [
-          {
-            target: page,
-            pointer: '/apiId',
-            equalsFrom: { target: api, source: 'identity', pointer: '/fileId' },
-          },
-        ],
-      },
-    ],
-  });
-  f.data.set(page, { apiId: 'wrong' });
-  await verifyBatchTargets(f.batch, f.tools, f.services);
-  expect(f.batch.requirements.error).toBeUndefined();
-  expect(f.calls).toEqual([plan, api, page, other]);
-  expect(f.batch.items[0]!.verification?.checksPassed).toBe(false);
-});

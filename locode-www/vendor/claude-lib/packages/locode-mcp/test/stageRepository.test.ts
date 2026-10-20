@@ -170,3 +170,61 @@ test('file cleanup shares the dispatch lease before deciding whether evidence ca
     await rm(root, { recursive: true, force: true });
   }
 });
+
+for (const kind of ['memory', 'file']) {
+  test(`${kind} native uncertain-write query uses only frozen identities and preserves records`, async () => {
+    const root = await mkdtemp(join(tmpdir(), 'locode-native-query-'));
+    try {
+      const repository =
+        kind === 'memory' ? new MemoryStageRepository() : new FileStageRepository(root);
+      const record = createStageRecord({
+        id: 'original',
+        kind: 'artifact',
+        applicationId: 'app',
+        payload: [{ fileId: 'file1', path: 'Folder/File.md', input: { content: 'private body' } }],
+      });
+      record.state = 'failed';
+      record.workspaceCommitPending = true;
+      record.preparedRequest = {
+        operationId: 'original-operation',
+        operations: [
+          {
+            nodeId: 'node1',
+            node: { id: 'node1', parentId: 'folder1', remoteId: 'file1' },
+            draft: { private: 'body' },
+          },
+        ],
+      };
+      await repository.put(record);
+      const restarted = kind === 'file' ? new FileStageRepository(root) : repository;
+      assert.equal(
+        (await restarted.findUncertainWrites({ applicationId: 'app', fileIds: ['file1'] })).length,
+        1,
+      );
+      assert.equal(
+        (await restarted.findUncertainWrites({ applicationId: 'app', nodeIds: ['folder1'] }))
+          .length,
+        1,
+      );
+      assert.equal(
+        (await restarted.findUncertainWrites({ applicationId: 'app', paths: ['Folder'] })).length,
+        1,
+      );
+      assert.deepEqual(
+        await restarted.findUncertainWrites({ applicationId: 'app', fileIds: ['unrelated'] }),
+        [],
+      );
+      assert.deepEqual(await restarted.findUncertainWrites({ applicationId: 'other-app' }), []);
+      const scopes = await restarted.findUncertainWrites({ applicationId: 'app' });
+      assert.equal(JSON.stringify(scopes).includes('private body'), false);
+      assert.deepEqual(await restarted.get(record.id), record);
+      record.workspaceCommitPending = undefined;
+      await repository.update(record);
+      assert.deepEqual(await restarted.findUncertainWrites({ applicationId: 'app' }), []);
+      await repository.delete(record.id);
+      assert.deepEqual(await restarted.findUncertainWrites({ applicationId: 'app' }), []);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+}

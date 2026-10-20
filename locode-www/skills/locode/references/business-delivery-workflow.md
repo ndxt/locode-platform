@@ -8,7 +8,7 @@ Agent Bubble uses current-user/current-application business capabilities, not th
 ## From evidence to dependent work
 
 1. For new or disputed requirements, use `locode-requirements`. Preserve the confirmed source
-   version, stable requirement IDs, pending decisions and acceptance clauses. Existing reviewed
+   version, relevant clauses, pending decisions and acceptance conditions; numbering is optional. Existing reviewed
    requirements can be consumed directly; reformatting them is not a prerequisite.
 2. If the developer chooses ontology, use `locode-ontology` to iteratively review the needed
    objects, relations, actions, states and roles. Retain decisions and source/element mappings.
@@ -25,7 +25,8 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    For explicitly delegated continuous work, follow
    `skill://locode/references/durable-task-workflow.md`: retain the original session and existing
    execution records, then continue dependency-ready development, review and tests while the IDE
-   is open. There is no binding or task-ID mapping prerequisite. Use
+   is open. Ordinary progress recording does not stop the run. There is no binding or task-ID
+   mapping prerequisite, and historical ledger entries do not control unrelated new work. Use
    `skill://locode/references/cross-domain-acceptance.md` for requirement coverage and current
    evidence. Update progress in ordinary Markdown at the agreed milestones when assigned, using
    normal document save/readback. Failed plan saving does not repeat successful artifact writes

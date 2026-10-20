@@ -257,6 +257,10 @@ export {
   restoreBatch,
   verifyBatchTargets,
   batchDisposition,
+  selectBatchTargets,
+  settleCompletedBatch,
+  todoWriteTargets,
+  updateBatchTargets,
 } from './runtime/batchProgress.js';
 export type { BatchProgress } from './runtime/batchProgress.js';
 export * from './runtime/researchSources.js';

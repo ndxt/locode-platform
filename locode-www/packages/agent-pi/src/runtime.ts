@@ -86,6 +86,9 @@ import {
   batchSummary,
   batchFileIntent,
   batchDisposition,
+  selectBatchTargets,
+  settleCompletedBatch,
+  updateBatchTargets,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
@@ -413,6 +416,7 @@ export class PiAgentSession implements AgentSession {
   private readonly harness: PiAgentHarness;
   private readonly permissionChannel: PiPermissionChannel;
   private readonly fileState = new Map<string, unknown>();
+  private readonly batchTargets = new Set<string>();
   private readonly continuations = new Map<string, { content: string; offset: number }>();
   private readonly forkPersistedCounts = new Map<string, number>();
   private readonly attachmentStore?: RuntimeAttachmentService;
@@ -570,6 +574,7 @@ export class PiAgentSession implements AgentSession {
     this.sending = true;
     this.runAbortController = new AbortController();
     this.loopState.toolLoopGuard = new ToolLoopGuard();
+    this.batchTargets.clear();
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -616,7 +621,6 @@ export class PiAgentSession implements AgentSession {
           { code: 'unsupported_execution_policy' },
         );
       }
-      if (this.appState.batchProgress) this.appState.batchProgress.checkpoint = undefined;
       this.loopState.activatedToolNames.clear();
       this.loopState.allowedTools = undefined;
       this.loopState.strictAllowedTools = undefined;
@@ -1137,7 +1141,7 @@ export class PiAgentSession implements AgentSession {
     input: string | UserInput,
     stopReason?: string | null,
   ): string {
-    const batch = this.appState.batchProgress;
+    const batch = selectBatchTargets(this.appState.batchProgress, this.batchTargets);
     if (
       !batch ||
       (batch.settled && stopReason !== 'task_verified' && stopReason !== 'needs_decision')
@@ -1153,7 +1157,7 @@ export class PiAgentSession implements AgentSession {
   ): Promise<void> {
     if (this.appState.permissionMode === 'plan') return;
     const batch = this.appState.batchProgress;
-    if (!batch || batch.settled) return;
+    if (!batch || (!this.batchTargets.size && !options.requestedPaths?.length)) return;
     // Discovery activation controls model schemas, not host verification support.
     // Skill/per-send permissions still filter the complete verifier pool.
     await verifyBatchTargets(
@@ -1165,7 +1169,12 @@ export class PiAgentSession implements AgentSession {
         abortSignal: signal ?? this.currentAbortSignal(),
         sessionId: this.id,
       },
-      options,
+      {
+        ...options,
+        ...(options.requestedPaths?.length
+          ? { preserveUnselected: true }
+          : { activePaths: this.batchTargets }),
+      },
     );
     await persistBatch(this.storage, this.id, batch);
   }
@@ -1181,12 +1190,16 @@ export class PiAgentSession implements AgentSession {
     // Save intent before any readback, including an uncertain save response.
     await persistBatch(this.storage, this.id, this.appState.batchProgress);
     if (call.name === 'TodoWrite' && piToolResultSucceeded(result)) {
+      if (!updateBatchTargets(this.batchTargets, call.input, result.data)) return result;
       const paths = (call.input as { updates?: Array<{ path: string; status?: string }> }).updates
         ?.filter((update) => update.status === 'verify')
         .map((update) => update.path);
-      if (!paths?.length) return result;
-      await this.verifyBatchProgress(state, { finalSweep: false, requestedPaths: paths }, signal);
-      const summary = batchSummary(this.appState.batchProgress, paths);
+      if (!this.batchTargets.size) return result;
+      if (paths?.length)
+        await this.verifyBatchProgress(state, { finalSweep: false, requestedPaths: paths }, signal);
+      const current = selectBatchTargets(this.appState.batchProgress, this.batchTargets);
+      if (!current) return result;
+      const summary = batchSummary(current, paths);
       return {
         ...result,
         content: summary,
@@ -1755,18 +1768,18 @@ export class PiAgentSession implements AgentSession {
         if (
           options.depth === 0 &&
           !this.currentAbortSignal().aborted &&
-          !this.appState.batchProgress?.checkpoint &&
           (await this.userInputQueue.hasPending())
         )
           continue;
         if (options.depth === 0 && this.appState.permissionMode !== 'plan') {
           await this.verifyBatchProgress(state);
           const batch = this.appState.batchProgress;
-          if (batch && !batch.settled) {
-            const disposition = batchDisposition(batch);
+          const current = selectBatchTargets(batch, this.batchTargets);
+          if (batch && current) {
+            const disposition = batchDisposition(current);
             if (disposition === 'continue') {
               const signature = JSON.stringify(
-                batch.items.map((item) => ({
+                current.items.map((item) => ({
                   path: item.path,
                   status: item.status,
                   checks: item.checks,
@@ -1791,27 +1804,22 @@ export class PiAgentSession implements AgentSession {
                   engineId: 'pi',
                   role: 'user',
                   content:
-                    'Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify.',
+                    'Runtime completion check: the batch is NOT complete. Continue the next agreed targets with tools, working in small groups without pausing between groups. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify.',
                   metadata: { runtime: 'batch_continuation', isMeta: true },
                 },
               ]);
               await this.persist('message', turnTrace);
               continue;
             }
-            if (
-              disposition !== 'batch_checkpoint' &&
-              !this.currentAbortSignal().aborted &&
-              (await this.userInputQueue.hasPending())
-            )
+            if (!this.currentAbortSignal().aborted && (await this.userInputQueue.hasPending()))
               continue;
-            batch.settled = disposition !== 'batch_checkpoint';
+            settleCompletedBatch(batch, this.batchTargets);
             completed.stopReason = disposition;
           }
         }
         if (
           options.depth === 0 &&
           !this.currentAbortSignal().aborted &&
-          !this.appState.batchProgress?.checkpoint &&
           (await this.userInputQueue.hasPending())
         )
           continue;
@@ -1868,13 +1876,6 @@ export class PiAgentSession implements AgentSession {
         data: { stopReason: completed.stopReason, toolCallCount: completed.toolCalls.length },
       });
       if (options.depth === 0) await this.persist('message', turnTrace);
-      if (options.depth === 0 && this.appState.batchProgress?.checkpoint) {
-        return {
-          text: 'Batch checkpoint retained. Awaiting a new user instruction.',
-          stopReason: 'batch_checkpoint',
-          usage: Object.keys(aggregateUsage).length > 0 ? aggregateUsage : undefined,
-        };
-      }
     }
     throw new PiAgentTurnLimitError(turnLimit, lastText);
   }
@@ -1897,30 +1898,6 @@ export class PiAgentSession implements AgentSession {
       spanId: `span_${randomId()}`,
       parentSpanId: options.trace.spanId,
     });
-    if (options.depth === 0 && this.appState.batchProgress?.checkpoint) {
-      const result = {
-        content:
-          'Tool was NOT executed: the agreed batch checkpoint was reached. Await a new user instruction.',
-        isError: true,
-        errorCode: 'BATCH_CHECKPOINT_REACHED',
-        data: { executed: false },
-      };
-      yield {
-        type: 'tool_result',
-        toolUseId: call.id,
-        toolName: call.name,
-        result: result.content,
-        isError: true,
-        errorCode: result.errorCode,
-      };
-      this.emitTrace(toolTrace, {
-        level: 'info',
-        category: 'tool',
-        name: 'deferred',
-        data: { toolName: call.name, executed: false, errorCode: result.errorCode },
-      });
-      return result;
-    }
     const startedAt = Date.now();
     this.emitTrace(toolTrace, {
       level: 'info',
@@ -2902,10 +2879,10 @@ export class PiAgentSession implements AgentSession {
       `Workspace: ${this.currentDirectory}`,
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
-      'For batch artifact work register every agreed target with TodoWrite.batch. Process 1-3 targets at a time, use in_progress before changes, then verify with acceptance checks after saving. Todo completion is not evidence; preserve incomplete targets and read uncertain saves before retrying.',
-      'When the user limits this run to a small batch or requests a checkpoint, call TodoWrite with checkpoint:{reason:"agreed boundary and remaining work"} after that batch. This stops tool dispatch immediately, retains the full denominator and does not verify the task. Text CHECKPOINT_READY alone is not a boundary; do not evade an unrestricted task.',
-      state.appState?.batchProgress
-        ? `Durable batch checkpoint (runtime-owned):\n${batchSummary(state.appState.batchProgress)}`
+      'The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Preserve historical records.',
+      'Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+      selectBatchTargets(state.appState?.batchProgress, this.batchTargets)
+        ? `Current execution targets (runtime-owned):\n${batchSummary(selectBatchTargets(state.appState?.batchProgress, this.batchTargets)!)}`
         : undefined,
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',

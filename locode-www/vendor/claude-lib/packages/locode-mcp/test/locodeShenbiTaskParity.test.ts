@@ -55,6 +55,11 @@ function createSameTaskService() {
 
   const service = {
     applicationId,
+    findUncertainFileWrites: async () => [],
+    readStagedWriteTargets: async (requestedStageId: string) => {
+      if (!stageId || requestedStageId !== stageId) throw new Error('Unknown fixture stage.');
+      return { stageId, fileIds: [planDocId], nodeIds: [], paths: [planPath] };
+    },
     observedProjectGeneration: () => '17',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async () => undefined,

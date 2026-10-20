@@ -71,6 +71,7 @@ export async function* runModelTurn(input: {
   agentId?: string;
   parentToolUseId?: string;
   agentPrompt?: string;
+  batchTargets?: ReadonlySet<string>;
   options?: RunModelTurnOptions;
   activeToolInputRecoveryGroupId?: string;
   trace?: AgentTraceContext;
@@ -93,6 +94,7 @@ export async function* runModelTurn(input: {
     agentPrompt,
     memory,
     appState,
+    batchTargets: input.batchTargets,
     planMode: container.planMode,
     subagents: container.subagents,
   });

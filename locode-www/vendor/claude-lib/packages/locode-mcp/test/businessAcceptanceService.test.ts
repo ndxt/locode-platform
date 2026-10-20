@@ -18,9 +18,8 @@ function binding(): BusinessProgressEvidenceBinding {
     target: '/workspace/order.api.json',
     identity: { fileId: 'api-1', fileType: 'api' },
     fingerprint: 'api-v1',
-    requirements: { 'REQ-1': 'req-v1' },
+    checks: [{ pointer: '/id', equals: 'api-1' }],
     dependencies: { 'db-target': 'db-v1' },
-    requirementSource: { fileId: 'requirements-1', fingerprint: 'requirements-v1' },
   };
 }
 
@@ -173,14 +172,12 @@ test('a multi-target transport error propagates without rerunning or producing p
   assert.equal(f.reads(), 1);
 });
 
-test('rejects stale target, source, requirement and dependency versions before invoking any callback', async () => {
+test('rejects stale target, checks and dependency versions before invoking any callback', async () => {
   for (const mutate of [
     (value: BusinessProgressEvidenceBinding) => (value.fingerprint = 'api-v2'),
     (value: BusinessProgressEvidenceBinding) => (value.generation = '4'),
-    (value: BusinessProgressEvidenceBinding) => (value.requirements['REQ-1'] = 'req-v2'),
+    (value: BusinessProgressEvidenceBinding) => (value.checks[0]!.equals = 'api-2'),
     (value: BusinessProgressEvidenceBinding) => (value.dependencies['db-target'] = 'db-v2'),
-    (value: BusinessProgressEvidenceBinding) =>
-      (value.requirementSource!.fingerprint = 'requirements-v2'),
   ]) {
     const f = fixture();
     mutate(f.current);

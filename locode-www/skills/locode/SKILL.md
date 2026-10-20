@@ -51,7 +51,7 @@ dependent work. These are developer workflows; Agent Bubble uses its application
   Ordinary multi-step development or review may proceed within the user's scope without creating
   a separate plan. When the developer explicitly asks to execute a selected plan,
   use that `plan` document in its actual folder; optional local plans may link
-  to an overall plan. Process 1–3 dependency-ready targets at a time and continue through batches
+  to an overall plan. Continue dependency-ready work through the complete authorized assignment
   in the same run. Develop, review and test within that assignment; update ordinary Markdown
   progress at the agreed milestones as a document task. No plan binding or automatic progress
   projection is required. Verify actual changed artifacts through their native tools. The internal
@@ -116,7 +116,7 @@ Request includeDescriptions:true, optionally
 moduleId, for application/module requirements. A first page never defines the full task scope.
 Before live artifact writes, read `references/live-mcp-progressive-workflow.md` for transport,
 authorization, receipts and recovery. For multi-file creation, commit the capability folder, APIs,
-form/detail pages, list page and menu in dependency order, one file per successful checkpoint.
+form/detail pages, list page and menu in dependency order, independently reading back each saved file.
 
 API, page and flow files follow `artifact_validate` → `artifact_diff` → `artifact_stage` →
 `artifact_commit`. Use basic issue code/target (JSON Pointer relative to that artifact) and

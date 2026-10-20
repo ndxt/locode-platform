@@ -77,9 +77,6 @@ export function concurrencyWorkOrders() {
       path: `/workspace/${domain}QuotePreview.api.json`,
     };
     order.request.path = `/${domain}-quote-preview`;
-    order.requirementIds = order.requirementIds.map((id) =>
-      id.replace('QUOTE', domain.toUpperCase()),
-    );
     order.acceptanceCriteria = order.acceptanceCriteria.map((criterion) =>
       criterion.replaceAll('REQ-QUOTE-', `REQ-${domain.toUpperCase()}-`),
     );
@@ -564,7 +561,6 @@ async function runBatch(
     }
     targetResults.push({
       target: order.target,
-      requirementIds: order.requirementIds,
       artifactExists: file.exists,
       sha256: file.exists ? sha(file.content) : null,
       independentValidation: validation,

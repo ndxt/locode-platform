@@ -1,5 +1,5 @@
 import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
-import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
+import { batchSummary, sameBatchCheck, todoWriteTargets } from '../../runtime/batchProgress.js';
 import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
 import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
 import { validBatchReference } from '../../runtime/batchValues.js';
@@ -8,10 +8,6 @@ import {
   allocateDatabasePlanningTargets,
   type DatabasePlanningAllocationInput,
 } from '../../runtime/batchDatabaseAllocation.js';
-import {
-  assertRequirements,
-  reconcileRequirementVersions,
-} from '../../runtime/batchRequirements.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -52,7 +48,7 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion. allocateDatabase is a root-only correction of exactly one unsaved .db.json plan plus three same-resource pending layer URIs into three host-confirmed native DB identities; it preserves obligations and audit, rejects ambiguous checks or source references, and never marks work complete. It does not create or publish a database.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Work in small groups through read, edit, validate, save and verification, then continue the next agreed group in this send. Only targets explicitly registered or updated in this send govern its completion. Earlier progress remains available for inspection. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion. allocateDatabase is a root-only correction of exactly one unsaved .db.json plan plus three same-resource pending layer URIs into three host-confirmed native DB identities; it preserves obligations and audit, rejects ambiguous checks or source references, and never marks work complete. It does not create or publish a database.',
     effects: { workspace: 'none', external: 'read' },
     inputSchema: {
       type: 'object',
@@ -84,20 +80,12 @@ export function createTodoWriteTool(): RuntimeTool {
           ],
           additionalProperties: false,
         },
-        checkpoint: {
-          type: 'object',
-          description:
-            'Stop this run at the agreed batch boundary. Retains all targets, checks and unknown writes; does not claim task completion. Queued tools are not executed. Only a new user send resumes work.',
-          properties: { reason: { type: 'string', minLength: 1, maxLength: 1000 } },
-          required: ['reason'],
-          additionalProperties: false,
-        },
         list: {
           type: 'object',
           description:
-            'Page registered targets, phase scopes or source requirements. Target filters combine; use inspect for full evidence.',
+            'Page registered targets, phase scopes. Target filters combine; use inspect for full evidence.',
           properties: {
-            kind: { type: 'string', enum: ['targets', 'scopes', 'requirements'] },
+            kind: { type: 'string', enum: ['targets', 'scopes'] },
             offset: { type: 'integer', minimum: 0, default: 0 },
             limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
             scopeId: { type: 'string', minLength: 1 },
@@ -128,44 +116,6 @@ export function createTodoWriteTool(): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             objective: { type: 'string', minLength: 1 },
-            requirementSource: {
-              type: 'string',
-              minLength: 1,
-              description:
-                'Optional authoritative source for explicitly registered requirement verification. Object sources may provide a requirements array; Markdown requirement sources use explicit requirement headings. Ordinary development plans do not need machine rows, task IDs or allocations. Missing registered requirements remain unresolved.',
-            },
-            requirementIds: {
-              type: 'array',
-              minItems: 1,
-              uniqueItems: true,
-              items: { type: 'string', minLength: 1 },
-              description:
-                'Explicit selected criterion IDs for the registered verification scope. Omit to cover the whole source.',
-            },
-            requirementAllocations: {
-              type: 'array',
-              maxItems: 1000,
-              items: {
-                type: 'object',
-                properties: {
-                  id: { type: 'string', minLength: 1 },
-                  checks: {
-                    type: 'array',
-                    maxItems: 100,
-                    items: {
-                      ...checkSchema,
-                      properties: {
-                        ...checkSchema.properties,
-                        target: { type: 'string', minLength: 1 },
-                      },
-                      required: ['target', 'pointer'],
-                    },
-                  },
-                },
-                required: ['id', 'checks'],
-                additionalProperties: false,
-              },
-            },
             targets: {
               type: 'array',
               minItems: 1,
@@ -224,12 +174,7 @@ export function createTodoWriteTool(): RuntimeTool {
         { required: ['inspect'], maxProperties: 1 },
         { required: ['list'], maxProperties: 1 },
         {
-          anyOf: [
-            { required: ['todos'] },
-            { required: ['batch'] },
-            { required: ['updates'] },
-            { required: ['checkpoint'] },
-          ],
+          anyOf: [{ required: ['todos'] }, { required: ['batch'] }, { required: ['updates'] }],
           not: {
             anyOf: [
               { required: ['inspect'] },
@@ -246,7 +191,6 @@ export function createTodoWriteTool(): RuntimeTool {
     async *execute(input, context) {
       const parsed = input as {
         allocateDatabase?: DatabasePlanningAllocationInput;
-        checkpoint?: { reason: string };
         list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
@@ -254,12 +198,6 @@ export function createTodoWriteTool(): RuntimeTool {
           id: string;
           objective: string;
           targets: string[];
-          requirementSource?: string;
-          requirementIds?: string[];
-          requirementAllocations?: Array<{
-            id: string;
-            checks: Array<BatchCheck & { target: string }>;
-          }>;
         };
         updates?: Array<{
           path: string;
@@ -272,6 +210,17 @@ export function createTodoWriteTool(): RuntimeTool {
           reviseChecks?: Array<{ previous: BatchCheck; replacement: BatchCheck }>;
         }>;
       };
+      const allowed = ['allocateDatabase', 'list', 'inspect', 'todos', 'batch', 'updates'];
+      if (
+        !input ||
+        typeof input !== 'object' ||
+        Array.isArray(input) ||
+        Object.keys(input).some((key) => !allowed.includes(key)) ||
+        (parsed.batch &&
+          Object.keys(parsed.batch).some((key) => !['id', 'objective', 'targets'].includes(key))) ||
+        (parsed.list && !['targets', 'scopes'].includes(parsed.list.kind))
+      )
+        return toolError('Input is outside the current TodoWrite contract.');
       const previous = context.services.appState.get();
       if (parsed.allocateDatabase) {
         if (context.agentId || !previous.batchProgress)
@@ -366,61 +315,9 @@ export function createTodoWriteTool(): RuntimeTool {
             batch.items.push({ path, status: 'pending', checks: [] });
           }
         }
-        if (parsed.batch.requirementSource) {
-          if (batch.requirements && batch.requirements.source !== parsed.batch.requirementSource)
-            return toolError(
-              'Requirement source is already bound; changing batch ID cannot replace the denominator.',
-            );
-          batch.requirements ??= { source: parsed.batch.requirementSource, knownIds: [], rows: [] };
-        }
-        if (parsed.batch.requirementIds || parsed.batch.requirementAllocations) {
-          if (!batch.requirements)
-            return toolError('Bind the requirement source before allocating checks.');
-          if (parsed.batch.requirementIds) {
-            if (
-              batch.requirements.selectedIds &&
-              canonical(batch.requirements.selectedIds) !== canonical(parsed.batch.requirementIds)
-            )
-              return toolError(
-                'The selected requirement scope changed; explicitly resume a reviewed task scope.',
-              );
-            batch.requirements.selectedIds = [...parsed.batch.requirementIds];
-          }
-          if (parsed.batch.requirementAllocations) {
-            const allocations = parsed.batch.requirementAllocations;
-            if (
-              new Set(allocations.map((row) => row.id)).size !== allocations.length ||
-              allocations.some((row) =>
-                row.checks.some(
-                  (check) =>
-                    check.target === batch!.requirements!.source ||
-                    !batch!.items.some((item) => item.path === check.target),
-                ),
-              )
-            )
-              return toolError(
-                'Requirement allocations need unique IDs and registered non-source targets.',
-              );
-            batch.requirements.allocations = structuredClone(allocations);
-          }
-          const source = batch.items.find((item) => item.path === batch!.requirements!.source);
-          if (!source) return toolError('Register the requirement source in the batch targets.');
-          source.status = 'in_progress';
-          source.verification = undefined;
-          batch.requirements.sourceFingerprint = undefined;
-        }
       }
       if (parsed.updates?.length && !batch)
         return toolError('Register the complete batch scope first.');
-      if (parsed.checkpoint) {
-        if (context.agentId || !batch)
-          return toolError(
-            'Only the root agent with a registered full task scope can request a batch checkpoint.',
-          );
-        if (!parsed.checkpoint.reason?.trim())
-          return toolError('A batch checkpoint requires a precise reason.');
-        batch.checkpoint = { reason: parsed.checkpoint.reason.trim(), requestedAt: Date.now() };
-      }
       if (batch && (parsed.batch || parsed.updates?.length)) batch.settled = false;
       for (const update of parsed.updates ?? []) {
         const item = batch!.items.find((candidate) => candidate.path === update.path);
@@ -502,7 +399,8 @@ export function createTodoWriteTool(): RuntimeTool {
       }
       try {
         if (batch) {
-          for (const item of batch.items)
+          const selected = new Set(todoWriteTargets(input));
+          for (const item of batch.items.filter((item) => selected.has(item.path)))
             for (const check of item.checks) {
               if (
                 check.equalsFrom &&
@@ -515,9 +413,10 @@ export function createTodoWriteTool(): RuntimeTool {
                   'Reference checks require an exact upstream dependency and cannot mix literal predicates.',
                 );
             }
-          assertRequirements(batch);
-          reconcileRequirementVersions(batch);
-          reconcileBatchDependencies(batch);
+          reconcileBatchDependencies(
+            batch,
+            batch.items.filter((item) => selected.has(item.path)),
+          );
         }
       } catch (error) {
         return toolError(error instanceof Error ? error.message : String(error));
@@ -527,11 +426,14 @@ export function createTodoWriteTool(): RuntimeTool {
         todos: parsed.todos ?? previous.todos,
         batchProgress: batch,
       });
+      const changedTargets = batch && todoWriteTargets(input).length > 0;
       return toolResult(
-        batch ? batchSummary(batch) : `Todo list updated with ${parsed.todos?.length ?? 0} items.`,
+        changedTargets
+          ? batchSummary(batch!)
+          : `Todo list updated with ${parsed.todos?.length ?? 0} items.`,
         {
           todos: parsed.todos ?? previous.todos,
-          ...(batch ? { batchProgress: JSON.parse(batchSummary(batch)) } : {}),
+          ...(changedTargets ? { batchProgress: JSON.parse(batchSummary(batch!)) } : {}),
         },
       );
     },

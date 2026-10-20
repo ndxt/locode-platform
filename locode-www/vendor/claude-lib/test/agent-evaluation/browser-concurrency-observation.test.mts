@@ -25,11 +25,6 @@ const orders = ['goods', 'service', 'labor'].map((domain) => {
     path: `/workspace/${domain}QuotePreview.api.json`,
   };
   order.request.path = `/${domain}-quote-preview`;
-  order.requirementIds = [
-    `REQ-${domain.toUpperCase()}-01`,
-    `REQ-${domain.toUpperCase()}-02`,
-    `REQ-${domain.toUpperCase()}-03`,
-  ];
   return order;
 });
 function frozen() {

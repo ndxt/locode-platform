@@ -26,7 +26,7 @@ not authorize building, publishing, changing permissions, or executing business 
 ## Requirements document
 
 Read `references/requirement-document.md` for initial drafting or substantive changes. Preserve an
-existing useful format. Give each in-scope requirement a stable ID, source, actor, behavior and
+existing useful format. Describe each in-scope requirement with its source, actor, behavior and
 observable acceptance condition. Cover relevant data, state transitions, permissions, exceptions
 and nonfunctional constraints; do not invent approval flows or rebuild platform master data.
 
@@ -40,12 +40,12 @@ developer confirmation or implementation evidence.
 - Save to the requested requirement document, preserving its identity and existing reviewed IDs.
   Follow the saving route in `references/requirement-document.md`; report unsupported persistence
   accurately. For long tasks, also use `skill://locode/references/durable-task-workflow.md`.
-- When development is requested, hand off the confirmed requirement IDs/source version, pending
+- When development is requested, hand off the confirmed source clauses/version, pending
   decisions and acceptance clauses to `locode` and its
   `skill://locode/references/business-delivery-workflow.md`. Ontology is optional and uses
   `locode-ontology` only when selected. Do not create an implementation plan or model merely to
   finish a text edit.
 - Development coverage uses the existing plan and
-  `skill://locode/references/cross-domain-acceptance.md`. Link these same requirement IDs into its
-  existing ledger contract when targets are known; do not invent a second completion list or
-  mark unallocated requirements implemented.
+  `skill://locode/references/cross-domain-acceptance.md`. Refer to the relevant source clauses,
+  actual artifacts and evidence in ordinary notes; numbering is optional. Do not require a machine
+  requirement inventory or allocation before development, or infer implementation from a checklist.

@@ -19,7 +19,7 @@ import {
 import { artifactDiffDigest } from './artifactDiff.js';
 
 export interface LocodeBusinessAcceptanceOptions {
-  /** Host native readback, including current requirement source and dependency versions. */
+  /** Host native readback, including current target/check and dependency versions. */
   readFreshBinding(target: string): Promise<BusinessProgressEvidenceBinding>;
   now?: () => number;
 }

@@ -270,7 +270,7 @@ describe('explicit mounted page runner', () => {
       identity,
       target: '/workspace/page.page.json',
       fingerprint: await savedTestArtifactFingerprint(schema, identity),
-      requirements: {},
+      checks: [{ pointer: '/body/component', equals: 'Container' }],
       dependencies: {
         '/workspace/call.api.json': await savedTestArtifactFingerprint(gateway, gatewayIdentity),
       },
@@ -389,7 +389,7 @@ describe('explicit mounted page runner', () => {
       identity,
       target: '/workspace/page.page.json',
       fingerprint: await savedTestArtifactFingerprint(schema, identity),
-      requirements: {},
+      checks: [{ pointer: '/body/component', equals: 'Container' }],
       dependencies: {},
     };
     const fresh = {

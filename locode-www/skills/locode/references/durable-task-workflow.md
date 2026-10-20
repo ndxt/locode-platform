@@ -22,7 +22,7 @@ A project may have an overall plan and optional local plans; retain the selected
 folder and identity rather than moving every plan to the workspace root.
 Retain the explicit assignment in the original conversation and ordinary plan when applicable.
 Do not read every existing artifact, plan or ledger entry before beginning or continuing. Resolve
-detailed evidence only for the next small batch and actual dependencies.
+detailed evidence only for the next work and actual dependencies.
 
 Keep only useful plan information:
 
@@ -35,7 +35,7 @@ Keep only useful plan information:
 - A compact progress/history entry and next work. Link detailed designs or results when useful.
 
 Reconcile discovered targets with the agreed scope, append missing in-scope items, and preserve
-existing IDs and successful checkpoints. Never silently shrink the denominator to report success.
+existing IDs and confirmed results. Never silently omit unfinished assigned work to report success.
 An overall plan usually keeps milestones and links; a local plan owns detailed module work. Update
 only the relevant document when an update is assigned, preserving manual content and useful references.
 
@@ -44,8 +44,8 @@ Use the existing TodoWrite ledger for actual supported artifact work when useful
 verified completion from tool evidence. A plan does not have to become a ledger target or a parsed
 task/check inventory. Preserve earlier targets and evidence when continuing registered work;
 adding a phase never removes unfinished work from the agreed scope.
-Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
-unfinished targets with unchecked todos.
+For an affected target's scope error, inspect its preserved record rather than resetting it or
+replacing it with an unchecked todo. An old ledger does not control unrelated new work.
 
 A plan and the existing runtime records have separate roles. The runtime durably retains actual
 tool operations, targets, verification and uncertain receipts. The ordinary plan describes scope,
@@ -55,9 +55,10 @@ The host must not reconstruct a batch or mark targets verified from plan prose. 
 execution records for the next actual operation after recovery; do not replay completed writes.
 Count changed target content, independent readback or new acceptance evidence as progress, not
 stage IDs, directory commits or workspace revision increments alone. Do not create/remove unrelated
-directories to probe a save channel or force a presumed cache refresh. After two diagnostic attempts
-without changed target evidence, checkpoint that blocker with the original identity and uncertain
-receipt, then continue an independent declared target or stop with the remaining scope explicit.
+directories to probe a save channel or force a presumed cache refresh. If repeated diagnostics add
+no evidence, record the specific target's issue and original uncertain receipt, then continue
+independent authorized work. Stop only for an actual blocking condition, a developer request or
+runtime limit; do not turn a diagnostic count into an automatic pause.
 
 For requirement coverage, use ordinary source references, expected results and actual evidence as
 described in `references/cross-domain-acceptance.md`. Numbering may help discussion but is not a
@@ -99,9 +100,8 @@ genuine native creation/publication supplies both IDs. Host identity reads and a
 CAS atomically replace only these pure planning representations with three canonical layer targets.
 Same proven real targets can merge while preserving frozen intent and historical evidence. The
 workspace aggregate covers all layers, scopes/checks/dependencies remain mandatory, and the audit
-records both representations and actual count changes. Source criteria and their denominator stay
-unchanged. Conflicting identity/intent/checks, ambiguous references, cycles or source checks still
-pointing at old plans reject the operation. Fresh verification remains required; do not create an
+records both representations and actual count changes. Conflicting identity/intent/checks,
+ambiguous references or cycles reject the operation. Fresh verification remains required; do not create an
 offline file or edit native storage to escape a blocked planning target.
 
 This is a single-table correction, not an allocator for invented per-table URI shapes. Its
@@ -126,19 +126,20 @@ scan before every continuation. Historical success is retained only as history. 
 reviewing the changed contract and implementation, request `verify` again; do not merely repeat
 a completion claim. Dependency binding proves revision consistency, not semantic correctness.
 
-## Complete a small batch and continue
+## Develop, verify and continue
 
-Choose 1–3 dependency-ready targets. Read their actual implementations and relevant requirements,
-model elements, metadata and dictionaries; modify; validate; save; independently read back and
-compare. Finish this cycle before expanding context to another batch. This working-set size does
-not change the one-file live commit protocol in `live-mcp-progressive-workflow.md`.
+Work on dependency-ready targets within the complete current assignment. Read the relevant
+implementations, requirements, model elements, metadata and dictionaries; modify; validate; save;
+independently read back and compare, then continue. Group related work only when useful; no fixed
+batch size creates a stopping boundary. Keep the one-file live commit protocol in
+`live-mcp-progressive-workflow.md` for each artifact.
 
 Use the existing environment-specific persistence channel:
 
 | Result                                             | Backend persistence and verification                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Plan and progress document                         | Use the ordinary Markdown channel below when an update is assigned. Read current source, preserve human edits, save and independently read back a claimed saved update. No automatic execution-ledger projection is required.                                                                                                                             |
-| Requirements/design notes and supporting documents | Use the Markdown note channel below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local checkpoint and report synchronization as unresolved.                                                                              |
+| Requirements/design notes and supporting documents | Use the Markdown note channel below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local result and report synchronization as unresolved.                                                                                  |
 | APIs, pages and flows                              | Follow `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`, then verify commit identity/revision, file-tree membership and remote `file_read` content.                                                                                                                                                                           |
 | Live table structures                              | Follow `locode-db`: `db_create_draft_table` or `db_save_draft_table_columns`, then refresh the selected table with `db_read_context`. Read complete `draftColumns` when metadata exists; for `columnsSource: "draft"`, read `columns`. Compare names, types, keys, required/default/reference information. Metadata columns cannot prove the saved draft. |
 
@@ -169,7 +170,7 @@ plan creation, and a new plan does not by itself authorize its implementation.
    note as a plan. Existing plans use this same ordinary read/edit/save channel.
    Do not allocate another ID or add a root ID to Markdown text.
 3. After synchronization, independently read the complete backend `file_read.source`, compare it
-   with the intended checkpoint, and confirm the actual ID/type and current file-tree revision.
+   with the intended source, and confirm the actual ID/type and current file-tree revision.
    Local Write/Read success alone is insufficient. When the backend source matches, no additional
    `artifact_stage` / `artifact_commit` is required for this synchronized note. The runtime
    Markdown verifier compares workspace and backend source directly. Source readiness does not
@@ -177,7 +178,7 @@ plan creation, and a new plan does not by itself authorize its implementation.
    their respective layers.
 4. If synchronization or a readback is uncertain, retain the same document and inspect that ID
    before retrying. Respect verification backoff; do not repeat unchanged Write/Edit or commit
-   solely to force another revision. Retain unresolved synchronization in the checkpoint.
+   solely to force another revision. Retain unresolved synchronization in the progress record.
 5. External MCP clients use their advertised `artifacts` transport: `fileType:"md"`, complete
    `source`, stable storage `fileId`, and `path`. Allocate once only for a genuinely new external
    document; new plans may set `docType:"plan"`, and new notes use `requirement`. Existing documents
@@ -211,13 +212,11 @@ stage history must be preserved, append the new stage without replacing earlier 
 "see above" or a rewritten summary. Keep the new entry short: identities, revisions/digests,
 results, unresolved checks and the next batch; do not copy full tool responses into the plan.
 
-This is a recoverable checkpoint, not a cross-resource transaction. If only some writes succeed,
-keep their evidence, leave the stage incomplete and continue from the failed checkpoint. A failure
-to save the updated plan must not cause successful artifacts to be generated again. Plan readback
-is the final acknowledgment; do not repeatedly rewrite the plan merely to record its own receipt.
-An ordinary checkpoint records progress without stopping the run. Continue the next executable
-batch autonomously; use TodoWrite's explicit stopping checkpoint only for a user-selected boundary,
-actual blocking condition or cancellation. Do not stop once per completed file or batch.
+These saves are not a cross-resource transaction. If only some writes succeed, retain their
+evidence and recover only the unresolved operation. A plan-save failure must not regenerate saved
+artifacts. Readback acknowledges the plan update; do not rewrite it to record its own receipt.
+Ordinary progress recording and internal session persistence do not stop the run. Continue the
+next executable work autonomously, without a per-file/batch pause.
 
 ## Recover and continue
 
@@ -225,7 +224,7 @@ actual blocking condition or cancellation. Do not stop once per completed file o
 
 Context compaction may discard file bodies and file references that are no longer needed; input
 files do not have to remain in every later summary. For any reference retained in the current
-summary or checkpoint, copy its entire original path and filename exactly, including directory,
+summary or progress record, copy its entire original path and filename exactly, including directory,
 spaces, case and extension. Never shorten, paraphrase, translate or truncate it. If the whole
 reference does not fit, omit it instead of retaining a partial path. This is conditional fidelity,
 not a permanent inventory of every file mentioned in the conversation.
@@ -250,18 +249,18 @@ unfinished and never authorize a replacement POST. Once the receipt proves succe
 read the existing remote identity and reconcile it. For other uncertain writes, follow the owning
 tool's readback/recovery contract; do not allocate a new ID, duplicate a table or replay publication
 blindly. Retry known transient failures with a bounded policy. Quota exhaustion (including
-HTTP 402), authentication/access failures and user cancellation require a saved checkpoint and
+HTTP 402), authentication/access failures and user cancellation require retained progress and
 clear status; do not endlessly retry or claim completion.
 
 For verification backoff, respect both the batch-wide and per-target retry timestamps. A deferred
 read is not queued work and an old `checkedAt` is not fresh evidence. `deferredVerification` retains
 the count/earliest retry; `nextBatch` omits cooling reads without removing them from the denominator.
-Continue dependency-ready work; inspect a particular target when its full checkpoint is needed.
+Continue dependency-ready work; inspect a particular target when its full record is needed.
 Do not shorten a cooldown by repeatedly calling verify or changing batch IDs.
 
 If executable items remain, continue the next batch without waiting for the user to say “continue”.
 A model stop, successful tool call, completed todo or passed structural validator is not task
-completion. If the runtime pauses at a turn-limit authorization, preserve the checkpoint and wait
+completion. If the runtime pauses at a turn-limit authorization, preserve current progress and wait
 for the user to extend the segment or remove the limit for that run. Continuation reuses existing
 results; never replay writes or claim completion merely because the limit was reached. Respect user stops and runtime limits; retain the remaining list if this run cannot
 continue. A semantic ambiguity blocks only the dependent decision. For description-only work,
@@ -269,7 +268,7 @@ accurately describe the current implementation, record the ambiguity and continu
 do not alter business logic to force consistency.
 
 After a user decision or authoritative evidence resolves a recorded concern, inspect its current
-checkpoint and use `updates.resolveConcern` with the exact `previous` concern and a concise
+record and use `updates.resolveConcern` with the exact `previous` concern and a concise
 `resolution` citing that decision/evidence. This retains the history, preserves frozen content and
 checks, and requires fresh review/`verify`. It does not clear an independent external blocker.
 Never overwrite an unresolved concern or use resolution text as implementation acceptance.
@@ -280,7 +279,7 @@ Reconcile planned and delivered counts by artifact type. Check names, types, req
 dictionary codes, references, and discovered constraints against saved results. Inspect SQL,
 scripts and workflow branches for semantics that structural validation cannot establish.
 
-Use `cross-domain-acceptance.md` for requirement coverage, optional model mappings, version-bound
+Use `cross-domain-acceptance.md` for human-readable requirement coverage, optional model references, version-bound
 semantic checks and compact handoff. This applies with or without ontology. Summarize verified
 completed items, unresolved checks, decisions requiring a person and the exact recovery point
 separately. Claim completed deliverables only from their actual checks. If a plan update was part

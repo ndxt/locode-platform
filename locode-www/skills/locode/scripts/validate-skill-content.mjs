@@ -127,6 +127,26 @@ for (const file of walk(normalizedRoot)) {
       );
     }
 
+    if (/\b(?:requirementSource|requirementIds|requirementAllocations)\b/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'retired machine requirement control appears in active skill content',
+        line,
+      );
+    }
+
+    if (/TodoWrite[^\n]*\bcheckpoint\b|\bcheckpoint\b[^\n]*TodoWrite|"checkpoint"\s*:/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'retired model stopping control appears in active skill content',
+        line,
+      );
+    }
+
     if (/\brequest\.(body|query)\b/.test(line) && !isNegativeContext(lines, index)) {
       addIssue(
         issues,

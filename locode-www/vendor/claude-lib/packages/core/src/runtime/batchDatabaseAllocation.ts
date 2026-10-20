@@ -36,7 +36,6 @@ export interface DatabasePlanningAllocationAudit {
     physicalIdentity?: Record<string, unknown>;
   }>;
   changedDependents: Array<{ before: BatchItem; after: BatchItem }>;
-  requirementsFingerprint: string | null;
   ledgerTargetsBefore: number;
   ledgerTargetsAfter: number;
   completionAssigned: false;
@@ -228,18 +227,6 @@ export async function allocateDatabasePlanningTargets(
         throw new Error(
           'An aggregate database equalsFrom reference is layer-ambiguous; allocate an exact authoritative layer first.',
         );
-  if (
-    (batch.requirements?.source && affected.has(batch.requirements.source)) ||
-    batch.requirements?.rows.some((row) =>
-      row.checks.some(
-        (check) =>
-          affected.has(check.target) || (check.equalsFrom && affected.has(check.equalsFrom.target)),
-      ),
-    )
-  )
-    throw new Error(
-      'Authoritative requirement checks still reference planning identities; update the real source allocation and verify it before resolving the plan.',
-    );
   const readIdentity = async (layer: (typeof layers)[number]) => {
     const index = layers.indexOf(layer);
     signal.throwIfAborted();
@@ -426,7 +413,6 @@ export async function allocateDatabasePlanningTargets(
     },
     nativeReads,
     changedDependents,
-    requirementsFingerprint: batch.requirements ? await fingerprint(batch.requirements) : null,
     ledgerTargetsBefore: original.items.length,
     ledgerTargetsAfter: batch.items.length,
     completionAssigned: false,

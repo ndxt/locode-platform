@@ -1,6 +1,5 @@
 import type { BatchProgress } from './batchProgress.js';
 import { orderedBatchItems } from './batchDependencies.js';
-import { assertRequirements } from './batchRequirements.js';
 import { validBatchReference } from './batchValues.js';
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -27,14 +26,6 @@ export function assertBatchScope(batch: unknown): asserts batch is BatchProgress
     return reject('explicit phase scopes and target items are required');
   }
   const paths = new Set<string>();
-  if (
-    batch.checkpoint !== undefined &&
-    (!record(batch.checkpoint) ||
-      !text(batch.checkpoint.reason) ||
-      typeof batch.checkpoint.requestedAt !== 'number' ||
-      !Number.isFinite(batch.checkpoint.requestedAt))
-  )
-    return reject('execution checkpoint is invalid');
   for (const item of batch.items) {
     if (
       !record(item) ||
@@ -87,5 +78,4 @@ export function assertBatchScope(batch: unknown): asserts batch is BatchProgress
   if (!active) return reject('active phase is absent');
   if (scopedPaths.size !== paths.size) return reject('items are absent from all phase scopes');
   orderedBatchItems(batch as unknown as BatchProgress);
-  assertRequirements(batch as unknown as BatchProgress);
 }

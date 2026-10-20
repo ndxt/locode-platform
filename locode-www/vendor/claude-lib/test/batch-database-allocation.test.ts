@@ -39,19 +39,6 @@ function fixture() {
       },
       { id: 'table-phase', objective: 'T02 all three layers', targets: [workspace] },
     ],
-    requirements: {
-      source,
-      sourceFingerprint: 'source-v7',
-      knownIds: ['R03'],
-      rows: [
-        {
-          id: 'R03',
-          criterion: 'All physical fields and three-layer equivalence remain mandatory.',
-          checks: [],
-          revision: 'r3',
-        },
-      ],
-    },
     items: [
       {
         path: source,
@@ -257,7 +244,6 @@ it('atomically allocates four pure plans to three host-confirmed layers without 
     'resource://downstream',
     'resource://unrelated',
   ]);
-  expect(after.requirements).toEqual(before.requirements);
   expect(after.items.find((i) => i.path === 'resource://unrelated')).toEqual(
     before.items.find((i) => i.path === 'resource://unrelated'),
   );
@@ -335,7 +321,6 @@ it.each(['lower', 'upper'] as const)(
       nativeName,
     ]);
     expect(audit.nativeReads[2]!.physicalIdentity?.unquotedIdentifierCase).toBe(rule);
-    expect(f.state.batchProgress.requirements).toEqual(before.requirements);
     expect(f.state.batchProgress.items.filter((item) => native.includes(item.path))).toEqual(
       expect.arrayContaining([expect.objectContaining({ reviewed: false, status: 'pending' })]),
     );
@@ -498,14 +483,10 @@ it('merges proven existing native layers, retains intent and historical proof, t
   }));
   f.batch.items.push(...structuredClone(canonical));
   f.batch.scopes[0]!.targets.push(...native);
-  f.batch.requirements!.rows[0]!.checks = [
-    { target: native[1]!, pointer: '/relations', equals: [] },
-  ];
   const before = structuredClone(f.batch);
   expect((await f.execute()).isError).not.toBe(true);
   const after = f.state.batchProgress;
   expect(after.items.length).toBe(before.items.length - 4);
-  expect(after.requirements).toEqual(before.requirements);
   for (const [index, previous] of canonical.entries()) {
     const merged = after.items.find((item) => item.path === previous.path)!;
     expect(merged.expected).toEqual(previous.expected);
@@ -619,17 +600,6 @@ it('uses deferred host resource read contracts without executing tools or resolv
       .filter((item) => native.includes(item.path))
       .every((item) => item.expected === undefined),
   ).toBe(true);
-});
-
-it('keeps authority unchanged and rejects source checks still naming a planning target', async () => {
-  const f = fixture();
-  f.batch.requirements!.rows[0]!.checks = [
-    { target: planned[1]!, pointer: '/columns', equals: [] },
-  ];
-  const before = structuredClone(f.state);
-  expect((await f.execute()).isError).toBe(true);
-  expect(f.state).toEqual(before);
-  expect(f.calls).toEqual([]);
 });
 
 it('rejects stale ledger CAS after host reads without overwriting the concurrent instruction', async () => {

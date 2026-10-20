@@ -110,9 +110,8 @@ function binding(): BusinessProgressEvidenceBinding {
     target: '/workspace/orders.api.json',
     identity: { applicationId: 'app-1', fileId: 'api-1', fileType: 'api' },
     fingerprint: 'artifact-v1',
-    requirements: { 'REQ-1': 'req-v1' },
+    checks: [{ pointer: '/approved', equals: true }],
     dependencies: { 'locode-db://physical/db-1/table-1': 'db-v1' },
-    requirementSource: { fileId: 'requirements-doc', fingerprint: 'requirements-v1' },
   };
 }
 
@@ -178,12 +177,12 @@ it('maps complete native remote results, including expected forbidden responses,
     fingerprint: 'artifact-v1',
     checkedAt: 2000,
     state: 'passed',
-    requirements: { 'REQ-1': 'req-v1' },
+    checks: [{ pointer: '/approved', equals: true }],
     dependencies: { 'locode-db://physical/db-1/table-1': 'db-v1' },
   });
   expect(JSON.stringify(evidence)).not.toContain('private');
-  evidence.requirements!['REQ-1'] = 'mutated';
-  expect(expected.requirements['REQ-1']).toBe('req-v1');
+  evidence.checks![0]!.equals = false;
+  expect(expected.checks[0]!.equals).toBe(true);
 });
 
 it.each(['running', 'timeout', 'failed'] as const)(
@@ -265,19 +264,15 @@ it('does not confuse a saved case label with the artifacts actually invoked by l
   );
 });
 
-it('rejects changed before/after bindings across requirements, dependencies, generation and sources', () => {
+it('rejects changed before/after bindings across checks, dependencies, generation and identities', () => {
   for (const mutate of [
     (value: BusinessProgressEvidenceBinding) => (value.fingerprint = 'artifact-v2'),
     (value: BusinessProgressEvidenceBinding) => (value.generation = '9007199254740994'),
     (value: BusinessProgressEvidenceBinding) => (value.target = '/workspace/other.api.json'),
     (value: BusinessProgressEvidenceBinding) => (value.identity.fileId = 'other-api'),
-    (value: BusinessProgressEvidenceBinding) => (value.requirements['REQ-1'] = 'req-v2'),
+    (value: BusinessProgressEvidenceBinding) => (value.checks[0]!.equals = false),
     (value: BusinessProgressEvidenceBinding) =>
       (value.dependencies['locode-db://physical/db-1/table-1'] = 'db-v2'),
-    (value: BusinessProgressEvidenceBinding) =>
-      (value.requirementSource!.fileId = 'another-source'),
-    (value: BusinessProgressEvidenceBinding) =>
-      (value.requirementSource!.fingerprint = 'requirements-v2'),
   ]) {
     for (const point of ['before', 'after'] as const) {
       const host = receipt();
@@ -295,9 +290,9 @@ it('rejects model completion text and receipts without native artifact/source bi
   expected.identity = { moduleId: 'module-1' };
   expect(() => savedTestRunEvidence(expected, receipt(expected), testRun())).toThrow(/native file/);
   const noSource = binding();
-  delete noSource.requirementSource;
+  noSource.checks = [];
   expect(() => savedTestRunEvidence(noSource, receipt(noSource), testRun())).toThrow(
-    /source identity/,
+    /target checks/,
   );
 });
 

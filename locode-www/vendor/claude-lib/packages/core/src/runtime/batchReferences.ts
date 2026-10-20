@@ -1,6 +1,5 @@
 import type { BatchCheck, BatchItem, BatchProgress } from './batchProgress.js';
 import { orderedBatchItems } from './batchDependencies.js';
-import { requirementChecks } from './batchRequirements.js';
 import { canonical, valueAtPointer } from './batchValues.js';
 
 /** Read-local projections only; never persist or inject a second full upstream document. */
@@ -9,7 +8,7 @@ const key = (reference: NonNullable<BatchCheck['equalsFrom']>) =>
   `${reference.source ?? 'actual'}:${reference.pointer}`;
 
 export function batchChecks(batch: BatchProgress, item: BatchItem): BatchCheck[] {
-  return [...item.checks, ...requirementChecks(batch, item.path)].filter(
+  return item.checks.filter(
     (check, index, all) =>
       all.findIndex((value) => canonical(value) === canonical(check)) === index,
   );

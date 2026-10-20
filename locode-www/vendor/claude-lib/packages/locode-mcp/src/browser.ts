@@ -35,6 +35,10 @@ export type {
 } from './artifactPublication.js';
 export {
   MemoryStageRepository,
+  uncertainWriteScope,
+  matchesUncertainWrite,
+  type UncertainWriteQuery,
+  type UncertainWriteScope,
   type LocodeStageRecord,
   type StageRepository,
 } from './stageRepository.js';

@@ -4,7 +4,6 @@ import {
   savedTestArtifactFingerprint,
   type BatchProgress,
 } from '@local/claude-code-agent-core/browser';
-import { captureRequirements } from '../../core/src/runtime/batchRequirements.js';
 import { RuntimeAppStateStore } from '../../core/src/runtime/RuntimeAppState.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { LocodeBackendClient } from '../src/client.js';
@@ -231,7 +230,7 @@ function fixture() {
             },
             ...[
               ['req1', 'requirements.md', 'requirement', state.requirementRevision],
-              ['dep1', 'policy.md', 'reference', state.dependencyRevision],
+              ['dep1', 'policy.md', 'requirement', state.dependencyRevision],
             ].map(([remoteId, name, docType, revision]) => ({
               id: `${remoteId}-node`,
               remoteId,
@@ -254,7 +253,7 @@ function fixture() {
     else if (path === '/app/document/list/app1')
       data = [
         { docId: 'req1', applicationId: 'app1', docName: 'Requirements', docType: 'requirement' },
-        { docId: 'dep1', applicationId: 'app1', docName: 'Policy', docType: 'reference' },
+        { docId: 'dep1', applicationId: 'app1', docName: 'Policy', docType: 'requirement' },
       ];
     else if (path === '/app/workspace/app1/contents:batch') {
       const body = JSON.parse(String(init?.body));
@@ -271,7 +270,7 @@ function fixture() {
           draft: {
             docId: selector.remoteId,
             applicationId: 'app1',
-            docType: selector.remoteId === 'req1' ? 'requirement' : 'reference',
+            docType: selector.remoteId === 'req1' ? 'requirement' : 'requirement',
             docContent: selector.remoteId === 'req1' ? state.source : state.dependency,
           },
         })),
@@ -369,7 +368,6 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
           ...verified,
           identity,
           fingerprint: await savedTestArtifactFingerprint(actual.content, identity),
-          requirements: {},
           ...(withDependency ? { dependencies: { [depPath]: dependencyFp } } : {}),
         },
       },
@@ -388,17 +386,7 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
           ]
         : []),
     ],
-    requirements: {
-      source: reqPath,
-      knownIds: [],
-      rows: [],
-      allocations: [
-        { id: 'REQ-1', checks: [{ target: flowPath, pointer: '/id', equals: 'flow1' }] },
-      ],
-    },
   };
-  await captureRequirements(batch, batch.items[0]!, f.state.source);
-  batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
   return batch;
 }
 
@@ -827,16 +815,24 @@ test('SDK and Agent share the trusted task ledger; actual agree and reject doubl
   }
 });
 
-test('absent ledger, stale requirement/target/dependency, denied record and missing terminal state stay unverified', async () => {
+test('ordinary plan edits do not gate approval readback for unchanged native targets', async () => {
+  const f = fixture();
+  const batch = await batchFor(f, true);
+  f.state.source = '# Updated plan\n\nContinue implementing the agreed workflow.';
+  f.state.requirementRevision = '2';
+  const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
+  assert.equal(sdk.acceptance.evidence?.state, 'passed', JSON.stringify(sdk));
+});
+
+test('absent ledger, stale target/dependency, denied record and missing terminal state stay unverified', async () => {
   const unbound = fixture();
   assert.equal(
     (await unbound.service.readApprovalWithAcceptance(input())).acceptance.acceptance.state,
     'unverified',
   );
-  for (const kind of ['requirement', 'target', 'dependency', 'permission', 'pending'] as const) {
+  for (const kind of ['target', 'dependency', 'permission', 'pending'] as const) {
     const f = fixture(),
       batch = await batchFor(f, true);
-    if (kind === 'requirement') f.state.source += '\nChanged requirement';
     if (kind === 'target') f.state.draft.flowName = 'Changed definition';
     if (kind === 'dependency') f.state.dependency += '\nChanged policy';
     if (kind === 'permission') f.deny('/res/data/orders');
@@ -850,7 +846,7 @@ test('absent ledger, stale requirement/target/dependency, denied record and miss
 });
 
 test('registered versions changed while observing terminal data cannot attach proof; terminal business disagreement is failed evidence', async () => {
-  for (const kind of ['target', 'requirement', 'dependency'] as const) {
+  for (const kind of ['target', 'dependency'] as const) {
     const f = fixture(),
       batch = await batchFor(f, true);
     f.intercept((path, count) => {
@@ -858,10 +854,6 @@ test('registered versions changed while observing terminal data cannot attach pr
         if (kind === 'target') {
           f.state.draft.flowName = 'Concurrent workflow edit';
           f.state.revision = '2';
-        }
-        if (kind === 'requirement') {
-          f.state.source += '\nNew criterion';
-          f.state.requirementRevision = '2';
         }
         if (kind === 'dependency') {
           f.state.dependency += '\nNew policy';

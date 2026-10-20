@@ -38,7 +38,6 @@ export interface LocodeApiWriterWorkOrder {
     properties: string[];
     purpose: string;
   }>;
-  requirementIds: string[];
   acceptanceCriteria: string[];
 }
 
@@ -126,7 +125,6 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
       ['resourceId', 'metadataTableId', 'properties', 'purpose'],
     ),
   },
-  requirementIds: texts(30, 1),
   acceptanceCriteria: texts(20, 1),
 });
 

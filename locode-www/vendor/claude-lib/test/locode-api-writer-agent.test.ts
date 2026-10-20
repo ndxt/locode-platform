@@ -217,7 +217,9 @@ describe('Locode API typed profile', () => {
   it('rejects incomplete identities, mismatched create/edit versions, alias paths, duplicate dependencies and unselected entry contracts', () => {
     const order = createApiWriterPilotWorkOrder();
     expect(parseLocodeApiWriterWorkOrder(order)).toEqual(order);
+    expect(order).not.toHaveProperty('requirementIds');
     for (const invalid of [
+      { ...order, requirementIds: ['REQ-1'] },
       { ...order, generation: 7 },
       { ...order, moduleId: '' },
       { ...order, target: { ...order.target, path: '/workspace/../sibling.api.json' } },

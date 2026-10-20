@@ -6,7 +6,6 @@ import {
   savedTestArtifactFingerprint,
   type BatchProgress,
 } from '@local/claude-code-agent-core/browser';
-import { captureRequirements } from '../../core/src/runtime/batchRequirements.js';
 import type { LocodeSavedTestCasesRunResult } from '../src/types.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { RuntimeAppStateStore } from '../../core/src/runtime/RuntimeAppState.js';
@@ -313,10 +312,7 @@ function harness(
   };
 }
 
-async function registeredBatch(
-  f: ReturnType<typeof harness>,
-  requirementCheck = { target: '/workspace/orders.api.json', pointer: '/id', equals: 'api1' },
-): Promise<BatchProgress> {
+async function registeredBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
   const sourceIdentity = { applicationId: 'app1', generation: '7', fileId: 'req1', fileType: 'md' };
   const apiIdentity = {
     applicationId: 'app1',
@@ -363,28 +359,15 @@ async function registeredBatch(
           ...verified,
           identity: apiIdentity,
           fingerprint: await savedTestArtifactFingerprint(current.content, apiIdentity),
-          requirements: {},
         },
       },
     ],
-    requirements: {
-      source: '/workspace/requirements.md',
-      knownIds: [],
-      rows: [],
-      allocations: [{ id: 'REQ-1', checks: [requirementCheck] }],
-    },
   };
-  await captureRequirements(batch, batch.items[0]!, f.source);
-  batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
   return batch;
 }
 
 async function registeredDatabaseBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
-  const batch = await registeredBatch(f, {
-    target: 'locode-db://draft/db1/draft1',
-    pointer: '/tableName',
-    equals: 'ORDERS',
-  });
+  const batch = await registeredBatch(f);
   const identity = {
     applicationId: 'app1',
     generation: '7',
@@ -464,7 +447,7 @@ test('actual runtime caller records the current trusted receipt in the existing 
       checkedAt: 1,
       state: 'passed',
       historical: true,
-      requirements: { ...batch.items[1]!.verification!.requirements },
+      checks: structuredClone(batch.items[1]!.checks),
       dependencies: {},
     },
   ];
@@ -597,14 +580,13 @@ test('changed DB definitions and lost native acknowledgment do not yield proof o
   }
 });
 
-test('a concurrent requirement change keeps the actual receipt in output but prevents attaching it to the new ledger version', async () => {
+test('a concurrent target check change keeps the actual receipt in output but prevents attaching it to the new ledger version', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
   const { appState, result } = await invokeRuntime(f, batch, (state) =>
     state.set((current) => {
       const next = structuredClone(current.batchProgress!);
-      next.requirements!.rows[0]!.revision = 'new-requirement-version';
-      next.items[1]!.verification!.requirements = { 'REQ-1': 'new-requirement-version' };
+      next.items[1]!.checks = [{ pointer: '/id', equals: 'another-api' }];
       return { ...current, batchProgress: next };
     }),
   );
@@ -616,7 +598,21 @@ test('a concurrent requirement change keeps the actual receipt in output but pre
   assert.equal(appState.get().batchProgress!.businessEvidence, undefined);
 });
 
-test('actual saved executor returns requirement-bound runtime proof while preserving native metadata versions', async () => {
+test('ordinary plan edits do not gate native runtime proof or change registered target checks', async () => {
+  const f = harness();
+  const batch = await registeredBatch(f);
+  const checks = structuredClone(batch.items[1]!.checks);
+  f.changeRequirements();
+  const result = (await f.service.runSavedTestsWithAcceptance(
+    { fileId: 'api1' },
+    batch,
+  )) as LocodeSavedTestCasesRunResult;
+  assert.equal(f.executions(), 1);
+  assert.equal(result.targetResults[0]!.acceptance?.evidence?.state, 'passed');
+  assert.deepEqual(batch.items[1]!.checks, checks);
+});
+
+test('actual saved executor returns target-bound runtime proof while preserving native metadata versions', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
   const result = (await f.service.runSavedTestsWithAcceptance(

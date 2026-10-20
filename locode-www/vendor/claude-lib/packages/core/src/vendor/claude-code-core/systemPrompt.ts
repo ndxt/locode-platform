@@ -3,7 +3,7 @@ import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
 import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
-import { batchSummary } from '../../runtime/batchProgress.js';
+import { batchSummary, selectBatchTargets } from '../../runtime/batchProgress.js';
 import type {
   ResolvedPlanModeRuntimeOptions,
   SubagentRuntimeOptions,
@@ -17,6 +17,7 @@ export function buildSystemPrompt(input: {
   agentPrompt?: string;
   memory?: string;
   appState?: RuntimeAppState;
+  batchTargets?: ReadonlySet<string>;
   planMode?: ResolvedPlanModeRuntimeOptions;
   subagents?: SubagentRuntimeOptions;
 }): string {
@@ -28,6 +29,7 @@ export function buildSystemPrompt(input: {
       ? 'No sub-agents are configured.'
       : input.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n');
   const skills = buildSkillListing(input.skills);
+  const batch = selectBatchTargets(input.appState?.batchProgress, input.batchTargets ?? new Set());
 
   return [
     input.agentPrompt ?? 'You are an embeddable Claude Code-style coding agent runtime.',
@@ -71,15 +73,10 @@ export function buildSystemPrompt(input: {
     '- Diff and structured patches are only used for previews and results.',
     '- Do not claim a write happened until the corresponding tool reports success.',
     '- Prefer the smallest sufficient tool call for the task.',
-    '- For batch artifact work, first enumerate ALL target paths and register them with TodoWrite.batch. Keep the scope stable. Work on 1-3 files at a time: read implementation and metadata, amend, validate, save, then request TodoWrite updates status=verify. Add JSON-pointer acceptance checks for discovered constraints before saving. Never use todo completion as evidence.',
-    '- Record semantic ambiguity with TodoWrite updates concern; accurately describe existing behavior and continue other targets. Do not change business logic to resolve ambiguity. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
-    ...(input.appState?.batchProgress
-      ? [
-          'Durable batch checkpoint (runtime-owned; continue remaining work, re-read uncertain saves before retrying mutations):',
-          batchSummary(input.appState.batchProgress),
-        ]
-      : []),
-    '- When the user limits this run to a small batch or asks for a checkpoint, call TodoWrite with checkpoint:{reason:"agreed boundary and remaining work"} after that batch. This stops tool dispatch immediately and retains the full task denominator. Text such as CHECKPOINT_READY alone is not a runtime boundary. Do not request a checkpoint to evade an unrestricted task.',
+    '- The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Keep historical records intact.',
+    '- Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+    '- Record semantic ambiguity with TodoWrite updates concern and continue independent agreed work. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
+    ...(batch ? ['Current execution targets (runtime-owned):', batchSummary(batch)] : []),
     ...(hasAgentTool
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,
@@ -132,6 +129,7 @@ function truncate(value: string, max: number): string {
 
 function planModePrompt(input: {
   appState?: RuntimeAppState;
+  batchTargets?: ReadonlySet<string>;
   planMode?: ResolvedPlanModeRuntimeOptions;
 }): string[] {
   const notice = input.appState?.planModeExitNotice;

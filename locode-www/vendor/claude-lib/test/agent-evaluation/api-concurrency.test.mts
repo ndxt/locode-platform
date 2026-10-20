@@ -19,7 +19,6 @@ test('three frozen work orders have different native identities, no dependencies
   for (const key of ['fileId', 'name', 'path'] as const)
     assert.equal(new Set(orders.map((order) => order.target[key])).size, 3);
   assert.equal(new Set(orders.map((order) => order.request.path)).size, 3);
-  assert.equal(new Set(orders.flatMap((order) => order.requirementIds)).size, 9);
   for (const order of orders) {
     assert.deepEqual(order.contract, orders[0].contract);
     assert.deepEqual(order.artifactDependencies, []);

@@ -2,30 +2,29 @@
 
 所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-15；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
 
-## 完整范围与需求来源
+## 当前任务与真实目标
 
 `TodoWrite.batch` 显式登记完整目标和阶段，`BatchProgress.scopes` 必填。阶段/成果身份唯一，各阶段目标都有对应成果，阶段目标并集覆盖全部成果，活跃阶段存在且描述一致。跨阶段引用同一成果允许，不能重复扩大分母。缺少 scopes 的旧记录明确拒绝，保留已有存储，不自动推断、迁移或清空。
 
 工作来源与完成条件取自开发者指令及实际需求/设计材料。普通计划使用人读的章节或清单，任务/核对编号可选，不要求解析为机器验收清单或把计划自身登记为目标。通用账本继续核真实工件、依赖和实际检查；历史已登记要求、冻结范围及未决项保留，不能用更短摘要消除义务，正文“完成”也不产生通过证据。
 
-明确登记机器验收来源时，可选 `requirementSource`、`requirementIds` 和 `requirementAllocations` 仍按通用验证合同关联实际来源、目标及谓词。已登记来源和目标分别核验，漏项、未分配或读失败不能通过；这些能力不要求普通研发计划转换为 machine rows，也不是聊天、继续开发或维护 MD 的前提。
+需求与计划使用普通文字、清单和证据引用，不再解析或分配机器需求行。真实工件 checks、dependencies、权限、版本/CAS 和原生验收保留；历史记录只作为相关工作的事实，不无条件控制新请求。
 
-常驻上下文只给计数和少量未决信息；需要时以既有 `TodoWrite.inspect/list` 读取相关目标或历史要求，分页不是继续工作的全量扫描前置。真实需求变化核受影响成果与依赖；普通计划标题或进度文字不触发整会话状态校准。独立读回或清单计数不证明自然语言需求提取完整，仍对照用户要求和实际结果。
+常驻上下文只给当前任务相关计数和少量未决信息；需要时以既有 `TodoWrite.inspect/list` 读取相关目标，分页不是继续工作的全量扫描前置。真实需求变化核受影响成果与依赖；普通计划标题或进度文字不触发整会话状态校准。独立读回或清单计数不证明自然语言需求提取完整，仍对照用户要求和实际结果。
 
 ## 证据与完成状态
 
-prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待上游的工作；verify 独立读回实际内容。父项完成需要全部必需目标、来源要求、身份/版本检查和明确的验收层级满足。
+prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待上游的工作；verify 独立读回实际内容。目标完成需要实际内容、已登记目标检查、身份/版本和明确的验收层级满足；整体交付仍对照当前委托及真实业务结果。
 
-| 状态/层级                       | 含义                                                                                                         |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| matched / mismatch / unknown    | 独立结果与冻结意图吻合、不符、尚不可确认；unknown 不当成功或明确失败                                         |
-| static / structural             | 当前格式、图结构、引用或确定性谓词通过；不证明后台发布/运行业务                                              |
-| runtime verification            | 在声明对象、用户、环境和有限范围中核对实际结果                                                               |
-| acceptance                      | 当前真实 requirement/target 映射与相应原生结果在声明范围中成立；代表性核验、正文进展或旧计划参数不能补造通过 |
-| stale / unverified              | 依赖内容变更或尚无对应当前证据；历史通过保持原范围                                                           |
-| task_verified                   | 全部当前必要要求完成才可返回                                                                                 |
-| batch_checkpoint                | 本次小批停止派发，完整范围、unknown 和未分配要求保持，globalComplete 不自动变真                              |
-| task_stalled / explicit blocker | 缺少进展或明确条件下保留未完成检查点，不能用提前回答掩盖                                                     |
+| 状态/层级                       | 含义                                                                             |
+| ------------------------------- | -------------------------------------------------------------------------------- |
+| matched / mismatch / unknown    | 独立结果与冻结意图吻合、不符、尚不可确认；unknown 不当成功或明确失败             |
+| static / structural             | 当前格式、图结构、引用或确定性谓词通过；不证明后台发布/运行业务                  |
+| runtime verification            | 在声明对象、用户、环境和有限范围中核对实际结果                                   |
+| acceptance                      | 当前目标检查与相应原生结果在声明范围中成立；代表性核验、正文进展不能补造业务通过 |
+| stale / unverified              | 依赖内容变更或尚无对应当前证据；历史通过保持原范围                               |
+| task_verified                   | 当前 send 明确登记的目标检查通过；不代表未登记工作、历史任务或全部业务完成       |
+| task_stalled / explicit blocker | 缺少进展或明确条件下保留未完成检查点，不能用提前回答掩盖                         |
 
 结构通过、工具成功、child 完成、父代理 `failure:null`、文件存在和 HTTP200 均不能单独证明业务交付。Java 响应还须核业务 code、实际对象/行/流程状态及相应反例。
 
@@ -43,11 +42,11 @@ prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待
 
 不能分配新 ID、新 stage 或重放业务来补未知回执；普通文件存在也不能关闭原事务。菜单、权限、发布各用本领域原生快照、fingerprint、generation、CAS 与 receipt，不把菜单成功当角色已授权。
 
-`TodoWrite.checkpoint:{reason}` 是真实停止操作，同一模型响应的余下工具记录为未执行；文字 CHECKPOINT_READY 不替代 checkpoint。重建不自动 send，仅新的用户继续指令恢复。暂停立即取消 provider 等待；限流采用不早于服务端 Retry-After 的持久截止时间与既有有界退避，模型与工具等待分别归因。
+普通进度记账与技术存储 checkpoint 不停止运行，也不提供模型可调用的停止入口。持续完成当前明确委托的就绪工作，不因固定批数或诊断次数停轮；实际用户停止、许可等待和引擎限制仍有效。重建不自动 send，用户明确继续后才运行。暂停立即取消 provider 等待；限流遵守真实 Retry-After 与既有退避，模型与工具等待分别归因。
 
 ## 配置与边界
 
-Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxConsecutiveUnchangedToolResults` 等每次 send 策略；定义值在模型、Skill preload、消息追加和 checkpoint 重置前返回 unsupported_execution_policy，不能忽略。具体引擎支持矩阵以包 README 为准。
+Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxConsecutiveUnchangedToolResults` 等每次 send 策略；定义值在模型、Skill preload 和消息追加前返回 unsupported_execution_policy，不能忽略。具体引擎支持矩阵以包 README 为准。
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。
 

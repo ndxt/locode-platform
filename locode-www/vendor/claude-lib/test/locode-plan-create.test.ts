@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import * as bridge from '../packages/locode-bridge/src/index.js';
 import type {
   AgentStreamEvent,
   PermissionDecision,
@@ -253,7 +254,6 @@ describe('explicit Locode Markdown plan creation', () => {
   });
 
   it('is discoverable through the shared assistant registry and unavailable without both host capabilities', async () => {
-    const bridge = await import('../packages/locode-bridge/src/index.js');
     expect(bridge.LOCODE_PLAN_HOST_CREATE_TOOL_NAME).toBe(LOCODE_PLAN_HOST_CREATE_TOOL_NAME);
     expect(bridge.createLocodePlanCreationTools).toBe(createLocodePlanCreationTools);
     const f = fixture();

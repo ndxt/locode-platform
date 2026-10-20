@@ -171,7 +171,6 @@ test('apparent business rejection strings do not become runtime or requirement e
   assert.equal(result.allSemanticCasesPassed, null);
   assert.deepEqual(result.requirementReview, {
     status: 'pending-manual-review',
-    requirementIds: ['REQ-QUOTE-01', 'REQ-QUOTE-02', 'REQ-QUOTE-03'],
     runtimeVerified: false,
   });
 });

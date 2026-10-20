@@ -6,14 +6,12 @@ import type { ModelStreamEvent } from '../packages/core/src/adapters/types.js';
 import type { RuntimeTool } from '../packages/core/src/tools/types.js';
 import { createPiAgentRuntime } from '../../../packages/agent-pi/src/index.js';
 import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
-import { readUncertainArtifactWrite } from '../packages/locode-bridge/src/uncertainArtifactWrite.js';
 import { withSessionRunOwnership } from '../packages/locode-bridge/src/sessionRunOwnership.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import {
   createStageRecord,
   MemoryStageRepository,
 } from '../packages/locode-mcp/src/stageRepository.js';
-import { verifyBatchBoundary } from './batch-boundary-scenario.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -53,6 +51,51 @@ describe.each(['claude', 'pi'] as const)(
         },
       };
       await storage.writeAgentMetadata(historyKey, history, sessionId);
+      const oldBatch = {
+        id: 'older-assignment',
+        objective: 'Retain historical work without scheduling it on every send',
+        scopes: [
+          {
+            id: 'older-assignment',
+            objective: 'Retain historical work without scheduling it on every send',
+            targets: ['history/old.md', 'history/old-page.json'],
+          },
+        ],
+        items: [
+          {
+            path: 'history/old.md',
+            status: 'in_progress',
+            checks: [],
+            expected: 'Frozen old Markdown',
+          },
+          {
+            path: 'history/old-page.json',
+            status: 'blocked',
+            checks: [],
+            blocker: 'Historical external dependency',
+          },
+        ],
+        requirements: {
+          source: 'history/old.md',
+          knownIds: ['T01-A01'],
+          selectedIds: ['T01-A01'],
+          rows: [
+            {
+              id: 'T01-A01',
+              criterion: 'Retain original obligation',
+              revision: 'old',
+              checks: [{ target: 'history/old-page.json', pointer: '/id', equals: 'original' }],
+            },
+          ],
+        },
+        checkpoint: { reason: 'Historical stopping checkpoint', requestedAt: 1 },
+        settled: false,
+      };
+      await storage.writeAgentMetadata(
+        'batch-progress-' + sessionId,
+        { version: 1, batch: oldBatch },
+        sessionId,
+      );
       const repository = new MemoryStageRepository();
       const original = createStageRecord({
         id: 'original',
@@ -73,10 +116,9 @@ describe.each(['claude', 'pi'] as const)(
       });
       const registry = createLocodeRuntimeToolRegistry({
         locodeArtifactService: service,
-        readUncertainWrite: (id) =>
-          readUncertainArtifactWrite({ storage, service, sessionId: id, engineId, owner }),
         writeWorkspace: {
           pathForArtifactId: async () => 'history/original-plan.md',
+          pathForFileId: async () => undefined,
           nodeIdForPath: async () => undefined,
         },
       });
@@ -117,7 +159,7 @@ describe.each(['claude', 'pi'] as const)(
       });
       try {
         const session = withSessionRunOwnership(
-          await runtime.createSession({ sessionId, cwd: workspace.cwd() }),
+          await runtime.createSession({ sessionId, cwd: workspace.cwd(), resume: true }),
           'owned-app-' + engineId,
         );
         const userInput =
@@ -134,6 +176,7 @@ describe.each(['claude', 'pi'] as const)(
           isError: false,
           stopReason: 'task_verified',
         });
+        expect(events.filter((event) => event.type === 'tool_result' && event.isError)).toEqual([]);
         expect(model.requests).toHaveLength(script.length);
         expect(new Set(model.requests.map((request) => request.trace?.runId)).size).toBe(1);
         expect(events.filter((event) => event.type === 'session_init')).toHaveLength(1);
@@ -150,25 +193,30 @@ describe.each(['claude', 'pi'] as const)(
           ),
         ).toHaveLength(1);
         const batch = (await restoreBatch(storage, sessionId))!;
-        expect(batch.items.map((item) => item.path)).toEqual(paths);
-        expect(batch.items.map((item) => item.status)).toEqual([
+        expect(batch.items.slice(0, 2)).toEqual(oldBatch.items);
+        expect((batch as unknown as typeof oldBatch).requirements).toEqual(oldBatch.requirements);
+        expect((batch as unknown as typeof oldBatch).checkpoint).toEqual(oldBatch.checkpoint);
+        expect(batch.settled).toBe(false);
+        const currentItems = batch.items.filter((item) => paths.includes(item.path));
+        expect(currentItems.map((item) => item.path)).toEqual(paths);
+        expect(currentItems.map((item) => item.status)).toEqual([
           'completed',
           'completed',
           'completed',
         ]);
-        expect(batch.items[1]!.dependencies).toEqual(['data.json']);
-        expect(batch.items[2]!.dependencies).toEqual(['api.json']);
+        expect(currentItems[1]!.dependencies).toEqual(['data.json']);
+        expect(currentItems[2]!.dependencies).toEqual(['api.json']);
         expect(
-          batch.items.every(
+          currentItems.every(
             (item) =>
               item.verification?.saved && item.verification.valid && item.verification.checksPassed,
           ),
         ).toBe(true);
-        expect(batch.items[1]!.verification?.dependencies?.['data.json']).toBe(
-          batch.items[0]!.verification!.fingerprint,
+        expect(currentItems[1]!.verification?.dependencies?.['data.json']).toBe(
+          currentItems[0]!.verification!.fingerprint,
         );
-        expect(batch.items[2]!.verification?.dependencies?.['api.json']).toBe(
-          batch.items[1]!.verification!.fingerprint,
+        expect(currentItems[2]!.verification?.dependencies?.['api.json']).toBe(
+          currentItems[1]!.verification!.fingerprint,
         );
         expect(paths.every((path) => reads.includes(path))).toBe(true);
         for (const path of paths)
@@ -192,14 +240,10 @@ describe.each(['claude', 'pi'] as const)(
         expect((await resumed.getMessages()).map((message) => message.id)).toEqual(
           messages.map((message) => message.id),
         );
-        expect((await restoreBatch(storage, sessionId))?.items).toHaveLength(3);
+        expect((await restoreBatch(storage, sessionId))?.items).toHaveLength(5);
       } finally {
         await runtime.dispose();
       }
-    });
-
-    it('still honors explicit checkpoints and resumes only after another user send', async () => {
-      await verifyBatchBoundary(createRuntime);
     });
   },
 );

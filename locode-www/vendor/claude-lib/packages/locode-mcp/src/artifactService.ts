@@ -110,8 +110,10 @@ import {
   createStageAuthContextHash,
   createStageRecord,
   MemoryStageRepository,
+  stagedWriteScope,
   type LocodeStageRecord,
   type StageRepository,
+  type UncertainWriteQuery,
 } from './stageRepository.js';
 import {
   mergeLocodePageDraftToSchema,
@@ -549,30 +551,6 @@ export class LocodeArtifactService {
 
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
-  }
-
-  /** Host-only recovery disposition under the original stage lease/auth binding. */
-  async readArtifactStageDispatchState(stageId: string) {
-    return this.stageRepository.withLease(stageId, async () => {
-      const stage = await this.stageRepository.get(stageId);
-      if (
-        !stage ||
-        stage.kind !== 'artifact' ||
-        stage.applicationId !== this.applicationId ||
-        !(await this.matchesArtifactStageOwner(stage))
-      )
-        throw new Error('Artifact stage recovery identity is unavailable.');
-      if (stage.state === 'closed-not-committed') return 'not-committed' as const;
-      if (stage.state === 'completed' && stage.result) return 'committed' as const;
-      if (
-        stage.workspaceCommitPending === true ||
-        stage.steps.some((step) => step.state === 'completed')
-      )
-        return 'uncertain' as const;
-      if (stage.state === 'pending' || stage.state === 'failed' || stage.state === 'cancelled')
-        return 'not-dispatched-or-rejected' as const;
-      return 'uncertain' as const;
-    });
   }
 
   /** Host-only receipt recovery. This path can never dispatch or resolve a workspace write. */
@@ -1796,26 +1774,44 @@ export class LocodeArtifactService {
         !(await this.matchesArtifactStageOwner(stage))
       )
         throw new Error('Stage write identity is unavailable.');
-      if (stage.kind === 'artifact') {
-        const artifacts = stage.payload as StagedArtifact[];
-        return { fileIds: artifacts.map((artifact) => artifact.fileId), paths: [], nodeIds: [] };
-      }
-      if (stage.kind === 'file-operation') {
-        const batch = stage.payload as StagedFileOperationBatch;
-        // Copy only creates new nodes; it does not mutate its source.
-        const mutations = batch.operations.filter(
-          (operation) => operation.action !== 'copy' && operation.action !== 'mkdir',
-        );
-        return {
-          fileIds: [],
-          paths: mutations.flatMap((operation) => (operation.path ? [operation.path] : [])),
-          nodeIds: batch.preview
-            .filter((operation) => operation.action !== 'copy' && operation.action !== 'mkdir')
-            .map((operation) => operation.nodeId),
-        };
+      if (stage.kind === 'artifact' || stage.kind === 'file-operation') {
+        const { fileIds, paths, nodeIds } = stagedWriteScope(stage, false);
+        return { fileIds, paths, nodeIds };
       }
       throw new Error('Stage does not contain file write targets.');
     });
+  }
+
+  /** Local frozen identities only; other credentials never disclose a stage ID or body. */
+  async findUncertainFileWrites(query: Omit<UncertainWriteQuery, 'applicationId'> = {}) {
+    const scopes = await this.stageRepository.findUncertainWrites({
+      ...query,
+      applicationId: this.applicationId,
+    });
+    return scopes.map((scope) => ({
+      ...(scope.authContextHash === this.stageAuthContextHash ? { stageId: scope.stageId } : {}),
+      kind: scope.kind,
+      fileIds: scope.fileIds,
+      nodeIds: scope.nodeIds,
+      paths: scope.paths,
+    }));
+  }
+
+  private async assertNoUncertainFileWrites(
+    query: Omit<UncertainWriteQuery, 'applicationId'>,
+    stageId: string,
+    parentNodeIds: string[] = [],
+  ) {
+    const conflicts = await this.findUncertainFileWrites(query);
+    const parents = parentNodeIds.length
+      ? (await this.findUncertainFileWrites({ nodeIds: parentNodeIds })).filter(
+          (scope) => scope.kind === 'file-operation',
+        )
+      : [];
+    if ([...conflicts, ...parents].some((scope) => scope.stageId !== stageId))
+      throw new Error(
+        'NATIVE_WRITE_UNCERTAIN: A retained native write affects this target. Inspect its original receipt before overwriting it.',
+      );
   }
 
   /** Host-only frozen DB targets; this does not reselect, commit or mutate a stage. */
@@ -2118,6 +2114,21 @@ export class LocodeArtifactService {
         if (stage.state === 'completed' && stage.result) {
           return { ...stage.result, replayed: true };
         }
+        if (stage.workspaceCommitPending !== true)
+          await this.assertNoUncertainFileWrites(
+            stagedWriteScope(stage, false),
+            stageId,
+            (Array.isArray(stage.preparedRequest?.operations)
+              ? stage.preparedRequest.operations
+              : []
+            ).flatMap((operation) =>
+              isRecord(operation) &&
+              isRecord(operation.node) &&
+              typeof operation.node.parentId === 'string'
+                ? [operation.node.parentId]
+                : [],
+            ),
+          );
         const flowIssues = stage.payload.flatMap((artifact) =>
           artifact.input.fileType === 'flow'
             ? collectFlowTopologyIssues(artifact.input.content)
@@ -2604,6 +2615,8 @@ export class LocodeArtifactService {
           return { ...stage.result, replayed: true };
         }
         const staged = stage.payload;
+        if (stage.workspaceCommitPending !== true)
+          await this.assertNoUncertainFileWrites(stagedWriteScope(stage, false), stageId);
         const frozenGeneration = validateProjectGeneration(staged.expectedGeneration);
         if (stage.workspaceCommitPending !== true) this.projectGeneration.frozen(frozenGeneration);
         stage.state = 'running';
@@ -2694,6 +2707,8 @@ export class LocodeArtifactService {
             throw new Error(
               'PROJECT_WRITE_REQUEST_INVALID: frozen stage generation differs from its request.',
             );
+          if (stage.workspaceCommitPending !== true)
+            await this.assertNoUncertainFileWrites(stagedWriteScope(stage, false), stageId);
           const manifestToWrite = staged.preparedManifest!;
           let writeResult: SharedFileTreeWriteResult;
           try {
@@ -3620,7 +3635,7 @@ export class LocodeArtifactService {
               state: 'unverified',
               reason:
                 missing.get(String(target.targetFileId)) ??
-                'Complete registered requirement, dependency and saved target bindings are required.',
+                'Registered target checks, dependencies and saved native identity are required.',
             },
             callbackInvoked: true,
             automaticRetryAllowed: false,
@@ -3718,10 +3733,6 @@ export class LocodeArtifactService {
         if (!expected || !ledger) throw new Error('Registered acceptance binding is unavailable.');
         const item = ledger.items.find((candidate) => candidate.path === target)!;
         const current = await this.readBusinessAcceptanceArtifact(item);
-        const source = ledger.items.find(
-          (candidate) => candidate.path === ledger.requirements!.source,
-        )!;
-        const requirementSource = await this.readBusinessAcceptanceArtifact(source);
         const dependencies: Record<string, string> = {};
         const runtimeDependencyFingerprints: Record<string, string> = {};
         for (const path of Object.keys(expected.dependencies)) {
@@ -3741,6 +3752,7 @@ export class LocodeArtifactService {
           ...expected,
           generation: current.generation,
           fingerprint: current.fingerprint,
+          checks: structuredClone(item.checks),
           dependencies,
           ...(current.storageRevision ? { storageRevision: current.storageRevision } : {}),
           ...(current.runtimeSource
@@ -3751,10 +3763,6 @@ export class LocodeArtifactService {
                 },
               }
             : {}),
-          requirementSource: {
-            fileId: source.verification!.identity!.fileId!,
-            fingerprint: requirementSource.fingerprint,
-          },
         };
       },
     });

@@ -7,8 +7,8 @@ that serve this application; an isolated clarification does not need a full temp
 
 ## Reviewable clauses
 
-Assign stable IDs such as `REQ-001` when the source does not already supply them. Preserve existing
-IDs during edits; split/merge clauses with explicit predecessor links instead of recycling IDs.
+Numbering such as `REQ-001` is optional and useful only for discussion. Preserve existing references
+when editing, without requiring ID allocation or a machine-readable inventory.
 Each clause should identify:
 
 - Source and location, observed source version, and whether it is confirmed, proposed or pending.
@@ -53,18 +53,18 @@ draft approved based on extraction, formatting or a tool receipt.
 
 ## Changes and development handoff
 
-Record the change source, prior and new clause, decision/reason and affected requirement IDs in
+Record the change source, prior and new clause, decision/reason and affected source sections in
 the existing document's change record. Rejected or superseded requirements keep their IDs and
 history. Do not delete unimplemented clauses merely to improve completion counts.
 
 When an implementation plan exists, link the accepted change and affected artifact IDs/dependencies
 into that plan; re-open only evidence affected by the changed clause. Reuse
-`skill://locode/references/cross-domain-acceptance.md` for its existing requirement-source and
-versioned mapping contract. Acceptance wording belongs in the requirements; implementation checks
-and actual artifact identities are bound in the plan once discovered. Unknown targets remain
-pending. Do not maintain another editable progress ledger in the requirements document.
+`skill://locode/references/cross-domain-acceptance.md` for reviewing actual results against the
+requested behavior. Acceptance wording stays in the requirements; known artifact identities and
+evidence can be referenced in ordinary notes. Unknown targets remain unresolved. The plan is not
+a machine verification source or allocation table.
 
-The handoff identifies the confirmed scope/source version, requirement IDs, adopted rules,
+The handoff identifies the confirmed scope/source version, relevant clauses, adopted rules,
 acceptance clauses, optional ontology choice and unresolved dependencies. A requirement may be
 implemented by reusing an existing platform capability; record the evidence of that reuse during
 development rather than generating an unnecessary duplicate.

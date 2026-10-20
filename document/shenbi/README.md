@@ -9,7 +9,7 @@ ShenBi 帮助开发者从需求形成表、页面、API 与工作流，支持已
 | 阅读任务                             | 文档                                              |
 | ------------------------------------ | ------------------------------------------------- |
 | 运行时组成、两引擎与能力边界         | [架构](Description/architecture.md)               |
-| 完整需求分母、持久账本、状态与恢复   | [契约](Description/contracts.md)                  |
+| 当前任务、真实目标检查与会话恢复     | [契约](Description/contracts.md)                  |
 | 按需检索、上下文投影与计量           | [上下文](Description/context.md)                  |
 | 多工件身份、写前检查、stage/commit   | [工件开发链路](Description/artifact-lifecycle.md) |
 | 修改代码、Skills、工具及文档         | [开发与维护](Description/development.md)          |
