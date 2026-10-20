@@ -127,7 +127,7 @@ export interface LocodeCommitResult {
   warnings?: string[];
 }
 
-export interface LocodeWorkspaceNotCommittedProof {
+interface LocodeWorkspaceNotCommittedProofBase {
   status: 'not-committed';
   applicationId: string;
   operationId: string;
@@ -143,8 +143,16 @@ export interface LocodeWorkspaceNotCommittedProof {
   resolvedBy: string;
   nodeId: string;
   remoteId: string;
-  fileType: 'api';
 }
+
+export type LocodeWorkspaceNotCommittedProof = LocodeWorkspaceNotCommittedProofBase &
+  (
+    | { fileType: 'api' }
+    | {
+        fileType: 'md';
+        docType: 'plan';
+      }
+  );
 
 export interface LocodeArtifactResolutionResult {
   ok: boolean;

@@ -4,7 +4,7 @@ import type { LocodeStageRecord } from './stageRepository.js';
 import type { LocodeWorkspaceNotCommittedProof } from './types.js';
 import { isRecord } from './utils.js';
 
-export interface FrozenRecoveryIdentity {
+interface FrozenRecoveryIdentityBase {
   applicationId: string;
   operationId: string;
   transactionId: string;
@@ -16,6 +16,15 @@ export interface FrozenRecoveryIdentity {
   originalRequestJson: string;
   requestDigest: string;
 }
+
+type FrozenRecoveryScope =
+  | { fileType: 'api' }
+  | {
+      fileType: 'md';
+      docType: 'plan';
+    };
+
+export type FrozenRecoveryIdentity = FrozenRecoveryIdentityBase & FrozenRecoveryScope;
 
 const hex = /^[a-f0-9]{64}$/;
 function required(value: unknown): string {
@@ -32,25 +41,41 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     !Array.isArray(stage.payload) ||
     stage.payload.length !== 1
   )
-    throw new Error('WORKSPACE_RESOLUTION_UNSUPPORTED: only one frozen new API is supported.');
+    throw new Error(
+      'WORKSPACE_RESOLUTION_UNSUPPORTED: only one frozen new API or existing plan update is supported.',
+    );
   const op = request.operations[0];
   const artifact = stage.payload[0];
   if (
     !isRecord(op) ||
     op.kind !== 'upsert' ||
-    op.fileType !== 'api' ||
     op.publish !== false ||
     !isRecord(op.node) ||
     !isRecord(op.draft) ||
-    op.expectedNodeRevision !== undefined ||
-    op.expectedContentRevision !== undefined ||
     !isRecord(artifact) ||
-    artifact.operation !== 'create' ||
-    !isRecord(artifact.input) ||
-    artifact.input.fileType !== 'api'
+    !isRecord(artifact.input)
   )
     throw new Error(
-      'WORKSPACE_RESOLUTION_UNSUPPORTED: updates, batches and publishing are excluded.',
+      'WORKSPACE_RESOLUTION_UNSUPPORTED: only unpublished new API or existing plan updates are supported.',
+    );
+  const api =
+    op.fileType === 'api' &&
+    artifact.operation === 'create' &&
+    artifact.input.fileType === 'api' &&
+    op.expectedNodeRevision === undefined &&
+    op.expectedContentRevision === undefined;
+  const plan =
+    op.fileType === 'md' &&
+    artifact.operation === 'update' &&
+    artifact.input.fileType === 'md' &&
+    artifact.input.docType === 'plan' &&
+    op.node.docType === 'plan' &&
+    op.draft.docType === 'plan' &&
+    typeof op.expectedNodeRevision === 'string' &&
+    op.expectedNodeRevision.length > 0;
+  if (!api && !plan)
+    throw new Error(
+      'WORKSPACE_RESOLUTION_UNSUPPORTED: only unpublished new API or existing plan updates are supported.',
     );
   const nodeId = required(op.nodeId);
   const remoteId = required(op.remoteId);
@@ -58,12 +83,25 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     nodeId !== remoteId ||
     op.node.id !== nodeId ||
     op.node.remoteId !== remoteId ||
-    op.node.fileType !== 'api' ||
-    op.draft.optApiId !== remoteId ||
+    op.node.fileType !== op.fileType ||
     op.draft.applicationId !== stage.applicationId ||
     artifact.fileId !== remoteId
   )
     throw new Error('WORKSPACE_RESOLUTION_INVALID: frozen artifact identities disagree.');
+  let scope: FrozenRecoveryScope;
+  if (api) {
+    if (op.draft.optApiId !== remoteId)
+      throw new Error('WORKSPACE_RESOLUTION_INVALID: frozen artifact identities disagree.');
+    scope = { fileType: 'api' };
+  } else {
+    if (
+      op.node.type !== 'file' ||
+      op.draft.docId !== remoteId ||
+      (artifact.input.fileId !== undefined && artifact.input.fileId !== remoteId)
+    )
+      throw new Error('WORKSPACE_RESOLUTION_INVALID: frozen plan identities disagree.');
+    scope = { fileType: 'md', docType: 'plan' };
+  }
   const originalRequestJson = JSON.stringify(request);
   return {
     applicationId: stage.applicationId,
@@ -76,6 +114,7 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     remoteId,
     originalRequestJson,
     requestDigest: sha256Hex(originalRequestJson),
+    ...scope,
   };
 }
 
@@ -144,7 +183,8 @@ export function readRecoveryOutcome(
     r.fenced !== true ||
     r.nodeId !== expected.nodeId ||
     r.remoteId !== expected.remoteId ||
-    r.fileType !== 'api' ||
+    r.fileType !== expected.fileType ||
+    (expected.fileType === 'md' && r.docType !== expected.docType) ||
     typeof r.fingerprint !== 'string' ||
     !hex.test(r.fingerprint)
   )
@@ -177,7 +217,12 @@ export function readRecoveryOutcome(
     resolvedBy: required(r.resolvedBy),
     nodeId: expected.nodeId,
     remoteId: expected.remoteId,
-    fileType: 'api',
+    ...(expected.fileType === 'md'
+      ? {
+          fileType: 'md' as const,
+          docType: 'plan' as const,
+        }
+      : { fileType: 'api' as const }),
   };
   if (options.priorProof && JSON.stringify(proof) !== JSON.stringify(options.priorProof))
     throw new Error('WORKSPACE_RESOLUTION_MISMATCH: durable proof changed between observations.');

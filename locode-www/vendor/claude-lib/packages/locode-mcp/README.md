@@ -52,6 +52,14 @@ Developers choose the tasks ShenBi should execute and when to update the plan. T
 and approval operations return their actual native results independently of the plan. Host-only
 acceptance uses the existing task ledger and fresh resource readback, never Markdown claims.
 
+For retained uncertain writes, `artifact_resolve_uncertain` reads the original outcome. Under
+explicit repair authorization, `confirmResolve:true` can prove and fence one unpublished new API
+or one existing Markdown plan update with its original request identity. It never
+replays the original commit or changes the plan. The server must retain a complete receipt/history
+window; unsupported requests or mismatched proof remain unresolved. A lost resolver response allows only
+original receipt reads. Defer an unresolved file's write and continue independent work; deleting
+storage or changing a stage flag is not a recovery action.
+
 Saved API runtime proof binds the actual native application/file/executor, this run's assertions,
 complete implementation and test definitions, requirement revisions, dependencies and project
 generation. Only `tests[].lastRun` execution metadata is excluded from its semantic fingerprint;

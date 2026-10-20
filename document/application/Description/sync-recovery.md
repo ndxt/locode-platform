@@ -41,3 +41,11 @@ API 和流程保存时仅兼容本应用精确的 `applicationId_files`、`appli
 ## 验证边界
 
 原Cloud入口HTTP200未确认后台加载版本/历史队列，部署和存量恢复须核原receipt、实际版本与当前对象，不重放旧提交。来源为Git b9177d40d的workspace-sync-recovery-20260923。
+
+## 未确认计划写入的人工处理
+
+`NATIVE_WRITE_UNCERTAIN` 表示同一真实文件存在已派发但结果未确认的旧请求；新Edit在执行前被拒绝，`failed`不证明服务器没有保存。先保留原stage、operation/transaction、generation和冻结请求，读取原操作回执及实际文件；日志只能解释异常，日志中的待绑定JSON不是提交证明。
+
+让ShenBi调用现有 `artifact_resolve_uncertain`，传原 `applicationId`、`stageId`，默认只核查。需要解除且已明确授权时，传 `confirmResolve:true`：服务器沿用原应用/工作区事务锁及完整保留历史、原回执核验；证明未提交后只封闭这次旧请求，不保存计划内容。客户端独立读回同一原生证明后收束原stage，历史记录和冻结请求保留。人工编辑器保存不受Agent stage门拦截；用户已手改计划也不影响旧请求收尾。解除后ShenBi重新读取当前计划，再按新的修改意图执行普通Edit。
+
+此入口仅支持单个未发布新API和单份既有Markdown计划更新，不是通用强制忽略。历史被裁剪、原身份缺失、无权及证明错配时保持未解决；响应丢失后只查原operation，不再次确认或重发。此时可暂缓ShenBi对该文件的进度回写，在当前会话说明已完成工作并继续其它无依赖任务；不能通过清浏览器存储、改pending标志、改名另存或换会话绕过。没有证据时可忽略本次文档回写任务，不能把未知提交标成成功或未提交。

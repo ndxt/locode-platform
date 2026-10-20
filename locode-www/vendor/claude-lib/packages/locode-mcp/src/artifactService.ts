@@ -2220,14 +2220,13 @@ export class LocodeArtifactService {
     return this.stageRepository
       .withLease<LocodeArtifactResolutionResult>(stageId, async () => {
         const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
-        if (
-          !stage ||
-          stage.kind !== 'artifact' ||
-          stage.applicationId !== this.applicationId ||
-          stage.authContextHash !== this.stageAuthContextHash
-        )
+        if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId)
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         const identity = frozenRecoveryIdentity(stage);
+        // Original-operation GET and resolver POST both require current backend developer authority.
+        // Only this validated plan scope can retire an old-token request; API ownership is unchanged.
+        if (identity.fileType !== 'md' && stage.authContextHash !== this.stageAuthContextHash)
+          throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         const base = {
           stageId,
           applicationId: this.applicationId,

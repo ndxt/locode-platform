@@ -254,6 +254,15 @@ blindly. Retry known transient failures with a bounded policy. Quota exhaustion 
 HTTP 402), authentication/access failures and user cancellation require retained progress and
 clear status; do not endlessly retry or claim completion.
 
+For an uncertain new API or a single existing Markdown plan update, use
+`artifact_resolve_uncertain` with the retained stage ID to inspect its original outcome.
+Within explicit repair authorization, `confirmResolve:true` asks the existing native resolver
+to prove non-commit and fence that original request; it never resends the saved content.
+Only an exact native proof closes the stage. A lost resolver response permits receipt reads
+only. Missing history, changed targets or denied access stay unresolved; preserve the record,
+defer that file's write and continue independent work. Do not clear storage, change IDs or
+edit pending flags to bypass the protection.
+
 For verification backoff, respect both the batch-wide and per-target retry timestamps. A deferred
 read is not queued work and an old `checkedAt` is not fresh evidence. `deferredVerification` retains
 the count/earliest retry; `nextBatch` omits cooling reads without removing them from the denominator.

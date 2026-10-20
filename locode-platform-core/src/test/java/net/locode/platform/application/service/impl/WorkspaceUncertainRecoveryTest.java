@@ -6,6 +6,8 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -32,6 +34,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 
 /** Actual isolated H2 gate/workspace transactions and races; never connects to a server. */
 class WorkspaceUncertainRecoveryTest {
+    private static final String PLAN_ID = "0123456789abcdef0123456789abcdef";
     private ProjectWriteGateManagerH2Test.Environment env;
     private WorkspaceSyncManagerImpl implementation;
     private OptApiInfoManager apis;
@@ -84,6 +87,46 @@ class WorkspaceUncertainRecoveryTest {
 
     private JSONObject stored() {
         return JSON.parseObject(env.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where APPLICATION_ID='app' and DOC_TYPE='workspace'", String.class));
+    }
+
+    private WorkspaceSyncCommitCommand planRequest() {
+        var command = request();
+        command.setOperationId("unknown-plan");
+        command.setTransactionId("original-plan-tx");
+        command.setBaseRevision("2");
+        var operation = new WorkspaceSyncOperation();
+        operation.setKind("upsert"); operation.setNodeId(PLAN_ID); operation.setRemoteId(PLAN_ID);
+        operation.setFileType("md"); operation.setPublish(false);
+        operation.setExpectedNodeRevision("2"); operation.setExpectedContentRevision("2");
+        operation.setNode(JSONObject.of("id", PLAN_ID, "remoteId", PLAN_ID, "type", "file", "fileType", "md",
+                "docType", "plan", "name", "Plan", "parentId", "folder", "createdAt", 1, "updatedAt", 1));
+        operation.setDraft(JSONObject.of("docId", PLAN_ID, "applicationId", "app", "docType", "plan",
+                "docName", "Plan", "docContent", "# proposed progress", "deleted", false));
+        command.setOperations(List.of(operation));
+        return command;
+    }
+
+    private void seedPlan() {
+        var create = planRequest(); create.setOperationId("create-plan"); create.setTransactionId("create-plan-tx");
+        create.setBaseRevision("1");
+        create.getOperations().get(0).setExpectedNodeRevision(null);
+        create.getOperations().get(0).setExpectedContentRevision(null);
+        create.getOperations().get(0).getDraft().put("docContent", "# retained plan");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.workspace.commit("app", create, env.user);
+        }
+    }
+
+    private String planBody() {
+        return env.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, PLAN_ID);
+    }
+
+    private void unrelatedCommit() {
+        var other = anchor(); other.setOperationId("unrelated"); other.setTransactionId("unrelated-tx");
+        other.setBaseRevision("2");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.workspace.commit("app", other, env.user);
+        }
     }
 
     private void edit(Consumer<JSONObject> mutate) {
@@ -265,6 +308,136 @@ class WorkspaceUncertainRecoveryTest {
         resolve(request());edit(w -> w.getJSONObject("workspaceSync").put("recentOperations",new JSONArray()));
         assertEquals("not-committed",env.workspace.getOperationReceipt("app","unknown-op").getString("status"));
         try(var security=Mockito.mockStatic(SecurityMetadata.class)){assertThrows(ObjectException.class,()->env.workspace.commit("app",request(),env.user));}
+    }
+
+    @Test
+    void manuallyUpdatedPlanCanCloseOnlyItsOldOperationWithoutChangingCurrentContent() {
+        seedPlan();
+        var manual = planRequest(); manual.setOperationId("manual-save"); manual.setTransactionId("manual-save-tx");
+        manual.getOperations().get(0).getDraft().put("docContent", "# current human edit");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) { env.workspace.commit("app", manual, env.user); }
+        JSONObject manifest = stored().getJSONObject("fileTree");
+        long revision = env.applications.getObjectById("app").getProjectRevision();
+        JSONObject proof = resolve(planRequest()).getJSONObject("result");
+        assertEquals("not-committed", proof.getString("status"));
+        assertEquals("md", proof.getString("fileType")); assertEquals("plan", proof.getString("docType"));
+        assertFalse(proof.containsKey("expectedNodeRevision")); assertFalse(proof.containsKey("expectedContentRevision"));
+        assertEquals("# current human edit", planBody()); assertEquals(manifest, stored().getJSONObject("fileTree"));
+        assertEquals("3", stored().getJSONObject("workspaceSync").getString("revision"));
+        assertEquals(revision + 1, env.applications.getObjectById("app").getProjectRevision());
+        assertEquals(proof, env.workspace.getOperationReceipt("app", "unknown-plan").getJSONObject("result"));
+        assertEquals(proof, resolve(planRequest()).getJSONObject("result"));
+        assertEquals(revision + 1, env.applications.getObjectById("app").getProjectRevision());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ObjectException error = assertThrows(ObjectException.class, () -> env.workspace.commit("app", planRequest(), env.user));
+            assertEquals("WORKSPACE_OPERATION_FENCED", ((JSONObject) error.getObjectData()).getString("code"));
+        }
+        edit(w -> w.getJSONObject("workspaceSync").put("recentOperations", new JSONArray()));
+        assertEquals("not-committed", env.workspace.getOperationReceipt("app", "unknown-plan").getString("status"));
+    }
+
+    @Test
+    void planRecoveryOnlyAcceptsOneUnpublishedFrozenPlanWithMatchingApplicationAndIds() throws Exception {
+        List<Consumer<WorkspaceSyncCommitCommand>> changes = List.of(
+                c -> { c.getOperations().get(0).setKind("delete"); c.getOperations().get(0).setNode(null); },
+                c -> { c.getOperations().get(0).setExpectedNodeRevision(null); c.getOperations().get(0).setExpectedContentRevision(null); },
+                c -> c.getOperations().get(0).getNode().put("docType", "requirement"),
+                c -> c.getOperations().get(0).getDraft().put("docType", "requirement"),
+                c -> c.getOperations().get(0).getDraft().put("applicationId", "other"),
+                c -> c.getOperations().get(0).getDraft().put("docId", "different"),
+                c -> c.setOperations(List.of(c.getOperations().get(0), c.getOperations().get(0))));
+        for (var change : changes) {
+            setup(); seedPlan(); var command = planRequest(); change.accept(command);
+            JSONObject before = stored();
+            assertEquals("SCOPE_UNSUPPORTED", resolve(command).getString("reason"));
+            assertEquals(before, stored()); assertEquals("# retained plan", planBody());
+        }
+        setup(); seedPlan(); var publishing = planRequest(); publishing.getOperations().get(0).setPublish(true);
+        JSONObject before = stored();
+        assertThrows(ObjectException.class, () -> resolve(publishing)); assertEquals(before, stored());
+    }
+
+    @Test
+    void planRecoveryDoesNotUseContinuousChangesWithoutEveryRetainedReceipt() throws Exception {
+        for (int missing : List.of(1, 2)) {
+            setup(); seedPlan(); unrelatedCommit();
+            edit(w -> w.getJSONObject("workspaceSync").getJSONArray("recentOperations").remove(missing));
+            assertFalse(env.workspace.getChanges("app", "2").getBooleanValue("resetRequired"));
+            assertEquals("RECEIPT_WINDOW_UNPROVEN", resolve(planRequest()).getString("reason"));
+            assertNull(stored().getJSONObject("workspaceSync").get("resolvedOperations"));
+        }
+    }
+
+    @Test
+    void committedPlanReceiptTakesPriorityOverNowAdvancedTargetVersions() {
+        seedPlan(); var command = planRequest();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) { env.workspace.commit("app", command, env.user); }
+        JSONObject before = stored();
+        assertEquals("committed", resolve(command).getString("status"));
+        assertEquals(before, stored()); assertEquals("# proposed progress", planBody());
+        command.getOperations().get(0).getDraft().put("docContent", "# changed frozen request");
+        assertEquals("REQUEST_MISMATCH", resolve(command).getString("reason"));
+    }
+
+    @Test
+    void planFenceRequiresPlanProofAndTheSameOriginalRequestBytes() {
+        seedPlan(); resolve(planRequest());
+        JSONObject original = stored();
+        edit(w -> w.getJSONObject("workspaceSync").getJSONArray("resolvedOperations").getJSONObject(0).put("docType", "requirement"));
+        assertEquals("unknown", env.workspace.getOperationReceipt("app", "unknown-plan").getString("status"));
+        assertEquals("REQUEST_MISMATCH", resolve(planRequest()).getString("reason"));
+        env.jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_TYPE='workspace'", original.toJSONString());
+        var command = planRequest(); command.getOperations().get(0).getDraft().put("docContent", "different");
+        assertEquals("REQUEST_MISMATCH", resolve(command).getString("reason"));
+    }
+
+    @Test
+    void planFenceWriteFailureRollsBackOnlyTheAttemptedFenceAndCounter() {
+        seedPlan(); JSONObject before = stored();
+        var documents = (ApplicationDocumentManager) ReflectionTestUtils.getField(implementation, "applicationDocumentManager");
+        var failing = Mockito.mock(ApplicationDocumentManager.class, org.mockito.AdditionalAnswers.delegatesTo(documents));
+        ReflectionTestUtils.setField(implementation, "applicationDocumentManager", failing);
+        Mockito.doAnswer(call -> {
+            documents.updateLockedDocument(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3));
+            throw new IllegalStateException("synthetic fence response failure");
+        }).when(failing).updateLockedDocument(any(), anyString(), anyString(), any());
+        long revision = env.applications.getObjectById("app").getProjectRevision();
+        assertThrows(IllegalStateException.class, () -> resolve(planRequest()));
+        assertEquals(before, stored()); assertEquals("# retained plan", planBody());
+        assertEquals(revision, env.applications.getObjectById("app").getProjectRevision());
+    }
+
+    @Test void planResolverWaitsForOriginalCommit() throws Exception { planRace(false); }
+    @Test void planResolverWaitsForOriginalRollbackAndFencesLateCommit() throws Exception { planRace(true); }
+
+    private void planRace(boolean rollback) throws Exception {
+        seedPlan();
+        var documents = (ApplicationDocumentManager) ReflectionTestUtils.getField(implementation, "applicationDocumentManager");
+        var blocking = Mockito.mock(ApplicationDocumentManager.class, org.mockito.AdditionalAnswers.delegatesTo(documents));
+        ReflectionTestUtils.setField(implementation, "applicationDocumentManager", blocking);
+        CountDownLatch entered = new CountDownLatch(1), release = new CountDownLatch(1);
+        Mockito.doAnswer(call -> {
+            ApplicationDocument result = documents.saveWorkspaceDocument(call.getArgument(0), call.getArgument(1));
+            entered.countDown();
+            if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timeout");
+            if (rollback) throw new IllegalStateException("synthetic original rollback");
+            return result;
+        }).when(blocking).saveWorkspaceDocument(any(), anyString());
+        var pool = Executors.newFixedThreadPool(2);
+        try {
+            var writer = pool.submit(() -> { try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                return env.workspace.commit("app", planRequest(), env.user);
+            }});
+            assertTrue(entered.await(5, TimeUnit.SECONDS)); var resolver = pool.submit(() -> resolve(planRequest()));
+            assertThrows(TimeoutException.class, () -> resolver.get(150, TimeUnit.MILLISECONDS)); release.countDown();
+            if (rollback) assertThrows(java.util.concurrent.ExecutionException.class, () -> writer.get(5, TimeUnit.SECONDS));
+            else writer.get(5, TimeUnit.SECONDS);
+            assertEquals(rollback ? "not-committed" : "committed", resolver.get(5, TimeUnit.SECONDS).getString("status"));
+            assertEquals(rollback ? "# retained plan" : "# proposed progress", planBody());
+            if (rollback) { try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                assertThrows(ObjectException.class, () -> env.workspace.commit("app", planRequest(), env.user));
+            }}
+        } finally { release.countDown(); pool.shutdownNow(); }
     }
 
     @Test

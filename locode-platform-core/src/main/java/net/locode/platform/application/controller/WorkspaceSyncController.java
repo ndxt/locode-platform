@@ -98,7 +98,7 @@ public class WorkspaceSyncController extends BaseController {
         return workspaceSyncManager.getOperationReceipt(applicationId, operationId);
     }
 
-    @Operation(summary = "核验并封闭未知的新增API提交", description = "持有原写入锁核验完整保留历史，仅有缺失不能判定未提交；不重放原写入")
+    @Operation(summary = "核验并封闭未知的新增API或计划更新", description = "持有原写入锁核验完整保留历史及原冻结请求；仅封闭原操作，不保存计划或重放原写入，人工后续保存不受影响")
     @PostMapping("/{applicationId}/operations/{operationId}/resolve-uncertain")
     @CertificateFilter
     @WrapUpResponseBody

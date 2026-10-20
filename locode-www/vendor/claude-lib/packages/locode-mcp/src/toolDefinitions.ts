@@ -1326,7 +1326,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
     description:
-      'Resolve an already-dispatched uncertain artifact stage using its original frozen request. Default only reads the original native outcome; confirmResolve:true may ask the native transaction resolver to prove absence and permanently fence one new, unpublished API operation. This never commits, publishes, edits the frozen request/generation or replays the original write. Exact durable not-committed proof closes the old stage; any new intent requires fresh read/diff/review and a new stage. Unknown, unsupported or mismatched proof remains blocked. A lost resolver response permits only later receipt reads, never blind POST replay.',
+      'Resolve an already-dispatched uncertain artifact stage using its original frozen request. Default only reads the original native outcome; confirmResolve:true may ask the existing native transaction resolver to prove non-commit and permanently fence one new unpublished API or one existing unpublished Markdown plan update. Current backend application-development authority may retire a retained plan request after token rotation. This never reads or changes the current plan, commits, publishes, edits the frozen request/generation or replays the original write. Exact durable not-committed proof closes the old stage; any new intent requires fresh read/diff/review and a new stage. Unknown, unsupported or mismatched proof remains blocked. A lost resolver response permits only later receipt reads, never blind POST replay.',
     inputSchema: {
       type: 'object',
       properties: {
