@@ -107,7 +107,7 @@ export async function protectUncertainArtifactWrite(
     return a === b || a.startsWith(b + '/') || b.startsWith(a + '/');
   };
   for (const scope of scopes) {
-    if (scope.stageId && scope.stageId === originalStageId) continue;
+    if (scope.stageId === originalStageId) continue;
     let matched =
       scope.fileIds.some((id) => fileIds.includes(id)) ||
       scope.nodeIds.some((id) => nodeIds.includes(id));
@@ -140,9 +140,6 @@ export async function protectUncertainArtifactWrite(
       );
       matched = canonicalPaths.some((candidate) => overlaps(candidate, canonical));
     }
-    if (matched)
-      throw new Error(
-        'NATIVE_WRITE_UNCERTAIN: A retained native write affects this target. Inspect its original receipt before overwriting it.',
-      );
+    if (matched) throw service.uncertainFileWriteError(scope);
   }
 }

@@ -243,9 +243,17 @@ describe('native unresolved file writes protect their targets without session or
     ).rejects.toThrow(/NATIVE_WRITE_UNCERTAIN/);
     expect(f.fetchImpl).not.toHaveBeenCalled();
   });
-  it('keeps the real target protected across session and auth token changes without exposing another owner stage', async () => {
+  it('keeps rotated-token writes blocked with a usable original stage reference and no private data', async () => {
     const f = await fixture();
-    const original = await f.repository.get(pending.stageId);
+    const original = (await f.repository.get(pending.stageId))!;
+    original.payload = [
+      {
+        fileId: pending.fileId,
+        input: { fileType: 'md', docType: 'plan', source: 'private-original-plan-body' },
+      },
+    ];
+    original.error = 'private-backend-diagnostic';
+    await f.repository.update(original);
     const rotated = new LocodeArtifactService({
       applicationId: 'app',
       authToken: 'new-token',
@@ -254,22 +262,37 @@ describe('native unresolved file writes protect their targets without session or
     });
     const scopes = await rotated.findUncertainFileWrites({ fileIds: [pending.fileId] });
     expect(scopes).toHaveLength(1);
-    expect(scopes[0]).not.toHaveProperty('stageId');
+    expect(scopes[0]).toHaveProperty('stageId', pending.stageId);
     expect(scopes[0]).not.toHaveProperty('authContextHash');
+    expect(scopes[0]).not.toHaveProperty('payload');
     const context = {
       ...f.context,
       agentId: 'another-root',
       services: { ...f.context.services, sessionId: 'another-session' },
     };
     const options = { ...f.options, locodeArtifactService: rotated };
-    await expect(
-      protectUncertainArtifactWrite(
-        f.tool(prefix + 'artifact__stage'),
-        { artifacts: [{ fileId: pending.fileId }] },
-        context,
-        options,
-      ),
-    ).rejects.toThrow(/NATIVE_WRITE_UNCERTAIN/);
+    const rejected = protectUncertainArtifactWrite(
+      f.tool(prefix + 'artifact__stage'),
+      { artifacts: [{ fileId: pending.fileId }] },
+      context,
+      options,
+    );
+    await expect(rejected).rejects.toThrow(
+      `mcp__locode_artifact__resolve_uncertain({"stageId":"${pending.stageId}"})`,
+    );
+    await expect(rejected).rejects.toThrow(/read-only by default/);
+    await expect(rejected).rejects.toThrow(
+      `mcp__locode_artifact__commit({"stageId":"${pending.stageId}"}) reads the already-dispatched original receipt for its original owner`,
+    );
+    await expect(rejected).rejects.toThrow(
+      /supports one unpublished new API or existing plan update only/,
+    );
+    await expect(rejected).rejects.toThrow(/existing scope and owner permissions still apply/);
+    const message = await rejected.catch((error: Error) => error.message);
+    expect(message).not.toContain('private-original-plan-body');
+    expect(message).not.toContain('private-backend-diagnostic');
+    expect(message).not.toContain(original.authContextHash);
+    expect(message).not.toContain('new-token');
     await expect(
       protectUncertainArtifactWrite(
         f.tool(prefix + 'artifact__stage'),
@@ -279,6 +302,19 @@ describe('native unresolved file writes protect their targets without session or
       ),
     ).resolves.toBeUndefined();
     expect(await f.repository.get(pending.stageId)).toEqual(original);
+    expect(f.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('does not return another application original stage even when target identities match', async () => {
+    const f = await fixture();
+    const original = (await f.repository.get(pending.stageId))!;
+    await f.repository.delete(pending.stageId);
+    original.applicationId = 'another-app';
+    await f.repository.put(original);
+    expect(await f.service.findUncertainFileWrites({ fileIds: [pending.fileId] })).toEqual([]);
+    await expect(
+      f.check(prefix + 'artifact__stage', { artifacts: [{ fileId: pending.fileId }] }),
+    ).resolves.toBeUndefined();
     expect(f.fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -296,7 +332,9 @@ describe('native unresolved file writes protect their targets without session or
     };
     await f.repository.put(stage);
     const original = await f.repository.get(pending.stageId);
-    await expect(f.service.commitStage(stage.id)).rejects.toThrow(/NATIVE_WRITE_UNCERTAIN/);
+    await expect(f.service.commitStage(stage.id)).rejects.toThrow(
+      `mcp__locode_artifact__resolve_uncertain({"stageId":"${pending.stageId}"})`,
+    );
     expect(await f.repository.get(stage.id)).toEqual(stage);
     expect(await f.repository.get(pending.stageId)).toEqual(original);
     expect(f.fetchImpl).not.toHaveBeenCalled();
@@ -367,7 +405,7 @@ describe('native unresolved file writes protect their targets without session or
       effects: { workspaceWriteTargets: () => ['/workspace/docs/Plan.md'] },
     };
     await expect(protectUncertainArtifactWrite(write, {}, f.context, f.options)).rejects.toThrow(
-      /NATIVE_WRITE_UNCERTAIN/,
+      'mcp__locode_file_operation__commit({"stageId":"unknown-directory"})',
     );
     await expect(
       f.check(prefix + 'artifact__stage', { paths: [{ path: '/workspace/Other.api.json' }] }),

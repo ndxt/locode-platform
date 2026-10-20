@@ -193,4 +193,16 @@ TestOnt02 本轮试点已由用户结束。以下场景保留为以后明确任�
 
 证据统一为 `Temp/locode-plan-unblock-20261020/load`：fresh-before备份、原始load/resolve-preservation-result.json及逐项根审、after-original-operation-receipt.json、after-original-stage-close终态备份、original-stage-closed.png、one-shot维护目录。原比较的reviewRequired和跳测日志不覆盖；真实原回执和UI结果分别保留。
 
-复盘三项后续方向仅分析未实施：错误中提供已授权开发者可用的原回执引用；统一真实MCP输出与既有上下文去重格式；收敛数据库异常日志的超长正文。现有公开文件读取已去除重复docContent，不能再列作未修缺陷；本轮不新增恢复状态/队列、兼容层或试点补验收。具体范围见 [一期计划](../process/01-sop-phase-one-plan.md#6-后续范围)。
+当时复盘三项方向仅分析未实施：错误中提供已授权开发者可用的原回执引用；统一真实MCP输出与既有上下文去重格式；收敛数据库异常日志的超长正文。现有公开文件读取已去除重复docContent，不能再列作未修缺陷；后续用户明确委托的最小实现见下节。
+
+## 三项通用最小修复（2026-10-20）
+
+以 `296b3c8a4` 为基线，在 `D:/wt/shenbi-common-minimal-20261020` 隔离修改，不继续试点业务、不写试点验收代码、不增加状态/恢复流程/兼容解析。产品范围仅MCP安全引用与共享错误文本、Bridge复用该错误、RuntimeTools两行JSON格式，以及后台两个标准Boot日志属性；没有新增Java生产代码或依赖，未修改用户YAML。
+
+- 未知写：同应用保留原stageId，错误提供既有原回执读取工具及适用范围；不同应用不披露引用。保留原owner/后端权限、不返回原正文/凭据，不重放未知写。原生写保护15/15通过；MCP恢复62项和stage仓库9项属于全套子集，不另加总。
+- 去重：真实嵌入式file_read输出直接进入既有资源投影。旧缩进输出已在新回归上复现duplicateBodyOf缺失，紧凑JSON修复后通过；原完整消息、data、内部原生正文保留，来源移出上下文及revision变化保留全文。contextProjection/runtimeTools共30/30包含在MCP全套；既有file-read/mcp-resource投影25/25另通过。未改变核心去重/失效规则，不推算真实模型净耗时或token收益。
+- 日志：`SqlParameterLoggingTest`真实JUnit3/3通过，显式 `-DskipTests=false`；读取实际console/file配置，以框架真实异常验证约1 MB参数及换行、root/cause栈、普通message打印和普通多行日志。输出省略参数行，SQL模板、异常类型/代码位置保留，异常对象及原SQLState/errorCode不改。首次测试编译失败已纠正，原失败日志保留，不算通过。
+
+最终共享MCP全套1056项：1055通过、0失败、1项既有Windows符号链接跳过。当前隔离MCP和Bridge源码构建通过，Bridge必需CSS已随构建复制；未写活跃工作区产物或共享依赖。必要回归均运行真实拥有代码，不从document加载夹具。独审分别确认日志属性单向引用、Logback不会追加未过滤异常栈，以及同应用引用不改变提交权限。
+
+隔离阶段缺少Vitest入口、MCP dist和core第三方依赖的尝试未执行断言，不计通过；补齐仅隔离只读依赖链接、构建当前隔离MCP后上述测试通过。证据统一为 `Temp/shenbi-common-minimal-20261020` 的context-dedup、receipt-reference、logging和combined目录。未启动模型/服务、执行业务API或重放原操作；源码合并推送与运行加载分开记录，不把代码验证冒充试点业务验收。

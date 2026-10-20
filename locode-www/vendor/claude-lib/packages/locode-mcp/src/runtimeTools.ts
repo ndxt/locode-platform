@@ -653,8 +653,8 @@ export function createLocodeArtifactRuntimeTools(
             output = await appendSavedTestRunResult(input, output, options);
           }
           return isLocodeExecutionFailure(definition.name, output)
-            ? toolError(JSON.stringify(output, null, 2), output)
-            : toolResult(JSON.stringify(output, null, 2), output);
+            ? toolError(JSON.stringify(output), output)
+            : toolResult(JSON.stringify(output), output);
         } catch (error) {
           if (error instanceof LocodeToolInputValidationError) {
             return toolError(error.message, {

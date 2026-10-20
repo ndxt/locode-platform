@@ -14,6 +14,8 @@
 
 重复正文缩减只改变 provider 可见请求，不改存储的原工具结果。只有同一请求内真实成功、完整字符串、URI/来源身份一致的前一正文，才可以提供引用证明；clipped text、错误、对象值、URI 不同或不完整 tool group 不能当完整来源。
 
+嵌入式MCP的普通结构化工具结果使用紧凑JSON文本，与现有资源投影合同一致；完整data、原生正文及版本不裁剪。真实工具输出可直接进入既有重复读取投影，来源移出上下文或版本变化时仍保留全文。旧会话已保存的缩进文本保持原值，不增加旧格式兼容解析，也不以该局部修复推算整轮耗时或token收益。
+
 压缩摘要不算完整 Skill 指令或 reference。压缩删去原证明后，被保留的副本必须提升为完整来源。Inline/slash/preload 使用共同的 retained instruction identity（名称、版本、来源、路径和参数）；相同保留正文只去掉指令重复，provider 读取和当前 context patch 仍执行；Fork Skill 总在隔离 child 运行。
 
 上下文估算依据实际 provider 投影，工具参数、历史 reasoning 与图片纳入；UI 元数据和存储重复体不计入。来源 bucket 是 message/tool-result 估算的分区，不是额外 token；内联 Skill 和精确 Skill resource 有独立 bucket。自动压缩后重新度量真实出站请求，再发出 request-linked context event。本地 fallback token counter 明示，不冒称供应商账单。

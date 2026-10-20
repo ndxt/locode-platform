@@ -16,6 +16,8 @@ validate/diff用于正式候选及已选当前基线；stage只暂存审核范�
 
 未知写入：首次POST前保存workspaceCommitPending。重建/再次调用仅GET原operation，核applicationId/operationId/transactionId；matched committed才收束，缺席/错配/403/暂时失败保持unknown且不POST。完成stage重放原回执；不能新stage/新ID/重跑业务补证。具体编排见[ShenBi契约](../../shenbi/Description/contracts.md)。
 
+同应用的未知写保护错误提供原stageId及既有回执读取工具，凭据变化不再隐藏该引用；引用本身不授予权限，不披露原正文、认证指纹或凭据。artifact/file-operation的原commit仅在已派发原stage上读取原回执，原owner校验保留；artifact的显式核验/封闭入口仍限下述既有范围。不同应用的stage引用不返回，也不增加自动重试或恢复流程。
+
 `artifact_resolve_uncertain` 复用原stage和原请求核对结果；显式修复授权下的 `confirmResolve:true` 只请求原生核验并封闭旧请求，不重发提交。支持范围限单个未发布新API或单份既有Markdown计划更新；服务器在原事务锁内复用完整历史及回执证明，并持久保存禁止迟到原请求的证明。仅严格匹配的原生证明才将stage收束为既有 `closed-not-committed`，不删历史或改冻结请求。计划核查使用当前服务器应用开发权限，凭证更新不改写历史认证指纹；其它写操作的owner校验不变。用户已经手改计划不影响旧操作收尾，此接口不核当前正文仍为旧版，也不写计划。响应丢失后只读原回执，证据不足时只暂缓该文件写入，不阻断无关任务。手工操作见[同步恢复](../../application/Description/sync-recovery.md#未确认计划写入的人工处理)。
 
 菜单与角色权限分开：menu_commit不证明角色/API/data scope授权；原生权限快照、fingerprint、generation、CAS与未知回执恢复共同验证。不沿用早期深度级联非事务风险作为当前事实，现实现已替换。发布精确绑定当前合同/摘要，草稿/正式/物理执行状态分别表达。

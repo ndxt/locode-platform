@@ -114,6 +114,7 @@ import {
   type LocodeStageRecord,
   type StageRepository,
   type UncertainWriteQuery,
+  type UncertainWriteScope,
 } from './stageRepository.js';
 import {
   mergeLocodePageDraftToSchema,
@@ -245,6 +246,9 @@ import {
 } from './utils.js';
 import { isTruthyEnv } from './debugLog.js';
 import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   resolveLocodeToolWireName,
 } from './toolDefinitions.js';
@@ -1782,19 +1786,30 @@ export class LocodeArtifactService {
     });
   }
 
-  /** Local frozen identities only; other credentials never disclose a stage ID or body. */
+  /** Same-application references only; knowing a stage ID grants no read or write authority. */
   async findUncertainFileWrites(query: Omit<UncertainWriteQuery, 'applicationId'> = {}) {
     const scopes = await this.stageRepository.findUncertainWrites({
       ...query,
       applicationId: this.applicationId,
     });
     return scopes.map((scope) => ({
-      ...(scope.authContextHash === this.stageAuthContextHash ? { stageId: scope.stageId } : {}),
+      stageId: scope.stageId,
       kind: scope.kind,
       fileIds: scope.fileIds,
       nodeIds: scope.nodeIds,
       paths: scope.paths,
     }));
+  }
+
+  uncertainFileWriteError(scope: Pick<UncertainWriteScope, 'stageId' | 'kind'>): Error {
+    const original = JSON.stringify({ stageId: scope.stageId });
+    const receipt =
+      scope.kind === 'artifact'
+        ? `${LOCODE_ARTIFACT_COMMIT_TOOL_NAME}(${original}) reads the already-dispatched original receipt for its original owner; ${LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME}(${original}) supports one unpublished new API or existing plan update only (read-only by default; confirmResolve:true requires explicit authorization)`
+        : `${LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME}(${original}) reads the already-dispatched original receipt for its original owner`;
+    return new Error(
+      `NATIVE_WRITE_UNCERTAIN: A retained native write affects this target. ${receipt}; existing scope and owner permissions still apply. Do not replay the write.`,
+    );
   }
 
   private async assertNoUncertainFileWrites(
@@ -1808,10 +1823,8 @@ export class LocodeArtifactService {
           (scope) => scope.kind === 'file-operation',
         )
       : [];
-    if ([...conflicts, ...parents].some((scope) => scope.stageId !== stageId))
-      throw new Error(
-        'NATIVE_WRITE_UNCERTAIN: A retained native write affects this target. Inspect its original receipt before overwriting it.',
-      );
+    const conflict = [...conflicts, ...parents].find((scope) => scope.stageId !== stageId);
+    if (conflict) throw this.uncertainFileWriteError(conflict);
   }
 
   /** Host-only frozen DB targets; this does not reselect, commit or mutate a stage. */
