@@ -153,6 +153,34 @@ test('registered entries and current domain references are readable', () => {
   }
 });
 
+test('bundled DB tool references resolve to canonical native or editor-host tool names', () => {
+  const bundle = createSkillsBundle();
+  const definitions = [
+    '../../../vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts',
+    '../../../vendor/claude-lib/packages/locode-bridge/src/locodeDatabaseMcpTools.ts',
+  ].map((path) => readFileSync(new URL(path, import.meta.url), 'utf8'));
+  const toolNames = new Set(
+    definitions.flatMap((source) =>
+      [...source.matchAll(/export const \w+_TOOL_NAME\s*=\s*'(mcp__[a-z0-9_]+)'/g)].map(
+        (match) => match[1],
+      ),
+    ),
+  );
+  let checked = 0;
+  for (const file of bundle.filesBySkill.get('locode-db')) {
+    if (!file.relativePath.endsWith('.md')) continue;
+    // Include malformed Markdown-emphasis spellings so they cannot silently evade validation.
+    for (const match of file.content.toString('utf8').matchAll(/\bmcp(?:__|\*\*)[a-z0-9_*]+/g)) {
+      assert.ok(
+        toolNames.has(match[0]),
+        `locode-db/${file.relativePath} references an unregistered tool: ${match[0]}`,
+      );
+      checked++;
+    }
+  }
+  assert.ok(checked > 0, 'DB guidance must include discoverable canonical tool references');
+});
+
 test('ontology guidance keeps native publication distinct from reviewed-draft generation', () => {
   const bundle = createSkillsBundle();
   const publication = assertReadableResource(

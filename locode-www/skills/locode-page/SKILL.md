@@ -39,14 +39,14 @@ existing target preserves its surface unless conversion is explicitly requested.
 5. Use `locode-flow` before writing non-trivial methods, watchers, lifecycle or callback
    ActionChains. Bind actual API results; do not infer event/props/action contracts from UI-library
    familiarity.
-6. When the application uses an ontology, read `locode-ontology`, search published context with
-   `ontology_summary`, then retrieve the selected contract with `ontology_full`. Preserve its
-   returned version and visibility filters. After loading that skill, read its
-   `references/context-generation.md` through the active host's resource reader
-   (Web URI: `skill://locode-ontology/references/context-generation.md`). For a reviewed-model writer task,
-   also follow the `modelBasis` handoff in `references/page-patterns.md`. Ordinary page work does
-   not require an ontology. Definition discovery or model approval does not authorize business
-   execution or page publication.
+6. Use `locode-ontology` only when the task explicitly adopts a model or edits existing ontology
+   bindings. An ontology elsewhere in the application does not select it for ordinary page work.
+   Read `skill://locode-ontology/references/context-generation.md` through the active host's
+   resource reader and follow the selected draft or published-context evidence path. Keep the
+   selected model, existing bindings, source revisions and visibility constraints through recovery;
+   do not replace a selected draft with published discovery. For a reviewed-model writer task,
+   also follow the `modelBasis` handoff in `references/page-patterns.md`. Definition discovery or
+   model approval does not authorize business execution or page publication.
 7. For visible backend/admin pages apply `locode-page-theme`, then validate structure and affected
    behavior as specified below.
 

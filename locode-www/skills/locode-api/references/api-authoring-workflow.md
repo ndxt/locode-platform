@@ -116,8 +116,9 @@ native API ID, review `status.draftDigest`, then confirm only an authorized rele
 them. Publication status and authorized runtime requests are separate evidence. The backend derives
 Swagger from canonical API metadata; do not create a static documentation copy.
 
-When the application uses an ontology, load `locode-ontology`, search published context with
-`ontology_summary`, then retrieve selected contracts with `ontology_full`. Preserve version and
-visibility constraints through that skill's `references/context-generation.md`
-(Web URI: `skill://locode-ontology/references/context-generation.md`). Otherwise continue without
-creating an ontology. Definition discovery does not authorize business execution.
+Use `locode-ontology` only when the task explicitly adopts a model or edits existing ontology
+bindings. An ontology elsewhere in the application does not select it for ordinary API work.
+Follow the selected draft or published-context evidence path in
+`skill://locode-ontology/references/context-generation.md`. Keep the selected model, existing
+bindings, source revisions and visibility constraints through recovery; do not replace a selected
+draft with published discovery. Definition discovery does not authorize business execution.

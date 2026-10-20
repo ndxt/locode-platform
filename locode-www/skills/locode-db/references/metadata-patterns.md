@@ -16,9 +16,9 @@ native empty document, one uses it, multiple require a developer choice. A docum
 several databases; do not filter candidates by the current database or infer docId from resourceId.
 Invalid or conflicting explicit choices never fall back to another candidate.
 
-Embedded mcp**locode_db_host**select_targets confirms and persists exact target identities and their
+Embedded `mcp__locode_db_host__select_targets` confirms and persists exact target identities and their
 source; get_selection reports actual candidates and unresolved dimensions. For zero design
-documents, mcp**locode_db**stage_design_document prepares an empty native V2 document with
+documents, `mcp__locode_db__stage_design_document` prepares an empty native V2 document with
 expectedNoDesignDocuments:true; the original artifact commit and readback establish saving.
 Its native absence/revision guard prevents concurrent automatic creation. On conflict relist;
 on unknown retain the original stage/operation and recover its receipt only. Creating the design

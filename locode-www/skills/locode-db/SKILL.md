@@ -91,14 +91,14 @@ as below, one uses its real docId, several require an explicit choice. A single 
 contain several resources, so never filter the document candidates by the chosen database.
 An explicit missing, inaccessible or conflicting target never falls back to another candidate.
 
-In embedded ShenBi, mcp**locode_db_host**get_selection reports the independent decisions and actual
-candidates. Confirm explicit choices with mcp**locode_db_host**select_targets, retaining the actual
+In embedded ShenBi, `mcp__locode_db_host__get_selection` reports the independent decisions and actual
+candidates. Confirm explicit choices with `mcp__locode_db_host__select_targets`, retaining the actual
 resourceId/docId as the session's explicit targets. A plan may supply candidate IDs after a fresh
 read, but its text is not target authorization. This normal permission confirms
 the target only, not a table change, DDL or publication. Revalidate saved choices after restoration;
 switching editor tabs must not override them.
 
-If no native design document exists, discover mcp**locode_db**stage_design_document and stage one
+If no native design document exists, discover `mcp__locode_db__stage_design_document` and stage one
 empty V2 document in the actual module with expectedNoDesignDocuments:true. Keep its returned stage
 and native ID, then use the original artifact commit permission and independent native readback.
 A stage or local file alone is not a saved document. The native commit checks the zero-document
