@@ -98,7 +98,9 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 
 维护前后独立比较确认：9metadata、8sidechain、7child、14附件、26piEntries、827stage、21native、正式flow和已发布API的canonical内容全等；session仅metadata中的clientBuildId、hostInstanceId、toolRegistryFingerprint三项运行标识变化。VFS正文和节点业务字段保持，缓存时间、本地revision及相关索引/workspace信息变化另留diff审计，不声称完整VFS缓存逐字节相同，也不从缓存时间推定后台业务修改。证据统一见 `Temp/sop-simplification-20261020/load`。
 
-## 本轮进一步简化的待验收范围
+## 通用验收参考与历史覆盖边界
+
+TestOnt02 本轮试点已由用户结束。以下场景保留为以后明确任务的参考，不构成本轮结束后的补测安排；未覆盖不补记通过，不为旧30目标或A03–A08追加验收代码。
 
 | 场景             | 核对内容                                                                                         |
 | ---------------- | ------------------------------------------------------------------------------------------------ |
@@ -118,7 +120,7 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 
 自动化使用 owning code/test 夹具，不从 document 加载运行输入。源码资源检查、目标回归、类型/构建、browser/export 边界和真实浏览器/模型结果分开记录；跳测 Maven package 不是测试通过。本轮只在原运行已停止的安全窗口维护并正常刷新恢复，没有运行中HMR或自动续跑。
 
-不再要求退役绑定/自动双保存的故障矩阵、MD映射覆盖或两个自然迭代作为计划功能结项条件。已有未知原操作仍按真实原生合同处理；这些记录不能为了删机制而删除。应用领域验证单独按业务义务开展，不因 SOP 简化补记通过。
+不再要求退役绑定/自动双保存的故障矩阵、MD映射覆盖或两个自然迭代作为计划功能结项条件。已有未知原操作仍按真实原生合同处理；这些记录不能为了删机制而删除。应用领域未覆盖边界保留历史事实，本轮不再补测，也不因 SOP 简化补记通过。
 
 ## 历史现场与检查证据
 
@@ -175,4 +177,20 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 
 隔离Java集合72/72通过，末次范围/NPE短路微调另复跑其中29项并绑定前后源码hash；MCP新版由当前源码构建，全套1054通过、1项既有跳过、0失败，62定向属于全套子集；完整MCP源码严格noEmit通过。反例覆盖人工先改计划仍能封旧操作、迟到原提交被拒、原事务先成功、封闭回滚、历史缺失、认证变更及响应丢失仅GET。成功路径只复用原GET/一次既有resolver POST/独立GET，不新增当前文档或snapshot读取。首次全套因隔离缺依赖/产物失败的4项，在补齐隔离依赖及当前源码构建后已复测通过，旧日志保留不累计。
 
-证据位于 `Temp/plan-native-unblock-20261020/backend`、`frontend` 及 `Temp/locode-plan-unblock-20261020`。当前只有隔离结果，现场加载、原会话保全及目标stage的真实原生封闭需另行核实；不以日志中待绑定的committed JSON冒充服务器回执。
+证据位于 `Temp/plan-native-unblock-20261020/backend`、`frontend` 及 `Temp/locode-plan-unblock-20261020`。该时点只有隔离结果，不以日志中待绑定的committed JSON冒充服务器回执；随后现场结果见下节。
+
+## 计划历史写入阻塞的现场收尾（2026-10-20）
+
+用户已结束 TestOnt02 试点。本次只加载通用修复 `25c9a2d932d00581efb4f01f4574da8b038aae75` 并处理单条历史提交，不继续业务、不编辑计划正文、不写试点验收代码。该修复复用既有原回执、完整历史与事务封闭接口；普通 Edit、人工保存和账本路径未增加检查，不要求人工修改后的文档仍是旧版本。
+
+维护在原运行自然结束并保存144条消息后进行。规定 JDK17 core install、backend package、活动 frozen 安装、52工作区及三个前端构建、11目录/721文件Skills规范化同步均完成。活动MCP定向62项、native-write guard 14项通过；62项是隔离全套的子集，不加总。`03b-affected-java-tests.log` 实际为 Tests are skipped，不能按脚本结果中的 mavenTestsExecuted 标记算作新增Java测试；实际Java回归证据是上节隔离72项及末次29项子集。原日志及更正均保留。
+
+加载后原SID/claude引擎恢复，144条消息、827条stage及已采集原生内容全等。逐项接受的差异只有session三个运行标识，以及三个UI持久记录和一个project-revision缓存的updatedAt；记录值未变，不宣称全库字节全等。四服务实际监听为8080/PID22512、3100/PID20156、5173/PID6868、8890/PID18592；正常刷新自动恢复登录，30文件clean、0saving，未自动续跑业务。用户YAML、pilot-project.md及旧codex-reviewed.tmp原字节保持。
+
+根随后通过原UI发送一次严格限定的技术收尾任务。真实trace `trace_1a7c20af-7278-497b-80d9-1ab270b33283` / run `run_024866e8-36fb-4739-879b-c8ba2484c512` 共192条metadata，UTC06:38:55.613正常 `agent.run.completed/end_turn`，06:38:55.661持久154条消息。仅ToolSearch一次和既有resolve_uncertain三次真实成功调用：只读→一次显式封闭→只读核对；没有TodoWrite、业务commit、发布或新stage。
+
+独立后台原操作GET返回HTTP200/code0、status=`not-committed`、fenced=true，resolvedAt=`2026-10-20T06:38:36.514Z`、resolvedBy=`Ulu2vldq`，原operation/transaction/client/baseRevision1258/generation0、fileId和冻结请求digest均匹配。原本地stage `locode-stage-mvexbht0-21c2d3c5aa53e` 为既有终态 `closed-not-committed`；仅state、updatedAt、workspaceResolutionPending及workspaceNotCommittedProof变化，原preparedRequest、payload、authContextHash、error、steps及workspaceCommitPending原值保留，其它826条stage和顺序全等。原144条消息为154条的完整前缀。采集原生内容仅projectRevision1346→1347变化，workspaceRevision1286、计划正文/版本及业务内容保持；原回执封闭阻止迟到旧请求，不重放旧正文。无需为证明可编辑而再写计划。
+
+证据统一为 `Temp/locode-plan-unblock-20261020/load`：fresh-before备份、原始load/resolve-preservation-result.json及逐项根审、after-original-operation-receipt.json、after-original-stage-close终态备份、original-stage-closed.png、one-shot维护目录。原比较的reviewRequired和跳测日志不覆盖；真实原回执和UI结果分别保留。
+
+复盘三项后续方向仅分析未实施：错误中提供已授权开发者可用的原回执引用；统一真实MCP输出与既有上下文去重格式；收敛数据库异常日志的超长正文。现有公开文件读取已去除重复docContent，不能再列作未修缺陷；本轮不新增恢复状态/队列、兼容层或试点补验收。具体范围见 [一期计划](../process/01-sop-phase-one-plan.md#6-后续范围)。
