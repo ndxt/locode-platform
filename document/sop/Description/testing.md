@@ -4,7 +4,7 @@
 
 ## 本轮隔离验证记录（2026-10-20）
 
-修改位于 `codex/sop-simplification-20261020` 隔离工作区，未合并或加载到活动服务。实际结果分别记录，不叠加复跑或重叠用例：
+下表记录 `codex/sop-simplification-20261020` / `ec152add0` 隔离验证阶段的结果；其后主目录加载与活动核验单列，不叠加复跑或重叠用例：
 
 | 检查               | 实际结果                                                                                                                         |
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,15 +17,21 @@
 | 源码类型检查       | core 构建及 browser-safe 检查、Bridge 标准 strict 构建通过，未降低编译选项                                                       |
 | 生产构建           | 50 个相关工作区包、Preview、Web API 与 Applications 构建通过；最终 Preview 和 Web API 已按最后提示清理重建                       |
 
-上述运行时集成使用脚本模型与受控服务，不代替真实模型使用效果、经理统计页面复测或其它业务验收。依赖仅安装于本隔离工作区，`node_modules` 非活动目录 Junction；活动 master、三份本地事实补充和用户 YAML/草稿/旧临时文件保持原样。构建仍有既有包体积/动静态混合导入提醒；不把“已编译”写成“已加载”。
+上述运行时集成使用脚本模型与受控服务，不代替真实模型使用效果或业务验收；经理统计的用户确认另列。隔离阶段依赖仅安装于本隔离工作区，`node_modules` 非活动目录 Junction，当时未改活动 master、三份本地事实补充及用户 YAML/草稿/旧临时文件；后续维护另按活动证据记录。构建仍有既有包体积/动静态混合导入提醒；不把“已编译”写成“已加载”。
 
-证据：`Temp/sop-simplification-20261020`、`Temp/locode-sop-simplification-20261020` 和 `Temp/sop-simplification-docs-20261020`。本轮没有重放原业务、修改 IDB、发起原 ShenBi 继续或重启服务。
+证据：`Temp/sop-simplification-20261020`、`Temp/locode-sop-simplification-20261020` 和 `Temp/sop-simplification-docs-20261020`。上述隔离阶段没有重放原业务、修改 IDB、发起原 ShenBi 继续或重启服务；后续维护的构建启停另见下节。
 
 ## 当前业务边界
 
-2026-10-20 08:22 新原会话 run_72bae186 / trace_026e4833 于 UTC00:22:20.560 正常 batch_checkpoint，并有持久化事件；UI 当前无活跃 child/权限，存在未发送输入须原样保全、不重发。最新独立备份为 146 条压缩后消息、9 metadata、8 sidechains、7 child、13 附件；真实账本为 17 completed、7 in_progress、3 pending、3 blocked（总 30）和 21 需求。历史 19 completed 是当时保存/结构层观测；新工件版本使冻结快照失配，不得恢复旧账本或改写成业务通过。新原会话包含用户自行修复后的结果，本轮仅只读保全，页面真实复测仍不能由模型陈述替代。
+2026-10-20经理统计已由用户确认验收通过：真实 user 消息08:38:08.673为“我用M登录已经看到了统计结果”；对应 AskUserQuestion `call_125905889c2b4a99a8690379` 于08:39:09.027收到真实 role=tool 回答，正文及 `metadata.data.answers` 均为“数据正确，验收通过”。该问答确认范围包括仅本部门、仅 APPROVED、人数/天数及明细一致、toDate边界不计入。此处记录用户M的实际确认，非Codex独立复算，也不代表其它身份、驳回/异常边界或全部业务结项。旧日期校验错误及直接API读取证据保留为历史，不再把它们作为当前经理统计待修复结论。证据统一见 `Temp/sop-simplification-20261020/load`。
 
-2026-10-20经理统计分层结果：用户确认已登录经理M；最新手动测试仍报fromDate/toDate校验拒绝，由用户直接交原ShenBi处理，页面验收保持未通过/待修复复测。Codex没有重复发送修复或修改业务。根独立身份读回为Ugo4divy，统计API明确传入fromDate=2026-10-01/toDate=2026-11-01时HTTP200/code0：byType为PERSONAL人数1/3天、SICK人数1/5天，byPerson均为测试申请人、各1次；分类型查询相符，11月区间两数组为空。直接API结果不证明页面入参、渲染或全部部门/状态排除规则通过。自动日期填写后的空表/参数拒绝保留为操作证据，不据此确认绑定或平台根因；用户最新实际错误覆盖先前口头正常反馈。证据在Temp/locode-p088-plan-receipt-20261019/manager-statistics-20261020的api-baseline.json、api-filter-checks.json、formal-definition.json及runtime-empty-state.json。平台P088/P089合并验证与既有详情/审批通过保持；统计页面及其它实际未验收业务仍未通过，旧A03–A08机制/迭代矩阵不作为本轮精简功能的义务。
+最新维护基线为用户自主运行 c714a5d7 / 9d31c1ae：2026-10-20 UTC00:39:24.005Z（北京时间08:39:24.005）真实 completed/batch_checkpoint，257条metadata及119条消息持久，原SID不变。fresh备份包含9metadata、8sidechain、7child、14附件、26piEntries、827stage和21native。UI running=false/runtime=idle，permissions=0、queue=0、composer为空，VFS30项clean；本轮维护没有自动发送或重复继续。08:22的146条消息与当时未发送输入只作较早检查点，不恢复旧草稿或以消息数变化推定丢失。
+
+### 主目录加载与现场保全（2026-10-20）
+
+主工作区已真实快进至 `ec152add0`。JDK17 core reactor install、background package、活动 `pnpm install --frozen-lockfile`、43个相关包及shell/Applications生产构建均成功；跳测安装/打包不算新增Java测试。四服务已恢复：8080/PID21980、3100/PID22480、5173/PID30688、8890/PID9168；原编辑页单次刷新后自动恢复登录，原SID和119条消息保持。当前客户端为 `ec152add0873-2026-10-20T00:52:35.282Z`。实际工具目录115项，create_plan保留，business_progress、专用plan read/stage及acceptancePlan已无。
+
+维护前后独立比较确认：9metadata、8sidechain、7child、14附件、26piEntries、827stage、21native、正式flow和已发布API的canonical内容全等；session仅metadata中的clientBuildId、hostInstanceId、toolRegistryFingerprint三项运行标识变化。VFS正文和节点业务字段保持，缓存时间、本地revision及相关索引/workspace信息变化另留diff审计，不声称完整VFS缓存逐字节相同，也不从缓存时间推定后台业务修改。证据统一见 `Temp/sop-simplification-20261020/load`。
 
 ## 本轮简化验收
 
@@ -49,6 +55,10 @@
 ## 历史现场与检查证据
 
 以下按原日期保留，描述当时实现、加载和验收，不是本轮需要重做的机制或继续前条件。旧 A03–A08、绑定和自动同步覆盖项以本轮矩阵及当前 backlog 收敛范围为准；未通过业务边界仍未通过。
+
+2026-10-20 08:22 新原会话 run_72bae186 / trace_026e4833 于 UTC00:22:20.560 正常 batch_checkpoint，并有持久化事件；当时UI无活跃 child/权限，当时有未发送输入，保留该时点证据、不按此恢复旧输入。该时点独立备份为 146 条压缩后消息、9 metadata、8 sidechains、7 child、13 附件；真实账本为 17 completed、7 in_progress、3 pending、3 blocked（总 30）和 21 需求。历史 19 completed 是当时保存/结构层观测；新工件版本使冻结快照失配，不得恢复旧账本或改写成业务通过。新原会话包含用户自行修复后的结果，本轮仅只读保全，当时页面复测未由模型陈述替代；最新用户确认见当前业务边界。
+
+2026-10-20较早经理统计分层结果（历史）：用户确认已登录经理M；当时手动测试报fromDate/toDate校验拒绝，由用户直接交原ShenBi处理，页面验收保持未通过/待修复复测。Codex没有重复发送修复或修改业务。根独立身份读回为Ugo4divy，统计API明确传入fromDate=2026-10-01/toDate=2026-11-01时HTTP200/code0：byType为PERSONAL人数1/3天、SICK人数1/5天，byPerson均为测试申请人、各1次；分类型查询相符，11月区间两数组为空。直接API结果不证明页面入参、渲染或全部部门/状态排除规则通过。自动日期填写后的空表/参数拒绝保留为操作证据，不据此确认绑定或平台根因；当时实际错误覆盖更早口头正常反馈；后续用户正式确认已另列。证据在Temp/locode-p088-plan-receipt-20261019/manager-statistics-20261020的api-baseline.json、api-filter-checks.json、formal-definition.json及runtime-empty-state.json。平台P088/P089合并验证与既有详情/审批通过保持；此段仅保留当时统计页面及其它未验收业务的未通过边界，旧A03–A08机制/迭代矩阵不作为本轮精简功能的义务。
 
 2026-10-19 18:56本批核验：trace_183c0408/run_97adda6d真实终态为18:50:37.476 batch_checkpoint，1687 metadata，171消息同刻持久。四个目标新鲜原生读回及独立账本复核通过：统计页7条、审批记录表draft 5条/metadata 5条/physical 8条；模型正文6/6/10为去重前口径，不据此累加。最终检查保持完整9列、4索引、主键/关联键和物理身份义务，四目标冻结expected/指纹不变。30目标顺序/scopes及21需求完整对象相等；原计划绑定内部unknown/pending未改。新消息真实工具仅TodoWrite、ToolSearch和三层db_read_context，无业务/DDL/工件提交调用。
 
