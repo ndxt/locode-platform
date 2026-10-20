@@ -84,11 +84,8 @@ import {
   type LocodeArtifactStageScope,
 } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import { resolveAgentApiPath } from './agentApi.js';
-import {
-  LocodeBusinessProgressStore,
-  createLocodePlanHostTools,
-  withLocodePlanCheckpoint,
-} from './locodeBusinessProgressStore.js';
+import { withSessionRunOwnership } from './sessionRunOwnership.js';
+import { withUncertainArtifactWriteProtection } from './nativeWriteProtection.js';
 import { createLocodeBrowserResearchSourceService } from './locodeResearchSourceService.js';
 import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
 import { restoreCurrentSessionId } from './currentSessionSelection.js';
@@ -200,7 +197,6 @@ export interface LocodeRuntimeHost {
   subagentStore: BrowserSubagentRunStore;
   runtimeIdentity: LocodeRuntimeIdentity;
   resumedPageWorkflowProtocolVersion?: string;
-  findPlanSession(planDocId: string): Promise<string | undefined>;
   hydrateDatabaseContext(sessionId: string): Promise<LocodeDatabaseAutoHydrateResult | undefined>;
   createSession(
     options?: Pick<CreateSessionOptions, 'sessionId' | 'resume'>,
@@ -328,37 +324,18 @@ export async function createLocodeRuntimeHost(
           : {}),
       });
     }) ?? options.locodeArtifactService;
-  const progressStore =
-    artifactService &&
-    options.locodeContext?.applicationId &&
-    options.locodeContext.topUnit &&
-    options.locodeContext.userCode
-      ? new LocodeBusinessProgressStore({
-          storage: localStorage,
-          service: artifactService,
-          owner: {
-            applicationId: options.locodeContext.applicationId,
-            topUnit: options.locodeContext.topUnit,
-            userCode: options.locodeContext.userCode,
-          },
-          engineId: options.engineId ?? 'claude',
-          prepareStage: options.prepareArtifactStage,
-          refreshWorkspace: options.refreshWorkspace,
-          onSyncError: (_sessionId, error) =>
-            console.warn('[agent-business-progress] shared plan synchronization stopped', error),
-        })
-      : undefined;
-  const storage = progressStore?.storage ?? localStorage;
+  const storage = localStorage;
   const engineId = options.engineId ?? 'claude';
   // UI resource discovery can clean local bindings and document lists include local-only files.
   // Agent target decisions must use fresh native catalogs without those UI side effects.
   const databaseBridge: LocodeDatabaseMcpToolBridge | undefined = artifactService
     ? {
-        async executeCommand(commandId) {
+        async executeCommand(commandId, _payload, signal) {
+          const service = signal ? artifactService.withRequestSignal(signal) : artifactService;
           if (commandId === 'locode.database.listResources')
-            return { resources: (await artifactService.listDatabaseResources()).boundResources };
+            return { resources: (await service.listDatabaseResources()).boundResources };
           if (commandId === 'locode.database.listTableDesignDocuments')
-            return await artifactService.readNativeDesignDocuments();
+            return await service.readNativeDesignDocuments();
           throw new Error('Database target discovery only supports native catalog reads.');
         },
       }
@@ -391,37 +368,6 @@ export async function createLocodeRuntimeHost(
               throw new Error(
                 'Database selection requires this owned root session, project and engine.',
               );
-          },
-          readPlanSource: async (sessionId, planDocId) => {
-            const status = await progressStore?.status(sessionId);
-            if (
-              !status?.bound ||
-              !('planDocId' in status) ||
-              status.planDocId !== planDocId ||
-              !['ready', 'synchronized'].includes(status.state ?? '') ||
-              status.pendingPlanSync ||
-              !artifactService
-            )
-              throw new Error('Plan target source requires the current ready plan binding.');
-            const record = await artifactService.readBusinessProgressRecord(planDocId);
-            if (
-              record.snapshot.identity.applicationId !== options.locodeContext!.applicationId ||
-              record.snapshot.identity.planDocId !== planDocId ||
-              record.snapshot.identity.generation !== status.identity?.generation
-            )
-              throw new Error('Plan source native identity changed.');
-            return {
-              planDocId,
-              digest: record.digest,
-              intentDigest: await artifactDiffDigest({
-                context: record.plan.context,
-                tasks: status.selectedTaskIds?.map((id) => {
-                  const task = record.plan.tasks.find((item) => item.id === id);
-                  if (!task) throw new Error('Selected plan task is unavailable.');
-                  return task.intentDigest;
-                }),
-              }),
-            };
           },
         })
       : undefined;
@@ -494,14 +440,13 @@ export async function createLocodeRuntimeHost(
     refreshWorkspace: options.refreshWorkspace,
     reconcileCommittedArtifacts: options.reconcileCommittedArtifacts,
     prepareArtifactStage: options.prepareArtifactStage,
+    writeWorkspace: options.workspace,
     resolveArtifactReference: options.resolveArtifactReference,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     runSavedTestCases: options.runSavedTestCases,
     chatMode,
     runtimeIdentity,
     skillProviderForSession: sessionSkillReadiness.providerForSession,
-    progressStore,
-    currentSessionId: () => activeSessionId,
     databaseTargets,
   });
   const sharedRuntimeOptions: CreateRuntimeOptions = {
@@ -657,7 +602,16 @@ export async function createLocodeRuntimeHost(
         currentProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
         currentBuildId: runtimeIdentity.clientBuildId,
       });
-      return progressStore?.guardSession(nextSession) ?? nextSession;
+      return withSessionRunOwnership(
+        nextSession,
+        await artifactDiffDigest({
+          projectId: options.projectId,
+          applicationId: options.locodeContext?.applicationId,
+          topUnit: options.locodeContext?.topUnit,
+          userCode: sessionUserCode,
+          engineId,
+        }),
+      );
     };
 
     const session = await createSession({
@@ -682,8 +636,6 @@ export async function createLocodeRuntimeHost(
         return resumedPageWorkflowProtocolVersion;
       },
       createSession,
-      findPlanSession: (planDocId) =>
-        progressStore?.findPlanSession(planDocId) ?? Promise.resolve(undefined),
       hydrateDatabaseContext: (sessionId) =>
         databaseTargets?.hydrate(sessionId) ?? Promise.resolve(undefined),
       async dispose() {
@@ -719,8 +671,11 @@ export async function createLocodeRuntimeHost(
 export type LocodeRuntimeToolRegistryOptions = {
   databaseTargets?: LocodeDatabaseTargetStore;
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
-  progressStore?: LocodeBusinessProgressStore;
-  currentSessionId?: (() => string | undefined) | undefined;
+  writeWorkspace?: Pick<
+    LocodeWorkspaceAdapter,
+    'nodeIdForPath' | 'pathForArtifactId' | 'pathForFileId'
+  >;
+
   prepareArtifactStage?: ((scope: LocodeArtifactStageScope) => Promise<void>) | undefined;
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   readSkillResource?: (uri: string) => Promise<unknown>;
@@ -755,8 +710,13 @@ export function createLocodeRuntimeToolRegistry(
     readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
-          readModelContext: async (applicationId: string, moduleId: string) => {
-            const service = registryOptions.locodeArtifactService!;
+          readModelContext: async (
+            applicationId: string,
+            moduleId: string,
+            signal?: AbortSignal,
+          ) => {
+            const original = registryOptions.locodeArtifactService!;
+            const service = signal ? original.withRequestSignal(signal) : original;
             if (service.applicationId !== applicationId)
               throw new Error('Page model application scope mismatch.');
             return service.getOntologyGenerationContext(moduleId);
@@ -768,8 +728,11 @@ export function createLocodeRuntimeToolRegistry(
     readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
-          readContext: (order) =>
-            registryOptions.locodeArtifactService!.readApiWriterContext(order),
+          readContext: (order, signal) =>
+            (signal
+              ? registryOptions.locodeArtifactService!.withRequestSignal(signal)
+              : registryOptions.locodeArtifactService!
+            ).readApiWriterContext(order),
         }
       : {}),
   });
@@ -810,20 +773,6 @@ export function createLocodeRuntimeToolRegistry(
           // successfully loads locode and locode-db through the real Skill provider.
           // Hosts without observable session Skill state fail closed.
           skillProviderForSession: registryOptions.skillProviderForSession,
-          ...(registryOptions.progressStore && registryOptions.currentSessionId
-            ? {
-                planContentProjection: async (read) => {
-                  const sessionId = registryOptions.currentSessionId!();
-                  if (!sessionId || read.sessionId !== sessionId) return;
-                  const projection = await registryOptions.progressStore!.planContentProjection(
-                    sessionId,
-                    read.identity,
-                    read.source,
-                  );
-                  return registryOptions.currentSessionId!() === sessionId ? projection : undefined;
-                },
-              }
-            : {}),
           ...(registryOptions.databaseTargets && registryOptions.locodeArtifactService
             ? {
                 beforeConfirmedWrite: (name, input, execution) =>
@@ -855,13 +804,15 @@ export function createLocodeRuntimeToolRegistry(
           registryOptions.databaseTargets,
         ),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
-        ...createLocodePlanHostTools(registryOptions.progressStore),
         ...createLocodePlanCreationTools({
           createPlanDocument: registryOptions.createPlanDocument,
           ...(registryOptions.locodeArtifactService
             ? {
                 readPlanDocument: (documentId) =>
-                  registryOptions.locodeArtifactService!.readBusinessProgressRecord(documentId),
+                  registryOptions.locodeArtifactService!.readFile({
+                    fileId: documentId,
+                    fileType: 'md',
+                  }),
               }
             : {}),
         }),
@@ -879,11 +830,7 @@ export function createLocodeRuntimeToolRegistry(
               )
             : tool,
         )
-        .map((tool) =>
-          registryOptions.progressStore
-            ? withLocodePlanCheckpoint(tool, registryOptions.progressStore)
-            : tool,
-        );
+        .map((tool) => withUncertainArtifactWriteProtection(tool, registryOptions));
       if (registryOptions.chatMode !== 'design') {
         return discoverableTools;
       }
@@ -891,6 +838,8 @@ export function createLocodeRuntimeToolRegistry(
     },
   };
 }
+
+/** Protect only the native target of an unresolved plan write, not unrelated tool execution. */
 
 export function dedupeRuntimeToolsByName(tools: RuntimeTool[]): RuntimeTool[] {
   const seen = new Set<string>();
@@ -922,7 +871,6 @@ function isRuntimeToolRegistryOptions(
     'chatMode' in value ||
     'runtimeIdentity' in value ||
     'skillProviderForSession' in value ||
-    'progressStore' in value ||
     'databaseTargets' in value ||
     'createPlanDocument' in value
   );

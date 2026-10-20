@@ -24,8 +24,7 @@ const queries = [
   ['选择数据库连接资源', 'mcp__locode_db__list_resources'],
   ['整理需求附件提取正文', 'mcp__locode_research__extract'],
   ['生成页面并校验', 'mcp__locode_artifact__validate'],
-  ['根据需求更新开发计划', 'mcp__locode_plan__stage'],
-  ['读取计划', 'mcp__locode_plan__read'],
+  ['读取计划', 'mcp__locode_file__read'],
   ['领域本体模型校验', 'mcp__locode_ontology__validate'],
   ['配置角色菜单权限', 'mcp__locode_permission__read_context'],
 ] as const;
@@ -72,8 +71,6 @@ describe('Chinese Locode capability discovery', () => {
     ['ontology__schema', 'mcp__locode_ontology__schema'],
     ['mcp__locode_ontology__schema', 'mcp__locode_ontology__schema'],
     ['file_read', 'mcp__locode_file__read'],
-    ['plan_read', 'mcp__locode_plan__read'],
-    ['plan_stage', 'mcp__locode_plan__stage'],
   ])('discovers the current tool %s as %s', async (query, name) => {
     const f = catalog();
     await f.run({ query });
@@ -93,7 +90,7 @@ describe('Chinese Locode capability discovery', () => {
         .filter((tool) => tool.name.startsWith('mcp__locode_plan__'))
         .map((tool) => tool.name)
         .sort(),
-    ).toEqual(['mcp__locode_plan__read', 'mcp__locode_plan__stage']);
+    ).toEqual([]);
   });
 
   it('retains earlier activations while discovering later ontology candidates in bounded batches', async () => {

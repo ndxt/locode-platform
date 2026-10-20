@@ -501,6 +501,7 @@ describe('file tools', () => {
       let commitReads = 0;
       const result = await commitAtomicTextWrite(
         {
+          abortSignal: container.abortController.signal,
           workspace: {
             ...adapter,
             async readTextWithMetadata(input) {

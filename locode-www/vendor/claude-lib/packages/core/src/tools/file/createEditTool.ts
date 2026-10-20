@@ -39,6 +39,7 @@ export function createEditTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const parsed = input as EditInput;
       if (!parsed.file_path || parsed.old_string === undefined || parsed.new_string === undefined) {
         return toolError('Edit failed: file_path, old_string, and new_string are required.');
@@ -67,6 +68,7 @@ export function createEditTool(): RuntimeTool {
       }
 
       const current = await workspace.readTextWithMetadata(fullPath);
+      context.services.abortSignal.throwIfAborted();
       if (!current.exists) return toolError('File does not exist.');
       if (fileChangedSinceRead(current, priorRead)) {
         return toolError('File has been modified since read. Read it again before editing.');
@@ -110,6 +112,7 @@ export function createEditTool(): RuntimeTool {
           agentId: context.agentId,
         });
       }
+      context.services.abortSignal.throwIfAborted();
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected edit.');
       }
@@ -121,7 +124,9 @@ export function createEditTool(): RuntimeTool {
       });
       const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
       try {
+        context.services.abortSignal.throwIfAborted();
         const beforeCommit = await workspace.readTextWithMetadata(fullPath);
+        context.services.abortSignal.throwIfAborted();
         if (fileChangedSinceCommit(beforeCommit, current)) {
           return toolError(
             'File changed while waiting for permission. Read it again before editing.',
@@ -130,6 +135,7 @@ export function createEditTool(): RuntimeTool {
           );
         }
         await context.services.checkpointFileIntent?.(fullPath, commit.content);
+        context.services.abortSignal.throwIfAborted();
         const result = await workspace.writeTextAtomic(fullPath, commit.content, {
           encoding: beforeCommit.encoding,
           lineEndings: beforeCommit.lineEndings,

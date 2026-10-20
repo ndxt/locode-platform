@@ -12,13 +12,24 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { type LocodeStageRecord, type StageRepository } from './stageRepository.js';
+import {
+  uncertainWriteScope,
+  matchesUncertainWrite,
+  type UncertainWriteQuery,
+  type UncertainWriteScope,
+  type LocodeStageRecord,
+  type StageRepository,
+} from './stageRepository.js';
 
 const STALE_LOCK_MS = 5 * 60 * 1000;
 
 export class FileStageRepository implements StageRepository {
   private readonly root: string;
   private readonly leases = new Map<string, Promise<unknown>>();
+  private readonly writeScopes = new Map<
+    string,
+    { signature: string; scope?: UncertainWriteScope }
+  >();
 
   constructor(root = defaultStateDirectory()) {
     this.root = resolve(root, 'stages');
@@ -48,6 +59,42 @@ export class FileStageRepository implements StageRepository {
 
   async delete(stageId: string): Promise<void> {
     await rm(this.recordPath(stageId), { force: true });
+    this.writeScopes.delete(stageId);
+  }
+
+  async findUncertainWrites(query: UncertainWriteQuery): Promise<UncertainWriteScope[]> {
+    let names: string[];
+    try {
+      names = await readdir(this.root);
+    } catch (error) {
+      if (isMissing(error)) return [];
+      throw error;
+    }
+    const ids = new Set(
+      names.filter((name) => name.endsWith('.json')).map((name) => name.slice(0, -5)),
+    );
+    for (const id of this.writeScopes.keys()) if (!ids.has(id)) this.writeScopes.delete(id);
+    const result: UncertainWriteScope[] = [];
+    for (const id of ids) {
+      const metadata = await stat(this.recordPath(id)).catch((error) => {
+        if (isMissing(error)) return undefined;
+        throw error;
+      });
+      if (!metadata) {
+        this.writeScopes.delete(id);
+        continue;
+      }
+      const signature = `${metadata.ino}:${metadata.size}:${metadata.mtimeMs}:${metadata.ctimeMs}`;
+      let cached = this.writeScopes.get(id);
+      if (cached?.signature !== signature) {
+        const record = await this.get(id);
+        const scope = record && uncertainWriteScope(record);
+        cached = { signature, ...(scope ? { scope } : {}) };
+        this.writeScopes.set(id, cached);
+      }
+      if (cached.scope && matchesUncertainWrite(cached.scope, query)) result.push(cached.scope);
+    }
+    return structuredClone(result);
   }
 
   async cleanup(now = Date.now()): Promise<void> {

@@ -86,7 +86,16 @@ it.each([false, true])(
       ] satisfies ModelStreamEvent[],
       call('AskUserQuestion', { questions: [question] }),
       call('Write', { file_path: 'choice.txt', content: 'engine-fields' }),
-      call('TodoWrite', { checkpoint: { reason: 'Choice saved; verification remains separate.' } }),
+      call('TodoWrite', {
+        updates: [
+          {
+            path: 'choice.txt',
+            status: 'verify',
+            checks: [{ pointer: '', equals: 'engine-fields' }],
+          },
+        ],
+      }),
+      [{ type: 'message_stop', stopReason: 'stop' }] satisfies ModelStreamEvent[],
     ];
     let index = 0;
     const model = new ScriptedModel(async () => streamEvents(script[index++] ?? []));
@@ -187,7 +196,7 @@ it.each([false, true])(
         if (next.done) break;
         events.push(next.value);
       }
-      expect(model.requests).toHaveLength(5);
+      expect(model.requests).toHaveLength(6);
       expect(
         model.requests[3]!.messages.some(
           (message) =>
@@ -201,7 +210,7 @@ it.each([false, true])(
         ),
       ).toBe(true);
       expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-        stopReason: 'batch_checkpoint',
+        stopReason: 'task_verified',
         isError: false,
       });
     } finally {

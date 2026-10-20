@@ -1,5 +1,3 @@
-import { acceptancePlanInputSchema } from './acceptancePlan.js';
-
 const id = { type: 'string', minLength: 1, maxLength: 256, pattern: '^\\S(?:.*\\S)?$' };
 const property = { type: 'string', pattern: '^[A-Za-z_$][A-Za-z0-9_$]*$', maxLength: 128 };
 export const approvalReadbackInputSchema = {
@@ -43,7 +41,6 @@ export const approvalReadbackInputSchema = {
       ],
       additionalProperties: false,
     },
-    acceptancePlan: acceptancePlanInputSchema,
   },
   required: ['fileId', 'flowInstId', 'nodeInstId', 'expected'],
   additionalProperties: false,

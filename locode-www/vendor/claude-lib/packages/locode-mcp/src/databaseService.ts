@@ -62,14 +62,28 @@ import {
   type DatabaseVerificationTarget,
 } from './databaseVerification.js';
 
+export interface LocodeDatabaseSessionState {
+  resourceGenerations: Map<string, Record<string, string>>;
+  resourceGenerationChanged: boolean;
+  metadataEpoch: number;
+}
+
 export class LocodeDatabaseService {
-  private readonly resourceGenerations = new Map<string, Record<string, string>>();
+  private get resourceGenerations() {
+    return this.state.resourceGenerations;
+  }
   private readonly resourceGenerationReads = new Map<string, Promise<void>>();
-  private resourceGenerationChanged = false;
+  private get resourceGenerationChanged() {
+    return this.state.resourceGenerationChanged;
+  }
+  private set resourceGenerationChanged(value: boolean) {
+    this.state.resourceGenerationChanged = value;
+  }
   private readonly metadataTableContextCache = new Map<
     string,
     Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']> | undefined>
   >();
+  private metadataTableContextEpoch = -1;
 
   constructor(
     private readonly options: {
@@ -77,6 +91,11 @@ export class LocodeDatabaseService {
       client: LocodeBackendClient;
       getApplicationInfo: () => Promise<LocodeApplicationInfo>;
       expectedGeneration: () => string;
+    },
+    private readonly state: LocodeDatabaseSessionState = {
+      resourceGenerations: new Map(),
+      resourceGenerationChanged: false,
+      metadataEpoch: 0,
     },
   ) {}
 
@@ -740,7 +759,7 @@ export class LocodeDatabaseService {
         completedCount += 1;
       }
     } catch (error) {
-      this.metadataTableContextCache.clear();
+      this.invalidateMetadataTableContexts();
       const recovered = await this.rereadMetadataColumns(table.tableId, prepared);
       const failureTarget = prepared[completedCount]?.columnName;
       throw new LocodePartialWriteError(error, {
@@ -759,7 +778,7 @@ export class LocodeDatabaseService {
       });
     }
 
-    this.metadataTableContextCache.clear();
+    this.invalidateMetadataTableContexts();
     const columns = await this.rereadMetadataColumns(table.tableId, prepared);
     return {
       ...baseResult,
@@ -775,29 +794,47 @@ export class LocodeDatabaseService {
     input: LocodeDatabaseReadContextInput,
   ): Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']> | undefined> {
     if (!hasTableSelector(input)) return undefined;
+    this.options.client.requestSignal?.throwIfAborted();
+    const epoch = this.state.metadataEpoch;
+    if (this.metadataTableContextEpoch !== epoch) {
+      this.metadataTableContextCache.clear();
+      this.metadataTableContextEpoch = epoch;
+    }
     const cacheKey = JSON.stringify({
       resourceId: normalizeString(input.resourceId),
       tableId: normalizeString(input.tableId),
       tableName: normalizeString(input.tableName),
       tableKey: normalizeString(input.tableKey),
     });
-    const cached = this.metadataTableContextCache.get(cacheKey);
-    if (cached) return await cached;
-    const pending = (async () => {
-      const resource = await this.resolveResource(input.resourceId);
-      const tables = await this.readMetadataTables(resource.serviceId);
-      const table = selectTable(tables, input);
-      if (table) return await this.readMetadataTableContext(table);
-      return undefined;
-    })();
+    const pending =
+      this.metadataTableContextCache.get(cacheKey) ??
+      (async () => {
+        const resource = await this.resolveResource(input.resourceId);
+        const tables = await this.readMetadataTables(resource.serviceId);
+        const table = selectTable(tables, input);
+        if (table) return await this.readMetadataTableContext(table);
+        return undefined;
+      })();
     this.metadataTableContextCache.set(cacheKey, pending);
     try {
-      return await pending;
+      const context = await pending;
+      this.options.client.requestSignal?.throwIfAborted();
+      if (this.state.metadataEpoch !== epoch)
+        throw new Error(
+          'METADATA_CONTEXT_CHANGED: Metadata changed during this read; request the current context again.',
+        );
+      return context;
     } catch (error) {
       if (this.metadataTableContextCache.get(cacheKey) === pending)
         this.metadataTableContextCache.delete(cacheKey);
       throw error;
     }
+  }
+
+  private invalidateMetadataTableContexts(): void {
+    this.state.metadataEpoch += 1;
+    this.metadataTableContextCache.clear();
+    this.metadataTableContextEpoch = this.state.metadataEpoch;
   }
 
   async readTableData(
@@ -1285,7 +1322,7 @@ export class LocodeDatabaseService {
         body: { fingerprint: input.fingerprint },
       });
     } finally {
-      this.metadataTableContextCache.clear();
+      this.invalidateMetadataTableContexts();
     }
     if (!isRecord(publishResult) || publishResult.status !== 'published') {
       throw new Error(
@@ -1349,7 +1386,7 @@ export class LocodeDatabaseService {
         result,
       };
     } finally {
-      if (confirmed) this.metadataTableContextCache.clear();
+      if (confirmed) this.invalidateMetadataTableContexts();
     }
   }
 
@@ -1384,7 +1421,7 @@ export class LocodeDatabaseService {
         body: payload,
       });
     } finally {
-      this.metadataTableContextCache.clear();
+      this.invalidateMetadataTableContexts();
     }
     assertMetadataSyncPostcondition(result, resource.serviceId, tableNames);
     return {

@@ -54,10 +54,11 @@ export class PermissionChannel {
       ...request,
       sessionId: this.sessionId,
     };
-    await this.loadGrants();
+    signal?.throwIfAborted();
+    await waitForPreparation(this.loadGrants(), signal);
     let initialDecision: PermissionDecision = fullRequest.forceAsk
       ? { behavior: 'ask', message: fullRequest.message }
-      : await this.adapter.decide(fullRequest);
+      : await waitForPreparation(Promise.resolve(this.adapter.decide(fullRequest)), signal);
     // A user grant only replaces an interactive prompt, never a host policy denial.
     if (initialDecision.behavior === 'ask' && this.isGranted(fullRequest)) {
       initialDecision = { behavior: 'allow' };
@@ -162,6 +163,18 @@ export class PermissionChannel {
       this.pending.set(request.requestId, { resolve, reject, request });
     });
   }
+}
+
+/** Permission preparation is read-only; a stopped caller must never later open a prompt. */
+function waitForPreparation<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  const deadline = AbortSignal.timeout(120_000);
+  const active = signal ? AbortSignal.any([deadline, signal]) : deadline;
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(active.reason);
+    active.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => active.removeEventListener('abort', onAbort));
+    if (active.aborted) onAbort();
+  });
 }
 
 function similarPermissionScope(toolName: string): string {

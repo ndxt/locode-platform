@@ -29,7 +29,7 @@ import {
 } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
 import { getContractPropEntries } from '@shenbi/schema';
-import { ArrowDown, ArrowRight, Focus, Play } from 'lucide-react';
+import { ArrowDown, ArrowRight, Focus, LayoutDashboard, Play } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
 import type { NodeMenuAction } from '../nodes/BaseNode';
@@ -360,8 +360,7 @@ export function GatewayCanvas({
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const [autoLayoutMenuOpen, setAutoLayoutMenuOpen] = useState(false);
   const autoLayoutMenuRef = useRef<HTMLDivElement>(null);
-  const autoLayoutLongPressTimerRef = useRef<number | null>(null);
-  const autoLayoutLongPressTriggeredRef = useRef(false);
+  const autoLayoutMenuCloseTimerRef = useRef<number | null>(null);
   const [selectorPanel, setSelectorPanel] = useState<SelectorPanelState | null>(null);
   const [configPanelNodeId, setConfigPanelNodeId] = useState<string | null>(null);
   const activeTool = externalActiveCanvasTool ?? localActiveTool;
@@ -809,7 +808,6 @@ export function GatewayCanvas({
     (direction: GatewayAutoLayoutDirection) => {
       if (readOnly) return;
       const currentNodes = nodesRef.current;
-      autoLayoutLongPressTriggeredRef.current = false;
       setAutoLayoutMenuOpen(false);
       setLayoutDirection(direction);
       if (currentNodes.length === 0) {
@@ -862,79 +860,43 @@ export function GatewayCanvas({
     [emitDocumentChange, onDirty, onNodesChangeProp, viewportSize, readOnly],
   );
 
-  const clearAutoLayoutLongPressTimer = useCallback(() => {
-    if (autoLayoutLongPressTimerRef.current !== null) {
-      window.clearTimeout(autoLayoutLongPressTimerRef.current);
-      autoLayoutLongPressTimerRef.current = null;
+  const clearAutoLayoutMenuCloseTimer = useCallback(() => {
+    if (autoLayoutMenuCloseTimerRef.current !== null) {
+      window.clearTimeout(autoLayoutMenuCloseTimerRef.current);
+      autoLayoutMenuCloseTimerRef.current = null;
     }
   }, []);
 
   const openAutoLayoutDirectionMenu = useCallback(() => {
     if (readOnly) return;
-    clearAutoLayoutLongPressTimer();
+    clearAutoLayoutMenuCloseTimer();
     if (nodesRef.current.length === 0) {
       return;
     }
-    autoLayoutLongPressTriggeredRef.current = true;
     setAutoLayoutMenuOpen(true);
-  }, [clearAutoLayoutLongPressTimer, readOnly]);
+  }, [clearAutoLayoutMenuCloseTimer, readOnly]);
 
-  const handleAutoLayoutPointerDown = useCallback(
-    (event: React.PointerEvent<HTMLButtonElement>) => {
-      if (
-        (typeof event.button === 'number' && event.button !== 0) ||
-        nodesRef.current.length === 0
-      ) {
-        return;
-      }
-      clearAutoLayoutLongPressTimer();
-      autoLayoutLongPressTriggeredRef.current = false;
-      autoLayoutLongPressTimerRef.current = window.setTimeout(openAutoLayoutDirectionMenu, 1000);
-    },
-    [clearAutoLayoutLongPressTimer, openAutoLayoutDirectionMenu],
-  );
-
-  const handleAutoLayoutPointerEnd = useCallback(() => {
-    clearAutoLayoutLongPressTimer();
-  }, [clearAutoLayoutLongPressTimer]);
+  const closeAutoLayoutDirectionMenu = useCallback(() => {
+    clearAutoLayoutMenuCloseTimer();
+    autoLayoutMenuCloseTimerRef.current = window.setTimeout(() => {
+      autoLayoutMenuCloseTimerRef.current = null;
+      setAutoLayoutMenuOpen(false);
+    }, 150);
+  }, [clearAutoLayoutMenuCloseTimer]);
 
   const handleAutoLayoutClick = useCallback(() => {
-    if (autoLayoutLongPressTriggeredRef.current) {
-      autoLayoutLongPressTriggeredRef.current = false;
-      return;
-    }
     handleAutoLayout(layoutDirection);
   }, [handleAutoLayout, layoutDirection]);
 
-  const handleAutoLayoutContextMenu = useCallback(
-    (event: React.MouseEvent<HTMLButtonElement>) => {
-      event.preventDefault();
-      openAutoLayoutDirectionMenu();
-    },
-    [openAutoLayoutDirectionMenu],
-  );
-
   React.useEffect(
     () => () => {
-      clearAutoLayoutLongPressTimer();
+      clearAutoLayoutMenuCloseTimer();
     },
-    [clearAutoLayoutLongPressTimer],
+    [clearAutoLayoutMenuCloseTimer],
   );
 
   const railActions = useMemo(
     () => [
-      {
-        id: 'auto-layout',
-        title: gatewayText('canvas.autoLayout'),
-        icon: layoutDirection === 'horizontal' ? <ArrowRight size={14} /> : <ArrowDown size={14} />,
-        disabled: readOnly || nodes.length === 0,
-        onClick: handleAutoLayoutClick,
-        onContextMenu: handleAutoLayoutContextMenu,
-        onPointerCancel: handleAutoLayoutPointerEnd,
-        onPointerLeave: handleAutoLayoutPointerEnd,
-        onPointerUp: handleAutoLayoutPointerEnd,
-        onPointerDown: handleAutoLayoutPointerDown,
-      },
       {
         id: 'fit-graph',
         title: gatewayText('canvas.fitGraph'),
@@ -964,14 +926,21 @@ export function GatewayCanvas({
           });
         },
       },
+      {
+        id: 'auto-layout',
+        title: gatewayText('canvas.autoLayout'),
+        icon: <LayoutDashboard size={14} />,
+        disabled: readOnly || nodes.length === 0,
+        onClick: handleAutoLayoutClick,
+        onPointerEnter: openAutoLayoutDirectionMenu,
+        onPointerLeave: closeAutoLayoutDirectionMenu,
+      },
     ],
     [
       locale,
       handleAutoLayoutClick,
-      handleAutoLayoutContextMenu,
-      handleAutoLayoutPointerDown,
-      handleAutoLayoutPointerEnd,
-      layoutDirection,
+      openAutoLayoutDirectionMenu,
+      closeAutoLayoutDirectionMenu,
       nodes.length,
       selectedNodes,
       readOnly,
@@ -1020,13 +989,6 @@ export function GatewayCanvas({
       },
       fitCanvas: () => {
         reactFlowInstance.current?.fitView({ padding: 0.2, maxZoom: FIT_VIEW_MAX_ZOOM });
-      },
-      centerCanvas: () => {
-        reactFlowInstance.current?.fitView({
-          padding: 0.2,
-          duration: 0,
-          maxZoom: FIT_VIEW_MAX_ZOOM,
-        });
       },
       focusSelection: () => {
         const selected = selectedNodesRef.current;
@@ -1753,7 +1715,6 @@ export function GatewayCanvas({
           onSelectTool={() => setActiveTool('select')}
           onPanTool={() => setActiveTool('pan')}
           onFit={handleZoomToFit}
-          onCenter={handleZoomToFit}
           onFocusSelection={() => {
             if (selectedNodes.length === 0) {
               return;
@@ -1774,6 +1735,8 @@ export function GatewayCanvas({
             role="menu"
             aria-label={gatewayText('canvas.autoLayoutDirection')}
             onPointerDown={(event) => event.stopPropagation()}
+            onPointerEnter={clearAutoLayoutMenuCloseTimer}
+            onPointerLeave={closeAutoLayoutDirectionMenu}
           >
             <button
               type="button"
@@ -1819,7 +1782,6 @@ export function GatewayCanvas({
             setFlowReady(true);
           }}
           onMoveStart={() => {
-            setConfigPanelNodeId(null);
             if (effectivePan) {
               setIsViewportPanning(true);
             }

@@ -64,7 +64,6 @@ export function locodeRunOutcome(
   if (!terminal || !payload || typeof payload !== 'object' || Array.isArray(payload)) return;
   const stopReason = (payload as { stopReason?: unknown }).stopReason;
   if (typeof stopReason !== 'string' || !stopReason) return;
-  if (stopReason === 'batch_checkpoint' && run.status !== 'completed') return;
   const createdAt = Date.parse(terminal.timestamp);
   if (!Number.isFinite(createdAt)) return;
   const errors = (payload as { errors?: unknown }).errors;

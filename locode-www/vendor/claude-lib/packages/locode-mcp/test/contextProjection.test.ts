@@ -6,8 +6,11 @@ import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { createLocodeMcpServer } from '../src/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import type { RuntimeMessage } from '../../core/src/protocol/events.js';
+import { projectResourceMessages } from '../../core/src/runtime/resourceProjection.js';
 import {
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
@@ -52,6 +55,14 @@ function fixture() {
   service.getContext = async () => {
     reads++;
     return context;
+  };
+  // Keep the real per-request client scope while retaining this fixture's explicit native reads.
+  const withRequestSignal = service.withRequestSignal.bind(service);
+  service.withRequestSignal = (signal) => {
+    const scoped = withRequestSignal(signal);
+    scoped.getContext = service.getContext;
+    if (Object.hasOwn(service, 'readFile')) scoped.readFile = service.readFile;
+    return scoped;
   };
   return { service, context, reads: () => reads };
 }
@@ -154,7 +165,7 @@ test('embedded RuntimeTool and public MCP SDK transport preserve the same exact 
   const iterator = runtimeTool.execute(input, {
     toolUseId: 'search',
     agentId: 'test',
-    services: { sessionId: 'test' },
+    services: { abortSignal: new AbortController().signal, sessionId: 'test' },
   } as never);
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
@@ -245,4 +256,71 @@ test('invalid paging is rejected before backend reads for both public tools', as
     /boolean/,
   );
   assert.equal(reads(), 0);
+});
+
+test('actual embedded file reads reuse identical outbound bodies without changing retained evidence', async () => {
+  const { service } = fixture();
+  const source = 'COMPLETE_SAVED_SOURCE '.repeat(1000);
+  const nativeRead = {
+    ref: {
+      fileId: 'original',
+      fileType: 'md' as const,
+      name: 'Plan',
+      raw: { contentRevision: '1', docContent: source },
+    },
+    source,
+  };
+  let reads = 0;
+  service.readFile = async () => {
+    reads++;
+    return nativeRead;
+  };
+  const tool = createLocodeArtifactRuntimeTools(service).find(
+    (tool) => tool.name === LOCODE_FILE_READ_TOOL_NAME,
+  )!;
+  const input = { fileId: 'original', fileType: 'md' };
+  const read = async (id: string): Promise<RuntimeMessage[]> => {
+    const iterator = tool.execute(input, {
+      toolUseId: id,
+      services: { abortSignal: new AbortController().signal, sessionId: 'file-read-projection' },
+    } as never);
+    let step = await iterator.next();
+    while (!step.done) step = await iterator.next();
+    assert.equal(step.value.isError, undefined);
+    return [
+      {
+        id: `a-${id}`,
+        role: 'assistant',
+        content: '',
+        toolCalls: [{ id, name: tool.name, input }],
+      },
+      {
+        id: `t-${id}`,
+        role: 'tool',
+        toolCallId: id,
+        name: tool.name,
+        content: step.value.content,
+        metadata: { data: step.value.data },
+      },
+    ];
+  };
+  const messages = [...(await read('first')), ...(await read('second'))];
+  const retained = structuredClone(messages);
+  const projected = projectResourceMessages(messages);
+  const duplicate = JSON.parse(projected[3]!.content);
+  assert.equal(duplicate.duplicateBodyOf, 'first');
+  assert.equal(duplicate.read.ref.raw.contentRevision, '1');
+  assert.equal(duplicate.read.sourceChars, source.length);
+  assert.ok(!projected[3]!.content.includes('COMPLETE_SAVED_SOURCE'));
+  assert.deepEqual(JSON.parse(projected[1]!.content).source, source);
+  assert.equal(projected[3]!.metadata, messages[3]!.metadata);
+  assert.deepEqual(messages, retained);
+  const recent = messages.slice(2);
+  assert.equal(projectResourceMessages(recent), recent);
+  assert.equal(nativeRead.ref.raw.docContent, source);
+
+  nativeRead.ref.raw.contentRevision = '2';
+  const changed = [...messages, ...(await read('changed'))];
+  assert.equal(projectResourceMessages(changed)[5]!.content, changed[5]!.content);
+  assert.equal(reads, 3);
 });

@@ -2,6 +2,8 @@
 
 `@shenbi/editor-plugin-api` 是插件平台唯一的协议来源。任何插件接入、宿主接线、贡献点定义，都应以这个包为准。
 
+`CanvasRendererHostRuntime.fitCanvas` 负责适应视口并居中显示画布内容；`focusSelection` 负责定位当前选择。画布运行时不提供单独的居中操作，宿主工具栏、菜单和快捷键使用相同的能力划分。
+
 后台设计写通过 `PluginBackendRequestOptions.headers` 传递 `X-Project-Generation`。任务创建时调用 `getPluginBackendAccess(context).captureProjectGeneration()` 固定当前编辑实例已经初始化的代数，并用 `projectWriteHeaders` 校验十进制 BIGINT 字符串；该能力不得请求后台、给旧任务补代数或更新旧编辑实例。缺少初始化或收到代数过期错误时保留编辑内容，重新加载干净工作区后创建新任务。`src/context.ts` 与 `src/index.ts` 是唯一实现，不保留同名旧生成 JavaScript。
 
 JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapshot` / `setHistorySnapshot`，快照为字符串正文的 current/undoStack/redoStack。宿主将其托管到现有打开标签的 TabManager；renderer 只恢复与当前正文匹配的快照。关闭标签后丢弃，外部内容替换重置；没有这些方法的宿主保持原有单次挂载历史，不要求插件自建全局缓存。

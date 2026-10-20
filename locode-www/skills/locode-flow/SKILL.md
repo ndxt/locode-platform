@@ -18,9 +18,9 @@ Read the matching guide, then only its relevant contracts and smallest example:
 | Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`     |
 | Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md` |
 | Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`   |
-| Reviewed actual approval and business terminal state acceptance                     | `references/semantic-acceptance.md` |
+| Reviewed actual approval and business terminal state acceptance                      | `references/semantic-acceptance.md` |
 
-For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save, independently reread the latest backend version, then update the plan. Generated/local files and successful tool calls alone do not establish runtime acceptance.
+For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save and independently reread the latest backend version. Update ordinary plan progress at agreed points when assigned. Generated/local files and successful tool calls alone do not establish runtime acceptance.
 
 For organizational approval assignment, prefer the workflow engine's existing user–department
 relations and administrative posts. Resolve the actual department scope and native administrative

@@ -11,13 +11,12 @@ import {
 export interface LocodeDatabaseTargetInput {
   resourceId?: string;
   docId?: string;
-  source: { kind: 'session' } | { kind: 'plan'; planDocId: string };
+  source: { kind: 'session' };
   replaceExisting?: boolean;
 }
 
 type Owner = { applicationId: string; topUnit: string; userCode: string };
-type PlanSource = { planDocId: string; digest: string; intentDigest: string };
-type SavedSource = LocodeDatabaseTargetSource & { planIntentDigest?: string };
+type SavedSource = LocodeDatabaseTargetSource;
 interface SavedSelection extends LocodeDatabaseTargetSelection {
   version: 1;
   sessionId: string;
@@ -36,13 +35,13 @@ export class LocodeDatabaseTargetStore {
       engineId: string;
       bridge: LocodeDatabaseAutoHydrateBridge;
       assertSession(sessionId: string): Promise<void>;
-      readPlanSource(sessionId: string, planDocId: string): Promise<PlanSource>;
     },
   ) {}
 
-  async read(sessionId: string) {
+  async read(sessionId: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     await this.options.assertSession(sessionId);
-    return await discoverLocodeDatabaseTargets(this.bridge(sessionId));
+    return await discoverLocodeDatabaseTargets(this.bridge(sessionId), signal);
   }
 
   async hydrate(sessionId: string) {
@@ -53,13 +52,11 @@ export class LocodeDatabaseTargetStore {
   /** Prepare a review from current catalogs and persisted choices; this never writes. */
   async prepare(sessionId: string, input: LocodeDatabaseTargetInput) {
     input = structuredClone(input);
+    if (input.source?.kind !== 'session')
+      throw new Error('Target choices belong to the current session.');
     await this.options.assertSession(sessionId);
     const saved = await this.saved(sessionId);
     const current = await this.read(sessionId);
-    const source =
-      input.source.kind === 'plan'
-        ? await this.options.readPlanSource(sessionId, input.source.planDocId)
-        : undefined;
     for (const [key, candidates, state] of [
       ['resourceId', current.resources.map((item) => item.serviceId), current.resource],
       ['docId', current.documents.map((item) => item.docId), current.document],
@@ -76,14 +73,7 @@ export class LocodeDatabaseTargetStore {
           'The prior explicit choice conflicts. Clarify the target and confirm replaceExisting: true.',
         );
     }
-    const sourceValue: SavedSource = source
-      ? {
-          kind: 'plan',
-          planDocId: source.planDocId,
-          planDigest: source.digest,
-          planIntentDigest: source.intentDigest,
-        }
-      : { kind: 'session' };
+    const sourceValue: SavedSource = { kind: 'session' };
     const next = {
       ...(saved ?? {}),
       version: 1 as const,
@@ -105,7 +95,6 @@ export class LocodeDatabaseTargetStore {
           resources: [...current.resources].sort((a, b) => a.serviceId.localeCompare(b.serviceId)),
           documents: [...current.documents].sort((a, b) => a.docId.localeCompare(b.docId)),
         },
-        source: source ?? null,
       }),
       review: {
         applicationId: this.options.owner.applicationId,
@@ -134,7 +123,7 @@ export class LocodeDatabaseTargetStore {
     return await this.exclusive(
       sessionId,
       async () => {
-        // The permission card may have stayed open while another choice, plan or catalog changed.
+        // The permission card may have stayed open while another choice or catalog changed.
         const latest = await this.prepare(sessionId, prepared.input);
         if (latest.baseline !== prepared.baseline)
           throw new Error(
@@ -165,22 +154,7 @@ export class LocodeDatabaseTargetStore {
         await this.options.assertSession(sessionId);
         const saved = await this.saved(sessionId);
         if (!saved) return undefined;
-        const selected: LocodeDatabaseTargetSelection = { ...saved };
-        for (const [source, key] of [
-          [saved.resourceSource, 'resourceConflict'],
-          [saved.documentSource, 'documentConflict'],
-        ] as const) {
-          if (source?.kind !== 'plan') continue;
-          try {
-            const current = await this.options.readPlanSource(sessionId, source.planDocId);
-            if (current.intentDigest !== source.planIntentDigest)
-              selected[key] =
-                'The plan intent that supplied this choice changed. Review its targets.';
-          } catch {
-            selected[key] = 'The selected plan is no longer a ready binding in this session.';
-          }
-        }
-        return selected;
+        return { ...saved };
       },
     };
   }
@@ -214,16 +188,6 @@ export class LocodeDatabaseTargetStore {
         throw new Error(
           'Persisted explicit database selection is invalid; review instead of choosing a fallback.',
         );
-      if (
-        source.kind === 'plan' &&
-        (!('planDocId' in source) ||
-          typeof source.planDocId !== 'string' ||
-          !('planDigest' in source) ||
-          typeof source.planDigest !== 'string' ||
-          !('planIntentDigest' in source) ||
-          typeof source.planIntentDigest !== 'string')
-      )
-        throw new Error('Persisted plan target provenance is invalid.');
     }
     return value as unknown as SavedSelection;
   }

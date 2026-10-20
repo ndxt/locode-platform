@@ -176,18 +176,13 @@ async function fixture() {
   const gatewayBody = (await service.readFile({ fileId: 'api', fileType: 'api' })).content;
   const gatewayFp = await savedTestArtifactFingerprint(gatewayBody, gatewayIdentity);
   const gatewayDataFp = await savedTestArtifactFingerprint(gatewayBody, {});
-  const verified = (
-    fp: string,
-    nativeIdentity: Record<string, string>,
-    requirements: Record<string, string> = {},
-  ) => ({
+  const verified = (fp: string, nativeIdentity: Record<string, string>) => ({
     saved: true,
     valid: true,
     checksPassed: true,
     readback: 'matched' as const,
     fingerprint: fp,
     identity: nativeIdentity,
-    requirements,
     dependencies: {},
     checkedAt: 1,
     details: [],
@@ -211,7 +206,7 @@ async function fixture() {
         dependencies: [gatewayPath],
         checks: [{ pointer: '/body/component', equals: 'Container' }],
         verification: {
-          ...verified(pageFp, identity, { REQ: 'req-v1' }),
+          ...verified(pageFp, identity),
           dependencies: { [gatewayPath]: gatewayFp },
         },
       },
@@ -222,19 +217,6 @@ async function fixture() {
         verification: verified(gatewayFp, gatewayIdentity),
       },
     ],
-    requirements: {
-      source: sourcePath,
-      sourceFingerprint: sourceFp,
-      knownIds: ['REQ'],
-      rows: [
-        {
-          id: 'REQ',
-          criterion: 'Page behaves correctly',
-          revision: 'req-v1',
-          checks: [{ target: pagePath, pointer: '/body/component', equals: 'Container' }],
-        },
-      ],
-    },
   };
   let calls = 0;
   const invoke = async (

@@ -43,6 +43,8 @@
 
 `WorkspaceSyncManager.commit` 是客户端提交入口，校验修订、节点身份和幂等键；离线批量导入使用内部 `commitArchive`。保留的领域服务端入口使用 `commitArtifact`，在锁定当前 workspace 后复用同一提交逻辑。后者串行处理服务器当前状态，不应宣传为具有客户端旧版本冲突保护；需要该保护的编辑器使用正常同步协议。
 
+未知提交先按原 operationId 只读回执，缺失仍为 unknown。经明确授权，现有 `resolve-uncertain` 可封闭单个未发布的新 API，或单个身份一致的 `md/plan` 保存请求；原请求及原 CAS 完整保留在指纹中。两类均在原应用→workspace锁内核验从原 baseRevision 到当前的完整 changes 和匹配回执窗口，持久保存同一 not-committed 证明及原 operation fence，不写目标正文或重放原提交。人工后来正常保存计划不妨碍封闭旧操作，也不会被恢复覆盖。回执按7天、200条及256KB上限保留，changes连续不代表回执仍完整；窗口缺失、无权或原请求错配均继续unknown。已匹配committed回执优先返回；封闭后的迟到原提交必须拒绝，新的实际意图须重新读取和审阅当前内容。
+
 直接 REST 创建可传 `parentId` 指定目录；页面创建还必须传 `fileType`（`page`、`mobile` 或 `react-page`），保存已有页面时保留其登记类型。
 
 不提供固定“未归类/未分类”目录，也不在读取时扫描业务表补树。对象存在而 workspace 没有登记属于数据不一致，应修复数据和绕过统一事务的创建入口。

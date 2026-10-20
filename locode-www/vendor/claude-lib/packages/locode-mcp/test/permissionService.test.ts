@@ -362,6 +362,10 @@ test('selected revocation preserves all other grants; unchanged stage commits wi
 test('stdio and browser validate input before service; denied runtime permission never commits', async () => {
   let called = false;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     commitPermissionStage: async () => {
       called = true;
       return { status: 'completed' };
@@ -381,6 +385,7 @@ test('stdio and browser validate input before service; denied runtime permission
     toolUseId: 'permission',
     services: {
       sessionId: 'session',
+      abortSignal: new AbortController().signal,
       permissionChannel: {
         async *request() {
           return { behavior: 'deny', message: 'denied' };
@@ -401,6 +406,10 @@ test('stdio and browser validate input before service; denied runtime permission
 test('browser runtime and MCP transport return the same app-scoped role/snapshot context', async () => {
   const f = fixture();
   const facade = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     readPermissionContext: (roleCode?: string) => f.service.readContext(roleCode),
     recordMcpHeartbeat: async () => undefined,
   } as never;
@@ -411,7 +420,7 @@ test('browser runtime and MCP transport return the same app-scoped role/snapshot
   )!;
   const iterator = tool.execute({ roleCode: 'general' }, {
     toolUseId: 'permission-context',
-    services: { sessionId: 'session' },
+    services: { sessionId: 'session', abortSignal: new AbortController().signal },
   } as never);
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
@@ -427,7 +436,12 @@ test('browser runtime and MCP transport return the same app-scoped role/snapshot
       arguments: { roleCode: 'general' },
     });
     assert.notEqual(mcp.isError, true);
-    assert.deepEqual(JSON.parse(JSON.stringify(mcp.structuredContent?.result)), expectedWire);
+    assert.deepEqual(
+      JSON.parse(
+        JSON.stringify((mcp.structuredContent as { result?: unknown } | undefined)?.result),
+      ),
+      expectedWire,
+    );
     assert.deepEqual(JSON.parse(String(step.value.content)), expectedWire);
     assert.equal(f.puts().length, 0);
   } finally {

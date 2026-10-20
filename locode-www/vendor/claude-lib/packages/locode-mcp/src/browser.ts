@@ -18,24 +18,6 @@ export type {
   LocodeBusinessAcceptanceResult,
   LocodeBusinessAcceptanceObservation,
 } from './businessAcceptanceService.js';
-export {
-  LocodeBusinessProgressService,
-  renderBusinessPlan,
-  createBusinessPlanContentProjection,
-} from './businessProgressService.js';
-export type {
-  LocodeBusinessProgressStageInput,
-  LocodeBusinessPlanSnapshot,
-  LocodeBusinessProgressServiceOptions,
-  LocodeBusinessPlanBaseline,
-  LocodeBusinessPlanRecord,
-} from './businessProgressService.js';
-export { parseMarkdownPlan } from './planMarkdown.js';
-export type {
-  LocodeMarkdownPlan,
-  LocodeMarkdownPlanTask,
-  LocodeMarkdownPlanDiagnostic,
-} from './planMarkdown.js';
 export type {
   LocodePermissionStageInput,
   LocodePermissionChange,
@@ -53,6 +35,10 @@ export type {
 } from './artifactPublication.js';
 export {
   MemoryStageRepository,
+  uncertainWriteScope,
+  matchesUncertainWrite,
+  type UncertainWriteQuery,
+  type UncertainWriteScope,
   type LocodeStageRecord,
   type StageRepository,
 } from './stageRepository.js';

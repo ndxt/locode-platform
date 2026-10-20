@@ -4,14 +4,11 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 import { MemoryStageRepository } from '../src/stageRepository.js';
 import {
   savedTestArtifactFingerprint,
-  projectBusinessProgress,
   type BatchProgress,
 } from '@local/claude-code-agent-core/browser';
-import { captureRequirements } from '../../core/src/runtime/batchRequirements.js';
 import type { LocodeSavedTestCasesRunResult } from '../src/types.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { RuntimeAppStateStore } from '../../core/src/runtime/RuntimeAppState.js';
-import { renderBusinessPlan } from '../src/businessProgressService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 
 function response(data: unknown, status = 200) {
@@ -109,8 +106,6 @@ function harness(
     '# Order requirements\n\n### REQ-1 Order lookup\n完成结果：Order lookup is present\n';
   let revision = '1';
   let apiVersion = '1';
-  let planSource: string | undefined;
-  let planVersion = '1';
   let requirementVersion = '1';
   let executions = 0;
   let commits = 0;
@@ -151,21 +146,6 @@ function harness(
         nodeRevision: requirementVersion,
         contentRevision: requirementVersion,
       },
-      ...(planSource !== undefined
-        ? [
-            {
-              id: 'plan-node',
-              remoteId: 'native-plan',
-              type: 'file',
-              fileType: 'md',
-              docType: 'plan',
-              name: 'development-plan.md',
-              parentId: null,
-              nodeRevision: planVersion,
-              contentRevision: planVersion,
-            },
-          ]
-        : []),
     ],
     tombstones: [],
   });
@@ -237,35 +217,19 @@ function harness(
     if (path.endsWith('/contents:batch'))
       return response({
         applicationId: 'app1',
-        items: body.map((entry: { remoteId: string }) =>
-          entry.remoteId === 'native-plan'
-            ? {
-                status: 'ok',
-                remoteId: 'native-plan',
-                fileType: 'md',
-                nodeRevision: planVersion,
-                contentRevision: planVersion,
-                draft: {
-                  docId: 'native-plan',
-                  applicationId: 'app1',
-                  docType: 'plan',
-                  docContent: planSource,
-                },
-              }
-            : {
-                status: 'ok',
-                remoteId: 'req1',
-                fileType: 'md',
-                nodeRevision: requirementVersion,
-                contentRevision: requirementVersion,
-                draft: {
-                  docId: 'req1',
-                  applicationId: 'app1',
-                  docType: 'requirement',
-                  docContent: source,
-                },
-              },
-        ),
+        items: body.map(() => ({
+          status: 'ok',
+          remoteId: 'req1',
+          fileType: 'md',
+          nodeRevision: requirementVersion,
+          contentRevision: requirementVersion,
+          draft: {
+            docId: 'req1',
+            applicationId: 'app1',
+            docType: 'requirement',
+            docContent: source,
+          },
+        })),
       });
     if (path.endsWith('/dde/info/draft/api1')) return response(api);
     if (path.endsWith('/dde/info/published/api1'))
@@ -341,14 +305,6 @@ function harness(
     commits: () => commits,
     publications: () => publications,
     dbPublications: () => dbPublications,
-    setPlan: (source: string) => {
-      planSource = source;
-    },
-    changePlan: () => {
-      planSource += '\nConcurrent plan note\n';
-      planVersion = '2';
-    },
-    plan: () => planSource,
     changeRequirements: () => {
       source += '\nChanged requirement source\n';
       requirementVersion = '2';
@@ -356,10 +312,7 @@ function harness(
   };
 }
 
-async function registeredBatch(
-  f: ReturnType<typeof harness>,
-  requirementCheck = { target: '/workspace/orders.api.json', pointer: '/id', equals: 'api1' },
-): Promise<BatchProgress> {
+async function registeredBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
   const sourceIdentity = { applicationId: 'app1', generation: '7', fileId: 'req1', fileType: 'md' };
   const apiIdentity = {
     applicationId: 'app1',
@@ -406,28 +359,15 @@ async function registeredBatch(
           ...verified,
           identity: apiIdentity,
           fingerprint: await savedTestArtifactFingerprint(current.content, apiIdentity),
-          requirements: {},
         },
       },
     ],
-    requirements: {
-      source: '/workspace/requirements.md',
-      knownIds: [],
-      rows: [],
-      allocations: [{ id: 'REQ-1', checks: [requirementCheck] }],
-    },
   };
-  await captureRequirements(batch, batch.items[0]!, f.source);
-  batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
   return batch;
 }
 
 async function registeredDatabaseBatch(f: ReturnType<typeof harness>): Promise<BatchProgress> {
-  const batch = await registeredBatch(f, {
-    target: 'locode-db://draft/db1/draft1',
-    pointer: '/tableName',
-    equals: 'ORDERS',
-  });
+  const batch = await registeredBatch(f);
   const identity = {
     applicationId: 'app1',
     generation: '7',
@@ -462,11 +402,16 @@ async function invokeRuntime(
     batchProgress: batch,
   });
   if (mutateAfterExecution) {
-    const execute = f.service.runSavedTestsWithAcceptance.bind(f.service);
-    f.service.runSavedTestsWithAcceptance = async (...args) => {
-      const result = await execute(...args);
-      mutateAfterExecution(appState);
-      return result;
+    const withRequestSignal = f.service.withRequestSignal.bind(f.service);
+    f.service.withRequestSignal = (signal) => {
+      const scoped = withRequestSignal(signal);
+      const execute = scoped.runSavedTestsWithAcceptance.bind(scoped);
+      scoped.runSavedTestsWithAcceptance = async (...args) => {
+        const result = await execute(...args);
+        mutateAfterExecution(appState);
+        return result;
+      };
+      return scoped;
     };
   }
   const tool = createLocodeArtifactRuntimeTools(f.service, {
@@ -478,6 +423,7 @@ async function invokeRuntime(
   const iterator = tool.execute(input, {
     toolUseId: 'saved-proof',
     services: {
+      abortSignal: new AbortController().signal,
       appState,
       sessionId: 'session1',
       currentDirectory: '',
@@ -494,215 +440,6 @@ async function invokeRuntime(
   return { appState, result: next.value };
 }
 
-async function nativeAcceptancePlan(f: ReturnType<typeof harness>, batch: BatchProgress) {
-  const identity = {
-    applicationId: 'app1',
-    planDocId: 'native-plan',
-    generation: '7',
-    nodeRevision: '1',
-    contentRevision: '1',
-  };
-  f.setPlan(
-    renderBusinessPlan('# Development plan\n', projectBusinessProgress(batch, { identity })),
-  );
-  const read = await f.service.readBusinessProgress({ planDocId: 'native-plan' });
-  return {
-    planDocId: 'native-plan',
-    expectedGeneration: '7',
-    expectedNodeRevision: '1',
-    expectedContentRevision: '1',
-    expectedDigest: read.digest!,
-  };
-}
-
-const nativeSkills = {
-  readSkills: new Set(['locode', 'locode-api', 'locode-db']),
-  nativeSkillsReady: () => true,
-};
-
-test('stdio ordinary plan selection retains native saved execution but cannot supply a trusted ledger', async () => {
-  const f = harness();
-  const batch = await registeredBatch(f);
-  const acceptancePlan = await nativeAcceptancePlan(f, batch);
-  const before = f.plan();
-  const result = (await executeLocodeArtifactTool(
-    f.service,
-    'mcp__locode_test__run_saved_test_cases',
-    { fileId: 'api1', acceptancePlan },
-  )) as Record<string, any>;
-  assert.equal(f.executions(), 1);
-  assert.equal(f.commits(), 1, 'only the saved result metadata is committed');
-  assert.equal(f.plan(), before, 'proof stage is not automatically persisted into the shared plan');
-  assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
-  assert.equal(result.acceptancePlan.bindingMatched, true);
-  assert.equal(result.progressStage, undefined);
-  assert.equal(result.targetResults[0].acceptance.acceptance.state, 'unverified');
-  assert.equal(result.targetResults[0].runtimeRun.status, 'completed');
-});
-
-test('ordinary plan selection preserves both native publication operations without fabricating plan acceptance', async () => {
-  for (const kind of ['api', 'db'] as const) {
-    const f = harness('normal', kind);
-    const batch = kind === 'api' ? await registeredBatch(f) : await registeredDatabaseBatch(f);
-    const acceptancePlan = await nativeAcceptancePlan(f, batch);
-    const result = (await executeLocodeArtifactTool(
-      f.service,
-      kind === 'api' ? 'mcp__locode_artifact__publish' : 'mcp__locode_db__publish_table',
-      kind === 'api'
-        ? {
-            fileId: 'api1',
-            fileType: 'api',
-            confirmPublish: true,
-            expectedDraftDigest: 'native-digest-1',
-            acceptancePlan,
-          }
-        : {
-            resourceId: 'db1',
-            tableId: 'draft1',
-            fingerprint: 'native-db-preview',
-            confirmPublish: true,
-            acceptancePlan,
-          },
-      nativeSkills,
-    )) as Record<string, any>;
-    assert.equal(f.publications() + f.dbPublications(), 1);
-    assert.equal(f.commits(), 0);
-    assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
-    assert.equal(result.acceptancePlan.bindingMatched, true);
-    assert.equal(result.progressStage, undefined);
-  }
-});
-
-test('stale explicit plan never falls back to a private browser ledger and still executes the authorized native runner once', async () => {
-  const f = harness();
-  const batch = await registeredBatch(f);
-  const acceptancePlan = await nativeAcceptancePlan(f, batch);
-  f.changePlan();
-  const { appState, result } = await invokeRuntime(
-    f,
-    batch,
-    undefined,
-    'mcp__locode_test__run_saved_test_cases',
-    { fileId: 'api1', acceptancePlan },
-  );
-  assert.equal(result.isError, undefined);
-  assert.equal(f.executions(), 1);
-  const output = result.data as Record<string, any>;
-  assert.equal(output.acceptancePlan.state, 'unverified');
-  assert.equal(output.progressStage, undefined);
-  assert.equal(output.targetResults[0].acceptance.evidence, undefined);
-  assert.equal(appState.get().batchProgress!.businessEvidence, undefined);
-});
-
-test('plan changing after native execution prevents progress staging without replaying the operation or discarding its real result', async () => {
-  const f = harness();
-  const batch = await registeredBatch(f);
-  const acceptancePlan = await nativeAcceptancePlan(f, batch);
-  const execute = f.service.runSavedTestsWithAcceptance.bind(f.service);
-  f.service.runSavedTestsWithAcceptance = async (...args) => {
-    const result = await execute(...args);
-    f.changePlan();
-    return result;
-  };
-  const result = (await executeLocodeArtifactTool(
-    f.service,
-    'mcp__locode_test__run_saved_test_cases',
-    { fileId: 'api1', acceptancePlan },
-  )) as Record<string, any>;
-  assert.equal(f.executions(), 1);
-  assert.equal(result.targetResults[0].acceptance.evidence, undefined);
-  assert.equal(result.targetResults[0].runtimeRun.status, 'completed');
-  assert.equal(result.acceptancePlan.state, 'unverified');
-  assert.equal(result.progressStage, undefined);
-});
-
-test('all three public acceptancePlan schemas reject client proof before native IO', async () => {
-  const f = harness();
-  for (const [name, fields] of [
-    ['mcp__locode_test__run_saved_test_cases', { fileId: 'api1' }],
-    ['mcp__locode_artifact__publish', { fileId: 'api1', fileType: 'api' }],
-    ['mcp__locode_db__publish_table', { resourceId: 'db1', tableId: 'draft1' }],
-  ] as const) {
-    await assert.rejects(
-      executeLocodeArtifactTool(
-        f.service,
-        name,
-        {
-          ...fields,
-          acceptancePlan: {
-            planDocId: 'native-plan',
-            expectedGeneration: '7',
-            expectedNodeRevision: '1',
-            expectedContentRevision: '1',
-            expectedDigest: 'a'.repeat(64),
-            evidence: { state: 'passed' },
-          },
-        },
-        nativeSkills,
-      ),
-      /invalid|additional/i,
-    );
-  }
-  assert.equal(f.executions() + f.publications() + f.dbPublications() + f.commits(), 0);
-});
-
-test('fresh source changes and unknown native publication readback cannot create an explicit-plan proof stage', async () => {
-  const changed = harness();
-  const changedPlan = await nativeAcceptancePlan(changed, await registeredBatch(changed));
-  changed.changeRequirements();
-  const execution = (await executeLocodeArtifactTool(
-    changed.service,
-    'mcp__locode_test__run_saved_test_cases',
-    { fileId: 'api1', acceptancePlan: changedPlan },
-  )) as Record<string, any>;
-  assert.equal(changed.executions(), 1);
-  assert.equal(execution.acceptancePlan.state, 'unverified');
-  assert.equal(execution.targetResults[0].acceptance.evidence, undefined);
-  assert.equal(execution.progressStage, undefined);
-  const unknown = harness('unknown-publication-readback');
-  const unknownPlan = await nativeAcceptancePlan(unknown, await registeredBatch(unknown));
-  const publication = (await executeLocodeArtifactTool(
-    unknown.service,
-    'mcp__locode_artifact__publish',
-    {
-      fileId: 'api1',
-      fileType: 'api',
-      confirmPublish: true,
-      expectedDraftDigest: 'native-digest-1',
-      acceptancePlan: unknownPlan,
-    },
-    nativeSkills,
-  )) as Record<string, any>;
-  assert.equal(unknown.publications(), 1);
-  assert.equal(publication.acceptancePlan.state, 'unverified');
-  assert.equal(
-    publication.acceptance,
-    undefined,
-    'ordinary Markdown selection supplies no trusted publication proof',
-  );
-  assert.equal(publication.progressStage, undefined);
-});
-
-test('explicit-plan publication preview retains the plan binding in its native confirmation input without generating proof', async () => {
-  const f = harness();
-  const acceptancePlan = await nativeAcceptancePlan(f, await registeredBatch(f));
-  const preview = (await executeLocodeArtifactTool(
-    f.service,
-    'mcp__locode_artifact__publish',
-    { fileId: 'api1', fileType: 'api', acceptancePlan },
-    nativeSkills,
-  )) as Record<string, any>;
-  assert.equal(f.publications(), 0);
-  assert.equal(preview.progressStage, undefined);
-  assert.equal(
-    preview.acceptance,
-    undefined,
-    'publication preview cannot supply acceptance evidence',
-  );
-  assert.equal(preview.acceptancePlan.state, 'unverified');
-  assert.deepEqual(preview.nextAction.input.acceptancePlan, acceptancePlan);
-});
-
 test('actual runtime caller records the current trusted receipt in the existing ledger instead of accepting public proof input', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
@@ -716,7 +453,7 @@ test('actual runtime caller records the current trusted receipt in the existing 
       checkedAt: 1,
       state: 'passed',
       historical: true,
-      requirements: { ...batch.items[1]!.verification!.requirements },
+      checks: structuredClone(batch.items[1]!.checks),
       dependencies: {},
     },
   ];
@@ -849,14 +586,13 @@ test('changed DB definitions and lost native acknowledgment do not yield proof o
   }
 });
 
-test('a concurrent requirement change keeps the actual receipt in output but prevents attaching it to the new ledger version', async () => {
+test('a concurrent target check change keeps the actual receipt in output but prevents attaching it to the new ledger version', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
   const { appState, result } = await invokeRuntime(f, batch, (state) =>
     state.set((current) => {
       const next = structuredClone(current.batchProgress!);
-      next.requirements!.rows[0]!.revision = 'new-requirement-version';
-      next.items[1]!.verification!.requirements = { 'REQ-1': 'new-requirement-version' };
+      next.items[1]!.checks = [{ pointer: '/id', equals: 'another-api' }];
       return { ...current, batchProgress: next };
     }),
   );
@@ -868,7 +604,21 @@ test('a concurrent requirement change keeps the actual receipt in output but pre
   assert.equal(appState.get().batchProgress!.businessEvidence, undefined);
 });
 
-test('actual saved executor returns requirement-bound runtime proof while preserving native metadata versions', async () => {
+test('ordinary plan edits do not gate native runtime proof or change registered target checks', async () => {
+  const f = harness();
+  const batch = await registeredBatch(f);
+  const checks = structuredClone(batch.items[1]!.checks);
+  f.changeRequirements();
+  const result = (await f.service.runSavedTestsWithAcceptance(
+    { fileId: 'api1' },
+    batch,
+  )) as LocodeSavedTestCasesRunResult;
+  assert.equal(f.executions(), 1);
+  assert.equal(result.targetResults[0]!.acceptance?.evidence?.state, 'passed');
+  assert.deepEqual(batch.items[1]!.checks, checks);
+});
+
+test('actual saved executor returns target-bound runtime proof while preserving native metadata versions', async () => {
   const f = harness();
   const batch = await registeredBatch(f);
   const result = (await f.service.runSavedTestsWithAcceptance(

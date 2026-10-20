@@ -27,6 +27,22 @@ function normalizeQueryValue(value: string | null): string | undefined {
   return normalized.length > 0 ? normalized : undefined;
 }
 
+/** Application writes use their loaded owner; tenant selection belongs to the admin workbench. */
+export function resolveLocodeHostTopUnit(input: {
+  projectId?: string | undefined;
+  resolvedApplicationTopUnit?: string | undefined;
+  selectedTopUnit?: string | undefined;
+  resolvedTopUnit?: string | undefined;
+}): string | undefined {
+  if (normalizeQueryValue(input.projectId ?? null)) {
+    return normalizeQueryValue(input.resolvedApplicationTopUnit ?? null);
+  }
+  return (
+    normalizeQueryValue(input.selectedTopUnit ?? null) ??
+    normalizeQueryValue(input.resolvedTopUnit ?? null)
+  );
+}
+
 function readLocodeProjectId(params: URLSearchParams): string | undefined {
   return normalizeQueryValue(params.get('id')) ?? normalizeQueryValue(params.get('applicationId'));
 }

@@ -2,7 +2,6 @@ import type {
   BusinessProgressApprovalExpectation,
   BusinessProgressApprovalReadback,
 } from '@local/claude-code-agent-core/browser';
-import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
 import { artifactDiffDigest } from './artifactDiff.js';
 import type { LocodeBackendClient } from './client.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
@@ -14,7 +13,6 @@ export interface LocodeApprovalReadbackInput {
   flowInstId: string;
   nodeInstId: string;
   expected: BusinessProgressApprovalExpectation;
-  acceptancePlan?: LocodeAcceptancePlanInput;
 }
 
 export function parseApprovalReadbackInput(input: unknown): LocodeApprovalReadbackInput {

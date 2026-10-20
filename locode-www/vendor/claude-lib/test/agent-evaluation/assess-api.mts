@@ -153,7 +153,6 @@ export function assessApi(api: any, order: LocodeApiWriterWorkOrder, validation:
     },
     requirementReview: {
       status: 'pending-manual-review',
-      requirementIds: [...order.requirementIds],
       runtimeVerified: false,
     },
     nativeRuntimeVerified: false,

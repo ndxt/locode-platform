@@ -25,6 +25,10 @@ test('external publication reports failures and respects preview/confirmation ac
   const events: Array<{ phase: string }> = [];
   let writes = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-publication',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async (event: never) => {
@@ -109,6 +113,10 @@ test('artifact commit exposes structured recovery without leaking backend draft 
     { operationId: 'stage1', baseRevision: '7' },
   );
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app1',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async () => undefined,
@@ -140,6 +148,10 @@ test('artifact commit exposes structured recovery without leaking backend draft 
 test('recordMcpToolListActivity records tool-list activity heartbeat', async () => {
   const calls: Array<{ source?: string; lastToolName?: string }> = [];
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     recordMcpHeartbeat: async (input: { source?: string; lastToolName?: string }) => {
       calls.push(input);
     },
@@ -158,6 +170,10 @@ test('recordMcpToolListActivity records tool-list activity heartbeat', async () 
 test('write tool calls return structured activity and standard progress notifications', async () => {
   const activities: unknown[] = [];
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-server',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async (input: Record<string, unknown>) => {
@@ -239,6 +255,10 @@ test('write tool calls return structured activity and standard progress notifica
 test('failed write tool calls send terminal progress and failed activity', async () => {
   const activities: unknown[] = [];
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-server-failure',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async (input: Record<string, unknown>) => {
@@ -305,6 +325,10 @@ test('invalid artifact input returns a redacted structured diagnostic before sid
     else process.env.LOCODE_MCP_SERVER_VERSION = previousServerVersion;
   });
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-invalid-artifact',
     recordMcpHeartbeat: async () => {
       heartbeatCalls += 1;
@@ -419,6 +443,10 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
     else process.env.LOCODE_MCP_SERVER_VERSION = previousServerVersion;
   });
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-invalid-local-file',
     recordMcpHeartbeat: async () => {
       heartbeatCalls += 1;
@@ -493,6 +521,10 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
 test('invalid artifact diagnostics preserve totals while bounding entries and hashing', async () => {
   let stageCalls = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-bounded-diagnostics',
     recordMcpHeartbeat: async () => undefined,
     stageArtifacts: async () => {
@@ -564,6 +596,10 @@ test('stdio MCP preserves the same API payload larger than 64KB for validate, di
   assert.ok(Buffer.byteLength(JSON.stringify(input), 'utf8') > 64 * 1024);
   const received: Array<{ tool: string; artifacts: unknown[] }> = [];
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-large-artifact',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async () => undefined,
@@ -635,6 +671,10 @@ test('stdio MCP commits the immutable localFiles Stage snapshot after the source
   let stagedSnapshot: unknown[] | undefined;
   let committedSnapshot: unknown[] | undefined;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-local-server',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async () => undefined,
@@ -715,6 +755,10 @@ test('stdio MCP commits the immutable localFiles Stage snapshot after the source
 test('stdio MCP rejects artifacts and localFiles in the same request', async () => {
   let serviceCalls = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-mutually-exclusive',
     recordMcpHeartbeat: async () => undefined,
     diffArtifacts: async () => {

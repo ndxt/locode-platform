@@ -25,6 +25,10 @@ test('publication admission preserves real bounded issue totals before skills, p
   let publications = 0;
   let permissions = 0;
   const tool = createLocodeArtifactRuntimeTools({
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app1',
     publishArtifact: async () => {
       publications++;
@@ -63,6 +67,10 @@ test('publication admission preserves real bounded issue totals before skills, p
 
 test('metadata verification failure retains original stage and receipt state without echoing draft bodies', async () => {
   const tools = createLocodeArtifactRuntimeTools({
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     saveApiContractMetadata: async () => {
       throw new LocodePartialWriteError(new Error('Metadata readback unavailable'), {
         completedCount: 1,
@@ -143,6 +151,10 @@ test('embedded commit preserves the same structured recovery as the external MCP
   let refreshes = 0;
   const tools = createLocodeArtifactRuntimeTools(
     {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       applicationId: 'app1',
       commitStage: async () => {
         throw failure;
@@ -183,6 +195,10 @@ test('file operation commit refreshes the host before a copied target is read', 
   const result = { status: 'completed', revision: '12', committed: [{ createdNodeIds: ['copy'] }] };
   const tools = createLocodeArtifactRuntimeTools(
     {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       applicationId: 'app1',
       commitFileOperationStage: async () => {
         if (failCommit) throw new Error('stale stage');
@@ -260,6 +276,10 @@ test('artifact validation requires the matching Locode Skills before staging', a
     bundleVersion: () => '1.0.4',
   };
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     validateArtifacts: () => ({ ok: true, issues: [] }),
     stageArtifacts: async () => ({
       ok: true,
@@ -326,6 +346,10 @@ test('artifact validation requires the matching Locode Skills before staging', a
 test('confirmed metadata writes fail closed until locode and locode-db are read', async () => {
   let called = false;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app1',
     updateDatabaseMetadataColumns: async () => {
       called = true;
@@ -373,6 +397,10 @@ test('dictionary runtime writes require permission and refresh only after confir
   const successes: Array<{ toolName: string; input: unknown; result: unknown }> = [];
   let failWrite = false;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app1',
     createDictionary: async (input: { confirmWrite?: boolean }) => {
       serviceCalls += 1;
@@ -477,6 +505,7 @@ async function finishRuntimeDictionaryTool(
     toolUseId: 'tool-use-dictionary',
     agentId: 'agent-dictionary',
     services: {
+      abortSignal: new AbortController().signal,
       sessionId: 'session-dictionary',
       currentDirectory: '',
       permissionChannel: {
@@ -512,6 +541,10 @@ for (const [toolName, method] of [
     };
     const tool = createLocodeArtifactRuntimeTools(
       {
+        withRequestSignal(signal: AbortSignal) {
+          signal.throwIfAborted();
+          return this;
+        },
         applicationId: 'app1',
         [method]: async () => {
           if (commitFailure) throw new Error('backend rejected');
@@ -558,6 +591,10 @@ test('artifact commit reconciles only file IDs from its native receipt before re
   const events: string[] = [];
   const tool = createLocodeArtifactRuntimeTools(
     {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       applicationId: 'app1',
       commitStage: async () => ({
         stageId: 'stage-b15',
@@ -603,6 +640,10 @@ test('batch verifier reads the persisted draft and validates that content instea
   const reads: unknown[] = [];
   const validations: unknown[] = [];
   const tools = createLocodeArtifactRuntimeTools({
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     readFile: async (input: unknown) => {
       reads.push(input);
       return { ref: { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' }, content: stored };
@@ -659,6 +700,10 @@ test('Markdown batch verification compares full local source with independently 
   let exists = true;
   const reads: unknown[] = [];
   const tools = createLocodeArtifactRuntimeTools({
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     readFile: async (input: unknown) => {
       reads.push(input);
       return { ref: { fileId: 'doc-checkpoint', fileType: 'md' }, source: remoteSource };
@@ -751,6 +796,10 @@ for (const ref of [
   test(`batch verification rejects missing or mismatched backend identity ${JSON.stringify(ref)}`, async () => {
     let validations = 0;
     const tools = createLocodeArtifactRuntimeTools({
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       readFile: async () => ({
         ref,
         content: { id: 'api-1', type: 'api-gateway', nodes: [], edges: [] },

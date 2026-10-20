@@ -9,6 +9,7 @@ import { LocodeApiClient } from './locode/client';
 import {
   buildCanonicalLocodeAdminUrl,
   parseLocodeShellContext,
+  resolveLocodeHostTopUnit,
   resolveLocodeShellWorkspaceId,
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
@@ -102,7 +103,12 @@ export function App() {
   });
   const editorReady =
     shellReady && (!projectBootstrap.projectId || Boolean(previewShellProps.vfsAdapter));
-  const resolvedTopUnit = previewShellProps.selectedTopUnit ?? previewShellProps.resolvedTopUnit;
+  const resolvedTopUnit = resolveLocodeHostTopUnit({
+    projectId: projectBootstrap.projectId,
+    resolvedApplicationTopUnit: previewShellProps.resolvedApplicationTopUnit,
+    selectedTopUnit: previewShellProps.selectedTopUnit,
+    resolvedTopUnit: previewShellProps.resolvedTopUnit,
+  });
   const locodeDatabaseHost = useMemo(
     () => ({
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),

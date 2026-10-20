@@ -50,7 +50,6 @@ afterEach(async () => {
 
 function fixture(storage = createMemoryStorageAdapter(), engineId = 'claude') {
   const catalog = { resources: [...resources], documents: [...documents] };
-  let plan = { planDocId: 'plan-a', digest: 'read-1', intentDigest: 'intent-1' };
   const bridge = {
     executeCommand: vi.fn(async (command: string, input?: unknown) => {
       if (command === 'locode.database.listResources') return { resources: catalog.resources };
@@ -69,10 +68,6 @@ function fixture(storage = createMemoryStorageAdapter(), engineId = 'claude') {
     engineId,
     bridge,
     assertSession: vi.fn(async (_id: string) => {}),
-    readPlanSource: vi.fn(async (_session: string, id: string) => {
-      if (id !== plan.planDocId) throw new Error('Plan binding conflict.');
-      return { ...plan };
-    }),
   };
   const store = new LocodeDatabaseTargetStore(options);
   return {
@@ -81,9 +76,6 @@ function fixture(storage = createMemoryStorageAdapter(), engineId = 'claude') {
     storage,
     catalog,
     bridge,
-    setPlan(value: typeof plan) {
-      plan = value;
-    },
   };
 }
 
@@ -225,21 +217,28 @@ describe('independent durable database target choices', () => {
     );
   });
 
-  it('uses fresh native plan digest for permission CAS, then validates plan intent rather than progress-only edits', async () => {
+  it('keeps historical plan provenance without making it an execution prerequisite', async () => {
     const f = fixture();
-    const input = { ...sessionInput, source: { kind: 'plan' as const, planDocId: 'plan-a' } };
-    const initial = await f.store.prepare('session_test', input);
-    f.setPlan({ planDocId: 'plan-a', digest: 'read-2', intentDigest: 'intent-1' });
-    await expect(f.store.confirm('session_test', initial)).rejects.toThrow(
-      'changed during confirmation',
+    const write = vi.spyOn(f.storage, 'writeAgentMetadata');
+    await select(f);
+    const key = write.mock.calls.find(([id]) => id.startsWith('locode-database-targets-'))![0];
+    const metadata = await f.storage.readAgentMetadata(key);
+    await f.storage.writeAgentMetadata(
+      key,
+      {
+        ...metadata,
+        resourceSource: {
+          kind: 'plan',
+          planDocId: 'old-plan',
+          planDigest: 'old',
+          planIntentDigest: 'old',
+        },
+      },
+      'session_test',
     );
-    await f.store.confirm('session_test', await f.store.prepare('session_test', input));
-    f.setPlan({ planDocId: 'plan-a', digest: 'read-3', intentDigest: 'intent-1' });
+    const before = await f.storage.readAgentMetadata(key);
     expect((await f.store.read('session_test')).resource.status).toBe('selected');
-    f.setPlan({ planDocId: 'plan-a', digest: 'read-4', intentDigest: 'intent-2' });
-    expect((await f.store.read('session_test')).resource.status).toBe('invalid');
-    f.setPlan({ planDocId: 'another-plan', digest: 'read-5', intentDigest: 'intent-2' });
-    expect((await f.store.read('session_test')).document.status).toBe('invalid');
+    expect(await f.storage.readAgentMetadata(key)).toEqual(before);
   });
 
   it('rejects malformed inputs and failed persistence rather than claiming saved', async () => {

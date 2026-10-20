@@ -14,7 +14,6 @@ import {
   LOCODE_ARTIFACT_TOOLS,
 } from '../src/toolDefinitions.js';
 import { locodeToolSearchTerms } from '../src/locodeToolSearchTerms.js';
-import { withLocodePlanCheckpoint } from '../../locode-bridge/src/locodeBusinessProgressStore.js';
 
 const input = {
   name: 'Reviewed ER',
@@ -324,7 +323,7 @@ async function finish(
   return step.value;
 }
 
-test('Skill gate and root-only stage boundary run before native IO; plan conflict blocks prepare', async () => {
+test('Skill gate and root-only stage boundary run before native IO', async () => {
   const f = fixture();
   const tools = createLocodeArtifactRuntimeTools(f.service());
   const tool = tools.find((tool) => tool.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME)!;
@@ -333,15 +332,6 @@ test('Skill gate and root-only stage boundary run before native IO; plan conflic
   assert.equal(f.requests.length, 0);
   const skills = await executeLocodeArtifactTool(f.service(), tool.name, input);
   assert.equal((skills as any).ok, false);
-  assert.equal(f.requests.length, 0);
-  const protectedTool = withLocodePlanCheckpoint(tool, {
-    prepareContinuation: async () => {
-      throw new Error('Original plan conflict');
-    },
-  } as never);
-  const conflict = await finish(protectedTool, input);
-  assert.equal(conflict.isError, true);
-  assert.match(conflict.content, /Original plan conflict/);
   assert.equal(f.requests.length, 0);
 });
 

@@ -171,7 +171,8 @@ describe('locode agent prompt context', () => {
     expect(designPrompt).toContain('planFilePath: plans/dictionary.md');
     expect(designPrompt).toContain('必须只生成或更新 runtime 指定的该 Markdown 计划文档');
     expect(designPrompt).toContain('建议可调整或跳过');
-    expect(designPrompt).toContain('稳定任务编号');
+    expect(designPrompt).toContain('研发、审核和进度更新任务');
+    expect(designPrompt).toContain('由开发者自行完成或明确交给 ShenBi 执行');
     expect(designPrompt).toContain('禁止生成实现代码');
     expect(designPrompt).toContain('字典创建/更新、菜单同步、元数据同步、建表、保存草稿、发布表');
     expect(designPrompt).toContain('也不读取业务表样本');
@@ -180,27 +181,31 @@ describe('locode agent prompt context', () => {
     expect(designPrompt.length).toBeLessThan(1200);
   });
 
-  it('carries an explicitly requested plan native identity without binding merely viewed files', () => {
-    const options = {
-      vfs: {} as never,
-      getActiveFile: () => ({ fileId: 'local-plan', fileType: 'md', docType: 'plan' }),
-    };
-    const prompt = buildLocodePrompt(
-      '按照当前计划持续开发',
-      options,
-      {} as never,
-      undefined,
-      'assistant',
-      undefined,
-      { documentId: 'native-doc', path: '/module/plan.md' },
-    );
-    expect(prompt).toContain('requestedPlanDocumentId: native-doc');
-    expect(prompt).toContain('resolve pending receipts');
-    expect(prompt).toContain('Reuse an existing ready or synchronized binding');
-    expect(buildLocodePrompt('继续', options, {} as never)).not.toContain(
-      'requestedPlanDocumentId:',
-    );
-  });
+  it.each(['plan', 'requirement'])(
+    'keeps a %s Markdown plan as ordinary file context for the current request',
+    (docType) => {
+      const options = {
+        vfs: {} as never,
+        getActiveFile: () => ({
+          fileId: 'local-plan',
+          fileType: 'md',
+          docType,
+          filePath: '/module/研发计划.md',
+          isDirty: true,
+        }),
+      };
+      for (const text of ['按照当前计划持续开发', '审核当前计划', '更新计划进度', '继续']) {
+        const prompt = buildLocodePrompt(text, options, {} as never);
+        expect(prompt).toContain('activeFileId: local-plan');
+        expect(prompt).toContain('activeFilePath: module/研发计划.md');
+        expect(prompt).toContain(`activeFileDocType: ${docType}`);
+        expect(prompt.endsWith(text)).toBe(true);
+        expect(prompt).not.toContain('requestedPlanDocumentId:');
+        expect(prompt).not.toContain('plan_host');
+        expect(prompt.length).toBeLessThan(1000);
+      }
+    },
+  );
 
   it('keeps dictionary preview and confirmed-write requirements in the actual tool contract', () => {
     for (const name of [LOCODE_DICTIONARY_CREATE_TOOL_NAME, LOCODE_DICTIONARY_UPDATE_TOOL_NAME]) {

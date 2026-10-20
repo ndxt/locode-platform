@@ -529,33 +529,43 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             }
             return resolutionResponse(applicationId, command.getOperationId(), sync, "not-committed", existing);
         }
-        // The first release deliberately supports one never-published new API only.
+        // A fence closes only the original operation; it never writes its artifact payload.
         if (command.getOperations().size() != 1) return uncertainResolution(applicationId, command, sync, "SCOPE_UNSUPPORTED");
         WorkspaceSyncOperation operation = command.getOperations().get(0);
-        if (!"upsert".equals(operation.getKind()) || !"api".equals(operation.getFileType())
+        boolean planUpdate = "upsert".equals(operation.getKind())
+                && "md".equals(operation.getFileType()) && operation.getDraft() != null
+                && StringUtils.isNotBlank(operation.getExpectedNodeRevision())
+                && ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(operation.getNode().getString("docType"))
+                && ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(operation.getDraft().getString("docType"))
+                && applicationId.equals(operation.getDraft().getString("applicationId"))
+                && operation.getRemoteId().equals(operation.getDraft().getString("docId"));
+        boolean newApi = "api".equals(operation.getFileType())
+                && StringUtils.isBlank(operation.getExpectedContentRevision())
+                && StringUtils.isBlank(operation.getExpectedNodeRevision());
+        if (!"upsert".equals(operation.getKind()) || (!newApi && !planUpdate)
                 || !Boolean.FALSE.equals(operation.getPublish()) || operation.getDraft() == null
-                || StringUtils.isNotBlank(operation.getExpectedContentRevision())
-                || StringUtils.isNotBlank(operation.getExpectedNodeRevision())
                 || !operation.getRemoteId().equals(operationNodeId(operation))) {
             return uncertainResolution(applicationId, command, sync, "SCOPE_UNSUPPORTED");
         }
         long now = System.currentTimeMillis();
         String proofFailure = proveRetainedAbsence(applicationId, sync, command, now);
         if (proofFailure != null) return uncertainResolution(applicationId, command, sync, proofFailure);
-        JSONObject manifest = normalizeManifest(workspace.get("fileTree"), applicationId);
-        for (String bucket : List.of("nodes", "tombstones")) {
-            for (Object item : array(manifest.get(bucket))) {
-                JSONObject node = object(item);
-                if (operationNodeId(operation).equals(node.getString("id"))
-                        || operation.getRemoteId().equals(node.getString("remoteId"))) {
-                    return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+        if (!planUpdate) {
+            JSONObject manifest = normalizeManifest(workspace.get("fileTree"), applicationId);
+            for (String bucket : List.of("nodes", "tombstones")) {
+                for (Object item : array(manifest.get(bucket))) {
+                    JSONObject node = object(item);
+                    if (operationNodeId(operation).equals(node.getString("id"))
+                            || operation.getRemoteId().equals(node.getString("remoteId"))) {
+                        return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+                    }
                 }
             }
-        }
-        // Check global identities as well: cross-application collisions are never absence.
-        if (optApiInfoManager.getOptApiDraft(operation.getRemoteId()) != null
-                || optApiInfoManager.getOptApiInfo(operation.getRemoteId()) != null) {
-            return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+            // Check global identities as well: cross-application collisions are never absence.
+            if (optApiInfoManager.getOptApiDraft(operation.getRemoteId()) != null
+                    || optApiInfoManager.getOptApiInfo(operation.getRemoteId()) != null) {
+                return uncertainResolution(applicationId, command, sync, "TARGET_PRESENT");
+            }
         }
         JSONArray resolutions = array(sync.get("resolvedOperations"));
         if (resolutions.size() >= MAX_RESOLVED_OPERATION_COUNT) {
@@ -567,7 +577,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             "generation", command.getExpectedGeneration(), "requestDigest", requestDigest,
             "fingerprint", fingerprint, "fenced", true, "proofRevision", sync.getString("revision"),
             "resolvedAt", new Date(now).toInstant().toString(), "resolvedBy", user.getUserCode(),
-            "nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(), "fileType", "api");
+            "nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(), "fileType", operation.getFileType());
+        if (planUpdate) result.put("docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN);
         resolutions.add(result);
         sync.put("resolvedOperations", resolutions);
         workspace.put("workspaceSync", sync);
@@ -668,7 +679,10 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 || parseRevision(result.getString("generation"), -1L) < 0 || base < 1 || proof < base
                 || proof > parseRevision(sync.getString("revision"), -1L)
                 || !validDigest(result.getString("fingerprint")) || !validDigest(result.getString("requestDigest"))
-                || !"api".equals(result.getString("fileType")) || StringUtils.isBlank(result.getString("remoteId"))
+                || !("api".equals(result.getString("fileType"))
+                    || "md".equals(result.getString("fileType"))
+                        && ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(result.getString("docType")))
+                || StringUtils.isBlank(result.getString("remoteId"))
                 || !result.getString("remoteId").equals(result.getString("nodeId"))
                 || StringUtils.isBlank(result.getString("resolvedBy"))) return false;
         try {

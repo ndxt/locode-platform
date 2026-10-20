@@ -465,7 +465,6 @@
     "zoomOut": "缩小",
     "resetZoom": "重置缩放",
     "fitView": "适应画布",
-    "centerStage": "舞台居中",
     "focusSelection": "聚焦选中节点",
     "resolveWorkspaceResource": "解析工作区资源",
     "openEngineResource": "打开编辑器资源",
@@ -496,7 +495,6 @@
       "zoomOut": "缩小画布视口。",
       "resetZoom": "将画布缩放重置为 100%。",
       "fitView": "使页面适应当前画布视口。",
-      "centerStage": "将舞台移至当前视口中央，保持缩放比例。",
       "focusSelection": "将选中节点移至视口中央。",
       "openEngineResource": "在编辑器中打开 Locode 资源。",
       "openRuntimeResource": "在应用运行环境中打开页面资源。",
@@ -624,7 +622,6 @@
       "select": "选择工具（V）",
       "pan": "抓手工具（H）",
       "fit": "适应画布（Shift+1）",
-      "center": "居中画布（Shift+2）",
       "focusSelection": "聚焦选中节点（Shift+3）"
     },
     "zoom": {

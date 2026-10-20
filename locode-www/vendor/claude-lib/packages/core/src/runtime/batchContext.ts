@@ -1,8 +1,7 @@
 import type { BatchItem, BatchProgress } from './batchProgress.js';
-import { requirementCoverage } from './batchRequirements.js';
 
 export interface BatchListQuery {
-  kind: 'targets' | 'scopes' | 'requirements';
+  kind: 'targets' | 'scopes';
   offset?: number;
   limit?: number;
   status?: BatchItem['status'] | 'needs_decision';
@@ -10,7 +9,7 @@ export interface BatchListQuery {
 }
 
 const checkpointAccess =
-  'TodoWrite list pages targets/scopes/requirements; inspect:path reads full checks, intent and evidence.';
+  'TodoWrite list pages targets/scopes; inspect:path reads full checks, intent and evidence.';
 
 function brief(value: string | undefined, limit = 320) {
   return value === undefined ? undefined : value.slice(0, limit);
@@ -63,35 +62,6 @@ function targetSummary(item: BatchItem) {
 
 /** Discovery only: every identity remains reachable, with no full documents in result metadata. */
 export function listBatchCheckpoints(batch: BatchProgress, query: BatchListQuery) {
-  if (query.kind === 'requirements') {
-    if (query.scopeId || query.status)
-      throw new Error('status and scopeId filters apply only to targets.');
-    const coverage = requirementCoverage(batch);
-    if (!coverage) throw new Error('No requirement source is bound.');
-    const offset = query.offset ?? 0,
-      limit = query.limit ?? 25;
-    const page = coverage.items.slice(offset, offset + limit);
-    const hasMore = offset + page.length < coverage.items.length;
-    return {
-      projection: 'summary',
-      kind: query.kind,
-      source: coverage.source,
-      total: coverage.total,
-      matchedTotal: coverage.items.length,
-      offset,
-      limit,
-      hasMore,
-      nextOffset: hasMore ? offset + page.length : null,
-      items: page.map((row) => ({
-        ...row,
-        criterion: brief(row.criterion),
-        targetCount: row.targets.length,
-        targets: row.targets.slice(0, 3),
-        targetsTruncated: row.targets.length > 3,
-      })),
-      checkpointAccess,
-    };
-  }
   const scope = query.scopeId
     ? batch.scopes.find((value) => value.id === query.scopeId)
     : undefined;
@@ -137,8 +107,12 @@ export function listBatchCheckpoints(batch: BatchProgress, query: BatchListQuery
   };
 }
 
-/** A small working set for each model request; persistence and completion use the full ledger. */
-export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): string {
+/** A compact summary of the supplied view; runtimes supply only this send's selected targets. */
+export function batchSummary(
+  batch: BatchProgress,
+  requestedPaths?: string[],
+  ledger?: BatchProgress,
+): string {
   const completed = batch.items.filter((item) => item.status === 'completed').length;
   const pending = batch.items.filter(
     (item) => item.status !== 'completed' && item.status !== 'blocked',
@@ -156,39 +130,35 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
   const deferred = pending.filter((item) => item.status !== 'pending' && readyAt(item) > now);
   const deferredTargets = new Set(deferred);
   const concerns = batch.items.filter((item) => item.concern || item.blocker);
-  const requirements = requirementCoverage(batch);
   return JSON.stringify({
     projection: 'summary',
+    completionScope: ledger
+      ? "This send's selected targets only; remaining excludes blocked. Ledger counts include earlier work. Markdown plan completeness is not inferred."
+      : 'Registered ledger targets only; remaining excludes blocked. Markdown plan completeness is not inferred.',
     id: batch.id,
     settled: batch.settled === true,
-    ...(batch.checkpoint
-      ? { checkpoint: { ...batch.checkpoint, reason: brief(batch.checkpoint.reason) } }
-      : {}),
     objective: brief(batch.objective),
     ...(batch.objective.length > 320 ? { objectiveTruncated: true } : {}),
     scopeCount: batch.scopes.length,
     activeScopeTotal: activeScope.targets.length,
     total: batch.items.length,
-    ...(requirements
-      ? {
-          requirements: {
-            source: requirements.source,
-            sourceReady: requirements.sourceReady,
-            total: requirements.total,
-            covered: requirements.covered,
-            unresolved: requirements.unresolved,
-            error: brief(requirements.error),
-            next: requirements.items
-              .filter((row) => row.status !== 'covered')
-              .slice(0, 3)
-              .map((row) => ({ id: row.id, reason: row.reason })),
-          },
-        }
-      : {}),
     completed,
     remaining: pending.length,
     blocked: batch.items.filter((item) => item.status === 'blocked').length,
     dependencyWaiting: batch.items.filter((item) => item.dependencyWait?.length).length,
+    ...(ledger
+      ? {
+          ledger: {
+            total: ledger.items.length,
+            completed: ledger.items.filter((item) => item.status === 'completed').length,
+            remaining: ledger.items.filter(
+              (item) => item.status !== 'completed' && item.status !== 'blocked',
+            ).length,
+            blocked: ledger.items.filter((item) => item.status === 'blocked').length,
+            scopeCount: ledger.scopes.length,
+          },
+        }
+      : {}),
     verificationRetryAt: batch.verificationRetryAt,
     ...(deferred.length
       ? {

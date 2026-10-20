@@ -52,7 +52,6 @@ export interface HostCommandRegistryOptions {
   zoomCanvasOut: () => void;
   resetCanvasZoom: () => void;
   fitCanvasToViewport: () => void;
-  centerCanvasStage: () => void;
   focusCanvasSelection: () => void;
   activeCanvasTool: CanvasToolMode;
   setActiveCanvasTool: (value: CanvasToolMode) => void;
@@ -572,26 +571,6 @@ export function createHostCommandRegistry(
       },
     },
     {
-      id: 'canvas.centerStage',
-      get title() {
-        return t('hostCommands.centerStage');
-      },
-      get category() {
-        return t('hostCommands.category.layout');
-      },
-      aliases: ['center canvas', 'center stage'],
-      keywords: ['canvas', 'center', 'stage', 'viewport'],
-      get description() {
-        return t('hostCommands.description.centerStage');
-      },
-      shortcut: 'Shift+2',
-      when: '!inputFocused',
-      priority: 10,
-      execute: () => {
-        options.centerCanvasStage();
-      },
-    },
-    {
       id: 'canvas.focusSelection',
       get title() {
         return t('hostCommands.focusSelection');
@@ -693,7 +672,6 @@ export function hostCommandsToContextMenus(
       case 'canvas.zoomOut':
       case 'canvas.resetZoom':
       case 'canvas.fitView':
-      case 'canvas.centerStage':
       case 'canvas.focusSelection':
       case 'canvas.tool.select':
       case 'canvas.tool.pan':

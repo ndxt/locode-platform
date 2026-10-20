@@ -123,6 +123,7 @@ async function execute(
       agentId: 'developer-fixture-agent',
       services: {
         sessionId: 'developer-fixture-session',
+        abortSignal: new AbortController().signal,
         currentDirectory: '',
         permissionChannel: {
           async *request() {
@@ -149,7 +150,7 @@ async function execute(
       arguments: { ...input },
     });
     assert.equal(Boolean(result.isError), false);
-    return result.structuredContent!.result as unknown as LocodeGatewayRunResult;
+    return (result.structuredContent as { result: LocodeGatewayRunResult }).result;
   } finally {
     await client.close();
     await server.close();

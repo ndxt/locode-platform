@@ -1,5 +1,8 @@
 import type { RuntimeTool, ToolExecutionContext } from '@local/claude-code-agent-runtime/browser';
-import type { LocodeBusinessPlanRecord } from '@local/claude-code-agent-locode-mcp/browser';
+import {
+  artifactDiffDigest,
+  type LocodeArtifactService,
+} from '@local/claude-code-agent-locode-mcp/browser';
 
 export const LOCODE_PLAN_HOST_CREATE_TOOL_NAME = 'mcp__locode_plan_host__create_plan';
 
@@ -43,7 +46,7 @@ export function parseLocodePlanCreateInput(input: unknown): LocodePlanDocumentCr
 
 export function createLocodePlanCreationTools(options: {
   createPlanDocument?: LocodePlanDocumentCreator;
-  readPlanDocument?: (documentId: string) => Promise<LocodeBusinessPlanRecord>;
+  readPlanDocument?: (documentId: string) => ReturnType<LocodeArtifactService['readFile']>;
 }): RuntimeTool[] {
   const { createPlanDocument, readPlanDocument } = options;
   if (!createPlanDocument || !readPlanDocument) return [];
@@ -55,9 +58,9 @@ export function createLocodePlanCreationTools(options: {
         '.md path with docType plan. Requires expectedAbsent true and root-session permission. ' +
         'Never overwrites or retypes an existing file. Ordinary Write still creates requirements. ' +
         'Returns the original documentId; saved is true only after independent native readback. ' +
-        'If synchronization is pending, read that same ID with plan_read and recover the original ' +
+        'If synchronization is pending, read that same ID with file_read and inspect the original ' +
         'workspace operation; never repeat create or allocate another ID. Update existing plans ' +
-        'with plan_read/stage. Creation does not bind a plan or authorize implementation.',
+        'with ordinary Read/Edit and native file_read. Creation does not authorize implementation.',
       searchTerms: ['plan', 'development plan', 'create plan', '研发计划', '开发计划', '新建计划'],
       inputSchema: {
         type: 'object',
@@ -181,8 +184,10 @@ export function createLocodePlanCreationTools(options: {
           try {
             const record = await readPlanDocument(created.documentId);
             if (
-              record.snapshot.identity.planDocId !== created.documentId ||
-              record.snapshot.source !== value.source
+              record.ref.fileId !== created.documentId ||
+              record.ref.fileType !== 'md' ||
+              record.ref.raw.docType !== 'plan' ||
+              record.source !== value.source
             )
               return {
                 ...failure(
@@ -196,18 +201,19 @@ export function createLocodePlanCreationTools(options: {
                 ),
                 data,
               };
+            const digest = await artifactDiffDigest(record.source);
             return {
               content: JSON.stringify({
                 ...data,
                 saved: true,
-                identity: record.snapshot.identity,
-                digest: record.digest,
+                identity: { fileId: record.ref.fileId, fileType: record.ref.fileType },
+                digest,
               }),
               data: {
                 ...data,
                 saved: true,
-                identity: record.snapshot.identity,
-                digest: record.digest,
+                identity: { fileId: record.ref.fileId, fileType: record.ref.fileType },
+                digest,
               },
             };
           } catch (error) {
@@ -221,7 +227,7 @@ export function createLocodePlanCreationTools(options: {
               synchronization: 'pending',
               reason: readError,
               nextAction:
-                'Platform save is not confirmed. Preserve this documentId and its original Outbox operation. Read the same ID with plan_read; do not repeat create.',
+                'Platform save is not confirmed. Preserve this documentId and its original Outbox operation. Read the same ID with file_read; do not repeat create.',
             }),
             'PLAN_CREATE_PENDING_SYNC',
           ),

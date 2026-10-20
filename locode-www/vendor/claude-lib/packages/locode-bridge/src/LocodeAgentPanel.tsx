@@ -97,12 +97,8 @@ import {
   prepareLocodeDesignPlanFilePath,
 } from './designPlanFilePath.js';
 import {
-  readActivePlanReference,
-  requestsActivePlan,
-  resumeRequestedPlanSession,
-} from './planSessionSelection.js';
-import {
   LocodeRuntimeLifecycle,
+  LocodeSubmissionScope,
   changedLocodeRuntimeConfigurationKeys,
   sameLocodeHostInitializationIntent,
   type LocodeHostInitializationIntent,
@@ -255,11 +251,6 @@ function warnAgentTitle(message: string, details: Record<string, unknown>): void
   console.warn(`[LocodeAgentTitle] ${message}`, details);
 }
 
-function warnAgentDatabaseAutoHydrate(message: string, details: Record<string, unknown>): void {
-  if (typeof console === 'undefined') return;
-  console.warn(`[LocodeAgentDatabaseAutoHydrate] ${message}`, details);
-}
-
 function isLocodePersistenceDebugEnabled(): boolean {
   if (typeof localStorage === 'undefined') return false;
   try {
@@ -353,6 +344,7 @@ export function LocodeAgentPanel({
   const publishedHostIntentRef = useRef<LocodeHostInitializationIntent | undefined>(undefined);
   const hostCacheProjectIdRef = useRef<string | undefined>(projectId);
   const stopRequestedRef = useRef(false);
+  const submissionScopeRef = useRef<LocodeSubmissionScope | undefined>(undefined);
   const runActiveStartedAtRef = useRef<number | undefined>(undefined);
   const runElapsedOffsetMsRef = useRef(0);
   const pendingTitleRequestsRef = useRef<Set<string>>(new Set());
@@ -362,12 +354,6 @@ export function LocodeAgentPanel({
   const workspaceChangeRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  const autoHydratedDatabaseContextRef = useRef<LocodeDatabaseAutoHydrateResult | undefined>(
-    undefined,
-  );
-  const autoHydratedDatabaseProjectRef = useRef<string | undefined>(undefined);
-  const autoHydratingDatabaseProjectRef = useRef<string | undefined>(undefined);
-  const databaseHydrationPromiseRef = useRef<Promise<void> | undefined>(undefined);
   const streamingDocumentsRef = useRef<Map<string, StreamingDocumentState>>(new Map());
   const traceSettingsRef = useRef<{ level: AgentTraceLevel; consoleMirror: boolean }>({
     level: defaultAgentTraceLevel(),
@@ -567,10 +553,6 @@ export function LocodeAgentPanel({
       }
       hostCacheProjectIdRef.current = projectId;
     }
-    autoHydratedDatabaseContextRef.current = undefined;
-    autoHydratedDatabaseProjectRef.current = undefined;
-    autoHydratingDatabaseProjectRef.current = undefined;
-    databaseHydrationPromiseRef.current = undefined;
   }, [projectId]);
 
   const handleWorkspaceDidChange = useCallback(async (change?: LocodeWorkspaceChange) => {
@@ -1084,7 +1066,6 @@ export function LocodeAgentPanel({
         refreshAgentDebug(nextHost, undefined, undefined, isCurrentInitialization),
       ]);
       if (!isCurrentInitialization()) return;
-      void autoHydrateDatabaseContext(nextHost, projectId);
     })().catch((error) => {
       if (!disposed) {
         setHostStatus('error');
@@ -1126,8 +1107,8 @@ export function LocodeAgentPanel({
       (run) => host.subagentStore.upsertSnapshot(run, context),
       (error) => console.warn('[agent-subagent-store] failed to persist run', error),
     );
-    // A host can resume a plan's original session in place. Project its current
-    // native runs before any storage wait, replacing the previous session's squad.
+    // Explicit history selection replaces the current session. Project its native
+    // runs before any storage wait, replacing the previous session's squad.
     const liveRuns = session.listSubagents();
     setSubagentRuns(
       liveRuns.map((run) => subagentRunView(host.subagentStore.projectSnapshot(run, context))),
@@ -1281,60 +1262,6 @@ export function LocodeAgentPanel({
   function notifyRemovedWorkspaceAttachments(removed: RuntimeAttachment[]) {
     const detail = describeRemovedWorkspaceAttachments(removed);
     appendLocalSystemMessageToState(setTimelineItems, '已移除不存在的上下文', detail || undefined);
-  }
-
-  async function autoHydrateDatabaseContext(
-    nextHost: LocodeRuntimeHost,
-    expectedProjectId: string,
-    forceRefresh = false,
-  ) {
-    if (autoHydratingDatabaseProjectRef.current === expectedProjectId) {
-      await databaseHydrationPromiseRef.current;
-      if (!forceRefresh) return;
-    }
-    const request = hydrateDatabaseContext(nextHost, expectedProjectId, forceRefresh);
-    databaseHydrationPromiseRef.current = request;
-    try {
-      await request;
-    } finally {
-      if (databaseHydrationPromiseRef.current === request) {
-        databaseHydrationPromiseRef.current = undefined;
-      }
-    }
-  }
-
-  async function hydrateDatabaseContext(
-    nextHost: LocodeRuntimeHost,
-    expectedProjectId: string,
-    forceRefresh: boolean,
-  ) {
-    try {
-      const execute = pluginContextRef.current.commands?.execute;
-      if (
-        (!forceRefresh && autoHydratedDatabaseProjectRef.current === expectedProjectId) ||
-        !execute
-      ) {
-        return;
-      }
-      autoHydratingDatabaseProjectRef.current = expectedProjectId;
-      const databaseContext = await nextHost.hydrateDatabaseContext(nextHost.session.id);
-      if (hostRef.current === nextHost && optionsRef.current.getProjectId() === expectedProjectId) {
-        autoHydratedDatabaseContextRef.current = databaseContext;
-        autoHydratedDatabaseProjectRef.current = expectedProjectId;
-      }
-    } catch (error) {
-      if (hostRef.current === nextHost && optionsRef.current.getProjectId() === expectedProjectId) {
-        autoHydratedDatabaseContextRef.current = undefined;
-      }
-      warnAgentDatabaseAutoHydrate('database target discovery failed', {
-        projectId: expectedProjectId,
-        error,
-      });
-    } finally {
-      if (autoHydratingDatabaseProjectRef.current === expectedProjectId) {
-        autoHydratingDatabaseProjectRef.current = undefined;
-      }
-    }
   }
 
   async function syncWorkspaceChangeToEditor(change: LocodeWorkspaceChange) {
@@ -1844,18 +1771,22 @@ export function LocodeAgentPanel({
   async function preparePageWorkflowMigration(
     nextHost: LocodeRuntimeHost,
     userText: string,
+    scope: LocodeSubmissionScope,
   ): Promise<{ prompt?: string; count: number }> {
     if (!subagentsEnabled || !isPageWorkflowContinuation(userText)) return { count: 0 };
-    const [messages, sessionRecord, records] = await Promise.all([
-      nextHost.session.getMessages(),
-      nextHost.db.sessions.get(nextHost.session.id),
-      nextHost.subagentStore.list({
-        projectId: nextHost.projectId,
-        sessionId: nextHost.session.id,
-        includeTerminal: true,
-        limit: 100,
-      }),
-    ]);
+    const [messages, sessionRecord, records] = await scope.waitRead(
+      Promise.all([
+        nextHost.session.getMessages(),
+        nextHost.db.sessions.get(nextHost.session.id),
+        nextHost.subagentStore.list({
+          projectId: nextHost.projectId,
+          sessionId: nextHost.session.id,
+          includeTerminal: true,
+          limit: 100,
+        }),
+      ]),
+    );
+    scope.assertActive();
     const attempts = stringRecord(sessionRecord?.metadata?.pageWorkflowMigrationAttempts);
     const analysis = analyzeLegacyPageMigration({
       messages,
@@ -1866,11 +1797,15 @@ export function LocodeAgentPanel({
     });
     const candidates: Array<(typeof analysis.candidates)[number]> = [];
     for (const candidate of analysis.candidates) {
-      const resolved = await nextHost.workspace.resolvePath(
-        candidate.targetPath,
-        nextHost.workspace.cwd(),
+      scope.assertActive();
+      const resolved = await scope.waitRead(
+        nextHost.workspace.resolvePath(candidate.targetPath, nextHost.workspace.cwd()),
       );
-      const target = await nextHost.workspace.readTextWithMetadata(resolved).catch(() => undefined);
+      scope.assertActive();
+      const target = await scope.waitRead(
+        nextHost.workspace.readTextWithMetadata(resolved).catch(() => undefined),
+      );
+      scope.assertActive();
       if (!target) continue;
       if (candidate.workOrder.page.mode === 'create' && target.exists) continue;
       if (candidate.workOrder.page.mode === 'edit' && !target.exists) continue;
@@ -1887,16 +1822,21 @@ export function LocodeAgentPanel({
       return { count: 0 };
     }
     const now = new Date().toISOString();
-    await nextHost.db.updateSessionInfo(nextHost.session.id, (current) => {
-      const nextAttempts = { ...stringRecord(current.metadata?.pageWorkflowMigrationAttempts) };
-      for (const candidate of candidates) nextAttempts[candidate.attemptKey] = now;
-      return {
-        metadata: {
-          pageWorkflowMigrationAttempts: nextAttempts,
-          pageWorkflowProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
-        },
-      };
-    });
+    scope.assertActive();
+    await scope.waitRead(
+      nextHost.db.updateSessionInfo(nextHost.session.id, (current) => {
+        scope.assertActive();
+        const nextAttempts = { ...stringRecord(current.metadata?.pageWorkflowMigrationAttempts) };
+        for (const candidate of candidates) nextAttempts[candidate.attemptKey] = now;
+        return {
+          metadata: {
+            pageWorkflowMigrationAttempts: nextAttempts,
+            pageWorkflowProtocolVersion: LOCODE_PAGE_WORKFLOW_PROTOCOL_VERSION,
+          },
+        };
+      }),
+    );
+    scope.assertActive();
     appendLocalSystemMessageToState(
       setTimelineItems,
       '正在迁移旧版本页面任务',
@@ -2065,23 +2005,29 @@ export function LocodeAgentPanel({
   async function ensureDesignPlanFilePath(
     nextHost: LocodeRuntimeHost,
     userPrompt: string,
+    scope: LocodeSubmissionScope,
   ): Promise<string> {
     const sessionId = nextHost.session.id;
-    const record = await nextHost.db.sessions.get(sessionId);
+    const record = await scope.waitRead(nextHost.db.sessions.get(sessionId));
+    scope.assertActive();
     const storedPath = normalizeStoredPlanFilePath(
       record?.metadata?.[LOCODE_AGENT_PLAN_FILE_PATH_METADATA_KEY],
     );
     const activeFileId = optionsRef.current.getActiveFile?.()?.fileId;
     const activeNode = activeFileId
-      ? await optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId)
+      ? await scope.waitRead(optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId))
       : undefined;
     const activePlan =
       activeNode?.fileType === 'md' && activeNode.docType === 'plan' ? activeNode : undefined;
     const targetPath =
       storedPath ??
       (activePlan ? toWorkspaceRelativePath(activePlan.path) : undefined) ??
-      (await resolveNewDesignPlanFilePath(nextHost, userPrompt));
-    const path = await prepareLocodeDesignPlanFilePath(nextHost, targetPath, record);
+      (await resolveNewDesignPlanFilePath(nextHost, userPrompt, scope));
+    scope.assertActive();
+    const path = await scope.waitRead(
+      prepareLocodeDesignPlanFilePath(nextHost, targetPath, record, scope.signal),
+    );
+    scope.assertActive();
     await refreshSessions(nextHost);
     return path;
   }
@@ -2089,6 +2035,7 @@ export function LocodeAgentPanel({
   async function resolveNewDesignPlanFilePath(
     nextHost: LocodeRuntimeHost,
     userPrompt: string,
+    scope: LocodeSubmissionScope,
   ): Promise<string> {
     const activeFile = optionsRef.current.getActiveFile?.();
     const locode = optionsRef.current.getLocodeContext?.();
@@ -2099,17 +2046,22 @@ export function LocodeAgentPanel({
       applicationName: locode?.applicationName,
       projectName: optionsRef.current.getProjectName?.(),
     });
-    return await resolveUniqueRootMarkdownPath(nextHost, baseName);
+    return await resolveUniqueRootMarkdownPath(nextHost, baseName, scope);
   }
 
   async function resolveUniqueRootMarkdownPath(
     nextHost: LocodeRuntimeHost,
     baseName: string,
+    scope: LocodeSubmissionScope,
   ): Promise<string> {
     for (let index = 0; index < 100; index += 1) {
+      scope.assertActive();
       const suffix = index === 0 ? '' : `_${index + 1}`;
       const path = `${baseName}${suffix}.md`;
-      const existing = await nextHost.workspace.readTextWithMetadata(path).catch(() => undefined);
+      const existing = await scope.waitRead(
+        nextHost.workspace.readTextWithMetadata(path).catch(() => undefined),
+      );
+      scope.assertActive();
       if (!existing?.exists) {
         return path;
       }
@@ -2550,32 +2502,26 @@ export function LocodeAgentPanel({
     if (!nextHost || running) return;
     const finishConsumer = runtimeLifecycleRef.current.beginConsumer(nextHost);
     if (!finishConsumer) return;
+    const scope = new LocodeSubmissionScope();
+    submissionScopeRef.current = scope;
+    stopRequestedRef.current = false;
     setRunning(true);
     try {
-      const requestedFile = optionsRef.current.getActiveFile?.();
-      const planRequest = requestsActivePlan(text)
-        ? await readActivePlanReference({
-            vfs: optionsRef.current.vfs,
-            projectId: nextHost.projectId,
-            fileId: requestedFile?.fileId,
-            isDirty: requestedFile?.isDirty,
-          })
-        : undefined;
-      if (planRequest && (await resumeRequestedPlanSession(nextHost, planRequest.documentId))) {
-        rememberCurrentSession(nextHost, nextHost.session.id);
-        await restoreConversation(nextHost);
-        await refreshSessions(nextHost);
-      }
       const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
       return await consumeRuntimeSubmission(nextHost, text, {
         ...options,
         executionPolicy,
-        planRequest,
+        scope,
       });
     } catch (error) {
-      addRuntimeError('Run failed', error);
+      if (stopRequestedRef.current) {
+        appendLocalSystemMessageToState(setTimelineItems, 'Run stopped', 'Interrupted by user.');
+      } else {
+        addRuntimeError('Run failed', error);
+      }
     } finally {
       finishConsumer();
+      if (submissionScopeRef.current === scope) submissionScopeRef.current = undefined;
       setRunning(false);
       clearRunTimer();
       stopRequestedRef.current = false;
@@ -2589,20 +2535,25 @@ export function LocodeAgentPanel({
       autoTitle: boolean;
       attachments?: RuntimeAttachment[];
       executionPolicy?: AgentExecutionPolicy;
-      planRequest?: { documentId: string; path: string };
+      scope: LocodeSubmissionScope;
     },
   ) {
+    const scope = options.scope;
+    scope.assertActive();
     const structuredTask = composeTaskRef.current;
     if (structuredTask) lastStructuredTaskRef.current = structuredTask;
     composeTaskRef.current = undefined;
     setComposeTask(undefined);
     let inputAttachments = options.attachments ?? attachments;
     if (inputAttachments.length > 0) {
-      const pruned = await pruneMissingWorkspaceAttachments(
-        inputAttachments,
-        workspaceFilesRef.current,
-        nextHost.workspace,
+      const pruned = await scope.waitRead(
+        pruneMissingWorkspaceAttachments(
+          inputAttachments,
+          workspaceFilesRef.current,
+          nextHost.workspace,
+        ),
       );
+      scope.assertActive();
       inputAttachments = pruned.attachments;
       if (pruned.removed.length > 0) {
         if (options.attachments === undefined) {
@@ -2621,7 +2572,6 @@ export function LocodeAgentPanel({
       appendUserTimelineItem(current, text, inputAttachments, messageCreatedAt),
     );
     startRunTimer();
-    stopRequestedRef.current = false;
     const trace = createAgentTraceContext({
       sessionId: nextHost.session.id,
       rootSessionId: nextHost.session.id,
@@ -2638,7 +2588,9 @@ export function LocodeAgentPanel({
     const migration: { prompt?: string; count: number } = await preparePageWorkflowMigration(
       nextHost,
       text,
+      scope,
     ).catch((error) => {
+      scope.assertActive();
       appendLocalSystemMessageToState(
         setTimelineItems,
         '旧页面任务迁移检查失败',
@@ -2682,22 +2634,24 @@ export function LocodeAgentPanel({
         toolRegistryFingerprint: nextHost.runtimeIdentity.toolRegistryFingerprint,
       },
     });
+    scope.assertActive();
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
     let runtimeEventObserved = false;
     let preflightFailed = false;
     try {
       const designPlanFilePath =
-        runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
-      if (projectId) await autoHydrateDatabaseContext(nextHost, projectId, true);
+        runtimeChatMode === 'design'
+          ? await ensureDesignPlanFilePath(nextHost, text, scope)
+          : undefined;
+      scope.assertActive();
       const baseLocodePrompt = buildLocodePrompt(
         text,
         optionsRef.current,
         pluginContextRef.current,
-        autoHydratedDatabaseContextRef.current,
+        undefined,
         runtimeChatMode,
         designPlanFilePath,
-        options.planRequest,
       );
       const locodePrompt = structuredTask
         ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
@@ -2731,6 +2685,7 @@ export function LocodeAgentPanel({
               trace,
               ...(options.executionPolicy ? { executionPolicy: options.executionPolicy } : {}),
             };
+      scope.assertActive();
       for await (const event of nextHost.session.send(input)) {
         runtimeEventObserved = true;
         if (!hostHasCurrentOwner(nextHost)) break;
@@ -2765,8 +2720,10 @@ export function LocodeAgentPanel({
         }
       }
     } catch (error) {
-      if (!runtimeEventObserved) {
-        preflightFailed = await recordPreflightFailure(nextHost, trace, error, messageCreatedAt);
+      if (!runtimeEventObserved && !scope.signal.aborted) {
+        preflightFailed = await scope
+          .waitRead(recordPreflightFailure(nextHost, trace, error, messageCreatedAt), 15_000)
+          .catch(() => true);
       }
       if (!hostHasCurrentOwner(nextHost)) return;
       if (stopRequestedRef.current) {
@@ -2775,12 +2732,28 @@ export function LocodeAgentPanel({
         addRuntimeError('Run failed', error);
       }
     } finally {
-      await resetStreamingDocuments();
-      if (hostHasCurrentOwner(nextHost)) {
-        await refreshAttachmentHistory(nextHost);
-        await refreshSessions(nextHost);
-        await refreshQueuedUserInputs(nextHost);
-        await refreshAgentDebug(nextHost);
+      const canApply = () => !scope.signal.aborted && submissionScopeRef.current === scope;
+      try {
+        await scope.waitRead(resetStreamingDocuments(), 15_000);
+        if (hostHasCurrentOwner(nextHost) && canApply()) {
+          await scope.waitRead(
+            Promise.all([
+              refreshAttachmentHistory(nextHost, canApply),
+              refreshSessions(nextHost, canApply),
+              refreshQueuedUserInputs(nextHost, canApply),
+              refreshAgentDebug(nextHost, undefined, undefined, canApply),
+            ]),
+            15_000,
+          );
+        }
+      } catch {
+        if (!stopRequestedRef.current && hostHasCurrentOwner(nextHost)) {
+          appendLocalSystemMessageToState(
+            setTimelineItems,
+            '视图刷新未完成',
+            '运行后的视图刷新超时。已保留原会话和工件回执，可刷新页面后继续核对。',
+          );
+        }
       }
     }
     return preflightFailed ? { attachments: inputAttachments } : undefined;
@@ -3225,6 +3198,7 @@ export function LocodeAgentPanel({
     const nextHost = hostRef.current;
     if (!nextHost || !running) return;
     stopRequestedRef.current = true;
+    submissionScopeRef.current?.stop();
     const context = activeTraceContextRef.current;
     if (context && context.hostInstanceId === nextHost.runtimeIdentity.hostInstanceId) {
       emitAgentTrace(nextHost.traceRecorder, {
@@ -3952,7 +3926,6 @@ export function buildLocodePrompt(
   databaseContext?: LocodeDatabaseAutoHydrateResult | undefined,
   chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
   designPlanFilePath?: string | undefined,
-  planRequest?: { documentId: string; path: string },
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
@@ -3981,10 +3954,6 @@ export function buildLocodePrompt(
       : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
     activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
-    planRequest ? `requestedPlanDocumentId: ${planRequest.documentId}` : undefined,
-    planRequest
-      ? 'The developer explicitly requested execution against this plan. Read the current native plan and inspect plan_host status in the original session. Reuse an existing ready or synchronized binding; do not bind it again solely to continue. Only a missing or conflicted binding requires a freshly read native identity/digest and explicit permission through plan_host. Preserve the original ledger and resolve pending receipts and synchronization before dependency-ready work. Follow all prior task exclusions: active files, attachments and plan prose alone never authorize execution, changed scope, publishing or a later phase.'
-      : undefined,
     LOCODE_WORKFLOW_PROMPT_HINT,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     selectedDatabaseContext
@@ -4026,7 +3995,7 @@ function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): s
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
     '禁止调用会写后台状态的工具，包括字典创建/更新、菜单同步、元数据同步、建表、保存草稿、发布表等；也不读取业务表样本。',
     '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
-    '按开发意向、规模、行业、熟悉度、具体风险和需求确定程度裁剪 SOP，建议可调整或跳过。普通 Markdown 记录目标与边界、稳定任务编号（### T01 标题）、完成条件与核对、状态、下一步、风险及待决问题；只展开本次相关工作。按需读取 skill://locode/references/sop-plan-guidance.md 与 skill://locode/assets/plan-template.md。',
+    '按开发意向、规模、行业、熟悉度、具体风险和需求确定程度裁剪 SOP，建议可调整或跳过。普通 Markdown 记录目标与边界、研发、审核和进度更新任务、完成条件、下一步与待决问题；由开发者自行完成或明确交给 ShenBi 执行，只展开本次相关工作。按需读取 skill://locode/references/sop-plan-guidance.md 与 skill://locode/assets/plan-template.md。',
     '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',
     '计划完成后调用 ExitPlanMode，通过 plan mode 的退出机制提交给用户确认。',
     '</locode-design-mode>',

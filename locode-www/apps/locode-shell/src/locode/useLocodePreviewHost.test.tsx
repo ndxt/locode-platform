@@ -4,6 +4,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeShellContext } from './context';
+import { resolveLocodeHostTopUnit } from './context';
 import {
   prioritizeTenantOptions,
   selectAvailableTopUnit,
@@ -1032,6 +1033,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
   it('prefers the application detail topUnit over the user login topUnit', async () => {
     mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
       status: 'ready',
+      applicationTopUnit: 'Tudaelci',
       project: {
         id: 'app-1',
         vfsProjectId: 'app-1',
@@ -1053,9 +1055,27 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
+      expect(host.result.previewShellProps.resolvedApplicationTopUnit).toBe('Tudaelci');
       expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
+    expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
+
+    await act(async () => {
+      await host.result.previewShellProps.onSelectTenant('other-selected-tenant');
+    });
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe('other-selected-tenant');
+      expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
+    });
+    expect(
+      resolveLocodeHostTopUnit({
+        projectId: host.result.projectBootstrap.projectId,
+        resolvedApplicationTopUnit: host.result.previewShellProps.resolvedApplicationTopUnit,
+        selectedTopUnit: host.result.previewShellProps.selectedTopUnit,
+        resolvedTopUnit: host.result.previewShellProps.resolvedTopUnit,
+      }),
+    ).toBe('Tudaelci');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
     await waitForAssertion(() => {
       expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
@@ -1267,6 +1287,15 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('url-unit');
+    expect(host.result.previewShellProps.resolvedApplicationTopUnit).toBeUndefined();
+    expect(
+      resolveLocodeHostTopUnit({
+        projectId: host.result.projectBootstrap.projectId,
+        resolvedApplicationTopUnit: host.result.previewShellProps.resolvedApplicationTopUnit,
+        selectedTopUnit: host.result.previewShellProps.selectedTopUnit,
+        resolvedTopUnit: host.result.previewShellProps.resolvedTopUnit,
+      }),
+    ).toBeUndefined();
 
     await host.unmount();
   });

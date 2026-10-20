@@ -35,7 +35,8 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    and consumer. In live mode use `artifact_validate` → `artifact_diff` → `artifact_stage` → commit
    with the returned current `stageId`. Embedded tools take workspace `paths`; external MCP clients
    take the advertised `artifacts` shape. Follow the current tool schema. Independently read back
-   the saved draft by stable ID/path and compare the graph and contract, then update the task plan.
+   the saved draft by stable ID/path and compare the graph and contract. Update ordinary plan
+   progress at the agreed points when reporting was assigned.
    An uncertain write requires readback before retry. For module/version/receipt failures, load
    `locode` and its `references/live-mcp-progressive-workflow.md` through the current host
    (Web URI: `skill://locode/references/live-mcp-progressive-workflow.md`); do not reuse a stale stage.
@@ -94,8 +95,8 @@ or an unknown contract path, select its exact category/path in
 - **Excel or Word/file download:** read [excel-download.md](recipes/excel-download.md)
   or [word-report-download.md](recipes/word-report-download.md), then only its selected
   file-producing node contracts. These recipes own file-return and template details.
-Use [recipes/index.md](recipes/index.md) only when the operation above does not identify
-the needed recipe. Existing `references/examples/*.api.json` are optional final comparison anchors.
+  Use [recipes/index.md](recipes/index.md) only when the operation above does not identify
+  the needed recipe. Existing `references/examples/*.api.json` are optional final comparison anchors.
 
 ## Invariants and validation
 
@@ -115,8 +116,9 @@ native API ID, review `status.draftDigest`, then confirm only an authorized rele
 them. Publication status and authorized runtime requests are separate evidence. The backend derives
 Swagger from canonical API metadata; do not create a static documentation copy.
 
-When the application uses an ontology, load `locode-ontology`, search published context with
-`ontology_summary`, then retrieve selected contracts with `ontology_full`. Preserve version and
-visibility constraints through that skill's `references/context-generation.md`
-(Web URI: `skill://locode-ontology/references/context-generation.md`). Otherwise continue without
-creating an ontology. Definition discovery does not authorize business execution.
+Use `locode-ontology` only when the task explicitly adopts a model or edits existing ontology
+bindings. An ontology elsewhere in the application does not select it for ordinary API work.
+Follow the selected draft or published-context evidence path in
+`skill://locode-ontology/references/context-generation.md`. Keep the selected model, existing
+bindings, source revisions and visibility constraints through recovery; do not replace a selected
+draft with published discovery. Definition discovery does not authorize business execution.

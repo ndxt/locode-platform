@@ -88,6 +88,7 @@ describe('ensureLocodeProjectBootstrap', () => {
         applicationId: 'app-1',
       }),
     );
+    expect(result.applicationTopUnit).toBeUndefined();
   });
 
   it('reuses the existing local project entry and preserves createdAt when present', async () => {
@@ -114,8 +115,10 @@ describe('ensureLocodeProjectBootstrap', () => {
 
     const result = await ensureLocodeProjectBootstrap({} as never, {
       applicationId: 'app-1',
+      fallbackTopUnit: 'different-selected-unit',
     });
 
+    expect(result.applicationTopUnit).toBe('unit-2');
     expect(result.project).toMatchObject({
       id: 'app-1',
       vfsProjectId: 'app-1',

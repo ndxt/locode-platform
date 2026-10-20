@@ -180,7 +180,7 @@ class LocodeBrowserResearchSourceService implements ResearchSourceService {
     const url = publicUrl(input.url);
     let result: WebFetchResult;
     try {
-      result = await service.fetch(url.toString());
+      result = await service.fetch(url.toString(), signal);
     } catch {
       signal?.throwIfAborted();
       throw new ResearchSourceError(

@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import {
   batchSummary,
+  batchReport,
+  selectBatchTargets,
   persistBatch,
   restoreBatch,
 } from '../packages/core/src/runtime/batchProgress.js';
@@ -146,4 +148,55 @@ it('rejects invalid pagination and mixed read/mutation inputs before execution',
 
 it('Max sends only summaries until explicitly inspecting one full checkpoint', async () => {
   await verifyBatchContextRequests((options) => new ClaudeCodeRuntime(options));
+});
+
+it('distinguishes this send verification from the historical ledger and an entire Markdown plan', () => {
+  const ledger = largeBatch();
+  for (const item of ledger.items.slice(0, 3)) {
+    item.status = 'completed';
+    item.concern = undefined;
+  }
+  const view = selectBatchTargets(
+    ledger,
+    new Set(ledger.items.slice(0, 3).map((item) => item.path)),
+  )!;
+  const before = structuredClone(ledger);
+  const current = JSON.parse(batchSummary(view, undefined, ledger));
+  expect(current).toMatchObject({
+    total: 3,
+    completed: 3,
+    remaining: 0,
+    blocked: 0,
+    ledger: { total: 120, completed: 3, remaining: 0, blocked: 117, scopeCount: 12 },
+  });
+  expect(current.completionScope).toContain("This send's selected targets only");
+  expect(current.completionScope).toContain('Markdown plan completeness is not inferred');
+  expect(current.completionScope).toContain('remaining excludes blocked');
+  expect(JSON.stringify(current)).not.toMatch(/EXPECTED_|PREDICATE_|EVIDENCE_END_/);
+  const chinese = batchReport(view, true, ledger);
+  expect(chinese).toContain('本次核验范围：共 3 项，已完成 3 项');
+  expect(chinese).toContain('历史账本总范围（含本次）：共 120 项');
+  expect(chinese).toContain('未完成（含阻塞）117 项');
+  expect(chinese).toContain('历史状态未在本次全部重新核验');
+  expect(chinese).toContain('不自动证明整份 Markdown 计划已完成');
+  expect(chinese).not.toContain('artifact-119.json');
+  const english = batchReport(view, false, ledger);
+  expect(english).toContain('This send verification: 3 targets');
+  expect(english).toContain('Ledger scope including earlier work: 120 targets');
+  expect(english).toContain('not completion of the whole Markdown plan');
+  expect(ledger).toEqual(before);
+});
+
+it('labels an unscoped supplied ledger as registered targets without claiming full-plan completion', () => {
+  const ledger = largeBatch();
+  const summary = JSON.parse(batchSummary(ledger));
+  expect(summary.total).toBe(120);
+  expect(summary).not.toHaveProperty('ledger');
+  expect(summary.completionScope).toBe(
+    'Registered ledger targets only; remaining excludes blocked. Markdown plan completeness is not inferred.',
+  );
+  const text = batchReport(ledger, false);
+  expect(text).toContain('Registered target verification: 120 targets');
+  expect(text).not.toContain('This send verification');
+  expect(text).toContain('not completion of the whole Markdown plan');
 });

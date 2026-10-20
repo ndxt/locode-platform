@@ -48,7 +48,7 @@ export function bindBusinessAcceptanceEvidence(
       if (
         observation.generation !== binding.generation ||
         proof.fingerprint !== binding.fingerprint ||
-        !sameVersionMap(proof.requirements, binding.requirements) ||
+        !sameChecks(proof.checks, binding.checks) ||
         !sameVersionMap(proof.dependencies, binding.dependencies) ||
         !sameVersionMap(observation.nativeIdentity, binding.identity) ||
         (binding.identity.fileId
@@ -67,7 +67,7 @@ export function bindBusinessAcceptanceEvidence(
         fingerprint: binding.fingerprint,
         checkedAt: proof.checkedAt,
         state: proof.state as 'passed' | 'failed',
-        requirements: { ...binding.requirements },
+        checks: structuredClone(binding.checks),
         dependencies: { ...binding.dependencies },
       };
       batch.businessEvidence = [
@@ -78,10 +78,24 @@ export function bindBusinessAcceptanceEvidence(
       ];
       changed = true;
     } catch {
-      // A concurrent plan/source/identity change retains the receipt in tool output only.
+      // A concurrent target/check/dependency change retains the receipt in tool output only.
     }
   }
   return changed ? batch : undefined;
+}
+
+function sameChecks(actual: unknown, expected: unknown): boolean {
+  const canonical = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(canonical)
+      : isRecord(value)
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, item]) => [key, canonical(item)]),
+          )
+        : value;
+  return JSON.stringify(canonical(actual)) === JSON.stringify(canonical(expected));
 }
 
 function sameVersionMap(actual: unknown, expected: object): boolean {

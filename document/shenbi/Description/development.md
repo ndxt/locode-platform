@@ -37,22 +37,29 @@
 
 仓库 Skills 真源是 `locode-www/skills`。外部安装目录由 `@locode2/skills` 管理；浏览器 `skill://` 与 stdio `locode://skills/` 读取同一 bundle。添加 MCP 配置或运行 serve 不等于安装原生 Skills，未安装时通过资源/skill_read 取后备内容。不要把本机安装副本、dist 或发布镜像当提交源。
 
-安装更新按公开包正式流程验证 doctor/目标客户端；本机源码构建、服务已部署、npm已分发是三个事实。2026-10-14增量未重发npm。文档治理 DRI、各Skill/工具域Owner与定期巡检机制尚需团队落实；当前没有凭本文代行发布或额外审批的规则。
+本机受管理的11个Skill目录更新前，先完整备份并列出用户自定义差异，再用现有sync替换目录；不要手工覆盖未管理目录，也不新增清理模式。安装更新按公开包正式流程验证 doctor/目标客户端；本机源码构建、服务已部署、npm已分发是三个事实。2026-10-14增量未重发npm。文档治理 DRI、各Skill/工具域Owner与定期巡检机制尚需团队落实；当前没有凭本文代行发布或额外审批的规则。
 
 ## MD 计划指导与持续开发的维护
 
-当前真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，一期实现已接线，集成/现场验收另核定。文件树普通MD plan是唯一入口；独立进度工作台/命令、正文JSON和旧活跃工具合同已移除。指导与持续开发是共同目标，MD承载意图/可读进展，内部BatchProgress保持结构化。可选总体引用只在正文实际ID/链接中表达，本期不新增父元数据/强制默认计划。
+当前边界见 [SOP 合同](../../sop/Description/contracts.md)。普通 MD 写目标、分工、研发/审核/测试、进度与问题；开发者自行执行或明确委托 ShenBi。指导与持续开发保留，但不依赖计划绑定、任务意图摘要、机器编号映射、专用计划工具或自动投影/双保存。
 
-相关改动继续同批维护：
+相关改动继续维护同一现行合同：
 
-- Max/Mini 的公共会话/能力协议、batch 与停止/恢复语义；不把单引擎能力写成共有能力。
-- Bridge单一plan_host bind_plan的bind/status/detach、owner/engine/session索引、Web Locks及本地pendingPlanSync；unknown先读原operation，不把本地恢复写成跨设备共享。
-- 计划read/stage及artifact CAS/receipt调用方；自动投影只更新标记Markdown执行区，人工意图变化先核冲突；Browser-only绑定不公布成stdio工具。
-- Browser-only create_plan的path/source/expectedAbsent与显式plan类型、真实ID/保存读回及原Outbox恢复；已有路径拒绝覆盖/改型，普通Write仍默认requirement，不按文件名推类型。
-- TodoWrite普通MD requirementSource、选定requirementIds和本地requirementAllocations；源/目标分别verify，完整账本/pending不由正文重建。
-- locode的sop-plan-guidance、durable-task/business-delivery、验收references/模板及分发检查；可跳过提醒，无强制本体/过程实例。
-- SOP当前合同、ShenBi架构/遗留；[testing](testing.md)保留历史范围，本期[SOP矩阵](../../sop/Description/testing.md)与[执行记录](../../sop/process/01-sop-phase-one-plan.md)另记新结果。
+- Max/Mini 公共会话、能力、停止/继续与现有执行记录；不将单引擎能力写为共有能力。
+- 普通文件 Read/Edit/VFS 保存、原生 file_read、CAS/权限及原操作未知保护；不改历史账本、未消费输入或业务数据。
+- Browser-only create_plan 的 path/source/expectedAbsent、显式 plan 类型和真实保存读回；已有路径拒绝覆盖/改型，普通 Write 仍默认 requirement。
+- 领域验证及真实工件/依赖检查；MD 内容和编号不制造机器通过，也不要求将计划注册为验收目标。
+- locode 的 SOP/durable/business/acceptance 资源与模板、活跃工具和相关测试；无绑定/自动进度 caller、别名或兼容执行路径。
+- 当前文档和唯一 backlog 同步；[testing](testing.md) 保留历史覆盖，本轮范围取 [SOP 矩阵](../../sop/Description/testing.md)，结果见 [执行计划](../../sop/process/01-sop-phase-one-plan.md)。
 
-正常小批持久化不中断send，真实checkpoint/用户停止/策略限制另处理；恢复由用户继续原会话。关闭页面后台续跑永久不在需求中，不加worker/checkpoint服务或旧格式兼容路径。定向测试、服务部署、真实模型长期运行与净收益分别报告，代码接线不自动证明全部验收。
+明确委托后持续完成当前范围的研发、审核和测试，在约定节点更新普通 MD；普通进度记录不停止，不逐批等待继续或默认强制二次保存。机器需求解析/ID分配和模型停止入口同批从源码、提示词、Skills、导出与测试移除；技术持久化、真实目标 checks/dependencies 与原生验收保留。实际审核要求、权限、用户停止和引擎限制仍有效。恢复由用户继续原会话，不全量扫描或重绑，不建后台 worker/检查点服务。
 
-规划请求（研发框架/方案/计划）在共享Skill指导与locode入口路由到SOP，选择本体仍保留该路线；纯本体局改不扩成完整项目。相关ontology入口区分选定草稿的评审/hash/revisions与published discovery，不加入通用发布硬门禁，也不绕过实际生成/发布工具的证据要求。
+应用/模块规划请求仍保留 locode/SOP 路由，选择本体时按实际草稿评审/hash/revisions 或 published 合同处理；纯本体局改不扩成完整项目。普通规划不设通用本体发布前置，也不绕过原生生成/发布的证据要求。
+
+## 2026-10-20 选定优化的维护入口
+
+本轮实施用户清单1–6及8：取消链、目录环拒绝、Skills 本体按需路由/DB工具名、读取错误分类、DB按需发现、同操作静态校验复用和无效循环脱困。7及9–12保持暂缓：全局断线上限、Skills/系统指令瘦身缓存、快照正文复用、DB定向目录优化、本体选定子集治理重构。
+
+维护真实接口及相关回归：`client.ts` → per-invocation `LocodeArtifactService` → 普通工具/typed Page/API/成果核验；DB session state 共享 reviewed generation、poison 与 metadata epoch，所有 signal-bound pending 保留实例隔离；Stage/unknown 的原身份不变。新增 adapter 要履行取消合同，不能仅在等待前后检查，或以竞速结束已派发写入替代真实回执。
+
+`toolLoopGuard.ts` 的语义投影只用于循环判断，原工具内容和存储历史不修改。继续按现有宿主生命周期释放 UI owner，严禁停止后另起 send、缓存取消错误污染其它调用，或将循环诊断当作业务验收。

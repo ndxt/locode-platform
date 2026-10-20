@@ -481,15 +481,20 @@ async function fixture(
         )
       )
         yield* modelEvents(
-          options.recovery
+          options.recovery &&
+            !request.messages.some((message) => message.toolCallId === 'recovery-concern')
             ? [
                 {
+                  id: 'recovery-concern',
                   name: 'TodoWrite',
                   input: {
-                    checkpoint: {
-                      reason:
-                        'Local child delivery is incomplete; native integration remains pending.',
-                    },
+                    updates: [
+                      {
+                        path: first.target.path,
+                        concern:
+                          'The user excluded native integration; this target remains unverified.',
+                      },
+                    ],
                   },
                 },
               ]
@@ -643,7 +648,7 @@ for (const engine of ['claude', 'pi'] as const)
             f.session.send('Create only the reviewed local edit; do not integrate it.'),
           );
           expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-            stopReason: 'batch_checkpoint',
+            stopReason: 'needs_decision',
           });
           expect(f.starts.size).toBe(1);
           expect(f.writes).toEqual([f.first.target.path]);
@@ -677,9 +682,12 @@ for (const engine of ['claude', 'pi'] as const)
           expect(pendingBefore.items).toHaveLength(1);
           expect(pendingBefore.items[0]).toMatchObject({
             path: f.first.target.path,
-            status: 'pending',
+            status: 'blocked',
           });
-          expect(pendingBefore.items[0]!.verification).toBeUndefined();
+          expect(pendingBefore.items[0]!.verification).toMatchObject({
+            unavailable: true,
+            saved: false,
+          });
           expect(pendingBefore.settled).not.toBe(true);
           expect(pendingBefore.objective).toContain(JSON.stringify(f.first));
           const deliveredSnapshot = await f.workspace.readTextWithMetadata(f.first.target.path);
@@ -721,17 +729,7 @@ for (const engine of ['claude', 'pi'] as const)
             ...(fault === 'unchanged'
               ? []
               : [[{ name: LOCODE_API_DELEGATE_TOOL_NAME, input: { work_order: f.first } }]]),
-            [
-              {
-                name: 'TodoWrite',
-                input: {
-                  checkpoint: {
-                    reason:
-                      'The original child remains closed and native integration is still unverified.',
-                  },
-                },
-              },
-            ],
+            [],
           ];
           let resumeCallIndex = 0;
           const resumedModel: ModelAdapter = {
@@ -782,7 +780,7 @@ for (const engine of ['claude', 'pi'] as const)
             ),
           );
           expect(recovered.findLast((event) => event.type === 'result')).toMatchObject({
-            stopReason: 'batch_checkpoint',
+            stopReason: 'stop',
           });
           expect(
             recovered.find(
@@ -819,13 +817,7 @@ for (const engine of ['claude', 'pi'] as const)
           expect(pendingAfter.items).toHaveLength(1);
           expect(pendingAfter.items[0]!.path).toBe(pendingBefore.items[0]!.path);
           expect(pendingAfter.items[0]!.checks).toEqual(pendingBefore.items[0]!.checks);
-          expect(pendingAfter.items[0]!.status).toBe('blocked');
-          expect(pendingAfter.items[0]!.verification).toMatchObject({
-            saved: false,
-            valid: false,
-            readback: 'unknown',
-            unavailable: true,
-          });
+          expect(pendingAfter.items).toEqual(pendingBefore.items);
           expect(pendingAfter.objective).toBe(pendingBefore.objective);
           expect(pendingAfter.settled).not.toBe(true);
           expect(f.traces.filter((event) => event.name === 'subagent.run.terminal')).toHaveLength(

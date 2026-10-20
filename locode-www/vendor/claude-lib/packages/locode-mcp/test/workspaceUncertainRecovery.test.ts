@@ -8,6 +8,7 @@ import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
 import { isLocodeExecutionFailure } from '../src/executionFeedback.js';
+import { frozenRecoveryIdentity } from '../src/workspaceUncertainRecovery.js';
 
 async function fixture(
   options: {
@@ -18,29 +19,70 @@ async function fixture(
     lostReadback?: boolean;
     committedPost?: boolean;
     mutateReadback?: boolean;
+    plan?: boolean;
+    historicalAuth?: boolean;
+    deniedRead?: 'operation';
   } = {},
 ) {
   const repository = new MemoryStageRepository();
+  const fileId = options.plan ? 'plan1' : 'api1';
+  const generation = options.plan ? '0' : '7';
+  const native = {
+    node: {
+      id: fileId,
+      remoteId: fileId,
+      fileType: 'md',
+      type: 'file',
+      docType: 'plan',
+      name: 'Plan.md',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      nodeRevision: '5',
+      contentRevision: '5',
+    },
+    document: {
+      docId: fileId,
+      applicationId: 'app1',
+      docType: 'plan',
+      moduleId: 'app1_common',
+      docName: 'Plan',
+      deleted: false,
+    },
+    source: '# Current native plan',
+  };
   const request = {
     operationId: 'op1',
     transactionId: 'tx1',
     clientId: 'locode-mcp',
     baseRevision: '5',
-    expectedGeneration: '7',
+    expectedGeneration: generation,
     operations: [
       {
         kind: 'upsert',
-        nodeId: 'api1',
-        remoteId: 'api1',
-        fileType: 'api',
-        node: { id: 'api1', remoteId: 'api1', fileType: 'api', type: 'file' },
-        draft: {
-          applicationId: 'app1',
-          optApiId: 'api1',
-          optName: '\u4e2d\u6587<&',
-          dataOptDescJson: { nodes: [] },
-        },
+        nodeId: fileId,
+        remoteId: fileId,
+        fileType: options.plan ? 'md' : 'api',
+        node: options.plan
+          ? { ...native.node }
+          : { id: 'api1', remoteId: 'api1', fileType: 'api', type: 'file' },
+        draft: options.plan
+          ? {
+              applicationId: 'app1',
+              docId: fileId,
+              docType: 'plan',
+              moduleId: 'app1_common',
+              docName: 'Plan',
+              docContent: '# Proposed native plan',
+            }
+          : {
+              applicationId: 'app1',
+              optApiId: 'api1',
+              optName: '\u4e2d\u6587<&',
+              dataOptDescJson: { nodes: [] },
+            },
         publish: false,
+        ...(options.plan ? { expectedNodeRevision: '5', expectedContentRevision: '5' } : {}),
       },
     ],
   };
@@ -50,18 +92,28 @@ async function fixture(
     applicationId: 'app1',
     payload: [
       {
-        fileId: 'api1',
-        name: 'API',
-        operation: 'create',
+        fileId,
+        name: options.plan ? 'Plan' : 'API',
+        operation: options.plan ? 'update' : 'create',
         moduleId: 'app1_common',
-        input: {
-          fileType: 'api',
-          content: { id: 'api1', type: 'api-gateway', nodes: [], edges: [] },
-        },
+        input: options.plan
+          ? {
+              fileId,
+              fileType: 'md',
+              docType: 'plan',
+              source: '# Proposed native plan',
+              expectedNodeRevision: '5',
+              expectedContentRevision: '5',
+            }
+          : {
+              fileType: 'api',
+              content: { id: 'api1', type: 'api-gateway', nodes: [], edges: [] },
+            },
       },
     ],
-    stepIds: ['artifact:api1'],
+    stepIds: ['artifact:' + fileId],
   });
+  if (options.historicalAuth) stage.authContextHash = 'historical-expired-token';
   stage.preparedRequest = request;
   stage.workspaceCommitPending = true;
   stage.state = 'failed';
@@ -73,16 +125,17 @@ async function fixture(
     transactionId: 'tx1',
     clientId: 'locode-mcp',
     baseRevision: '5',
-    generation: '7',
+    generation,
     requestDigest: sha256Hex(JSON.stringify(request)),
     fingerprint: 'a'.repeat(64),
     fenced: true,
     proofRevision: '6',
     resolvedAt: '2026-10-09T01:00:00Z',
     resolvedBy: 'admin',
-    nodeId: 'api1',
-    remoteId: 'api1',
-    fileType: 'api',
+    nodeId: fileId,
+    remoteId: fileId,
+    fileType: options.plan ? 'md' : 'api',
+    ...(options.plan ? { docType: 'plan' } : {}),
   };
   options.alterProof?.(proof);
   const committed = {
@@ -90,9 +143,14 @@ async function fixture(
     applicationId: 'app1',
     operationId: 'op1',
     transactionId: 'tx1',
-    generation: '7',
+    generation,
     revision: '6',
-    artifacts: [{ nodeId: 'api1', remoteId: 'api1', fileType: 'api', moduleId: 'app1_common' }],
+    artifacts: options.plan
+      ? []
+      : [{ nodeId: 'api1', remoteId: 'api1', fileType: 'api', moduleId: 'app1_common' }],
+    ...(options.plan
+      ? { nodes: [{ ...native.node, nodeRevision: '6', contentRevision: '6' }] }
+      : {}),
   };
   const unknown = {
     applicationId: 'app1',
@@ -121,14 +179,14 @@ async function fixture(
         postCount++;
         assert.equal((await repository.get('stage1'))?.workspaceResolutionPending, true);
         assert.deepEqual(body, { originalRequestJson: JSON.stringify(request) });
-        assert.equal(new Headers(init?.headers).get('X-Project-Generation'), '7');
+        assert.equal(new Headers(init?.headers).get('X-Project-Generation'), generation);
         if (options.lostPost) throw new Error('connection lost');
         if (options.unknownPost) return Response.json({ code: 0, data: unknown });
         current = {
           applicationId: 'app1',
           operationId: 'op1',
           currentRevision: '6',
-          generation: '7',
+          generation,
           status: options.committedPost ? 'committed' : 'not-committed',
           result: options.committedPost ? committed : proof,
         };
@@ -143,6 +201,8 @@ async function fixture(
         });
       }
       if (path.endsWith('/operations/op1')) {
+        if (options.deniedRead === 'operation')
+          return Response.json({ code: 403 }, { status: 403 });
         if (postCount && options.lostReadback) throw new Error('readback lost');
         const observed = structuredClone(current);
         if (
@@ -163,6 +223,7 @@ async function fixture(
     proof,
     committed,
     calls,
+    native,
     service: new LocodeArtifactService(config),
     rebuild: () => new LocodeArtifactService(config),
     setCurrent: (value: Record<string, unknown>) => {
@@ -470,5 +531,191 @@ for (const status of ['committed', 'not-committed', 'unknown']) {
     while (!step.done) step = await run.next();
     assert.equal(refreshes, status === 'committed' ? 1 : 0);
     assert.equal(step.value.isError === true, status === 'unknown');
+  });
+}
+
+test('plan preview reads only its original operation after token rotation without mutating history', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true });
+  const before = structuredClone(await f.repository.get('stage1'));
+  const result = await f.service.resolveUncertainStage('stage1');
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.requiresConfirmation, true);
+  assert.equal(result.generation, '0');
+  assert.deepEqual(
+    f.calls.map(({ path, method }) => ({ path, method })),
+    [{ path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' }],
+  );
+  assert.deepEqual(await f.repository.get('stage1'), before);
+});
+
+test('a manually edited current plan does not prevent fencing the old operation or get read or overwritten', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true });
+  f.native.source = '# Human updated the plan';
+  f.native.node.nodeRevision = '88';
+  f.native.node.contentRevision = '88';
+  f.native.node.name = 'Human Plan.md';
+  const currentPlan = structuredClone(f.native);
+  const before = (await f.repository.get('stage1'))!;
+  const result = await f.service.resolveUncertainStage('stage1', true);
+  assert.equal(result.status, 'not-committed');
+  assert.equal(result.stageState, 'closed-not-committed');
+  assert.deepEqual(
+    f.calls.map(({ path, method }) => ({ path, method })),
+    [
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1/resolve-uncertain', method: 'POST' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+    ],
+  );
+  assert.deepEqual(f.native, currentPlan);
+  const after = (await f.repository.get('stage1'))!;
+  assert.deepEqual(after.preparedRequest, before.preparedRequest);
+  assert.deepEqual(after.payload, before.payload);
+  assert.equal(after.authContextHash, before.authContextHash);
+  assert.equal(after.workspaceCommitPending, true);
+  assert.equal(after.workspaceNotCommittedProof!.fileType, 'md');
+  assert.equal('expectedNodeRevision' in after.workspaceNotCommittedProof!, false);
+  assert.equal('expectedContentRevision' in after.workspaceNotCommittedProof!, false);
+});
+
+test('plan recovery accepts an independently confirmed original commit without replay or plan reads', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true, committedPost: true });
+  const result = await f.service.resolveUncertainStage('stage1', true);
+  assert.equal(result.status, 'committed');
+  assert.equal(result.commit!.committed[0]!.fileId, 'plan1');
+  assert.deepEqual(
+    f.calls.map(({ method }) => method),
+    ['GET', 'POST', 'GET'],
+  );
+  assert.equal((await f.repository.get('stage1'))!.state, 'completed');
+});
+
+test('a retained plan GET proof closes after a lost resolver response, with no further POST', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true, lostPost: true });
+  assert.equal((await f.service.resolveUncertainStage('stage1', true)).status, 'unknown');
+  assert.equal((await f.rebuild().resolveUncertainStage('stage1', true)).status, 'unknown');
+  assert.equal(f.calls.filter(({ method }) => method === 'POST').length, 1);
+  assert.deepEqual(
+    f.calls.map(({ path, method }) => ({ path, method })),
+    [
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1/resolve-uncertain', method: 'POST' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+    ],
+  );
+  assert.equal((await f.repository.get('stage1'))!.state, 'failed');
+  f.setCurrent({
+    applicationId: 'app1',
+    operationId: 'op1',
+    status: 'not-committed',
+    currentRevision: '9',
+    result: f.proof,
+  });
+  assert.equal((await f.rebuild().resolveUncertainStage('stage1', true)).status, 'not-committed');
+  assert.equal(f.calls.filter(({ method }) => method === 'POST').length, 1);
+  assert.deepEqual(
+    f.calls.map(({ path, method }) => ({ path, method })),
+    [
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1/resolve-uncertain', method: 'POST' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+      { path: '/locode2/api/app/workspace/app1/operations/op1', method: 'GET' },
+    ],
+  );
+});
+
+test('an unknown native plan outcome never closes or repeats resolution', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true, unknownPost: true });
+  const result = await f.service.resolveUncertainStage('stage1', true);
+  assert.equal(result.ok, false);
+  assert.equal(result.status, 'unknown');
+  await f.rebuild().resolveUncertainStage('stage1', true);
+  assert.equal((await f.repository.get('stage1'))!.state, 'failed');
+  assert.equal(f.calls.filter(({ method }) => method === 'POST').length, 1);
+});
+
+for (const [field, value] of Object.entries({
+  fileType: 'api',
+  docType: 'requirement',
+  requestDigest: 'b'.repeat(64),
+  generation: '1',
+  remoteId: 'foreign',
+})) {
+  test(`a mismatched plan proof never closes the stage: ${field}`, async () => {
+    const f = await fixture({
+      plan: true,
+      historicalAuth: true,
+      alterProof: (proof) => {
+        proof[field] = value;
+      },
+    });
+    const result = await f.service.resolveUncertainStage('stage1', true);
+    assert.equal(result.status, 'unknown');
+    assert.equal(result.ok, false);
+    assert.equal((await f.repository.get('stage1'))!.state, 'failed');
+  });
+}
+
+test('a changed independent plan proof retains uncertainty', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true, mutateReadback: true });
+  assert.equal((await f.service.resolveUncertainStage('stage1', true)).status, 'unknown');
+  assert.equal((await f.repository.get('stage1'))!.state, 'failed');
+});
+
+test('backend denial of an old-token plan operation cannot authorize closure', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true, deniedRead: 'operation' });
+  const before = structuredClone(await f.repository.get('stage1'));
+  const result = await f.service.resolveUncertainStage('stage1', true);
+  assert.equal(result.status, 'unknown');
+  assert.equal(result.ok, false);
+  assert.equal(f.calls.filter(({ method }) => method === 'POST').length, 0);
+  assert.deepEqual(await f.repository.get('stage1'), before);
+});
+
+test('plan recovery keeps the existing stage lease and issues at most one resolver POST', async () => {
+  const f = await fixture({ plan: true, historicalAuth: true });
+  const results = await Promise.all([
+    f.service.resolveUncertainStage('stage1', true),
+    f.rebuild().resolveUncertainStage('stage1', true),
+  ]);
+  assert.ok(results.every(({ status }) => status === 'not-committed'));
+  assert.equal(f.calls.filter(({ method }) => method === 'POST').length, 1);
+});
+
+for (const kind of [
+  'requirement',
+  'create',
+  'batch',
+  'publish',
+  'identity',
+  'new-node',
+  'source',
+] as const) {
+  test(`plan scope stays narrow without inspecting the current document: ${kind}`, async () => {
+    const f = await fixture({ plan: true, historicalAuth: true });
+    const stage = (await f.repository.get('stage1'))!;
+    const artifact = (
+      stage.payload as Array<{ operation: string; input: Record<string, unknown> }>
+    )[0]!;
+    const operations = stage.preparedRequest!.operations as Array<Record<string, unknown>>;
+    if (kind === 'source') {
+      artifact.input.source = '# A later local proposal is unrelated to the original operation';
+      await f.repository.update(stage);
+      const before = JSON.stringify(stage.preparedRequest);
+      assert.equal((await f.service.resolveUncertainStage('stage1')).status, 'unknown');
+      assert.equal(JSON.stringify((await f.repository.get('stage1'))!.preparedRequest), before);
+      assert.equal(f.calls.length, 1);
+      return;
+    }
+    if (kind === 'requirement') artifact.input.docType = 'requirement';
+    if (kind === 'create') artifact.operation = 'create';
+    if (kind === 'batch') operations.push(structuredClone(operations[0]!));
+    if (kind === 'publish') operations[0]!.publish = true;
+    if (kind === 'identity') operations[0]!.remoteId = 'foreign';
+    if (kind === 'new-node') delete operations[0]!.expectedNodeRevision;
+    await f.repository.update(stage);
+    assert.throws(() => frozenRecoveryIdentity(stage));
+    await assert.rejects(f.service.resolveUncertainStage('stage1', true));
+    assert.equal(f.calls.length, 0);
   });
 }

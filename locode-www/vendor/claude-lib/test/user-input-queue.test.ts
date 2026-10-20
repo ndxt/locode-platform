@@ -27,8 +27,7 @@ import { createMemoryWorkspaceAdapter } from './browserHarness.js';
 import { ClaudeWebDatabase } from '../packages/web/src/database.js';
 import { createIndexedDbStorageAdapter } from '../packages/web/src/storage.js';
 import { createIndexedDbAttachmentServiceFactory } from '../packages/web/src/attachments.js';
-import { LocodeBusinessProgressStore } from '../packages/locode-bridge/src/locodeBusinessProgressStore.js';
-import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
+import { withSessionRunOwnership } from '../packages/locode-bridge/src/sessionRunOwnership.js';
 
 const runtimes: AgentRuntime[] = [];
 const databases: ClaudeWebDatabase[] = [];
@@ -307,7 +306,7 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     expect(f.requests).toEqual([]);
   });
 
-  it('keeps queued input at an explicit batch checkpoint instead of continuing the run', async () => {
+  it('keeps queued input after an explicit user interruption instead of continuing the run', async () => {
     const started = deferred();
     const release = deferred();
     const storage = createMemoryStorageAdapter();
@@ -322,16 +321,9 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
       async (request) => {
         started.resolve();
         await waitForSignal(release.promise, request.signal);
-        return (async function* (): AsyncIterable<ModelStreamEvent> {
-          yield {
-            type: 'tool_use_delta',
-            index: 0,
-            toolUseId: 'checkpoint',
-            name: 'TodoWrite',
-            inputDelta: JSON.stringify({ checkpoint: { reason: 'Agreed boundary' } }),
-          };
-          yield { type: 'message_stop', stopReason: 'tool_calls' };
-        })();
+        f.session.interrupt('Explicit user interruption');
+        request.signal?.throwIfAborted();
+        return answer();
       },
       {
         storage,
@@ -345,7 +337,10 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     release.resolve();
     const events = await running;
     expect(f.requests).toHaveLength(1);
-    expect(events.at(-1)).toMatchObject({ type: 'result', stopReason: 'batch_checkpoint' });
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: true });
+    expect(['error', 'aborted']).toContain(
+      events.at(-1)?.type === 'result' ? events.at(-1)!.stopReason : undefined,
+    );
     expect((await f.session.listUserInputQueue())[0]?.status).toBe('queued');
   });
 
@@ -424,27 +419,13 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     });
   });
 
-  it('does not reenter Locode continuation or lose this binding through its session guard', async () => {
+  it('preserves user-input queue method ownership without reading a plan', async () => {
     const f = await fixture(engineId, () => answer());
-    const service = new LocodeArtifactService({
-      applicationId: 'app-1',
-      fetchImpl: async () => {
-        throw new Error('No native operation expected');
-      },
-    });
-    const store = new LocodeBusinessProgressStore({
-      storage: f.storage,
-      service,
-      owner: { applicationId: 'app-1', topUnit: 'tenant-1', userCode: 'developer' },
-      engineId,
-    });
-    const continuation = vi.spyOn(store, 'prepareContinuation');
-    const guarded = store.guardSession(f.session);
+    const guarded = withSessionRunOwnership(f.session, 'owner');
     const enqueue = guarded.enqueueUserInput;
     const list = guarded.listUserInputQueue;
     const receipt = await enqueue(supplement);
     expect(await list()).toEqual([receipt]);
-    expect(continuation).not.toHaveBeenCalled();
     expect(f.requests).toEqual([]);
   });
 

@@ -294,7 +294,6 @@ export async function observeConcurrencyDirectory(input: string) {
       const inspected = inspectConcurrencyArtifact(order, originalReport, artifactBytes);
       const base = {
         target: order.target,
-        requirementIds: order.requirementIds,
         artifactName,
         sourceModified: false,
         ...inspected,
@@ -328,7 +327,6 @@ export async function observeConcurrencyDirectory(input: string) {
       const { scriptSource, status, ...publicInspection } = inspected;
       targets.push({
         target: order.target,
-        requirementIds: order.requirementIds,
         artifactName,
         status: 'observed',
         sourceModified: false,

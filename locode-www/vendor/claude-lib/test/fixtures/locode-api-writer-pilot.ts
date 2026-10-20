@@ -81,7 +81,6 @@ export function createApiWriterPilotWorkOrder(
     nodeKinds: ['start', 'script', 'end'],
     artifactDependencies: [],
     databaseDependencies: [],
-    requirementIds: ['REQ-QUOTE-01', 'REQ-QUOTE-02', 'REQ-QUOTE-03'],
     acceptanceCriteria: [
       'API identity, module, native request and canonical business metadata match the reviewed work order.',
       'Quote arithmetic, rounding, empty/invalid input handling and declared-only response fields meet REQ-QUOTE-01/02.',

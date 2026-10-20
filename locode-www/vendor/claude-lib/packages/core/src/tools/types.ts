@@ -137,12 +137,6 @@ export type TaskVerificationServices = Pick<
   sessionId?: string;
 };
 
-/** A trusted host's read-only comparison view, never a model/wire option or stored intent. */
-export interface TaskVerificationContentProjection {
-  id: string;
-  normalize(value: unknown): unknown;
-}
-
 export interface RuntimeTool extends RuntimeToolSchema {
   /** Host-owned coordinator-backed delegation only. Never inferred from tool arguments or descriptions. */
   managedDelegation?: true;
@@ -175,8 +169,6 @@ export interface RuntimeTool extends RuntimeToolSchema {
       actual: unknown;
       /** Stable native identity from the backend read; exclude titles, credentials and timestamps. */
       identity?: Record<string, string>;
-      /** Native-read-authorized projection for comparison/fingerprint only; checks use raw actual. */
-      contentProjection?: TaskVerificationContentProjection;
       valid: boolean;
       details: string[];
     }>;

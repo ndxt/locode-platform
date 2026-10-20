@@ -24,7 +24,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -b tsconfig.json --force",
     "check": "tsc -p tsconfig.json --noEmit",
     "check:browser": "tsc -p tsconfig.browser.json --noEmit"
   },

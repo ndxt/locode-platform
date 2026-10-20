@@ -2,7 +2,6 @@ import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
 import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
 import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
-import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
 import {
   businessProgressEvidenceBindingFromBatch,
   captureBusinessProgressRuntimeCase,
@@ -95,7 +94,7 @@ import {
   readReviewedApiMetadata,
   verifyApiMetadataReadback,
 } from './apiDocumentation.js';
-import { LocodeDatabaseService } from './databaseService.js';
+import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
 import {
   parseDatabaseVerificationTarget,
@@ -108,16 +107,14 @@ import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
 import { LocodePermissionService, type LocodePermissionStageInput } from './permissionService.js';
 import {
-  LocodeBusinessProgressService,
-  type LocodeBusinessPlanSnapshot,
-  type LocodeBusinessProgressStageInput,
-} from './businessProgressService.js';
-import {
   createStageAuthContextHash,
   createStageRecord,
   MemoryStageRepository,
+  stagedWriteScope,
   type LocodeStageRecord,
   type StageRepository,
+  type UncertainWriteQuery,
+  type UncertainWriteScope,
 } from './stageRepository.js';
 import {
   mergeLocodePageDraftToSchema,
@@ -249,6 +246,9 @@ import {
 } from './utils.js';
 import { isTruthyEnv } from './debugLog.js';
 import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   resolveLocodeToolWireName,
 } from './toolDefinitions.js';
@@ -383,6 +383,17 @@ type LocodeApplicationContext = {
   };
 };
 
+interface LocodeArtifactServiceState {
+  researchSources: Map<string, Promise<ResearchSourceService>>;
+  mcpActivityOutbox: Map<string, McpActivityOutboxItem>;
+  mcpActivityReportedIds: Set<string>;
+  mcpActivityOutboxTimer?: ReturnType<typeof setTimeout> | undefined;
+  applicationContextCache?: { expiresAt: number; value: LocodeApplicationContext } | undefined;
+  applicationContextGeneration: number;
+  projectGeneration: ProjectGenerationSession;
+  database: LocodeDatabaseSessionState;
+}
+
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
   private readonly mcpClientId: string;
@@ -395,27 +406,61 @@ export class LocodeArtifactService {
   private readonly stageAuthContextHash: string;
   private readonly menuService: LocodeMenuService;
   private readonly permissionService: LocodePermissionService;
-  private readonly businessProgressService: LocodeBusinessProgressService;
-  private readonly researchSources = new Map<string, Promise<ResearchSourceService>>();
+  private get researchSources() {
+    return this.state.researchSources;
+  }
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
-  private readonly mcpActivityOutbox = new Map<string, McpActivityOutboxItem>();
-  private readonly mcpActivityReportedIds = new Set<string>();
-  private mcpActivityOutboxTimer: ReturnType<typeof setTimeout> | undefined;
-  private applicationContextCache:
-    | { expiresAt: number; value: LocodeApplicationContext }
-    | undefined;
-  private applicationContextGeneration = 0;
-  private readonly projectGeneration = new ProjectGenerationSession();
+  private get mcpActivityOutbox() {
+    return this.state.mcpActivityOutbox;
+  }
+  private get mcpActivityReportedIds() {
+    return this.state.mcpActivityReportedIds;
+  }
+  private get mcpActivityOutboxTimer() {
+    return this.state.mcpActivityOutboxTimer;
+  }
+  private set mcpActivityOutboxTimer(value: ReturnType<typeof setTimeout> | undefined) {
+    this.state.mcpActivityOutboxTimer = value;
+  }
+  private get applicationContextCache() {
+    return this.state.applicationContextCache;
+  }
+  private set applicationContextCache(
+    value: LocodeArtifactServiceState['applicationContextCache'],
+  ) {
+    this.state.applicationContextCache = value;
+  }
+  private get applicationContextGeneration() {
+    return this.state.applicationContextGeneration;
+  }
+  private set applicationContextGeneration(value: number) {
+    this.state.applicationContextGeneration = value;
+  }
+  private get projectGeneration() {
+    return this.state.projectGeneration;
+  }
+  // An in-flight read belongs to its caller's signal; only completed cache/epochs are shared.
   private applicationContextPromise:
-    | {
-        generation: number;
-        promise: Promise<LocodeApplicationContext>;
-      }
+    | { generation: number; promise: Promise<LocodeApplicationContext> }
     | undefined;
 
-  constructor(private readonly options: LocodeArtifactServiceOptions) {
+  constructor(
+    private readonly options: LocodeArtifactServiceOptions,
+    private readonly state: LocodeArtifactServiceState = {
+      researchSources: new Map(),
+      mcpActivityOutbox: new Map(),
+      mcpActivityReportedIds: new Set(),
+      applicationContextGeneration: 0,
+      projectGeneration: new ProjectGenerationSession(),
+      database: {
+        resourceGenerations: new Map(),
+        resourceGenerationChanged: false,
+        metadataEpoch: 0,
+      },
+    },
+  ) {
     this.client = options.client ?? new LocodeBackendClient(options);
     if (options.projectGeneration !== undefined)
       this.projectGeneration.frozen(options.projectGeneration);
@@ -440,12 +485,15 @@ export class LocodeArtifactService {
       authContextHash: this.stageAuthContextHash,
       projectGeneration: this.projectGeneration,
     });
-    this.databaseService = new LocodeDatabaseService({
-      applicationId: options.applicationId,
-      client: this.client,
-      getApplicationInfo: () => this.getApplicationInfo(),
-      expectedGeneration: () => this.projectGeneration.require(),
-    });
+    this.databaseService = new LocodeDatabaseService(
+      {
+        applicationId: options.applicationId,
+        client: this.client,
+        getApplicationInfo: () => this.getApplicationInfo(),
+        expectedGeneration: () => this.projectGeneration.require(),
+      },
+      this.state.database,
+    );
     this.permissionService = new LocodePermissionService({
       applicationId: options.applicationId,
       client: this.client,
@@ -454,18 +502,27 @@ export class LocodeArtifactService {
       projectGeneration: this.projectGeneration,
       getApplicationInfo: () => this.getApplicationInfo(),
     });
-    this.businessProgressService = new LocodeBusinessProgressService({
-      applicationId: options.applicationId,
-      listPlans: () => this.readBusinessPlanHeaders(),
-      readPlan: (planDocId) => this.readBusinessPlanSnapshot(planDocId),
-      stageArtifacts: (artifacts) => this.stageArtifacts(artifacts),
-    });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
   }
 
   get applicationId(): string {
     return this.options.applicationId;
+  }
+
+  /** Per-invocation transport; stage ownership, epochs and cache invalidation remain shared. */
+  withRequestSignal(signal: AbortSignal): LocodeArtifactService {
+    signal.throwIfAborted();
+    return new LocodeArtifactService(
+      {
+        ...this.options,
+        projectGeneration: undefined,
+        mcpClientId: this.mcpClientId,
+        stageRepository: this.stageRepository,
+        client: this.client.withRequestSignal(signal),
+      },
+      this.state,
+    );
   }
 
   get moduleId(): string | undefined {
@@ -493,51 +550,6 @@ export class LocodeArtifactService {
       nativeContextHash: await artifactDiffDigest(context),
       workOrderHash: await artifactDiffDigest(order),
       skeletonDigest: await artifactDiffDigest(skeleton),
-    };
-  }
-
-  readBusinessProgress(input: Parameters<LocodeBusinessProgressService['read']>[0] = {}) {
-    return this.businessProgressService.read(input);
-  }
-
-  readBusinessProgressRecord(planDocId: string) {
-    return this.businessProgressService.readRecord(planDocId);
-  }
-
-  /** Native effects retain their own verification. Ordinary Markdown cannot supply an execution ledger. */
-  async executeWithAcceptancePlan(
-    baseline: LocodeAcceptancePlanInput,
-    execute: (batch: BatchProgress | undefined) => Promise<unknown>,
-  ): Promise<unknown> {
-    let bindingFailure: string | undefined;
-    try {
-      await this.businessProgressService.readBoundRecord(baseline);
-    } catch (error) {
-      bindingFailure = errorToMessage(error);
-    }
-    // A stale proof binding cannot cancel or replay the caller's authorized native operation.
-    const result = await execute(undefined);
-    const output: Record<string, unknown> = isRecord(result) ? { ...result } : { result };
-    if (
-      isRecord(output.nextAction) &&
-      output.nextAction.kind === 'confirm_publish' &&
-      isRecord(output.nextAction.input)
-    )
-      output.nextAction = {
-        ...output.nextAction,
-        input: { ...output.nextAction.input, acceptancePlan: structuredClone(baseline) },
-      };
-    return {
-      ...output,
-      acceptancePlan: {
-        state: 'unverified',
-        planDocId: baseline.planDocId,
-        bindingMatched: !bindingFailure,
-        reason:
-          bindingFailure ??
-          'An ordinary Markdown plan does not contain a trusted execution ledger. Native operation results remain valid within their own scope; plan-wide acceptance is unverified.',
-        automaticRetryAllowed: false,
-      },
     };
   }
 
@@ -605,146 +617,128 @@ export class LocodeArtifactService {
     return service;
   }
 
-  stageBusinessProgress(input: LocodeBusinessProgressStageInput) {
-    return this.businessProgressService.stage(input);
-  }
-
-  /** Internal host integration; this method is deliberately absent from the model tool schema. */
-  stageBusinessProgressFromBatch(
-    ...input: Parameters<LocodeBusinessProgressService['stageFromBatch']>
-  ) {
-    return this.businessProgressService.stageFromBatch(...input);
-  }
-
-  private async readBusinessPlanHeaders(): Promise<
-    Array<Omit<LocodeBusinessPlanSnapshot, 'source'>>
-  > {
-    const snapshot = await this.readWorkspaceSnapshotWhenSupported();
-    if (!isRecord(snapshot) || snapshot.mode !== 'v2' || !firstString(snapshot, ['revision']))
-      throw new Error('Business progress requires a native Workspace V2 snapshot.');
-    const generation = this.projectGeneration.observe(snapshot.generation);
-    const manifest = parseOptionalJsonObject(snapshot.fileTree);
-    if (
-      !manifest ||
-      manifest.applicationId !== this.applicationId ||
-      !Array.isArray(manifest.nodes)
-    )
-      throw new Error('Plan workspace identity is invalid.');
-    const headers = manifest.nodes.flatMap(
-      (node): Array<Omit<LocodeBusinessPlanSnapshot, 'source'>> => {
-        if (
-          !isRecord(node) ||
-          node.type !== 'file' ||
-          node.fileType !== 'md' ||
-          node.docType !== 'plan'
-        )
-          return [];
-        const planDocId = firstString(node, ['remoteId']);
-        const nodeRevision = firstString(node, ['nodeRevision']);
-        const contentRevision = firstString(node, ['contentRevision']);
-        const name = firstString(node, ['name']);
-        if (
-          !planDocId ||
-          !name ||
-          !nodeRevision ||
-          !contentRevision ||
-          !/^(0|[1-9]\d*)$/.test(nodeRevision) ||
-          !/^(0|[1-9]\d*)$/.test(contentRevision)
-        )
-          throw new Error('Plan has missing or invalid native identity/version fields.');
-        return [
-          {
-            name,
-            identity: {
-              applicationId: this.applicationId,
-              planDocId,
-              generation,
-              nodeRevision,
-              contentRevision,
-            },
-          },
-        ];
-      },
-    );
-    if (new Set(headers.map((plan) => plan.identity.planDocId)).size !== headers.length)
-      throw new Error('Plan document identity is ambiguous in the workspace.');
-    return headers.sort((left, right) =>
-      left.identity.planDocId.localeCompare(right.identity.planDocId),
-    );
-  }
-
-  private async readBusinessPlanSnapshot(planDocId: string): Promise<LocodeBusinessPlanSnapshot> {
-    const before = (await this.readBusinessPlanHeaders()).find(
-      (plan) => plan.identity.planDocId === planDocId,
-    );
-    if (!before) throw new Error('Select an existing plan document in the current application.');
-    const response = await this.client.request<unknown>(
-      `/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`,
-      {
-        method: 'POST',
-        body: [
-          { remoteId: planDocId, fileType: 'md', contentRevision: before.identity.contentRevision },
-        ],
-      },
-    );
-    const item =
-      isRecord(response) &&
-      response.applicationId === this.applicationId &&
-      Array.isArray(response.items)
-        ? response.items[0]
-        : undefined;
-    const draft = isRecord(item) ? item.draft : undefined;
-    if (
-      !isRecord(item) ||
-      item.status !== 'ok' ||
-      item.remoteId !== planDocId ||
-      item.fileType !== 'md' ||
-      item.nodeRevision !== before.identity.nodeRevision ||
-      item.contentRevision !== before.identity.contentRevision ||
-      !isRecord(draft) ||
-      draft.applicationId !== this.applicationId ||
-      draft.docId !== planDocId ||
-      draft.docType !== 'plan' ||
-      typeof draft.docContent !== 'string'
-    )
-      throw new Error(
-        'Plan identity or content changed during the native read. Reload before staging.',
-      );
-    const after = (await this.readBusinessPlanHeaders()).find(
-      (plan) => plan.identity.planDocId === planDocId,
-    );
-    if (!after || canonicalJson(before.identity) !== canonicalJson(after.identity))
-      throw new Error('Plan changed during readback. Reload its exact native versions.');
-    const moduleId = firstString(draft, ['moduleId']);
-    return { ...after, source: draft.docContent, ...(moduleId ? { moduleId } : {}) };
-  }
-
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
   }
 
-  /** Host-only recovery disposition under the original stage lease/auth binding. */
-  async readArtifactStageDispatchState(stageId: string) {
-    return this.stageRepository.withLease(stageId, async () => {
-      const stage = await this.stageRepository.get(stageId);
-      if (
-        !stage ||
-        stage.kind !== 'artifact' ||
-        stage.applicationId !== this.applicationId ||
-        !(await this.matchesArtifactStageOwner(stage))
-      )
-        throw new Error('Artifact stage recovery identity is unavailable.');
-      if (stage.state === 'closed-not-committed') return 'not-committed' as const;
-      if (stage.state === 'completed' && stage.result) return 'committed' as const;
-      if (
-        stage.workspaceCommitPending === true ||
-        stage.steps.some((step) => step.state === 'completed')
-      )
-        return 'uncertain' as const;
-      if (stage.state === 'pending' || stage.state === 'failed' || stage.state === 'cancelled')
-        return 'not-dispatched-or-rejected' as const;
-      return 'uncertain' as const;
-    });
+  /** Host-only receipt recovery. This path can never dispatch or resolve a workspace write. */
+  async recoverArtifactStageReceipt(stageId: string): Promise<LocodeCommitResult> {
+    return this.stageRepository
+      .withLease(stageId, async () => {
+        const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+        if (
+          !stage ||
+          stage.kind !== 'artifact' ||
+          stage.applicationId !== this.applicationId ||
+          !(await this.matchesArtifactStageOwner(stage))
+        )
+          throw new Error('Artifact stage recovery identity is unavailable.');
+        if (stage.state === 'completed' && stage.result) return { ...stage.result, replayed: true };
+        if (
+          stage.state === 'closed-not-committed' ||
+          stage.workspaceCommitPending !== true ||
+          !stage.preparedRequest ||
+          !Array.isArray(stage.payload) ||
+          stage.payload.length === 0
+        )
+          throw new Error(
+            'WORKSPACE_RECEIPT_NOT_UNCERTAIN: retain the original dispatched stage; this check did not dispatch a write.',
+          );
+        try {
+          const request = stage.preparedRequest;
+          const baseRevision = validateProjectGeneration(request.baseRevision);
+          const operations = Array.isArray(request.operations) ? request.operations : [];
+          const targets = stage.payload.map((artifact) => {
+            const matches = operations.filter(
+              (operation) =>
+                isRecord(operation) &&
+                operation.kind === 'upsert' &&
+                operation.remoteId === artifact.fileId &&
+                operation.fileType === artifact.input.fileType,
+            );
+            const operation = matches.length === 1 ? matches[0] : undefined;
+            const nodeId = firstString(operation, ['nodeId']);
+            if (!isRecord(operation) || !nodeId || operation.publish !== false)
+              throw new Error('Frozen artifact target is unavailable or ambiguous.');
+            return {
+              nodeId,
+              remoteId: artifact.fileId,
+              fileType: artifact.input.fileType,
+              ...(artifact.input.docType ? { docType: artifact.input.docType } : {}),
+            };
+          });
+          const receipt = await this.readOriginalArtifactStageReceipt(stage);
+          const revision = validateProjectGeneration(receipt.revision);
+          if (BigInt(revision) <= BigInt(baseRevision))
+            throw new Error('Original workspace receipt did not advance its frozen revision.');
+          const nodes = Array.isArray(receipt.nodes) ? receipt.nodes : [];
+          for (const target of targets) {
+            const matching = nodes.filter((node) => isRecord(node) && node.id === target.nodeId);
+            const node = matching.length === 1 ? matching[0] : undefined;
+            if (
+              !isRecord(node) ||
+              node.remoteId !== target.remoteId ||
+              node.fileType !== target.fileType ||
+              (target.docType !== undefined && node.docType !== target.docType)
+            )
+              throw new Error(
+                'Original workspace receipt target differs from the frozen artifact.',
+              );
+            if (
+              Array.isArray(receipt.artifacts) &&
+              receipt.artifacts.some(
+                (artifact) =>
+                  isRecord(artifact) &&
+                  (artifact.nodeId === target.nodeId || artifact.remoteId === target.remoteId) &&
+                  (artifact.nodeId !== target.nodeId ||
+                    artifact.remoteId !== target.remoteId ||
+                    artifact.fileType !== target.fileType),
+              )
+            )
+              throw new Error('Original workspace receipt artifact metadata is inconsistent.');
+          }
+          stage.error = undefined;
+          return await this.completeArtifactStage(stage, receipt, { notifyWorkspace: false });
+        } catch {
+          throw workspaceCommitFailure(
+            new Error(
+              'Native receipt read did not resolve the original write; no write was replayed.',
+            ),
+            stage.id,
+            this.applicationId,
+            stage.preparedRequest,
+          );
+        }
+      })
+      .finally(() => this.invalidateApplicationContext());
+  }
+
+  private async readOriginalArtifactStageReceipt(
+    stage: LocodeStageRecord<StagedArtifact[], LocodeCommitResult>,
+  ): Promise<Record<string, unknown>> {
+    const request = stage.preparedRequest;
+    const operationId = firstString(request, ['operationId']);
+    const transactionId = firstString(request, ['transactionId']);
+    if (!request || !operationId || !transactionId)
+      throw new Error('Frozen workspace operation identity is missing.');
+    const generation = validateProjectGeneration(request.expectedGeneration);
+    const observed = await this.client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+    );
+    if (
+      !isRecord(observed) ||
+      observed.status !== 'committed' ||
+      observed.applicationId !== this.applicationId ||
+      observed.operationId !== operationId ||
+      !isRecord(observed.result) ||
+      observed.result.status !== 'committed' ||
+      observed.result.applicationId !== this.applicationId ||
+      observed.result.operationId !== operationId ||
+      observed.result.transactionId !== transactionId ||
+      observed.result.generation !== generation
+    )
+      throw new Error('Workspace receipt remains unknown or mismatched; no write was replayed.');
+    return observed.result;
   }
 
   async readMcpArtifactStagePartialResult(
@@ -1145,10 +1139,12 @@ export class LocodeArtifactService {
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactRef[]> {
     const targets = collectArtifactReferenceTargets(artifacts);
+    const signal = this.client.requestSignal;
     const results = await Promise.all(
       targets.map(async (target) => {
-        for (const delayMs of [0, 250, 750]) {
-          if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        let remainingWaitMs = 1_000;
+        for (let attempt = 0; ; attempt += 1) {
+          signal?.throwIfAborted();
           try {
             const read = await this.readFile(target);
             if (target.fileType !== 'api' || !read.content) return read.ref;
@@ -1161,11 +1157,24 @@ export class LocodeArtifactService {
               ...read.ref,
               raw: { ...read.ref.raw, ...(method ? { httpMethod: method } : {}) },
             };
-          } catch {
-            // Retry transient proxy/TLS failures before reporting a missing reference.
+          } catch (error) {
+            if (
+              error instanceof LocodeBackendError &&
+              (error.httpStatus === 404 ||
+                (error.failureKind === 'business' && error.businessCode === 404))
+            )
+              return undefined;
+            if (attempt >= 2 || !isTransientArtifactReferenceError(error)) throw error;
+            const delayMs = Math.max(
+              attempt === 0 ? 250 : 750,
+              error instanceof LocodeBackendError ? (error.retryAfterMs ?? 0) : 0,
+            );
+            // Do not shorten Retry-After or leave an invocation waiting on an oversized timer.
+            if (!Number.isFinite(delayMs) || delayMs > remainingWaitMs) throw error;
+            remainingWaitMs -= delayMs;
+            await waitForArtifactReferenceRetry(delayMs, signal);
           }
         }
-        return undefined;
       }),
     );
     return results.filter((ref): ref is LocodeArtifactRef => Boolean(ref));
@@ -1247,7 +1256,10 @@ export class LocodeArtifactService {
     ).flat();
   }
 
-  private async repairLegacyArtifactModules(artifacts: LocodeArtifactInput[]): Promise<{
+  private async repairLegacyArtifactModules(
+    artifacts: LocodeArtifactInput[],
+    validateStatic: typeof validateArtifactInput,
+  ): Promise<{
     artifacts: LocodeArtifactInput[];
     issues: LocodeArtifactValidationIssue[];
   }> {
@@ -1255,7 +1267,7 @@ export class LocodeArtifactService {
     if (this.applicationId === '__validation__') return { artifacts, issues };
     if (
       artifacts.some((artifact, index) =>
-        validateArtifactInput(artifact, index).some((issue) => issue.severity === 'error'),
+        validateStatic(artifact, index).some((issue) => issue.severity === 'error'),
       )
     )
       return { artifacts, issues };
@@ -1601,11 +1613,12 @@ export class LocodeArtifactService {
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
-    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    const validateStatic = createArtifactStaticValidator();
+    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...validateStatic(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
@@ -1836,6 +1849,67 @@ export class LocodeArtifactService {
     });
   }
 
+  /** Host-only frozen write scope, under the same owner and stage lease as commit. */
+  async readStagedWriteTargets(
+    stageId: string,
+  ): Promise<{ fileIds: string[]; paths: string[]; nodeIds: string[] }> {
+    return this.stageRepository.withLease(stageId, async () => {
+      const stage = await this.stageRepository.get(stageId);
+      if (
+        !stage ||
+        stage.applicationId !== this.applicationId ||
+        !(await this.matchesArtifactStageOwner(stage))
+      )
+        throw new Error('Stage write identity is unavailable.');
+      if (stage.kind === 'artifact' || stage.kind === 'file-operation') {
+        const { fileIds, paths, nodeIds } = stagedWriteScope(stage, false);
+        return { fileIds, paths, nodeIds };
+      }
+      throw new Error('Stage does not contain file write targets.');
+    });
+  }
+
+  /** Same-application references only; knowing a stage ID grants no read or write authority. */
+  async findUncertainFileWrites(query: Omit<UncertainWriteQuery, 'applicationId'> = {}) {
+    const scopes = await this.stageRepository.findUncertainWrites({
+      ...query,
+      applicationId: this.applicationId,
+    });
+    return scopes.map((scope) => ({
+      stageId: scope.stageId,
+      kind: scope.kind,
+      fileIds: scope.fileIds,
+      nodeIds: scope.nodeIds,
+      paths: scope.paths,
+    }));
+  }
+
+  uncertainFileWriteError(scope: Pick<UncertainWriteScope, 'stageId' | 'kind'>): Error {
+    const original = JSON.stringify({ stageId: scope.stageId });
+    const receipt =
+      scope.kind === 'artifact'
+        ? `${LOCODE_ARTIFACT_COMMIT_TOOL_NAME}(${original}) reads the already-dispatched original receipt for its original owner; ${LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME}(${original}) supports one unpublished new API or existing plan update only (read-only by default; confirmResolve:true requires explicit authorization)`
+        : `${LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME}(${original}) reads the already-dispatched original receipt for its original owner`;
+    return new Error(
+      `NATIVE_WRITE_UNCERTAIN: A retained native write affects this target. ${receipt}; existing scope and owner permissions still apply. Do not replay the write.`,
+    );
+  }
+
+  private async assertNoUncertainFileWrites(
+    query: Omit<UncertainWriteQuery, 'applicationId'>,
+    stageId: string,
+    parentNodeIds: string[] = [],
+  ) {
+    const conflicts = await this.findUncertainFileWrites(query);
+    const parents = parentNodeIds.length
+      ? (await this.findUncertainFileWrites({ nodeIds: parentNodeIds })).filter(
+          (scope) => scope.kind === 'file-operation',
+        )
+      : [];
+    const conflict = [...conflicts, ...parents].find((scope) => scope.stageId !== stageId);
+    if (conflict) throw this.uncertainFileWriteError(conflict);
+  }
+
   /** Host-only frozen DB targets; this does not reselect, commit or mutate a stage. */
   async readStagedDatabaseTargets(stageId: string) {
     const stage = await this.stageRepository.get<StagedArtifact[]>(stageId);
@@ -1923,11 +1997,12 @@ export class LocodeArtifactService {
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
       );
     }
-    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    const validateStatic = createArtifactStaticValidator();
+    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...validateStatic(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
@@ -1976,23 +2051,30 @@ export class LocodeArtifactService {
       issues,
     };
     const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
-    const directExistingArtifactKeys = context
-      ? []
-      : (
-          await Promise.all(
-            artifacts.map(async (artifact) => {
-              const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-              if (!fileId) return undefined;
-              try {
-                const read = await this.readFile({ fileId, fileType: artifact.fileType });
-                directExistingArtifacts.set(fileId, read.ref);
-                return artifactKey(artifact.fileType, fileId);
-              } catch {
-                return undefined;
-              }
-            }),
-          )
-        ).filter((key): key is string => Boolean(key));
+    const directExistingArtifactKeys =
+      context || !validation.ok
+        ? []
+        : (
+            await Promise.all(
+              artifacts.map(async (artifact) => {
+                const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
+                if (!fileId) return undefined;
+                try {
+                  const read = await this.readFile({ fileId, fileType: artifact.fileType });
+                  directExistingArtifacts.set(fileId, read.ref);
+                  return artifactKey(artifact.fileType, fileId);
+                } catch (error) {
+                  if (
+                    error instanceof LocodeBackendError &&
+                    (error.httpStatus === 404 ||
+                      (error.failureKind === 'business' && error.businessCode === 404))
+                  )
+                    return undefined;
+                  throw error;
+                }
+              }),
+            )
+          ).filter((key): key is string => Boolean(key));
     // Workspace identity is authoritative even when a historical flow is missing from
     // the cached backend inventory; do not misclassify its geometry as a new drawing.
     const flowWorkspaceNodes =
@@ -2136,6 +2218,21 @@ export class LocodeArtifactService {
         if (stage.state === 'completed' && stage.result) {
           return { ...stage.result, replayed: true };
         }
+        if (stage.workspaceCommitPending !== true)
+          await this.assertNoUncertainFileWrites(
+            stagedWriteScope(stage, false),
+            stageId,
+            (Array.isArray(stage.preparedRequest?.operations)
+              ? stage.preparedRequest.operations
+              : []
+            ).flatMap((operation) =>
+              isRecord(operation) &&
+              isRecord(operation.node) &&
+              typeof operation.node.parentId === 'string'
+                ? [operation.node.parentId]
+                : [],
+            ),
+          );
         const flowIssues = stage.payload.flatMap((artifact) =>
           artifact.input.fileType === 'flow'
             ? collectFlowTopologyIssues(artifact.input.content)
@@ -2175,27 +2272,7 @@ export class LocodeArtifactService {
           try {
             let receipt: unknown;
             if (readingReceipt) {
-              const operationId = firstString(stage.preparedRequest, ['operationId']);
-              if (!operationId || !firstString(stage.preparedRequest, ['transactionId']))
-                throw new Error('Frozen workspace operation identity is missing.');
-              const observed = await this.client.request<unknown>(
-                `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
-              );
-              if (
-                !isRecord(observed) ||
-                observed.status !== 'committed' ||
-                observed.applicationId !== this.applicationId ||
-                observed.operationId !== operationId ||
-                !isRecord(observed.result) ||
-                observed.result.applicationId !== this.applicationId ||
-                observed.result.operationId !== operationId ||
-                observed.result.transactionId !== stage.preparedRequest.transactionId ||
-                observed.result.generation !== frozenGeneration
-              )
-                throw new Error(
-                  'Workspace receipt remains unknown or mismatched; no write was replayed.',
-                );
-              receipt = observed.result;
+              receipt = await this.readOriginalArtifactStageReceipt(stage);
             } else {
               // Persist uncertainty before IO so runtime reconstruction cannot dispatch it again.
               stage.workspaceCommitPending = true;
@@ -2247,14 +2324,13 @@ export class LocodeArtifactService {
     return this.stageRepository
       .withLease<LocodeArtifactResolutionResult>(stageId, async () => {
         const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
-        if (
-          !stage ||
-          stage.kind !== 'artifact' ||
-          stage.applicationId !== this.applicationId ||
-          stage.authContextHash !== this.stageAuthContextHash
-        )
+        if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId)
           throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         const identity = frozenRecoveryIdentity(stage);
+        // Original-operation GET and resolver POST both require current backend developer authority.
+        // Only this validated plan scope can retire an old-token request; API ownership is unchanged.
+        if (identity.fileType !== 'md' && stage.authContextHash !== this.stageAuthContextHash)
+          throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
         const base = {
           stageId,
           applicationId: this.applicationId,
@@ -2412,6 +2488,7 @@ export class LocodeArtifactService {
   private async completeArtifactStage(
     stage: LocodeStageRecord<StagedArtifact[], LocodeCommitResult>,
     response: Record<string, unknown>,
+    options: { notifyWorkspace?: boolean } = {},
   ): Promise<LocodeCommitResult> {
     const stageId = stage.id;
     if (stage.preparedRequest?.expectedNoDesignDocuments === true) {
@@ -2479,7 +2556,7 @@ export class LocodeArtifactService {
       revision: String(response.revision),
       updatedAt: new Date().toISOString(),
     };
-    await this.writeMcpWorkspaceChange(workspaceCheckpoint);
+    if (options.notifyWorkspace !== false) await this.writeMcpWorkspaceChange(workspaceCheckpoint);
     const result: LocodeCommitResult = {
       stageId,
       committed,
@@ -2641,6 +2718,8 @@ export class LocodeArtifactService {
           return { ...stage.result, replayed: true };
         }
         const staged = stage.payload;
+        if (stage.workspaceCommitPending !== true)
+          await this.assertNoUncertainFileWrites(stagedWriteScope(stage, false), stageId);
         const frozenGeneration = validateProjectGeneration(staged.expectedGeneration);
         if (stage.workspaceCommitPending !== true) this.projectGeneration.frozen(frozenGeneration);
         stage.state = 'running';
@@ -2731,6 +2810,8 @@ export class LocodeArtifactService {
             throw new Error(
               'PROJECT_WRITE_REQUEST_INVALID: frozen stage generation differs from its request.',
             );
+          if (stage.workspaceCommitPending !== true)
+            await this.assertNoUncertainFileWrites(stagedWriteScope(stage, false), stageId);
           const manifestToWrite = staged.preparedManifest!;
           let writeResult: SharedFileTreeWriteResult;
           try {
@@ -3657,7 +3738,7 @@ export class LocodeArtifactService {
               state: 'unverified',
               reason:
                 missing.get(String(target.targetFileId)) ??
-                'Complete registered requirement, dependency and saved target bindings are required.',
+                'Registered target checks, dependencies and saved native identity are required.',
             },
             callbackInvoked: true,
             automaticRetryAllowed: false,
@@ -3755,10 +3836,6 @@ export class LocodeArtifactService {
         if (!expected || !ledger) throw new Error('Registered acceptance binding is unavailable.');
         const item = ledger.items.find((candidate) => candidate.path === target)!;
         const current = await this.readBusinessAcceptanceArtifact(item);
-        const source = ledger.items.find(
-          (candidate) => candidate.path === ledger.requirements!.source,
-        )!;
-        const requirementSource = await this.readBusinessAcceptanceArtifact(source);
         const dependencies: Record<string, string> = {};
         const runtimeDependencyFingerprints: Record<string, string> = {};
         for (const path of Object.keys(expected.dependencies)) {
@@ -3778,6 +3855,7 @@ export class LocodeArtifactService {
           ...expected,
           generation: current.generation,
           fingerprint: current.fingerprint,
+          checks: structuredClone(item.checks),
           dependencies,
           ...(current.storageRevision ? { storageRevision: current.storageRevision } : {}),
           ...(current.runtimeSource
@@ -3788,10 +3866,6 @@ export class LocodeArtifactService {
                 },
               }
             : {}),
-          requirementSource: {
-            fileId: source.verification!.identity!.fileId!,
-            fingerprint: requirementSource.fingerprint,
-          },
         };
       },
     });
@@ -7699,6 +7773,58 @@ function createPageTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): 
   return `ai-${ref.fileId}-${slug}`;
 }
 
+function isTransientArtifactReferenceError(error: unknown): boolean {
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) return false;
+  if (error instanceof LocodeBackendError)
+    return error.failureKind === 'http' && [408, 429, 502, 503, 504].includes(error.httpStatus);
+  // Only recognized fetch transport failures qualify; codec/identity/programming errors do not.
+  return (
+    error instanceof TypeError &&
+    /^(?:fetch failed|failed to fetch|networkerror when attempting to fetch resource\.?|load failed)$/i.test(
+      error.message,
+    )
+  );
+}
+
+function waitForArtifactReferenceRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Pure static results belong only to this operation and the complete candidate at this index. */
+function createArtifactStaticValidator(): typeof validateArtifactInput {
+  const checked = new Map<number, { candidate: string; issues: LocodeArtifactValidationIssue[] }>();
+  return (artifact, index) => {
+    const candidate = artifactStaticCandidateKey(artifact);
+    const previous = checked.get(index);
+    if (previous?.candidate === candidate) return previous.issues;
+    const issues = validateArtifactInput(artifact, index);
+    checked.set(index, { candidate, issues });
+    return issues;
+  };
+}
+
+function artifactStaticCandidateKey(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(artifactStaticCandidateKey).join(',')}]`;
+  if (isRecord(value))
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${artifactStaticCandidateKey(value[key])}`)
+      .join(',')}}`;
+  // Unlike a JSON-only digest, retain undefined versus null and negative zero as distinct values.
+  return `${typeof value}:${Object.is(value, -0) ? '-0' : JSON.stringify(value)}`;
+}
+
 function validateArtifactInput(
   artifact: LocodeArtifactInput,
   artifactIndex: number,
@@ -8963,8 +9089,12 @@ function isSharedNodeSelfOrDescendant(
   candidateId: string | null,
   sourceId: string,
 ): boolean {
+  const visited = new Set<string>();
   let cursor = candidateId;
   while (cursor) {
+    if (visited.has(cursor) || visited.size >= nodes.length)
+      throw new Error('WORKSPACE_TREE_INVALID: Workspace directory parents contain a cycle.');
+    visited.add(cursor);
     if (cursor === sourceId) return true;
     cursor = nodes.find((node) => node.id === cursor)?.parentId ?? null;
   }
@@ -8973,15 +9103,21 @@ function isSharedNodeSelfOrDescendant(
 
 function collectSharedSubtree(nodes: SharedFileTreeNode[], rootId: string): SharedFileTreeNode[] {
   const result: SharedFileTreeNode[] = [];
-  const collect = (nodeId: string) => {
+  const visited = new Set<string>();
+  const pending = [rootId];
+  while (pending.length) {
+    const nodeId = pending.pop()!;
     const node = nodes.find((item) => item.id === nodeId);
-    if (!node) return;
+    if (!node) continue;
+    if (visited.has(nodeId) || visited.size >= nodes.length)
+      throw new Error(
+        'WORKSPACE_TREE_INVALID: Workspace subtree contains a cycle or duplicate ID.',
+      );
+    visited.add(nodeId);
     result.push(node);
-    for (const child of nodes.filter((item) => item.parentId === nodeId)) {
-      collect(child.id);
-    }
-  };
-  collect(rootId);
+    const children = nodes.filter((item) => item.parentId === nodeId);
+    for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]!.id);
+  }
   return result;
 }
 

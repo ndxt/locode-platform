@@ -32,6 +32,10 @@ describe('Locode canonical runtime writes and editor menu context', () => {
     }));
     const tools = createLocodeRuntimeToolRegistry({
       locodeArtifactService: {
+        withRequestSignal(signal: AbortSignal) {
+          signal.throwIfAborted();
+          return this;
+        },
         applicationId: 'app-1',
         updateDatabaseMetadataColumns,
       } as never,
@@ -126,6 +130,10 @@ describe('Locode canonical runtime writes and editor menu context', () => {
     const { createLocodeArtifactRuntimeTools } =
       await import('../packages/locode-mcp/src/runtimeTools.js');
     const service = {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       saveApiTestCases: vi.fn(async () => ({
         fileId: 'api-1',
         savedCount: 1,

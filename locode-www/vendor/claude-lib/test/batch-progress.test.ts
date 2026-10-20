@@ -80,70 +80,6 @@ const document = {
   fields: [{ name: 'value', type: 'string', required: true, dictionary: 'D01' }],
 };
 
-it.each([false, true])(
-  'Max enforces a read-back requirement denominator (missing target: %s)',
-  async (missing) => {
-    const manifest = {
-      approved: true,
-      requirements: [
-        {
-          id: 'REQ-1',
-          criterion: 'Required description',
-          checks: [{ target: 'a.json', pointer: '/description', contains: 'required' }],
-        },
-        ...(missing
-          ? [
-              {
-                id: 'REQ-2',
-                criterion: 'Unregistered work',
-                checks: [{ target: 'omitted.json', pointer: '/ok', equals: true }],
-              },
-            ]
-          : []),
-      ],
-    };
-    const reader = verifier();
-    reader.taskVerification!.read = async (path) => ({
-      expected: path === 'plan.json' ? manifest : document,
-      actual: path === 'plan.json' ? manifest : document,
-      valid: true,
-      details: [],
-    });
-    const f = await fixture(
-      [
-        call({
-          batch: {
-            id: 'requirements',
-            objective: 'Full denominator',
-            targets: ['a.json', 'plan.json'],
-            requirementSource: 'plan.json',
-          },
-          updates: [
-            {
-              path: 'plan.json',
-              status: 'verify',
-              checks: [{ pointer: '/approved', equals: true }],
-            },
-            { path: 'a.json', status: 'verify' },
-          ],
-        }),
-        done(),
-      ],
-      createMemoryStorageAdapter(),
-      reader,
-    );
-    try {
-      const events = await collect(f.session.send('Complete all requirements'));
-      expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-        stopReason: missing ? 'task_stalled' : 'task_verified',
-      });
-      expect((await ledger(f.storage)).requirements!.knownIds).toHaveLength(missing ? 2 : 1);
-    } finally {
-      await f.runtime.dispose();
-      await f.workspace.cleanup();
-    }
-  },
-);
 function verifier(actual: () => unknown = () => document): RuntimeTool {
   return {
     name: 'VerifyArtifact',
@@ -239,8 +175,9 @@ describe('durable batch completion', () => {
           (message) => message.role === 'tool',
         ).at(-1)!;
         const summary = JSON.parse(result.content as string);
-        expect(summary.nextBatch.map((item: { path: string }) => item.path)).not.toContain(
-          'requested.json',
+        expect(summary.total).toBe(1);
+        expect(summary.nextBatch.map((item: { path: string }) => item.path)).toEqual(
+          mode === 'backoff' ? [] : ['requested.json'],
         );
         expect(summary.requestedVerification).toHaveLength(1);
         expect(summary.requestedVerification[0]).toMatchObject({
@@ -254,7 +191,7 @@ describe('durable batch completion', () => {
           expect(summary.verificationRetryAt).toBe(retryAt);
           expect(summary.requestedVerification[0]).not.toHaveProperty('verification');
         } else {
-          // Resume also verifies the restored batch before processing this request.
+          // Only the explicitly requested target is refreshed.
           expect(read.mock.calls.some(([path]) => path === 'requested.json')).toBe(true);
           expect(summary.requestedVerification[0].verification).toMatchObject({
             readback: 'mismatch',
@@ -867,8 +804,11 @@ describe('durable batch completion', () => {
       const resumed = await fixture([call({ updates: [update('b.json')] }), done()], f.storage);
       try {
         const events = await collect(resumed.session.send('Resume'));
-        expect(resumed.model.requests[0]!.system).toContain('"completed":1');
-        expect(resumed.model.requests[0]!.system).toContain('b.json');
+        expect(resumed.model.requests[0]!.system).not.toContain('"completed":1');
+        expect(resumed.model.requests[1]!.system).toContain('"total":1');
+        expect(
+          resumed.model.requests[1]!.messages.some((message) => message.content.includes('b.json')),
+        ).toBe(true);
         expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
           stopReason: 'task_verified',
         });

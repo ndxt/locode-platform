@@ -4,7 +4,8 @@ Use these rules to interpret live tool results or to manually validate offline f
 
 ## Live Locode Validation
 
-Before native IDs exist, retain each table's task and acceptance IDs as unfinished plan obligations.
+Before native IDs exist, retain each table's intended structure and unfinished checks in the
+existing work notes; plan task/check numbering is optional and does not authorize a native write.
 After create/read confirms an identity, register its returned canonical URI and checks derived
 from the original requirements/design before the corresponding target's first intent capture and
 verification. A table read after saving proves identity, not that its prior write met the intended
@@ -52,7 +53,7 @@ layer URIs, the root agent can allocate those planning representations after bot
 }
 ```
 
-Call this separately from todos, batch registration, updates or checkpoint. The host independently
+Call this separately from todos, batch registration or updates. The host independently
 reads draft and metadata identities twice and compares the whole ledger fingerprint before its
 atomic replacement. It requires the same resource and table name; metadata/physical bind the real
 metadata ID and draft binds the real draft ID. These IDs need not match. Identity confirmation
@@ -83,9 +84,9 @@ retain that audit and inspect the remaining blocker rather than deleting it to f
 An unavailable-verifier blocker alone can be corrected. Their scopes and dependencies expand to the three real layers; the aggregate
 workspace obligation covers all three. Only aggregate `/columns` and `/tableProperties` checks have
 a draft mapping. Layer-specific checks map to their own layer. Ambiguous aggregate `equalsFrom`,
-conflicting predicates, cycles or authoritative requirement checks still naming the old paths reject
-the entire operation. Correct the genuine source allocation or audited mistaken checks first while
-preserving every criterion; allocation never rewrites that source or shrinks its denominator.
+conflicting predicates or cycles reject the entire operation. Correct audited mistaken target
+checks first while preserving their intended conditions; native identity allocation does not
+rewrite the requirements or remove unfinished work.
 
 An already registered canonical layer can merge only after host identity proof and compatibility
 with its stored identity, table name, frozen intent and checks. Its expected content, checks,

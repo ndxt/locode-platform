@@ -299,15 +299,15 @@ export const ResultCard = memo(function ResultCard({
   const { t } = useTranslation('agentChat');
   const summary = formatResultSummary(item, t);
   const incomplete = item.stopReason === 'incomplete';
-  const checkpoint = !item.isError && item.stopReason === 'batch_checkpoint';
-  const stoppedByUser = item.isError && item.errors?.length === 1 && item.errors[0] === 'Stopped by user.';
+  const stoppedByUser =
+    item.isError && item.errors?.length === 1 && item.errors[0] === 'Stopped by user.';
   const interrupted = item.stopReason === 'aborted';
   return (
     <article
       className={item.isError ? 'timeline-card result-card error' : 'timeline-card result-card'}
     >
       <div className="card-title">
-        {checkpoint || interrupted || stoppedByUser ? (
+        {interrupted || stoppedByUser ? (
           <PauseCircle size={15} />
         ) : item.isError ? (
           <XCircle size={15} />
@@ -321,7 +321,6 @@ export const ResultCard = memo(function ResultCard({
           <span>
             {stoppedByUser
               ? t('timeline.stoppedByUser')
-              : checkpoint ? t('timeline.batchCheckpoint')
               : interrupted
                 ? t('timeline.runInterrupted')
                 : incomplete
@@ -339,7 +338,6 @@ export const ResultCard = memo(function ResultCard({
         <TimelineTime createdAt={item.createdAt} />
         <CardChevron />
       </div>
-      {checkpoint && <div className="card-note">{t('timeline.batchCheckpointDetail')}</div>}
       {item.errors?.length ? <pre>{item.errors.join('\n')}</pre> : null}
       {item.traceId ? <div className="card-note">Trace: {item.traceId}</div> : null}
     </article>

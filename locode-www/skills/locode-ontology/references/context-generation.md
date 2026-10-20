@@ -11,7 +11,9 @@ publishing it. Retain the selected draft rather than substituting a different pu
 
 When the published storage ID is unknown, discover the current module with `ontology_scope` first. Follow `nextOffset` while `hasMore` is true; the default page size is 50. Keep the same module and restart if publications or permissions change, because pagination is not a cross-request snapshot. Then select the relevant ontology and use summary/full rather than fetching every model definition.
 
-When an application uses ontology, hand the consuming skill a compact record:
+An ontology elsewhere in the application does not select it for ordinary DB, page, API or flow work.
+When the task explicitly adopts a model or edits existing ontology bindings, hand the consuming
+skill a compact record:
 
 - Selected draft file ID/review/hash/revisions, or accessible published ontologyId/returned version;
   selected object/action identifiers. Keep these two evidence paths distinct.

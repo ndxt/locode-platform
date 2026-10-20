@@ -37,8 +37,6 @@ import {
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
-  LOCODE_PLAN_READ_TOOL_NAME,
-  LOCODE_PLAN_STAGE_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,
@@ -325,8 +323,6 @@ test('Locode MCP tool list includes menu management tools', () => {
       LOCODE_RESEARCH_FETCH_TOOL_NAME,
       LOCODE_RESEARCH_SEARCH_TOOL_NAME,
       LOCODE_RESEARCH_READ_TOOL_NAME,
-      LOCODE_PLAN_READ_TOOL_NAME,
-      LOCODE_PLAN_STAGE_TOOL_NAME,
       LOCODE_MODULE_CREATE_TOOL_NAME,
       LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
       LOCODE_DICTIONARY_LIST_TOOL_NAME,
@@ -4404,6 +4400,19 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
             taskType: 'G',
           },
         ],
+      });
+    }
+    if (parsed.pathname.endsWith('/dde/info/draft/api-existing')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api-existing',
+          applicationId: 'app1',
+          moduleId: 'mod1',
+          optName: '现有接口',
+          taskType: 'G',
+          routeUrl: '/existing/detail',
+        },
       });
     }
     if (parsed.pathname.endsWith('/flow/define/draft/query')) {

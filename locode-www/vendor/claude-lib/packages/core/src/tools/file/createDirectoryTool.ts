@@ -34,6 +34,7 @@ export function createDirectoryTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const parsed = input as CreateDirectoryInput;
       if (typeof parsed.path !== 'string' || parsed.path.length === 0) {
         return toolError('CreateDirectory failed: path is required.');
@@ -62,6 +63,7 @@ export function createDirectoryTool(): RuntimeTool {
       const recursive = parsed.recursive ?? true;
       const fullPath = await workspace.resolvePath(parsed.path, context.services.currentDirectory);
       const current = await workspace.stat(fullPath);
+      context.services.abortSignal.throwIfAborted();
       if (current.exists) {
         if (current.isDirectory) {
           return toolResult(`Directory ${fullPath} already exists.`, {
@@ -86,13 +88,16 @@ export function createDirectoryTool(): RuntimeTool {
         },
         agentId: context.agentId,
       });
+      context.services.abortSignal.throwIfAborted();
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected directory creation.');
       }
 
       const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
       try {
+        context.services.abortSignal.throwIfAborted();
         const beforeCreate = await workspace.stat(fullPath);
+        context.services.abortSignal.throwIfAborted();
         if (beforeCreate.exists) {
           if (beforeCreate.isDirectory) {
             return toolResult(`Directory ${fullPath} already exists.`, {

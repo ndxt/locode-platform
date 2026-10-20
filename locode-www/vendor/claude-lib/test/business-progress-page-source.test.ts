@@ -16,9 +16,8 @@ function fixture(patch: Partial<BusinessProgressMountedPageObservation> = {}) {
     target: '/workspace/orders.page.json',
     identity: { applicationId: 'app', generation: '9', fileId: 'page', fileType: 'page' },
     fingerprint: 'identity+implementation',
-    requirements: { REQ: 'requirement' },
+    checks: [{ pointer: '/approved', equals: true }],
     dependencies: {},
-    requirementSource: { fileId: 'requirement', fingerprint: 'requirements-source' },
   };
   const host: BusinessProgressHostReceipt = {
     origin: 'platform-host',

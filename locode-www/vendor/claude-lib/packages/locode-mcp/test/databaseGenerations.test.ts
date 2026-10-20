@@ -23,6 +23,7 @@ function fixture(
     method: string;
     headers: Headers;
     body: Record<string, any>;
+    signal: AbortSignal | null | undefined;
   }> = [];
   const service = new LocodeArtifactService({
     projectGeneration: '7',
@@ -33,7 +34,7 @@ function fixture(
       const method = init?.method ?? 'GET';
       const headers = new Headers(init?.headers);
       const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      requests.push({ path, method, headers, body });
+      requests.push({ path, method, headers, body, signal: init?.signal });
       let data: unknown = [];
       if (path.endsWith('/app/info/app')) data = { applicationId: 'app', generation: '7' };
       else if (path.endsWith('/app/info/resources/services/app'))
@@ -184,6 +185,64 @@ test('a shared peer replacement rejects the frozen map and never reads a newer m
   await assert.rejects(writes.create(f.service), /PROJECT_GENERATION_CHANGED/);
   assert.equal(f.requests.filter((request) => request.path.endsWith('/write-state')).length, 1);
   assert.equal(f.requests.filter((request) => request.method === 'POST').length, 1);
+});
+
+test('separate request scopes retain the reviewed resource baseline without refreshing it for publication', async () => {
+  const f = fixture();
+  const reader = new AbortController();
+  const writer = new AbortController();
+  await f.service.withRequestSignal(reader.signal).readDatabaseContext({ resourceId: 'db' });
+  reader.abort(new DOMException('Reader completed and stopped', 'AbortError'));
+  f.replacePeer();
+
+  await writes.publish(f.service.withRequestSignal(writer.signal));
+  const baselines = f.requests.filter((request) => request.path.endsWith('/write-state'));
+  assert.equal(baselines.length, 1, 'confirmation must use the reviewed map, not read a newer one');
+  const dispatched = f.requests.filter((request) => request.headers.has('X-Project-Generations'));
+  assert.equal(dispatched.length, 1);
+  assert.deepEqual(JSON.parse(dispatched[0]!.headers.get('X-Project-Generations')!), {
+    app: '7',
+    peer: '3',
+  });
+  assert.equal(
+    dispatched[0]!.signal?.aborted,
+    false,
+    'the stopped reader must not cancel the writer',
+  );
+  writer.abort();
+  assert.equal(
+    dispatched[0]!.signal?.aborted,
+    true,
+    'the native write uses its own request signal',
+  );
+});
+
+test('a resource generation disagreement poisons original, existing and later request scopes without writes', async () => {
+  const f = fixture({ secondResource: true });
+  const first = f.service.withRequestSignal(new AbortController().signal);
+  const second = f.service.withRequestSignal(new AbortController().signal);
+  await first.readDatabaseContext({ resourceId: 'db' });
+  await assert.rejects(
+    second.readDatabaseContext({ resourceId: 'db2' }),
+    /PROJECT_GENERATION_CHANGED/,
+  );
+  assert.equal(f.requests.filter((request) => request.path.endsWith('/write-state')).length, 2);
+
+  const before = f.requests.length;
+  for (const service of [
+    f.service,
+    first,
+    second,
+    f.service.withRequestSignal(new AbortController().signal),
+  ]) {
+    await assert.rejects(writes.create(service), /PROJECT_GENERATION_CHANGED/);
+    assert.equal(
+      f.requests.length,
+      before,
+      'poisoned scopes must reject before additional native IO',
+    );
+  }
+  assert.equal(f.requests.filter((request) => request.method !== 'GET').length, 0);
 });
 
 test('inconsistent shared baselines close every later resource write in the session', async () => {

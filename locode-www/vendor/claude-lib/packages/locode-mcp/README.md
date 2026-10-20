@@ -45,23 +45,20 @@ This tool does not read local workspace drafts, save, stage, publish or execute 
 Fill the pending graph fields, then use the existing validate/diff/reviewed-stage workflow; neither
 hash grants permission or replaces those later checks. Edit work orders are rejected.
 
-`mcp__locode_plan__read` lists ordinary Markdown plans or returns the explicitly selected plan
-in full, with native identity/revisions, source digest and readable task intent/diagnostics.
-`mcp__locode_plan__stage` takes the exact read baseline and complete merged Markdown `source`.
-It stages through the existing artifact service; review, commit and independently read back the
-original plan. Markdown status is never machine verification. Runtime target verification and
-its complete local ledger remain independent of this editable plan.
+Development plans are ordinary editable Markdown documents (`docType: plan`). Use the
+existing file read/write, artifact stage/commit and native CAS operations. Planning does not
+bind a session, allocate machine checks, execute tasks, or project progress automatically.
+Developers choose the tasks ShenBi should execute and when to update the plan. Test, publication
+and approval operations return their actual native results independently of the plan. Host-only
+acceptance uses the existing task ledger and fresh resource readback, never Markdown claims.
 
-`run_saved_test_cases`, `artifact_publish` and `publish_table` accept optional `acceptancePlan`:
-`planDocId`, `expectedGeneration`, `expectedNodeRevision`, `expectedContentRevision` and
-`expectedDigest`, copied from an explicit `plan_read` of the selected native plan. This validates
-the plan selection only. Ordinary Markdown cannot supply a trusted requirement/target ledger;
-external `acceptancePlan` reports `unverified` with an explicit reason and does not stage proof.
-The authorized native test/publication/approval operation retains its own actual results and
-receipts, never falls back to a private browser ledger, and is never replayed to fill a plan gap.
-Host-only runtime acceptance still uses the genuine local batch and independently reads actual
-source, target and dependency versions. Publication previews preserve the selected plan baseline
-in their native confirmation input.
+For retained uncertain writes, `artifact_resolve_uncertain` reads the original outcome. Under
+explicit repair authorization, `confirmResolve:true` can prove and fence one unpublished new API
+or one existing Markdown plan update with its original request identity. It never
+replays the original commit or changes the plan. The server must retain a complete receipt/history
+window; unsupported requests or mismatched proof remain unresolved. A lost resolver response allows only
+original receipt reads. Defer an unresolved file's write and continue independent work; deleting
+storage or changing a stage flag is not a recovery action.
 
 Saved API runtime proof binds the actual native application/file/executor, this run's assertions,
 complete implementation and test definitions, requirement revisions, dependencies and project
@@ -124,6 +121,15 @@ Page, mobile and React page stages retain the reviewed artifact `moduleId` in th
 PageDraft payload, alongside API and flow ownership. The module travels in the persisted
 workspace prepared request; commit does not recalculate it from a path or later caller edits.
 An uncertain commit retains that same request and reads its original operation receipt.
+
+The internal host method `recoverArtifactStageReceipt` recovers an already-dispatched artifact
+stage by reading its original workspace operation only, under the original stage lease and owner.
+It supports existing Markdown plan updates independently of the narrower API absence resolver below.
+A matching application/operation/transaction/generation, advanced revision and native receipt nodes
+must acknowledge every frozen artifact identity/type before local completion. Unknown, mismatched,
+forbidden or failed reads retain the original request and pending marker; this method never sends a
+commit, resolver or status-notification POST. An undispatched stage is rejected atomically.
+This host method is not registered as a model tool and does not authorize restaging an unknown write.
 
 `artifact_resolve_uncertain` is a separate recovery operation for an already-dispatched,
 uncertain stage containing one new, unpublished API. Its default reads the original native
@@ -625,42 +631,6 @@ projection. Actual content comes from an independent native read and codec. No b
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
 The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
 
-## Ordinary Markdown plans and local execution progress
-
-`mcp__locode_plan__read` accepts `planDocId`, or `offset`/`limit` for native candidates. Reading a
-selected plan returns complete `source`, `identity`, `digest` and `plan.tasks/context/diagnostics`.
-Tasks use readable headings such as `### T01 Build orders`, optional `状态`/`进度`/`依赖` and stable
-`核对：T01-A01 ...` criteria. Bullet field lines are supported. A free Markdown document without
-task headings remains readable/editable, with a diagnostic rather than an invented task list.
-Duplicate task IDs and unresolved dependencies are diagnosed. Task `intentDigest` excludes
-status/progress (`状态`/`进度`), fact/evidence/next-step lines and the generated progress section.
-No Markdown success claim produces `BatchProgress`, machine proof or fresh acceptance.
-
-The exact second-level headings `## 进度记录`, `## 成果与验证记录` (the bundled template) and
-`## Progress log` designate human progress observations, excluded from the shared context digest.
-The log ends at the next real Markdown heading, including a task or nested constraint heading;
-headings in fenced examples do not end it. All source remains readable and preserved. Put goals,
-scope changes, decisions and constraints in their own sections: they still invalidate the binding,
-as do real task/acceptance changes. Broader or similarly named headings are not progress logs.
-
-An existing stored intent fingerprint is never silently replaced when normalization changes.
-An incompatible or conflicted binding requires review and explicit rebinding with the current
-native baseline; the original execution ledger, unknown writes and saved receipts remain intact.
-
-`mcp__locode_plan__stage` requires `planDocId`, `expectedGeneration`, `expectedNodeRevision`,
-`expectedContentRevision`, `expectedDigest` and complete merged `source`. Preserve human prose
-when making a semantic local update; the transport does not expose a patch argument. Native CAS,
-artifact stage/commit and uncertain-write receipt recovery remain unchanged. A stage never saves
-the plan automatically or changes the runtime ledger.
-
-Host-only `stageBusinessProgressFromBatch(baseline, batch, evidence?, signal?, taskIds?)` renders
-genuine local observations as prose in the designated `locode-plan-progress` HTML-comment section.
-It never embeds a JSON ledger. Native saved/static/publication/runtime layers remain separate,
-and an unallocated task mapping stays unknown. All other user-authored source is preserved,
-including marker examples inside fences. Actual ledger/pending records remain in local session
-storage; a Markdown read is not a cross-session checkpoint import. The host's plan binding and
-pendingPlanSync own refresh/interruption recovery and plan-only synchronization retries.
-
 ## Read-only approval acceptance
 
 `mcp__locode_flow__verify_approval` binds reviewed expectations and actual instance/node IDs to the
@@ -676,9 +646,7 @@ This closed loop covers normal completion `C` and immediate rejection `F`, with 
 completed `C` and both outcome and business terminal state matched. Rejection additionally requires
 the published native `approve.reject: "end"` rule. Routing/return rejection policies and generic
 workflow branch/convergence reasoning are unsupported and remain unverified, not failed proof.
-Optional `acceptancePlan` binds the exact ordinary-plan read baseline. It cannot provide a local
-trusted ledger: plan acceptance remains explicitly unverified while native readback is preserved.
-There is no automatic plan commit or business/approval mutation.
+The operation does not read or update a development plan and cannot mutate a business record or approval.
 Fixture coverage validates native routes, ACL/resource misbinding and external version changes;
 it does not claim that a live approval loop has been executed or accepted.
 

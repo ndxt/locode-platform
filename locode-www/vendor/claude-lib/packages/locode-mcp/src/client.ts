@@ -16,6 +16,9 @@ export interface LocodeBackendClientOptions {
   fetchImpl?: typeof fetch;
   credentials?: RequestCredentials;
   debug?: LocodeDebugLoggerOptions;
+  /** Bounds transport and response-body waits; never authorizes a write retry. */
+  requestTimeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export type LocodeAuthKind = 'session' | 'bearer';
@@ -35,6 +38,8 @@ export interface LocodeRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export function resolveLocodeFetch(fetchImpl?: typeof fetch): typeof fetch {
@@ -78,6 +83,17 @@ export class LocodeBackendClient {
     this.auth = resolveLocodeAuthCredential(options);
   }
 
+  get requestSignal(): AbortSignal | undefined {
+    return this.options.signal;
+  }
+
+  withRequestSignal(signal: AbortSignal): LocodeBackendClient {
+    return new LocodeBackendClient({
+      ...this.options,
+      signal: this.options.signal ? AbortSignal.any([this.options.signal, signal]) : signal,
+    });
+  }
+
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
     return (await this.requestWithResponse<T>(path, options)).data;
   }
@@ -86,6 +102,15 @@ export class LocodeBackendClient {
     path: string,
     options: LocodeRequestOptions = {},
   ): Promise<LocodeBackendResponse<T>> {
+    const timeoutMs = options.timeoutMs ?? this.options.requestTimeoutMs ?? 120_000;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1)
+      throw new Error('Locode request timeout must be a positive integer.');
+    const controller = new AbortController();
+    const signals = [controller.signal, this.options.signal, options.signal].filter(
+      (signal): signal is AbortSignal => signal !== undefined,
+    );
+    const signal = AbortSignal.any(signals);
+    signal.throwIfAborted();
     const method = (options.method ?? 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path));
     appendQuery(url, options.query);
@@ -120,16 +145,26 @@ export class LocodeBackendClient {
       ...(options.query ? { query: summarizeForLog(options.query) } : {}),
       ...(options.body !== undefined ? { body: summarizeForLog(options.body) } : {}),
     });
+    const timer = setTimeout(
+      () => controller.abort(new DOMException('Locode request timed out.', 'TimeoutError')),
+      timeoutMs,
+    );
     try {
-      const response = await this.fetchImpl(url, {
-        method,
-        headers,
-        ...(this.options.credentials ? { credentials: this.options.credentials } : {}),
-        ...(options.body !== undefined && method !== 'GET'
-          ? { body: JSON.stringify(options.body) }
-          : {}),
-      });
-      const payload = await readResponsePayload(response);
+      const response = await abortableRequest(
+        () =>
+          this.fetchImpl(url, {
+            method,
+            headers,
+            signal,
+            ...(this.options.credentials ? { credentials: this.options.credentials } : {}),
+            ...(options.body !== undefined && method !== 'GET'
+              ? { body: JSON.stringify(options.body) }
+              : {}),
+          }),
+        signal,
+      );
+      const payload = await abortableRequest(() => readResponsePayload(response), signal);
+      signal.throwIfAborted();
       this.logger.log('request:done', {
         method,
         url: redactUrl(url),
@@ -164,6 +199,8 @@ export class LocodeBackendClient {
         message: error instanceof Error ? error.message : String(error),
       });
       throw error;
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -176,6 +213,24 @@ export class LocodeBackendClient {
     }
     return new URL(`${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`, baseUrl).toString();
   }
+}
+
+/** Also releases callers of host transports which do not settle promptly on abort. */
+function abortableRequest<T>(request: () => Promise<T>, signal: AbortSignal): Promise<T> {
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      signal.throwIfAborted();
+      request()
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener('abort', onAbort));
+    } catch (error) {
+      signal.removeEventListener('abort', onAbort);
+      reject(error);
+    }
+  });
 }
 
 function retryAfterDelay(value: string | null): number | undefined {

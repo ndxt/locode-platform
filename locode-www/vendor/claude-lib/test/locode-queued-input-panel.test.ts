@@ -9,6 +9,7 @@ import type {
   EnqueueUserInput,
   QueuedUserInput,
   RuntimeAttachment,
+  RuntimeMessage,
 } from '../packages/core/src/protocol/events.js';
 import {
   LocodeAgentPanel,
@@ -17,9 +18,10 @@ import {
 
 const state = vi.hoisted(() => ({
   createHost: vi.fn(),
+  nativeCommand: vi.fn(),
   snapshot: undefined as ChatSnapshot | undefined,
   bus: undefined as WebUiEventBus | undefined,
-  attachment: { type: 'file', name: 'notes.txt', uri: 'attachment://notes' },
+  attachment: { type: 'file', name: 'notes.txt', uri: 'attachment://notes' } as RuntimeAttachment,
 }));
 vi.mock('../packages/locode-bridge/src/runtimeHost.js', () => ({
   createLocodeRuntimeHost: state.createHost,
@@ -69,33 +71,92 @@ afterEach(async () => {
   root = undefined;
   container.remove();
   state.createHost.mockReset();
+  state.nativeCommand.mockReset();
   state.snapshot = undefined;
   state.bus = undefined;
+  state.attachment = { type: 'file', name: 'notes.txt', uri: 'attachment://notes' };
   vi.unstubAllGlobals();
 });
 
 async function publish(event: WebUiEvent) {
   await act(async () => state.bus!.publish(event));
 }
-async function mount(host: ReturnType<typeof fakeHost>) {
+async function renderPanel(
+  host: ReturnType<typeof fakeHost>,
+  optionOverrides: Partial<LocodeAgentPanelProps['options']> = {},
+  initialPreferences?: { subagentsEnabled?: boolean },
+) {
   state.createHost.mockResolvedValue(host);
   const props = {
     options: {
       getProjectId: () => 'app',
       getLocodeContext: () => ({ applicationId: 'app', topUnit: 'tenant', userCode: 'alice' }),
       vfs: {},
+      ...optionOverrides,
     },
-    pluginContext: { persistence: { getJSON: async () => undefined, setJSON: async () => {} } },
+    pluginContext: {
+      commands: { execute: state.nativeCommand },
+      persistence: { getJSON: async () => initialPreferences, setJSON: async () => {} },
+    },
   } as unknown as LocodeAgentPanelProps;
   root = createRoot(container);
   await act(async () => root!.render(createElement(LocodeAgentPanel, props)));
-  await publish({ type: 'chat.prompt.change', value: 'Original development request' });
+}
+async function mount(
+  host: ReturnType<typeof fakeHost>,
+  optionOverrides: Partial<LocodeAgentPanelProps['options']> = {},
+  prompt = 'Original development request',
+) {
+  await renderPanel(host, optionOverrides);
+  await publish({ type: 'chat.prompt.change', value: prompt });
   await publish({ type: 'chat.send' });
   expect(state.snapshot?.running, JSON.stringify(state.snapshot?.items)).toBe(true);
   expect(state.snapshot?.pendingPermissions).toHaveLength(1);
 }
 
 describe('Locode Panel running supplementary input', () => {
+  it.each(['dirty', 'pending', 'conflict', 'local-only'])(
+    'sends a plan request in the current session when its Markdown is %s',
+    async (status) => {
+      const host = fakeHost();
+      const getNode = vi.fn(async () => ({
+        id: 'local-plan',
+        remoteId: status === 'local-only' ? undefined : 'saved-plan',
+        type: 'file',
+        fileType: 'md',
+        docType: 'plan',
+        path: '/module/研发计划.md',
+      }));
+      const getFileSyncState = vi.fn(async () => ({ status }));
+      const text = '按照当前计划持续开发，先完成研发和审核，不要发布';
+      await mount(
+        host,
+        {
+          vfs: { getNode, getFileSyncState } as never,
+          getActiveFile: () => ({
+            fileId: 'local-plan',
+            fileType: 'md',
+            docType: 'plan',
+            filePath: '/module/研发计划.md',
+            isDirty: status === 'dirty',
+          }),
+        },
+        text,
+      );
+
+      expect(host.session.send).toHaveBeenCalledOnce();
+      expect(host.session.send.mock.calls[0]?.[0]).toMatchObject({
+        text: expect.stringContaining(text),
+      });
+      expect(state.snapshot?.currentSessionId).toBe('original-session');
+      expect(host.createSession).not.toHaveBeenCalled();
+      expect(host.session.dispose).not.toHaveBeenCalled();
+      expect(getNode).not.toHaveBeenCalled();
+      expect(getFileSyncState).not.toHaveBeenCalled();
+      await publish({ type: 'chat.stop' });
+    },
+  );
+
   it('queues in the original session without send/permission replay, and preserves pending input after Stop', async () => {
     const host = fakeHost();
     await mount(host);
@@ -243,6 +304,115 @@ describe('Locode Panel running supplementary input', () => {
   });
 });
 
+describe('Locode Panel preparation cancellation and demand-driven DB context', () => {
+  it('stops a pending attachment prune before send and fences its late completion', async () => {
+    const host = fakeHost();
+    const read = deferred<{ exists: boolean; isFile: boolean }>();
+    host.workspace.stat.mockReturnValueOnce(read.promise);
+    await renderPanel(host);
+    state.attachment = {
+      type: 'file',
+      name: 'notes.txt',
+      uri: 'module/notes.txt',
+      metadata: { source: 'workspace', path: 'module/notes.txt' },
+    };
+    await publish({
+      type: 'chat.attachFiles',
+      files: [new File(['x'], 'notes.txt')],
+      source: 'uploaded',
+    });
+    await publish({ type: 'chat.prompt.change', value: 'Read the attached development notes' });
+    await publish({ type: 'chat.send' });
+    expect(host.workspace.stat).toHaveBeenCalledWith('module/notes.txt');
+    expect(state.snapshot?.running).toBe(true);
+    expect(host.session.send).not.toHaveBeenCalled();
+
+    await publish({ type: 'chat.stop' });
+    expect(state.snapshot?.running).toBe(false);
+    expect(host.session.interrupt).toHaveBeenCalledWith('Stopped by user.');
+    expect(state.snapshot?.items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ title: 'Run stopped' })]),
+    );
+    await act(async () => read.resolve({ exists: true, isFile: true }));
+    expect(state.snapshot?.running).toBe(false);
+    expect(host.session.send).not.toHaveBeenCalled();
+    expect(host.createSession).not.toHaveBeenCalled();
+  });
+
+  it.each(['resolve', 'reject'] as const)(
+    'stops a pending migration read and ignores its late %s without an unhandled rejection',
+    async (settlement) => {
+      const host = fakeHost();
+      await renderPanel(host, {}, { subagentsEnabled: true });
+      const read = deferred<RuntimeMessage[]>();
+      const previousReads = host.session.getMessages.mock.calls.length;
+      host.session.getMessages.mockReturnValueOnce(read.promise);
+      const unhandled: unknown[] = [];
+      const onUnhandled = (error: unknown) => unhandled.push(error);
+      process.on('unhandledRejection', onUnhandled);
+      try {
+        await publish({ type: 'chat.prompt.change', value: '继续' });
+        await publish({ type: 'chat.send' });
+        expect(host.session.getMessages).toHaveBeenCalledTimes(previousReads + 1);
+        expect(state.snapshot?.running).toBe(true);
+        expect(host.session.send).not.toHaveBeenCalled();
+
+        await publish({ type: 'chat.stop' });
+        expect(state.snapshot?.running).toBe(false);
+        await act(async () => {
+          if (settlement === 'resolve') read.resolve([]);
+          else read.reject(new Error('Late read failure after Stop'));
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(unhandled).toEqual([]);
+        expect(state.snapshot?.running).toBe(false);
+        expect(host.session.send).not.toHaveBeenCalled();
+        expect(host.createSession).not.toHaveBeenCalled();
+      } finally {
+        process.removeListener('unhandledRejection', onUnhandled);
+      }
+    },
+  );
+
+  it('initializes and sends ordinary work twice without loading DB context or its native catalogs', async () => {
+    const host = fakeHost();
+    host.session.send.mockImplementation(async function* () {
+      yield { type: 'result', result: 'Done', isError: false } as AgentStreamEvent;
+    });
+    await renderPanel(host);
+    expect(host.hydrateDatabaseContext).not.toHaveBeenCalled();
+    for (const text of ['修改页面标题', '解释当前接口参数']) {
+      await publish({ type: 'chat.prompt.change', value: text });
+      await publish({ type: 'chat.send' });
+      expect(state.snapshot?.running).toBe(false);
+    }
+    expect(host.session.send).toHaveBeenCalledTimes(2);
+    expect(host.hydrateDatabaseContext).not.toHaveBeenCalled();
+    expect(
+      state.nativeCommand.mock.calls.filter(([command]) =>
+        ['locode.database.listResources', 'locode.database.listTableDesignDocuments'].includes(
+          command,
+        ),
+      ),
+    ).toEqual([]);
+    expect(vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/res/'))).toEqual(
+      [],
+    );
+    expect(state.snapshot?.currentSessionId).toBe('original-session');
+    expect(host.createSession).not.toHaveBeenCalled();
+  });
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((done, fail) => {
+    resolve = done;
+    reject = fail;
+  });
+  return { promise, resolve, reject };
+}
+
 function fakeHost() {
   const queue: QueuedUserInput[] = [];
   let release: ((event: AgentStreamEvent | undefined) => void) | undefined;
@@ -251,7 +421,7 @@ function fakeHost() {
     id: 'original-session',
     engineId: 'claude',
     dispose: vi.fn(async () => {}),
-    send: vi.fn(async function* () {
+    send: vi.fn(async function* (_input?: unknown) {
       yield {
         type: 'permission_request',
         requestId: 'original-permission',
@@ -303,7 +473,7 @@ function fakeHost() {
       release?.(undefined);
     }),
     resolvePermission: vi.fn(),
-    getMessages: async () => [],
+    getMessages: vi.fn(async (): Promise<RuntimeMessage[]> => []),
     listSubagents: () => [],
     subscribeSubagents: () => () => {},
   };
@@ -311,7 +481,12 @@ function fakeHost() {
     projectId: 'app',
     userCode: 'alice',
     engineId: 'claude',
-    workspace: { cwd: () => '/workspace' },
+    workspace: {
+      cwd: () => '/workspace',
+      listFiles: vi.fn(async () => []),
+      stat: vi.fn(async (_path: string) => ({ exists: true, isFile: true })),
+    },
+    hydrateDatabaseContext: vi.fn(async () => undefined),
     session,
     queue,
     deliver: (event: AgentStreamEvent) => {

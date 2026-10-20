@@ -27,7 +27,6 @@ export interface CanvasRuntimeState {
   zoomCanvasOut: () => void;
   resetCanvasZoom: () => void;
   fitCanvasToViewport: () => void;
-  centerCanvasStage: () => void;
   focusCanvasSelection: () => void;
   handleSidebarStartDragComponent: (componentType: string) => void;
   handleSidebarStartPointerDragComponent: (
@@ -60,9 +59,6 @@ export function useCanvasRuntime(): CanvasRuntimeState {
   }, []);
   const fitCanvasToViewport = useCallback(() => {
     canvasRuntimeRef.current?.fitCanvas?.();
-  }, []);
-  const centerCanvasStage = useCallback(() => {
-    canvasRuntimeRef.current?.centerCanvas?.();
   }, []);
   const focusCanvasSelection = useCallback(() => {
     canvasRuntimeRef.current?.focusSelection?.();
@@ -107,7 +103,6 @@ export function useCanvasRuntime(): CanvasRuntimeState {
     zoomCanvasOut,
     resetCanvasZoom,
     fitCanvasToViewport,
-    centerCanvasStage,
     focusCanvasSelection,
     handleSidebarStartDragComponent,
     handleSidebarStartPointerDragComponent,

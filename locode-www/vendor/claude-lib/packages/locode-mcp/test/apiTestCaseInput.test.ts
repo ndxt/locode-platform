@@ -103,6 +103,10 @@ test('API test input preserves actual request/step/assertion values without coer
 test('embedded input failure does not echo case payload or call save', async () => {
   let calls = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'fixture-app',
     saveApiTestCases: async () => {
       calls++;
@@ -113,6 +117,7 @@ test('embedded input failure does not echo case payload or call save', async () 
   )!;
   const iterator = tool.execute(invalid[1]![0], {
     services: {
+      abortSignal: new AbortController().signal,
       sessionId: 'fixture',
       permissionChannel: {
         async *request() {
@@ -132,6 +137,10 @@ test('embedded input failure does not echo case payload or call save', async () 
 test('stdio advertises and validates the same detailed content schema before IO', async () => {
   let calls = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'fixture-app',
     recordMcpHeartbeat: async () => undefined,
     recordMcpActivity: async () => {

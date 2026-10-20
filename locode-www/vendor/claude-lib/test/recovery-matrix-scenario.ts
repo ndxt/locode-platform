@@ -48,8 +48,11 @@ const call = (input: unknown, name = 'TodoWrite'): AsyncIterable<ModelStreamEven
     },
     { type: 'message_stop', stopReason: 'tool_calls' },
   ]);
-const checkpoint = () =>
-  call({ checkpoint: { reason: 'Only the requested recovery probe is complete' } });
+const done = () =>
+  browserStreamEvents([
+    { type: 'text_delta', text: 'Requested recovery observation complete.' },
+    { type: 'message_stop', stopReason: 'stop' },
+  ]);
 
 async function fixture(factory: Factory) {
   const storage = createMemoryStorageAdapter(),
@@ -93,11 +96,11 @@ async function fixture(factory: Factory) {
       return { content: 'fresh read' };
     },
   };
-  const batch: BatchProgress = {
+  const batch = {
     id: 'fixed-task',
     objective: 'Preserve the complete fixed task',
     scopes: [{ id: 'fixed-task', objective: 'Preserve the complete fixed task', targets: paths }],
-    requirements: { source: plan, knownIds: [], rows: [] },
+    requirements: { source: plan, knownIds: ids, rows, sourceFingerprint: 'original-source' },
     items: paths.map((path, i) => ({
       path,
       status: i < 4 ? 'in_progress' : 'pending',
@@ -117,18 +120,16 @@ async function fixture(factory: Factory) {
     })),
   };
   await verifyBatchTargets(
-    batch,
+    batch as BatchProgress,
     [reader],
     { workspace, currentDirectory: workspace.cwd(), abortSignal: new AbortController().signal },
     { requestedPaths: paths.slice(0, 4) },
   );
-  await persistBatch(storage, sessionId, batch);
+  await persistBatch(storage, sessionId, batch as BatchProgress);
   const ledger = async () => {
     const value = (await restoreBatch(storage, sessionId))!;
     assert.equal(value.items.length, 15);
-    assert.deepEqual(value.requirements?.knownIds, ids);
-    assert.equal(value.requirements?.rows.length, 12);
-    assert.ok(value.requirements?.sourceFingerprint);
+    assert.deepEqual((value as unknown as typeof batch).requirements, batch.requirements);
     assert.notEqual(value.settled, true);
     return value;
   };
@@ -151,17 +152,30 @@ async function fixture(factory: Factory) {
   };
   const resume = async (inspect?: string) => {
     let turn = 0;
-    const model = new ScriptedBrowserModel(() =>
-      ++turn === 1 && inspect ? call({ inspect }) : checkpoint(),
-    );
+    const model = new ScriptedBrowserModel(() => {
+      if (++turn === 1 && inspect)
+        return call({
+          updates: [
+            {
+              path: inspect,
+              status: 'verify',
+              concern: 'Readback observation only; the original operation is not replayed.',
+            },
+          ],
+        });
+      if (turn === 2 && inspect) return call({ inspect });
+      return done();
+    });
     await open(model);
     const events = await collectBrowserEvents(
-      session.send('Continue only this probe and stop at checkpoint'),
+      session.send('Read only the requested recovery state; never replay an operation.'),
     );
-    assert.equal(events.findLast((e) => e.type === 'result')?.stopReason, 'batch_checkpoint');
-    assert.equal(model.requests.length, inspect ? 2 : 1);
-    assert.match(model.requests[0]!.system, /"total":15/);
-    assert.match(model.requests[0]!.system, /"total":12/);
+    assert.equal(
+      events.findLast((e) => e.type === 'result')?.stopReason,
+      inspect ? 'needs_decision' : 'stop',
+    );
+    assert.equal(model.requests.length, inspect ? 3 : 1);
+    assert.ok(!model.requests[0]!.system.includes('"total":15'));
     await ledger();
     return model;
   };
@@ -207,7 +221,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
             { type: 'message_stop', stopReason: 'stop' },
           ]);
         }
-        return checkpoint();
+        return done();
       });
       model.countTokens = async ({ text }: { text: string }) => Math.ceil(text.length / 4);
       await f.open(model, {
@@ -227,7 +241,7 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
           ['compact_summary', 'pi_compaction'].includes(String(m.metadata?.runtime)),
         ),
       );
-      assert.equal(events.findLast((e) => e.type === 'result')?.stopReason, 'batch_checkpoint');
+      assert.equal(events.findLast((e) => e.type === 'result')?.stopReason, 'stop');
       await f.ledger();
       await f.close();
       await f.resume();
@@ -404,8 +418,25 @@ export const recoveryCases: Record<string, (factory: Factory) => Promise<void>> 
     });
     f.reader.taskVerification!.read = async () => client.request('/read');
     try {
-      await f.open(new ScriptedBrowserModel(() => checkpoint()));
-      await collectBrowserEvents(f.session().send('Only checkpoint; do not bypass Retry-After'));
+      let probeTurn = 0;
+      await f.open(
+        new ScriptedBrowserModel(() =>
+          ++probeTurn === 1
+            ? call({
+                updates: [
+                  {
+                    path: plan,
+                    status: 'verify',
+                    concern: 'Observation deferred by the native server deadline.',
+                  },
+                ],
+              })
+            : done(),
+        ),
+      );
+      await collectBrowserEvents(
+        f.session().send('Observe this native read once; do not bypass Retry-After'),
+      );
       const value = await f.ledger();
       assert.equal(requests, 1);
       assert.equal(value.items[0]!.verification?.readback, 'unknown');
@@ -460,12 +491,14 @@ for (const outcome of ['committed', 'not-committed', 'unknown'] as const) {
       await f.open(
         new ScriptedBrowserModel(() =>
           ++turn === 1
-            ? call({ path: api }, 'Write')
+            ? call({ updates: [{ path: api, status: 'in_progress' }] })
             : turn === 2
-              ? call({ path: api, operationId: 'operation-original' }, 'Edit')
-              : browserStreamEvents([
-                  { type: 'error', error: new Error('Injected owner disconnected') },
-                ]),
+              ? call({ path: api }, 'Write')
+              : turn === 3
+                ? call({ path: api, operationId: 'operation-original' }, 'Edit')
+                : browserStreamEvents([
+                    { type: 'error', error: new Error('Injected owner disconnected') },
+                  ]),
         ),
         {},
         [prepare, writer],
@@ -488,7 +521,7 @@ for (const outcome of ['committed', 'not-committed', 'unknown'] as const) {
       assert.deepEqual(f.writes, ['operation-original']);
       assert.ok(f.reads.filter((path) => path === api).length > 1);
       assert.ok(
-        JSON.stringify(model.requests[1]!.messages).includes(
+        JSON.stringify(model.requests[2]!.messages).includes(
           `\\"readback\\":\\"${item.verification?.readback}\\"`,
         ),
       );
@@ -512,7 +545,7 @@ for (const fault of ['version', 'identity', 'read-failure'] as const) {
         { id: 'latest-user', role: 'user', content: 'Recover only this native identity' },
         { id: 'latest-answer', role: 'assistant', content: 'Pending new read' },
       ]);
-      await f.open(new ScriptedBrowserModel(() => checkpoint()));
+      await f.open(new ScriptedBrowserModel(() => done()));
       await f
         .session()
         .compact({ summaryMode: 'local', keepLastMessages: 0, targetInputTokens: 1000 });
@@ -527,10 +560,10 @@ for (const fault of ['version', 'identity', 'read-failure'] as const) {
       if (fault === 'identity') f.identity.set(api, { fileId: 'replacement-api' });
       if (fault === 'read-failure')
         f.actual.set(api, new Error('Injected upstream read unavailable'));
-      await f.resume();
+      await f.resume(api);
       const value = await f.ledger();
       assert.equal(value.items.find((i) => i.path === api)!.status, 'in_progress');
-      assert.equal(value.items.find((i) => i.path === page)!.status, 'in_progress');
+      assert.equal(value.items.find((i) => i.path === page)!.status, 'completed');
       assert.equal(value.items.find((i) => i.path === other)!.status, 'completed');
       assert.deepEqual(value.items.find((i) => i.path === api)!.lastSuccessfulVerification, prior);
     } finally {

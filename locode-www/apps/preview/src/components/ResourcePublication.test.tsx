@@ -34,6 +34,12 @@ function target(
   };
 }
 
+function listedResources() {
+  return screen
+    .getAllByRole('checkbox', { name: /^选择 / })
+    .map((checkbox) => checkbox.getAttribute('aria-label')?.replace(/^选择 /, ''));
+}
+
 beforeEach(async () => {
   await i18n.changeLanguage('zh-CN');
   const computedStyle = window.getComputedStyle;
@@ -96,6 +102,184 @@ describe('page publication controls', () => {
     expect(screen.getByPlaceholderText('搜索页面或接口')).toBe(input);
     expect(input).toHaveValue('业务');
   });
+
+  it('sorts publication states in both directions and keeps selections through filtering', () => {
+    const published = target('业务已发布', 'published');
+    const missing = { ...target('业务状态待确认'), status: undefined };
+    const modified = { ...target('业务接口更新', 'modified'), fileType: 'api' as const };
+    const unpublished = target('业务未发布');
+    const unknown = target('业务状态未知', 'unknown');
+    const onPublish = vi.fn();
+    const onRefresh = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[published, missing, modified, unpublished, unknown]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        onPublish={onPublish}
+      />,
+    );
+    expect(listedResources()).toEqual([
+      modified.name,
+      unpublished.name,
+      published.name,
+      missing.name,
+      unknown.name,
+    ]);
+    fireEvent.click(screen.getByRole('checkbox', { name: `选择 ${modified.name}` }));
+    fireEvent.click(screen.getByRole('checkbox', { name: `选择 ${published.name}` }));
+    const header = screen.getByRole('columnheader', { name: /发布状态/ });
+
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(listedResources()).toEqual([
+      unpublished.name,
+      modified.name,
+      published.name,
+      missing.name,
+      unknown.name,
+    ]);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(listedResources()).toEqual([
+      missing.name,
+      unknown.name,
+      published.name,
+      modified.name,
+      unpublished.name,
+    ]);
+
+    fireEvent.click(screen.getByRole('radio', { name: '接口' }));
+    expect(listedResources()).toEqual([modified.name]);
+    expect(screen.getByRole('checkbox', { name: `选择 ${modified.name}` })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: '全部' }));
+    const search = screen.getByPlaceholderText('搜索页面或接口');
+    fireEvent.change(search, { target: { value: '业务已发布' } });
+    expect(listedResources()).toEqual([published.name]);
+    expect(screen.getByRole('checkbox', { name: `选择 ${published.name}` })).toBeChecked();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(screen.getByRole('checkbox', { name: `选择 ${unpublished.name}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `选择 ${missing.name}` })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: `选择 ${unknown.name}` })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '发布所选（2）' })).toBeEnabled();
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+
+    fireEvent.click(header);
+    expect(header).not.toHaveAttribute('aria-sort');
+    expect(listedResources()).toEqual([
+      modified.name,
+      unpublished.name,
+      published.name,
+      missing.name,
+      unknown.name,
+    ]);
+  });
+
+  it('changes the rendered page size and keeps selection when returning from a single page', async () => {
+    const targets = Array.from({ length: 65 }, (_, index) =>
+      target(`业务页面 ${String(index + 1).padStart(2, '0')}`),
+    );
+    const onPublish = vi.fn();
+    const onRefresh = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={targets}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        onPublish={onPublish}
+      />,
+    );
+    const names = targets.map((resource) => resource.name);
+    const changePageSize = async (size: number) => {
+      fireEvent.mouseDown(screen.getByRole('combobox'));
+      fireEvent.click(await screen.findByTitle(`${size} / page`));
+    };
+
+    expect(listedResources()).toEqual(names.slice(0, 20));
+    fireEvent.click(screen.getByRole('checkbox', { name: `选择 ${names[0]}` }));
+    fireEvent.click(screen.getByTitle('2'));
+    expect(listedResources()).toEqual(names.slice(20, 40));
+    await changePageSize(10);
+    expect(listedResources()).toEqual(names.slice(10, 20));
+    fireEvent.click(screen.getByTitle('1'));
+    await changePageSize(50);
+    expect(listedResources()).toEqual(names.slice(0, 50));
+    await changePageSize(100);
+    expect(listedResources()).toEqual(names);
+    await changePageSize(10);
+    expect(listedResources()).toEqual(names.slice(0, 10));
+
+    const search = screen.getByPlaceholderText('搜索页面或接口');
+    fireEvent.change(search, { target: { value: names[64] } });
+    expect(listedResources()).toEqual([names[64]]);
+    expect(screen.getByRole('checkbox', { name: `选择 ${names[64]}` })).toBeChecked();
+    fireEvent.change(search, { target: { value: '' } });
+    expect(listedResources()).toEqual(names.slice(0, 10));
+    expect(screen.getByRole('checkbox', { name: `选择 ${names[0]}` })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '发布所选（64）' })).toBeEnabled();
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(onRefresh).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('sorts last publication chronologically for numeric and offset times, including empty values', () => {
+    const latest = target('最近发布', 'published');
+    latest.status!.publishTime = Date.UTC(2026, 9, 19, 7);
+    const earliest = target('较早发布', 'published');
+    earliest.status!.publishTime = '2026-10-19T09:00:00+08:00';
+    const never = target('从未发布');
+    const middle = target('稍后发布', 'published');
+    middle.status!.publishTime = '2026-10-19T04:00:00Z';
+    const missing = { ...target('状态待确认'), status: undefined };
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[latest, earliest, never, middle, missing]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={onPublish}
+      />,
+    );
+    const header = screen.getByRole('columnheader', { name: /上次发布/ });
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'ascending');
+    expect(listedResources()).toEqual([
+      never.name,
+      missing.name,
+      earliest.name,
+      middle.name,
+      latest.name,
+    ]);
+    fireEvent.click(header);
+    expect(header).toHaveAttribute('aria-sort', 'descending');
+    expect(listedResources()).toEqual([
+      latest.name,
+      middle.name,
+      earliest.name,
+      never.name,
+      missing.name,
+    ]);
+    expect(screen.getByRole('checkbox', { name: `选择 ${never.name}` })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: `选择 ${latest.name}` })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '发布所选（1）' })).toBeEnabled();
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
   it('shows unconfirmed publication separately and opens recovery before any publish attempt', async () => {
     const page: ResourcePublicationTarget = {
       ...target('仓库列表查询'),
@@ -424,8 +608,6 @@ describe('page publication controls', () => {
     ).toEqual(['后台更新']);
     fireEvent.click(screen.getByRole('checkbox', { name: '选择当前列表全部资源' }));
     expect(screen.getByRole('checkbox', { name: '选择 查询失败' })).not.toBeChecked();
-    expect(
-      within(screen.getByRole('status')).getByText(/成功 1 · 跳过 0 · 失败 1/),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('成功 1 · 跳过 0 · 失败 1');
   });
 });

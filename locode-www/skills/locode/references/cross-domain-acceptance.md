@@ -1,20 +1,23 @@
 # Cross-domain acceptance
 
-Use for requirement-to-artifact mapping and semantic acceptance, with or without ontology. Reuse
-the existing plan/design notes and runtime batch ledger; do not create another task list or force
+Use for reviewing intended behavior against delivered artifacts, with or without ontology. Reuse
+the existing plan/design notes and relevant tool evidence; do not create another task list or force
 an ontology/full application into a single-artifact edit.
 
-## A compact evidence row per requirement
+## Useful evidence in ordinary notes
 
-| Record          | Required facts                                                                                                                                                                                                        |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source          | Stable requirement key, source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
-| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements.                                                                                                  |
-| Targets         | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa.                                             |
-| Evidence        | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints.                                      |
+Use a short table or prose when it helps the assigned review. Numbering and mapping are optional;
+ordinary requirements and plans do not need a machine-readable inventory or ID allocation.
 
-Reconcile both requirement coverage and per-domain target counts. Unknown/discovered work stays
-pending in the denominator. Each relevant requirement/model element is implemented/reused with
+| Record          | Required facts                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source          | Relevant source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
+| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements.                                                                                   |
+| Targets         | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa.                              |
+| Evidence        | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints.                       |
+
+Review the complete assigned scope and the actual delivered artifacts. Unknown/discovered work
+remains explicit. Each relevant behavior/model element is implemented/reused with
 evidence, pending/unverified, dependency-blocked, or explicitly excluded with its agreed reason.
 A name in JSON or an object count is not coverage; missing evidence is not an absent implementation.
 Inspect existing detail/form artifacts before proposing replacements. Preserve IDs and manual work.
@@ -46,30 +49,19 @@ independent work because one decision/runtime is unavailable.
 
 ## Compact recovery
 
-For long tasks use `durable-task-workflow.md`: process 1–3 dependency-ready targets through read,
-modify, validate, save, independent readback and plan synchronization/readback. Register only
-host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
+For explicitly delegated long tasks use `durable-task-workflow.md`: process dependency-ready
+targets through read, modify, review/test, save and independent readback. Update ordinary plan
+progress at the agreed points when assigned. Use host-supported target checks when useful;
+retain unsupported runtime observations in ordinary notes with their verification limits.
 A plan document alone does not implement an automatic completion gate.
 
-Record stable requirement IDs, expected behavior and target/evidence mappings in ordinary Markdown
-or the existing requirement document. Do not add `task-requirements` JSON to the plan as a format
-or execution prerequisite. Host-supported target predicates belong to the browser runtime ledger;
-actual test/trace results belong to their existing services and are referenced from plan progress.
-Use stable task headings such as `### T01 采购审批` and clauses such as
-`- 核对：T01-A01 审批人由金额分支正确选择`; retain those IDs during wording/order changes. Read the
-complete plan first, then register its saved workspace path as a target and as
-`TodoWrite.batch.requirementSource`. Pass the selected task's explicit acceptance IDs in
-`batch.requirementIds`; if a task has no acceptance IDs, use its task ID with a concrete completion
-condition. Allocate actual host-supported predicates through
-`batch.requirementAllocations:[{id,checks:[{target,pointer,equals}]}]`, or the advertised `contains` /
-`equalsFrom` predicate. These allocations stay in the browser ledger; no JSON block is added to
-Markdown. Source and targets both need independent `verify`; source readiness alone cannot accept
-mapped checks. Unallocated checks remain unresolved and their inventory survives
-compaction; target verification is required before mapped checks can be accepted. A local mapping
-is explicit evidence allocation, not a model-supplied completion flag. Reread/verify the current
-Markdown source after semantic changes; stale allocations do not become evidence for changed rules.
-No machine parser proves the completeness of extracting natural-language requirements. Reconcile
-the agreed scope and missing evidence explicitly before claiming overall completion.
+Record source clauses, expected behavior, actual targets and evidence in ordinary Markdown or the
+existing requirement document. Optional numbering helps discussion; do not make a parsed task/check
+inventory, a plan-as-verification-target or a machine allocation a prerequisite for development.
+Use the existing runtime's actual supported target checks where useful; plan prose never supplies
+machine completion. Actual tests and traces remain in their owning services and can be referenced
+from progress. Reconcile agreed behavior and missing evidence before claiming overall completion;
+no parser proves complete understanding of natural-language requirements.
 
 Keep the full agreed requirement inventory through compaction and phases. A developer can change
 scope with a short recorded reason; do not silently omit unfinished work to report success.
@@ -77,8 +69,8 @@ Read the current source clauses before relying on a summary. Changed business ru
 affected mappings; unrelated wording does not invalidate unrelated work. Unknown target IDs,
 unsupported checks or missing runtime observations stay unverified.
 
-For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check
-or add its destination `target` in a source requirement check. Declare the upstream path in the
+For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check.
+Declare the upstream path in the
 destination's `dependencies`; `source` defaults to `actual` (saved document), while `identity`
 selects native identity fields returned by the host. Locode artifact identities expose `fileId`,
 `fileType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
@@ -98,8 +90,9 @@ be checked explicitly. Error diagnostics or observed changes during collection c
 Warnings stay visible; draft verification does not approve or publish the model, or verify its
 implementations and runtime behavior. Application-shared scope needs its own supported adapter.
 
-Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
-versions, next batch and exact evidence references. Load only that batch's source clauses, model
-elements and artifact details; retain full mapping and older output in saved evidence instead of
-every prompt. Final completion needs all agreed checks and the synchronized plan; unresolved
-layers retain their concrete recovery point.
+Handoff retains the assigned goal, unresolved work, source/target versions, next action and exact
+evidence references. Load only the next task's source clauses, model elements and artifact details;
+retain older output in saved evidence instead of
+every prompt. Final delivery needs the agreed checks; report a requested plan update separately
+and retain unverified layers with their concrete next action. A plan-save failure does not undo
+saved artifacts or block independent authorized work.

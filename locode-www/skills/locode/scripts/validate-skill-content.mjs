@@ -107,12 +107,12 @@ for (const file of walk(normalizedRoot)) {
   lines.forEach((line, index) => {
     const lineNumber = index + 1;
 
-    if (/\bmcp__locode_progress__\w+\b/.test(line)) {
+    if (/\bmcp__locode_(?:progress__\w+|plan__(?:read|stage)|plan_host__bind_plan)\b/.test(line)) {
       addIssue(
         issues,
         file,
         lineNumber,
-        'retired structured plan progress tool appears in active skill content',
+        'retired plan execution tool appears in active skill content',
         line,
       );
     }
@@ -123,6 +123,26 @@ for (const file of walk(normalizedRoot)) {
         file,
         lineNumber,
         'plan examples must use ordinary Markdown instead of embedded execution JSON',
+        line,
+      );
+    }
+
+    if (/\b(?:requirementSource|requirementIds|requirementAllocations)\b/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'retired machine requirement control appears in active skill content',
+        line,
+      );
+    }
+
+    if (/TodoWrite[^\n]*\bcheckpoint\b|\bcheckpoint\b[^\n]*TodoWrite|"checkpoint"\s*:/.test(line)) {
+      addIssue(
+        issues,
+        file,
+        lineNumber,
+        'retired model stopping control appears in active skill content',
         line,
       );
     }

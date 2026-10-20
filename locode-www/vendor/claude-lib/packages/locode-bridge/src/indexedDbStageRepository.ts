@@ -1,11 +1,16 @@
 import {
   MemoryStageRepository,
+  uncertainWriteScope,
+  matchesUncertainWrite,
+  type UncertainWriteQuery,
+  type UncertainWriteScope,
   type LocodeStageRecord,
   type StageRepository,
 } from '@local/claude-code-agent-locode-mcp/browser';
 
 const DATABASE_NAME = 'locode-agent-checkpoints';
 const STORE_NAME = 'stage-records';
+const WRITE_CANDIDATES_INDEX = 'by-application-state';
 
 function isProtectedDesignStage(stageId: string): boolean {
   return stageId.startsWith('locode-design-slot-') || stageId.startsWith('locode-design-stage-');
@@ -26,27 +31,48 @@ function transactionDone(transaction: IDBTransaction): Promise<void> {
   });
 }
 
-/** Persists plan and review checkpoints on this browser/device for 24-hour recovery. */
+/** Durable native stages. The secondary index changes no stored stage bytes. */
 export class IndexedDbStageRepository implements StageRepository {
   private readonly fallback = new MemoryStageRepository();
   private readonly leases = new Map<string, Promise<unknown>>();
   private databasePromise?: Promise<IDBDatabase>;
-  private disabled = typeof indexedDB === 'undefined';
+  private readonly disabled = typeof indexedDB === 'undefined';
 
   private database(): Promise<IDBDatabase> {
     if (this.disabled) return Promise.reject(new Error('IndexedDB is unavailable'));
     if (!this.databasePromise) {
       this.databasePromise = new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open(DATABASE_NAME, 1);
+        const request = indexedDB.open(DATABASE_NAME, 2);
+        let blocked = false;
         request.onupgradeneeded = () => {
           if (!request.result.objectStoreNames.contains(STORE_NAME)) {
             request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
           }
+          const store = request.transaction!.objectStore(STORE_NAME);
+          if (!store.indexNames.contains(WRITE_CANDIDATES_INDEX))
+            store.createIndex(WRITE_CANDIDATES_INDEX, ['applicationId', 'state']);
         };
-        request.onsuccess = () => resolve(request.result);
+        request.onsuccess = () => {
+          if (blocked) {
+            request.result.close();
+            return;
+          }
+          request.result.onversionchange = () => {
+            request.result.close();
+            this.databasePromise = undefined;
+          };
+          resolve(request.result);
+        };
         request.onerror = () => reject(request.error ?? new Error('Cannot open IndexedDB'));
+        request.onblocked = () => {
+          blocked = true;
+          reject(
+            new Error(
+              'Native stage storage is held by another browser tab. Close that tab before writing this file.',
+            ),
+          );
+        };
       }).catch((error) => {
-        this.disabled = true;
         this.databasePromise = undefined;
         throw error;
       });
@@ -124,6 +150,26 @@ export class IndexedDbStageRepository implements StageRepository {
     } catch {
       await this.fallback.cleanup(now);
     }
+  }
+
+  async findUncertainWrites(query: UncertainWriteQuery): Promise<UncertainWriteScope[]> {
+    if (typeof indexedDB === 'undefined') return this.fallback.findUncertainWrites(query);
+    const scopes = await this.withStore('readonly', async (store) => {
+      const index = store.index(WRITE_CANDIDATES_INDEX);
+      // Completed history is never loaded. Each lookup is scoped to one native
+      // application; tokens may rotate, so target matching precedes auth redaction.
+      const groups = await Promise.all(
+        ['pending', 'running', 'failed', 'cancelled'].map((state) =>
+          requestResult<LocodeStageRecord[]>(index.getAll([query.applicationId, state])),
+        ),
+      );
+      return groups.flat().flatMap((record) => {
+        const scope = uncertainWriteScope(record);
+        return scope && matchesUncertainWrite(scope, query) ? [scope] : [];
+      });
+    });
+    const fallback = await this.fallback.findUncertainWrites(query);
+    return [...new Map([...scopes, ...fallback].map((scope) => [scope.stageId, scope])).values()];
   }
 
   async withLease<T>(stageId: string, work: () => Promise<T>): Promise<T> {

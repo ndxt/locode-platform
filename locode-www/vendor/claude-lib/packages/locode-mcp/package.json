@@ -45,11 +45,12 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "fake-indexeddb": "^6.2.5",
     "tsx": "^4.21.0",
     "typescript": "^5.7.3"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -b tsconfig.json --force",
     "check": "tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
     "test": "node --import tsx --test test/*.test.ts"

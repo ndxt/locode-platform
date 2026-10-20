@@ -1,11 +1,39 @@
-import type {
-  BusinessProgressArtifactIdentity,
-  BusinessProgressEvidence,
-} from './businessProgress.js';
-import { canonical, fingerprint } from './batchValues.js';
-import type { BatchProgress } from './batchProgress.js';
-import { requirementBindings, requirementSourceReady } from './batchRequirements.js';
+import { canonical, fingerprint, validBatchReference } from './batchValues.js';
+import type { BatchCheck, BatchProgress } from './batchProgress.js';
 import { dependencyFingerprints } from './batchDependencies.js';
+
+/** Exact platform identities only; display paths and model/execution metadata are not identities. */
+export interface BusinessProgressArtifactIdentity {
+  applicationId?: string;
+  fileId?: string;
+  fileType?: string;
+  docId?: string;
+  moduleId?: string;
+  resourceId?: string;
+  tableId?: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  tableName?: string;
+  layer?: string;
+  generation?: string;
+  nodeRevision?: string;
+  contentRevision?: string;
+}
+
+/** Supplied by a host that has read the publication receipt/test run, never by a completion claim. */
+export interface BusinessProgressEvidence {
+  target: string;
+  layer: 'published' | 'runtime';
+  source: 'platform-readback' | 'test-run';
+  evidenceId: string;
+  fingerprint: string;
+  checkedAt: number;
+  state: 'passed' | 'failed' | 'unavailable' | 'unknown';
+  checks?: BatchCheck[];
+  dependencies?: Record<string, string>;
+  /** Restored receipts are recorded history, never a fresh acceptance observation. */
+  historical?: true;
+}
 
 export const SAVED_TEST_ARTIFACT_NORMALIZER_ID = 'saved-test-execution-observation-v1';
 
@@ -100,18 +128,17 @@ export function cloneBusinessProgressRuntimeCase(
   return copy;
 }
 
-/** Fresh observations from the platform host, including the source of the requirement denominator. */
+/** Fresh native artifact, predicate and dependency observations from the platform host. */
 export interface BusinessProgressEvidenceBinding {
   applicationId: string;
   generation: string;
   target: string;
   identity: BusinessProgressArtifactIdentity;
   fingerprint: string;
-  requirements: Record<string, string>;
+  checks: BatchCheck[];
   dependencies: Record<string, string>;
   /** Native IDs for registered file dependencies that lifecycle tests actually invoke. */
   dependencyFileIds?: Record<string, string>;
-  requirementSource?: { fileId: string; fingerprint: string };
   /** Honest native storage versions; lastRun persistence can change these without changing intent. */
   storageRevision?: { nodeRevision: string; contentRevision: string };
   /** Fresh host-only sidecar, computed from the native body; never a public proof input. */
@@ -251,7 +278,7 @@ export function captureBusinessProgressRuntimeCase(input: {
   };
 }
 
-/** Trusted ledger projection, with the existing requirement and dependency rules. */
+/** Trusted per-target evidence, with exact checks and existing dependency rules. */
 export function businessProgressEvidenceBindingFromBatch(
   batch: BatchProgress,
   target: string,
@@ -278,18 +305,6 @@ export function businessProgressEvidenceBindingFromBatch(
     identity?.applicationId === applicationId && identity.generation === generation;
   if (!sameEpoch(verification.identity))
     reject('registered target native application generation is missing or stale');
-  if (
-    !batch.requirements ||
-    !requirementSourceReady(batch) ||
-    batch.requirements.knownIds.some((id) => !batch.requirements!.rows.some((row) => row.id === id))
-  )
-    reject('the complete registered requirement source is not verified');
-  const requirements = requirementBindings(batch, target);
-  if (
-    !Object.keys(requirements).length ||
-    canonical(requirements) !== canonical(verification.requirements ?? {})
-  )
-    reject('target requirement revisions are missing or stale');
   const dependencies = dependencyFingerprints(batch, item);
   if (
     (item.dependencies ?? []).some((path) => {
@@ -309,21 +324,13 @@ export function businessProgressEvidenceBindingFromBatch(
     canonical(dependencies) !== canonical(verification.dependencies ?? {})
   )
     reject('registered dependency versions are missing or stale');
-  const source = batch.items.find((candidate) => candidate.path === batch.requirements!.source);
-  const sourceId = source?.verification?.identity?.fileId;
-  if (
-    !sourceId ||
-    !batch.requirements.sourceFingerprint ||
-    !sameEpoch(source?.verification?.identity)
-  )
-    reject('native requirement source identity is missing');
   return validateBusinessProgressEvidenceBinding({
     applicationId,
     generation,
     target,
     identity: verification.identity,
     fingerprint: verification.fingerprint,
-    requirements,
+    checks: structuredClone(item.checks),
     dependencies,
     dependencyFileIds: Object.fromEntries(
       (item.dependencies ?? []).flatMap((path) => {
@@ -332,7 +339,6 @@ export function businessProgressEvidenceBindingFromBatch(
         return fileId ? [[path, fileId]] : [];
       }),
     ),
-    requirementSource: { fileId: sourceId, fingerprint: batch.requirements.sourceFingerprint },
   });
 }
 
@@ -740,7 +746,7 @@ function assertReceipt(
       return copy;
     };
     if (canonical(stable(observed)) !== canonical(stable(expected)))
-      reject('source, artifact, generation, requirement or dependency versions changed');
+      reject('artifact, generation, checks or dependency versions changed');
   }
 }
 
@@ -763,10 +769,9 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
           'target',
           'identity',
           'fingerprint',
-          'requirements',
+          'checks',
           'dependencies',
           'dependencyFileIds',
-          'requirementSource',
           'storageRevision',
           'runtimeSource',
         ].includes(key),
@@ -846,19 +851,39 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
     reject('artifact application identity does not match');
   if (value.identity.generation && value.identity.generation !== value.generation)
     reject('artifact generation does not match');
-  for (const versions of [value.requirements, value.dependencies]) {
-    if (!versions || typeof versions !== 'object' || Array.isArray(versions))
-      reject('explicit requirement and dependency versions are required');
-    for (const [key, version] of Object.entries(versions)) {
-      text(key);
-      text(version);
-    }
+  if (!Array.isArray(value.checks) || !value.checks.length)
+    reject('explicit target checks are required');
+  for (const check of value.checks) {
+    if (
+      !check ||
+      typeof check !== 'object' ||
+      typeof check.pointer !== 'string' ||
+      !/^(\/.*)?$/.test(check.pointer) ||
+      Object.keys(check).some(
+        (key) => !['pointer', 'equals', 'contains', 'equalsFrom'].includes(key),
+      ) ||
+      (!Object.hasOwn(check, 'equals') &&
+        !Object.hasOwn(check, 'contains') &&
+        !Object.hasOwn(check, 'equalsFrom')) ||
+      (Object.hasOwn(check, 'contains') &&
+        (typeof check.contains !== 'string' || !check.contains)) ||
+      (Object.hasOwn(check, 'equalsFrom') &&
+        (!validBatchReference(check.equalsFrom) ||
+          Object.hasOwn(check, 'equals') ||
+          Object.hasOwn(check, 'contains') ||
+          !Object.hasOwn(value.dependencies ?? {}, check.equalsFrom!.target)))
+    )
+      reject('invalid native target check');
   }
-  if (Object.keys(value.requirements).length && !value.requirementSource)
-    reject('requirement source identity/version is required');
-  if (value.requirementSource) {
-    text(value.requirementSource.fileId);
-    text(value.requirementSource.fingerprint);
+  if (
+    !value.dependencies ||
+    typeof value.dependencies !== 'object' ||
+    Array.isArray(value.dependencies)
+  )
+    reject('explicit dependency versions are required');
+  for (const [key, version] of Object.entries(value.dependencies)) {
+    text(key);
+    text(version);
   }
   if (value.dependencyFileIds) {
     if (typeof value.dependencyFileIds !== 'object' || Array.isArray(value.dependencyFileIds))
@@ -904,7 +929,7 @@ function evidence(
     fingerprint: expected.fingerprint,
     checkedAt: receipt.completedAt,
     state,
-    requirements: { ...expected.requirements },
+    checks: structuredClone(expected.checks),
     dependencies: { ...expected.dependencies },
   };
 }

@@ -13,7 +13,6 @@ import {
 } from '../packages/locode-bridge/src/subagentRunView.js';
 import { SubagentPersistenceQueue } from '../packages/locode-bridge/src/subagentPersistenceQueue.js';
 import { reduceTimelineEvent } from '../packages/web-ui/src/chat/timelineReducer.js';
-import { resumeRequestedPlanSession } from '../packages/locode-bridge/src/planSessionSelection.js';
 import {
   LocodeAgentPanel,
   type LocodeAgentPanelProps,
@@ -279,7 +278,7 @@ describe('foreground timeout projection', () => {
     expect(errors).toHaveLength(1);
   });
 
-  it('actual Panel follows the replacement plan session and projects timeout before its slow save', async () => {
+  it('actual Panel follows explicit history selection and projects timeout before its slow save', async () => {
     Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
     const dom = new JSDOM('<!doctype html><html><body></body></html>', {
       url: 'http://localhost/',
@@ -312,7 +311,7 @@ describe('foreground timeout projection', () => {
       resolvePermission: vi.fn(),
     });
     const initial = makeSession('original-session', first);
-    const replacement = makeSession('restored-plan-session', second);
+    const replacement = makeSession('selected-history-session', second);
     const host = {
       projectId: 'fixture',
       userCode: 'alice',
@@ -321,8 +320,9 @@ describe('foreground timeout projection', () => {
       session: initial,
       runtime: { capabilities: {}, dispose: async () => {} },
       dispose: async () => {},
-      createSession: vi.fn(async () => replacement),
-      findPlanSession: async () => replacement.id,
+      createSession: vi.fn(
+        async (_options: { sessionId?: string; resume?: boolean }) => replacement,
+      ),
       db,
       subagentStore: store,
       traceRecorder: {
@@ -340,7 +340,9 @@ describe('foreground timeout projection', () => {
         pageWorkflowProtocolVersion: 'fixture',
       },
     };
-    panel.createHost.mockResolvedValue(host);
+    panel.createHost.mockImplementation(async (options) =>
+      options.sessionId === replacement.id ? { ...host, session: replacement } : host,
+    );
     const props = {
       options: {
         getProjectId: () => 'fixture',
@@ -366,6 +368,8 @@ describe('foreground timeout projection', () => {
       await vi.waitFor(async () => expect(await store.get(original.run.runId)).toBeDefined());
     });
     expect(panel.snapshot?.subagentSquad?.runs).toHaveLength(1);
+    expect(panel.snapshot?.subagentSquad?.runs[0]).toMatchObject({ state: 'completed' });
+    expect(panel.snapshot?.running).toBe(false);
     const delayedList = deferred();
     const list = store.list.bind(store);
     vi.spyOn(store, 'list').mockImplementation(async (filter) => {
@@ -387,9 +391,20 @@ describe('foreground timeout projection', () => {
     let active!: ReturnType<SubagentCoordinator['start']>;
     try {
       await act(async () => {
-        await resumeRequestedPlanSession(host as never, 'plan');
+        panel.bus!.publish({ type: 'chat.session.select', sessionId: replacement.id });
         panel.bus!.publish({ type: 'chat.prompt.change', value: 'Draft remains unsent' });
       });
+      await act(async () => {
+        await vi.waitFor(() => expect(panel.snapshot?.currentSessionId).toBe(replacement.id));
+      });
+      expect(
+        host.createSession.mock.calls.some(
+          ([options]) => options.sessionId === replacement.id && options.resume === true,
+        ) ||
+          panel.createHost.mock.calls.some(
+            ([options]) => options.sessionId === replacement.id && options.resume === true,
+          ),
+      ).toBe(true);
       expect(panel.snapshot?.currentSessionId).toBe(replacement.id);
       expect(panel.snapshot?.subagentSquad?.runs).toHaveLength(1);
       expect(panel.snapshot?.subagentSquad?.runs[0]).toMatchObject({

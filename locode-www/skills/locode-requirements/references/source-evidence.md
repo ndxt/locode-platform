@@ -60,5 +60,5 @@ only rules depending on the missing evidence remain unresolved.
 
 Keep each conflicting source/version and the specific behavior at issue. An explicit developer
 decision can resolve a product choice; it does not turn a disputed legal/standard claim into fact.
-Record the accepted interpretation, its rationale and affected requirement IDs. Preserve the
+Record the accepted interpretation, its rationale and affected source clauses. Preserve the
 unresolved clause and its dependency when evidence is insufficient.

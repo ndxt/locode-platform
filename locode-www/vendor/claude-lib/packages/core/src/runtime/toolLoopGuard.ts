@@ -2,6 +2,7 @@ import type { RuntimeToolCall } from '../protocol/tools.js';
 import type { RuntimeTool, ToolExecutionResult } from '../tools/types.js';
 import { toolCallDiagnosticHash } from '../adapters/modelErrors.js';
 import { randomUUID } from './ids.js';
+import type { BatchProgress } from './batchProgress.js';
 
 const FAILURE_LIMIT = 3;
 const UNCHANGED_READ_LIMIT = 5;
@@ -9,6 +10,29 @@ const RETRY_DELAY_MS = 30_000;
 const WINDOW_MS = 300_000;
 const MAX_ENTRIES = 128;
 const MAX_IDENTITY_CHARS = 262_144;
+const DIAGNOSE_AFTER = 12;
+const DIAGNOSIS_ALLOWANCE = 12;
+const VOLATILE_KEYS = new Set([
+  'checkedAt',
+  'requestedAt',
+  'observedAt',
+  'createdAt',
+  'updatedAt',
+  'startedAt',
+  'completedAt',
+  'lastUpdatedAt',
+  'elapsedMs',
+  'durationMs',
+  'requestId',
+  'toolUseId',
+  'traceId',
+  'spanId',
+  'retryAt',
+  'nextAttemptAt',
+  'stageId',
+  'operationId',
+  'transactionId',
+]);
 
 type Observation = {
   seenAt: number;
@@ -45,8 +69,103 @@ export class ToolLoopGuard {
   private readonly entries = new Map<string, Observation>();
   private progress = 0;
   private readEpoch = 0;
+  private noProgressCalls = 0;
+  private diagnosedAt?: number;
+  private readonly observedOutcomes = new Set<string>();
+  private taskSnapshot?: string;
 
   constructor(private readonly now: () => number = Date.now) {}
+
+  /** Runtime-owned evidence only; todo text and observation times are not work progress. */
+  observeTaskProgress(batch: BatchProgress | undefined): void {
+    if (!batch) return;
+    const snapshot = this.semanticIdentity(
+      batch.items.map((item) => ({
+        path: item.path,
+        expected: item.expected,
+        fingerprint: item.verification?.fingerprint,
+        identity: item.verification?.identity,
+        saved: item.verification?.saved,
+        valid: item.verification?.valid,
+        checksPassed: item.verification?.checksPassed,
+        dependencies: item.verification?.dependencies,
+      })),
+    );
+    if (!snapshot) return;
+    if (this.taskSnapshot && snapshot !== this.taskSnapshot) this.markProgress();
+    this.taskSnapshot = snapshot;
+  }
+
+  /** Called between model turns, never while a host operation is still unresolved. */
+  continuation():
+    | { action: 'diagnose' | 'stalled'; callsWithoutProgress: number; message: string }
+    | undefined {
+    if (this.noProgressCalls < DIAGNOSE_AFTER) return;
+    if (this.diagnosedAt === undefined) {
+      this.diagnosedAt = this.noProgressCalls;
+      return {
+        action: 'diagnose',
+        callsWithoutProgress: this.noProgressCalls,
+        message:
+          'Runtime loop check: recent tool calls produced no new substantive evidence or artifact progress. Use retained results to diagnose the cause once, change to a concrete independent ready task, or state one precise blocker. Repeating reads, validation, todo updates or changing arguments alone is not progress. Never retry an uncertain write; read its original receipt and preserve unfinished work.',
+      };
+    }
+    if (this.noProgressCalls - this.diagnosedAt < DIAGNOSIS_ALLOWANCE) return;
+    return {
+      action: 'stalled',
+      callsWithoutProgress: this.noProgressCalls,
+      message:
+        'Task stalled: tool calls continued without substantive progress after a bounded diagnosis opportunity. Work remains incomplete; retained evidence and original uncertain operations are preserved. No write was retried automatically. Review the blocker or provide new information before continuing.',
+    };
+  }
+
+  /** New user instructions or an actively running child must not inherit an idle-call deadline. */
+  resetContinuation(): void {
+    this.noProgressCalls = 0;
+    this.diagnosedAt = undefined;
+  }
+
+  private markProgress(): void {
+    this.resetContinuation();
+  }
+
+  private observe(call: RuntimeToolCall, result: ToolExecutionResult): void {
+    this.noProgressCalls += 1;
+    if (
+      call.name === 'TodoWrite' ||
+      result.isError ||
+      result.errorCode ||
+      (result.data &&
+        typeof result.data === 'object' &&
+        'ok' in result.data &&
+        result.data.ok === false)
+    )
+      return;
+    let evidence = result.data ?? result.content;
+    if (typeof evidence === 'string') {
+      try {
+        evidence = JSON.parse(evidence);
+      } catch {
+        /* Plain successful text is evidence too. */
+      }
+    }
+    const outcome = this.semanticIdentity(evidence);
+    // Unknown/oversized results cannot establish equality; preserve the existing conservative boundary.
+    if (!outcome) {
+      this.resetContinuation();
+      return;
+    }
+    if (!this.observedOutcomes.has(outcome)) {
+      this.observedOutcomes.add(outcome);
+      if (this.observedOutcomes.size > MAX_ENTRIES * 8)
+        this.observedOutcomes.delete(this.observedOutcomes.values().next().value!);
+      this.markProgress();
+    }
+  }
+
+  private semanticIdentity(value: unknown): string | undefined {
+    return this.identity(value, true);
+  }
 
   before(call: RuntimeToolCall, tool?: Pick<RuntimeTool, 'effects'>): ToolLoopDecision | undefined {
     this.prune();
@@ -62,6 +181,7 @@ export class ToolLoopGuard {
     ) {
       return undefined;
     }
+    this.noProgressCalls += 1;
     return {
       result: {
         isError: true,
@@ -78,6 +198,7 @@ export class ToolLoopGuard {
     tool?: Pick<RuntimeTool, 'effects'>,
   ): ToolLoopDecision {
     this.prune();
+    this.observe(call, result);
     const readOnly = isReadOnly(tool, call.input);
     // Even failed/uncertain writes may have changed state. Never suppress their readback.
     if (
@@ -87,7 +208,11 @@ export class ToolLoopGuard {
       this.readEpoch += 1;
     }
     const key = this.identity([call.name, call.input]);
-    const outcome = this.identity([result.errorCode ?? null, result.content, result.data ?? null]);
+    const outcome = this.semanticIdentity([
+      result.errorCode ?? null,
+      result.isError ? result.content : (result.data ?? result.content),
+      result.isError ? (result.data ?? null) : null,
+    ]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
     if (!key || !outcome) return { result };
     const previous = this.entries.get(key);
@@ -194,7 +319,7 @@ export class ToolLoopGuard {
     };
   }
 
-  private identity(value: unknown): string | undefined {
+  private identity(value: unknown, semantic = false): string | undefined {
     let remaining = MAX_IDENTITY_CHARS;
     const ancestors = new Set<object>();
     const normalize = (item: unknown, depth: number): string => {
@@ -224,6 +349,11 @@ export class ToolLoopGuard {
         result = Array.isArray(item)
           ? `[${item.map((value) => normalize(value, depth + 1)).join(',')}]`
           : `{${Object.keys(item)
+              .filter(
+                (key) =>
+                  !semantic ||
+                  (!VOLATILE_KEYS.has(key) && (item as Record<string, unknown>)[key] !== undefined),
+              )
               .sort()
               .map(
                 (key) =>

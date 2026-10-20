@@ -38,7 +38,8 @@ export function createWebFetchTool(): RuntimeTool {
       const client = context.services.webFetchClient;
       if (!client) return toolError('WebFetch client is not configured.');
       try {
-        const fetched = await client.fetch(parsed.url);
+        const fetched = await client.fetch(parsed.url, context.services.abortSignal);
+        context.services.abortSignal.throwIfAborted();
         if (fetched.type === 'redirect') {
           const message = formatWebFetchResult(fetched, parsed.prompt, '');
           return toolResult(message, fetched);

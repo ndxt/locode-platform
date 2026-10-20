@@ -16,6 +16,9 @@ import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
 import {
   batchReport,
   batchDisposition,
+  selectBatchTargets,
+  settleCompletedBatch,
+  updateBatchTargets,
   batchSummary,
   persistBatch,
   verifyBatchTargets,
@@ -164,6 +167,7 @@ export class QueryEngine {
   private readonly container: RuntimeContainer;
   private tools: RuntimeTool[];
   private readonly activatedToolNames = new Set<string>();
+  private readonly batchTargets = new Set<string>();
   private readonly messages: RuntimeMessage[];
   private readonly agentId?: string;
   private readonly parentToolUseId?: string;
@@ -273,6 +277,7 @@ export class QueryEngine {
     this.clearToolInputRecovery();
     this.toolLoopGuard = new ToolLoopGuard();
     this.activatedToolNames.clear();
+    this.batchTargets.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
@@ -314,13 +319,15 @@ export class QueryEngine {
           data: { stopReason: resultStopReason, usage: resultUsage, errors },
         });
       }
-      const batch = !this.agentId && this.container.appState.get().batchProgress;
+      const batch =
+        !this.agentId &&
+        selectBatchTargets(this.container.appState.get().batchProgress, this.batchTargets);
       const resultText =
         batch &&
         (!batch.settled ||
           resultStopReason === 'task_verified' ||
           resultStopReason === 'needs_decision')
-          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text))}`
+          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.container.appState.get().batchProgress)}`
           : text;
       return finalResult(
         this.container.sessionId,
@@ -340,8 +347,6 @@ export class QueryEngine {
     try {
       const policy = typeof input === 'string' ? undefined : input.executionPolicy;
       this.sendBudget = createSendBudget(policy, startedAt);
-      const resumedBatch = !this.agentId && this.container.appState.get().batchProgress;
-      if (resumedBatch) resumedBatch.checkpoint = undefined;
       const budget = this.sendBudget;
       if (budget || policy?.stopOnOutputTokenLimit !== undefined) {
         emitAgentTrace(this.container.adapters.trace, {
@@ -489,10 +494,6 @@ export class QueryEngine {
     let stalledBatchStops = 0;
 
     try {
-      // Recheck saved evidence on resumed sends before allowing any more writes.
-      if (!this.agentId && this.container.appState.get().batchProgress) {
-        await this.verifyBatchProgress();
-      }
       if (preloadedSkillNames.length > 0) {
         const provider = createRuntimeSkillProvider(this.container.adapters);
         if (!provider) throw new Error('No SkillProvider configured for preloaded skills');
@@ -660,6 +661,46 @@ export class QueryEngine {
           yield makeFinalResult(finalText, true, 'interrupted', usage);
           await this.persistTranscript();
           return finalText;
+        }
+
+        if (
+          (!this.agentId && (await this.userInputQueue.hasPending())) ||
+          this.container.subagentCoordinator
+            .list(runTrace.rootRunId)
+            .some((run) => !isTerminalSubagentState(run.state))
+        )
+          this.toolLoopGuard.resetContinuation();
+        else {
+          if (!this.agentId)
+            this.toolLoopGuard.observeTaskProgress(
+              selectBatchTargets(this.container.appState.get().batchProgress, this.batchTargets),
+            );
+          const loop = this.toolLoopGuard.continuation();
+          if (loop) {
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: 'warn',
+              category: 'tool',
+              name: `tool.loop.${loop.action}`,
+              context: turnTrace,
+              data: { callsWithoutProgress: loop.callsWithoutProgress },
+            });
+            if (loop.action === 'stalled') {
+              await this.persistTranscript();
+              yield makeFinalResult(loop.message, true, 'task_stalled', aggregateUsage, [
+                loop.message,
+              ]);
+              return loop.message;
+            }
+            this.messages.push({
+              id: createMessageId('tool_loop_diagnosis'),
+              createdAt: Date.now(),
+              role: 'user',
+              content: loop.message,
+              metadata: { runtime: 'tool_loop_diagnosis', isMeta: true },
+            });
+            await this.persistTranscript();
+          }
         }
 
         const suppressPreliminaryAssistant =
@@ -953,7 +994,6 @@ export class QueryEngine {
           if (
             !this.agentId &&
             !this.container.abortController.signal.aborted &&
-            !this.container.appState.get().batchProgress?.checkpoint &&
             (await this.userInputQueue.hasPending())
           )
             continue;
@@ -1014,12 +1054,13 @@ export class QueryEngine {
           if (!this.agentId && this.container.appState.get().permissionMode !== 'plan') {
             await this.verifyBatchProgress();
             const batch = this.container.appState.get().batchProgress;
-            if (batch && !batch.settled) {
-              const summary = batchSummary(batch);
-              const disposition = batchDisposition(batch);
+            const current = selectBatchTargets(batch, this.batchTargets);
+            if (batch && current) {
+              const summary = batchSummary(current, undefined, batch);
+              const disposition = batchDisposition(current);
               if (disposition === 'continue') {
                 const state = JSON.stringify(
-                  batch.items.map((item) => ({
+                  current.items.map((item) => ({
                     path: item.path,
                     status: item.status,
                     checks: item.checks,
@@ -1033,7 +1074,7 @@ export class QueryEngine {
                 lastBatchState = state;
                 if (stalledBatchStops >= 3) {
                   const message =
-                    'Batch remains incomplete after repeated stops without progress. Checkpoint retained.';
+                    'Batch remains incomplete after repeated stops without progress. Progress saved.';
                   await this.persistTranscript();
                   yield makeFinalResult(message, true, 'task_stalled', aggregateUsage, [message]);
                   return message;
@@ -1042,7 +1083,7 @@ export class QueryEngine {
                   id: createMessageId('batch_continue'),
                   createdAt: Date.now(),
                   role: 'user',
-                  content: `Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Reuse existing answers and authorization; choose the recommended approach for ordinary decisions already delegated to you. If a genuinely unresolved user decision is required, call AskUserQuestion when available and wait for its answer before dependent work; a text-only request to choose does not create an interactive question. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
+                  content: `Runtime completion check: the batch is NOT complete. Continue the next agreed targets with tools, working in small groups without pausing between groups. Reuse existing answers and authorization; choose the recommended approach for ordinary decisions already delegated to you. If a genuinely unresolved user decision is required, call AskUserQuestion when available and wait for its answer before dependent work; a text-only request to choose does not create an interactive question. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
                   metadata: { runtime: 'batch_continuation', isMeta: true },
                 });
                 await this.persistTranscript();
@@ -1050,12 +1091,11 @@ export class QueryEngine {
               }
               finalText = assistant.text;
               if (
-                disposition !== 'batch_checkpoint' &&
                 !this.container.abortController.signal.aborted &&
                 (await this.userInputQueue.hasPending())
               )
                 continue;
-              batch.settled = disposition !== 'batch_checkpoint';
+              settleCompletedBatch(batch, this.batchTargets);
               completedNormally = true;
               await this.persistTranscript();
               yield makeFinalResult(finalText, false, disposition, aggregateUsage);
@@ -1074,7 +1114,6 @@ export class QueryEngine {
           if (
             !this.agentId &&
             !this.container.abortController.signal.aborted &&
-            !this.container.appState.get().batchProgress?.checkpoint &&
             (await this.userInputQueue.hasPending())
           )
             continue;
@@ -1093,15 +1132,6 @@ export class QueryEngine {
             `Parent tool execution failed: ${errorToMessage(error)}`,
           );
           throw error;
-        }
-        const checkpoint = !this.agentId && this.container.appState.get().batchProgress?.checkpoint;
-        if (checkpoint) {
-          this.messages.push(...pendingNewMessages);
-          finalText = 'Batch checkpoint retained. Awaiting a new user instruction.';
-          completedNormally = true;
-          await this.persistTranscript();
-          yield makeFinalResult(finalText, false, 'batch_checkpoint', aggregateUsage);
-          return finalText;
         }
         if (pendingNewMessages.length > 0) {
           this.messages.push(...pendingNewMessages);
@@ -1234,6 +1264,7 @@ export class QueryEngine {
         agentId: this.agentId,
         parentToolUseId: this.parentToolUseId,
         agentPrompt: this.agentPrompt,
+        batchTargets: this.batchTargets,
         options,
         trace,
         compactMessages: (compactOptions, measurement) =>
@@ -2011,29 +2042,6 @@ export class QueryEngine {
     pendingNewMessages: RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, void> {
     for (const batch of partitionDelegationToolCalls(toolCalls, this.visibleTools())) {
-      if (!this.agentId && this.container.appState.get().batchProgress?.checkpoint) {
-        const skipped = batch.map((toolCall) => ({
-          toolCall,
-          result: {
-            content:
-              'Tool was NOT executed: the agreed batch checkpoint was reached. Await a new user instruction.',
-            isError: true,
-            errorCode: 'BATCH_CHECKPOINT_REACHED',
-            data: { executed: false },
-          },
-        }));
-        for (const { toolCall, result } of skipped)
-          yield {
-            type: 'tool_result',
-            toolUseId: toolCall.id,
-            toolName: toolCall.name,
-            result: result.content,
-            isError: true,
-            errorCode: result.errorCode,
-          };
-        await this.recordToolResults(skipped, pendingNewMessages);
-        continue;
-      }
       const guard = this.sendBudget?.unchangedTools;
       const before = guard && (await this.observeToolContext(batch, pendingNewMessages));
       let disrupted = false;
@@ -2198,22 +2206,25 @@ export class QueryEngine {
       finalizeResult: async (result) => {
         if (this.agentId || toolCall.name !== 'TodoWrite' || !toolResultSucceeded(result))
           return result;
+        if (!updateBatchTargets(this.batchTargets, toolCall.input, result.data)) return result;
         const updates = (toolCall.input as { updates?: Array<{ path: string; status?: string }> })
           ?.updates;
         const paths = updates
           ?.filter((update) => update.status === 'verify')
           .map((update) => update.path);
-        if (!paths?.length) return result;
+        if (!this.batchTargets.size) return result;
         // Save intent first so an interrupted readback cannot silently lose the request.
         await persistBatch(
           this.container.adapters.storage,
           this.container.sessionId,
           this.container.appState.get().batchProgress,
         );
-        await this.verifyBatchProgress(false, false, paths);
+        if (paths?.length) await this.verifyBatchProgress(false, false, paths);
         const batch = this.container.appState.get().batchProgress;
         if (!batch) return result;
-        const summary = batchSummary(batch, paths);
+        const current = selectBatchTargets(batch, this.batchTargets);
+        if (!current) return result;
+        const summary = batchSummary(current, paths, batch);
         return {
           ...result,
           content: summary,
@@ -2316,17 +2327,17 @@ export class QueryEngine {
       }
       this.recordSuccessfulToolResult(toolCall.name, result);
       if (!this.agentId) {
-        // Persist intent before readback: interruption never turns an uncertain save into completion.
-        await persistBatch(
-          this.container.adapters.storage,
-          this.container.sessionId,
-          this.container.appState.get().batchProgress,
-        );
         const tool = this.tools.find((candidate) => candidate.name === toolCall.name);
         if (tool?.taskEffect && toolResultSucceeded(result)) {
           const paths = tool.taskTargets?.(toolCall.input, result);
           // Never freeze unrelated targets when the prepare call cannot identify its scope.
           if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
+            // Persist intent before readback; ordinary reads have no ledger mutation to save.
+            await persistBatch(
+              this.container.adapters.storage,
+              this.container.sessionId,
+              this.container.appState.get().batchProgress,
+            );
             await this.verifyBatchProgress(false, tool.taskEffect === 'prepare', paths, true);
           }
         }
@@ -2441,7 +2452,7 @@ export class QueryEngine {
     pathsFromWorkspaceRoot = false,
   ): Promise<void> {
     const batch = this.container.appState.get().batchProgress;
-    if (!batch || batch.settled || this.agentId) return;
+    if (!batch || this.agentId || (!this.batchTargets.size && !requestedPaths?.length)) return;
     await verifyBatchTargets(
       batch,
       this.policyTools(),
@@ -2451,7 +2462,15 @@ export class QueryEngine {
         abortSignal: this.container.abortController.signal,
         sessionId: this.container.sessionId,
       },
-      { finalSweep, captureExpected, requestedPaths, pathsFromWorkspaceRoot },
+      {
+        finalSweep,
+        captureExpected,
+        requestedPaths,
+        pathsFromWorkspaceRoot,
+        ...(requestedPaths?.length
+          ? { preserveUnselected: true }
+          : { activePaths: this.batchTargets }),
+      },
     );
     await persistBatch(this.container.adapters.storage, this.container.sessionId, batch);
   }
@@ -2543,6 +2562,7 @@ export class QueryEngine {
         agentPrompt: this.agentPrompt,
         memory: await this.container.memoryLoader?.loadSystemPromptBlock(),
         appState: this.container.appState.get(),
+        batchTargets: this.batchTargets,
         planMode: this.container.planMode,
         subagents: this.container.subagents,
       });

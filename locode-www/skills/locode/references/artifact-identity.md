@@ -23,8 +23,8 @@ a task plan. Embedded ShenBi creates new plans with `mcp__locode_plan_host__crea
 pending synchronization does not authorize another creation. Do not relabel existing requirements
 to make them plans. External Markdown artifact creation explicitly supplies `docType:"plan"`.
 Preserve the saved type and use
-`mcp__locode_plan__read` to resolve a selected plan's stable native identity, complete source and
-baseline before binding or staging progress. Read the complete backend source before claiming synchronization.
+ordinary file search/read to resolve a selected plan's stable native identity, complete source and
+baseline before an assigned edit. Read the complete backend source before claiming the update saved.
 Before `Edit`, also use workspace `Read` for that exact path in the current run; backend
 `file_read` does not establish the host's complete-file read guard.
 The current `id_generate` requires a stable string `value`; `length` defaults to 22 and optional

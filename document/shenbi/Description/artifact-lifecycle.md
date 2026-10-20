@@ -14,17 +14,15 @@
 
 需求→本体→工件是可选路径；无本体仍须支持基本生成。本体 inferred/计划 ID/source 字段不等于有权批准或下游已采用，要求真实绑定和来源版本。
 
-## 计划驱动的持续工件开发
+## 普通计划指导与连续工件开发
 
-当前合同与维护真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，第一期代码已接线，集成/真实模型验收单列。文件树普通Markdown `plan`为唯一用户入口；总体与局部可选，用正文实际ID/链接关联。独立工作台/命令、正文进度JSON和旧工具调用已移除，保留原用户正文、内部执行账本与未知回执。
+研发框架/方案/计划请求先使用 locode 与可裁剪 SOP 指导，专业内容按需使用领域 Skill；仅规划不自动实施或发布。普通 plan 可有多份、正文可选关联。Browser 新建保留 `mcp__locode_plan_host__create_plan(path,source,expectedAbsent:true)` 与实际 ID/type/原生保存读回；已创建但保存待确认时查同一原操作，不重复创建或改型。
 
-应用/模块研发框架、方案或计划请求先加载locode和SOP指导，选择本体时再按需加载ontology，保留其真实草稿/评审或发布状态。规划交付在Browser用 `mcp__locode_plan_host__create_plan`，提供项目相对path、完整source、expectedAbsent:true，显式新增plan；普通Write默认新MD为requirement。创建拒绝已有路径/改型，pending保留原ID与Outbox，独立后台读回确认才报告已保存。只规划不自动绑定执行或发布模型；后续明确要求持续开发才进入下一段。
+已有计划用普通 Read/Edit/VFS 保存和原生 file_read 读回，外部客户端走当前 Markdown 工件通道。章节、任务/核对编号均不是执行格式，不把计划解析为强制验收源，不绑定会话、不自动写机器进度区。
 
-开始工作读取指定计划的完整source和native基线，以真实任务/验收ID登记本地batch/scopes/requirementAllocations，并通过单一plan_host bind_plan的bind action关联原会话。SOP按意向、规模、行业、熟悉度、具体风险和需求确定程度提供可裁剪建议，本体可选；专业保存链继续遵循上节。依赖就绪的下一小批自动连续推进，正常持久化不调用停止型checkpoint。
+开发者可自己执行，也可明确委托 ShenBi 开发、审核、测试并维护进度。委托后沿原 session 连续处理依赖就绪工作，专业工件仍按上节原生保存/读回及实际校验；普通进度与技术持久化不停止运行，不按小批数或诊断次数停轮。进度只在约定节点作为普通文档任务更新，不要求工件成功后自动二次保存计划；计划写失败不重做已保存成果。
 
-关键工具和批边界先持久真实IndexedDB账本；远端副作用沿原pending身份保护。工件保存/独立readback/verify后，绑定登记pendingPlanSync，将实际观测只写计划的标记Markdown执行进展区，保留人工正文。计划read/stage核native基线，提交前保存原stage恢复身份，committed后独立读回预期正文/修订，才清pending。工件成功而计划失败只补计划，已派发unknown只读原operation；明确未派发/拒绝和未知分别处理。
-
-用户手改任务意图或背景时先重读评审并核绑定，不自动删原冻结意图/验收分母。恢复核owner、原engine/session，Web Locks约束同origin/owner的绑定plan/session send；不是跨设备或多计划全局工件锁。刷新/中断后用户继续才send，关闭页面后台续跑永久不在需求中。已有业务/恢复证据保留原范围，不因新计划格式关闭历史验收。
+会话、内部 BatchProgress、实际验收、权限与 CAS 保留。人工变更按当前指令和受影响工作重读核对，不以任务摘要变化阻断会话。刷新/中断后由用户继续原身份/引擎/session，只核下一任务与未知原回执；无全量继续前扫描、清账本或未知重放。关闭页面后台续跑不在需求中。完整当前边界见 [SOP 合同](../../sop/Description/contracts.md)，历史业务/恢复覆盖见 [backlog](../backlog.md)。
 
 ## API create/edit 的写前合同
 

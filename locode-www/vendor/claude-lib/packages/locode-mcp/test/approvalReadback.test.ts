@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  projectBusinessProgress,
   savedTestArtifactFingerprint,
   type BatchProgress,
 } from '@local/claude-code-agent-core/browser';
-import { captureRequirements } from '../../core/src/runtime/batchRequirements.js';
 import { RuntimeAppStateStore } from '../../core/src/runtime/RuntimeAppState.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { LocodeBackendClient } from '../src/client.js';
@@ -16,7 +14,6 @@ import {
 import { MemoryStageRepository } from '../src/stageRepository.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
-import { renderBusinessPlan } from '../src/businessProgressService.js';
 import { getLocodeCapabilityMetadata } from '../src/locodeCapabilityMetadata.js';
 import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -140,8 +137,6 @@ function fixture() {
     revision: '1',
     requirementRevision: '1',
     dependencyRevision: '1',
-    plan: undefined as string | undefined,
-    planRevision: '1',
   };
   const requests: Array<{
     method: string;
@@ -235,10 +230,7 @@ function fixture() {
             },
             ...[
               ['req1', 'requirements.md', 'requirement', state.requirementRevision],
-              ['dep1', 'policy.md', 'reference', state.dependencyRevision],
-              ...(state.plan !== undefined
-                ? [['plan1', 'development-plan.md', 'plan', state.planRevision]]
-                : []),
+              ['dep1', 'policy.md', 'requirement', state.dependencyRevision],
             ].map(([remoteId, name, docType, revision]) => ({
               id: `${remoteId}-node`,
               remoteId,
@@ -261,10 +253,7 @@ function fixture() {
     else if (path === '/app/document/list/app1')
       data = [
         { docId: 'req1', applicationId: 'app1', docName: 'Requirements', docType: 'requirement' },
-        { docId: 'dep1', applicationId: 'app1', docName: 'Policy', docType: 'reference' },
-        ...(state.plan !== undefined
-          ? [{ docId: 'plan1', applicationId: 'app1', docName: 'Plan', docType: 'plan' }]
-          : []),
+        { docId: 'dep1', applicationId: 'app1', docName: 'Policy', docType: 'requirement' },
       ];
     else if (path === '/app/workspace/app1/contents:batch') {
       const body = JSON.parse(String(init?.body));
@@ -275,32 +264,14 @@ function fixture() {
           remoteId: selector.remoteId,
           fileType: 'md',
           nodeRevision:
-            selector.remoteId === 'req1'
-              ? state.requirementRevision
-              : selector.remoteId === 'dep1'
-                ? state.dependencyRevision
-                : state.planRevision,
+            selector.remoteId === 'req1' ? state.requirementRevision : state.dependencyRevision,
           contentRevision:
-            selector.remoteId === 'req1'
-              ? state.requirementRevision
-              : selector.remoteId === 'dep1'
-                ? state.dependencyRevision
-                : state.planRevision,
+            selector.remoteId === 'req1' ? state.requirementRevision : state.dependencyRevision,
           draft: {
             docId: selector.remoteId,
             applicationId: 'app1',
-            docType:
-              selector.remoteId === 'req1'
-                ? 'requirement'
-                : selector.remoteId === 'dep1'
-                  ? 'reference'
-                  : 'plan',
-            docContent:
-              selector.remoteId === 'req1'
-                ? state.source
-                : selector.remoteId === 'dep1'
-                  ? state.dependency
-                  : state.plan,
+            docType: selector.remoteId === 'req1' ? 'requirement' : 'requirement',
+            docContent: selector.remoteId === 'req1' ? state.source : state.dependency,
           },
         })),
       };
@@ -397,7 +368,6 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
           ...verified,
           identity,
           fingerprint: await savedTestArtifactFingerprint(actual.content, identity),
-          requirements: {},
           ...(withDependency ? { dependencies: { [depPath]: dependencyFp } } : {}),
         },
       },
@@ -416,17 +386,7 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
           ]
         : []),
     ],
-    requirements: {
-      source: reqPath,
-      knownIds: [],
-      rows: [],
-      allocations: [
-        { id: 'REQ-1', checks: [{ target: flowPath, pointer: '/id', equals: 'flow1' }] },
-      ],
-    },
   };
-  await captureRequirements(batch, batch.items[0]!, f.state.source);
-  batch.items[1]!.verification!.requirements = { 'REQ-1': batch.requirements!.rows[0]!.revision };
   return batch;
 }
 
@@ -825,7 +785,7 @@ test('fresh publication/resource/instance/node/record changes during readback ar
   }
 });
 
-test('SDK and Agent share the trusted plan ledger; actual agree and reject double terminal readbacks can pass', async () => {
+test('SDK and Agent share the trusted task ledger; actual agree and reject double terminal readbacks can pass', async () => {
   for (const outcome of ['agree', 'reject'] as const) {
     const f = fixture(),
       valueInput = input();
@@ -855,16 +815,24 @@ test('SDK and Agent share the trusted plan ledger; actual agree and reject doubl
   }
 });
 
-test('absent ledger, stale requirement/target/dependency, denied record and missing terminal state stay unverified', async () => {
+test('ordinary plan edits do not gate approval readback for unchanged native targets', async () => {
+  const f = fixture();
+  const batch = await batchFor(f, true);
+  f.state.source = '# Updated plan\n\nContinue implementing the agreed workflow.';
+  f.state.requirementRevision = '2';
+  const sdk = await f.service.readApprovalWithAcceptance(input(), batch);
+  assert.equal(sdk.acceptance.evidence?.state, 'passed', JSON.stringify(sdk));
+});
+
+test('absent ledger, stale target/dependency, denied record and missing terminal state stay unverified', async () => {
   const unbound = fixture();
   assert.equal(
     (await unbound.service.readApprovalWithAcceptance(input())).acceptance.acceptance.state,
     'unverified',
   );
-  for (const kind of ['requirement', 'target', 'dependency', 'permission', 'pending'] as const) {
+  for (const kind of ['target', 'dependency', 'permission', 'pending'] as const) {
     const f = fixture(),
       batch = await batchFor(f, true);
-    if (kind === 'requirement') f.state.source += '\nChanged requirement';
     if (kind === 'target') f.state.draft.flowName = 'Changed definition';
     if (kind === 'dependency') f.state.dependency += '\nChanged policy';
     if (kind === 'permission') f.deny('/res/data/orders');
@@ -878,7 +846,7 @@ test('absent ledger, stale requirement/target/dependency, denied record and miss
 });
 
 test('registered versions changed while observing terminal data cannot attach proof; terminal business disagreement is failed evidence', async () => {
-  for (const kind of ['target', 'requirement', 'dependency'] as const) {
+  for (const kind of ['target', 'dependency'] as const) {
     const f = fixture(),
       batch = await batchFor(f, true);
     f.intercept((path, count) => {
@@ -886,10 +854,6 @@ test('registered versions changed while observing terminal data cannot attach pr
         if (kind === 'target') {
           f.state.draft.flowName = 'Concurrent workflow edit';
           f.state.revision = '2';
-        }
-        if (kind === 'requirement') {
-          f.state.source += '\nNew criterion';
-          f.state.requirementRevision = '2';
         }
         if (kind === 'dependency') {
           f.state.dependency += '\nNew policy';
@@ -926,51 +890,6 @@ test('reject routing/return policies remain unverified instead of treating legit
   }
 });
 
-test('public ordinary plan selection preserves native approval readback with plan acceptance unverified', async () => {
-  const f = fixture(),
-    batch = await batchFor(f);
-  f.state.plan = renderBusinessPlan(
-    '# Development plan\n',
-    projectBusinessProgress(batch, {
-      identity: {
-        applicationId: 'app1',
-        planDocId: 'plan1',
-        generation: '7',
-        nodeRevision: '1',
-        contentRevision: '1',
-      },
-    }),
-  );
-  const read = await f.service.readBusinessProgress({ planDocId: 'plan1' });
-  const acceptancePlan = {
-    planDocId: 'plan1',
-    expectedGeneration: '7',
-    expectedNodeRevision: '1',
-    expectedContentRevision: '1',
-    expectedDigest: read.digest!,
-  };
-  const before = f.state.plan;
-  const result = (await executeLocodeArtifactTool(f.service, name, {
-    ...input(),
-    acceptancePlan,
-  })) as Record<string, any>;
-  assert.equal(result.acceptancePlan.state, 'unverified', JSON.stringify(result));
-  assert.equal(result.acceptancePlan.bindingMatched, true);
-  assert.equal(result.acceptance.evidence, undefined);
-  assert.ok(result.readback);
-  assert.equal(result.progressStage, undefined);
-  assert.equal(f.state.plan, before);
-  f.state.plan += '\nExternal plan edit';
-  f.state.planRevision = '2';
-  const stale = (await executeLocodeArtifactTool(f.service, name, {
-    ...input(),
-    acceptancePlan,
-  })) as Record<string, any>;
-  assert.equal(stale.acceptancePlan.state, 'unverified');
-  assert.equal(stale.acceptance.evidence, undefined);
-  assert.equal(stale.progressStage, undefined);
-});
-
 test('canonical SDK, Agent and stdio registration expose the same strict expectation schema and read-only native effects', () => {
   assert.equal(resolveLocodeToolWireName(name), name);
   const definition = LOCODE_ARTIFACT_TOOLS.find((tool) => tool.name === name)!;
@@ -983,22 +902,8 @@ test('canonical SDK, Agent and stdio registration expose the same strict expecta
   assert.equal(metadata.effects.workspace, 'none');
 });
 
-test('actual MCP SDK transport enforces the same native plan proof and rejects caller-fabricated evidence before read', async () => {
-  const f = fixture(),
-    batch = await batchFor(f);
-  f.state.plan = renderBusinessPlan(
-    '# Development plan\n',
-    projectBusinessProgress(batch, {
-      identity: {
-        applicationId: 'app1',
-        planDocId: 'plan1',
-        generation: '7',
-        nodeRevision: '1',
-        contentRevision: '1',
-      },
-    }),
-  );
-  const read = await f.service.readBusinessProgress({ planDocId: 'plan1' });
+test('actual MCP SDK transport reads approval without plan binding and rejects fabricated evidence before read', async () => {
+  const f = fixture();
   f.service.recordMcpHeartbeat = async () => undefined;
   const server = createLocodeMcpServer(f.service);
   const client = new Client({ name: 'approval-contract', version: '1.0.0' }, { capabilities: {} });
@@ -1011,19 +916,12 @@ test('actual MCP SDK transport enforces the same native plan proof and rejects c
       name,
       arguments: {
         ...input(),
-        acceptancePlan: {
-          planDocId: 'plan1',
-          expectedGeneration: '7',
-          expectedNodeRevision: '1',
-          expectedContentRevision: '1',
-          expectedDigest: read.digest!,
-        },
       },
     });
     const result = proof.structuredContent?.result as Record<string, any>;
     assert.ok(result.readback);
     assert.equal(result.acceptance.evidence, undefined);
-    assert.equal(result.acceptancePlan.state, 'unverified');
+    assert.equal(result.acceptancePlan, undefined);
     const count = f.requests.length;
     const fabricated = await client.callTool({
       name,

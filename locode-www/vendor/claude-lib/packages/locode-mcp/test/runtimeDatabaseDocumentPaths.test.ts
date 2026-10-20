@@ -46,6 +46,10 @@ function fixture(
   const calls: Array<{ operation: string; artifacts: unknown[] }> = [];
   const preparation: unknown[] = [];
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'TestOnt01',
     validateArtifactsWithContext: async (artifacts: unknown[]) => {
       calls.push({ operation: 'validate', artifacts });

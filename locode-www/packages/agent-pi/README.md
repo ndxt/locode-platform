@@ -7,7 +7,7 @@ contract. A running user supplement is saved before acknowledgment, then joins t
 next safe model request in the original root run. `user_input_status: applied` means
 added to that actual request, with its run/request IDs; it grants no permission and
 does not prove model adoption or business success. Pending entries and their stable
-message IDs survive compaction, Stop, failure, checkpoint and reconstruction. Only a
+message IDs survive compaction, Stop, failure, durable snapshot persistence and reconstruction. Only a
 new manual send resumes a stopped run; enqueue never starts another send. Attachment
 preparation/save failures retain the caller's draft. See the shared runtime README
 for the full queue receipt and two-stage persistence contract.
@@ -25,7 +25,7 @@ sessions linked to their parent.
 Pi does not support the per-send policies `maxCompletedModelRequests`, `maxRunMs`,
 `stopOnOutputTokenLimit`, or `maxConsecutiveUnchangedToolResults`. A defined value
 is rejected with `unsupported_execution_policy` before any model request, Skill
-preload, user-message append, or checkpoint reset. Undefined optional values keep
+preload or user-message append. Undefined optional values keep
 ordinary sends unchanged; an unsupported policy is never silently ignored.
 
 `ToolSearch` is provided by the shared browser-safe core. Pi owns its tool selection
@@ -61,18 +61,26 @@ partition message/tool-result estimates; they are not additional tokens or bille
 
 Batch work uses the shared durable ledger independently of transcript compaction.
 Register the complete scope with `TodoWrite.batch`, then request `verify` after
-writing each small group. Host verifiers reread actual saved content; todo ticks do
-not establish completion. Resumed runs restore the ledger before more mutations,
+saving the relevant targets. Host verifiers reread actual saved content; todo ticks do
+not establish completion. Resumed runs consult records relevant to the current assignment,
 and uncertain save responses are reread without automatically replaying writes.
-Premature answers continue while work remains; repeated stops without progress
-retain an unfinished checkpoint. Unsupported verification and explicit blockers
+Premature answers continue while current assigned work remains; repeated stops without progress
+report task_stalled while retaining the unfinished durable snapshot. Unsupported verification and explicit blockers
 stay visible, and structural checks do not prove full business acceptance.
 
-For an agreed bounded run, `TodoWrite.checkpoint:{reason}` stops tool dispatch and returns
-`batch_checkpoint`. It retains the full ledger, including unknown writes and unallocated
-requirements, without marking the task settled. Remaining tools in the same response are
-recorded as not executed. Reconstruction preserves the checkpoint; only a new user send resumes.
-Text CHECKPOINT_READY does not replace this operation. Unrestricted work still continues.
+Ordinary progress recording and internal session persistence do not stop the run. A stored
+snapshot is not a model-callable pause command and does not require another user continue. Continue the
+complete current assignment without a fixed file/batch quota. Respect explicit user stops, real
+permission decisions and runtime limits; preserve unfinished work and uncertain original receipts.
+Historical ledger entries are evidence for affected targets, not a gate on unrelated user input.
+An unchanged saved snapshot is deduplicated only while that storage's latest successful owner
+is the same session and ledger object. Owner switches, failures, overlapping writes and restore
+races cannot reuse an older snapshot; real
+intent and verification evidence still persist at their original boundaries. Ordinary todos do not
+clone the ledger. `updates` accepts at most ten entries per call, without a pause or work quota.
+`completionScope` separates current-send counts from optional `ledger` history counts, which include
+the current targets. Remaining excludes blocked; unfinished reporting includes blocked. Neither
+counting scope proves that a whole Markdown plan is complete.
 
 `TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
 binds downstream evidence to their content fingerprints, reopens only affected dependents after
@@ -80,10 +88,10 @@ change or unreadable evidence, and rereads ancestors for explicit verification. 
 dangling identities are rejected before replacing state. Dependency waits retain the full
 denominator; an upstream decision stops both engines without false completion or repeated stalls.
 
-`batch.requirementSource` binds the authoritative plan inventory through the same host readback.
-Its explicit requirement IDs and checks survive compaction and omission, contribute to the shared
-completion gate and are paged through `TodoWrite.list kind:requirements`. Unallocated requirements
-and unknown targets remain unresolved; requirement changes invalidate only mapped target evidence.
+Requirements and plans remain ordinary documents; they are not parsed into machine requirement
+rows or allocation tables. Reading a whole Markdown file to preserve manual content does not
+automatically register whole-document acceptance; register that target only when the current
+assignment requires complete saved-source verification. Actual target checks and dependencies remain available.
 The shared `equalsFrom` checks compare fresh upstream document or native identity fields. Declared
 dependencies order the reads; missing values cannot pass and changed native identities reopen
 review even with identical content. Only referenced values live within the verification pass.
@@ -92,7 +100,7 @@ Both engines expose the root-only `TodoWrite.allocateDatabase` planning correcti
 verifiers confirm real draft/metadata identities and table name, and a full ledger fingerprint CAS
 atomically replaces one unsaved `.db.json` plus three same-resource pending layer plans with three
 canonical DB layer targets. Compatible existing native targets retain frozen intent and history;
-checks, scopes, dependencies and source obligations remain mandatory and fully audited. Conflicting
+checks, scopes and dependencies remain fully audited. Conflicting
 or ambiguous mappings reject the whole operation. This creates no business resource and assigns no
 completion; affected layers require ordinary fresh verification. See the active `locode-db`
 validation-rules contract for input and rejection conditions.

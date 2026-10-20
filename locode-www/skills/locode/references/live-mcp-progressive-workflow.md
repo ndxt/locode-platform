@@ -4,13 +4,12 @@ Use this workflow for ordinary live MCP creation of a multi-file Locode business
 goal is to expose useful progress after every committed folder or file while keeping static ids and
 cross-file references stable.
 
-For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint the selected plan
-before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
-with authoritative backend readback. The file-level receipts below feed that durable plan.
-Selected `plan` documents use that reference's plan read/stage and session-binding protocol.
-Other embedded Markdown notes use automatic workspace synchronization: reuse the actual saved
-ID/type and compare complete remote source. The artifact commit sequence below does not require
-committing an already synchronized note again.
+For explicitly delegated long or multi-stage work, also follow `durable-task-workflow.md`: use
+the original session, read the next task's materials and preserve actual tool receipts. Update
+ordinary Markdown progress at agreed points when assigned; no plan binding or automatic progress
+projection is required. Embedded plans and notes use normal workspace Read/Edit/save and native
+readback: reuse the actual saved ID/type and compare complete remote source. The artifact commit
+sequence below does not require committing an already synchronized note again.
 Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
 is backend evidence and does not satisfy the host's read guard.
 
@@ -21,14 +20,12 @@ stores PAT secret hashes and metadata alongside Session storage: Session Redis w
 database when `false`. PATs are not browser Session records. A storage change does not transfer
 credentials between stores; diagnose authentication failures before resuming uncertain writes.
 
-When the user bounds the current run to a small batch, keep the complete TodoWrite target and
-requirement ledger. After the agreed batch (or its exact diagnostic limit), call
-`TodoWrite {"checkpoint":{"reason":"agreed boundary, observed progress and remaining work"}}`.
-This stops queued tools and the current run with `batch_checkpoint`; it does not mark the task
-complete. A text-only CHECKPOINT_READY is insufficient. Resume only on a new user instruction,
-read uncertain writes first, and never shrink the full target/requirement denominator.
-Without a user-selected stopping boundary, save progress and proceed to the next dependency-ready
-batch in the same run. A successful file cycle is a recovery point, not a reason to wait for "continue".
+Follow the developer's complete current assignment. Save actual progress and continue the next
+dependency-ready work in the same run; a successful file cycle, todo update or internal persistence
+does not pause execution. Do not add a fixed number of files or diagnostic attempts as a stopping
+boundary. Respect an explicitly requested pause, actual permission decision and runtime limit,
+retaining the remaining work and original uncertain receipts. Historical ledger entries do not
+expand or block an unrelated new assignment; consult them only for the affected targets.
 
 ## 1. Freeze Scope And Stable Ids
 
@@ -250,11 +247,11 @@ explicitly requested database operation through `locode-db` and its own preview/
 - Stop the failed dependency branch immediately; do not stage or commit artifacts that reference a
   failed or missing dependency.
 - Treat a missing/mismatched revision, tree node, `published` flag, or `file_read` content as a
-  failed checkpoint even when the commit call itself returned without an error.
+  unresolved save even when the commit call itself returned without an error.
 - Preserve every successfully committed folder and file. Do not perform automatic rollback,
   deletion, or compensating overwrite.
-- Report the last successful checkpoint, the failed artifact, and the blocked dependents. Resume
-  from that checkpoint with the original frozen ids after the problem is resolved.
+- Report the confirmed saved results, the failed artifact, and the blocked dependents. Continue
+  independent authorized work; recover the affected artifact with its original frozen ids when resolved.
 - Independent branches may continue only when their ids, folders, and references do not depend on
   the failed branch.
 

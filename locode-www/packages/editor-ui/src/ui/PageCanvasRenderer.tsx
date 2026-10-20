@@ -314,7 +314,11 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       }
     >
       <span className="stage-debug-indicator__dot" />
-      <span>{debugPaused ? i18n.t('shellChrome.pageCanvas.paused', { ns: 'editorUi' }) : i18n.t('shellChrome.pageCanvas.running', { ns: 'editorUi' })}</span>
+      <span>
+        {debugPaused
+          ? i18n.t('shellChrome.pageCanvas.paused', { ns: 'editorUi' })
+          : i18n.t('shellChrome.pageCanvas.running', { ns: 'editorUi' })}
+      </span>
       <span className="stage-debug-indicator__epoch">#{debugRunEpoch}</span>
     </div>
   ) : null;
@@ -581,7 +585,6 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       zoomOut: () => zoomRef.current.zoomCanvasOut(),
       resetZoom: () => zoomRef.current.resetCanvasZoom(),
       fitCanvas: () => zoomRef.current.fitCanvasToViewport(),
-      centerCanvas: () => zoomRef.current.centerCanvasStage(),
       focusSelection: () => zoomRef.current.focusCanvasSelection(),
       revealTarget: async (target) => {
         if (target.kind !== 'schema-node') {
@@ -817,7 +820,6 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
           onSelectTool={() => setActiveCanvasTool('select')}
           onPanTool={() => setActiveCanvasTool('pan')}
           onFit={() => fitCanvasToViewport()}
-          onCenter={() => zoom.centerCanvasStage()}
           onFocusSelection={() => zoom.focusCanvasSelection()}
         />
         <CanvasZoomHud

@@ -24,6 +24,10 @@ for (const saved of [
     });
     const tools = createLocodeArtifactRuntimeTools({
       applicationId: 'app1',
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       observedProjectGeneration: () => '7',
       readFile: async () => saved,
       validateArtifactsWithContext: async (artifacts: LocodeArtifactInput[]) => {

@@ -116,6 +116,16 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
     fileCalls.push(input);
     return structuredClone({ ref, content: definition }) as never;
   };
+  const readFixtureFile = service.readFile;
+  const withNativeSignal = service.withRequestSignal.bind(service);
+  service.withRequestSignal = (signal) => {
+    const scoped = withNativeSignal(signal);
+    scoped.readFile = async (input) => {
+      signal.throwIfAborted();
+      return readFixtureFile(input);
+    };
+    return scoped;
+  };
   const verifier = createLocodeArtifactRuntimeTools(service, options).find(
     (tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   )!.taskVerification!;
@@ -144,13 +154,13 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
     set definition(value) {
       definition = value;
     },
-    set local(value) {
+    set local(value: Record<string, unknown>) {
       local = value;
     },
-    set diagnostics(value) {
+    set diagnostics(value: unknown) {
       diagnostics = value;
     },
-    set revisions(value) {
+    set revisions(value: Record<string, unknown>) {
       revisions = value;
     },
     set mutation(value: () => void) {

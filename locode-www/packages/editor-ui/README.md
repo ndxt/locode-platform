@@ -50,6 +50,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 
 共享画布鹰眼通过 `CanvasZoomHud.onMinimapViewportChange`（或 `CanvasMinimap.onViewportChange`）回传世界坐标中的视口左上角 `{ x, y }`。宿主负责更新滚动位置或图形视口并保持现有缩放；未提供回调时仅展示预览。点击视口外部会居中定位，拖动视口保留抓取偏移，拖动期间固定投影范围以避免边界变化引起抖动。
 
+画布工具栏统一提供选择、抓手、适应画布和定位所选节点；适应画布同时调整缩放并将内容居中。宿主命令、菜单和快捷键沿用适应画布 `Shift+1` 及定位所选节点 `Shift+3`，不再提供独立的居中画布操作。自定义工具按钮可通过 `onPointerEnter` / `onPointerLeave` 展示悬停菜单。
+
 ## 当前稳定宿主边界
 
 `usePluginContext` 按宿主实际能力透传可选的 `backend.captureProjectGeneration`，调用时读取最新宿主实现，保留 BIGINT 字符串及版本守卫异常。不支持该能力的宿主保持缺失，插件不能伪造项目代数或跳过版本保护。

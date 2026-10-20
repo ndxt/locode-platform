@@ -29,6 +29,10 @@ for (const mode of ['embedded', 'stdio'] as const) {
       };
       const service = {
         applicationId: 'fixture-app',
+        withRequestSignal(signal: AbortSignal) {
+          signal.throwIfAborted();
+          return this;
+        },
         recordMcpHeartbeat: async () => undefined,
         recordMcpActivity: async () => undefined,
         runGateway: async () => {
@@ -46,6 +50,7 @@ for (const mode of ['embedded', 'stdio'] as const) {
           agentId: 'fixture-agent',
           services: {
             sessionId: 'fixture-session',
+            abortSignal: new AbortController().signal,
             currentDirectory: '',
             permissionChannel: {
               async *request() {
@@ -70,7 +75,10 @@ for (const mode of ['embedded', 'stdio'] as const) {
             arguments: input,
           });
           assert.equal(Boolean(response.isError), failed);
-          assert.deepEqual(response.structuredContent?.result, result);
+          assert.deepEqual(
+            (response.structuredContent as { result?: unknown } | undefined)?.result,
+            result,
+          );
         } finally {
           await client.close();
           await server.close();

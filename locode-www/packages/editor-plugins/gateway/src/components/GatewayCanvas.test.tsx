@@ -26,6 +26,7 @@ import {
 import { buildGatewayNodeHandles, type GatewayEdge, type GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 import { GatewayDefinitionView } from './GatewayDefinitionView';
+import { GatewayOutlinePanel } from './GatewayOutlinePanel';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -36,15 +37,15 @@ afterEach(() => {
 });
 
 class ResizeObserverMock {
-  observe() {}
-  disconnect() {}
-  unobserve() {}
+  observe() { }
+  disconnect() { }
+  unobserve() { }
 }
 
 class DOMMatrixReadOnlyMock {
   m22 = 1;
 
-  constructor(_transform?: string) {}
+  constructor(_transform?: string) { }
 }
 
 function createDataTransferMock(initial: Record<string, string> = {}): DataTransfer {
@@ -71,7 +72,7 @@ function createDataTransferMock(initial: Record<string, string> = {}): DataTrans
       store.set(format, data);
       this.types = Array.from(store.keys());
     },
-    setDragImage() {},
+    setDragImage() { },
   } as unknown as DataTransfer;
 }
 
@@ -480,11 +481,11 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('抓手工具（H）')).toBeInTheDocument();
     expect(screen.getByTitle('自动布局')).toBeInTheDocument();
     expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
-    expect(screen.getByTitle('适应图形 (Shift+1)')).toBeInTheDocument();
+    expect(screen.getByTitle('适应画布 (Shift+1)')).toBeInTheDocument();
     expect(screen.getByTitle('聚焦选中节点 (Shift+3)')).toBeInTheDocument();
   });
 
-  it('opens the auto-layout direction menu after pressing the layout button for one second', () => {
+  it('opens the layout menu on hover and keeps it open while moving onto its options', () => {
     vi.useFakeTimers();
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
@@ -515,18 +516,33 @@ describe('GatewayCanvas', () => {
     );
 
     const autoLayoutButton = screen.getByTitle('自动布局');
-    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    fireEvent.pointerUp(autoLayoutButton);
-    fireEvent.click(autoLayoutButton);
+    fireEvent.pointerEnter(autoLayoutButton);
 
-    expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
+    const menu = screen.getByRole('menu', { name: '自动布局方向' });
+    expect(menu).toBeInTheDocument();
     expect(onNodesChange).not.toHaveBeenCalled();
     expect(screen.getByRole('menuitem', { name: '横向布局' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: '纵向布局' })).toBeInTheDocument();
 
+    fireEvent.pointerLeave(autoLayoutButton);
+    act(() => {
+      vi.advanceTimersByTime(75);
+    });
+    fireEvent.pointerEnter(menu);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(screen.getByRole('menu', { name: '自动布局方向' })).toBeInTheDocument();
+
+    fireEvent.pointerLeave(menu);
+    act(() => {
+      vi.advanceTimersByTime(150);
+    });
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
+    fireEvent.contextMenu(autoLayoutButton);
+    expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
+
+    fireEvent.pointerEnter(autoLayoutButton);
     fireEvent.click(screen.getByRole('menuitem', { name: '横向布局' }));
     expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
@@ -763,6 +779,84 @@ describe('GatewayCanvas', () => {
       'script-1',
     );
     expect(screen.getByTestId('gateway-inspector-has-update')).toHaveTextContent('yes');
+  });
+
+  it('keeps outline node properties through automatic centering and zooming, then clears them on a pane click', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+    const initialNodes: GatewayNode[] = [
+      {
+        id: 'outline-script',
+        type: 'script',
+        position: { x: 640, y: 480 },
+        data: {
+          kind: 'script',
+          label: '大纲脚本',
+          config: { scriptType: 'js', scriptText: 'return 1;' },
+        },
+      } as GatewayNode,
+    ];
+    const onDocumentChange = vi.fn();
+    const onDirty = vi.fn();
+    function ControlledCanvas() {
+      const [nodes, setNodes] = React.useState(initialNodes);
+      return (
+        <GatewayCanvas
+          documentId="outline-api"
+          nodes={nodes}
+          edges={[]}
+          onNodesChange={setNodes}
+          onEdgesChange={vi.fn()}
+          onDocumentChange={onDocumentChange}
+          onDirty={onDirty}
+        />
+      );
+    }
+    const { container } = render(
+      <>
+        <ControlledCanvas />
+        <GatewayOutlinePanel />
+        <GatewayInspectorStateProbe />
+      </>,
+    );
+    const viewport = container.querySelector<HTMLElement>('.react-flow__viewport')!;
+    const beforeCenter = viewport.style.transform;
+
+    fireEvent.click(await screen.findByRole('button', { name: /大纲脚本/ }));
+
+    await waitFor(() => expect(viewport.style.transform).not.toBe(beforeCenter));
+    expect(viewport.style.transform).not.toContain('NaN');
+    expect(screen.getByTestId('gateway-inspector-selected-node')).toHaveTextContent(
+      'outline-script',
+    );
+
+    const beforeZoom = viewport.style.transform;
+    fireEvent.click(screen.getByTitle('放大'));
+    await waitFor(() => expect(viewport.style.transform).not.toBe(beforeZoom));
+    expect(screen.getByTestId('gateway-inspector-selected-node')).toHaveTextContent(
+      'outline-script',
+    );
+    expect(onDocumentChange).not.toHaveBeenCalled();
+    expect(onDirty).not.toHaveBeenCalled();
+
+    const pane = container.querySelector('.react-flow__pane')!;
+    const pointerDown = new MouseEvent('pointerdown', {
+      bubbles: true,
+      button: 0,
+      clientX: 20,
+      clientY: 20,
+    });
+    Object.defineProperty(pointerDown, 'isPrimary', { value: true });
+    fireEvent(pane, pointerDown);
+    fireEvent(
+      pane,
+      new MouseEvent('pointerup', { bubbles: true, button: 0, clientX: 20, clientY: 20 }),
+    );
+    expect(screen.getByTestId('gateway-inspector-selected-node')).toBeEmptyDOMElement();
   });
 
   it('uses document meta when building variable options for selected node config', async () => {
@@ -1007,12 +1101,7 @@ describe('GatewayCanvas', () => {
 
     vi.useFakeTimers();
     const autoLayoutButton = screen.getByTitle('自动布局');
-    fireEvent.pointerDown(autoLayoutButton, { button: 0 });
-    act(() => {
-      vi.advanceTimersByTime(1000);
-    });
-    fireEvent.pointerUp(autoLayoutButton);
-    fireEvent.click(autoLayoutButton);
+    fireEvent.pointerEnter(autoLayoutButton);
     fireEvent.click(screen.getByRole('menuitem', { name: '纵向布局' }));
 
     expect(onNodesChange).toHaveBeenCalledTimes(1);
@@ -1107,7 +1196,7 @@ describe('GatewayCanvas', () => {
     expect(screen.getByTitle('自动布局')).toBeDisabled();
     expect(screen.queryByTitle('布局方向')).not.toBeInTheDocument();
 
-    fireEvent.pointerDown(screen.getByTitle('自动布局'), { button: 0 });
+    fireEvent.pointerEnter(screen.getByTitle('自动布局'));
     expect(screen.queryByRole('menu', { name: '自动布局方向' })).not.toBeInTheDocument();
   });
 

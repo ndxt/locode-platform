@@ -8,7 +8,7 @@ Agent Bubble uses current-user/current-application business capabilities, not th
 ## From evidence to dependent work
 
 1. For new or disputed requirements, use `locode-requirements`. Preserve the confirmed source
-   version, stable requirement IDs, pending decisions and acceptance clauses. Existing reviewed
+   version, relevant clauses, pending decisions and acceptance conditions; numbering is optional. Existing reviewed
    requirements can be consumed directly; reformatting them is not a prerequisite.
 2. If the developer chooses ontology, use `locode-ontology` to iteratively review the needed
    objects, relations, actions, states and roles. Retain decisions and source/element mappings.
@@ -17,18 +17,20 @@ Agent Bubble uses current-user/current-application business capabilities, not th
 3. Use `skill://locode/references/sop-plan-guidance.md` to tailor helpful steps to the developer's
    intent, scale, industry, familiarity, concrete risk and requirement certainty. Guidance is
    optional and can be changed; confirmed deliverables and unperformed checks remain explicit.
-   Discover `mcp__locode_plan__read` to select the real `planDocId` and read its complete Markdown.
+   Resolve the named plan through ordinary file search/read and read its relevant complete source.
    If a requested new plan is absent, embedded ShenBi uses `mcp__locode_plan_host__create_plan`
    with project-relative `path`, complete `source` and `expectedAbsent:true`; read back the actual
    saved ID/type. Ordinary Write does not create a typed plan, and pending sync must not recreate it.
    An overall plan supplies context; a selected local plan owns the current module's detailed work.
-   For continuous work, follow `skill://locode/references/durable-task-workflow.md`: bind that plan
-   and its task IDs to the session, record full execution state in the browser ledger, and continue
-   dependency-ready batches while the IDE is open. Use
+   For explicitly delegated continuous work, follow
+   `skill://locode/references/durable-task-workflow.md`: retain the original session and existing
+   execution records, then continue dependency-ready development, review and tests while the IDE
+   is open. Ordinary progress recording does not stop the run. There is no binding or task-ID
+   mapping prerequisite, and historical ledger entries do not control unrelated new work. Use
    `skill://locode/references/cross-domain-acceptance.md` for requirement coverage and current
-   evidence, without adding JSON blocks to the plan. After saved artifact readback, merge actual
-   progress into ordinary Markdown, stage against the exact read baseline, review/commit and read
-   back. Failed plan synchronization does not repeat successful artifact writes. Plan notes refer
+   evidence. Update progress in ordinary Markdown at the agreed milestones when assigned, using
+   normal document save/readback. Failed plan saving does not repeat successful artifact writes
+   or prevent independent work. Plan notes refer
    to earlier observations; runtime acceptance still needs current source/target evidence.
 4. Resolve the actual owning business module before creating dependent tables, pages, APIs or
    workflows. Reuse a suitable confirmed module; when a new module is in scope, follow

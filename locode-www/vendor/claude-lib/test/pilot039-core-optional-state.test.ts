@@ -14,9 +14,7 @@ import {
 } from '../packages/core/src/protocol/trace.js';
 import { reconcileBatchDependencies } from '../packages/core/src/runtime/batchDependencies.js';
 import type { BatchItem, BatchProgress } from '../packages/core/src/runtime/batchProgress.js';
-import { captureRequirements } from '../packages/core/src/runtime/batchRequirements.js';
 import { canonical } from '../packages/core/src/runtime/batchValues.js';
-import { projectBusinessProgress } from '../packages/core/src/runtime/businessProgress.js';
 import { toolError } from '../packages/core/src/tools/types.js';
 
 describe('PILOT-039 core optional state contracts', () => {
@@ -175,86 +173,6 @@ describe('PILOT-039 core optional state contracts', () => {
     expect(Object.hasOwn(dependent, 'verification')).toBe(true);
     expect(canonical(dependent)).toContain('"verification":undefined');
     expect(canonical(structuredClone(dependent))).toBe(canonical(dependent));
-  });
-
-  it('clears a stale requirement fingerprint when a valid source has none', async () => {
-    const source: BatchItem = {
-      path: 'requirements',
-      status: 'completed',
-      checks: [],
-      verification: {
-        saved: true,
-        valid: true,
-        checksPassed: true,
-        readback: 'matched',
-        checkedAt: 1,
-        details: [],
-      },
-    };
-    const requirements = {
-      source: 'requirements',
-      knownIds: ['REQ-1'],
-      rows: [],
-      sourceFingerprint: 'stale',
-      error: 'stale failure',
-    };
-    const batch: BatchProgress = {
-      id: 'phase',
-      objective: 'Read source',
-      scopes: [{ id: 'phase', objective: 'Read source', targets: ['requirements'] }],
-      items: [source],
-      requirements,
-    };
-    await captureRequirements(batch, source, {
-      requirements: [{ id: 'REQ-1', criterion: 'Confirmed', checks: [] }],
-    });
-    expect(requirements.sourceFingerprint).toBeUndefined();
-    expect(requirements.error).toBeUndefined();
-    expect(Object.hasOwn(requirements, 'sourceFingerprint')).toBe(true);
-    expect(Object.hasOwn(requirements, 'error')).toBe(true);
-  });
-
-  it('projects corrected-check evidence without undefined or private verification fields', () => {
-    const item: BatchItem = {
-      path: 'page',
-      status: 'pending',
-      checks: [],
-      checkRevisions: [
-        {
-          at: 1,
-          reason: 'Confirmed predicate',
-          previous: { pointer: '/mode', equals: 'old' },
-          replacement: { pointer: '/mode', equals: 'new' },
-          verification: {
-            saved: true,
-            valid: true,
-            checksPassed: true,
-            readback: 'matched',
-            checkedAt: 1,
-            details: ['private evidence'],
-          },
-        },
-      ],
-    };
-    const batch: BatchProgress = {
-      id: 'phase',
-      objective: 'Review page',
-      scopes: [{ id: 'phase', objective: 'Review page', targets: ['page'] }],
-      items: [item],
-    };
-    const progress = projectBusinessProgress(batch, {
-      identity: {
-        applicationId: 'app',
-        planDocId: 'plan',
-        generation: '1',
-        nodeRevision: '1',
-        contentRevision: '1',
-      },
-    });
-    expect(JSON.stringify(progress)).not.toContain('private evidence');
-    expect(progress.targets).toMatchObject([
-      { checkRevisions: [{ verification: { checkedAt: 1 } }] },
-    ]);
   });
 
   it('omits an absent tool error code while preserving a supplied code and falsy data', () => {

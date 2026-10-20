@@ -1,10 +1,12 @@
 # 运行监控、日志与故障定位
 
-更新2026-10-14。业务日志与已有统计是当前能力，Prometheus/Grafana/OpenTelemetry等仍是条件建设方案，未由旧设计稿证明已部署。
+更新2026-10-20。业务日志与已有统计是当前能力，Prometheus/Grafana/OpenTelemetry等仍是条件建设方案，未由旧设计稿证明已部署。
 
 ## 当前日志与统计
 
 CallApiLog/Detail记录API执行、耗时与节点信息，OperationLog记录关键操作；项目统计按真实applicationId范围查询CallApiLogController app-summary/app/top-active/top-failed。调用次数doc_count与successPieces/errorPieces处理条数不同，不能混算。后台读取失败显示错误/重试，不显示伪造零值。
+
+后台默认使用Boot/Logback；[application.properties](../../../locode-background-apis/src/main/resources/application.properties)的两个标准console/file格式属性复用原生replace，在消息和异常原因链的输出中省略框架`With data:` SQL绑定参数行。保留时间、级别、线程、logger、SQL模板、异常类型及堆栈；不修改异常对象、数据库操作或用户YAML，不引入自定义日志处理器。`SqlParameterLoggingTest`直接读取该配置，用真实框架异常验证大正文、原因链和普通多行日志；只证明日志输出收敛，不代表业务正文被裁剪或数据库故障已解决。
 
 ES映射和客户端版本需一致：当前代码客户端以7.17系列配置为准，历史故障是core 7.17.29与后台Boot BOM 8.18.8选择冲突。requestIp是keyword，不配置ik analyzer；successPieces/errorPieces/apiType为integer，runBegin/End为date epoch_millis。错误动态mapping或创建失败可仅见logger.error，不能据接口空结果判定索引正确。
 

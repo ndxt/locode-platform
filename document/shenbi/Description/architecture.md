@@ -29,21 +29,21 @@ Max 为默认 `claude` 引擎；Mini 保持浏览器安全，支持 Locode Runti
 
 ## 持久工作与运行所有者
 
-任务账本独立于 transcript，完整来源、目标、约束、版本与未知写入不会因上下文压缩丢失。TodoWrite 对小组成果调用宿主独立 verifier，最终状态来自实际内容与范围检查，模型文字或勾选项不充当证明。来源变化只失效相关后继。
+工具执行记录独立于 transcript，相关目标、约束、版本与未知写入不会因上下文压缩丢失。TodoWrite 对小组成果调用宿主独立 verifier，最终状态来自实际内容与范围检查，模型文字或勾选项不充当证明。来源变化只失效相关后继。
 
-显式 checkpoint 停止后续派发；仅新的用户 send 恢复。许可等待、模型流、退避和保存等待中的停止区分用户暂停、transport 中断、维护停止与 provider 错误。宿主刷新和重连不自动解除原暂停，也不重放未知写入。
+普通记账与技术存储不停止运行，不提供模型可调用的停止 checkpoint。按当前完整委托连续推进；历史账本不驱动无关新请求。用户停止或中断后仅新的用户 send 恢复。许可等待、模型流、退避和保存等待中的停止区分用户暂停、transport 中断、维护停止与 provider 错误。宿主刷新和重连不自动解除原暂停，也不重放未知写入。
 
 Max/Mini 的隔离恢复测试不证明真实 GLM 同条件恢复、UI 刷新/重连后的单一执行所有者或长期连续运行压力已验收。这些覆盖限制保留在[遗留 A09](../backlog.md)，恢复时仍须核对原会话、暂停与未知回执。
 
 ## 普通 MD 计划与持续开发
 
-第一期实现与当前真源为 [SOP 计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)，集成/长期模型验收另核定。用户入口统一为文件树普通 Markdown `plan`，独立进度工作台/命令及正文 `locode-progress` JSON 合同已从活跃实现移除。MD记录目标、稳定任务/验收ID、风险和可读进展，Runtime内部BatchProgress保持完整结构化执行账本；正常多批持久化不调用停止型checkpoint。
+当前边界见 [SOP 合同](../../sop/Description/contracts.md)。计划是文件树中的普通 Markdown plan 文档，按六因素提供可裁剪指导；章节/编号可选，开发者可改、跳过或关闭建议。多份计划以正文实际 ID/链接按需关联，不建强制总体计划或新阶段状态。
 
-共用 `mcp__locode_plan__read/stage` 读取完整MD/native基线并暂存合并正文；Browser根会话的单一 `mcp__locode_plan_host__bind_plan` 用bind/status/detach关联明确任务、原session/engine与owner。存储代理先写真实batch到IndexedDB，再用pendingPlanSync和原工件stage/commit/CAS保存可读执行进展；工件成功计划失败不重放工件，unknown只读原operation。
+开发者自行执行，或明确委托 ShenBi 研发、审核、测试及更新进度。委托后使用原会话、已有工具循环和内部执行记录持续完成就绪工作；普通持久化不停止运行。进度在约定节点通过普通文件读写保存，不依赖计划绑定、机器映射、自动投影或第二次计划保存。创建/讨论计划本身不启动实施。
 
-SOP按六因素裁剪，以对话帮助开发者自主选择。多计划可分工，总体关联只用正文实际文档ID/链接；没有新增typed父关系或强制默认计划。Web Locks保护同origin/owner的session与绑定plan send，重复send拒绝，无Web Locks时不伪称跨标签互斥。恢复限定同浏览器存储域、站点、应用/租户/用户及原引擎，继续原session；跨设备不共享执行所有权，多计划重合工件仍按原生CAS保护。
+通用 session 单 owner、原生身份、版本/CAS、权限与未知回执保护保持；计划保存失败不重做业务成果或阻断独立任务。刷新/中断后用户明确继续原 session，仅查下一工作相关记录，不全量扫描或重绑。多计划重合工件仍由原生写保护处理，不宣称跨设备/全局工件锁；关闭页面后续跑不在范围。
 
-刷新/中断后由用户继续，不自动send；关闭页面后持续工作现在及以后均不是需求。代码接线不证明真实模型长期压力、浏览器全部恢复或净收益通过，这些限制仍留[A09](../backlog.md)与[SOP验证](../../sop/Description/testing.md)。
+既有恢复、长期模型及业务现场证据保留原限制；不以本轮简化补记通过，也不把已删除机制的覆盖或两个迭代变成当前计划功能的验收门槛。当前简化矩阵见 [SOP 验证](../../sop/Description/testing.md)。
 
 ## 已交付范围与限制
 

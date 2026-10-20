@@ -200,7 +200,6 @@ export type {
   AskUserQuestionParseResult,
   RuntimeTool,
   TaskVerificationServices,
-  TaskVerificationContentProjection,
   AtomicTextWriteInput,
   AtomicTextWriteResult,
   ToolExecutionContext,
@@ -258,24 +257,12 @@ export {
   restoreBatch,
   verifyBatchTargets,
   batchDisposition,
+  selectBatchTargets,
+  settleCompletedBatch,
+  todoWriteTargets,
+  updateBatchTargets,
 } from './runtime/batchProgress.js';
 export type { BatchProgress } from './runtime/batchProgress.js';
-export {
-  projectBusinessProgress,
-  validateBusinessProgress,
-  listBusinessProgress,
-  businessProgressToBatch,
-} from './runtime/businessProgress.js';
-export type {
-  BusinessProgress,
-  BusinessProgressIdentity,
-  BusinessProgressTarget,
-  BusinessProgressArtifactIdentity,
-  BusinessProgressEvidence,
-  BusinessProgressLayer,
-  BusinessProgressEvidenceState,
-  BusinessProgressProjectionOptions,
-} from './runtime/businessProgress.js';
 export * from './runtime/researchSources.js';
 export * from './runtime/researchSourceCatalog.js';
 export * from './runtime/modelResearchSearch.js';

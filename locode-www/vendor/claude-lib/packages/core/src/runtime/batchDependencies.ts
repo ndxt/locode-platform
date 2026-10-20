@@ -45,9 +45,9 @@ export function dependencyFingerprints(
 }
 
 /** Invalidate the dependency closure, never unrelated evidence or a genuine external blocker. */
-export function reconcileBatchDependencies(batch: BatchProgress): void {
+export function reconcileBatchDependencies(batch: BatchProgress, selected = batch.items): void {
   const byPath = new Map(batch.items.map((item) => [item.path, item]));
-  for (const item of orderedBatchItems(batch)) {
+  for (const item of orderedBatchItems(batch, selected)) {
     if (!item.dependencies?.length) continue;
     const waiting = item.dependencies.filter((path) => {
       const source = byPath.get(path)!;

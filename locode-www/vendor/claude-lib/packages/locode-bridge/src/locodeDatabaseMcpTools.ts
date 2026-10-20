@@ -17,7 +17,11 @@ export const LOCODE_DB_HOST_SELECT_TARGETS_TOOL_NAME = 'mcp__locode_db_host__sel
 
 /** Catalog read port. The production host supplies native service reads, not UI cleanup commands. */
 export interface LocodeDatabaseMcpToolBridge {
-  executeCommand(commandId: string, payload?: unknown): Promise<unknown> | unknown;
+  executeCommand(
+    commandId: string,
+    payload?: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> | unknown;
 }
 
 export function createLocodeDatabaseMcpTools(
@@ -49,8 +53,8 @@ export function createLocodeDatabaseMcpTools(
             return { content: JSON.stringify(data), data };
           }
           const current = targets
-            ? await targets.read(rootSessionId(context))
-            : await discoverLocodeDatabaseTargets(bridge);
+            ? await targets.read(rootSessionId(context), context.services.abortSignal)
+            : await discoverLocodeDatabaseTargets(bridge, context.services.abortSignal);
           const data = {
             ...availability,
             ...current,
@@ -82,8 +86,8 @@ export function createLocodeDatabaseMcpTools(
             return { content: JSON.stringify(data), data };
           }
           const current = targets
-            ? await targets.read(rootSessionId(context))
-            : await discoverLocodeDatabaseTargets(bridge);
+            ? await targets.read(rootSessionId(context), context.services.abortSignal)
+            : await discoverLocodeDatabaseTargets(bridge, context.services.abortSignal);
           const data = { ...availability, ...current };
           return { content: JSON.stringify(data), data };
         } catch (error) {
@@ -100,30 +104,17 @@ export function createLocodeDatabaseMcpTools(
           {
             name: LOCODE_DB_HOST_SELECT_TARGETS_TOOL_NAME,
             description:
-              "Confirm explicit database resourceId and/or tableDesign docId for this root session. The two choices are independent; never infer them from defaults, active tabs or document resources. Read the plan first when source.kind=plan; it must be this session's ready binding. Clarify conflicting choices, then use replaceExisting:true only for an explicitly confirmed change. Permission confirms targets only, not subsequent DB, document or DDL writes. Omitted axes retain their prior choice.",
+              'Confirm explicit database resourceId and/or tableDesign docId for this root session. The two choices are independent; never infer them from defaults, active tabs or document resources. Clarify conflicting choices, then use replaceExisting:true only for an explicitly confirmed change. Permission confirms targets only, not subsequent DB, document or DDL writes. Omitted axes retain their prior choice.',
             inputSchema: {
               type: 'object' as const,
               properties: {
                 resourceId: { type: 'string', minLength: 1 },
                 docId: { type: 'string', minLength: 1 },
                 source: {
-                  oneOf: [
-                    {
-                      type: 'object',
-                      properties: { kind: { const: 'session' } },
-                      required: ['kind'],
-                      additionalProperties: false,
-                    },
-                    {
-                      type: 'object',
-                      properties: {
-                        kind: { const: 'plan' },
-                        planDocId: { type: 'string', minLength: 1 },
-                      },
-                      required: ['kind', 'planDocId'],
-                      additionalProperties: false,
-                    },
-                  ],
+                  type: 'object',
+                  properties: { kind: { const: 'session' } },
+                  required: ['kind'],
+                  additionalProperties: false,
                 },
                 replaceExisting: { type: 'boolean' },
               },
@@ -144,7 +135,7 @@ export function createLocodeDatabaseMcpTools(
                   toolName: LOCODE_DB_HOST_SELECT_TARGETS_TOOL_NAME,
                   input: prepared.input,
                   forceAsk: true,
-                  message: `Confirm database ${prepared.review.resource?.serviceName ?? ''} (${prepared.review.resource?.serviceId ?? 'unresolved'}) and ER ${prepared.review.document?.docName ?? ''} (${prepared.review.document?.docId ?? 'unresolved'}), source: ${value.source.kind}${value.source.kind === 'plan' ? ' ' + value.source.planDocId : ''}. Target selection only; subsequent writes require their own authorization.`,
+                  message: `Confirm database ${prepared.review.resource?.serviceName ?? ''} (${prepared.review.resource?.serviceId ?? 'unresolved'}) and ER ${prepared.review.document?.docName ?? ''} (${prepared.review.document?.docId ?? 'unresolved'}), source: ${value.source.kind}. Target selection only; subsequent writes require their own authorization.`,
                   preview: { databaseTargets: JSON.stringify(prepared.review, null, 2) },
                 });
                 if (
@@ -197,17 +188,11 @@ export function parseLocodeDatabaseTargetInput(input: unknown): LocodeDatabaseTa
     !source ||
     typeof source !== 'object' ||
     Array.isArray(source) ||
-    (source.kind !== 'session' && source.kind !== 'plan') ||
-    Object.keys(source).some(
-      (key) => !(source.kind === 'plan' ? ['kind', 'planDocId'] : ['kind']).includes(key),
-    ) ||
-    (source.kind === 'plan' &&
-      (typeof source.planDocId !== 'string' ||
-        !source.planDocId.trim() ||
-        source.planDocId !== source.planDocId.trim())) ||
+    source.kind !== 'session' ||
+    Object.keys(source).some((key) => key !== 'kind') ||
     (value.replaceExisting !== undefined && typeof value.replaceExisting !== 'boolean')
   )
-    throw new Error('Source must be session or an explicitly selected planDocId.');
+    throw new Error('Source must be the current session.');
   return value as unknown as LocodeDatabaseTargetInput;
 }
 
@@ -253,7 +238,10 @@ export function withLocodeDatabaseTargets(
                       'Database design writes require native workspace identity resolution.',
                     );
                   const reference = await resolveNativeReference(path, source, false);
-                  const current = await targets.read(rootSessionId(context));
+                  const current = await targets.read(
+                    rootSessionId(context),
+                    context.services.abortSignal,
+                  );
                   if (
                     current.document.status !== 'selected' ||
                     reference.fileId !== current.document.id
@@ -297,7 +285,7 @@ export function withLocodeDatabaseTargets(
       );
       if ((dbWrite && confirmed) || dbPaths.length) {
         try {
-          const current = await targets.read(rootSessionId(context));
+          const current = await targets.read(rootSessionId(context), context.services.abortSignal);
           if (dbWrite && confirmed) {
             if (
               current.resource.status !== 'selected' ||
@@ -340,7 +328,7 @@ export async function beforeLocodeDatabaseWrite(
     const staged = await service.readStagedDatabaseTargets(value.stageId);
     // These paths perform only recovery/acknowledgment of the frozen original operation.
     if (staged.receiptOnly || !staged.docIds.length || staged.firstDesign) return;
-    const current = await targets.read(rootSessionId(context));
+    const current = await targets.read(rootSessionId(context), context.services.abortSignal);
     if (
       current.document.status !== 'selected' ||
       staged.docIds.some((id) => id !== current.document.id)
@@ -360,7 +348,7 @@ export async function beforeLocodeDatabaseWrite(
     )
   )
     return;
-  const current = await targets.read(rootSessionId(context));
+  const current = await targets.read(rootSessionId(context), context.services.abortSignal);
   if (
     current.resource.status !== 'selected' ||
     (value.resourceId !== undefined && value.resourceId !== current.resource.id)

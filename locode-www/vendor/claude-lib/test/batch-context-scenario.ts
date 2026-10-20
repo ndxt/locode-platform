@@ -90,7 +90,8 @@ export async function verifyBatchContextRequests(
       session.send('Read two checkpoint summaries, then inspect target 101.'),
     );
     assert.equal(requests.length, 3);
-    assert.ok(requests[0]!.includes('needsDecisionTotal'));
+    assert.ok(!requests[0]!.includes('needsDecisionTotal'));
+    assert.ok(!requests[0]!.includes('artifact-101.json'));
     for (const content of requests.slice(0, 2)) {
       assert.ok(!content.includes('PREDICATE_'));
       assert.ok(!content.includes('EXPECTED_'));
@@ -104,9 +105,6 @@ export async function verifyBatchContextRequests(
     assert.ok(requests[2]!.includes('EVIDENCE_END_101'));
     assert.ok(!requests[2]!.includes('EXPECTED_100'));
     const restored = await restoreBatch(storage, sessionId);
-    // prepareForRun clears the optional resume checkpoint; all other ledger fields stay exact.
-    assert.equal(restored?.checkpoint, undefined);
-    if (restored) delete restored.checkpoint;
     assert.deepEqual(restored, batch);
   } finally {
     await runtime.dispose();

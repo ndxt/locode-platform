@@ -128,8 +128,6 @@
     "stoppedByUser": "Stopped by you",
     "historicalRecord": "Earlier run record",
     "currentRunResult": "Current run outcome",
-    "batchCheckpoint": "Paused at a plan checkpoint",
-    "batchCheckpointDetail": "Execution records and the local checkpoint are retained. Continue when ready. This does not mean all development or acceptance work is complete.",
     "runInterrupted": "Run interrupted",
     "empty": "Start a workspace conversation",
     "scrollToBottom": "Scroll to bottom",

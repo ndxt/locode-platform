@@ -11,16 +11,7 @@ import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, TaskVerificationServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
 import type { DatabasePlanningAllocationAudit } from './batchDatabaseAllocation.js';
-import type { BusinessProgressEvidence } from './businessProgress.js';
-import {
-  captureRequirements,
-  requirementBindings,
-  requirementChecks,
-  requirementCoverage,
-  requirementSourceReady,
-  reconcileRequirementVersions,
-  type BatchRequirements,
-} from './batchRequirements.js';
+import type { BusinessProgressEvidence } from './businessProgressEvidence.js';
 import {
   dependencyFingerprints,
   orderedBatchItems,
@@ -88,7 +79,6 @@ export interface BatchItem {
         identity?: Record<string, string>;
         /** Host-observed content revisions used for this verification. */
         dependencies?: Record<string, string>;
-        requirements?: Record<string, string>;
         checkedAt: number;
         details: string[];
       }
@@ -101,10 +91,7 @@ export interface BatchProgress {
   /** Append-only phase scopes; id/objective identify the currently active phase. */
   scopes: Array<{ id: string; objective: string; targets: string[] }>;
   items: BatchItem[];
-  requirements?: BatchRequirements;
   settled?: boolean;
-  /** Explicit run boundary. It retains unfinished work and never verifies the task. */
-  checkpoint?: { reason: string; requestedAt: number };
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number | undefined;
   /** Host-confirmed DB planning identity corrections; no business obligation is removed. */
@@ -113,11 +100,25 @@ export interface BatchProgress {
   businessEvidence?: BusinessProgressEvidence[];
 }
 
-/** Shared completion disposition; waiting dependencies never shrink the denominator. */
+/** A read-only view of the targets explicitly selected through TodoWrite in this send. */
+export function selectBatchTargets(
+  batch: BatchProgress | undefined,
+  paths: ReadonlySet<string>,
+): BatchProgress | undefined {
+  if (!batch || !paths.size) return;
+  const items = batch.items.filter((item) => paths.has(item.path));
+  if (!items.length) return;
+  const scopes = batch.scopes
+    .map((scope) => ({ ...scope, targets: scope.targets.filter((path) => paths.has(path)) }))
+    .filter((scope) => scope.targets.length > 0);
+  const active = scopes.find((scope) => scope.id === batch.id) ?? scopes[scopes.length - 1]!;
+  return { ...batch, id: active.id, objective: active.objective, scopes, items, settled: false };
+}
+
+/** Waiting dependencies never become completion or resume unrelated historical work. */
 export function batchDisposition(
   batch: BatchProgress,
-): 'continue' | 'needs_decision' | 'task_verified' | 'batch_checkpoint' {
-  if (batch.checkpoint) return 'batch_checkpoint';
+): 'continue' | 'needs_decision' | 'task_verified' {
   if (
     batch.items.some(
       (item) =>
@@ -128,25 +129,58 @@ export function batchDisposition(
     )
   )
     return 'continue';
-  const requirements = requirementCoverage(batch);
-  if (requirements && (!requirements.sourceReady || requirements.unresolved > 0)) {
-    const source = batch.items.find((item) => item.path === requirements.source);
-    if (source?.status === 'blocked' || source?.concern) return 'needs_decision';
-    if (
-      !requirements.sourceReady ||
-      requirements.items.some(
-        (row) =>
-          !row.revision ||
-          !row.checkCount ||
-          row.targets.some((path) => !batch.items.some((item) => item.path === path)),
-      )
-    )
-      return 'continue';
-    return 'needs_decision';
-  }
   return batch.items.some((item) => item.status !== 'completed' || item.concern)
     ? 'needs_decision'
     : 'task_verified';
+}
+
+/** Successful TodoWrite mutations explicitly select work; list/inspect/todos never do. */
+export function todoWriteTargets(input: unknown): string[] {
+  if (!input || typeof input !== 'object') return [];
+  const value = input as { batch?: { targets?: string[] }; updates?: Array<{ path: string }> };
+  return [
+    ...new Set([
+      ...(value.batch?.targets ?? []),
+      ...(value.updates ?? []).map((item) => item.path),
+    ]),
+  ];
+}
+
+/** Follow a native identity correction only for work already selected in this send. */
+export function updateBatchTargets(
+  selected: Set<string>,
+  input: unknown,
+  result?: unknown,
+): boolean {
+  const targets = todoWriteTargets(input);
+  for (const path of targets) selected.add(path);
+  let changed = targets.length > 0;
+  if (
+    input &&
+    typeof input === 'object' &&
+    'allocateDatabase' in input &&
+    result &&
+    typeof result === 'object' &&
+    'databaseAllocation' in result
+  ) {
+    const allocation = result.databaseAllocation as {
+      coverage?: Array<{ planningTarget: string; nativeTargets: string[] }>;
+    };
+    for (const row of allocation?.coverage ?? []) {
+      if (!selected.delete(row.planningTarget)) continue;
+      for (const path of row.nativeTargets) selected.add(path);
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/** A current send cannot settle unfinished targets retained from earlier sends. */
+export function settleCompletedBatch(batch: BatchProgress, selected: ReadonlySet<string>): void {
+  batch.settled = batch.items.every(
+    (item) =>
+      selected.has(item.path) && item.status === 'completed' && !item.concern && !item.blocker,
+  );
 }
 
 function taskVerifier(tools: RuntimeTool[], target: string) {
@@ -204,6 +238,66 @@ export function batchCheckpointKey(sessionId: string): string {
   return `batch-progress-${sessionId}`;
 }
 
+interface BatchPersistenceCache {
+  sessionId?: string;
+  batch?: BatchProgress;
+  pendingWrites: number;
+  overlapping: boolean;
+  revision: number;
+  snapshot?: BatchProgress;
+}
+
+// One last successful owner per live adapter; no durable state or queued writes.
+const batchPersistence = new WeakMap<StorageAdapter, BatchPersistenceCache>();
+
+function persistenceCache(storage: StorageAdapter): BatchPersistenceCache {
+  let cache = batchPersistence.get(storage);
+  if (!cache) {
+    cache = { pendingWrites: 0, overlapping: false, revision: 0 };
+    batchPersistence.set(storage, cache);
+  }
+  return cache;
+}
+
+/** Preserve raw keys, undefined values, array holes and shared references when deduplicating. */
+function samePersistedValue(
+  left: unknown,
+  right: unknown,
+  leftSeen = new WeakMap<object, object>(),
+  rightSeen = new WeakMap<object, object>(),
+): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left)) {
+    if (left.length !== (right as unknown[]).length) return false;
+  } else {
+    const plain = (value: object) =>
+      Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null;
+    // Uncommon structured values still save normally; no lossy JSON approximation is used.
+    if (!plain(left) || !plain(right)) return false;
+  }
+  if (leftSeen.has(left) || rightSeen.has(right))
+    return leftSeen.get(left) === right && rightSeen.get(right) === left;
+  leftSeen.set(left, right);
+  rightSeen.set(right, left);
+  const keys = Object.keys(left);
+  const otherKeys = Object.keys(right);
+  return (
+    keys.length === otherKeys.length &&
+    keys.every(
+      (key, index) =>
+        key === otherKeys[index] &&
+        samePersistedValue(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+          leftSeen,
+          rightSeen,
+        ),
+    )
+  );
+}
+
 export async function persistBatch(
   storage: StorageAdapter | undefined,
   sessionId: string,
@@ -212,17 +306,46 @@ export async function persistBatch(
   if (!batch) return;
   if (!storage) throw new Error('Batch progress requires session storage.');
   assertBatchScope(batch);
-  await storage.writeAgentMetadata(
-    batchCheckpointKey(sessionId),
-    { version: 1, batch: structuredClone(batch) },
-    sessionId,
-  );
+  const cache = persistenceCache(storage);
+  if (
+    cache.pendingWrites === 0 &&
+    cache.sessionId === sessionId &&
+    cache.batch === batch &&
+    cache.snapshot &&
+    samePersistedValue(batch, cache.snapshot)
+  )
+    return;
+  const snapshot = structuredClone(batch);
+  delete cache.snapshot;
+  cache.sessionId = sessionId;
+  cache.batch = batch;
+  const revision = ++cache.revision;
+  cache.overlapping = cache.pendingWrites > 0;
+  cache.pendingWrites++;
+  try {
+    await storage.writeAgentMetadata(
+      batchCheckpointKey(sessionId),
+      { version: 1, batch: snapshot },
+      sessionId,
+    );
+    // Overlapping writes or a rejected write cannot leave a trusted successful snapshot.
+    if (!cache.overlapping && cache.revision === revision) cache.snapshot = snapshot;
+  } catch (error) {
+    delete cache.snapshot;
+    throw error;
+  } finally {
+    cache.pendingWrites--;
+  }
 }
 
 export async function restoreBatch(
   storage: StorageAdapter | undefined,
   sessionId: string,
 ): Promise<BatchProgress | undefined> {
+  const cache = storage && persistenceCache(storage);
+  const canCache = cache?.pendingWrites === 0;
+  const revision = cache && ++cache.revision;
+  if (cache) delete cache.snapshot;
   const saved = await storage?.readAgentMetadata(batchCheckpointKey(sessionId));
   if (!saved) return undefined;
   if (saved.version !== 1 || !saved.batch || typeof saved.batch !== 'object') {
@@ -235,6 +358,11 @@ export async function restoreBatch(
       ...entry,
       historical: true,
     }));
+  if (cache && canCache && cache.pendingWrites === 0 && cache.revision === revision) {
+    cache.sessionId = sessionId;
+    cache.batch = batch;
+    cache.snapshot = structuredClone(batch);
+  }
   return batch;
 }
 
@@ -248,11 +376,11 @@ export async function verifyBatchTargets(
     captureExpected?: boolean;
     requestedPaths?: string[];
     pathsFromWorkspaceRoot?: boolean;
+    activePaths?: ReadonlySet<string>;
+    preserveUnselected?: boolean;
   } = {},
 ): Promise<void> {
   if (!batch || batch.settled) return;
-  reconcileRequirementVersions(batch);
-  reconcileBatchDependencies(batch);
   const { workspace, currentDirectory } = services;
   const resolveTarget = (path: string, directory: string) =>
     taskVerifier(tools, path)?.targetKind === 'resource'
@@ -266,11 +394,18 @@ export async function verifyBatchTargets(
       )
     : undefined;
   const items = batch.items.filter(
-    (item) => item.status !== 'blocked' || item.verification?.unavailable,
+    (item) =>
+      (!options.activePaths || options.activePaths.has(item.path)) &&
+      (item.status !== 'blocked' || item.verification?.unavailable),
   );
   const itemPaths = resolvedPaths
     ? await Promise.all(items.map((item) => resolveTarget(item.path, currentDirectory)))
     : [];
+  const scoped = !!options.activePaths || options.preserveUnselected === true;
+  const candidates = resolvedPaths
+    ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
+    : items;
+  reconcileBatchDependencies(batch, scoped ? candidates : batch.items);
   const now = Date.now();
   const selected = resolvedPaths
     ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
@@ -290,13 +425,24 @@ export async function verifyBatchTargets(
           )
           .sort(oldestVerificationFirst)
           .slice(0, 3);
+  // Independent historical targets are never rewritten by a current verification.
+  // Upstream observations participate on clones; only explicitly selected items are writable.
+  const writable = new Set(selected.map((item) => item.path));
+  const working = scoped
+    ? {
+        ...batch,
+        items: batch.items.map((item) => (writable.has(item.path) ? item : structuredClone(item))),
+      }
+    : batch;
+  const current = working.items.filter((item) => writable.has(item.path));
   await verifyBatchItems(
-    batch,
+    working,
     tools,
     services,
-    orderedBatchItems(batch, selected, !!resolvedPaths),
+    orderedBatchItems(working, current, !!resolvedPaths),
     options.captureExpected,
   );
+  batch.verificationRetryAt = working.verificationRetryAt;
 }
 
 function verificationReadyAt(batch: BatchProgress, item: BatchItem): number {
@@ -340,31 +486,21 @@ export async function verifyBatchItems(
   if (sweepDeferred && !captureExpected) return;
   if (!sweepDeferred) batch.verificationRetryAt = undefined;
   reconcileBatchDependencies(batch);
-  reconcileRequirementVersions(batch);
-  const requirementSource =
-    batch.requirements && batch.items.find((item) => item.path === batch.requirements!.source);
   const processed = new Set<string>();
   const values: ReferenceValues = new Map();
   let remaining: BatchItem[] | undefined;
   // Recompute after reading the root source: it can introduce new reference predicates.
   while (true) {
-    const item =
-      requirementSource && items.length && !processed.has(requirementSource.path)
-        ? requirementSource
-        : (remaining ??= referenceReadOrder(batch, items).filter(
-            (candidate) => !processed.has(candidate.path),
-          )).shift();
+    const item = (remaining ??= referenceReadOrder(batch, items).filter(
+      (candidate) => !processed.has(candidate.path),
+    )).shift();
     if (!item) break;
     processed.add(item.path);
     services.abortSignal.throwIfAborted();
     const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
     if (readDeferred && !captureExpected) continue;
     if (item.status === 'blocked' && !item.verification?.unavailable) continue;
-    const waiting =
-      !!item.dependencyWait?.length ||
-      (item !== requirementSource &&
-        requirementChecks(batch, item.path).length > 0 &&
-        !requirementSourceReady(batch));
+    const waiting = !!item.dependencyWait?.length;
     if (waiting && !captureExpected) continue;
     const verifier = taskVerifier(tools, item.path);
     try {
@@ -425,22 +561,10 @@ export async function verifyBatchItems(
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
         item.expected = structuredClone(evidence.expected);
-      const comparable = (value: unknown): unknown => {
-        const projection = evidence.contentProjection;
-        if (!projection) return value;
-        if (!projection.id.trim()) throw new Error('Content projection requires an identifier.');
-        const normalized = projection.normalize(structuredClone(value));
-        if (normalized === undefined)
-          throw new Error('Content projection must retain the verified content.');
-        return normalized;
-      };
-      // Retain the exact frozen intent and raw native evidence. Only a trusted verifier
-      // may exclude its own derived prose from equality and freshness fingerprints.
-      const comparableActual = comparable(evidence.actual);
       const mismatches = [
         ...new Set([
-          ...missingBatchFields(comparable(item.expected), comparableActual),
-          ...missingBatchFields(comparable(evidence.expected), comparableActual),
+          ...missingBatchFields(item.expected, evidence.actual),
+          ...missingBatchFields(evidence.expected, evidence.actual),
         ]),
       ];
       const failedChecks = resolved.checks.filter((check) => {
@@ -458,14 +582,11 @@ export async function verifyBatchItems(
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
         fingerprint: await fingerprint(
           evidence.identity
-            ? { identity: evidence.identity, actual: comparableActual }
-            : comparableActual,
+            ? { identity: evidence.identity, actual: evidence.actual }
+            : evidence.actual,
         ),
         ...(evidence.identity ? { identity: structuredClone(evidence.identity) } : {}),
         ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),
-        ...(batch.requirements && item !== requirementSource
-          ? { requirements: requirementBindings(batch, item.path) }
-          : {}),
         checkedAt: Date.now(),
         details: [
           ...evidence.details.slice(0, 20),
@@ -491,7 +612,6 @@ export async function verifyBatchItems(
       if (item.status === 'completed') {
         item.lastSuccessfulVerification = structuredClone(item.verification);
       }
-      await captureRequirements(batch, item, evidence.actual);
       captureReferenceValues(batch, item, evidence, values);
     } catch (error) {
       services.abortSignal.throwIfAborted();
@@ -535,36 +655,28 @@ export async function verifyBatchItems(
         break;
       }
     } finally {
-      reconcileRequirementVersions(batch);
       reconcileBatchDependencies(batch);
     }
   }
 }
 
-export function batchReport(batch: BatchProgress, chinese: boolean): string {
+export function batchReport(
+  batch: BatchProgress,
+  chinese: boolean,
+  ledger?: BatchProgress,
+): string {
   const completed = batch.items.filter((item) => item.status === 'completed');
   const unfinished = batch.items.filter((item) => item.status !== 'completed');
   const concerns = batch.items.filter((item) => item.concern);
-  const requirements = requirementCoverage(batch);
   return [
-    ...(batch.checkpoint
+    chinese
+      ? `${ledger ? '本次核验范围' : '已登记目标复核'}：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成（含阻塞）${unfinished.length} 项。`
+      : `${ledger ? 'This send verification' : 'Registered target verification'}: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished (including blocked).`,
+    ...(ledger
       ? [
           chinese
-            ? `本批已停止，检查点已保留：${batch.checkpoint.reason}。全任务完成状态仍需独立复核。`
-            : `Batch stopped; checkpoint retained: ${batch.checkpoint.reason}. Full task completion still requires verification.`,
-        ]
-      : []),
-    chinese
-      ? `批量复核：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成 ${unfinished.length} 项。`
-      : `Batch verification: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished.`,
-    ...(requirements
-      ? [
-          `Requirements: ${requirements.total ?? 'unknown'} total, ${requirements.covered} covered, ${requirements.unresolved} unresolved; source ${requirements.sourceReady ? 'verified' : 'unverified'}.`,
-          ...requirements.items
-            .filter((row) => row.status === 'unresolved')
-            .slice(0, 20)
-            .map((row) => `- ${row.id}: ${row.reason}`),
-          ...(requirements.error ? [requirements.error] : []),
+            ? `历史账本总范围（含本次）：共 ${ledger.items.length} 项，已记录完成 ${ledger.items.filter((item) => item.status === 'completed').length} 项，未完成（含阻塞）${ledger.items.filter((item) => item.status !== 'completed').length} 项；历史状态未在本次全部重新核验。`
+            : `Ledger scope including earlier work: ${ledger.items.length} targets, ${ledger.items.filter((item) => item.status === 'completed').length} recorded completed, ${ledger.items.filter((item) => item.status !== 'completed').length} unfinished (including blocked); historical statuses were not all reverified in this send.`,
         ]
       : []),
     ...(completed.length
@@ -577,7 +689,7 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
       : []),
     ...(unfinished.length
       ? [
-          chinese ? '未完成（进度已保留）：' : 'Unfinished (checkpoint retained):',
+          chinese ? '未完成（进度已保留）：' : 'Unfinished (progress saved):',
           ...unfinished.map(
             (item) =>
               `- ${item.path}: ${(item.blocker ?? (item.dependencyWait?.length ? `Waiting for: ${item.dependencyWait.join(', ')}` : item.verification?.details.join('; '))) || (chinese ? '待处理或待复核' : 'pending work or review')}`,
@@ -591,7 +703,7 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
         ]
       : []),
     chinese
-      ? '结构与登记约束检查不代表业务语义已完全确认。'
-      : 'Structural and registered checks do not establish full semantic correctness.',
+      ? '以上仅覆盖所列登记目标，不自动证明整份 Markdown 计划已完成；结构与登记约束检查不代表业务语义已完全确认。'
+      : 'This covers only the listed registered targets, not completion of the whole Markdown plan. Structural and registered checks do not establish full semantic correctness.',
   ].join('\n');
 }
