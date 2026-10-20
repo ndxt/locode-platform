@@ -108,7 +108,11 @@ export function listBatchCheckpoints(batch: BatchProgress, query: BatchListQuery
 }
 
 /** A compact summary of the supplied view; runtimes supply only this send's selected targets. */
-export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): string {
+export function batchSummary(
+  batch: BatchProgress,
+  requestedPaths?: string[],
+  ledger?: BatchProgress,
+): string {
   const completed = batch.items.filter((item) => item.status === 'completed').length;
   const pending = batch.items.filter(
     (item) => item.status !== 'completed' && item.status !== 'blocked',
@@ -128,6 +132,9 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
   const concerns = batch.items.filter((item) => item.concern || item.blocker);
   return JSON.stringify({
     projection: 'summary',
+    completionScope: ledger
+      ? "This send's selected targets only; remaining excludes blocked. Ledger counts include earlier work. Markdown plan completeness is not inferred."
+      : 'Registered ledger targets only; remaining excludes blocked. Markdown plan completeness is not inferred.',
     id: batch.id,
     settled: batch.settled === true,
     objective: brief(batch.objective),
@@ -139,6 +146,19 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
     remaining: pending.length,
     blocked: batch.items.filter((item) => item.status === 'blocked').length,
     dependencyWaiting: batch.items.filter((item) => item.dependencyWait?.length).length,
+    ...(ledger
+      ? {
+          ledger: {
+            total: ledger.items.length,
+            completed: ledger.items.filter((item) => item.status === 'completed').length,
+            remaining: ledger.items.filter(
+              (item) => item.status !== 'completed' && item.status !== 'blocked',
+            ).length,
+            blocked: ledger.items.filter((item) => item.status === 'blocked').length,
+            scopeCount: ledger.scopes.length,
+          },
+        }
+      : {}),
     verificationRetryAt: batch.verificationRetryAt,
     ...(deferred.length
       ? {

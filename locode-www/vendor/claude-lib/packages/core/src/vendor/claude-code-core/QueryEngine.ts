@@ -327,7 +327,7 @@ export class QueryEngine {
         (!batch.settled ||
           resultStopReason === 'task_verified' ||
           resultStopReason === 'needs_decision')
-          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text))}`
+          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.container.appState.get().batchProgress)}`
           : text;
       return finalResult(
         this.container.sessionId,
@@ -1016,7 +1016,7 @@ export class QueryEngine {
             const batch = this.container.appState.get().batchProgress;
             const current = selectBatchTargets(batch, this.batchTargets);
             if (batch && current) {
-              const summary = batchSummary(current);
+              const summary = batchSummary(current, undefined, batch);
               const disposition = batchDisposition(current);
               if (disposition === 'continue') {
                 const state = JSON.stringify(
@@ -1034,7 +1034,7 @@ export class QueryEngine {
                 lastBatchState = state;
                 if (stalledBatchStops >= 3) {
                   const message =
-                    'Batch remains incomplete after repeated stops without progress. Checkpoint retained.';
+                    'Batch remains incomplete after repeated stops without progress. Progress saved.';
                   await this.persistTranscript();
                   yield makeFinalResult(message, true, 'task_stalled', aggregateUsage, [message]);
                   return message;
@@ -2184,7 +2184,7 @@ export class QueryEngine {
         if (!batch) return result;
         const current = selectBatchTargets(batch, this.batchTargets);
         if (!current) return result;
-        const summary = batchSummary(current, paths);
+        const summary = batchSummary(current, paths, batch);
         return {
           ...result,
           content: summary,
@@ -2287,17 +2287,17 @@ export class QueryEngine {
       }
       this.recordSuccessfulToolResult(toolCall.name, result);
       if (!this.agentId) {
-        // Persist intent before readback: interruption never turns an uncertain save into completion.
-        await persistBatch(
-          this.container.adapters.storage,
-          this.container.sessionId,
-          this.container.appState.get().batchProgress,
-        );
         const tool = this.tools.find((candidate) => candidate.name === toolCall.name);
         if (tool?.taskEffect && toolResultSucceeded(result)) {
           const paths = tool.taskTargets?.(toolCall.input, result);
           // Never freeze unrelated targets when the prepare call cannot identify its scope.
           if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
+            // Persist intent before readback; ordinary reads have no ledger mutation to save.
+            await persistBatch(
+              this.container.adapters.storage,
+              this.container.sessionId,
+              this.container.appState.get().batchProgress,
+            );
             await this.verifyBatchProgress(false, tool.taskEffect === 'prepare', paths, true);
           }
         }

@@ -238,6 +238,66 @@ export function batchCheckpointKey(sessionId: string): string {
   return `batch-progress-${sessionId}`;
 }
 
+interface BatchPersistenceCache {
+  sessionId?: string;
+  batch?: BatchProgress;
+  pendingWrites: number;
+  overlapping: boolean;
+  revision: number;
+  snapshot?: BatchProgress;
+}
+
+// One last successful owner per live adapter; no durable state or queued writes.
+const batchPersistence = new WeakMap<StorageAdapter, BatchPersistenceCache>();
+
+function persistenceCache(storage: StorageAdapter): BatchPersistenceCache {
+  let cache = batchPersistence.get(storage);
+  if (!cache) {
+    cache = { pendingWrites: 0, overlapping: false, revision: 0 };
+    batchPersistence.set(storage, cache);
+  }
+  return cache;
+}
+
+/** Preserve raw keys, undefined values, array holes and shared references when deduplicating. */
+function samePersistedValue(
+  left: unknown,
+  right: unknown,
+  leftSeen = new WeakMap<object, object>(),
+  rightSeen = new WeakMap<object, object>(),
+): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  if (Array.isArray(left)) {
+    if (left.length !== (right as unknown[]).length) return false;
+  } else {
+    const plain = (value: object) =>
+      Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null;
+    // Uncommon structured values still save normally; no lossy JSON approximation is used.
+    if (!plain(left) || !plain(right)) return false;
+  }
+  if (leftSeen.has(left) || rightSeen.has(right))
+    return leftSeen.get(left) === right && rightSeen.get(right) === left;
+  leftSeen.set(left, right);
+  rightSeen.set(right, left);
+  const keys = Object.keys(left);
+  const otherKeys = Object.keys(right);
+  return (
+    keys.length === otherKeys.length &&
+    keys.every(
+      (key, index) =>
+        key === otherKeys[index] &&
+        samePersistedValue(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+          leftSeen,
+          rightSeen,
+        ),
+    )
+  );
+}
+
 export async function persistBatch(
   storage: StorageAdapter | undefined,
   sessionId: string,
@@ -246,17 +306,46 @@ export async function persistBatch(
   if (!batch) return;
   if (!storage) throw new Error('Batch progress requires session storage.');
   assertBatchScope(batch);
-  await storage.writeAgentMetadata(
-    batchCheckpointKey(sessionId),
-    { version: 1, batch: structuredClone(batch) },
-    sessionId,
-  );
+  const cache = persistenceCache(storage);
+  if (
+    cache.pendingWrites === 0 &&
+    cache.sessionId === sessionId &&
+    cache.batch === batch &&
+    cache.snapshot &&
+    samePersistedValue(batch, cache.snapshot)
+  )
+    return;
+  const snapshot = structuredClone(batch);
+  delete cache.snapshot;
+  cache.sessionId = sessionId;
+  cache.batch = batch;
+  const revision = ++cache.revision;
+  cache.overlapping = cache.pendingWrites > 0;
+  cache.pendingWrites++;
+  try {
+    await storage.writeAgentMetadata(
+      batchCheckpointKey(sessionId),
+      { version: 1, batch: snapshot },
+      sessionId,
+    );
+    // Overlapping writes or a rejected write cannot leave a trusted successful snapshot.
+    if (!cache.overlapping && cache.revision === revision) cache.snapshot = snapshot;
+  } catch (error) {
+    delete cache.snapshot;
+    throw error;
+  } finally {
+    cache.pendingWrites--;
+  }
 }
 
 export async function restoreBatch(
   storage: StorageAdapter | undefined,
   sessionId: string,
 ): Promise<BatchProgress | undefined> {
+  const cache = storage && persistenceCache(storage);
+  const canCache = cache?.pendingWrites === 0;
+  const revision = cache && ++cache.revision;
+  if (cache) delete cache.snapshot;
   const saved = await storage?.readAgentMetadata(batchCheckpointKey(sessionId));
   if (!saved) return undefined;
   if (saved.version !== 1 || !saved.batch || typeof saved.batch !== 'object') {
@@ -269,6 +358,11 @@ export async function restoreBatch(
       ...entry,
       historical: true,
     }));
+  if (cache && canCache && cache.pendingWrites === 0 && cache.revision === revision) {
+    cache.sessionId = sessionId;
+    cache.batch = batch;
+    cache.snapshot = structuredClone(batch);
+  }
   return batch;
 }
 
@@ -566,14 +660,25 @@ export async function verifyBatchItems(
   }
 }
 
-export function batchReport(batch: BatchProgress, chinese: boolean): string {
+export function batchReport(
+  batch: BatchProgress,
+  chinese: boolean,
+  ledger?: BatchProgress,
+): string {
   const completed = batch.items.filter((item) => item.status === 'completed');
   const unfinished = batch.items.filter((item) => item.status !== 'completed');
   const concerns = batch.items.filter((item) => item.concern);
   return [
     chinese
-      ? `批量复核：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成 ${unfinished.length} 项。`
-      : `Batch verification: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished.`,
+      ? `${ledger ? '本次核验范围' : '已登记目标复核'}：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成（含阻塞）${unfinished.length} 项。`
+      : `${ledger ? 'This send verification' : 'Registered target verification'}: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished (including blocked).`,
+    ...(ledger
+      ? [
+          chinese
+            ? `历史账本总范围（含本次）：共 ${ledger.items.length} 项，已记录完成 ${ledger.items.filter((item) => item.status === 'completed').length} 项，未完成（含阻塞）${ledger.items.filter((item) => item.status !== 'completed').length} 项；历史状态未在本次全部重新核验。`
+            : `Ledger scope including earlier work: ${ledger.items.length} targets, ${ledger.items.filter((item) => item.status === 'completed').length} recorded completed, ${ledger.items.filter((item) => item.status !== 'completed').length} unfinished (including blocked); historical statuses were not all reverified in this send.`,
+        ]
+      : []),
     ...(completed.length
       ? [
           chinese
@@ -584,7 +689,7 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
       : []),
     ...(unfinished.length
       ? [
-          chinese ? '未完成（进度已保留）：' : 'Unfinished (checkpoint retained):',
+          chinese ? '未完成（进度已保留）：' : 'Unfinished (progress saved):',
           ...unfinished.map(
             (item) =>
               `- ${item.path}: ${(item.blocker ?? (item.dependencyWait?.length ? `Waiting for: ${item.dependencyWait.join(', ')}` : item.verification?.details.join('; '))) || (chinese ? '待处理或待复核' : 'pending work or review')}`,
@@ -598,7 +703,7 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
         ]
       : []),
     chinese
-      ? '结构与登记约束检查不代表业务语义已完全确认。'
-      : 'Structural and registered checks do not establish full semantic correctness.',
+      ? '以上仅覆盖所列登记目标，不自动证明整份 Markdown 计划已完成；结构与登记约束检查不代表业务语义已完全确认。'
+      : 'This covers only the listed registered targets, not completion of the whole Markdown plan. Structural and registered checks do not establish full semantic correctness.',
   ].join('\n');
 }

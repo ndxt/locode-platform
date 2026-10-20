@@ -76,7 +76,12 @@ export function buildSystemPrompt(input: {
     '- The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Keep historical records intact.',
     '- Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
     '- Record semantic ambiguity with TodoWrite updates concern and continue independent agreed work. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
-    ...(batch ? ['Current execution targets (runtime-owned):', batchSummary(batch)] : []),
+    ...(batch
+      ? [
+          'Current execution targets (runtime-owned):',
+          batchSummary(batch, undefined, input.appState?.batchProgress),
+        ]
+      : []),
     ...(hasAgentTool
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,

@@ -129,7 +129,7 @@ export function createTodoWriteTool(): RuntimeTool {
         },
         updates: {
           type: 'array',
-          maxItems: 3,
+          maxItems: 10,
           items: {
             type: 'object',
             properties: {
@@ -294,8 +294,9 @@ export function createTodoWriteTool(): RuntimeTool {
           ? toolResult(JSON.stringify(item), item)
           : toolError('Target is outside the registered batch.');
       }
-      let batch: BatchProgress | undefined =
-        previous.batchProgress && structuredClone(previous.batchProgress);
+      const changesBatch = !!parsed.batch || !!parsed.updates?.length;
+      let batch: BatchProgress | undefined = previous.batchProgress;
+      if (batch && changesBatch) batch = structuredClone(batch);
       if (parsed.batch) {
         if (!batch) {
           batch = { id: parsed.batch.id, objective: parsed.batch.objective, scopes: [], items: [] };
@@ -398,7 +399,7 @@ export function createTodoWriteTool(): RuntimeTool {
         }
       }
       try {
-        if (batch) {
+        if (batch && changesBatch) {
           const selected = new Set(todoWriteTargets(input));
           for (const item of batch.items.filter((item) => selected.has(item.path)))
             for (const check of item.checks) {

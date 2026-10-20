@@ -86,12 +86,14 @@ that intent or authorize another business write. Report an unavailable correctio
 instead of cycling through new batch IDs or claiming that a successful TodoWrite verified work.
 
 Use actual workspace paths supported by the host verifier. Locode supports API/page/mobile/flow
-JSON and Markdown source readback; for Markdown use pointer `""` to check the complete source.
-Live DB records without a verifier stay in the plan with their complete remote checks. Do not invent
-`table:*` pseudo-paths. Legacy unsupported targets remain explicitly blocked/unverified and must not
-be discarded; continue independent supported targets and retry verification when the host gains
-support. Keep genuine business/access blockers until resolved. A settled registered phase does not
-mean the entire agreed task is complete: reconcile the selected plan and register remaining phases.
+JSON and Markdown source readback. Only register a whole Markdown document when the current
+assignment explicitly requires complete saved-source verification; then use pointer `""`. Reading a
+plan, editing a local passage or maintaining progress does not automatically make its entire source
+a ledger target or machine requirement denominator. Live DB records without a verifier stay in the
+plan with their complete remote checks. Do not invent `table:*` pseudo-paths. Preserve unsupported
+targets and genuine business/access blockers, continue independent authorized work, and retry
+verification when the host gains support. After a registered phase, continue remaining work in the
+current explicit assignment; an old plan or ledger does not automatically add further phases.
 
 For one live DB obligation mistakenly represented by an unsaved `.db.json` plus three same-resource
 `locode-db://{draft,metadata,physical}/<resource>/pending` plans, use the root-only

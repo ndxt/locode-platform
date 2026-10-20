@@ -744,8 +744,6 @@ export class PiAgentSession implements AgentSession {
         };
       }
 
-      // Restore current evidence before resuming mutations; the ledger is not conversation history.
-      await this.verifyBatchProgress(this.loopState);
       await this.persist('message', trace);
       const loop = this.runLoop(this.harness, this.loopState, {
         maxTurns: this.runtimeOptions.maxTurns ?? 80,
@@ -1147,7 +1145,7 @@ export class PiAgentSession implements AgentSession {
       (batch.settled && stopReason !== 'task_verified' && stopReason !== 'needs_decision')
     )
       return text;
-    return `${text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text))}`;
+    return `${text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.appState.batchProgress)}`;
   }
 
   private async verifyBatchProgress(
@@ -1187,10 +1185,10 @@ export class PiAgentSession implements AgentSession {
     signal?: AbortSignal,
   ): Promise<ToolExecutionResult> {
     if (!this.appState.batchProgress) return result;
-    // Save intent before any readback, including an uncertain save response.
-    await persistBatch(this.storage, this.id, this.appState.batchProgress);
     if (call.name === 'TodoWrite' && piToolResultSucceeded(result)) {
       if (!updateBatchTargets(this.batchTargets, call.input, result.data)) return result;
+      // Save changed intent before any readback; ordinary todos/list/inspect do not change it.
+      await persistBatch(this.storage, this.id, this.appState.batchProgress);
       const paths = (call.input as { updates?: Array<{ path: string; status?: string }> }).updates
         ?.filter((update) => update.status === 'verify')
         .map((update) => update.path);
@@ -1199,7 +1197,7 @@ export class PiAgentSession implements AgentSession {
         await this.verifyBatchProgress(state, { finalSweep: false, requestedPaths: paths }, signal);
       const current = selectBatchTargets(this.appState.batchProgress, this.batchTargets);
       if (!current) return result;
-      const summary = batchSummary(current, paths);
+      const summary = batchSummary(current, paths, this.appState.batchProgress);
       return {
         ...result,
         content: summary,
@@ -1212,6 +1210,8 @@ export class PiAgentSession implements AgentSession {
     if (tool.taskEffect && (piToolResultSucceeded(result) || tool.taskEffect === 'save')) {
       const paths = tool.taskTargets?.(call.input, result);
       if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
+        // An uncertain save response must retain its intent before host readback.
+        await persistBatch(this.storage, this.id, this.appState.batchProgress);
         await this.verifyBatchProgress(
           state,
           {
@@ -1794,7 +1794,7 @@ export class PiAgentSession implements AgentSession {
               if (stalledBatchStops >= 3)
                 throw Object.assign(
                   new Error(
-                    'Batch remains incomplete after repeated stops without progress. Checkpoint retained.',
+                    'Batch remains incomplete after repeated stops without progress. Progress saved.',
                   ),
                   { code: 'AGENT_TASK_STALLED' },
                 );
@@ -2882,7 +2882,7 @@ export class PiAgentSession implements AgentSession {
       'The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Preserve historical records.',
       'Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
       selectBatchTargets(state.appState?.batchProgress, this.batchTargets)
-        ? `Current execution targets (runtime-owned):\n${batchSummary(selectBatchTargets(state.appState?.batchProgress, this.batchTargets)!)}`
+        ? `Current execution targets (runtime-owned):\n${batchSummary(selectBatchTargets(state.appState?.batchProgress, this.batchTargets)!, undefined, state.appState?.batchProgress)}`
         : undefined,
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
