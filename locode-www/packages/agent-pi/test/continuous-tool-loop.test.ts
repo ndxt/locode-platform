@@ -1,0 +1,7 @@
+import test from 'node:test';
+import { createPiAgentRuntime } from '../src/index.ts';
+import { verifyContinuousToolLoop } from '../../../vendor/claude-lib/test/continuous-tool-loop-scenario.ts';
+
+for (const mode of ['alternating', 'research', 'unknown-write', 'queued-input'] as const)
+  test(`Mini continuous loop: ${mode}`, async () =>
+    verifyContinuousToolLoop(createPiAgentRuntime, mode));

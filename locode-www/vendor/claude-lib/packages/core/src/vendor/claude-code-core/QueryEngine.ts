@@ -663,6 +663,46 @@ export class QueryEngine {
           return finalText;
         }
 
+        if (
+          (!this.agentId && (await this.userInputQueue.hasPending())) ||
+          this.container.subagentCoordinator
+            .list(runTrace.rootRunId)
+            .some((run) => !isTerminalSubagentState(run.state))
+        )
+          this.toolLoopGuard.resetContinuation();
+        else {
+          if (!this.agentId)
+            this.toolLoopGuard.observeTaskProgress(
+              selectBatchTargets(this.container.appState.get().batchProgress, this.batchTargets),
+            );
+          const loop = this.toolLoopGuard.continuation();
+          if (loop) {
+            emitAgentTrace(this.container.adapters.trace, {
+              source: 'core.runtime',
+              level: 'warn',
+              category: 'tool',
+              name: `tool.loop.${loop.action}`,
+              context: turnTrace,
+              data: { callsWithoutProgress: loop.callsWithoutProgress },
+            });
+            if (loop.action === 'stalled') {
+              await this.persistTranscript();
+              yield makeFinalResult(loop.message, true, 'task_stalled', aggregateUsage, [
+                loop.message,
+              ]);
+              return loop.message;
+            }
+            this.messages.push({
+              id: createMessageId('tool_loop_diagnosis'),
+              createdAt: Date.now(),
+              role: 'user',
+              content: loop.message,
+              metadata: { runtime: 'tool_loop_diagnosis', isMeta: true },
+            });
+            await this.persistTranscript();
+          }
+        }
+
         const suppressPreliminaryAssistant =
           !this.agentId &&
           !backgroundBarrierUsed &&

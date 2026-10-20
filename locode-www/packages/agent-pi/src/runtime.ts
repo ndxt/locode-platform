@@ -1317,6 +1317,41 @@ export class PiAgentSession implements AgentSession {
       }
       const loopSignal = options.signal ?? this.currentAbortSignal();
       if (loopSignal.aborted) throw abortError(loopSignal.reason);
+      const loopGuard = (state.toolLoopGuard ??= new ToolLoopGuard());
+      if (
+        (options.depth === 0 && (await this.userInputQueue.hasPending())) ||
+        this.subagentCoordinator
+          .list(options.trace.rootRunId)
+          .some((run) => !isTerminalSubagentState(run.state))
+      )
+        loopGuard.resetContinuation();
+      else {
+        if (options.depth === 0)
+          loopGuard.observeTaskProgress(
+            selectBatchTargets(this.appState.batchProgress, this.batchTargets),
+          );
+        const loop = loopGuard.continuation();
+        if (loop) {
+          this.emitTrace(options.trace, {
+            level: 'warn',
+            category: 'tool',
+            name: `loop.${loop.action}`,
+            data: { callsWithoutProgress: loop.callsWithoutProgress },
+          });
+          if (loop.action === 'stalled')
+            throw Object.assign(new Error(loop.message), { code: 'AGENT_TASK_STALLED' });
+          harness.appendMessages([
+            {
+              id: `pi_tool_loop_${randomId()}`,
+              engineId: 'pi',
+              role: 'user',
+              content: loop.message,
+              metadata: { runtime: 'tool_loop_diagnosis', isMeta: true },
+            },
+          ]);
+          await this.persist('message', options.trace);
+        }
+      }
       const turnId = `turn_${randomId()}`;
       const modelRequestId = `model_${randomId()}`;
       let queuedIds: string[] = [];
