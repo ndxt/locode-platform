@@ -55,3 +55,11 @@
 明确委托后持续完成当前范围的研发、审核和测试，在约定节点更新普通 MD；普通进度记录不停止，不逐批等待继续或默认强制二次保存。机器需求解析/ID分配和模型停止入口同批从源码、提示词、Skills、导出与测试移除；技术持久化、真实目标 checks/dependencies 与原生验收保留。实际审核要求、权限、用户停止和引擎限制仍有效。恢复由用户继续原会话，不全量扫描或重绑，不建后台 worker/检查点服务。
 
 应用/模块规划请求仍保留 locode/SOP 路由，选择本体时按实际草稿评审/hash/revisions 或 published 合同处理；纯本体局改不扩成完整项目。普通规划不设通用本体发布前置，也不绕过原生生成/发布的证据要求。
+
+## 2026-10-20 选定优化的维护入口
+
+本轮实施用户清单1–6及8：取消链、目录环拒绝、Skills 本体按需路由/DB工具名、读取错误分类、DB按需发现、同操作静态校验复用和无效循环脱困。7及9–12保持暂缓：全局断线上限、Skills/系统指令瘦身缓存、快照正文复用、DB定向目录优化、本体选定子集治理重构。
+
+维护真实接口及相关回归：`client.ts` → per-invocation `LocodeArtifactService` → 普通工具/typed Page/API/成果核验；DB session state 共享 reviewed generation、poison 与 metadata epoch，所有 signal-bound pending 保留实例隔离；Stage/unknown 的原身份不变。新增 adapter 要履行取消合同，不能仅在等待前后检查，或以竞速结束已派发写入替代真实回执。
+
+`toolLoopGuard.ts` 的语义投影只用于循环判断，原工具内容和存储历史不修改。继续按现有宿主生命周期释放 UI owner，严禁停止后另起 send、缓存取消错误污染其它调用，或将循环诊断当作业务验收。

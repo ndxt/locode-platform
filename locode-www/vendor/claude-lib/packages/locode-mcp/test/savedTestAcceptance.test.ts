@@ -402,11 +402,16 @@ async function invokeRuntime(
     batchProgress: batch,
   });
   if (mutateAfterExecution) {
-    const execute = f.service.runSavedTestsWithAcceptance.bind(f.service);
-    f.service.runSavedTestsWithAcceptance = async (...args) => {
-      const result = await execute(...args);
-      mutateAfterExecution(appState);
-      return result;
+    const withRequestSignal = f.service.withRequestSignal.bind(f.service);
+    f.service.withRequestSignal = (signal) => {
+      const scoped = withRequestSignal(signal);
+      const execute = scoped.runSavedTestsWithAcceptance.bind(scoped);
+      scoped.runSavedTestsWithAcceptance = async (...args) => {
+        const result = await execute(...args);
+        mutateAfterExecution(appState);
+        return result;
+      };
+      return scoped;
     };
   }
   const tool = createLocodeArtifactRuntimeTools(f.service, {
@@ -418,6 +423,7 @@ async function invokeRuntime(
   const iterator = tool.execute(input, {
     toolUseId: 'saved-proof',
     services: {
+      abortSignal: new AbortController().signal,
       appState,
       sessionId: 'session1',
       currentDirectory: '',

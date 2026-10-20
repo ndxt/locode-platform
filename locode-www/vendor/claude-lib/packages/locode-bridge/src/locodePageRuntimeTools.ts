@@ -90,7 +90,11 @@ type PageWorkflowState = {
   deliveredContextKeys: Set<string>;
   deliveredTargetKeys: Set<string>;
   runtimeIdentity?: LocodeRuntimeIdentity;
-  readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+  readModelContext?: (
+    applicationId: string,
+    moduleId: string,
+    signal?: AbortSignal,
+  ) => Promise<unknown>;
   readSkillResource?: (uri: string) => Promise<unknown>;
 };
 
@@ -105,7 +109,11 @@ const MAX_PAGE_SUBMISSIONS = 3;
 export function createLocodePageRuntimeToolFactory(
   options: {
     runtimeIdentity?: LocodeRuntimeIdentity;
-    readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+    readModelContext?: (
+      applicationId: string,
+      moduleId: string,
+      signal?: AbortSignal,
+    ) => Promise<unknown>;
     readSkillResource?: (uri: string) => Promise<unknown>;
   } = {},
 ): {
@@ -213,6 +221,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const delegateStartedAt = Date.now();
       emitPageWorkflowTrace(state, context, 'page.delegate.decision', {
         inputKeys: isRecord(input) ? Object.keys(input).sort() : [],
@@ -231,6 +240,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       try {
         targetAtDelegation = await context.services.workspace.readTextWithMetadata(resolvedPath);
       } catch (error) {
+        context.services.abortSignal.throwIfAborted();
         return toolError(
           `The page work-order target could not be checked: ${errorMessage(error)}`,
           'LOCODE_PAGE_TARGET_UNAVAILABLE',
@@ -250,8 +260,9 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       }
       let modelContext: unknown;
       try {
-        modelContext = await readPageModelContext(workOrder, state);
+        modelContext = await readPageModelContext(workOrder, state, context.services.abortSignal);
       } catch (error) {
+        context.services.abortSignal.throwIfAborted();
         return toolError(errorMessage(error), 'LOCODE_PAGE_MODEL_BASIS_INVALID');
       }
       const modelContextChars = modelContext ? JSON.stringify(modelContext).length : 0;
@@ -266,6 +277,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       try {
         contextPack = await compileContextPack(workOrder, context, state);
       } catch (error) {
+        context.services.abortSignal.throwIfAborted();
         return toolError(
           `Locode page context compilation failed: ${errorMessage(error)}`,
           'LOCODE_PAGE_CONTEXT_UNAVAILABLE',
@@ -289,6 +301,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           },
         );
       }
+      context.services.abortSignal.throwIfAborted();
       pruneAuthorizations(state);
       const authorization: AuthorizedPage = {
         hash: workOrderHash,
@@ -618,11 +631,16 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
         );
       }
       try {
-        const latest = await readPageModelContext(authorization.workOrder, state);
+        const latest = await readPageModelContext(
+          authorization.workOrder,
+          state,
+          context.services.abortSignal,
+        );
         if (stableHash(latest ?? null) !== stableHash(authorization.modelContext ?? null)) {
           throw new Error('Model basis changed during page generation; refresh the work order.');
         }
       } catch (error) {
+        context.services.abortSignal.throwIfAborted();
         return toolError(errorMessage(error), 'LOCODE_PAGE_MODEL_BASIS_CHANGED');
       }
       const pageResult = validateSubmittedPage(input.page, authorization.workOrder);
@@ -799,11 +817,17 @@ function sameWorkspacePath(context: ToolExecutionContext, left: string, right: s
   return normalize(left) === normalize(right);
 }
 
-async function readPageModelContext(workOrder: LocodePageWorkOrder, state: PageWorkflowState) {
+async function readPageModelContext(
+  workOrder: LocodePageWorkOrder,
+  state: PageWorkflowState,
+  signal?: AbortSignal,
+) {
+  signal?.throwIfAborted();
   if (!workOrder.modelBasis) return undefined;
   if (!state.readModelContext) throw new Error('Reviewed model context is unavailable.');
   const basis = workOrder.modelBasis;
-  const raw = await state.readModelContext(workOrder.applicationId, basis.moduleId);
+  const raw = await state.readModelContext(workOrder.applicationId, basis.moduleId, signal);
+  signal?.throwIfAborted();
   return resolveLocodePageModelBasis(basis, raw, {
     applicationId: workOrder.applicationId,
     moduleId: basis.moduleId,

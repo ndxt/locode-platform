@@ -144,12 +144,30 @@ test('confirmed saved page revalidates references before one frozen publication 
 for (const reference of ['missing', 'forbidden', 'transport', 'other-application'] as const)
   test(`saved publication rejects ${reference} reference context before any write`, async () => {
     const f = fixture(reference);
-    const result = await f.service.publishArtifact({
+    const pending = f.service.publishArtifact({
       fileId,
       fileType: 'page',
       confirmPublish: true,
       expectedDraftDigest: digest,
     });
+    if (reference !== 'missing') {
+      await assert.rejects(
+        pending,
+        reference === 'forbidden'
+          ? /reference forbidden/
+          : reference === 'transport'
+            ? /reference connection lost/
+            : /does not belong to the current application/,
+      );
+      assert.equal(f.calls.filter((call) => call.path === '/dde/info/draft/saved-api').length, 1);
+      assert.equal(
+        f.calls.filter((call) => call.path === '/page/info/draft/saved-child').length,
+        1,
+      );
+      assert.ok(f.calls.every((call) => call.method === 'GET'));
+      return;
+    }
+    const result = await pending;
     assert.equal(result.ok, false);
     assert.equal(result.validation?.ok, false);
     assert.equal(result.writeAttempted, false);

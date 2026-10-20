@@ -47,6 +47,10 @@ test('host prepare uses authored projection and independent native mutation rema
     author.name,
   );
   const tools = createLocodeArtifactRuntimeTools({
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app',
     observedProjectGeneration: () => '7',
     readFile: async () => ({

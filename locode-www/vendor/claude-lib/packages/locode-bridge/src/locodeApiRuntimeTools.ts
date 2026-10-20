@@ -53,7 +53,10 @@ interface BoundApi {
 
 export interface LocodeApiRuntimeToolFactoryOptions {
   /** Host-owned authenticated reads; implementations must never trust body identities as grants. */
-  readContext?: (order: LocodeApiWriterWorkOrder) => Promise<LocodeApiWriterContext>;
+  readContext?: (
+    order: LocodeApiWriterWorkOrder,
+    signal?: AbortSignal,
+  ) => Promise<LocodeApiWriterContext>;
   readSkillResource?: (uri: string) => Promise<unknown>;
 }
 
@@ -79,6 +82,7 @@ export function createLocodeApiRuntimeToolFactory(
     effects: { workspace, external: 'read' },
     inputSchema: noArgs,
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       if (!emptyObject(input))
         return failure('This API tool accepts no arguments.', 'LOCODE_API_INPUT_INVALID');
       const bound = binding(bindings, context);
@@ -93,18 +97,22 @@ export function createLocodeApiRuntimeToolFactory(
       try {
         return yield* action(bound, context);
       } catch (error) {
+        context.services.abortSignal.throwIfAborted();
         return failure(message(error), 'LOCODE_API_CONTEXT_CHANGED');
       } finally {
         bound.busy = false;
       }
     },
   });
-  const refresh = async (bound: BoundApi) => {
-    const fresh = await options.readContext!(structuredClone(bound.order));
+  const refresh = async (bound: BoundApi, signal?: AbortSignal) => {
+    signal?.throwIfAborted();
+    const fresh = await options.readContext!(structuredClone(bound.order), signal);
+    signal?.throwIfAborted();
     if ((await artifactDiffDigest(fresh)) !== bound.nativeHash)
       throw new Error(
         'API native module/target/dependency context changed; review a new work order.',
       );
+    signal?.throwIfAborted();
   };
   return {
     createTools(validateTool, diffTool) {
@@ -132,6 +140,7 @@ export function createLocodeApiRuntimeToolFactory(
           let bound: BoundApi | undefined;
           let childId: string | undefined;
           try {
+            context.services.abortSignal.throwIfAborted();
             admitRuntimeToolCall(
               { id: context.toolUseId, name: LOCODE_API_DELEGATE_TOOL_NAME, input },
               tools,
@@ -154,7 +163,9 @@ export function createLocodeApiRuntimeToolFactory(
                 'The local API target existence differs from the reviewed create/edit baseline.',
                 'AGENT_WRITE_CONFLICT',
               );
-            const native = await options.readContext(order);
+            context.services.abortSignal.throwIfAborted();
+            const native = await options.readContext(order, context.services.abortSignal);
+            context.services.abortSignal.throwIfAborted();
             if (
               native.applicationId !== order.applicationId ||
               native.generation !== order.generation ||
@@ -191,6 +202,7 @@ export function createLocodeApiRuntimeToolFactory(
                 'Selected API context exceeds 30000 characters; narrow the work order without truncating rules.',
                 'LOCODE_API_CONTEXT_TOO_LARGE',
               );
+            context.services.abortSignal.throwIfAborted();
             bound = {
               order: structuredClone(order),
               native: structuredClone(native),
@@ -263,8 +275,9 @@ export function createLocodeApiRuntimeToolFactory(
                 'LOCODE_API_WORKFLOW_INCOMPLETE',
                 data,
               );
-            await refresh(bound);
+            await refresh(bound, context.services.abortSignal);
             const current = await context.services.workspace.readTextWithMetadata(bound.path);
+            context.services.abortSignal.throwIfAborted();
             if (!sameSnapshot(current, bound.snapshot))
               return failure(
                 'The generated API changed after its final checks; parent must review the current version.',
@@ -280,6 +293,7 @@ export function createLocodeApiRuntimeToolFactory(
               data: { ...data, status: 'completed' },
             };
           } catch (error) {
+            context.services.abortSignal.throwIfAborted();
             return failure(
               message(error),
               'LOCODE_API_WORK_ORDER_REJECTED',
@@ -369,6 +383,7 @@ export function createLocodeApiRuntimeToolFactory(
           additionalProperties: false,
         },
         async *execute(input, context) {
+          context.services.abortSignal.throwIfAborted();
           const bound = binding(bindings, context);
           if (!bound)
             return failure(
@@ -399,7 +414,7 @@ export function createLocodeApiRuntimeToolFactory(
                 'API initial submission and two repairs are exhausted; return blockers to the parent.',
                 'LOCODE_API_REPAIR_LIMIT',
               );
-            await refresh(bound);
+            await refresh(bound, context.services.abortSignal);
             const api = normalizeGatewayApiDescription(
               (input as { api: Record<string, unknown> }).api,
             );
@@ -484,6 +499,7 @@ export function createLocodeApiRuntimeToolFactory(
                 : {}),
             };
           } catch (error) {
+            context.services.abortSignal.throwIfAborted();
             return failure(message(error), 'LOCODE_API_SUBMIT_REJECTED');
           } finally {
             bound.busy = false;
@@ -510,12 +526,14 @@ export function createLocodeApiRuntimeToolFactory(
                   'Submit the API before checking it.',
                   'LOCODE_API_WORKFLOW_INCOMPLETE',
                 );
-              await refresh(bound);
+              await refresh(bound, context.services.abortSignal);
               const before = await context.services.workspace.readTextWithMetadata(bound.path);
+              context.services.abortSignal.throwIfAborted();
               if (!sameSnapshot(before, bound.snapshot))
                 return failure('API changed before validation/diff.', 'AGENT_WRITE_CONFLICT');
               const result = yield* delegate.execute({ paths: [bound.order.target.path] }, context);
               const after = await context.services.workspace.readTextWithMetadata(bound.path);
+              context.services.abortSignal.throwIfAborted();
               if (!sameSnapshot(after, bound.snapshot))
                 return failure('API changed during validation/diff.', 'AGENT_WRITE_CONFLICT');
               const successful =

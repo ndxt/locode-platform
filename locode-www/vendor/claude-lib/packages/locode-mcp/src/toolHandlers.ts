@@ -132,6 +132,7 @@ export async function executeLocodeArtifactTool(
   skillProvider?: LocodeSkillToolProvider,
   hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
+  if (hostContext?.signal) service = service.withRequestSignal(hostContext.signal);
   // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
   // here would silently remove fields (e.g. a variable named "token") before the next stage.
   if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)

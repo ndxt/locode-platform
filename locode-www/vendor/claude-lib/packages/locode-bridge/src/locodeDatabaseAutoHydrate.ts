@@ -33,7 +33,11 @@ export interface LocodeDatabaseTargetResolution {
 }
 
 export interface LocodeDatabaseAutoHydrateBridge {
-  executeCommand(commandId: string, payload?: unknown): Promise<unknown> | unknown;
+  executeCommand(
+    commandId: string,
+    payload?: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> | unknown;
   /** Persisted developer choice; active files and default flags are not choices. */
   getSelectedDatabaseTarget?:
     | (() =>
@@ -82,14 +86,19 @@ export type LocodeDatabaseAutoHydrateResult =
 
 export async function discoverLocodeDatabaseTargets(
   bridge: LocodeDatabaseAutoHydrateBridge,
+  signal?: AbortSignal,
 ): Promise<LocodeDatabaseTargetResolution> {
+  signal?.throwIfAborted();
   const resources = normalizeDatabaseResources(
-    await bridge.executeCommand(LIST_DATABASE_RESOURCES_COMMAND),
+    await bridge.executeCommand(LIST_DATABASE_RESOURCES_COMMAND, undefined, signal),
   );
+  signal?.throwIfAborted();
   const documents = normalizeDatabaseDocuments(
-    await bridge.executeCommand(LIST_TABLE_DESIGN_DOCUMENTS_COMMAND),
+    await bridge.executeCommand(LIST_TABLE_DESIGN_DOCUMENTS_COMMAND, undefined, signal),
   );
+  signal?.throwIfAborted();
   const priorSelection = await bridge.getSelectedDatabaseTarget?.();
+  signal?.throwIfAborted();
   return {
     resource: resolveTarget(
       resources.map((item) => item.serviceId),

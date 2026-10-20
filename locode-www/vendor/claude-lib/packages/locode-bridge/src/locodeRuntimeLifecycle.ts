@@ -119,3 +119,36 @@ export class LocodeRuntimeLifecycle {
     return this.cleanup;
   }
 }
+
+/** Covers preparation before session.send creates its own run controller. */
+export class LocodeSubmissionScope {
+  private readonly controller = new AbortController();
+  readonly signal = this.controller.signal;
+
+  assertActive(): void {
+    this.signal.throwIfAborted();
+  }
+
+  stop(): void {
+    this.controller.abort(new DOMException('Stopped by user.', 'AbortError'));
+  }
+
+  async waitRead<T>(promise: Promise<T>, timeoutMs = 120_000): Promise<T> {
+    const timer = setTimeout(
+      () => this.controller.abort(new DOMException('Run preparation timed out.', 'TimeoutError')),
+      timeoutMs,
+    );
+    try {
+      return await new Promise<T>((resolve, reject) => {
+        const onAbort = () => reject(this.signal.reason);
+        this.signal.addEventListener('abort', onAbort, { once: true });
+        promise
+          .then(resolve, reject)
+          .finally(() => this.signal.removeEventListener('abort', onAbort));
+        if (this.signal.aborted) onAbort();
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}

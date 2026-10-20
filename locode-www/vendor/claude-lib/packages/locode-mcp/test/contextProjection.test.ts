@@ -56,6 +56,14 @@ function fixture() {
     reads++;
     return context;
   };
+  // Keep the real per-request client scope while retaining this fixture's explicit native reads.
+  const withRequestSignal = service.withRequestSignal.bind(service);
+  service.withRequestSignal = (signal) => {
+    const scoped = withRequestSignal(signal);
+    scoped.getContext = service.getContext;
+    if (Object.hasOwn(service, 'readFile')) scoped.readFile = service.readFile;
+    return scoped;
+  };
   return { service, context, reads: () => reads };
 }
 
@@ -157,7 +165,7 @@ test('embedded RuntimeTool and public MCP SDK transport preserve the same exact 
   const iterator = runtimeTool.execute(input, {
     toolUseId: 'search',
     agentId: 'test',
-    services: { sessionId: 'test' },
+    services: { abortSignal: new AbortController().signal, sessionId: 'test' },
   } as never);
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
@@ -274,7 +282,7 @@ test('actual embedded file reads reuse identical outbound bodies without changin
   const read = async (id: string): Promise<RuntimeMessage[]> => {
     const iterator = tool.execute(input, {
       toolUseId: id,
-      services: { sessionId: 'file-read-projection' },
+      services: { abortSignal: new AbortController().signal, sessionId: 'file-read-projection' },
     } as never);
     let step = await iterator.next();
     while (!step.done) step = await iterator.next();

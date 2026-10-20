@@ -73,7 +73,8 @@ export class RuntimeWebFetchClient {
     });
   }
 
-  async fetch(url: string): Promise<WebFetchResult> {
+  async fetch(url: string, signal?: AbortSignal): Promise<WebFetchResult> {
+    signal?.throwIfAborted();
     const valid = validateUrl(url);
     const cached = this.cache.get(valid);
     if (cached) {
@@ -86,7 +87,11 @@ export class RuntimeWebFetchClient {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.options.timeoutMs);
     try {
-      const result = await this.fetchWithRedirects(upgradeHttp(valid), controller.signal, valid);
+      const result = await this.fetchWithRedirects(
+        upgradeHttp(valid),
+        signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
+        valid,
+      );
       if (result.type === 'content') {
         this.cache.set(valid, result);
       }

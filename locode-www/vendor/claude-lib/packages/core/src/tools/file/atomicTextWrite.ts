@@ -42,11 +42,13 @@ export type AtomicTextWriteResult =
 export async function commitAtomicTextWrite(
   services: Pick<
     ToolServices,
-    'workspace' | 'fileState' | 'activateSkillsForPaths' | 'checkpointFileIntent'
+    'workspace' | 'fileState' | 'activateSkillsForPaths' | 'checkpointFileIntent' | 'abortSignal'
   >,
   input: AtomicTextWriteInput,
 ): Promise<AtomicTextWriteResult> {
+  services.abortSignal.throwIfAborted();
   const beforeCommit = await services.workspace.readTextWithMetadata(input.filePath);
+  services.abortSignal.throwIfAborted();
   if (workspaceTextFileChanged(beforeCommit, input.expected)) {
     return {
       ok: false,
@@ -58,6 +60,7 @@ export async function commitAtomicTextWrite(
   const mode = beforeCommit.exists ? 'update' : 'create';
   const patch = structuredPatch(beforeCommit.content, input.content);
   await services.checkpointFileIntent?.(input.filePath, input.content);
+  services.abortSignal.throwIfAborted();
   try {
     const writeResult = await services.workspace.writeTextAtomic(input.filePath, input.content, {
       encoding: input.expected.encoding,

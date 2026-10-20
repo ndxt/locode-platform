@@ -38,9 +38,10 @@ export class LocodeDatabaseTargetStore {
     },
   ) {}
 
-  async read(sessionId: string) {
+  async read(sessionId: string, signal?: AbortSignal) {
+    signal?.throwIfAborted();
     await this.options.assertSession(sessionId);
-    return await discoverLocodeDatabaseTargets(this.bridge(sessionId));
+    return await discoverLocodeDatabaseTargets(this.bridge(sessionId), signal);
   }
 
   async hydrate(sessionId: string) {

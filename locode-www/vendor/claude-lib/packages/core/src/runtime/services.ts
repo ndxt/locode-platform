@@ -87,7 +87,7 @@ export type WebFetchResult =
     };
 
 export interface RuntimeWebFetchService {
-  fetch(url: string): Promise<WebFetchResult>;
+  fetch(url: string, signal?: AbortSignal): Promise<WebFetchResult>;
   applyPrompt(
     prompt: string,
     markdown: string,

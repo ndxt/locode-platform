@@ -26,6 +26,7 @@ export function createWriteTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const parsed = input as WriteInput;
       if (!parsed.file_path || parsed.content === undefined) {
         return toolError('Write failed: file_path and content are required.');
@@ -43,6 +44,7 @@ export function createWriteTool(): RuntimeTool {
         );
       }
       const current = await workspace.readTextWithMetadata(fullPath);
+      context.services.abortSignal.throwIfAborted();
       const priorRead = context.services.fileState.get(fullPath);
       if (current.exists && !priorRead) {
         return toolError('File exists and has not been read yet. Read it before overwriting.');
@@ -73,6 +75,7 @@ export function createWriteTool(): RuntimeTool {
           agentId: context.agentId,
         });
       }
+      context.services.abortSignal.throwIfAborted();
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected write.');
       }

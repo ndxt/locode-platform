@@ -58,3 +58,28 @@ I01模板边界、I02API写前校验、I03诊断、I04中文检索、I05模块�
 2026-10-14，JDK17完成生产/测试编译，FrozenQuoteNativeObservationTest默认5项通过，两个显式观察例未设属性按计划跳过；未启现场观察或模型/业务。16个JSON（14冻结输入/旧观察、2业务助手夹具）迁移逐字节SHA一致，缺席concurrency-2-labor保持，新增资源.gitattributes保留原字节checkout。
 
 Node评测/观察器安全/只读collector及配置拒绝测试30/30通过，ontology受影响静态生成13/13通过（另一次19项含6个重复评测，不加总）；评测10源/测试入口严格类型检查与配置2源类型检查通过。初次迁移评测18/20，两个失败定位到旧相对fixture路径，更新单一新资源路径后完整30/30。旧api-paired测试工具严格类型检查另检出MJS声明绑定/回调类型，已按当前同源declaration及async合同修复，最终零类型错误；没有运行真实模型paired。原生运行时场景/历史业务分母不由这些路径测试升级。
+
+## 2026-10-20 选定优化验证
+
+完成用户选择的1–6和8，7及9–12暂缓。本轮未调用真实模型、写业务数据、执行DDL/同步/发布或重新发布npm，不计算整轮效率收益或关闭旧业务样例。
+
+| 范围 | 实际结果 |
+| --- | --- |
+| 共享MCP全套（含取消、目录环、错误分类、静态复用、跨scope版本/缓存） | 1102通过、0失败、1跳过，总1103 |
+| 循环保护、既有工具退避、账本与用户队列 | Core93/93，Pi23/23 |
+| 文件写取消、文件工具/持久化、typed Page/API | 131/131；与其它组重叠，不相加 |
+| Panel预发送Stop、迟到读取、零DB预扫描及lifecycle | 13/13，9/9 |
+| DB候选、目标、Skill门禁及许可准备 | 16/16，28/28，5/5，10/10 |
+| 研究/网页与宿主适配 | 原定向43/43，新增实际fetch取消2/2，研究代理5/5 |
+| Bridge包、公开MCP包 | 21/21，14/14 |
+| Skills | 资源7/7，catalog11个通过，本机doctor11/11 |
+
+全套入口：在 `vendor/claude-lib/packages/locode-mcp` 运行 `node --import tsx --test --test-concurrency=4 test/*.test.ts`。Core/Pi的continuous-tool-loop、tool-failure-guard、batch-progress、user-input-queue用各自runner；UI/文件/研究回归在 `vendor/claude-lib/test`。测试资源留在代码目录；最终与初次失败日志在本机TEMP的 `shenbi-*-20261020.log`。包级结果包含专项，不重复加总。
+
+组合回归补齐旧测试替身的signal/作用域合同，保留业务断言；发现并修复真实DB reviewed-generation跨scope丢失及旧SDK缓存失效缺口。跨scope原版本、共享poison、旧pending失效、独立取消均有行为反例；超大Retry-After原样返回，全局断线策略未改。
+
+Core/browser、MCP、Bridge、Pi类型检查及web-api/公开CLI构建通过。同步后JDK17 core强制install、backend强制package、frontend frozen install成功；Java包装跳过测试，不作Java测试证据。四服务8080/5173/3100/8890已重启；5173/8890代理本机8080，3100加载11个当前Skills。`application.yaml`整文件SHA256保持 `8EBE567169DE2BC589F782466DDA5D5874DD710F48798875AE70A942FE0553BD`。
+
+5173刷新后自动恢复当前保存账号、TestOnt01文件正文及助手Max/Mini/模型菜单；当前账号显示租户管理员，不将只读smoke冒充UserD/UserB业务验收，未发模型消息。取消边界见[合同](contracts.md)：已派发写保留真实回执/ownership，自定义不响应取消的VFS Promise不竞速丢弃；本平台原生HTTP默认120秒，未知写仅核原operation。
+
+8890当前保存账号与菜单加载正常；原UserB专属申请页按当前账号返回无权限，未调整权限或将该拒绝当页面验收成功。未进行新业务办理。

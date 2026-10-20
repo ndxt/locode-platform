@@ -38,6 +38,54 @@ import {
 } from './fixtures/locode-api-writer-pilot.js';
 
 describe('Locode API typed profile', () => {
+  it.each(['delegate', 'submit'] as const)(
+    'cancels a pending native-context %s read without late delegation or a local write',
+    async (operation) => {
+      const pilot = setup();
+      const abort = new AbortController();
+      pilot.workspace.services.abortSignal = abort.signal;
+      const native = await readLocodeApiWriterContext(
+        pilot.backend.client,
+        pilot.order.applicationId,
+        pilot.order,
+      );
+      let entered!: () => void;
+      const reading = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let release!: (value: typeof native) => void;
+      const pending = new Promise<typeof native>((resolve) => {
+        release = resolve;
+      });
+      const wait = () => {
+        entered();
+        return pending;
+      };
+      const spawn = vi.fn(async function* () {
+        yield start();
+        await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+        pilot.readContext.mockImplementationOnce(wait);
+        await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: submitted(pilot.order) });
+        yield terminal();
+        return 'should not complete';
+      });
+      if (operation === 'delegate') pilot.readContext.mockImplementationOnce(wait);
+      const result = pilot.delegate(spawn);
+      const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+      await reading;
+      abort.abort();
+      release(native);
+      await rejected;
+      expect(pilot.readContext.mock.lastCall?.[1]).toBe(abort.signal);
+      expect(spawn).toHaveBeenCalledTimes(operation === 'delegate' ? 0 : 1);
+      expect(pilot.workspace.writes).toHaveLength(0);
+      pilot.workspace.services.abortSignal = new AbortController().signal;
+      expect((await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME)).errorCode).toBe(
+        'LOCODE_API_WORK_ORDER_MISMATCH',
+      );
+    },
+  );
+
   it('delivers a create-only authoring skeleton from the bound contract without inventing business nodes or output', async () => {
     const pilot = setup();
     const result = await pilot.delegate(pilot.successChild);
@@ -433,6 +481,12 @@ describe('Locode API typed profile', () => {
     expect(pilot.deliveries[0]).toContain('gateway-endpoints/start.md');
     expect(pilot.deliveries[0]).not.toContain('gateway-database/update.md');
     expect(pilot.workspace.writes).toHaveLength(1);
+    expect(pilot.readContext.mock.calls.length).toBe(5);
+    expect(
+      pilot.readContext.mock.calls.every(
+        ([, signal]) => signal === pilot.workspace.services.abortSignal,
+      ),
+    ).toBe(true);
     expect(pilot.backend.requests.every((request) => request.method === 'GET')).toBe(true);
     expect((await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME)).errorCode).toBe(
       'LOCODE_API_WORK_ORDER_MISMATCH',
@@ -840,8 +894,9 @@ function setup(
   const workspace = createApiWriterPilotWorkspace(
     mode === 'edit' ? JSON.stringify(submitted(order)) : undefined,
   );
-  const readContext = (input: unknown) =>
-    readLocodeApiWriterContext(backend.client, order.applicationId, input);
+  const readContext = vi.fn((input: unknown, _signal?: AbortSignal) =>
+    readLocodeApiWriterContext(backend.client, order.applicationId, input),
+  );
   const validation = { ok: true, issues: [] };
   const service = new LocodeArtifactService({
     applicationId: order.applicationId,

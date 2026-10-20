@@ -36,6 +36,7 @@ export function createMoveTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const parsed = input as MoveInput;
       if (typeof parsed.source_path !== 'string' || parsed.source_path.length === 0) {
         return toolError('Move failed: source_path is required.');
@@ -97,6 +98,7 @@ export function createMoveTool(): RuntimeTool {
 
       const destinationParent = dirnamePath(destinationPath);
       const parent = await workspace.stat(destinationParent);
+      context.services.abortSignal.throwIfAborted();
       if (!parent.exists) {
         return toolError(
           `Move failed: destination parent directory does not exist: ${destinationParent}`,
@@ -130,13 +132,16 @@ export function createMoveTool(): RuntimeTool {
         },
         agentId: context.agentId,
       });
+      context.services.abortSignal.throwIfAborted();
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected move.');
       }
 
       const releaseWriter = await context.acquireWorkspaceWriter?.([sourcePath, destinationPath]);
       try {
+        context.services.abortSignal.throwIfAborted();
         const beforeMoveSource = await workspace.stat(sourcePath);
+        context.services.abortSignal.throwIfAborted();
         if (fileChangedSince(beforeMoveSource, source)) {
           return toolError(
             'Source path changed while waiting for permission. Inspect it again before moving.',
@@ -145,6 +150,7 @@ export function createMoveTool(): RuntimeTool {
           );
         }
         const beforeMoveDestination = await workspace.stat(destinationPath);
+        context.services.abortSignal.throwIfAborted();
         if (beforeMoveDestination.exists) {
           return toolError(
             'Destination path appeared while waiting for permission. Inspect it before moving.',
@@ -153,6 +159,7 @@ export function createMoveTool(): RuntimeTool {
           );
         }
         const beforeMoveParent = await workspace.stat(destinationParent);
+        context.services.abortSignal.throwIfAborted();
         if (!beforeMoveParent.exists || !beforeMoveParent.isDirectory) {
           return toolError(
             'Destination parent changed while waiting for permission. Inspect it before moving.',

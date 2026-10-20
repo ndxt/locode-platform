@@ -17,7 +17,11 @@ export const LOCODE_DB_HOST_SELECT_TARGETS_TOOL_NAME = 'mcp__locode_db_host__sel
 
 /** Catalog read port. The production host supplies native service reads, not UI cleanup commands. */
 export interface LocodeDatabaseMcpToolBridge {
-  executeCommand(commandId: string, payload?: unknown): Promise<unknown> | unknown;
+  executeCommand(
+    commandId: string,
+    payload?: unknown,
+    signal?: AbortSignal,
+  ): Promise<unknown> | unknown;
 }
 
 export function createLocodeDatabaseMcpTools(
@@ -49,8 +53,8 @@ export function createLocodeDatabaseMcpTools(
             return { content: JSON.stringify(data), data };
           }
           const current = targets
-            ? await targets.read(rootSessionId(context))
-            : await discoverLocodeDatabaseTargets(bridge);
+            ? await targets.read(rootSessionId(context), context.services.abortSignal)
+            : await discoverLocodeDatabaseTargets(bridge, context.services.abortSignal);
           const data = {
             ...availability,
             ...current,
@@ -82,8 +86,8 @@ export function createLocodeDatabaseMcpTools(
             return { content: JSON.stringify(data), data };
           }
           const current = targets
-            ? await targets.read(rootSessionId(context))
-            : await discoverLocodeDatabaseTargets(bridge);
+            ? await targets.read(rootSessionId(context), context.services.abortSignal)
+            : await discoverLocodeDatabaseTargets(bridge, context.services.abortSignal);
           const data = { ...availability, ...current };
           return { content: JSON.stringify(data), data };
         } catch (error) {
@@ -234,7 +238,10 @@ export function withLocodeDatabaseTargets(
                       'Database design writes require native workspace identity resolution.',
                     );
                   const reference = await resolveNativeReference(path, source, false);
-                  const current = await targets.read(rootSessionId(context));
+                  const current = await targets.read(
+                    rootSessionId(context),
+                    context.services.abortSignal,
+                  );
                   if (
                     current.document.status !== 'selected' ||
                     reference.fileId !== current.document.id
@@ -278,7 +285,7 @@ export function withLocodeDatabaseTargets(
       );
       if ((dbWrite && confirmed) || dbPaths.length) {
         try {
-          const current = await targets.read(rootSessionId(context));
+          const current = await targets.read(rootSessionId(context), context.services.abortSignal);
           if (dbWrite && confirmed) {
             if (
               current.resource.status !== 'selected' ||
@@ -321,7 +328,7 @@ export async function beforeLocodeDatabaseWrite(
     const staged = await service.readStagedDatabaseTargets(value.stageId);
     // These paths perform only recovery/acknowledgment of the frozen original operation.
     if (staged.receiptOnly || !staged.docIds.length || staged.firstDesign) return;
-    const current = await targets.read(rootSessionId(context));
+    const current = await targets.read(rootSessionId(context), context.services.abortSignal);
     if (
       current.document.status !== 'selected' ||
       staged.docIds.some((id) => id !== current.document.id)
@@ -341,7 +348,7 @@ export async function beforeLocodeDatabaseWrite(
     )
   )
     return;
-  const current = await targets.read(rootSessionId(context));
+  const current = await targets.read(rootSessionId(context), context.services.abortSignal);
   if (
     current.resource.status !== 'selected' ||
     (value.resourceId !== undefined && value.resourceId !== current.resource.id)

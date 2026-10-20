@@ -36,6 +36,7 @@ export function createDeleteTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
+      context.services.abortSignal.throwIfAborted();
       const parsed = input as DeleteInput;
       if (typeof parsed.file_path !== 'string' || parsed.file_path.length === 0) {
         return toolError('Delete failed: file_path is required.');
@@ -67,6 +68,7 @@ export function createDeleteTool(): RuntimeTool {
       if (danger) return toolError(`Delete failed: ${danger}`);
 
       const current = await workspace.stat(fullPath);
+      context.services.abortSignal.throwIfAborted();
       if (!current.exists) return toolError(`Delete failed: path does not exist: ${fullPath}`);
       if (current.isDirectory && !recursive) {
         return toolError(
@@ -93,13 +95,16 @@ export function createDeleteTool(): RuntimeTool {
         },
         agentId: context.agentId,
       });
+      context.services.abortSignal.throwIfAborted();
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected delete.');
       }
 
       const releaseWriter = await context.acquireWorkspaceWriter?.([fullPath]);
       try {
+        context.services.abortSignal.throwIfAborted();
         const beforeDelete = await workspace.stat(fullPath);
+        context.services.abortSignal.throwIfAborted();
         if (fileChangedSince(beforeDelete, current)) {
           return toolError(
             'Path changed while waiting for permission. Inspect it again before deleting.',

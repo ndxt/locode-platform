@@ -27,6 +27,40 @@ async function granted(channel: PermissionChannel, toolName: string) {
 }
 
 describe('session permission grants', () => {
+  it.each(['storage', 'adapter'])(
+    'stops during pending %s preparation without later opening a prompt',
+    async (phase) => {
+      let finish!: () => void;
+      const delayed = new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      const decide = vi.fn(async () => {
+        if (phase === 'adapter') await delayed;
+        return { behavior: 'ask' as const, message: 'approve' };
+      });
+      const storage = createMemoryStorageAdapter();
+      if (phase === 'storage')
+        vi.spyOn(storage, 'readAgentMetadata').mockImplementation(async () => {
+          await delayed;
+          return undefined;
+        });
+      const channel = new PermissionChannel({ decide }, 'preparation-stop', storage);
+      const owner = new AbortController();
+      const stream = channel.request(
+        { requestId: 'prepare', toolName: 'Write', input: {}, message: 'approve' },
+        owner.signal,
+      );
+      const next = stream.next();
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      owner.abort(new DOMException('stopped', 'AbortError'));
+      await expect(next).rejects.toMatchObject({ name: 'AbortError' });
+      finish();
+      await expect(stream.next()).resolves.toMatchObject({ done: true });
+      await expect(channel.resolve('prepare', { behavior: 'allow' })).rejects.toThrow('No pending');
+      if (phase === 'storage') expect(decide).not.toHaveBeenCalled();
+    },
+  );
+
   it('cancels an awaiting permission without approving it', async () => {
     const channel = new PermissionChannel(ask, 'abort');
     const controller = new AbortController();

@@ -4402,6 +4402,19 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
         ],
       });
     }
+    if (parsed.pathname.endsWith('/dde/info/draft/api-existing')) {
+      return jsonResponse({
+        code: 0,
+        data: {
+          optApiId: 'api-existing',
+          applicationId: 'app1',
+          moduleId: 'mod1',
+          optName: '现有接口',
+          taskType: 'G',
+          routeUrl: '/existing/detail',
+        },
+      });
+    }
     if (parsed.pathname.endsWith('/flow/define/draft/query')) {
       return jsonResponse({ code: 0, data: [] });
     }

@@ -181,8 +181,12 @@ export function createLocodeArtifactRuntimeTools(
               supports: (path: string) => path.startsWith('locode-db://'),
               async read(path, services, checks = []) {
                 services.abortSignal.throwIfAborted();
+                const executionService = service.withRequestSignal(services.abortSignal);
                 const target = parseDatabaseVerificationTarget(path);
-                const actual = await service.readDatabaseVerification(target, services.abortSignal);
+                const actual = await executionService.readDatabaseVerification(
+                  target,
+                  services.abortSignal,
+                );
                 services.abortSignal.throwIfAborted();
                 const required =
                   target.layer === 'metadata'
@@ -285,6 +289,7 @@ export function createLocodeArtifactRuntimeTools(
               },
               async read(path, services) {
                 services.abortSignal.throwIfAborted();
+                const executionService = service.withRequestSignal(services.abortSignal);
                 if (/\.ontology\.json$/i.test(path)) {
                   const file = await readWorkspaceDocumentSource(path, services);
                   const definition: unknown = JSON.parse(file.source);
@@ -297,7 +302,7 @@ export function createLocodeArtifactRuntimeTools(
                       content: file.source,
                       version: file.version,
                     }));
-                  const evidence = await service.readOntologyVerification(
+                  const evidence = await executionService.readOntologyVerification(
                     resolved ? { fileId: resolved.fileId } : { path: file.path },
                     services.abortSignal,
                   );
@@ -311,7 +316,7 @@ export function createLocodeArtifactRuntimeTools(
                       content: expected.source,
                       version: expected.version,
                     }));
-                  const saved = await service.readFile({
+                  const saved = await executionService.readFile({
                     ...(resolved ? { fileId: resolved.fileId } : { path: expected.path }),
                     fileType: 'md',
                   });
@@ -345,7 +350,7 @@ export function createLocodeArtifactRuntimeTools(
                   options,
                 )) as { artifacts: LocodeArtifactInput[] };
                 const expected = hydrated.artifacts[0]!;
-                const saved = await service.readFile({
+                const saved = await executionService.readFile({
                   ...(expected.fileId
                     ? { fileId: expected.fileId }
                     : expected.path !== undefined
@@ -362,7 +367,7 @@ export function createLocodeArtifactRuntimeTools(
                   expected.fileId,
                 );
                 const { content: intendedContent, ...expectedMetadata } = expected;
-                const validation = await service.validateArtifactsWithContext([
+                const validation = await executionService.validateArtifactsWithContext([
                   {
                     ...expectedMetadata,
                     fileId: saved.ref.fileId,
@@ -385,6 +390,10 @@ export function createLocodeArtifactRuntimeTools(
           }
         : {}),
       async *execute(input, context) {
+        const executionService =
+          definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+            ? service.withRequestSignal(context.services.abortSignal)
+            : service;
         if (
           context.agentId &&
           (definition.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME ||
@@ -498,7 +507,9 @@ export function createLocodeArtifactRuntimeTools(
         try {
           if (confirmedWrite) {
             releaseConfirmedWriter = await context.acquireWorkspaceWriter?.();
+            context.services.abortSignal.throwIfAborted();
             await options.beforeConfirmedWrite?.(definition.name, input, context);
+            context.services.abortSignal.throwIfAborted();
           }
           const runtimeInput =
             definition.name === LOCODE_API_SKELETON_TOOL_NAME
@@ -519,13 +530,13 @@ export function createLocodeArtifactRuntimeTools(
           const executeSaved = (
             batch: import('@local/claude-code-agent-core/browser').BatchProgress | undefined,
           ) =>
-            service.runSavedTestsWithAcceptance(
+            executionService.runSavedTestsWithAcceptance(
               savedInput!,
               batch,
               options.runSavedTestCases
                 ? async () => {
                     const result = await runSavedTestsInHost(
-                      service,
+                      executionService,
                       runtimeInput,
                       options.runSavedTestCases!,
                     );

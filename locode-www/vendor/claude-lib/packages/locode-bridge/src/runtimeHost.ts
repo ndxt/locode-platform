@@ -330,11 +330,12 @@ export async function createLocodeRuntimeHost(
   // Agent target decisions must use fresh native catalogs without those UI side effects.
   const databaseBridge: LocodeDatabaseMcpToolBridge | undefined = artifactService
     ? {
-        async executeCommand(commandId) {
+        async executeCommand(commandId, _payload, signal) {
+          const service = signal ? artifactService.withRequestSignal(signal) : artifactService;
           if (commandId === 'locode.database.listResources')
-            return { resources: (await artifactService.listDatabaseResources()).boundResources };
+            return { resources: (await service.listDatabaseResources()).boundResources };
           if (commandId === 'locode.database.listTableDesignDocuments')
-            return await artifactService.readNativeDesignDocuments();
+            return await service.readNativeDesignDocuments();
           throw new Error('Database target discovery only supports native catalog reads.');
         },
       }
@@ -709,8 +710,13 @@ export function createLocodeRuntimeToolRegistry(
     readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
-          readModelContext: async (applicationId: string, moduleId: string) => {
-            const service = registryOptions.locodeArtifactService!;
+          readModelContext: async (
+            applicationId: string,
+            moduleId: string,
+            signal?: AbortSignal,
+          ) => {
+            const original = registryOptions.locodeArtifactService!;
+            const service = signal ? original.withRequestSignal(signal) : original;
             if (service.applicationId !== applicationId)
               throw new Error('Page model application scope mismatch.');
             return service.getOntologyGenerationContext(moduleId);
@@ -722,8 +728,11 @@ export function createLocodeRuntimeToolRegistry(
     readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
-          readContext: (order) =>
-            registryOptions.locodeArtifactService!.readApiWriterContext(order),
+          readContext: (order, signal) =>
+            (signal
+              ? registryOptions.locodeArtifactService!.withRequestSignal(signal)
+              : registryOptions.locodeArtifactService!
+            ).readApiWriterContext(order),
         }
       : {}),
   });

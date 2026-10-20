@@ -73,6 +73,10 @@ test('remote commit waits for the real adapter to expose renamed, moved and upda
   await state.workspace.listFiles();
   const tool = createLocodeArtifactRuntimeTools(
     {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       applicationId: 'app',
       commitFileOperationStage: async () => ({ status: 'completed', committed: [], revision: '2' }),
     } as never,
@@ -96,6 +100,7 @@ test('remote commit waits for the real adapter to expose renamed, moved and upda
     const iterator = tool.execute({ stageId: 'stage' }, {
       toolUseId: 'use',
       services: {
+        abortSignal: new AbortController().signal,
         sessionId: 'session',
         permissionChannel: {
           async *request() {

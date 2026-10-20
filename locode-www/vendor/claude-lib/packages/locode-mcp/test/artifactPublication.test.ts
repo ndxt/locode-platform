@@ -492,6 +492,7 @@ async function executeRuntime(
     toolUseId: 'publication',
     agentId: 'test',
     services: {
+      abortSignal: new AbortController().signal,
       sessionId: 'test',
       currentDirectory: '',
       permissionChannel: {
@@ -524,6 +525,11 @@ test('Browser runtime and MCP return the same observed workflow publication vers
       content: {},
     }) as never;
   service.validateArtifactsWithContext = async () => ({ ok: true, issues: [] });
+  // This isolated publication test stubs validation; transport cancellation has its own real-client tests.
+  service.withRequestSignal = (signal) => {
+    signal.throwIfAborted();
+    return service;
+  };
   const request = { ...input, fileType: 'flow' as const };
   const tool = createLocodeArtifactRuntimeTools(service).find(
     (entry) => entry.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
@@ -545,6 +551,10 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
     fail = false;
   const tools = createLocodeArtifactRuntimeTools(
     {
+      withRequestSignal(signal: AbortSignal) {
+        signal.throwIfAborted();
+        return this;
+      },
       applicationId: 'app-1',
       publishArtifact: async (value: LocodeArtifactPublicationInput) => {
         calls++;
@@ -597,6 +607,10 @@ test('activity distinguishes read-only preview, observed publication, and unknow
   const events: Array<{ phase: string; targets: unknown[] }> = [];
   let fail = false;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-1',
     recordMcpActivity: async (event: never) => {
       events.push(event);
@@ -647,6 +661,10 @@ test('publication checks session skills before asking permission and rechecks af
   let calls = 0;
   let permissions = 0;
   const service = {
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     applicationId: 'app-1',
     publishArtifact: async () => {
       calls++;

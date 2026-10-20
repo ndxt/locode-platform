@@ -45,7 +45,12 @@ export class ProxyWebFetchService implements RuntimeWebFetchService {
       throw new Error('WebFetch proxy byte budget must be a positive integer.');
   }
 
-  async fetch(url: string): Promise<WebFetchResult> {
+  async fetch(url: string, signal?: AbortSignal): Promise<WebFetchResult> {
+    const requestSignal = AbortSignal.any([
+      AbortSignal.timeout(120_000),
+      ...(signal ? [signal] : []),
+    ]);
+    requestSignal.throwIfAborted();
     const response = await fetch(this.options.fetchEndpoint, {
       method: 'POST',
       headers: {
@@ -56,6 +61,7 @@ export class ProxyWebFetchService implements RuntimeWebFetchService {
         url,
         ...(this.options.includeDocumentBytes ? { includeDocumentBytes: true } : {}),
       }),
+      signal: requestSignal,
     });
     if (!response.ok)
       throw new Error(`WebFetch proxy failed: ${response.status} ${response.statusText}`);

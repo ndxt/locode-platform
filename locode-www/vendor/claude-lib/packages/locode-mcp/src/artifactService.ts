@@ -94,7 +94,7 @@ import {
   readReviewedApiMetadata,
   verifyApiMetadataReadback,
 } from './apiDocumentation.js';
-import { LocodeDatabaseService } from './databaseService.js';
+import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
 import {
   parseDatabaseVerificationTarget,
@@ -383,6 +383,17 @@ type LocodeApplicationContext = {
   };
 };
 
+interface LocodeArtifactServiceState {
+  researchSources: Map<string, Promise<ResearchSourceService>>;
+  mcpActivityOutbox: Map<string, McpActivityOutboxItem>;
+  mcpActivityReportedIds: Set<string>;
+  mcpActivityOutboxTimer?: ReturnType<typeof setTimeout> | undefined;
+  applicationContextCache?: { expiresAt: number; value: LocodeApplicationContext } | undefined;
+  applicationContextGeneration: number;
+  projectGeneration: ProjectGenerationSession;
+  database: LocodeDatabaseSessionState;
+}
+
 export class LocodeArtifactService {
   private readonly client: LocodeBackendClient;
   private readonly mcpClientId: string;
@@ -395,26 +406,61 @@ export class LocodeArtifactService {
   private readonly stageAuthContextHash: string;
   private readonly menuService: LocodeMenuService;
   private readonly permissionService: LocodePermissionService;
-  private readonly researchSources = new Map<string, Promise<ResearchSourceService>>();
+  private get researchSources() {
+    return this.state.researchSources;
+  }
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
-  private readonly mcpActivityOutbox = new Map<string, McpActivityOutboxItem>();
-  private readonly mcpActivityReportedIds = new Set<string>();
-  private mcpActivityOutboxTimer: ReturnType<typeof setTimeout> | undefined;
-  private applicationContextCache:
-    | { expiresAt: number; value: LocodeApplicationContext }
-    | undefined;
-  private applicationContextGeneration = 0;
-  private readonly projectGeneration = new ProjectGenerationSession();
+  private get mcpActivityOutbox() {
+    return this.state.mcpActivityOutbox;
+  }
+  private get mcpActivityReportedIds() {
+    return this.state.mcpActivityReportedIds;
+  }
+  private get mcpActivityOutboxTimer() {
+    return this.state.mcpActivityOutboxTimer;
+  }
+  private set mcpActivityOutboxTimer(value: ReturnType<typeof setTimeout> | undefined) {
+    this.state.mcpActivityOutboxTimer = value;
+  }
+  private get applicationContextCache() {
+    return this.state.applicationContextCache;
+  }
+  private set applicationContextCache(
+    value: LocodeArtifactServiceState['applicationContextCache'],
+  ) {
+    this.state.applicationContextCache = value;
+  }
+  private get applicationContextGeneration() {
+    return this.state.applicationContextGeneration;
+  }
+  private set applicationContextGeneration(value: number) {
+    this.state.applicationContextGeneration = value;
+  }
+  private get projectGeneration() {
+    return this.state.projectGeneration;
+  }
+  // An in-flight read belongs to its caller's signal; only completed cache/epochs are shared.
   private applicationContextPromise:
-    | {
-        generation: number;
-        promise: Promise<LocodeApplicationContext>;
-      }
+    | { generation: number; promise: Promise<LocodeApplicationContext> }
     | undefined;
 
-  constructor(private readonly options: LocodeArtifactServiceOptions) {
+  constructor(
+    private readonly options: LocodeArtifactServiceOptions,
+    private readonly state: LocodeArtifactServiceState = {
+      researchSources: new Map(),
+      mcpActivityOutbox: new Map(),
+      mcpActivityReportedIds: new Set(),
+      applicationContextGeneration: 0,
+      projectGeneration: new ProjectGenerationSession(),
+      database: {
+        resourceGenerations: new Map(),
+        resourceGenerationChanged: false,
+        metadataEpoch: 0,
+      },
+    },
+  ) {
     this.client = options.client ?? new LocodeBackendClient(options);
     if (options.projectGeneration !== undefined)
       this.projectGeneration.frozen(options.projectGeneration);
@@ -439,12 +485,15 @@ export class LocodeArtifactService {
       authContextHash: this.stageAuthContextHash,
       projectGeneration: this.projectGeneration,
     });
-    this.databaseService = new LocodeDatabaseService({
-      applicationId: options.applicationId,
-      client: this.client,
-      getApplicationInfo: () => this.getApplicationInfo(),
-      expectedGeneration: () => this.projectGeneration.require(),
-    });
+    this.databaseService = new LocodeDatabaseService(
+      {
+        applicationId: options.applicationId,
+        client: this.client,
+        getApplicationInfo: () => this.getApplicationInfo(),
+        expectedGeneration: () => this.projectGeneration.require(),
+      },
+      this.state.database,
+    );
     this.permissionService = new LocodePermissionService({
       applicationId: options.applicationId,
       client: this.client,
@@ -459,6 +508,21 @@ export class LocodeArtifactService {
 
   get applicationId(): string {
     return this.options.applicationId;
+  }
+
+  /** Per-invocation transport; stage ownership, epochs and cache invalidation remain shared. */
+  withRequestSignal(signal: AbortSignal): LocodeArtifactService {
+    signal.throwIfAborted();
+    return new LocodeArtifactService(
+      {
+        ...this.options,
+        projectGeneration: undefined,
+        mcpClientId: this.mcpClientId,
+        stageRepository: this.stageRepository,
+        client: this.client.withRequestSignal(signal),
+      },
+      this.state,
+    );
   }
 
   get moduleId(): string | undefined {
@@ -1075,10 +1139,12 @@ export class LocodeArtifactService {
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactRef[]> {
     const targets = collectArtifactReferenceTargets(artifacts);
+    const signal = this.client.requestSignal;
     const results = await Promise.all(
       targets.map(async (target) => {
-        for (const delayMs of [0, 250, 750]) {
-          if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
+        let remainingWaitMs = 1_000;
+        for (let attempt = 0; ; attempt += 1) {
+          signal?.throwIfAborted();
           try {
             const read = await this.readFile(target);
             if (target.fileType !== 'api' || !read.content) return read.ref;
@@ -1091,11 +1157,24 @@ export class LocodeArtifactService {
               ...read.ref,
               raw: { ...read.ref.raw, ...(method ? { httpMethod: method } : {}) },
             };
-          } catch {
-            // Retry transient proxy/TLS failures before reporting a missing reference.
+          } catch (error) {
+            if (
+              error instanceof LocodeBackendError &&
+              (error.httpStatus === 404 ||
+                (error.failureKind === 'business' && error.businessCode === 404))
+            )
+              return undefined;
+            if (attempt >= 2 || !isTransientArtifactReferenceError(error)) throw error;
+            const delayMs = Math.max(
+              attempt === 0 ? 250 : 750,
+              error instanceof LocodeBackendError ? (error.retryAfterMs ?? 0) : 0,
+            );
+            // Do not shorten Retry-After or leave an invocation waiting on an oversized timer.
+            if (!Number.isFinite(delayMs) || delayMs > remainingWaitMs) throw error;
+            remainingWaitMs -= delayMs;
+            await waitForArtifactReferenceRetry(delayMs, signal);
           }
         }
-        return undefined;
       }),
     );
     return results.filter((ref): ref is LocodeArtifactRef => Boolean(ref));
@@ -1177,7 +1256,10 @@ export class LocodeArtifactService {
     ).flat();
   }
 
-  private async repairLegacyArtifactModules(artifacts: LocodeArtifactInput[]): Promise<{
+  private async repairLegacyArtifactModules(
+    artifacts: LocodeArtifactInput[],
+    validateStatic: typeof validateArtifactInput,
+  ): Promise<{
     artifacts: LocodeArtifactInput[];
     issues: LocodeArtifactValidationIssue[];
   }> {
@@ -1185,7 +1267,7 @@ export class LocodeArtifactService {
     if (this.applicationId === '__validation__') return { artifacts, issues };
     if (
       artifacts.some((artifact, index) =>
-        validateArtifactInput(artifact, index).some((issue) => issue.severity === 'error'),
+        validateStatic(artifact, index).some((issue) => issue.severity === 'error'),
       )
     )
       return { artifacts, issues };
@@ -1531,11 +1613,12 @@ export class LocodeArtifactService {
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
-    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    const validateStatic = createArtifactStaticValidator();
+    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...validateStatic(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
@@ -1914,11 +1997,12 @@ export class LocodeArtifactService {
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
       );
     }
-    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    const validateStatic = createArtifactStaticValidator();
+    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...validateStatic(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
@@ -1967,23 +2051,30 @@ export class LocodeArtifactService {
       issues,
     };
     const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
-    const directExistingArtifactKeys = context
-      ? []
-      : (
-          await Promise.all(
-            artifacts.map(async (artifact) => {
-              const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-              if (!fileId) return undefined;
-              try {
-                const read = await this.readFile({ fileId, fileType: artifact.fileType });
-                directExistingArtifacts.set(fileId, read.ref);
-                return artifactKey(artifact.fileType, fileId);
-              } catch {
-                return undefined;
-              }
-            }),
-          )
-        ).filter((key): key is string => Boolean(key));
+    const directExistingArtifactKeys =
+      context || !validation.ok
+        ? []
+        : (
+            await Promise.all(
+              artifacts.map(async (artifact) => {
+                const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
+                if (!fileId) return undefined;
+                try {
+                  const read = await this.readFile({ fileId, fileType: artifact.fileType });
+                  directExistingArtifacts.set(fileId, read.ref);
+                  return artifactKey(artifact.fileType, fileId);
+                } catch (error) {
+                  if (
+                    error instanceof LocodeBackendError &&
+                    (error.httpStatus === 404 ||
+                      (error.failureKind === 'business' && error.businessCode === 404))
+                  )
+                    return undefined;
+                  throw error;
+                }
+              }),
+            )
+          ).filter((key): key is string => Boolean(key));
     // Workspace identity is authoritative even when a historical flow is missing from
     // the cached backend inventory; do not misclassify its geometry as a new drawing.
     const flowWorkspaceNodes =
@@ -7682,6 +7773,58 @@ function createPageTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): 
   return `ai-${ref.fileId}-${slug}`;
 }
 
+function isTransientArtifactReferenceError(error: unknown): boolean {
+  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) return false;
+  if (error instanceof LocodeBackendError)
+    return error.failureKind === 'http' && [408, 429, 502, 503, 504].includes(error.httpStatus);
+  // Only recognized fetch transport failures qualify; codec/identity/programming errors do not.
+  return (
+    error instanceof TypeError &&
+    /^(?:fetch failed|failed to fetch|networkerror when attempting to fetch resource\.?|load failed)$/i.test(
+      error.message,
+    )
+  );
+}
+
+function waitForArtifactReferenceRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal!.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, delayMs);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/** Pure static results belong only to this operation and the complete candidate at this index. */
+function createArtifactStaticValidator(): typeof validateArtifactInput {
+  const checked = new Map<number, { candidate: string; issues: LocodeArtifactValidationIssue[] }>();
+  return (artifact, index) => {
+    const candidate = artifactStaticCandidateKey(artifact);
+    const previous = checked.get(index);
+    if (previous?.candidate === candidate) return previous.issues;
+    const issues = validateArtifactInput(artifact, index);
+    checked.set(index, { candidate, issues });
+    return issues;
+  };
+}
+
+function artifactStaticCandidateKey(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(artifactStaticCandidateKey).join(',')}]`;
+  if (isRecord(value))
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${artifactStaticCandidateKey(value[key])}`)
+      .join(',')}}`;
+  // Unlike a JSON-only digest, retain undefined versus null and negative zero as distinct values.
+  return `${typeof value}:${Object.is(value, -0) ? '-0' : JSON.stringify(value)}`;
+}
+
 function validateArtifactInput(
   artifact: LocodeArtifactInput,
   artifactIndex: number,
@@ -8946,8 +9089,12 @@ function isSharedNodeSelfOrDescendant(
   candidateId: string | null,
   sourceId: string,
 ): boolean {
+  const visited = new Set<string>();
   let cursor = candidateId;
   while (cursor) {
+    if (visited.has(cursor) || visited.size >= nodes.length)
+      throw new Error('WORKSPACE_TREE_INVALID: Workspace directory parents contain a cycle.');
+    visited.add(cursor);
     if (cursor === sourceId) return true;
     cursor = nodes.find((node) => node.id === cursor)?.parentId ?? null;
   }
@@ -8956,15 +9103,21 @@ function isSharedNodeSelfOrDescendant(
 
 function collectSharedSubtree(nodes: SharedFileTreeNode[], rootId: string): SharedFileTreeNode[] {
   const result: SharedFileTreeNode[] = [];
-  const collect = (nodeId: string) => {
+  const visited = new Set<string>();
+  const pending = [rootId];
+  while (pending.length) {
+    const nodeId = pending.pop()!;
     const node = nodes.find((item) => item.id === nodeId);
-    if (!node) return;
+    if (!node) continue;
+    if (visited.has(nodeId) || visited.size >= nodes.length)
+      throw new Error(
+        'WORKSPACE_TREE_INVALID: Workspace subtree contains a cycle or duplicate ID.',
+      );
+    visited.add(nodeId);
     result.push(node);
-    for (const child of nodes.filter((item) => item.parentId === nodeId)) {
-      collect(child.id);
-    }
-  };
-  collect(rootId);
+    const children = nodes.filter((item) => item.parentId === nodeId);
+    for (let index = children.length - 1; index >= 0; index--) pending.push(children[index]!.id);
+  }
   return result;
 }
 

@@ -36,7 +36,10 @@ describe('Locode page writer agent', () => {
     }
     expect(pageSchema.properties.watchers).toMatchObject({ type: 'array' });
     expect(pageSchema.properties.description).toMatchObject({ type: 'string' });
-    expect(pageSchema.properties.aliases).toMatchObject({ type: 'array', items: { type: 'string' } });
+    expect(pageSchema.properties.aliases).toMatchObject({
+      type: 'array',
+      items: { type: 'string' },
+    });
     expect(pageSchema.required).not.toContain('aliases');
   });
 
@@ -320,13 +323,15 @@ describe('Locode page writer agent', () => {
         },
       ];
       const memory = createMemoryWorkspace();
+      const abortSignal = new AbortController().signal;
       const options = {
+        abortSignal,
         workspace: memory.workspace,
         ...(channel === 'MCP' ? { readResource } : {}),
       };
       const delegated = await runTool(delegate, { work_order: workOrder }, options);
       expect(delegated.isError).not.toBe(true);
-      expect(readModelContext).toHaveBeenCalledWith('app-1', 'model-module');
+      expect(readModelContext).toHaveBeenCalledWith('app-1', 'model-module', abortSignal);
       const delivered = await runTool(pageContext, {}, { ...options, agentId: 'child-1' });
       expect(delivered.content).toContain('Verified business model basis');
       expect(delivered.content).toContain('"scale":2');
@@ -363,6 +368,95 @@ describe('Locode page writer agent', () => {
       );
       expect(rejected.errorCode).toBe('LOCODE_PAGE_MODEL_BASIS_CHANGED');
       expect(memory.writes).toHaveLength(0);
+    },
+  );
+
+  it.each(['delegate', 'submit'] as const)(
+    'cancels a pending model-context %s read without late authorization or a local write',
+    async (operation) => {
+      const order = pageWorkOrder();
+      const basis = {
+        moduleId: 'model-module',
+        reviewId: 'review-cancel',
+        contentHash: 'a'.repeat(64),
+        draftRevisions: { '': 5 },
+        objectIds: ['item'],
+      };
+      order.modelBasis = basis;
+      const raw = {
+        kind: 'reviewed-design-generation-context',
+        runnable: false,
+        contentHash: basis.contentHash,
+        draftRevisions: basis.draftRevisions,
+        definition: {
+          scope: { applicationId: order.applicationId, moduleId: basis.moduleId },
+          'x-design-review': { status: 'approved', ...basis },
+          objects: [{ id: 'item', properties: [] }],
+        },
+      };
+      const readModelContext = vi.fn(async () => structuredClone(raw));
+      const tools = createLocodePageRuntimeToolFactory({
+        readModelContext,
+        readSkillResource: async () => 'selected contract',
+      }).createTools(undefined);
+      const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+      const memory = createMemoryWorkspace();
+      if (operation === 'submit')
+        expect(
+          (await runTool(delegate, { work_order: order }, { workspace: memory.workspace })).isError,
+        ).not.toBe(true);
+      let entered!: () => void;
+      const reading = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let release!: (value: typeof raw) => void;
+      const pending = new Promise<typeof raw>((resolve) => {
+        release = resolve;
+      });
+      readModelContext.mockImplementationOnce(() => {
+        entered();
+        return pending;
+      });
+      const abort = new AbortController();
+      const runSubagent = vi.fn(() => completedSubagent('should not start'));
+      const result =
+        operation === 'delegate'
+          ? runTool(
+              delegate,
+              { work_order: order },
+              {
+                workspace: memory.workspace,
+                abortSignal: abort.signal,
+                runSubagent,
+              },
+            )
+          : runTool(
+              tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!,
+              { page: submittedPage(order) },
+              {
+                workspace: memory.workspace,
+                abortSignal: abort.signal,
+                agentId: 'child-1',
+              },
+            );
+      const rejected = expect(result).rejects.toMatchObject({ name: 'AbortError' });
+      await reading;
+      abort.abort();
+      release(structuredClone(raw));
+      await rejected;
+      expect(readModelContext.mock.lastCall).toEqual([
+        order.applicationId,
+        basis.moduleId,
+        abort.signal,
+      ]);
+      expect(runSubagent).not.toHaveBeenCalled();
+      expect(memory.writes).toHaveLength(0);
+      if (operation === 'delegate') {
+        const context = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+        expect((await runTool(context, {}, { agentId: 'child-1' })).errorCode).toBe(
+          'LOCODE_PAGE_WORK_ORDER_MISMATCH',
+        );
+      }
     },
   );
 
@@ -1185,6 +1279,7 @@ function createFileState(overrides: { set?: ReturnType<typeof vi.fn> } = {}) {
 }
 
 type RunToolOptions = {
+  abortSignal?: AbortSignal;
   readResource?: (uri: string) => Promise<unknown>;
   runSubagent?: ToolExecutionContext['runSubagent'];
   agentId?: string;
@@ -1229,6 +1324,7 @@ async function runToolWithEvents(
         return completedSubagent('done');
       }),
     services: {
+      abortSignal: options.abortSignal ?? new AbortController().signal,
       sessionId: 'session-1',
       cwd: '/workspace',
       currentDirectory: '/workspace',

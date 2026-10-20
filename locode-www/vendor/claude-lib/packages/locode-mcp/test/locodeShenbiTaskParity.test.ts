@@ -55,6 +55,10 @@ function createSameTaskService() {
 
   const service = {
     applicationId,
+    withRequestSignal(signal: AbortSignal) {
+      signal.throwIfAborted();
+      return this;
+    },
     findUncertainFileWrites: async () => [],
     readStagedWriteTargets: async (requestedStageId: string) => {
       if (!stageId || requestedStageId !== stageId) throw new Error('Unknown fixture stage.');
