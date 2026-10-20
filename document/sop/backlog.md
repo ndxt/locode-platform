@@ -6,11 +6,11 @@
 
 ## SOP-01 本轮简化与必要验收
 
-状态：本轮隔离实现、定向回归和最终构建已通过，尚未合并、加载或同步本机安装Skills；下述上轮证据不作为本轮通过结论。已删除机器 Markdown 需求解析/ID 分配和模型可调用的停止控制，普通进度记录与技术存储不再结束运行。当前完整委托持续推进，旧账本仅在相关目标需要时查阅，不控制无关新请求。
+状态：本轮已合并至 `363e58878`，完成活动加载、规定重建/依赖安装及本机Skills同步；下述上轮证据不作为本轮通过结论。已删除机器 Markdown 需求解析/ID 分配和模型可调用的停止控制，普通进度记录与技术存储不再结束运行。当前完整委托持续推进，旧账本仅在相关目标需要时查阅，不控制无关新请求。
 
-本轮删除当前机器需求解析/ID 分配、API工单冗余需求ID门槛、模型停止入口及专门checkpoint界面，清理 canonical Skills、提示词、导出资源和现役合同；不将普通开发计划转换成控制数据。保留真实目标检查/依赖、原生身份、allocateDatabase 身份纠错、权限/CAS、未知原回执与技术持久化。安装副本仅准备备份/差异和现有 sync 步骤，尚未同步。
+本轮删除当前机器需求解析/ID 分配、API工单冗余需求ID门槛、模型停止入口及专门checkpoint界面，清理 canonical Skills、提示词、导出资源和现役合同；不将普通开发计划转换成控制数据。保留真实目标检查/依赖、原生身份、allocateDatabase 身份纠错、权限/CAS、未知原回执与技术持久化。安装副本已先备份原717文件，再用现有sync替换11个受管理目录；721文件逐项规范化相等，未管理内容保留。
 
-验收：只规划不实施；明确委托后连续研发、审核和测试，普通进度记录不停止，约定节点更新 MD；不固定每批停轮或诊断次数停轮，不全量扫描。旧记录不删除、不重放，且不控制无关新请求。本轮Core持续开发285/285、Mini50/50、Bridge13文件132/132、mounted-page15/15、Skills119/119、API writer25/25、API evaluation17/17；MCP1034通过、1项既有Windows符号链接跳过、0失败，各组不加总。三个前端Vite生产构建及Core/MCP/Bridge清理后的强制构建通过，Bridge必需CSS已复制产出，产物审计无孤立旧文件或缺失资源。资源子集及完整分项见 [本轮隔离验证](Description/testing.md#本轮隔离验证记录2026-10-20轻量清理)；最后IndexedDB生命周期修正的两项fake-IDB用例已包含在Bridge132项内，最终Bridge及Applications/Shell/Preview三前端均按修正后源码构建通过。安装副本同步、合并与加载仍待，自动化不替代真实模型效率或业务验收。
+验收：只规划不实施；明确委托后连续研发、审核和测试，普通进度记录不停止，约定节点更新 MD；不固定每批停轮或诊断次数停轮，不全量扫描。旧记录不删除、不重放，且不控制无关新请求。本轮Core持续开发285/285、Mini50/50、Bridge13文件132/132、mounted-page15/15、Skills119/119、API writer25/25、API evaluation17/17；MCP1034通过、1项既有Windows符号链接跳过、0失败，各组不加总。三个前端Vite生产构建及Core/MCP/Bridge清理后的强制构建通过，Bridge必需CSS已复制产出，产物审计无孤立旧文件或缺失资源。资源子集及完整分项见 [本轮隔离验证](Description/testing.md#本轮隔离验证记录2026-10-20轻量清理)；最后IndexedDB生命周期修正的两项fake-IDB用例已包含在Bridge132项内，最终Bridge及Applications/Shell/Preview三前端均按修正后源码构建通过。主目录52工作区含三前端构建、JDK17规定重建/frozen安装及服务恢复已完成。原SID/claude引擎/119消息恢复，115工具核退役字段无、create_plan保留，无新run或业务send；session仅三项运行标识变化，原生/消息/附件/stage保全相等。VFS正文/节点业务字段无变化，原比较的两项false为同一统计API的content/nodes时间；全store另含其search/sync时间、本地revision38→39及3份workspace_meta时间变化，remote revision与clean状态不变。原preservation结果allComparedEqual=false保留，不写全库字节相等。首次停服因旧PID teardown后的身份重读中止，原失败保留；重新冻结实际进程并pin句柄、同进程四端口零后才安全接续，未重放失败执行。详见 [本轮活动核验](Description/testing.md#本轮活动加载与保全2026-10-20363e58878)。自动化及维护不替代真实模型效率或其它业务验收。
 
 ## SOP-02 指导维护与实际使用
 

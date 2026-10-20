@@ -1,6 +1,6 @@
 # 普通计划指导与持续开发验证
 
-所属领域：sop。更新：2026-10-20。本轮隔离实现、定向回归和最终构建已通过，尚未合并、加载或同步本机安装 Skills；真实模型使用效果与业务验收不由自动化结果代替。旧代码/加载/试点证据保留在历史区。实际结果统一回填 [backlog](../backlog.md)和 [实施计划](../process/01-sop-phase-one-plan.md)。
+所属领域：sop。更新：2026-10-20。本轮已合并至 `363e58878`，完成活动加载、规定重建/依赖安装及本机 Skills 同步；真实模型使用效果与业务验收不由自动化结果代替。旧代码/加载/试点证据保留在历史区。实际结果统一回填 [backlog](../backlog.md)和 [实施计划](../process/01-sop-phase-one-plan.md)。
 
 ## 本轮隔离验证记录（2026-10-20，轻量清理）
 
@@ -23,7 +23,21 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 
 最后发现的 IndexedDB 生命周期问题已修正：打开失败后清除缓存 promise 以允许后续调用重试，versionchange 关闭连接后也清除缓存 promise；不增加持久状态或后台重试。两项 fake-IDB 生命周期用例已包含在最终 Bridge 132 项结果中，不另累计；最终 Bridge 构建和上述三个前端构建均已按修正后源码通过。
 
-证据：`Temp/sop-simplification-review-20261020`（含 `bridge-tests-final.json`、`isolated-bridge-build-final.log`、`isolated-lifecycle-build-receipts.json`）及 `Temp/sop-light-cleanup-docs-20261020`。这些是隔离自动化与构建结果，不是活动加载、真实模型效率或业务验收通过。本机安装11目录只读差异清单已准备，尚未同步；安全窗口先完整备份并核用户自定义差异，再使用现有 sync 替换受管理目录，不新增安装模式。主工作区及外装 Skills 未由本轮文档更新改动。
+证据：`Temp/sop-simplification-review-20261020`（含 `bridge-tests-final.json`、`isolated-bridge-build-final.log`、`isolated-lifecycle-build-receipts.json`）及 `Temp/sop-light-cleanup-docs-20261020`。这些是隔离自动化与构建结果，不累计为活动测试或业务验收。其后实际合并、安装副本同步、活动构建及保全结果另列如下，不由隔离结果替代。
+
+## 本轮活动加载与保全（2026-10-20，363e58878）
+
+主工作区已安全快进至 `363e58878`。JDK17 core reactor install、backend package、活动 `pnpm install --frozen-lockfile` 及52个工作区包（含 Applications、Shell、Preview 三前端）构建均 exit 0；跳测安装/打包不算新增Java测试。四服务恢复为8080/PID34748、3100/PID15032、5173/PID6608、8890/PID17504。实际客户端为 `363e58878bb4-2026-10-20T02:19:02.576Z`。
+
+首次维护在旧PID30688 teardown后的身份重读未通过时中止，当时未合并、未清缓存；原失败回执保留。安全接续重新冻结剩余真实3个根进程/5个进程基线并pin Process.Handle，同进程确认四端口全零后才继续合并、审阅范围内的缓存清理与重建，未重放原失败执行，也不把首次中止写成完整成功。
+
+外装11个受管理Skills已按既有sync替换，721文件逐项规范化相等；原717文件raw备份及未管理内容保留，不把规范化相等写成raw逐字节相等。实际工具目录115项，TodoWrite三个退役控制字段均无，Locode专用计划工具仅保留 `mcp__locode_plan_host__create_plan`；通用 EnterPlanMode/ExitPlanMode 不属于SOP控制。没有旧分发产物或安装副本重新提供退役接口的证据。
+
+正常刷新自动恢复原SID、claude引擎及119条消息；界面running/queue/permission/active均为0、输入为空、30项clean。原trace仍257条记录，没有新增metadata、run或业务send。当前管理员杨淮生下统计页面表单空态正常，本轮未点击统计查询，不补记经理业务验收；此前用户M的实际验收确认保持原范围。
+
+保全比较确认9metadata、8sidechain、7child、14附件、26piEntries、827stage以及21native、正式flow、发布状态和API内容相等；session仅clientBuildId、hostInstanceId、toolRegistryFingerprint三项运行标识变化，用户三份保护文件字节不变。`preservation-result.json` 的 `allComparedEqual=false` 原样保留；其原比较范围为content/nodes/conflicts/outbox，两项false是统计API `96e6c0169fe1be70aa37a8` 在fs_content/fs_nodes中的updatedAt由1792457642843变为1792462817387。VFS逐项审计确认25份正文原字符串与对象键顺序相等，34节点除该时间外其它字段全等，无新增或丢失；全store另有该API的fs_search_index.updatedAt、fs_sync_state.updatedAt/localRevision（38→39）及3个workspace_meta（base/project-revision/reload-link）的updatedAt变化。remote revision与clean状态未变，缓存完整API与维护前后原生draft.schemaProps.gatewayEditorDocument精确相等，21个原生整response相等。这是已审的限定缓存/本地revision变化，不能写成全库字节相等，也不从缓存变化推定后台业务修改；快照无法判定具体是哪次UI/cache调用造成这些记账变化。
+
+本轮证据统一在 `Temp/sop-light-cleanup-20261020/load`，包括安装副本核验、失败/安全接续回执及 `resume-gate-2026-10-20T02-00-18-031Z` 下的catalog、UI、preservation-result和vfs-cache-diff-audit。加载和数据保全不证明实际模型效率提升或其它未覆盖业务通过；没有自动恢复业务运行。
 
 ## 上轮隔离验证记录（2026-10-20，ec152add0）
 
@@ -52,6 +66,8 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 
 ### 主目录加载与现场保全（2026-10-20）
 
+以下为上轮ec152add0的加载记录，本轮结果见 [本轮活动加载](#本轮活动加载与保全2026-10-20363e58878)。
+
 主工作区已真实快进至 `ec152add0`。JDK17 core reactor install、background package、活动 `pnpm install --frozen-lockfile`、43个相关包及shell/Applications生产构建均成功；跳测安装/打包不算新增Java测试。四服务已恢复：8080/PID21980、3100/PID22480、5173/PID30688、8890/PID9168；原编辑页单次刷新后自动恢复登录，原SID和119条消息保持。当前客户端为 `ec152add0873-2026-10-20T00:52:35.282Z`。实际工具目录115项，create_plan保留，business_progress、专用plan read/stage及acceptancePlan已无。
 
 维护前后独立比较确认：9metadata、8sidechain、7child、14附件、26piEntries、827stage、21native、正式flow和已发布API的canonical内容全等；session仅metadata中的clientBuildId、hostInstanceId、toolRegistryFingerprint三项运行标识变化。VFS正文和节点业务字段保持，缓存时间、本地revision及相关索引/workspace信息变化另留diff审计，不声称完整VFS缓存逐字节相同，也不从缓存时间推定后台业务修改。证据统一见 `Temp/sop-simplification-20261020/load`。
@@ -71,10 +87,10 @@ canonical Skills、普通计划、页面路由、渐进交付和资源入口的2
 | 退役面           | 专用计划、机器需求解析/分配、API工单冗余需求ID、模型停止入口及专门checkpoint界面移除；无兼容指导 |
 | 连续推进         | 普通进度更新不终止当前运行；完整委托内不按固定小批或诊断次数暂停，相关真实阻碍除外               |
 | 当前任务         | 历史记录不迁移不删；无关新请求不受旧账本控制，不全量扫描后再工作                                 |
-| 安装副本         | 安全窗口先备份11个受管理目录及自定义差异，再用现有sync替换；其它Skills目录不动，当前尚未执行     |
+| 安装副本         | 已备份11目录717原文件，并用现有sync替换；721文件规范化相等，未管理内容保留                       |
 | 分发与入口       | create_plan 和普通文件读写保留，旧特殊工作台/命令不回归；资源与调用方检查按受影响包执行          |
 
-自动化使用 owning code/test 夹具，不从 document 加载运行输入。源码资源检查、目标回归、类型/构建、browser/export 边界和真实浏览器/模型结果分开记录；跳测 Maven package 不是测试通过。当前活动运行不为本轮验证而 HMR/刷新/自动续跑。
+自动化使用 owning code/test 夹具，不从 document 加载运行输入。源码资源检查、目标回归、类型/构建、browser/export 边界和真实浏览器/模型结果分开记录；跳测 Maven package 不是测试通过。本轮只在原运行已停止的安全窗口维护并正常刷新恢复，没有运行中HMR或自动续跑。
 
 不再要求退役绑定/自动双保存的故障矩阵、MD映射覆盖或两个自然迭代作为计划功能结项条件。已有未知原操作仍按真实原生合同处理；这些记录不能为了删机制而删除。应用领域验证单独按业务义务开展，不因 SOP 简化补记通过。
 
