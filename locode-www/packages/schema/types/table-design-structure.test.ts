@@ -31,6 +31,41 @@ const envelope = () => ({
 });
 
 describe('current tableDesign source structure', () => {
+  it.each(['draft', 'metadata', 'physical'])(
+    'preserves signed native numeric scales in %s sources',
+    (kind) => {
+      const value = envelope();
+      const columns = [
+        {
+          name: 'UNSPECIFIED_NUMBER',
+          type: 'NUMBER',
+          length: 0,
+          scale: -127,
+          raw: { scale: -127 },
+        },
+        { name: 'ROUNDED_NUMBER', type: 'NUMBER', length: 10, scale: -2, raw: { scale: -2 } },
+      ];
+      value.tables[0]!.sources = { [kind]: { id: 'native-source', columns } } as never;
+      const before = JSON.stringify(value);
+      expect(collectTableDesignStructureIssues(value)).toEqual([]);
+      expect(JSON.stringify(value)).toBe(before);
+    },
+  );
+  it('still rejects negative lengths and non-integer or unsafe source sizing', () => {
+    for (const [field, amount] of [
+      ['length', -1],
+      ['scale', -1.5],
+      ['scale', '-127'],
+      ['scale', Number.MIN_SAFE_INTEGER - 1],
+      ['scale', Number.POSITIVE_INFINITY],
+    ] as const) {
+      const value = envelope();
+      Object.assign(value.tables[0]!.sources.draft.columns[0]!, { [field]: amount });
+      expect(collectTableDesignStructureIssues(value).map((issue) => issue.target)).toContain(
+        `tables[0].sources.draft.columns[0].${field}`,
+      );
+    }
+  });
   it('preserves complete canonical source bytes and declares no native existence proof', () => {
     const value = envelope();
     const before = JSON.stringify(value);
