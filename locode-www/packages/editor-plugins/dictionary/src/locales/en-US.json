@@ -41,5 +41,7 @@
   "addLocalDatabase": "Add Local File Database",
   "unsupportedDictionaryAction": "Dictionary action is not implemented: {{action}}",
   "unsupportedValidationAction": "Validation rule action is not implemented: {{action}}",
-  "unsupportedExpressionAction": "Permission expression action is not implemented: {{action}}"
+  "unsupportedExpressionAction": "Permission expression action is not implemented: {{action}}",
+  "projectGenerationChanged": "The project version has changed. Reopen the workspace before continuing.",
+  "resourceCreatedButNotAssociated": "The resource was created but not linked to the project. Resource ID: {{resourceId}}. Link it through project management instead of creating it again."
 }

@@ -37,7 +37,12 @@ function setup(initialRows: unknown[] = []) {
     return undefined;
   });
   const context = {
-    backend: { applicationId: 'app', topUnit: 'tenant', request: vi.fn() },
+    backend: {
+      applicationId: 'app',
+      topUnit: 'tenant',
+      captureProjectGeneration: () => '9007199254740993',
+      request: vi.fn(),
+    },
     commands: { execute },
     notifications: { error: vi.fn(), success: vi.fn() },
   } as unknown as PluginContext;
@@ -54,14 +59,20 @@ describe('project resource configuration', () => {
     await screen.findByText('业务库');
     const table = container.querySelector('table');
     const calls = execute.mock.calls.length;
-    await act(async () => { await i18n.changeLanguage('en-US'); });
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
     expect(container.querySelector('table')).toBe(table);
-    expect(screen.getAllByRole('columnheader', { name: 'Resource type' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('columnheader', { name: 'Resource type' }).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getByText('Database')).toBeTruthy();
     expect(screen.getByText('业务库')).toBeTruthy();
     expect(execute).toHaveBeenCalledTimes(calls);
     expect(context.backend?.request).not.toHaveBeenCalled();
-    await act(async () => { await i18n.changeLanguage('zh-CN'); });
+    await act(async () => {
+      await i18n.changeLanguage('zh-CN');
+    });
     expect(screen.getAllByRole('columnheader', { name: '资源类型' }).length).toBeGreaterThan(0);
     expect(execute).toHaveBeenCalledTimes(calls);
   });
@@ -73,7 +84,9 @@ describe('project resource configuration', () => {
     render(<ProjectResourcesView context={context} />);
     const error = await screen.findByRole('alert');
     expect(error.textContent).toContain('当前环境不支持后台接口请求或未打开项目。');
-    await act(async () => { await i18n.changeLanguage('en-US'); });
+    await act(async () => {
+      await i18n.changeLanguage('en-US');
+    });
     expect(screen.getByRole('alert')).toBe(error);
     expect(error.textContent).toContain('Backend requests are unavailable or no project is open.');
     expect(execute).not.toHaveBeenCalled();
@@ -99,6 +112,7 @@ describe('project resource configuration', () => {
     expect(execute).toHaveBeenCalledWith('locode.admin.application.createLocalDatabase', {
       applicationId: 'app',
       topUnit: 'tenant',
+      expectedGeneration: '9007199254740993',
     });
     expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
     expect(screen.queryByLabelText('解除资源关联')).toBeNull();

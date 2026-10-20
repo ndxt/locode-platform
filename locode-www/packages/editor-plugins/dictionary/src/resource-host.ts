@@ -1,5 +1,9 @@
 import { dictionaryText } from './i18n';
-import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginCommandAccess,
+  projectWriteHeaders,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import type {
   AdminHostAction,
   AdminHostInvokeResult,
@@ -277,30 +281,80 @@ function buildAssociationPayload(
 function createApplicationHostInvoker(pluginContext: PluginContext) {
   const commandAccess = getPluginCommandAccess(pluginContext);
 
-  return async (
-    handler: (context: {
-      applicationId: string;
-      topUnit: string;
-      execute: (commandId: string, payload?: Record<string, unknown>) => Promise<unknown>;
-    }) => Promise<AdminHostInvokeResult>,
-  ): Promise<AdminHostInvokeResult> => {
-    if (!commandAccess.canExecute()) {
-      return {
-        ok: false,
-        get reason() {
-          return dictionaryText('hostUnavailable');
-        },
+  return (action: AdminHostAction) =>
+    async (
+      handler: (context: {
+        applicationId: string;
+        topUnit: string;
+        execute: (commandId: string, payload?: Record<string, unknown>) => Promise<unknown>;
+      }) => Promise<AdminHostInvokeResult>,
+    ): Promise<AdminHostInvokeResult> => {
+      const write = action === 'create' || action === 'delete';
+      if (!commandAccess.canExecute()) {
+        return {
+          ok: false,
+          get reason() {
+            return dictionaryText('hostUnavailable');
+          },
+        };
+      }
+
+      const applicationId = pluginContext.backend?.applicationId?.trim() ?? '';
+      const topUnit = pluginContext.backend?.topUnit?.trim() ?? '';
+
+      // Capture once, before resource creation. Association and retries must retain this task's epoch.
+      const expectedGeneration = write
+        ? projectWriteHeaders(pluginContext.backend?.captureProjectGeneration?.())[
+            'X-Project-Generation'
+          ]!
+        : undefined;
+      const assertCurrent = () => {
+        if (!write) return;
+        if (
+          pluginContext.backend?.applicationId?.trim() !== applicationId ||
+          (pluginContext.backend?.topUnit?.trim() ?? '') !== topUnit ||
+          pluginContext.backend?.captureProjectGeneration?.() !== expectedGeneration
+        )
+          throw new Error(dictionaryText('projectGenerationChanged'));
       };
-    }
-
-    const applicationId = pluginContext.backend?.applicationId?.trim() ?? '';
-    const topUnit = pluginContext.backend?.topUnit?.trim() ?? '';
-
-    const execute = async (commandId: string, payload?: Record<string, unknown>) =>
-      await commandAccess.execute(commandId, payload);
-
-    return await handler({ applicationId, topUnit, execute });
-  };
+      const execute = async (commandId: string, payload?: Record<string, unknown>) => {
+        const association =
+          commandId === APPLICATION_DICTIONARY_COMMAND_IDS.addDispense ||
+          commandId === APPLICATION_DICTIONARY_COMMAND_IDS.removeDispense;
+        try {
+          assertCurrent();
+          return await commandAccess.execute(
+            commandId,
+            write && association ? { ...payload, expectedGeneration } : payload,
+          );
+        } catch (cause) {
+          if (write && commandId === APPLICATION_DICTIONARY_COMMAND_IDS.addDispense) {
+            const resourceId = String(payload?.resourceId ?? '');
+            throw Object.assign(
+              new Error(dictionaryText('resourceCreatedButNotAssociated', { resourceId })),
+              { code: 'RESOURCE_CREATED_NOT_ASSOCIATED', resourceId, cause },
+            );
+          }
+          throw cause;
+        }
+      };
+      try {
+        return await handler({ applicationId, topUnit, execute });
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          'code' in error &&
+          error.code === 'RESOURCE_CREATED_NOT_ASSOCIATED' &&
+          'resourceId' in error
+        )
+          return {
+            ok: false,
+            reason: error.message,
+            data: { resourceCreated: true, resourceId: String(error.resourceId) },
+          };
+        throw error;
+      }
+    };
 }
 
 export function createDictionaryHostInvoker(pluginContext: PluginContext) {
@@ -310,7 +364,7 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
     action: AdminHostAction,
     params?: Record<string, unknown>,
   ): Promise<AdminHostInvokeResult> =>
-    await invokeWithContext(async ({ applicationId, topUnit, execute }) => {
+    await invokeWithContext(action)(async ({ applicationId, topUnit, execute }) => {
       switch (action) {
         case 'list':
         case 'refresh': {
@@ -322,7 +376,9 @@ export function createDictionaryHostInvoker(pluginContext: PluginContext) {
               },
             };
           }
-          const payload = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.list, { applicationId });
+          const payload = await execute(APPLICATION_DICTIONARY_COMMAND_IDS.list, {
+            applicationId,
+          });
           const rows = extractRows(payload);
           const filteredRows = applyDictionaryListQuery(
             rows,
@@ -486,7 +542,7 @@ export function createValidationRuleHostInvoker(pluginContext: PluginContext) {
     action: AdminHostAction,
     params?: Record<string, unknown>,
   ): Promise<AdminHostInvokeResult> =>
-    await invokeWithContext(async ({ applicationId, topUnit, execute }) => {
+    await invokeWithContext(action)(async ({ applicationId, topUnit, execute }) => {
       switch (action) {
         case 'list':
         case 'refresh': {
@@ -629,7 +685,7 @@ export function createPermissionExpressionHostInvoker(pluginContext: PluginConte
     action: AdminHostAction,
     params?: Record<string, unknown>,
   ): Promise<AdminHostInvokeResult> =>
-    await invokeWithContext(async ({ applicationId, topUnit, execute }) => {
+    await invokeWithContext(action)(async ({ applicationId, topUnit, execute }) => {
       switch (action) {
         case 'list':
         case 'refresh': {

@@ -45,6 +45,30 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   dialogsRef.current = options.dialogs;
   filesystemRef.current = options.filesystem;
   backendRef.current = options.backend;
+  const backendScopeRef = useRef({
+    applicationId: options.backend?.applicationId,
+    topUnit: options.backend?.topUnit,
+    userCode: options.backend?.userCode,
+    active: true,
+  });
+  if (
+    backendScopeRef.current.applicationId !== options.backend?.applicationId ||
+    backendScopeRef.current.topUnit !== options.backend?.topUnit ||
+    backendScopeRef.current.userCode !== options.backend?.userCode
+  )
+    backendScopeRef.current = {
+      applicationId: options.backend?.applicationId,
+      topUnit: options.backend?.topUnit,
+      userCode: options.backend?.userCode,
+      active: true,
+    };
+  const backendScope = backendScopeRef.current;
+  useEffect(() => {
+    backendScope.active = true;
+    return () => {
+      backendScope.active = false;
+    };
+  }, [backendScope]);
 
   useEffect(() => {
     activeSchemaRef.current = options.schema;
@@ -185,6 +209,12 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     }
 
     if (hasBackend) {
+      const origin = backendScopeRef.current;
+      const assertBackendScope = () => {
+        const current = backendRef.current;
+        if (!current || !origin.active || backendScopeRef.current !== origin)
+          throw new DOMException('Workspace context changed', 'AbortError');
+      };
       context.backend = {
         ...(backendRef.current?.applicationId
           ? { applicationId: backendRef.current.applicationId }
@@ -193,10 +223,16 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
         ...(backendRef.current?.userCode ? { userCode: backendRef.current.userCode } : {}),
         ...(hasBackendCaptureProjectGeneration
           ? {
-              captureProjectGeneration: () => backendRef.current!.captureProjectGeneration!(),
+              captureProjectGeneration: () => {
+                assertBackendScope();
+                return backendRef.current!.captureProjectGeneration!();
+              },
             }
           : {}),
-        request: (path, requestOptions) => backendRef.current!.request(path, requestOptions),
+        request: (path, requestOptions) => {
+          assertBackendScope();
+          return backendRef.current!.request(path, requestOptions);
+        },
       };
     }
 

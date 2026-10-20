@@ -879,6 +879,16 @@ export function AdminDictionaryView({
           record: payload,
         });
         if (!result.ok) {
+          if (
+            result.data &&
+            typeof result.data === 'object' &&
+            'resourceCreated' in result.data &&
+            result.data.resourceCreated === true
+          ) {
+            setCatalogDraft(null);
+            setCatalogs((previous) => previous.filter((item) => item.id !== catalog.id));
+            setSelectedId('');
+          }
           notifyWarning(result.reason ?? adminText('failedToSaveTheDictionary'));
           return false;
         }

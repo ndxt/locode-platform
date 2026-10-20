@@ -397,7 +397,7 @@ export function createLocodeApplicationAdminHostAdapter({
           const result = await executeCommand(LOCODE_ADMIN_APPLICATION_COMMAND_IDS.removeDispense, {
             applicationId,
             resourceId,
-            expectedGeneration: record.expectedGeneration,
+            expectedGeneration: request.params?.expectedGeneration,
           });
           return {
             ok: true,

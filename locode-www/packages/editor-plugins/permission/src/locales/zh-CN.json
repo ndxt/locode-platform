@@ -275,5 +275,6 @@
   "permissionCategory": "权限",
   "rolesShown": "已显示{{selected}}/{{total}} 个角色",
   "selectedMenus": "已选{{count}} 个菜单",
-  "selectedApis": "已选{{count}} 个 API"
+  "selectedApis": "已选{{count}} 个 API",
+  "projectWriteContextChanged": "项目上下文或版本已变化，请重新打开工作区后操作。"
 }

@@ -1,5 +1,7 @@
 # `@shenbi/editor-ui`
 
+`usePluginContext` 的 backend 代理绑定创建时的应用、租户及用户作用域；切换作用域或卸载后，旧代理的 request/capture 抛出 AbortError，防止异步任务通过可变 ref 转发到新项目。同一作用域内仍使用当前宿主回调，不因普通重渲染或语言切换重建协议。
+
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
 `useWorkspaceHost` 只在 VFS 提供 `reloadRemoteFile` 时兑现插件的单件 `filesystem.reloadFile`。
