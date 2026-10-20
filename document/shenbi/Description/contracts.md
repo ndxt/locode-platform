@@ -46,6 +46,8 @@ prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待
 
 ## 配置与边界
 
+Agent界面工作模式为“助手 / 计划”（Assistant / Plan）；仅显示名称改变，内部 `assistant / design` 值、工具权限与历史配置保持。专用计划轮复用已有 `UserInput.metadata.chatMode=design`，Max/Mini的成功ExitPlanMode先保存工具结果和消息，再以既有end_turn正常结束；同一模型回复尚未派发的后续调用记录为未执行，不进入实施。拒绝或失败继续计划，普通助手/CLI既有批准后继续行为保持。界面完整消费运行流，在保存与终态收尾完成前仍由既有running限制模式切换；不通过关闭流实现计划完成，不自动重放历史缺失结果或增加恢复状态。
+
 Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxConsecutiveUnchangedToolResults` 等每次 send 策略；定义值在模型、Skill preload 和消息追加前返回 unsupported_execution_policy，不能忽略。具体引擎支持矩阵以包 README 为准。
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。

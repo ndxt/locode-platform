@@ -44,6 +44,7 @@ import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protoc
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
 import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../tools/types.js';
+import { toolError } from '../../tools/types.js';
 import {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
@@ -1124,8 +1125,15 @@ export class QueryEngine {
         }
 
         const pendingNewMessages: RuntimeMessage[] = [];
+        let planApproval: ToolExecutionResult | undefined;
         try {
-          yield* this.executeToolCallBatches(assistantToolCalls, pendingNewMessages);
+          planApproval = yield* this.executeToolCallBatches(
+            assistantToolCalls,
+            pendingNewMessages,
+            !this.agentId &&
+              typeof submittedInput !== 'string' &&
+              submittedInput.metadata?.chatMode === 'design',
+          );
         } catch (error) {
           await this.finalizeFailedRootSubagents(
             turnTrace,
@@ -1145,6 +1153,12 @@ export class QueryEngine {
           context: turnTrace,
           data: { stopReason, usage, toolCallCount: assistantToolCalls.length },
         });
+        if (planApproval && !this.container.abortController.signal.aborted) {
+          completedNormally = true;
+          finalText = assistant.text || planApproval.content;
+          yield makeFinalResult(finalText, false, 'end_turn', aggregateUsage);
+          return finalText;
+        }
       }
 
       await this.finalizeFailedRootSubagents(
@@ -2040,7 +2054,8 @@ export class QueryEngine {
   private async *executeToolCallBatches(
     toolCalls: RuntimeToolCall[],
     pendingNewMessages: RuntimeMessage[],
-  ): AsyncGenerator<AgentStreamEvent, void> {
+    endAfterPlanApproval: boolean,
+  ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult | undefined> {
     for (const batch of partitionDelegationToolCalls(toolCalls, this.visibleTools())) {
       const guard = this.sendBudget?.unchangedTools;
       const before = guard && (await this.observeToolContext(batch, pendingNewMessages));
@@ -2071,6 +2086,32 @@ export class QueryEngine {
         }
       }
       await this.recordToolResults(executed, pendingNewMessages);
+      const planApproval =
+        endAfterPlanApproval &&
+        executed.find(
+          ({ toolCall, result }) =>
+            toolCall.name === 'ExitPlanMode' && toolResultSucceeded(result),
+        );
+      if (planApproval) {
+        const skipped = toolCalls
+          .slice(toolCalls.indexOf(planApproval.toolCall) + 1)
+          .map((toolCall) => ({
+            toolCall,
+            result: toolError('Not executed: the planning turn ended after plan approval.'),
+          }));
+        for (const { toolCall, result } of skipped) {
+          yield {
+            type: 'tool_result',
+            toolUseId: toolCall.id,
+            toolName: toolCall.name,
+            result: result.content,
+            isError: true,
+            rootRunId: this.activeTrace?.rootRunId,
+          };
+        }
+        if (skipped.length) await this.recordToolResults(skipped, pendingNewMessages);
+        return planApproval.result;
+      }
       if (guard) {
         if (executed.length === 1) {
           const entry = executed[0]!;

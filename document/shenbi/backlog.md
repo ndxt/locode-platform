@@ -2,6 +2,8 @@
 
 更新日期：2026-10-20。核定基线：`b9177d40d`及原唯一`agent-improve/progress.md`。当期B01–B15必要能力与I01–I06已收口；以下分别是分发、覆盖、历史样例或暂缓研究，不重新合并为当期功能blocker。新继续工作不得由此文自动取得业务重放授权。
 
+2026-10-20 TestOnt03发现的计划退出收尾：真实ExitPlanMode成功后，UI提前关闭流，使该轮被记为interrupted且工具结果未保存。修复限定于本轮专用计划模式，复用现有模式元信息、结果持久化及end_turn，删除UI提前break；界面“设计”仅更名为国际化“计划”，内部design值不改。隔离验证及合并窗口见[testing](Description/testing.md#计划模式退出收尾2026-10-20)；历史异常记录保留，不重放旧调用，不扩展试点业务。
+
 ## A01 正式外部分发
 
 类型/状态：待交付。当前事实：本地源码、公开CLI构建与四服务部署已验证，同事已发布npm4.1.0；本轮新修复及六增量没有重新发布npm。原因：正式Release流程尚未进行。下一步：实施负责人核公开包/Skills依赖和Changelog，以现行发布流程发版、doctor及目标外部客户端验证。验收：指定npm版本的真实安装、builtstdio/PDF与新骨架/reader行为成立；本地CLI不能代替。代码：`locode-www/packages/locode-mcp`、`packages/locode-skills`。来源：原progress、incremental-improvements-20261014。

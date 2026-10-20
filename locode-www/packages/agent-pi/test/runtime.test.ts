@@ -9,6 +9,7 @@ import {
   createMemoryStorageAdapter,
   createStructuredModelError,
   createToolPool,
+  type AgentStreamEvent,
   type AgentTraceEvent,
   type ModelAdapter,
   type RuntimeMessage,
@@ -4601,7 +4602,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
       childTurns += 1;
       assert.match(request.system, /read-only general research and debugging sub-agent/);
       if (childTurns === 1) {
-        assert.doesNotMatch(request.system, /Design mode is active/);
+        assert.doesNotMatch(request.system, /Plan mode is active/);
         return browserStreamEvents([
           { type: 'message_start', messageId: 'isolated-state-child-todo' },
           {
@@ -4629,7 +4630,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
       }
-      assert.match(request.system, /Design mode is active/);
+      assert.match(request.system, /Plan mode is active/);
       return browserStreamEvents([
         { type: 'message_start', messageId: 'isolated-state-child-final' },
         { type: 'text_delta', text: 'child state changed independently' },
@@ -4656,7 +4657,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
       ]);
     }
     if (foregroundTurns === 2) {
-      assert.doesNotMatch(request.system, /Design mode is active/);
+      assert.doesNotMatch(request.system, /Plan mode is active/);
       return browserStreamEvents([
         { type: 'message_start', messageId: 'isolated-state-parent-inspect' },
         {
@@ -4669,7 +4670,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
         { type: 'message_stop', stopReason: 'tool_calls' },
       ]);
     }
-    assert.doesNotMatch(request.system, /Design mode is active/);
+    assert.doesNotMatch(request.system, /Plan mode is active/);
     return browserStreamEvents([
       { type: 'message_start', messageId: 'isolated-state-parent-final' },
       { type: 'text_delta', text: 'parent state remained isolated' },
@@ -4965,3 +4966,164 @@ for (const [engine, factory] of [
     },
   );
 }
+
+for (const outcome of ['approved', 'denied', 'interrupted']) {
+  const approved = outcome !== 'denied';
+  const interrupted = outcome === 'interrupted';
+  test(`Pi planning turn preserves approval and the real ${outcome} outcome`, async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    const storage = createMemoryStorageAdapter();
+    const order: string[] = [];
+    const writeTranscript = storage.writeTranscript!.bind(storage);
+    storage.writeTranscript = async (sessionId, messages, metadata) => {
+      await writeTranscript(sessionId, messages, metadata);
+      if (messages.some((message) => message.role === 'tool' && message.name === 'ExitPlanMode')) {
+        order.push('approval-saved');
+      }
+    };
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (request.messages.some((message) => message.role === 'tool')) {
+        assert.equal(approved, false, 'An approved planning turn must not call the model again.');
+        assert.match(request.system, /Plan mode is active/);
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'revise' },
+          { type: 'text_delta', text: 'revise the plan' },
+          { type: 'message_stop', stopReason: 'end_turn' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'approve' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'exit-plan',
+          name: 'ExitPlanMode',
+          inputDelta: '{}',
+        },
+        ...(approved
+          ? [
+              {
+                type: 'tool_use_delta' as const,
+                index: 1,
+                toolUseId: 'unrequested-write',
+                name: 'Write',
+                inputDelta: '{"file_path":"source.txt","content":"must not run"}',
+              },
+            ]
+          : []),
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    });
+    const runtime = await createPiAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        storage,
+        permissions: {
+          decide: async () =>
+            approved ? { behavior: 'allow' } : { behavior: 'deny', message: 'revise the plan' },
+        },
+        trace: {
+          emit(event) {
+            if (event.category === 'run') order.push(event.name);
+          },
+        },
+      },
+    });
+    try {
+      const session = await runtime.createSession({
+        cwd: workspace.cwd(),
+        sessionId: `planning-finalize-${approved}`,
+        permissionMode: 'plan',
+      });
+      const events: AgentStreamEvent[] = [];
+      for await (const event of session.send({
+        text: 'finish the plan',
+        metadata: { chatMode: 'design' },
+      })) {
+        events.push(event);
+        if (interrupted && event.type === 'tool_result' && event.toolName === 'ExitPlanMode') {
+          session.interrupt('User stopped after approval.');
+        }
+      }
+      const result = events.at(-1);
+      assert.ok(result?.type === 'result');
+      assert.equal(result.isError, interrupted);
+      assert.equal(result.stopReason, interrupted ? 'aborted' : 'end_turn');
+      assert.ok(
+        order.indexOf('approval-saved') < order.indexOf(interrupted ? 'aborted' : 'completed'),
+      );
+      assert.equal(order.includes(interrupted ? 'completed' : 'failed'), false);
+      assert.equal((await workspace.readTextWithMetadata('/workspace/source.txt')).exists, false);
+      const messages = await storage.readTranscript!(session.id);
+      assert.equal(
+        messages.find((message) => message.toolCallId === 'exit-plan')?.metadata?.isError,
+        !approved,
+      );
+      await session.setMode('assistant');
+      if (approved) {
+        const skipped = messages.find((message) => message.toolCallId === 'unrequested-write');
+        assert.equal(skipped?.metadata?.isError, true);
+        assert.match(skipped!.content, /Not executed/);
+        const restored = await runtime.createSession({
+          cwd: workspace.cwd(),
+          sessionId: session.id,
+          resume: true,
+        });
+        assert.deepEqual(
+          (await restored.getMessages()).filter((message) => message.role === 'tool'),
+          messages.filter((message) => message.role === 'tool'),
+        );
+      }
+    } finally {
+      await runtime.dispose();
+    }
+  });
+}
+
+test('Pi assistant can enter and exit plan mode before continuing implementation in the same send', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const model = new ScriptedBrowserModel(async (request) => {
+    const entered = request.messages.some(
+      (message) => message.role === 'tool' && message.name === 'EnterPlanMode',
+    );
+    const approved = request.messages.some(
+      (message) => message.role === 'tool' && message.name === 'ExitPlanMode',
+    );
+    return browserStreamEvents(
+      approved
+        ? [
+            { type: 'message_start', messageId: 'implement' },
+            { type: 'text_delta', text: 'implementation can continue' },
+            { type: 'message_stop', stopReason: 'end_turn' },
+          ]
+        : [
+            { type: 'message_start', messageId: entered ? 'exit' : 'enter' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: entered ? 'exit-plan' : 'enter-plan',
+              name: entered ? 'ExitPlanMode' : 'EnterPlanMode',
+              inputDelta: '{}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ],
+    );
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: { model, workspace, permissions: browserAutoPermission() },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(
+      session.send({ text: 'plan then implement', metadata: { chatMode: 'assistant' } }),
+    );
+    assert.equal(model.requests.length, 3);
+    const result = events.at(-1);
+    assert.ok(result?.type === 'result');
+    assert.equal(result.isError, false);
+    assert.equal(result.text, 'implementation can continue');
+  } finally {
+    await runtime.dispose();
+  }
+});

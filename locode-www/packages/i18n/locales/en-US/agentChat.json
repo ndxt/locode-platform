@@ -338,7 +338,7 @@
     "modeLabel": "Chat mode",
     "mode": {
       "assistant": "Assistant",
-      "design": "Design"
+      "design": "Plan"
     },
     "removeAttachment": "Remove attachment",
     "attachFiles": "Attach files",

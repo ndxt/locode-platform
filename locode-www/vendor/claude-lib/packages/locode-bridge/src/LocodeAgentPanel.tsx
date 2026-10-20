@@ -2690,9 +2690,6 @@ export function LocodeAgentPanel({
         runtimeEventObserved = true;
         if (!hostHasCurrentOwner(nextHost)) break;
         addRuntimeEvent(event);
-        if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
-          break;
-        }
         if (event.type === 'file_write_stream') {
           await handleFileWriteStream(nextHost, event);
         }
@@ -3989,7 +3986,7 @@ function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): s
   return [
     '<locode-design-mode>',
     'mode: design',
-    '本轮处于 Locode 设计模式。',
+    '本轮处于 Locode 计划模式。',
     planFilePath ? `planFilePath: ${planFilePath}` : undefined,
     '必须只生成或更新 runtime 指定的该 Markdown 计划文档；允许文件树中的总体或子目录局部计划。',
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
@@ -4182,15 +4179,6 @@ function isWorkspaceChangeEvent(event: AgentStreamEvent): boolean {
     event.type === 'file_delete_applied' ||
     event.type === 'file_move_applied' ||
     event.type === 'directory_create_applied'
-  );
-}
-
-function isDesignExitPlanModeResult(chatMode: ChatModeOption, event: AgentStreamEvent): boolean {
-  return (
-    chatMode === 'design' &&
-    event.type === 'tool_result' &&
-    event.toolName === 'ExitPlanMode' &&
-    !event.isError
   );
 }
 
