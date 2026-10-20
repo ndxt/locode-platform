@@ -107,12 +107,12 @@ for (const file of walk(normalizedRoot)) {
   lines.forEach((line, index) => {
     const lineNumber = index + 1;
 
-    if (/\bmcp__locode_progress__\w+\b/.test(line)) {
+    if (/\bmcp__locode_(?:progress__\w+|plan__(?:read|stage)|plan_host__bind_plan)\b/.test(line)) {
       addIssue(
         issues,
         file,
         lineNumber,
-        'retired structured plan progress tool appears in active skill content',
+        'retired plan execution tool appears in active skill content',
         line,
       );
     }

@@ -108,18 +108,15 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
-  for (const name of ['mcp__locode_progress__review', 'mcp__locode_progress__verify']) {
-    const progressTool = listedTools.tools.find((entry) => entry.name === name);
-    assert.ok(progressTool, 'The bundled CLI must expose the new shared progress tools.');
-    assert.equal(progressTool.inputSchema.additionalProperties, false);
-    assert.ok(progressTool.inputSchema.required.includes('expectedDigest'));
-    assert.equal(progressTool.inputSchema.properties.targetPaths.maxItems, 3);
-    assert.equal('proof' in progressTool.inputSchema.properties, false);
-  }
-  const progressVerify = listedTools.tools.find(
-    (entry) => entry.name === 'mcp__locode_progress__verify',
+  assert.equal(
+    listedTools.tools.some((tool) =>
+      /^(?:mcp__locode_)?(?:progress|plan)__|^plan_(?:read|stage)$/.test(tool.name),
+    ),
+    false,
+    'Retired plan/progress tools must not be bundled or aliased.',
   );
-  assert.ok(progressVerify.inputSchema.required.includes('reviewedTargets'));
+  for (const tool of listedTools.tools)
+    assert.equal('acceptancePlan' in (tool.inputSchema.properties ?? {}), false);
   const listedToolNames = listedTools.tools?.map((tool) => tool.name) ?? [];
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);

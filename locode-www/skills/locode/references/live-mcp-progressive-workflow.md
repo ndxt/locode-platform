@@ -4,13 +4,12 @@ Use this workflow for ordinary live MCP creation of a multi-file Locode business
 goal is to expose useful progress after every committed folder or file while keeping static ids and
 cross-file references stable.
 
-For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint the selected plan
-before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
-with authoritative backend readback. The file-level receipts below feed that durable plan.
-Selected `plan` documents use that reference's plan read/stage and session-binding protocol.
-Other embedded Markdown notes use automatic workspace synchronization: reuse the actual saved
-ID/type and compare complete remote source. The artifact commit sequence below does not require
-committing an already synchronized note again.
+For explicitly delegated long or multi-stage work, also follow `durable-task-workflow.md`: use
+the original session, read the next task's materials and preserve actual tool receipts. Update
+ordinary Markdown progress at agreed points when assigned; no plan binding or automatic progress
+projection is required. Embedded plans and notes use normal workspace Read/Edit/save and native
+readback: reuse the actual saved ID/type and compare complete remote source. The artifact commit
+sequence below does not require committing an already synchronized note again.
 Before `Edit`, use workspace `Read` for the complete file in the current run; remote `file_read`
 is backend evidence and does not satisfy the host's read guard.
 

@@ -19,8 +19,7 @@ preserve manual cases. API case shapes and execution semantics are in
   require readback before retry. Static or simulated results do not establish live behavior,
   authorization or cleanup. Keep those evidence levels separate in the plan.
 - Preserve the actual test result and current target version in the test service and browser
-  execution ledger. Read the selected Markdown plan with `mcp__locode_plan__read`, then merge a
-  short result/evidence reference into its corresponding task. Use `mcp__locode_plan__stage`
-  against the exact read baseline, review/commit the returned artifact stage and read back.
+  execution ledger. When a plan update is assigned, read the current ordinary Markdown file,
+  merge a short result/evidence reference, save through the normal document channel and read back.
   Plan-save conflict or failure never reruns a business case merely to rewrite progress. Static
   checks do not provide runtime proof; failed or unobserved layers remain explicit.

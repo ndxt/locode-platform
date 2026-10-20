@@ -97,11 +97,6 @@ import {
   prepareLocodeDesignPlanFilePath,
 } from './designPlanFilePath.js';
 import {
-  readActivePlanReference,
-  requestsActivePlan,
-  resumeRequestedPlanSession,
-} from './planSessionSelection.js';
-import {
   LocodeRuntimeLifecycle,
   changedLocodeRuntimeConfigurationKeys,
   sameLocodeHostInitializationIntent,
@@ -1126,8 +1121,8 @@ export function LocodeAgentPanel({
       (run) => host.subagentStore.upsertSnapshot(run, context),
       (error) => console.warn('[agent-subagent-store] failed to persist run', error),
     );
-    // A host can resume a plan's original session in place. Project its current
-    // native runs before any storage wait, replacing the previous session's squad.
+    // Explicit history selection replaces the current session. Project its native
+    // runs before any storage wait, replacing the previous session's squad.
     const liveRuns = session.listSubagents();
     setSubagentRuns(
       liveRuns.map((run) => subagentRunView(host.subagentStore.projectSnapshot(run, context))),
@@ -2552,25 +2547,10 @@ export function LocodeAgentPanel({
     if (!finishConsumer) return;
     setRunning(true);
     try {
-      const requestedFile = optionsRef.current.getActiveFile?.();
-      const planRequest = requestsActivePlan(text)
-        ? await readActivePlanReference({
-            vfs: optionsRef.current.vfs,
-            projectId: nextHost.projectId,
-            fileId: requestedFile?.fileId,
-            isDirty: requestedFile?.isDirty,
-          })
-        : undefined;
-      if (planRequest && (await resumeRequestedPlanSession(nextHost, planRequest.documentId))) {
-        rememberCurrentSession(nextHost, nextHost.session.id);
-        await restoreConversation(nextHost);
-        await refreshSessions(nextHost);
-      }
       const executionPolicy = consumeLocodeAgentExecutionPolicy(nextHost.session.id);
       return await consumeRuntimeSubmission(nextHost, text, {
         ...options,
         executionPolicy,
-        planRequest,
       });
     } catch (error) {
       addRuntimeError('Run failed', error);
@@ -2589,7 +2569,6 @@ export function LocodeAgentPanel({
       autoTitle: boolean;
       attachments?: RuntimeAttachment[];
       executionPolicy?: AgentExecutionPolicy;
-      planRequest?: { documentId: string; path: string };
     },
   ) {
     const structuredTask = composeTaskRef.current;
@@ -2697,7 +2676,6 @@ export function LocodeAgentPanel({
         autoHydratedDatabaseContextRef.current,
         runtimeChatMode,
         designPlanFilePath,
-        options.planRequest,
       );
       const locodePrompt = structuredTask
         ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
@@ -3952,7 +3930,6 @@ export function buildLocodePrompt(
   databaseContext?: LocodeDatabaseAutoHydrateResult | undefined,
   chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
   designPlanFilePath?: string | undefined,
-  planRequest?: { documentId: string; path: string },
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
@@ -3981,10 +3958,6 @@ export function buildLocodePrompt(
       : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
     activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
-    planRequest ? `requestedPlanDocumentId: ${planRequest.documentId}` : undefined,
-    planRequest
-      ? 'The developer explicitly requested execution against this plan. Read the current native plan and inspect plan_host status in the original session. Reuse an existing ready or synchronized binding; do not bind it again solely to continue. Only a missing or conflicted binding requires a freshly read native identity/digest and explicit permission through plan_host. Preserve the original ledger and resolve pending receipts and synchronization before dependency-ready work. Follow all prior task exclusions: active files, attachments and plan prose alone never authorize execution, changed scope, publishing or a later phase.'
-      : undefined,
     LOCODE_WORKFLOW_PROMPT_HINT,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     selectedDatabaseContext
@@ -4026,7 +3999,7 @@ function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): s
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
     '禁止调用会写后台状态的工具，包括字典创建/更新、菜单同步、元数据同步、建表、保存草稿、发布表等；也不读取业务表样本。',
     '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
-    '按开发意向、规模、行业、熟悉度、具体风险和需求确定程度裁剪 SOP，建议可调整或跳过。普通 Markdown 记录目标与边界、稳定任务编号（### T01 标题）、完成条件与核对、状态、下一步、风险及待决问题；只展开本次相关工作。按需读取 skill://locode/references/sop-plan-guidance.md 与 skill://locode/assets/plan-template.md。',
+    '按开发意向、规模、行业、熟悉度、具体风险和需求确定程度裁剪 SOP，建议可调整或跳过。普通 Markdown 记录目标与边界、研发、审核和进度更新任务、完成条件、下一步与待决问题；由开发者自行完成或明确交给 ShenBi 执行，只展开本次相关工作。按需读取 skill://locode/references/sop-plan-guidance.md 与 skill://locode/assets/plan-template.md。',
     '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',
     '计划完成后调用 ExitPlanMode，通过 plan mode 的退出机制提交给用户确认。',
     '</locode-design-mode>',

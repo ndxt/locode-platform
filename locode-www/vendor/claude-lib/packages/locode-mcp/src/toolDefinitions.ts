@@ -1,9 +1,7 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
-import { acceptancePlanInputSchema } from './acceptancePlan.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
-import { planReadSchema, planStageSchema } from './planSchema.js';
 import {
   researchExtractSchema,
   researchFetchSchema,
@@ -16,8 +14,6 @@ export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
 export const LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME = 'mcp__locode_permission__read_context';
 export const LOCODE_PERMISSION_STAGE_TOOL_NAME = 'mcp__locode_permission__stage';
 export const LOCODE_PERMISSION_COMMIT_TOOL_NAME = 'mcp__locode_permission__commit';
-export const LOCODE_PLAN_READ_TOOL_NAME = 'mcp__locode_plan__read';
-export const LOCODE_PLAN_STAGE_TOOL_NAME = 'mcp__locode_plan__stage';
 export const LOCODE_RESEARCH_EXTRACT_TOOL_NAME = 'mcp__locode_research__extract';
 export const LOCODE_RESEARCH_FETCH_TOOL_NAME = 'mcp__locode_research__fetch';
 export const LOCODE_RESEARCH_SEARCH_TOOL_NAME = 'mcp__locode_research__search';
@@ -144,18 +140,6 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read a bounded page from a frozen material or web source in the current authenticated application/tenant/session scope. Preserve sourceId/hash/cursor; a cursor cannot switch source or content. Continue while hasMore. Sources are currently session-memory snapshots; after process restart re-import the original citation and compare its hash.',
     inputSchema: researchReadSchema,
-  },
-  {
-    name: LOCODE_PLAN_READ_TOOL_NAME,
-    description:
-      'List ordinary Markdown plan candidates or read the explicitly selected planDocId in full. Returns native identity, generation/node/content revisions, source digest and readable task intent with diagnostics. Multiple plans are never chosen automatically. Markdown status is not machine proof, and reading a plan does not establish current acceptance or restore a runtime ledger.',
-    inputSchema: planReadSchema,
-  },
-  {
-    name: LOCODE_PLAN_STAGE_TOOL_NAME,
-    description:
-      'Stage a complete ordinary Markdown source merged against the exact plan_read identity, generation/node/content revisions and digest. Preserve human-authored content and selected task identities when updating progress. Review and save with the existing artifact_commit stageId and independently read back. Staging never saves, executes business work or creates acceptance evidence; the local execution ledger remains separate.',
-    inputSchema: planStageSchema,
   },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
@@ -314,7 +298,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
     description:
-      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. This tool does not publish ontology: never pass an ontology document ID as api, flow or another supported type. Ontology publication currently uses the IDE Model Review panel after current design approval; if unavailable, retain its publication task as awaiting developer publication/blocked. Reviewed-draft generation does not complete a required publication task. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. Flow status also returns the native published flowVersion as a positive integer, or null when unpublished; use that observed version for reviewed approval acceptance rather than guessing from the draft. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. React-source publication is not implied. Optional acceptancePlan binds the exact plan_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
+      'Preview or publish one saved API/PageSchema/mobile/workflow draft using its native resource ID. This tool does not publish ontology: never pass an ontology document ID as api, flow or another supported type. Ontology publication currently uses the IDE Model Review panel after current design approval; if unavailable, retain its publication task as awaiting developer publication/blocked. Reviewed-draft generation does not complete a required publication task. Default is read-only: validate saved content and return its exact native draftDigest and contentRevision. Flow status also returns the native published flowVersion as a positive integer, or null when unpublished; use that observed version for reviewed approval acceptance rather than guessing from the draft. A valid unpublished/modified preview returns nextAction.kind=confirm_publish and its exact input. Within an authorized release scope, use that input; do not repeat the preview or resave the draft. nextAction.kind=none means the validated version is already published. Errors never suggest a confirmation replay. The backend atomically checks the digest and independently rereads publication status; never retries uncertain writes. Saves/stage commits do not publish. Workflow status requires a runnable published definition and preserves semantics across generated runtime IDs. Publication does not prove business runtime acceptance. React-source publication is not implied.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -322,7 +306,6 @@ const LOCODE_BASE_TOOLS: Array<{
         fileType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
-        acceptancePlan: acceptancePlanInputSchema,
       },
       required: ['fileId', 'fileType'],
       additionalProperties: false,
@@ -974,7 +957,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
     description:
-      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. When using tableId, pass the draft table ID (draftTableId) from db_read_context, not the metadataTableId; tableName may also select the draft. To publish, set confirmPublish:true and pass fingerprint exactly as returned by the SQL preview; the server recomputes the preview and rejects missing or changed fingerprints before DDL. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
+      'Preview SQL and optionally publish a Locode table-structure draft to the real physical table. When using tableId, pass the draft table ID (draftTableId) from db_read_context, not the metadataTableId; tableName may also select the draft. To publish, set confirmPublish:true and pass fingerprint exactly as returned by the SQL preview; the server recomputes the preview and rejects missing or changed fingerprints before DDL.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -986,7 +969,6 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         confirmPublish: { type: 'boolean' },
-        acceptancePlan: acceptancePlanInputSchema,
         fingerprint: {
           type: 'string',
           minLength: 1,
@@ -1291,7 +1273,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
     description:
-      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode. Optional acceptancePlan binds the exact progress_read native plan versions/digest; genuine host proof returns a reviewable progressStage without committing it. Stale binding or missing proof preserves the native result and never retries the operation.',
+      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1300,7 +1282,6 @@ const LOCODE_BASE_TOOLS: Array<{
         activate: { type: 'boolean' },
         waitForCompletion: { type: 'boolean' },
         timeoutMs: { type: 'number' },
-        acceptancePlan: acceptancePlanInputSchema,
       },
       additionalProperties: false,
     },
@@ -1422,7 +1403,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
     description:
-      'Read and verify one completed approval against the exact reviewed workflow version, node instance, independent reviewer/applicant and native business primary-key record. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback. Optional acceptancePlan binds an existing native plan and returns a reviewable progressStage without committing it. This does not approve, run, publish or change a business record.',
+      'Read and verify one completed approval against the exact reviewed workflow version, node instance, independent reviewer/applicant and native business primary-key record. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback.',
     inputSchema: approvalReadbackInputSchema,
   },
   {
@@ -1600,8 +1581,6 @@ const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
-  LOCODE_PLAN_READ_TOOL_NAME,
-  LOCODE_PLAN_STAGE_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,

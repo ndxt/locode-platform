@@ -134,12 +134,13 @@ Max 默认仅发送基础工具 schema，Locode 领域工具通过公共 `ToolSe
 UI 资源列表的本地清理逻辑，也不将文件树内未保存的本地 ER 算作已存在的 native 文档。
 两个维度分别按 0/1/多候选处理：唯一候选可自动使用，多候选通过根会话
 `mcp__locode_db_host__select_targets` 明确确认；活动 ER 标签不推导数据库或覆盖选择。
-该工具接受 `resourceId?`、`docId?`、`source:{kind:"session"}|{kind:"plan",planDocId}`，
-至少指定一轴；未传的轴保留原选择。计划来源需当前 ready 绑定及新读取的 native 计划。
+该工具接受 `resourceId?`、`docId?`、`source:{kind:"session"}`，至少指定一轴；
+未传的轴保留原选择。计划可以作为用户意图参考，但不绑定会话或供给写入授权。
 确认卡始终展示真实名称、ID、来源和旧选择，仅批准选择目标，不批准业务写入。
 目标保存在独立 agentMetadata，按 owner/租户/应用/引擎/会话隔离，不随 transcript 检查点覆盖。
-刷新恢复及每次使用前重新发现候选；显式选择失效、来源计划冲突时不回退唯一项，
-只有澄清并以 `replaceExisting:true` 重新确认才替换。授权等待期间的选择/目录/计划变化会拒绝保存。
+刷新恢复及每次使用前重新发现候选；显式选择失效时不回退唯一项，
+只有澄清并以 `replaceExisting:true` 重新确认才替换。授权等待期间的选择/目录变化会拒绝保存。
+历史选择的计划来源信息原样保留为来源记录，不再复读计划或因计划状态使选择失效。
 文档为 0 时只读返回 `create-required`，引导 canonical
 `mcp__locode_db__stage_design_document({name,moduleId,expectedNoDesignDocuments:true})`、
 原 artifact commit 及同 ID native 读回，不在初始化或发现时写文档。已有文档不按数据库过滤：
@@ -166,97 +167,32 @@ inline artifacts 或受限 localFiles；保存用例执行复用同一工具合�
 runner，stdio 的页面行为用例仍明确返回不支持。目录元数据和合同门禁不代表所有业务
 persona、权限或实际页面行为已经等价。
 
-## Markdown 计划、连续执行与本地断点
+## Markdown 计划与普通会话
 
-计划是文件树中的普通 Markdown，使用原生文档身份和 `docType = plan`。
-原独立“开发计划进度”工作台与专用命令已移除；计划正文不嵌 `locode-progress` JSON。
-开发者显式指定计划/任务后，当前会话绑定该范围；查看其他文件不改变执行计划。
+计划是文件树中的普通 Markdown，使用原生文档身份和 `docType=plan`。SOP 是提示和工作方法，
+不绑定会话，不根据当前计划切换聊天，不把计划读取、同步、解析或重新绑定作为发送消息、
+TodoWrite 或无关工具的前置条件。普通会话直接使用原存储适配器，保留 transcript、任务账本、
+草稿、附件及历史子任务；不通过 Markdown 重建或合并执行账本。
 
-宿主工具 `mcp__locode_plan_host__bind_plan` 使用 `action: bind/status/detach`。
-助手模式显式新建研发计划使用 `mcp__locode_plan_host__create_plan`，参数为项目相对
-`.md` 路径 `path`、完整 Markdown `source` 和 `expectedAbsent: true`。根会话经现有
-权限通道确认后，宿主以 `docType=plan` 原子创建；普通 Write 默认需求文档的行为不变。
-已有路径一律拒绝覆盖或改型；已有计划沿 plan read/stage 更新。此能力共用 Max/Mini
-工具注册与 ToolSearch，不改变运行模式、不自动绑定计划，也不授权后续实施。
-新计划复用原文件的自动 Outbox 同步，独立后台读回原 ID 与完整正文后才返回
-`saved: true`。同步尚未完成、结果未知或读回失败时返回 `created: true`、
-`saved: false` 和原 `documentId`，仅恢复原同步操作或用 plan_read 读取该 ID；
-不能再次 create、换 ID 或提交全项目其它草稿。宿主选项 `createPlanDocument`
-可显式注入满足同一原子创建约束的适配器，缺少创建或后台读回能力时不注册该工具。
+助手模式显式新建计划仍使用 `mcp__locode_plan_host__create_plan`，参数为项目相对 `.md` 路径、
+完整 `source` 和 `expectedAbsent:true`。根会话经现有权限通道确认，以 `docType=plan` 原子创建；
+已有路径拒绝覆盖或改型。创建复用原文件的 Outbox 操作，通用 native `file_read` 独立确认原 ID、
+文档类型和完整正文后才返回 `saved:true`。未确认时保留原 ID 与原同步操作，不重复 create，
+不换 ID，不提交其它草稿。已有计划用普通 Read/Edit 修改，再用 native file_read 核实。
 
-bind 要求已独立读取的 planDocId、selectedTaskIds、generation、nodeRevision、
-contentRevision 和 digest，使用现有权限通道取得本次绑定授权。绑定保存真实应用、
-租户、用户与引擎；本地 plan 到原 session 的索引通过 `findPlanSession(planDocId)`
-供普通 ShenBi 入口继续原会话。另一个会话不能静默接管同一计划。
-空 Markdown 可以绑定，但不会创建任务、检查、冻结意图或完成状态。
+宿主不再代理账本持久化来自动 stage/commit 计划，不生成或剔除进展正文区，不进行自动计划
+验收映射。已有绑定、计划索引和 `pendingPlanSync` 历史不删除、不迁移成新调度状态；普通
+存储和通用任务验证保持独立。用户需要更新计划时，按当前明确指令正常编辑文件。
 
-执行状态仍保存在原 IndexedDB 会话、transcript 和 BatchProgress 中，不从 MD
-恢复或合并完整账本。MD 的任务 ID、依赖与验收条款是研发意图，生成执行进展区只是
-本地真实观测的可读投影；勾选和历史记录不产生当前验收。任务 scope ID 应关联选定
-task ID，未登记映射的任务完成情况保持未知。bind/rebind 不减少或改写原 batch 的
-目标、检查、需求和回执；任务意图变化先停止当前修改，再由明确的新批次/会话登记
-调整后的执行范围，旧账本不能因计划删项而丢失。
+实际结果未知的原写入仍保留冻结 stage 和请求。对已有待处理引用，宿主仅核对当前 owner、
+引擎及原 stage 的本地事实，以该 stage 的真实 native fileId 保护其目标和祖先；不信任计划
+标题或正文作为身份，不自动查询或重发原请求。同目标的新写被拒绝，原 stage 的只读回执
+恢复保持可用；TodoWrite、读取和无关工作不等待计划同步。这个安全检查不保存或清除旧元数据。
 
-每次根 batch 持久更新及相关保存工具完成后，宿主尝试同步纯 Markdown 进展。
-先保存真实本地账本和 pendingPlanSync，再对当前计划 stage/commit，独立读回正文/
-身份/版本确认后才清待同步。工件保存与 MD 保存不是原子事务；计划失败只保留并
-恢复计划更新，不重新生成或保存已确认工件。相同投影不重复写入；非语义人工修改
-或未选任务变更读取最新正文后 rebase/native CAS，保留原文；选定任务意图、公共约束
-或身份变化阻止覆盖并说明冲突。
-
-根保存/暂存及工作区写工具执行期间，写前 intent 仍立即写入原本地账本，但派生的
-原生计划进展同步延后到工具结束，避免改同一计划使正在提交的 CAS 基线自行失效。
-计划本身登记为核验目标或需求源时，完整冻结正文仍保留。只有当前真实根会话、
-同 owner/引擎的 ready/synchronized 绑定、同原生应用/计划/generation，且本次原生
-`docType=plan` 回读的唯一机器区逐字匹配已持久账本重新生成的内容时，宿主才提供
-只读比较投影。该投影只从保存相等比较和 freshness 指纹排除精确生成区；初次追加
-仅识别宿主确切添加的分隔符，不 trim 人工正文。原始验收 checks、引用值和需求
-解析仍读取完整原生正文，原检查、需求分母、冻结字节和回执均不改写。
-普通 Markdown、未绑定或变更类型的文档、身份/任务/公共约束变化、未同步账本、
-pending/unknown 回执及伪造/多重机器标记不会取得该投影。人工正文变化继续严格
-失败；机器进展刷新本身不会让已确认的需求源与依赖反复失效。比较投影不是模型参数、
-wire 字段、保存权限或新的完成证据，也不会触发 stage/commit 或恢复未知写入。
-同会话重叠操作只在最外层结束后读取最新持久账本同步；拒绝、失败和中断同样释放。
-同步错误独立报告并保留待处理状态，不覆盖原工具结果或原异常，也不将已保存工件
-误报为未执行。真实外部修改、完整 Read、权限和原 pending/unknown 回执保护保持生效。
-
-SOP与计划以提示为主。选定任务意图、公共约束冲突或MD进度待同步时，原会话继续接收
-用户消息、持久登记账本并执行无关工作；简短宿主提示保留原计划身份、待处理状态和
-用户已确认范围，不把同步或重新绑定设为所有工具的前置。现有会话/计划双锁及宿主
-owner/应用/引擎校验保持。未知原计划写仍保留stage和冻结请求，仅阻止覆盖同一原生
-目标的新写；原stage的receipt-only恢复及其它目标正常操作继续走既有权限、版本与依赖检查。
-status、TodoWrite inspect/list 和原回执只读预览不持久写账本，也不隐式触发计划同步。
-
-宿主在有计划诊断时将有限状态提示附入既有`<locode-context>`，让模型按当前用户问题
-继续并在需要时读取原计划；普通文件Read或旧status不构成新绑定基线。用户正文、附件、
-trace、执行策略与元数据保留。提示不授权变更业务范围、跳过真实依赖或突破用户此前
-的任务边界，也不自动绑定或批准。
-
-已绑定且暂停于真实本地 checkpoint 的会话在用户下一次发送时，还会附入当前 scope ID、
-需求来源和原冻结 selected requirement IDs。简短“重试/继续”先检查原 scopes/requirements
-及目标断点；普通提问仍按用户问题回答。恢复说明不解析模型提供的 checkpoint reason。
-局部工作允许追加合法 scope 和目标，batch.id 只是当前阶段；不能借新 scope 缩减全局
-需求分母、改写原分配或丢弃旧目标。已绑定来源时，追加 scope 可省略 requirementIds，
-或保持完整原列表。该说明不重绑、修改账本或授权下一阶段；无 checkpoint 的普通发送不变。
-
-计划 commit 回执未知时保留原 stage，只调用原操作只读恢复。明确 committed 后仍需
-读回实际 MD；读回失败不清 pendingPlanSync。原结果已知而当前正文又被人工修改时，
-保留其修改，后续只重新同步仍缺的计划进展。status 返回待同步/冲突/原回执信息；
-detach 不能丢弃尚未收束的待同步或未知操作，成功 detach 也不删除原执行账本。
-
-`guardSession` 在整个真实 send/继续链持有浏览器 Web Locks，重复标签页使用
-ifAvailable 立即返回 busy，不排队启动第二次运行。约束只在同一浏览器存储域、身份/
-应用/计划中成立，不能宣称跨浏览器全局所有权。未提供 Web Locks 的浏览器明确拒绝
-计划运行所有权保护；Node 隔离测试采用进程内互斥。重合原生工件仍沿领域版本/CAS
-处理，不同计划 ID 不代表不同写入对象。
-
-批间持久更新不是停止型 checkpoint，不每批要求“继续”。显式暂停仍立即取消等待和
-后续派发；刷新/中断后由用户继续恢复原本地会话及账本，待同步计划不阻断沟通和
-独立工作；再次涉及未知原目标或真实依赖时先核原操作。不因页面重建自动 send，不要求关闭 IDE 后后台执行。恢复仅承诺同浏览器存储
-环境、站点、账户、应用和引擎，本地数据缺失不以 MD 伪造完整断点。
-
-上述存储/故障/互斥机制有确定性回归；真实模型连续开发、浏览器现场和部署范围按实际
-验收记录，不因源代码存在宣称 npm 已分发或业务任务已完成。
+同一 owner/应用/引擎/会话的 send 使用浏览器 Web Locks 防止多标签重叠运行，冲突立即返回 busy，
+不排队发送另一轮。发送结束等待锁释放完成；没有计划锁，也不向用户正文追加绑定或恢复提示。
+Node 测试使用进程内互斥；浏览器缺少 Web Locks 时明确报告不能保证跨标签所有权。会话选择和
+恢复继续使用现有会话 API，不自动重发消息或改变用户草稿。
 
 研究工具复用同一IndexedDB/storage、附件server extractor、配置抓取代理和原模型adapter的
 真实web_search事件。附件ID仍检查会话归属，来源正文按hash/cursor分页；普通模型回答不能

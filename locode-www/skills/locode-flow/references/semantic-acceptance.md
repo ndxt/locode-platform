@@ -39,6 +39,6 @@ nonterminal state or concurrent source/version changes remain unverified.
 Runtime acceptance uses the current verified requirement/target/dependency ledger and actual native
 evidence. The tool itself performs no approval or business write. Keep its result in the owning
 service/local execution ledger, then reference the observed version, checks and evidence in the
-selected Markdown plan through `mcp__locode_plan__read` / `mcp__locode_plan__stage`; review/commit and
-read back. A plan-save failure does not rerun business behavior. Diagnosis alone cannot mark the
+ordinary Markdown plan when reporting was assigned; use normal document reading/editing/saving and
+readback. A plan-save failure does not rerun business behavior. Diagnosis alone cannot mark the
 business task accepted, and ordinary plan prose never creates runtime proof.

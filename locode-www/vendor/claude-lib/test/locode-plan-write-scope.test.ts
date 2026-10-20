@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RuntimeTool } from '../packages/core/src/tools/types.js';
-import { protectPendingLocodePlanWrite } from '../packages/locode-bridge/src/runtimeHost.js';
+import { protectUncertainArtifactWrite } from '../packages/locode-bridge/src/runtimeHost.js';
 import { createLocodeWorkspaceAdapter } from '../packages/locode-bridge/src/locodeWorkspaceAdapter.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import {
@@ -8,7 +8,7 @@ import {
   MemoryStageRepository,
 } from '../packages/locode-mcp/src/stageRepository.js';
 
-const pending = { planDocId: 'native-plan', stageId: 'original-stage' };
+const pending = { fileId: 'native-plan', stageId: 'original-stage' };
 const prefix = 'mcp__locode_';
 
 async function fixture() {
@@ -55,7 +55,7 @@ async function fixture() {
   const context = { services: { workspace, currentDirectory: '/workspace' } } as Parameters<
     RuntimeTool['execute']
   >[1];
-  const options = { locodeArtifactService: service, planWriteWorkspace: workspace };
+  const options = { locodeArtifactService: service, writeWorkspace: workspace };
   const tool = (name: string): RuntimeTool => ({
     name,
     description: '',
@@ -66,7 +66,7 @@ async function fixture() {
     },
   });
   const check = (name: string, input: unknown) =>
-    protectPendingLocodePlanWrite(tool(name), input, context, pending, options);
+    protectUncertainArtifactWrite(tool(name), input, context, pending, options);
   return { workspace, repository, service, fetchImpl, context, options, tool, check };
 }
 
@@ -83,7 +83,7 @@ describe('pending plan write scope uses native identities without blocking indep
       f.check(prefix + 'artifact__stage', {
         paths: [{ path: '/workspace/Other.api.json' }, { path: '/workspace/docs/Plan.md' }],
       }),
-    ).rejects.toThrow(/only this native plan target/);
+    ).rejects.toThrow(/only its native target/);
     expect(f.fetchImpl).not.toHaveBeenCalled();
   });
 
@@ -99,7 +99,7 @@ describe('pending plan write scope uses native identities without blocking indep
         },
       };
       await expect(
-        protectPendingLocodePlanWrite(
+        protectUncertainArtifactWrite(
           tool,
           { paths: ['/workspace/docs'] },
           f.context,
@@ -108,7 +108,7 @@ describe('pending plan write scope uses native identities without blocking indep
         ),
       ).rejects.toThrow(/unresolved/);
       await expect(
-        protectPendingLocodePlanWrite(
+        protectUncertainArtifactWrite(
           tool,
           { paths: ['/workspace/Other.api.json'] },
           f.context,
@@ -119,20 +119,6 @@ describe('pending plan write scope uses native identities without blocking indep
       expect(f.fetchImpl).not.toHaveBeenCalled();
     },
   );
-
-  it('protects plan staging, but allows independent business operations', async () => {
-    const f = await fixture();
-    await expect(f.check(prefix + 'plan__stage', { planDocId: 'native-plan' })).rejects.toThrow(
-      /unresolved/,
-    );
-    await expect(
-      f.check(prefix + 'plan__stage', { planDocId: 'other-plan' }),
-    ).resolves.toBeUndefined();
-    await expect(
-      f.check(prefix + 'gateway__run', { fileId: 'orders-api' }),
-    ).resolves.toBeUndefined();
-    expect(f.fetchImpl).not.toHaveBeenCalled();
-  });
 
   it('reads a new frozen artifact stage under its lease and refuses only the original native plan', async () => {
     const f = await fixture();

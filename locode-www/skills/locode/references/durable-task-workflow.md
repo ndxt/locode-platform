@@ -13,65 +13,56 @@ reviewing or editing a plan never starts implementation. Assistant mode supports
 creation too; design mode restricts implementation and does not make every planning document an
 execution plan. Retain existing document types regardless of chat mode.
 
-## Establish the plan before exhaustive discovery
+## Start with the assigned work
 
-When the developer explicitly requests continuous execution according to a plan, read the named
-inputs and a bounded application/file-tree summary, then select or create a
-`docType:"plan"` Markdown document at the developer's chosen path. Read
+When the developer explicitly requests continuous execution according to a plan, resolve and read
+that document and the inputs relevant to the next work. Create a plan only when requested. Read
 `references/sop-plan-guidance.md` for SOP tailoring and `assets/plan-template.md` when starting a plan.
 A project may have an overall plan and optional local plans; retain the selected plan's actual
 folder and identity rather than moving every plan to the workspace root.
-Record initial scope and unresolved discovery tasks immediately; do not read every existing
-artifact before the first checkpoint. Resolve detailed evidence only for the next small batch.
+Retain the explicit assignment in the original conversation and ordinary plan when applicable.
+Do not read every existing artifact, plan or ledger entry before beginning or continuing. Resolve
+detailed evidence only for the next small batch and actual dependencies.
 
-The plan must contain:
+Keep only useful plan information:
 
 - Objective, explicit scope/exclusions, input file IDs/paths and observed revisions or hashes.
-- All known target documents, DB tables, APIs, pages and flows; stable identities, dependencies,
-  owning stages, and acceptance checks. Unknown native IDs remain unfinished task/acceptance
-  obligations. Register confirmed native targets with the original intended checks before their
-  verification freezes intent; later append-only registration cannot replace earlier frozen items.
+- Requested deliverables, known identities, dependencies and completion conditions. Unknown native
+  IDs remain unresolved; do not invent targets or scan the entire application to fill the plan.
 - Per-target status: pending, in progress, completed or blocked; track semantic concerns separately.
 - Save/sync result, authoritative remote identity and revision/hash when available, validation and
   readback result, unresolved evidence, and the next executable batch.
-- A compact stage history and recovery point. Keep detailed design evidence in linked documents
-  when necessary, and synchronize those documents too.
+- A compact progress/history entry and next work. Link detailed designs or results when useful.
 
 Reconcile discovered targets with the agreed scope, append missing in-scope items, and preserve
 existing IDs and successful checkpoints. Never silently shrink the denominator to report success.
 An overall plan usually keeps milestones and links; a local plan owns detailed module work. Update
-only the relevant plan and its task progress, preserving manual content and stable task/check IDs.
+only the relevant document when an update is assigned, preserving manual content and useful references.
 
-Register the complete supported artifact target set with TodoWrite `batch`, then use `in_progress`
-and `verify` updates (at most three at a time) with JSON-pointer acceptance checks. The runtime
-assigns completion from tool evidence. A later phase uses its own stable batch ID while preserving
-all earlier targets and evidence; adding a phase never removes unfinished work from the denominator.
+Use the existing TodoWrite ledger for actual supported artifact work when useful, with
+`in_progress` and `verify` updates and checks grounded in the real artifacts. The runtime assigns
+verified completion from tool evidence. A plan does not have to become a ledger target or a parsed
+task/check inventory. Preserve earlier targets and evidence when continuing registered work;
+adding a phase never removes unfinished work from the agreed scope.
 Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
 unfinished targets with unchecked todos.
 
-A selected execution plan and the browser runtime ledger have separate roles. The full ledger stores tool
-operations, stable targets, current batch state, verification and pending plan synchronization in
-IndexedDB; the shared plan stores human-readable scope, progress, risks and next steps. Before the
-first business batch, discover `mcp__locode_plan_host__bind_plan` and use its `action:"bind"` with
-the selected `planDocId`, actual parsed `selectedTaskIds` and the exact native baseline from
-`mcp__locode_plan__read`. `action:"status"` inspects the binding/pending sync; `action:"detach"`
-removes the binding without deleting the plan. The host must not reconstruct a full batch from
-Markdown or mark targets completed just because plan prose says so. Register the complete execution
-batch separately with TodoWrite. After recovery, inspect the preserved same-session ledger and
-reconcile the latest plan before writing.
+A plan and the existing runtime records have separate roles. The runtime durably retains actual
+tool operations, targets, verification and uncertain receipts. The ordinary plan describes scope,
+review/testing tasks, progress, risks and next steps. Continuous work follows the developer's
+explicit assignment in the original session, without plan binding or automatic Markdown projection.
+The host must not reconstruct a batch or mark targets verified from plan prose. Consult preserved
+execution records for the next actual operation after recovery; do not replay completed writes.
 Count changed target content, independent readback or new acceptance evidence as progress, not
 stage IDs, directory commits or workspace revision increments alone. Do not create/remove unrelated
 directories to probe a save channel or force a presumed cache refresh. After two diagnostic attempts
 without changed target evidence, checkpoint that blocker with the original identity and uncertain
 receipt, then continue an independent declared target or stop with the remaining scope explicit.
 
-For numbered requirements, keep the complete Markdown task/check inventory and bind its real
-IDs to host-supported target predicates in the internal ledger; read
-`references/cross-domain-acceptance.md`. Register the selected plan's saved workspace path as both
-a target and `batch.requirementSource`; use `batch.requirementIds` for the selected scope's actual
-acceptance IDs and `batch.requirementAllocations` for real target predicates kept locally. Source
-and target `verify` establish evidence independently. Keep unallocated checks unresolved. Do not add JSON blocks
-to the plan, guess fields or equate a readable checklist with verified machine coverage.
+For requirement coverage, use ordinary source references, expected results and actual evidence as
+described in `references/cross-domain-acceptance.md`. Numbering may help discussion but is not a
+machine mapping prerequisite. Keep missing evidence explicit; a readable checklist is not verified
+coverage, and the plan need not be a saved-content predicate target.
 
 Runtime context contains a summary, not the full ledger. Use TodoWrite `list` with `kind:"targets"`
 or `kind:"scopes"`, `offset` and `limit` to page registered identities; use `nextOffset` and keep the
@@ -130,8 +121,8 @@ display names or graph-local IDs as native targets.
 
 Verification records upstream content fingerprints and runs in dependency order. A changed,
 unavailable or unresolved upstream reopens its dependent closure for review; unrelated targets
-retain their evidence. Explicit verification of a downstream target rereads its ancestors once;
-the final sweep rereads the whole scope. Historical success is retained only as history. After
+retain their evidence. Check the affected work and actual dependencies; do not add a full-project
+scan before every continuation. Historical success is retained only as history. After
 reviewing the changed contract and implementation, request `verify` again; do not merely repeat
 a completion claim. Dependency binding proves revision consistency, not semantic correctness.
 
@@ -146,14 +137,14 @@ Use the existing environment-specific persistence channel:
 
 | Result                                             | Backend persistence and verification                                                                                                                                                                                                                                                                                                                      |
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Selected `plan` document                           | Use `mcp__locode_plan__read` and `mcp__locode_plan__stage` with exact native baselines; review/commit the returned artifact stage and independently read back its complete Markdown. The session binding also synchronizes short progress after real batch persistence. A local ledger alone does not save the platform plan.                             |
+| Plan and progress document                         | Use the ordinary Markdown channel below when an update is assigned. Read current source, preserve human edits, save and independently read back a claimed saved update. No automatic execution-ledger projection is required.                                                                                                                             |
 | Requirements/design notes and supporting documents | Use the Markdown note channel below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local checkpoint and report synchronization as unresolved.                                                                              |
 | APIs, pages and flows                              | Follow `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`, then verify commit identity/revision, file-tree membership and remote `file_read` content.                                                                                                                                                                           |
 | Live table structures                              | Follow `locode-db`: `db_create_draft_table` or `db_save_draft_table_columns`, then refresh the selected table with `db_read_context`. Read complete `draftColumns` when metadata exists; for `columnsSource: "draft"`, read `columns`. Compare names, types, keys, required/default/reference information. Metadata columns cannot prove the saved draft. |
 
 Inspect available tool schemas rather than inventing a generic document commit or DB verifier.
 
-### Selected plan synchronization
+### New plan creation
 
 For a genuinely new embedded plan, first use `mcp__locode_plan_host__create_plan` with its
 project-relative `path`, complete `source` and `expectedAbsent:true`, as described in
@@ -161,26 +152,7 @@ project-relative `path`, complete `source` and `expectedAbsent:true`, as describ
 the same actual ID and recover synchronization without recreating it. Ordinary Write is not typed
 plan creation, and a new plan does not by itself authorize its implementation.
 
-Resolve the actual `planDocId` with `mcp__locode_plan__read` before a new binding or explicit edit.
-Its complete `source`, native generation, node/content revisions and `digest` provide the baseline.
-For an explicit edit, merge only the intended task/section changes into that source. Submit
-`mcp__locode_plan__stage` with `planDocId`, `expectedGeneration`, `expectedNodeRevision`,
-`expectedContentRevision`, `expectedDigest` and the merged complete `source`. Stage prepares a
-reviewable artifact; it does not save. Review and use the normal artifact commit/readback protocol.
-Never treat local prose, a completed stage or an IndexedDB record as proof of backend persistence.
-
-With a selected session binding, the host records actual saved/readback batch evidence locally
-before updating the plan's short system progress area. A failed plan save remains pending. Inspect
-the binding status and report unsynchronized progress honestly; continue conversation, ledger updates
-and independent work. Plan synchronization is advisory and is not a precondition for all tools.
-Do not regenerate saved artifacts. Conflicting manual edits require a latest-source merge and a fresh baseline. An unknown
-commit reads only its original operation receipt, preserving application/operation/generation.
-Retain the original pending request and protect that target and actual dependent operations; unrelated
-work may continue. No new POST to replay the original write is authorized merely because its earlier
-result is unknown. Plan readback acknowledges
-sync; avoid another rewrite solely to record that readback.
-
-### Other Markdown document checkpoint
+### Ordinary Markdown saving
 
 1. Use `file_search` / remote `file_read` to resolve the existing document's actual `fileId`, path
    and `docType`. Read its complete current source and preserve that identity/type when resuming.
@@ -194,7 +166,7 @@ sync; avoid another rewrite solely to record that readback.
    file receives a host-allocated UUID32 and defaults to `docType:"requirement"`. Resolve the actual
    first-save identity before dependent writes. Create new embedded plans through
    `mcp__locode_plan_host__create_plan` or the IDE's plan entry; do not silently relabel an existing
-   note as a plan. Existing plans use plan read/stage with their actual native baseline.
+   note as a plan. Existing plans use this same ordinary read/edit/save channel.
    Do not allocate another ID or add a root ID to Markdown text.
 3. After synchronization, independently read the complete backend `file_read.source`, compare it
    with the intended checkpoint, and confirm the actual ID/type and current file-tree revision.
@@ -222,17 +194,18 @@ Saving a table draft does not execute DDL; saving an API draft does not prove th
 Honor the user's existing authorization for the requested scope, and the existing publication
 rules for actual release/DDL. Continue independent branches when a dependency is unavailable.
 
-At every stage boundary:
+When the assigned work reaches an agreed review, test, reporting or delivery point:
 
 1. Synchronize the stage's generated/changed documents and artifacts, preserving individual
    receipts. A bulk success summary does not establish success for every target.
 2. Read each saved result from the backend and compare it against the intended content. Check
    IDs/references and semantic parsed content, including fields/settings that serializers can lose.
-3. Update the selected plan with those results, completed targets, concerns and next steps; save the
-   updated plan to the backend and read it back before declaring the stage complete.
+3. If progress updating was assigned, merge those results, concerns and next steps into the ordinary
+   plan; save and read it back before claiming that document update is saved. Development/review/test
+   outcomes and an unavailable plan save remain distinct; independent authorized work continues.
 
-Before editing a plan, read its complete current source with `mcp__locode_plan__read`; list pagination
-never substitutes for reading one complete plan. If editing via workspace `Edit`, establish the
+Before editing a plan, read its complete current source; list pagination
+never substitutes for reading one complete file. If editing via workspace `Edit`, establish the
 current run's workspace `Read` guard as described above, even when remote tools supplied source. When prior
 stage history must be preserved, append the new stage without replacing earlier receipts with
 "see above" or a rewritten summary. Keep the new entry short: identities, revisions/digests,
@@ -263,8 +236,9 @@ bounded directory listing or broader filename search; repeating the same guessed
 recovery. Do not silently substitute a plan summary for a required source document. If multiple
 files remain plausible, record the ambiguity and continue independent work.
 
-After compaction, cancellation, refresh or service interruption, load the latest selected plan and
-the complete IndexedDB ledger from the same browser session before rediscovering the project.
+After compaction, cancellation, refresh or service interruption, restore the original session and
+consult its existing records, current assignment and relevant plan sections for the next task.
+Do not require a full ledger scan, a reread of every plan or fresh discovery of the whole project.
 Refresh/interruption requires the developer's "continue" to resume; page closure ends execution
 and never starts a background worker. Verify application/tenant/user/session identity, input revisions and affected
 remote targets. Skip completed items only while their saved content and relevant inputs remain
@@ -309,5 +283,6 @@ scripts and workflow branches for semantics that structural validation cannot es
 Use `cross-domain-acceptance.md` for requirement coverage, optional model mappings, version-bound
 semantic checks and compact handoff. This applies with or without ontology. Summarize verified
 completed items, unresolved checks, decisions requiring a person and the exact recovery point
-separately. Claim complete only when agreed deliverables and the plan are durably synchronized
-and verified; otherwise retain the remaining scope.
+separately. Claim completed deliverables only from their actual checks. If a plan update was part
+of the assignment, report its saving separately; missing plan saving does not undo saved artifacts.
+Retain remaining work and unverified layers honestly.

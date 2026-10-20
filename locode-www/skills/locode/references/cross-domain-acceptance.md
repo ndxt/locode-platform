@@ -46,30 +46,19 @@ independent work because one decision/runtime is unavailable.
 
 ## Compact recovery
 
-For long tasks use `durable-task-workflow.md`: process 1–3 dependency-ready targets through read,
-modify, validate, save, independent readback and plan synchronization/readback. Register only
+For explicitly delegated long tasks use `durable-task-workflow.md`: process dependency-ready
+targets through read, modify, review/test, save and independent readback. Update ordinary plan
+progress at the agreed points when assigned. Register only
 host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
 A plan document alone does not implement an automatic completion gate.
 
-Record stable requirement IDs, expected behavior and target/evidence mappings in ordinary Markdown
-or the existing requirement document. Do not add `task-requirements` JSON to the plan as a format
-or execution prerequisite. Host-supported target predicates belong to the browser runtime ledger;
-actual test/trace results belong to their existing services and are referenced from plan progress.
-Use stable task headings such as `### T01 采购审批` and clauses such as
-`- 核对：T01-A01 审批人由金额分支正确选择`; retain those IDs during wording/order changes. Read the
-complete plan first, then register its saved workspace path as a target and as
-`TodoWrite.batch.requirementSource`. Pass the selected task's explicit acceptance IDs in
-`batch.requirementIds`; if a task has no acceptance IDs, use its task ID with a concrete completion
-condition. Allocate actual host-supported predicates through
-`batch.requirementAllocations:[{id,checks:[{target,pointer,equals}]}]`, or the advertised `contains` /
-`equalsFrom` predicate. These allocations stay in the browser ledger; no JSON block is added to
-Markdown. Source and targets both need independent `verify`; source readiness alone cannot accept
-mapped checks. Unallocated checks remain unresolved and their inventory survives
-compaction; target verification is required before mapped checks can be accepted. A local mapping
-is explicit evidence allocation, not a model-supplied completion flag. Reread/verify the current
-Markdown source after semantic changes; stale allocations do not become evidence for changed rules.
-No machine parser proves the completeness of extracting natural-language requirements. Reconcile
-the agreed scope and missing evidence explicitly before claiming overall completion.
+Record source clauses, expected behavior, actual targets and evidence in ordinary Markdown or the
+existing requirement document. Optional numbering helps discussion; do not make a parsed task/check
+inventory, a plan-as-verification-target or a machine allocation a prerequisite for development.
+Use the existing runtime's actual supported target checks where useful; plan prose never supplies
+machine completion. Actual tests and traces remain in their owning services and can be referenced
+from progress. Reconcile agreed behavior and missing evidence before claiming overall completion;
+no parser proves complete understanding of natural-language requirements.
 
 Keep the full agreed requirement inventory through compaction and phases. A developer can change
 scope with a short recorded reason; do not silently omit unfinished work to report success.
@@ -101,5 +90,6 @@ implementations and runtime behavior. Application-shared scope needs its own sup
 Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
 versions, next batch and exact evidence references. Load only that batch's source clauses, model
 elements and artifact details; retain full mapping and older output in saved evidence instead of
-every prompt. Final completion needs all agreed checks and the synchronized plan; unresolved
-layers retain their concrete recovery point.
+every prompt. Final delivery needs the agreed checks; report a requested plan update separately
+and retain unverified layers with their concrete next action. A plan-save failure does not undo
+saved artifacts or block independent authorized work.

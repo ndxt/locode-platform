@@ -16,9 +16,9 @@ native empty document, one uses it, multiple require a developer choice. A docum
 several databases; do not filter candidates by the current database or infer docId from resourceId.
 Invalid or conflicting explicit choices never fall back to another candidate.
 
-Embedded mcp__locode_db_host__select_targets confirms and persists exact target identities and their
+Embedded mcp**locode_db_host**select_targets confirms and persists exact target identities and their
 source; get_selection reports actual candidates and unresolved dimensions. For zero design
-documents, mcp__locode_db__stage_design_document prepares an empty native V2 document with
+documents, mcp**locode_db**stage_design_document prepares an empty native V2 document with
 expectedNoDesignDocuments:true; the original artifact commit and readback establish saving.
 Its native absence/revision guard prevents concurrent automatic creation. On conflict relist;
 on unknown retain the original stage/operation and recover its receipt only. Creating the design
@@ -128,10 +128,11 @@ Publishing is a separate, confirmed operation:
 
 1. Ensure the draft is saved and there are no unsaved local edits.
 2. Before physical creation/alteration, save and independently reread the corresponding design
-   in the explicitly selected native ER document. Check the plan's design-review policy and ER
-   instructions: missing plan policy or a conflict requires developer clarification before DDL.
-   Required review must approve the saved docId/version and exact structure; an explicit waiver
-   still retains normal SQL preview, publication permission and current fingerprints. See the
+   in the explicitly selected native ER document. Follow the developer's explicit design-review
+   requirements and relevant ER instructions; clarify an actual conflict before dependent DDL.
+   Required review must approve the saved docId/version and exact structure. Without an extra human
+   review requirement, retain normal SQL preview, publication permission and current fingerprints;
+   a missing SOP stage policy is not itself a global gate. See the
    `ER Design Before Physical DDL` section in `../SKILL.md`.
    Call `mcp__locode_db__preview_publish_table_sql` with the canonical application identity,
    `resourceId`, and either `tableId` or `tableName`. A design `docId`/`fileId` is not a shared

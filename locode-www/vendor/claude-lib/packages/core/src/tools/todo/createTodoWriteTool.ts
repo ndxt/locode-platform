@@ -132,7 +132,7 @@ export function createTodoWriteTool(): RuntimeTool {
               type: 'string',
               minLength: 1,
               description:
-                'Registered authoritative source path. A Markdown plan uses stable ### task IDs, completion statements and optional stable Acceptance criteria. Machine checks are registered in requirementAllocations in this local ledger, not in a JSON block in the plan. Object sources may provide a requirements array. Unallocated or missing requirements remain unresolved.',
+                'Optional authoritative source for explicitly registered requirement verification. Object sources may provide a requirements array; Markdown requirement sources use explicit requirement headings. Ordinary development plans do not need machine rows, task IDs or allocations. Missing registered requirements remain unresolved.',
             },
             requirementIds: {
               type: 'array',
@@ -140,7 +140,7 @@ export function createTodoWriteTool(): RuntimeTool {
               uniqueItems: true,
               items: { type: 'string', minLength: 1 },
               description:
-                'Explicit selected criterion IDs for the agreed plan scope. Omit to cover the whole source.',
+                'Explicit selected criterion IDs for the registered verification scope. Omit to cover the whole source.',
             },
             requirementAllocations: {
               type: 'array',

@@ -12,7 +12,6 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
-  LOCODE_PLAN_READ_TOOL_NAME,
   LOCODE_RESEARCH_READ_TOOL_NAME,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
@@ -107,27 +106,6 @@ function createSameTaskService() {
         content: 'Reviewed B10 requirement source, bound to the selected application and user.',
         cursor: null,
         hasMore: false,
-      };
-    },
-    readBusinessProgress: async (input: { planDocId?: string }) => {
-      record('progress_read', input.planDocId ?? 'plan-list');
-      if (input.planDocId !== planDocId) throw new Error('Explicit plan selection is required.');
-      return {
-        applicationId,
-        generation: '17',
-        identity: {
-          applicationId,
-          fileId: planDocId,
-          fileType: 'md',
-          docType: 'plan',
-          nodeRevision: '8',
-          contentRevision: '12',
-        },
-        digest: 'b'.repeat(64),
-        observation: 'saved-plan-record',
-        freshAcceptanceVerified: false,
-        targetTotal: 1,
-        requirementTotal: 1,
       };
     },
     stageArtifacts: async (artifacts: Artifact[]) => {
@@ -317,19 +295,11 @@ if (process.argv.includes('--b10-stdio-fixture')) {
       });
       assert.deepEqual(toJsonValue(browserContext), stdioContext);
 
-      const browserProgress = await runBrowser(LOCODE_PLAN_READ_TOOL_NAME, { planDocId });
-      const stdioProgress = await runStdio(LOCODE_PLAN_READ_TOOL_NAME, { planDocId });
-      assert.deepEqual(toJsonValue(browserProgress), stdioProgress);
-      assertSubset(browserProgress, {
-        identity: {
-          applicationId,
-          fileId: planDocId,
-          docType: 'plan',
-          nodeRevision: '8',
-          contentRevision: '12',
-        },
-        freshAcceptanceVerified: false,
-      });
+      const readInput = { fileId: planDocId, fileType: 'md' };
+      const browserPlan = await runBrowser(LOCODE_FILE_READ_TOOL_NAME, readInput);
+      const stdioPlan = await runStdio(LOCODE_FILE_READ_TOOL_NAME, readInput);
+      assert.deepEqual(toJsonValue(browserPlan), stdioPlan);
+      assertSubset(browserPlan, { ref: { fileId: planDocId, fileType: 'md' } });
 
       const browserStage = await runBrowser(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
         applicationId,
@@ -401,7 +371,7 @@ if (process.argv.includes('--b10-stdio-fixture')) {
           [
             'research_read',
             'context_get',
-            'progress_read',
+            'file_read',
             'artifact_stage',
             'artifact_commit',
             'file_read',

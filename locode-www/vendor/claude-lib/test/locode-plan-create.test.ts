@@ -151,7 +151,8 @@ describe('explicit Locode Markdown plan creation', () => {
     const f = fixture();
     f.readPlanDocument.mockImplementation(async (id: string) => ({
       ...record(id),
-      snapshot: { ...record(id).snapshot, source: '# Changed by another editor' },
+      ...record(id),
+      source: '# Changed by another editor',
     }));
     const { result } = await execute(f.tool, input, f.context);
     expect(result.errorCode).toBe('PLAN_CREATE_READBACK_CONFLICT');
@@ -177,7 +178,8 @@ describe('explicit Locode Markdown plan creation', () => {
     };
     f.readPlanDocument.mockImplementation(async (id: string) => ({
       ...record(id),
-      snapshot: { ...record(id).snapshot, source },
+      ...record(id),
+      source,
     }));
     const { result } = await execute(f.tool, input, f.context);
     const id = (result.data as { documentId: string }).documentId;
@@ -255,7 +257,9 @@ describe('explicit Locode Markdown plan creation', () => {
     expect(bridge.LOCODE_PLAN_HOST_CREATE_TOOL_NAME).toBe(LOCODE_PLAN_HOST_CREATE_TOOL_NAME);
     expect(bridge.createLocodePlanCreationTools).toBe(createLocodePlanCreationTools);
     const f = fixture();
-    const service = { readBusinessProgressRecord: f.readPlanDocument } as never;
+    const service = {
+      readFile: ({ fileId }: { fileId: string }) => f.readPlanDocument(fileId),
+    } as never;
     const registry = createLocodeRuntimeToolRegistry({
       createPlanDocument: f.workspace.createPlanDocument,
       locodeArtifactService: service,
@@ -284,20 +288,14 @@ describe('explicit Locode Markdown plan creation', () => {
 
 function record(id: string, path = input.path) {
   return {
-    snapshot: {
-      identity: {
-        applicationId: 'app',
-        planDocId: id,
-        generation: '1',
-        nodeRevision: '2',
-        contentRevision: '3',
-      },
+    ref: {
+      fileId: id,
+      fileType: 'md' as const,
       name: 'development',
       path,
-      source: input.source,
+      raw: { docType: 'plan' },
     },
-    digest: 'a'.repeat(64),
-    plan: { context: '', tasks: [], diagnostics: [] },
+    source: input.source,
   };
 }
 

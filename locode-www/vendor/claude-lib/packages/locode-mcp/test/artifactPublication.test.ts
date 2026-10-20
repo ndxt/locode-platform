@@ -11,7 +11,10 @@ import {
   executeLocodeArtifactTool,
   executeLocodeArtifactToolWithActivity,
 } from '../src/toolHandlers.js';
-import { LOCODE_ARTIFACT_PUBLISH_TOOL_NAME, LOCODE_INTERNAL_TOOLS } from '../src/toolDefinitions.js';
+import {
+  LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  LOCODE_INTERNAL_TOOLS,
+} from '../src/toolDefinitions.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
 
 const input: LocodeArtifactPublicationInput = { fileId: 'native/one', fileType: 'api' };
@@ -108,7 +111,7 @@ test('publication descriptors reject ontology type substitution in browser and e
   )!;
   for (const tool of [external, runtime]) {
     assert.ok(tool.description.includes('does not publish ontology'));
-    assert.ok(tool.description.includes('plan_read'));
+    assert.equal(tool.description.includes('plan_read'), false);
     assert.doesNotMatch(tool.description, /\bprogress_read\b/);
     const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
     assert.deepEqual(properties.fileType!.enum, ['api', 'page', 'mobile', 'flow']);

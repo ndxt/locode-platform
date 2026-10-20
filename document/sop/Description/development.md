@@ -1,39 +1,29 @@
-# SOP 第一期开发布线与维护
+# SOP 实现与维护
 
-所属领域：sop。状态：第一期实现已接线，待集成验收。更新/代码核验：2026-10-15。目标合同见 [contracts](contracts.md)，过程与最终测试结果见 [执行计划](../process/01-sop-phase-one-plan.md)，未完成工作见 [backlog](../backlog.md)。
+所属领域：sop。更新：2026-10-20。当前收敛工作见 [实施计划](../process/01-sop-phase-one-plan.md)，唯一状态入口为 [backlog](../backlog.md)。
 
-## 当前实现与所有者
+## 维护职责
 
-| 能力                  | 代码真源                                                                                                                                                                                                                                             | 维护规则                                                                            |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| 可裁剪指导与计划模板  | [sop-plan-guidance](../../../locode-www/skills/locode/references/sop-plan-guidance.md)、[模板](../../../locode-www/skills/locode/assets/plan-template.md)                                                                                            | 六因素裁剪，按需建议，可跳过；专业细节不复制                                        |
-| 文件树新建普通 plan   | [create-editor](../../../locode-www/packages/editor-core/src/create-editor.ts)                                                                                                                                                                       | docType=plan，多计划与目录保持，T01/核对 ID 示例，不提前猜业务                      |
-| MD 任务/核对解析      | [planMarkdown](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/planMarkdown.ts)                                                                                                                                                        | 稳定 ID/依赖/诊断，进度声明不产生通过证据                                           |
-| 计划读取与暂存        | [businessProgressService](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/businessProgressService.ts)、[definitions](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts)                                 | 公开名称 plan read/stage，共用 artifact CAS/receipt，无旧JSON合同                   |
-| 本地绑定/同步/所有权  | [locodeBusinessProgressStore](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeBusinessProgressStore.ts)、[runtimeHost](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts)                       | 单 bind_plan action；先存真实 batch，pendingPlanSync，原会话/engine/owner/Web Locks |
-| MD 来源与本地验收分配 | [TodoWrite](../../../locode-www/vendor/claude-lib/packages/core/src/tools/todo/createTodoWriteTool.ts)                                                                                                                                               | 真实 source/task/check ID，requirementAllocations 不进 MD，源/目标独立验证          |
-| 入口与分发            | [Bridge 插件](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/plugin.tsx)、[宿主](../../../locode-www/apps/preview/src/preview-plugin-registry.tsx)、[Skills manifest](../../../locode-www/packages/locode-skills/src/manifest.mjs) | 文件树唯一用户入口，旧工作台/命令/活跃caller同步移除                                |
+| 能力           | 真源                                                                                                                                                                         | 维护要求                                                                      |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 裁剪与自主选择 | [指导](../../../locode-www/skills/locode/references/sop-plan-guidance.md)、[模板](../../../locode-www/skills/locode/assets/plan-template.md)                                 | 普通 MD，按实际工作删减；没有固定阶段政策/编号门槛                            |
+| 计划创建       | [editor core](../../../locode-www/packages/editor-core/src/create-editor.ts)、[runtimeHost](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts) | 保留显式 plan 类型、真实 ID、expectedAbsent、原生保存和读回                   |
+| 普通文档读写   | workspace/VFS 与 [artifactService](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)                                                         | Read/Edit/保存/原生读回，保留 CAS、人工正文和未知操作语义                     |
+| 连续开发与恢复 | [Max core](../../../locode-www/vendor/claude-lib/packages/core/src/runtime)、[Mini](../../../locode-www/packages/agent-pi/src/runtime.ts)、原会话宿主                        | 延续现有模型/工具循环、会话历史、内部执行记录、权限和真实校验；不依赖计划绑定 |
+| 领域交付与验证 | [业务指引](../../../locode-www/skills/locode/references/business-delivery-workflow.md)、领域 Skills                                                                          | 开发、审核、测试与进度更新按明确委托执行，实际结果与 MD 表述分开              |
 
-文件中的类名 BusinessProgress 延续内部投影职责，不表示仍有原 JSON 计划产品。普通计划正文自由读写；自动观测只更新指定 Markdown 执行进展区。可选总体关联在正文 ID/链接中表达，本期未加后端父字段/默认总体设置。
+移除专用计划读/暂存/验收工具、绑定与按计划自动换会话、任务意图摘要/机器映射、MD 自动投影和写账本后的双保存协调。所有活跃 caller、工具描述、资源测试和合同一起替换，不保留别名/备用入口。普通文档创建能力与通用 BatchProgress/验收不能连带删除。
 
-应用/模块规划请求先路由 locode 与 sop-plan-guidance，再按用户选择加载本体Skill。Browser新增计划走 `mcp__locode_plan_host__create_plan(path,source,expectedAbsent:true)`，显式创建plan并核实际ID/type/readback；普通Write的新MD默认requirement。创建拒绝已有路径且不改型，pending保存继续原ID/Outbox，不为补证另建。已有plan保留read/stage，创建计划不等于绑定或实施授权。选定已评审草稿与published discovery按各自合同使用，不把发布推广为所有生成的前置条件。
+## 现有数据保护
 
-## 开发与持续运行规则
+不修改活动试点正文/账本/输入队列，不清除未知原操作，不重放业务，不从 MD 重建执行事实。保留旧 pending 的实际操作身份和窄目标保护；结果通过原生操作事实处理，不能靠 SOP 状态或全局继续前扫描制造通过。
 
-读取指定计划和当前基线后，显式选择任务，绑定根会话，分别登记完整 batch/scopes/真实验收分配。SOP 意向、规模、行业、熟悉度、风险、需求确定性只影响有用建议和核对，不设过程强制门禁。本体和完整章程不是前提。
+数据库目标仍以当前应用原生候选和明确会话确认核实际 ID，权限等待后、真正写前的校验保留。普通计划只是任务输入，不能替代真实目标授权或版本。
 
-专业工作仍遵循领域 validate/diff/stage/commit、独立原生读回与 verify。结果在本地先持久，计划后保存；正常批完成接下一批，不调用停止型 checkpoint。实际未决、授权、用户停止和引擎策略独立生效。
+## 检查与交付
 
-本地投影失败保留 pendingPlanSync 并提示，不能成为聊天、记账或无关工具的写前门槛；unknown 只读原 operation，仅保护原目标和真实依赖，不能为刷新补证重放工件。新 source 使用最新读基线，dirty 人工内容保护沿用宿主。所选任务意图或背景变化提示重读审阅，按用户当前指令处理受影响工作，不使整个会话或无关工作停摆；没有自动删除历史分母、撤销真实写入或全局多计划工件锁。
+资源真源在 locode-www/skills，产品不从 document 读取合同。内容检查、资源/调用方回归、受影响包类型/构建和 browser/export 边界按实际范围执行；命令和限制见 [testing](testing.md)，不能以旧结果填新简化通过。
 
-## 验证与分发
+本轮仅在隔离工作区实施；合并/活动加载需要安全窗口并遵守根 AGENTS 的重建、依赖安装和恢复核验。用户草稿和活动三份文档最新未提交事实均须保留。当前经理统计日期问题由用户交原 ShenBi 处理，不重复发修复或自动续跑。
 
-先运行 owning TypeScript、确定性回归和 browser-safe/export 检查，具体范围按 [testing](testing.md)。Skills 在 locode-www 执行 skills:check、内容验证与 owning 测试；资源真源只在代码中，document 不作产品输入。
-
-服务部署按 [运行维护](../../operations/README.md)与根 AGENTS 工作流；构建、包分发、当前浏览器集成和真实模型验收分别报告。遇登录页先刷新 saved token，刷新后核接口身份；不以首页 HTTP200 为唯一证据。
-
-第一期实现范围不含后台 worker、服务器 checkpoint、复杂过程实例/Schema、GateChecker、过程图或新审批服务。不为兼容旧方案保留双读写/别名/备用入口；已有用户正文、真实执行账本及原 pending/receipt 不因移除工作台而删除。
-
-## 试点与投入
-
-历史 S0–S4 与 3–4.5 人周预算不适用当前范围。后续按实际集成、模型/浏览器覆盖、提示维护和失败返工成本安排，不预支收益。真实试点至少两个迭代同时观察裁剪指导和连续开发；无改善先缩提示，不为了方法形式增加过程系统。
+后台 worker、服务器检查点服务、过程引擎、阶段状态机、计划绑定和自动机器进度区不列为后续欠项。领域平台和业务试点问题分别维护，避免为了 SOP 形式扩建系统。

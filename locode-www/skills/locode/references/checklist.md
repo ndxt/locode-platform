@@ -3,11 +3,12 @@
 Use before finalizing a business set. Apply domain checks only to the changed artifacts; do not
 load every Skill. Single-artifact work uses its own checklist and the relevant references below.
 
-- The selected Markdown plan covers the full agreed scope, stable task/check/target IDs, dependencies,
-  unresolved decisions and recovery point. Reconcile both requirement coverage and target counts
+- When a plan is part of the assignment, it describes the agreed work, completion conditions,
+  dependencies, unresolved decisions and next work. Numbering is optional. Reconcile coverage and actual targets
   using `cross-domain-acceptance.md`; neither successful tools nor checked todos prove completion.
-- Each completed batch has actual current-version backend readback, and the updated plan itself
-  was synchronized/read back. Generated/local, draft, metadata/published and runtime evidence are
+- Completed artifacts have actual current-version backend readback. When progress updating was
+  assigned, verify that ordinary document save separately; no update is required after every batch.
+  Generated/local, draft, metadata/published and runtime evidence are
   separate. Unsupported or unobserved checks remain explicit.
 - Artifacts belong to their business capability folders. Plans use the developer's chosen folder;
   default CRUD does not create approval, batch operations or built-in user/org/role capabilities.

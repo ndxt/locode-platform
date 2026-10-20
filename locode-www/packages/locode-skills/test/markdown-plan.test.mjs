@@ -27,20 +27,24 @@ function validateFixture(source) {
 test('plan content checker rejects retired tool callers and execution blocks', () => {
   for (const source of [
     'Read mcp__locode_progress__read, then stage progress.\n',
+    'Read mcp__locode_plan__read before work.\n',
+    'Save mcp__locode_plan__stage after every tool.\n',
+    'Use mcp__locode_plan_host__bind_plan before execution.\n',
     '```locode-progress\n{"targets":[]}\n```\n',
     '```task-requirements\n{"requirements":[]}\n```\n',
   ]) {
     const result = validateFixture(source);
     assert.equal(result.status, 1, result.output);
-    assert.match(result.output, /retired structured plan|embedded execution JSON/);
+    assert.match(result.output, /retired plan execution tool|embedded execution JSON/);
   }
 });
 
-test('plan content checker accepts ordinary Markdown and current plan tool workflow', () => {
+test('plan content checker accepts ordinary Markdown and explicit creation with normal file IO', () => {
   const result = validateFixture(
     '# 模块计划\n\n### T01 采购审批\n- 完成条件：审批规则符合需求\n' +
       '- 核对：T01-A01 金额分支选择预期审批人\n\n' +
-      'Use mcp__locode_plan__read and mcp__locode_plan__stage.\n' +
+      'Use mcp__locode_plan_host__create_plan only for a requested new plan.\n' +
+      'Read/Edit the ordinary file and use native file_read for saved evidence.\n' +
       'Do not introduce locode-progress or task-requirements JSON into the plan.\n',
   );
   assert.equal(result.status, 0, result.output);
@@ -81,5 +85,7 @@ test('planning with ontology remains discoverable and routes to the same portabl
   const text = guidance.content.toString('utf8');
   assert.ok(text.includes('mcp__locode_plan_host__create_plan'));
   assert.ok(text.includes('expectedAbsent:true'));
-  assert.ok(text.includes('mcp__locode_plan__stage'));
+  assert.ok(text.includes('ordinary file reading/editing/saving'));
+  assert.ok(text.includes('development, review and tests'));
+  assert.doesNotMatch(text, /mcp__locode_plan__(?:read|stage)|mcp__locode_plan_host__bind_plan/);
 });

@@ -31,7 +31,7 @@ or conflicting resource baselines requires retaining intent and reviewing in a n
    reread their design/membership in the selected ER document. Apply the design-review policy
    below, then use `db_preview_publish_table_sql` before `db_publish_table` within confirmed
    publication authorization. Existing physical-only metadata sync uses `db_sync_metadata`.
-7. After create/save/sync/publish, independently reread the index and target context. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Check `references/checklist.md`. Multi-stage work records real identity/version/readback in `skill://locode/references/durable-task-workflow.md` and synchronizes the plan. Empty SELECT success is not structure acceptance.
+7. After create/save/sync/publish, independently reread the index and target context. Compare all intended fields, types, keys, required/default/reference settings; distinguish draft, metadata and physical evidence. For native batch verification read `references/validation-rules.md`; `db_read_context` with `verificationLayer` returns a supported resource target and complete structural evidence. Check `references/checklist.md`. Multi-stage work records real identity/version/readback using `skill://locode/references/durable-task-workflow.md`; update ordinary plan progress at agreed points when assigned. Empty SELECT success is not structure acceptance.
 
 Before native table IDs exist, keep each table's task and acceptance obligations in the plan;
 once an ID is confirmed, register its returned canonical URI and original design checks before
@@ -55,13 +55,12 @@ creation or structural alteration. Native draft creation/save may first supply r
 fingerprints; those drafts do not execute DDL and do not replace the saved ER design. Preserve
 existing document members/layout and use its normal stage/commit/readback contract.
 
-Read the selected plan's explicit design-review policy and the ER document's instructions.
-If the plan does not say whether review is required, or the instructions conflict, ask the
-developer before DDL; absence is not approval to skip review. For standalone work without a
-plan, obtain and retain the developer's explicit decision in the current conversation.
+Follow the developer's explicit design-review requirements in the plan or current conversation,
+and the ER document's relevant instructions. Clarify conflicting requirements before dependent
+DDL; an absent extra stage policy is not a blanket SOP gate for already authorized work.
 When review is required, present the saved ER design and its actual docId/version, wait for the
-developer's review decision, and publish only the reviewed structure. When the plan explicitly
-waives design review for that scope, proceed through the normal SQL preview and publication
+developer's review decision, and publish only the reviewed structure. When no additional human
+review is required for the assigned scope, proceed through the normal SQL preview and publication
 permission. A waiver does not waive write permissions or fingerprint/generation protection.
 
 When a plan is in use, record the actual decision and reviewed ER identity/version there;
@@ -92,13 +91,14 @@ as below, one uses its real docId, several require an explicit choice. A single 
 contain several resources, so never filter the document candidates by the chosen database.
 An explicit missing, inaccessible or conflicting target never falls back to another candidate.
 
-In embedded ShenBi, mcp__locode_db_host__get_selection reports the independent decisions and actual
-candidates. Confirm explicit choices with mcp__locode_db_host__select_targets, retaining the actual
-resourceId/docId and session or freshly read bound-plan source. This normal permission confirms
+In embedded ShenBi, mcp**locode_db_host**get_selection reports the independent decisions and actual
+candidates. Confirm explicit choices with mcp**locode_db_host**select_targets, retaining the actual
+resourceId/docId as the session's explicit targets. A plan may supply candidate IDs after a fresh
+read, but its text is not target authorization. This normal permission confirms
 the target only, not a table change, DDL or publication. Revalidate saved choices after restoration;
 switching editor tabs must not override them.
 
-If no native design document exists, discover mcp__locode_db__stage_design_document and stage one
+If no native design document exists, discover mcp**locode_db**stage_design_document and stage one
 empty V2 document in the actual module with expectedNoDesignDocuments:true. Keep its returned stage
 and native ID, then use the original artifact commit permission and independent native readback.
 A stage or local file alone is not a saved document. The native commit checks the zero-document

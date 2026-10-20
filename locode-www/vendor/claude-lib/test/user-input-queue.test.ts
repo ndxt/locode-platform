@@ -27,8 +27,7 @@ import { createMemoryWorkspaceAdapter } from './browserHarness.js';
 import { ClaudeWebDatabase } from '../packages/web/src/database.js';
 import { createIndexedDbStorageAdapter } from '../packages/web/src/storage.js';
 import { createIndexedDbAttachmentServiceFactory } from '../packages/web/src/attachments.js';
-import { LocodeBusinessProgressStore } from '../packages/locode-bridge/src/locodeBusinessProgressStore.js';
-import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
+import { withSessionRunOwnership } from '../packages/locode-bridge/src/sessionRunOwnership.js';
 
 const runtimes: AgentRuntime[] = [];
 const databases: ClaudeWebDatabase[] = [];
@@ -424,27 +423,13 @@ describe.each(['claude', 'pi'] as const)('%s durable running user input', (engin
     });
   });
 
-  it('does not reenter Locode continuation or lose this binding through its session guard', async () => {
+  it('preserves user-input queue method ownership without reading a plan', async () => {
     const f = await fixture(engineId, () => answer());
-    const service = new LocodeArtifactService({
-      applicationId: 'app-1',
-      fetchImpl: async () => {
-        throw new Error('No native operation expected');
-      },
-    });
-    const store = new LocodeBusinessProgressStore({
-      storage: f.storage,
-      service,
-      owner: { applicationId: 'app-1', topUnit: 'tenant-1', userCode: 'developer' },
-      engineId,
-    });
-    const continuation = vi.spyOn(store, 'prepareContinuation');
-    const guarded = store.guardSession(f.session);
+    const guarded = withSessionRunOwnership(f.session, 'owner');
     const enqueue = guarded.enqueueUserInput;
     const list = guarded.listUserInputQueue;
     const receipt = await enqueue(supplement);
     expect(await list()).toEqual([receipt]);
-    expect(continuation).not.toHaveBeenCalled();
     expect(f.requests).toEqual([]);
   });
 

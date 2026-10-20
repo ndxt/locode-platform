@@ -4,7 +4,8 @@ Use these rules to interpret live tool results or to manually validate offline f
 
 ## Live Locode Validation
 
-Before native IDs exist, retain each table's task and acceptance IDs as unfinished plan obligations.
+Before native IDs exist, retain each table's intended structure and unfinished checks in the
+existing work notes; plan task/check numbering is optional and does not authorize a native write.
 After create/read confirms an identity, register its returned canonical URI and checks derived
 from the original requirements/design before the corresponding target's first intent capture and
 verification. A table read after saving proves identity, not that its prior write met the intended

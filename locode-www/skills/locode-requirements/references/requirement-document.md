@@ -90,9 +90,9 @@ existing IDs and document types in either route.
 When the request also includes modules or a development plan, load `locode` and
 `skill://locode/references/business-delivery-workflow.md` before dependent work. Discover the
 needed tools by exact `ToolSearch` `names`, including `mcp__locode_module__create` and
-`mcp__locode_plan__read`. A new business module uses one stable 22-character ID for preview,
+`mcp__locode_file__read`. A new business module uses one stable 22-character ID for preview,
 authorized `confirmWrite:true` creation and independent readback; a folder is not a module.
-Plan read discovers existing native Markdown plans; it does not create one. Embedded `Write` cannot
+Ordinary file search/read resolves existing native Markdown plans. Embedded `Write` cannot
 set `docType:"plan"`. For a requested new embedded plan, load `locode` and use the browser-only
 `mcp__locode_plan_host__create_plan` with project-relative `path`, complete `source` and
 `expectedAbsent:true`; alternatively use the IDE's plan entry. Retain its actual document ID and

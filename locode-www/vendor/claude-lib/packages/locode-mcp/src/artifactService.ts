@@ -2,7 +2,6 @@ import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
 import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
 import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
-import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
 import {
   businessProgressEvidenceBindingFromBatch,
   captureBusinessProgressRuntimeCase,
@@ -107,11 +106,6 @@ import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
 import { LocodePermissionService, type LocodePermissionStageInput } from './permissionService.js';
-import {
-  LocodeBusinessProgressService,
-  type LocodeBusinessPlanSnapshot,
-  type LocodeBusinessProgressStageInput,
-} from './businessProgressService.js';
 import {
   createStageAuthContextHash,
   createStageRecord,
@@ -395,7 +389,6 @@ export class LocodeArtifactService {
   private readonly stageAuthContextHash: string;
   private readonly menuService: LocodeMenuService;
   private readonly permissionService: LocodePermissionService;
-  private readonly businessProgressService: LocodeBusinessProgressService;
   private readonly researchSources = new Map<string, Promise<ResearchSourceService>>();
   private readonly databaseService: LocodeDatabaseService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
@@ -454,12 +447,6 @@ export class LocodeArtifactService {
       projectGeneration: this.projectGeneration,
       getApplicationInfo: () => this.getApplicationInfo(),
     });
-    this.businessProgressService = new LocodeBusinessProgressService({
-      applicationId: options.applicationId,
-      listPlans: () => this.readBusinessPlanHeaders(),
-      readPlan: (planDocId) => this.readBusinessPlanSnapshot(planDocId),
-      stageArtifacts: (artifacts) => this.stageArtifacts(artifacts),
-    });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
   }
@@ -493,51 +480,6 @@ export class LocodeArtifactService {
       nativeContextHash: await artifactDiffDigest(context),
       workOrderHash: await artifactDiffDigest(order),
       skeletonDigest: await artifactDiffDigest(skeleton),
-    };
-  }
-
-  readBusinessProgress(input: Parameters<LocodeBusinessProgressService['read']>[0] = {}) {
-    return this.businessProgressService.read(input);
-  }
-
-  readBusinessProgressRecord(planDocId: string) {
-    return this.businessProgressService.readRecord(planDocId);
-  }
-
-  /** Native effects retain their own verification. Ordinary Markdown cannot supply an execution ledger. */
-  async executeWithAcceptancePlan(
-    baseline: LocodeAcceptancePlanInput,
-    execute: (batch: BatchProgress | undefined) => Promise<unknown>,
-  ): Promise<unknown> {
-    let bindingFailure: string | undefined;
-    try {
-      await this.businessProgressService.readBoundRecord(baseline);
-    } catch (error) {
-      bindingFailure = errorToMessage(error);
-    }
-    // A stale proof binding cannot cancel or replay the caller's authorized native operation.
-    const result = await execute(undefined);
-    const output: Record<string, unknown> = isRecord(result) ? { ...result } : { result };
-    if (
-      isRecord(output.nextAction) &&
-      output.nextAction.kind === 'confirm_publish' &&
-      isRecord(output.nextAction.input)
-    )
-      output.nextAction = {
-        ...output.nextAction,
-        input: { ...output.nextAction.input, acceptancePlan: structuredClone(baseline) },
-      };
-    return {
-      ...output,
-      acceptancePlan: {
-        state: 'unverified',
-        planDocId: baseline.planDocId,
-        bindingMatched: !bindingFailure,
-        reason:
-          bindingFailure ??
-          'An ordinary Markdown plan does not contain a trusted execution ledger. Native operation results remain valid within their own scope; plan-wide acceptance is unverified.',
-        automaticRetryAllowed: false,
-      },
     };
   }
 
@@ -603,120 +545,6 @@ export class LocodeArtifactService {
       service.catch(() => this.researchSources.delete(key));
     }
     return service;
-  }
-
-  stageBusinessProgress(input: LocodeBusinessProgressStageInput) {
-    return this.businessProgressService.stage(input);
-  }
-
-  /** Internal host integration; this method is deliberately absent from the model tool schema. */
-  stageBusinessProgressFromBatch(
-    ...input: Parameters<LocodeBusinessProgressService['stageFromBatch']>
-  ) {
-    return this.businessProgressService.stageFromBatch(...input);
-  }
-
-  private async readBusinessPlanHeaders(): Promise<
-    Array<Omit<LocodeBusinessPlanSnapshot, 'source'>>
-  > {
-    const snapshot = await this.readWorkspaceSnapshotWhenSupported();
-    if (!isRecord(snapshot) || snapshot.mode !== 'v2' || !firstString(snapshot, ['revision']))
-      throw new Error('Business progress requires a native Workspace V2 snapshot.');
-    const generation = this.projectGeneration.observe(snapshot.generation);
-    const manifest = parseOptionalJsonObject(snapshot.fileTree);
-    if (
-      !manifest ||
-      manifest.applicationId !== this.applicationId ||
-      !Array.isArray(manifest.nodes)
-    )
-      throw new Error('Plan workspace identity is invalid.');
-    const headers = manifest.nodes.flatMap(
-      (node): Array<Omit<LocodeBusinessPlanSnapshot, 'source'>> => {
-        if (
-          !isRecord(node) ||
-          node.type !== 'file' ||
-          node.fileType !== 'md' ||
-          node.docType !== 'plan'
-        )
-          return [];
-        const planDocId = firstString(node, ['remoteId']);
-        const nodeRevision = firstString(node, ['nodeRevision']);
-        const contentRevision = firstString(node, ['contentRevision']);
-        const name = firstString(node, ['name']);
-        if (
-          !planDocId ||
-          !name ||
-          !nodeRevision ||
-          !contentRevision ||
-          !/^(0|[1-9]\d*)$/.test(nodeRevision) ||
-          !/^(0|[1-9]\d*)$/.test(contentRevision)
-        )
-          throw new Error('Plan has missing or invalid native identity/version fields.');
-        return [
-          {
-            name,
-            identity: {
-              applicationId: this.applicationId,
-              planDocId,
-              generation,
-              nodeRevision,
-              contentRevision,
-            },
-          },
-        ];
-      },
-    );
-    if (new Set(headers.map((plan) => plan.identity.planDocId)).size !== headers.length)
-      throw new Error('Plan document identity is ambiguous in the workspace.');
-    return headers.sort((left, right) =>
-      left.identity.planDocId.localeCompare(right.identity.planDocId),
-    );
-  }
-
-  private async readBusinessPlanSnapshot(planDocId: string): Promise<LocodeBusinessPlanSnapshot> {
-    const before = (await this.readBusinessPlanHeaders()).find(
-      (plan) => plan.identity.planDocId === planDocId,
-    );
-    if (!before) throw new Error('Select an existing plan document in the current application.');
-    const response = await this.client.request<unknown>(
-      `/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`,
-      {
-        method: 'POST',
-        body: [
-          { remoteId: planDocId, fileType: 'md', contentRevision: before.identity.contentRevision },
-        ],
-      },
-    );
-    const item =
-      isRecord(response) &&
-      response.applicationId === this.applicationId &&
-      Array.isArray(response.items)
-        ? response.items[0]
-        : undefined;
-    const draft = isRecord(item) ? item.draft : undefined;
-    if (
-      !isRecord(item) ||
-      item.status !== 'ok' ||
-      item.remoteId !== planDocId ||
-      item.fileType !== 'md' ||
-      item.nodeRevision !== before.identity.nodeRevision ||
-      item.contentRevision !== before.identity.contentRevision ||
-      !isRecord(draft) ||
-      draft.applicationId !== this.applicationId ||
-      draft.docId !== planDocId ||
-      draft.docType !== 'plan' ||
-      typeof draft.docContent !== 'string'
-    )
-      throw new Error(
-        'Plan identity or content changed during the native read. Reload before staging.',
-      );
-    const after = (await this.readBusinessPlanHeaders()).find(
-      (plan) => plan.identity.planDocId === planDocId,
-    );
-    if (!after || canonicalJson(before.identity) !== canonicalJson(after.identity))
-      throw new Error('Plan changed during readback. Reload its exact native versions.');
-    const moduleId = firstString(draft, ['moduleId']);
-    return { ...after, source: draft.docContent, ...(moduleId ? { moduleId } : {}) };
   }
 
   async cleanupStages(): Promise<void> {

@@ -1,11 +1,40 @@
-import type {
-  BusinessProgressArtifactIdentity,
-  BusinessProgressEvidence,
-} from './businessProgress.js';
 import { canonical, fingerprint } from './batchValues.js';
 import type { BatchProgress } from './batchProgress.js';
 import { requirementBindings, requirementSourceReady } from './batchRequirements.js';
 import { dependencyFingerprints } from './batchDependencies.js';
+
+/** Exact platform identities only; display paths and model/execution metadata are not identities. */
+export interface BusinessProgressArtifactIdentity {
+  applicationId?: string;
+  fileId?: string;
+  fileType?: string;
+  docId?: string;
+  moduleId?: string;
+  resourceId?: string;
+  tableId?: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  tableName?: string;
+  layer?: string;
+  generation?: string;
+  nodeRevision?: string;
+  contentRevision?: string;
+}
+
+/** Supplied by a host that has read the publication receipt/test run, never by a completion claim. */
+export interface BusinessProgressEvidence {
+  target: string;
+  layer: 'published' | 'runtime';
+  source: 'platform-readback' | 'test-run';
+  evidenceId: string;
+  fingerprint: string;
+  checkedAt: number;
+  state: 'passed' | 'failed' | 'unavailable' | 'unknown';
+  requirements?: Record<string, string>;
+  dependencies?: Record<string, string>;
+  /** Restored receipts are recorded history, never a fresh acceptance observation. */
+  historical?: true;
+}
 
 export const SAVED_TEST_ARTIFACT_NORMALIZER_ID = 'saved-test-execution-observation-v1';
 

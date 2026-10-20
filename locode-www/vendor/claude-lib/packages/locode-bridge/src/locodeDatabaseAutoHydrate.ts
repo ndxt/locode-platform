@@ -13,6 +13,7 @@ export interface LocodeDatabaseTargetSelection {
   documentConflict?: string;
 }
 
+/** Plan provenance may exist in saved choices; it never schedules or authorizes work. */
 export type LocodeDatabaseTargetSource =
   | { kind: 'session' }
   | { kind: 'plan'; planDocId: string; planDigest: string };

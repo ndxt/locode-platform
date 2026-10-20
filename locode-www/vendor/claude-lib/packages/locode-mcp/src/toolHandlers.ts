@@ -1,5 +1,4 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeAcceptancePlanInput } from './acceptancePlan.js';
 import { parseApprovalReadbackInput } from './approvalReadbackService.js';
 import type { BatchProgress } from '@local/claude-code-agent-core/browser';
 import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
@@ -19,8 +18,6 @@ import {
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
   LOCODE_PERMISSION_STAGE_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
-  LOCODE_PLAN_READ_TOOL_NAME,
-  LOCODE_PLAN_STAGE_TOOL_NAME,
   LOCODE_RESEARCH_EXTRACT_TOOL_NAME,
   LOCODE_RESEARCH_FETCH_TOOL_NAME,
   LOCODE_RESEARCH_SEARCH_TOOL_NAME,
@@ -844,14 +841,6 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.fingerprint === 'string' ? { fingerprint: parsed.fingerprint } : {}),
       ...(parsed.confirmPublish === true ? { confirmPublish: true } : {}),
     };
-    if (parsed.acceptancePlan)
-      return service.executeWithAcceptancePlan(
-        parsed.acceptancePlan as LocodeAcceptancePlanInput,
-        (batch) =>
-          batch
-            ? service.publishDatabaseTableWithAcceptance(publication, batch)
-            : service.publishDatabaseTable(publication),
-      );
     return hostContext?.batchProgress
       ? await service.publishDatabaseTableWithAcceptance(publication, hostContext.batchProgress)
       : await service.publishDatabaseTable(publication);
@@ -1008,11 +997,8 @@ async function executeLocodeArtifactToolInternal(
         : {}),
       ...(typeof parsed.timeoutMs === 'number' ? { timeoutMs: parsed.timeoutMs } : {}),
     };
-    return parsed.acceptancePlan
-      ? service.executeWithAcceptancePlan(
-          parsed.acceptancePlan as LocodeAcceptancePlanInput,
-          (batch) => service.runSavedTestsWithAcceptance(execution, batch),
-        )
+    return hostContext?.batchProgress
+      ? service.runSavedTestsWithAcceptance(execution, hostContext.batchProgress)
       : service.runSavedTestCases(execution);
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
@@ -1092,11 +1078,7 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME) {
     const parsed = parseApprovalReadbackInput(input);
-    return parsed.acceptancePlan
-      ? service.executeWithAcceptancePlan(parsed.acceptancePlan, (batch) =>
-          service.readApprovalWithAcceptance(parsed, batch),
-        )
-      : service.readApprovalWithAcceptance(parsed, hostContext?.batchProgress);
+    return service.readApprovalWithAcceptance(parsed, hostContext?.batchProgress);
   }
   if (name === LOCODE_FLOW_LIST_LOGS_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -1151,18 +1133,6 @@ async function executeLocodeArtifactToolInternal(
       hostContext?.signal,
     );
   }
-  if (name === LOCODE_PLAN_READ_TOOL_NAME) {
-    const parsed = { ...validateLocodeToolInput(name, input) };
-    delete parsed.applicationId;
-    return service.readBusinessProgress(parsed);
-  }
-  if (name === LOCODE_PLAN_STAGE_TOOL_NAME) {
-    const parsed = { ...validateLocodeToolInput(name, input) };
-    delete parsed.applicationId;
-    return service.stageBusinessProgress(
-      parsed as unknown as import('./businessProgressService.js').LocodeBusinessProgressStageInput,
-    );
-  }
   if (name === LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
     return service.readPermissionContext(parsed.roleCode as string | undefined);
@@ -1196,14 +1166,6 @@ async function executeLocodeArtifactToolInternal(
       validated as unknown as import('./artifactPublication.js').LocodeArtifactPublicationInput;
     const missing = await validateArtifactPublicationSkillReadiness(input, skillProvider);
     if (missing) return missing;
-    if (validated.acceptancePlan)
-      return service.executeWithAcceptancePlan(
-        validated.acceptancePlan as LocodeAcceptancePlanInput,
-        (batch) =>
-          batch
-            ? service.publishArtifactWithAcceptance(parsed, batch)
-            : service.publishArtifact(parsed),
-      );
     return hostContext?.batchProgress
       ? await service.publishArtifactWithAcceptance(parsed, hostContext.batchProgress)
       : await service.publishArtifact(parsed);

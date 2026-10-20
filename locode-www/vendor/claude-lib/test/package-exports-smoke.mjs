@@ -6,6 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const rootDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Exercise the packages from their actual workspace consumer, whose manifest declares them.
+const consumerDir = path.resolve(rootDir, 'packages/locode-bridge');
 const runtimePackageName = '@local/claude-code-agent-runtime';
 const corePackageName = '@local/claude-code-agent-core';
 const webPackageName = '@local/claude-code-agent-web';
@@ -34,9 +36,6 @@ for (const name of [
   'persistBatch',
   'restoreBatch',
   'verifyBatchTargets',
-  'projectBusinessProgress',
-  'validateBusinessProgress',
-  'businessProgressToBatch',
   'savedTestRunEvidence',
   'createBusinessProgressPageHostCapture',
   'cloneBusinessProgressRuntimeCase',
@@ -87,9 +86,6 @@ for (const name of [
   'persistBatch',
   'restoreBatch',
   'verifyBatchTargets',
-  'projectBusinessProgress',
-  'validateBusinessProgress',
-  'businessProgressToBatch',
   'savedTestRunEvidence',
   'createBusinessProgressPageHostCapture',
   'cloneBusinessProgressRuntimeCase',
@@ -162,11 +158,7 @@ for (const name of [
   'LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME',
   'LOCODE_PERMISSION_STAGE_TOOL_NAME',
   'LOCODE_PERMISSION_COMMIT_TOOL_NAME',
-  'LocodeBusinessProgressService',
   'LocodeBusinessAcceptanceService',
-  'LOCODE_PLAN_READ_TOOL_NAME',
-  'LOCODE_PLAN_STAGE_TOOL_NAME',
-  'parseMarkdownPlan',
   'LOCODE_RESEARCH_EXTRACT_TOOL_NAME',
   'LOCODE_RESEARCH_FETCH_TOOL_NAME',
   'LOCODE_RESEARCH_READ_TOOL_NAME',
@@ -190,7 +182,7 @@ assert(locodeBrowserExports.includes('createLocodeResearchRuntimeSearchProvider'
 
 console.log('Package exports smoke passed.');
 
-function importExportKeys(packageName, nodeArgs = [], cwd = rootDir) {
+function importExportKeys(packageName, nodeArgs = [], cwd = consumerDir) {
   const code = [
     `const mod = await import(${JSON.stringify(packageName)});`,
     'console.log(JSON.stringify(Object.keys(mod).sort()));',
@@ -203,7 +195,7 @@ function importExportKeys(packageName, nodeArgs = [], cwd = rootDir) {
   return JSON.parse(stdout);
 }
 
-async function bundleBrowserExportKeys(packageName, resolveDir = rootDir, plugins = []) {
+async function bundleBrowserExportKeys(packageName, resolveDir = consumerDir, plugins = []) {
   const workspaceRequire = createRequire(
     path.resolve(rootDir, '../../apps/applications/package.json'),
   );
@@ -230,7 +222,7 @@ function assertImportFails(specifier) {
   const code = `await import(${JSON.stringify(specifier)});`;
   try {
     execFileSync(process.execPath, ['--input-type=module', '-e', code], {
-      cwd: rootDir,
+      cwd: consumerDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
     });

@@ -1,13 +1,15 @@
-# 计划驱动的 SOP 与持续开发
+# 普通研发计划与 SOP 指导
 
-所属领域：sop。状态：第一期实现、自动化及本地入口/资源验证完成，TestOnt02 使用试点进行中，完整真实模型验收尚未结束。文档更新：2026-10-15。实现状态与现场覆盖分别记录，不将定向测试等同于长期模型验收。
+所属领域：sop。更新：2026-10-20。本轮按开发者决定简化实现；隔离改动、加载结果与真实验收分别记录，不据此宣布活动 IDE 或业务试点完成。唯一工作状态入口是 [backlog](backlog.md)。
 
-第一期有两个核心目标：根据开发意向、规模、行业、熟悉度、具体风险和需求确定程度，形成可裁剪计划并由 ShenBi 提供帮助；指定计划后，在 IDE 保持运行时持续处理多个小批次，刷新或中断后恢复原会话。关闭页面后继续工作现在及以后都不是需求。
+SOP 根据开发意向、项目规模、行业、熟悉度、具体风险和需求确定程度，帮助生成或调整普通 Markdown 研发计划。开发、审核、测试及进度更新都是计划中的工作，由开发者选择自行执行或明确委托 ShenBi；建议可以合并、重排、暂缓、跳过或关闭。
 
-开发者统一从文件树创建、过滤、阅读和修改普通 Markdown 计划，`docType=plan`，同一应用可以有多份。总体计划和局部计划用正文中的实际文档 ID 或链接按需关联，没有新增父计划字段或强制应用默认计划。独立“开发计划进度”工作台、命令和正文 JSON 进度合同已从活跃实现移除。
+普通 `docType=plan` 文档通过文件树及现有文件工具创建、阅读、修改和保存。同一应用可有多份，按需在正文引用总体或局部计划。章节和编号供阅读使用，不作为机器执行格式。仅生成、查看或编辑计划不启动实施。
 
-MD 保存目标、稳定任务/核对编号、可读进展、风险、问题和证据引用。浏览器 IndexedDB 保留完整内部 `BatchProgress`、原操作回执及 `pendingPlanSync`。工件保存且独立读回后，将真实执行观测同步到计划的 Markdown 执行进展区；计划失败只恢复计划同步，不重放工件。正文声明不产生机器通过证据。
+明确委托后，ShenBi 在 IDE 打开期间沿原会话持续研发、审核、测试，按约定节点更新计划；不要求计划绑定、自动进度投影、任务 ID 机器映射或每次成果保存后的第二次计划保存。连续执行与刷新/中断恢复复用已有会话和本地执行能力，用户明确继续才恢复运行。关闭页面后继续工作现在及以后均不是需求。
 
-阅读：[架构](Description/architecture.md)、[计划与执行契约](Description/contracts.md)、[实现与维护](Description/development.md)、[裁剪实践](Description/practices.md)、[验收范围](Description/testing.md)。工作状态统一在 [backlog](backlog.md)，本次试点的问题、用户反馈及修复验证成果持续维护在其中的 [TestOnt02 清单](backlog.md#testont02-试点问题与改进清单)。本期方案和执行记录见 [实施计划](process/01-sop-phase-one-plan.md)。
+原生权限、文档身份、版本/CAS、实际验证、内部执行记录和未知操作回执保留。计划更新失败只报告该文档问题，不重做已保存成果；正文“完成”不制造机器验收通过。已有历史账本、未消费输入和未知请求不因简化删除或重放。
 
-真源：[应用 workspace](../application/README.md)、[ShenBi 工件链路](../shenbi/Description/artifact-lifecycle.md)、[恢复合同](../shenbi/Description/contracts.md)、[计划指导 Skill](../../locode-www/skills/locode/references/sop-plan-guidance.md)、[分发模板](../../locode-www/skills/locode/assets/plan-template.md)。产品不从 document 加载模板或运行合同。
+阅读：[架构](Description/architecture.md)、[合同](Description/contracts.md)、[维护](Description/development.md)、[实践](Description/practices.md)、[验证](Description/testing.md)。当前收敛工作见 [实施计划](process/01-sop-phase-one-plan.md)；TestOnt02 业务及平台问题在 [试点清单](backlog.md#testont02-试点问题与改进清单)独立验收，不作为“生成计划”的完成前置。
+
+真源：[workspace](../application/README.md)、[ShenBi](../shenbi/README.md)、[计划指导](../../locode-www/skills/locode/references/sop-plan-guidance.md)、[模板](../../locode-www/skills/locode/assets/plan-template.md)。产品不从 document 加载模板或运行合同。

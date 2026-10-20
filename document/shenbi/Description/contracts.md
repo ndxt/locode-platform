@@ -6,9 +6,11 @@
 
 `TodoWrite.batch` 显式登记完整目标和阶段，`BatchProgress.scopes` 必填。阶段/成果身份唯一，各阶段目标都有对应成果，阶段目标并集覆盖全部成果，活跃阶段存在且描述一致。跨阶段引用同一成果允许，不能重复扩大分母。缺少 scopes 的旧记录明确拒绝，保留已有存储，不自动推断、迁移或清空。
 
-`requirementSource` 绑定已登记、宿主可独立回读的权威路径。Locode 普通MD以 `### T01 标题`、完成条件和 `核对：T01-A01 条款`表达任务/验收，不要求正文JSON。`batch.requirementIds`可限定选定范围的真实ID，`batch.requirementAllocations=[{id,checks}]`把实际目标及JSON Pointer等值/包含/equalsFrom谓词放在本地结构化账本。没有显式核对ID时用任务ID和具体完成条件；其它对象来源仍可提供根requirements数组。源和目标分别verify，未分配、漏目标、读失败或曾观察要求被省略均不能当通过。未知总数保持null，换较短来源不能消除已登记分母。
+工作来源与完成条件取自开发者指令及实际需求/设计材料。普通计划使用人读的章节或清单，任务/核对编号可选，不要求解析为机器验收清单或把计划自身登记为目标。通用账本继续核真实工件、依赖和实际检查；历史已登记要求、冻结范围及未决项保留，不能用更短摘要消除义务，正文“完成”也不产生通过证据。
 
-常驻上下文只给计数和少量未决 ID，完整记录通过 `TodoWrite.inspect` 与 `list kind:requirements` 分页获取。来源内容摘要绑定证据；需求变化只重开关联成果，标题等非语义编辑不使所有成果重验。独立读回明确清单并不证明自然语言需求提取完整性，仍须对照用户原文。
+明确登记机器验收来源时，可选 `requirementSource`、`requirementIds` 和 `requirementAllocations` 仍按通用验证合同关联实际来源、目标及谓词。已登记来源和目标分别核验，漏项、未分配或读失败不能通过；这些能力不要求普通研发计划转换为 machine rows，也不是聊天、继续开发或维护 MD 的前提。
+
+常驻上下文只给计数和少量未决信息；需要时以既有 `TodoWrite.inspect/list` 读取相关目标或历史要求，分页不是继续工作的全量扫描前置。真实需求变化核受影响成果与依赖；普通计划标题或进度文字不触发整会话状态校准。独立读回或清单计数不证明自然语言需求提取完整，仍对照用户要求和实际结果。
 
 ## 证据与完成状态
 
@@ -33,7 +35,7 @@ prepare 冻结本次写入意图、原对象和期望合同，包括尚在等待
 
 跨域引用保存实际对象身份、版本/摘要和来源。上游变更、身份替换、缺席或读取失败仅失效相关后继，保留原证据及无关成果。读元数据摘要不能冒充完整正文或物理效果；null、字段缺省、false 与 0 的谓词区别必须保留。
 
-数据库目标由原会话分别保存 resourceId 与设计 docId 及明确来源，按原 owner、应用与引擎隔离；计划来源须核当前绑定及新鲜原生正文。唯一候选可自动解析，多候选缺少明确选择必须澄清；显式失效或冲突不回退，活动文档不能覆盖保存选择。零数据库先绑定；零设计文档经原生 stage/commit 创建空文档并读回，不将其视为建表或发布。选择确认与后续业务写许可分开，刷新和“重试”均不能替用户批准。详见[资源合同](../../resource/Description/contracts.md)。
+数据库目标由原会话分别保存 resourceId 与设计 docId，按原 owner、应用与引擎隔离。计划可提供候选信息，实际选择经会话目标确认及写前校验，不要求绑定计划。唯一候选可自动解析，多候选缺少明确选择必须澄清；显式失效或冲突不回退，活动文档不能覆盖保存选择。零数据库先完成资源绑定；零设计文档经原生 stage/commit 创建空文档并读回，不将其视为建表或发布。选择确认与后续业务写许可分开，刷新和“重试”均不能替用户批准。详见[资源合同](../../resource/Description/contracts.md)。
 
 ## 未知写入与停止
 
@@ -49,20 +51,12 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。
 
-## 普通 MD 计划绑定、同步与恢复
+## 普通 MD 计划指导与持续开发
 
-SOP和计划以提示为主、约束为辅，派生MD同步不能成为全会话或通用工具前置门槛。
+当前合同见 [SOP](../../sop/Description/contracts.md)。普通 plan 文档记录目标、工作安排、研发/审核/测试、进度与问题，开发者可以自行执行或明确委托 ShenBi。章节和编号可选，多份计划及正文 ID/链接关联保持；没有绑定、任务摘要校准、自动 MD 进度投影或自动双保存门槛。
 
-第一期实现已接线，集成与真实模型覆盖待核定。当前真源为 [SOP计划契约](../../sop/Description/contracts.md)和[维护入口](../../sop/Description/development.md)。文件树普通Markdown `plan`为唯一用户入口，独立进度工作台/命令、正文 `locode-progress` JSON及旧活跃工具合同已移除；BatchProgress仍结构化。总体关联可在正文写实际文档ID/链接，没有新typed父字段或强制默认计划。
+Browser 新建计划保留 `mcp__locode_plan_host__create_plan`，提供项目相对 path、普通 MD source、expectedAbsent:true，沿原生许可新增 docType=plan。同路径拒绝覆盖或改型；普通 Write 默认新 MD 为 requirement，不能靠命名改型。只有后台独立读回确认才 saved=true；已 created 但保存待确认时保留原 documentId/操作，不重复创建。已有计划使用普通 Read/Edit/VFS 保存与原生 file_read 读回；外部客户端使用当前 Markdown 工件传输。
 
-`mcp__locode_plan__read`分页列候选或按planDocId读完整source/native基线/digest/任务诊断；`mcp__locode_plan__stage`以planDocId、expectedGeneration/expectedNodeRevision/expectedContentRevision/expectedDigest及合并后的source返回未保存artifact stage，评审提交原stage后独立读回。客户端不得用正文注入机器结果。
+仅规划不开始实施。明确委托后沿原 session 及现有 Max/Mini 工具循环持续研发、审核和测试，正常批持久化不是停止命令。进度更新是约定节点的普通文档任务，失败不重做成果或阻止其它授权工作；没有额外阶段政策本身不构成阻塞，实际人工审核约定和原生权限仍遵守。
 
-Browser新增计划使用 `mcp__locode_plan_host__create_plan`，必填项目相对path、普通MD source、expectedAbsent:true；root沿现有许可新增docType=plan。已有任何同路径文档均拒绝，不覆盖或改型。普通Write默认新MD为requirement，不能靠命名声明为plan。只有后台独立读回确认才saved=true；已created但pending时保留documentId/Outbox，不能再次create或换ID。新建计划不产生任务绑定或实施授权，既有plan继续read/stage；外部stdio不提供浏览器host工具。
-
-浏览器根会话单一 `mcp__locode_plan_host__bind_plan`支持action bind/status/detach；bind使用真实planDocId、selectedTaskIds及read返回的exact baseline，保存owner、原engine/session和task/context意图摘要。绑定不会从MD生成batch或passed；实际scopes/验收映射分别登记，status报告taskScopeRegistered及未映射ID。dirty人工内容仍按宿主保护，任务意图/背景变化保留conflict诊断并提示重读审阅，不以此阻断整个会话或无关工作，不自动清空原账本。detach保留计划/账本，有pending时拒绝丢弃。
-
-存储代理先持久真实batch到IndexedDB，再登记pendingPlanSync，以原生CAS只更新标记Markdown执行进展区；提交前存原stage恢复身份，committed后独立readback确认正文/修订，才清pending。工件成功计划失败只补计划；已派发unknown只读原operation，明确未派发/拒绝才可按最新基线重新暂存。计划同步不能关闭独立未知工件操作。
-
-绑定计划/会话send以Web Locks保护同origin与owner，拒绝重复派发；浏览器缺Web Locks时不承诺跨标签互斥而明确拒绝。索引核应用/租户/用户与原引擎，提示继续原session，不跨设备共享所有权。不同计划重合工件仍原生CAS保护，没有全局工件锁。
-
-刷新/中断保留用户暂停，由新用户继续恢复原session/完整本地ledger，计划pending或冲突作为提示，不拦住聊天、记账和无关工作；仅涉及未知原目标或真实依赖时核原pending，不能用摘要重建unknown。关键持久化和正常批完成不停止运行，继续依赖就绪的小批；真正checkpoint、运行限制和Mini不支持策略仍按上节。关闭页面后台续跑现在及以后均不是需求。SOP裁剪以帮助提醒提供，允许修改/跳过；新格式和接线不关闭[A09真实恢复](../backlog.md)或历史业务验收。
+原会话所有权、执行记录、权限、真实验证、版本/CAS 与未知原操作保护保留。刷新或中断由用户明确继续原身份/应用/引擎/session，只核下一任务相关材料及实际依赖，不要求全计划/完整账本扫描。结果未知只读原 receipt，不清历史、不换 ID 重放。关闭页面后续跑永久不在需求中；历史恢复覆盖限制与业务未验收项继续按 [backlog](../backlog.md) 的原范围记录，不把它们变成生成计划的条件。

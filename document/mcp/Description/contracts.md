@@ -26,7 +26,7 @@ validate/diff用于正式候选及已选当前基线；stage只暂存审核范�
 
 api skeleton接受已审create work_order，独立核应用/模块/workspace generation、目标缺席和依赖身份版本；Browser/stdio共用builder。输出nativeContextHash/workOrderHash/skeletonDigest和observed scope，authoringOnly=true/nativeSaved=false/businessLogic=pending。edit拒绝；骨架不读本地工作稿、不保存/stage/发布/执行业务，后续补图再validate/diff/stage。
 
-progress review选择1–3目标及完整已登记requirement/dependency/reference闭包（至多100，超限拒绝不截断），给原生身份/版本/完整内容摘要和checks；不是再次返回全部正文。没有真实acceptancePlan不能把verification结果升格计划acceptance。
+普通计划通过文件搜索/读取、既有 Markdown 保存及原生读回维护；不提供专用计划进度 review 或机器计划验收通道。领域 verification 只证明其实际对象、版本、检查和环境范围；进度文字、相邻成功或历史参数不能补造业务通过。具体工具和字段仍以当前注册表为准。
 
 ## 认证和配置
 

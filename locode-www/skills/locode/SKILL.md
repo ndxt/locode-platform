@@ -43,17 +43,19 @@ dependent work. These are developer workflows; Agent Bubble uses its application
   reordered, deferred or skipped; ontology and a full process are optional.
 - Ordinary Markdown stored as `docType:"requirement"` is a general document: requirements, designs,
   proposals, planning notes and explanations may all use it. A `docType:"plan"` document is the
-  durable carrier for explicitly requested plan-driven execution and stage progress. Creating,
+  ordinary document for a development plan and its progress. Creating,
   viewing, attaching, discussing or editing either type does not authorize implementation. Chat
   mode does not determine a document's meaning or reclassify an existing document; assistant mode
   can create a typed plan through the same explicit tool below.
 - For long, multi-stage or directory-wide work, read `references/durable-task-workflow.md`.
   Ordinary multi-step development or review may proceed within the user's scope without creating
-  or binding a separate plan. When the developer explicitly asks to execute a selected plan,
+  a separate plan. When the developer explicitly asks to execute a selected plan,
   use that `plan` document in its actual folder; optional local plans may link
   to an overall plan. Process 1–3 dependency-ready targets at a time and continue through batches
-  in the same run. Synchronize the changed artifacts and plain Markdown progress with backend
-  readback before marking completion. The internal execution ledger stays in browser storage.
+  in the same run. Develop, review and test within that assignment; update ordinary Markdown
+  progress at the agreed milestones as a document task. No plan binding or automatic progress
+  projection is required. Verify actual changed artifacts through their native tools. The internal
+  execution ledger stays in browser storage independently of the plan.
   Keep requirement/model-to-artifact evidence. Todos, chat summaries and tool success alone do not
   prove delivery. Retained file references after compaction must preserve complete paths verbatim.
 
@@ -130,10 +132,11 @@ For a new plan in embedded ShenBi, use `mcp__locode_plan_host__create_plan` with
 `path`, complete Markdown `source` and `expectedAbsent:true`; it explicitly creates `docType:"plan"`.
 Ordinary `Write` defaults new Markdown to requirement. Do not infer plan type from its name or
 reclassify an existing document. Retain the actual returned ID; pending synchronization is not saved.
-Selected existing plans use `mcp__locode_plan__read` / `mcp__locode_plan__stage` with current native baselines
-and ordinary Markdown updates. Review/commit the returned artifact stage, then independently read
-back the plan. Other Markdown notes use the automatic synchronization channel in
-`durable-task-workflow.md`; a matching saved note needs no additional artifact commit.
+Existing plans and other Markdown notes use ordinary file reading/editing/saving and native
+`file_read` readback, following `durable-task-workflow.md`. External clients use the advertised
+Markdown artifact transport. Plan updates protect human changes and use the same native save
+guards as other documents; a matching saved note needs no additional artifact commit. Failure to
+save plan progress does not invalidate saved business artifacts or block independent work.
 Before editing an existing Markdown file, use workspace `Read` on its full current path in this
 run. Remote `file_read` supplies backend evidence but does not satisfy the host `Edit` read guard.
 For a new standalone workflow, first use `locode-flow` and `flow_layout` with explicit full

@@ -77,25 +77,72 @@ afterEach(async () => {
 async function publish(event: WebUiEvent) {
   await act(async () => state.bus!.publish(event));
 }
-async function mount(host: ReturnType<typeof fakeHost>) {
+async function mount(
+  host: ReturnType<typeof fakeHost>,
+  optionOverrides: Partial<LocodeAgentPanelProps['options']> = {},
+  prompt = 'Original development request',
+) {
   state.createHost.mockResolvedValue(host);
   const props = {
     options: {
       getProjectId: () => 'app',
       getLocodeContext: () => ({ applicationId: 'app', topUnit: 'tenant', userCode: 'alice' }),
       vfs: {},
+      ...optionOverrides,
     },
     pluginContext: { persistence: { getJSON: async () => undefined, setJSON: async () => {} } },
   } as unknown as LocodeAgentPanelProps;
   root = createRoot(container);
   await act(async () => root!.render(createElement(LocodeAgentPanel, props)));
-  await publish({ type: 'chat.prompt.change', value: 'Original development request' });
+  await publish({ type: 'chat.prompt.change', value: prompt });
   await publish({ type: 'chat.send' });
   expect(state.snapshot?.running, JSON.stringify(state.snapshot?.items)).toBe(true);
   expect(state.snapshot?.pendingPermissions).toHaveLength(1);
 }
 
 describe('Locode Panel running supplementary input', () => {
+  it.each(['dirty', 'pending', 'conflict', 'local-only'])(
+    'sends a plan request in the current session when its Markdown is %s',
+    async (status) => {
+      const host = fakeHost();
+      const getNode = vi.fn(async () => ({
+        id: 'local-plan',
+        remoteId: status === 'local-only' ? undefined : 'saved-plan',
+        type: 'file',
+        fileType: 'md',
+        docType: 'plan',
+        path: '/module/研发计划.md',
+      }));
+      const getFileSyncState = vi.fn(async () => ({ status }));
+      const text = '按照当前计划持续开发，先完成研发和审核，不要发布';
+      await mount(
+        host,
+        {
+          vfs: { getNode, getFileSyncState } as never,
+          getActiveFile: () => ({
+            fileId: 'local-plan',
+            fileType: 'md',
+            docType: 'plan',
+            filePath: '/module/研发计划.md',
+            isDirty: status === 'dirty',
+          }),
+        },
+        text,
+      );
+
+      expect(host.session.send).toHaveBeenCalledOnce();
+      expect(host.session.send.mock.calls[0]?.[0]).toMatchObject({
+        text: expect.stringContaining(text),
+      });
+      expect(state.snapshot?.currentSessionId).toBe('original-session');
+      expect(host.createSession).not.toHaveBeenCalled();
+      expect(host.session.dispose).not.toHaveBeenCalled();
+      expect(getNode).not.toHaveBeenCalled();
+      expect(getFileSyncState).not.toHaveBeenCalled();
+      await publish({ type: 'chat.stop' });
+    },
+  );
+
   it('queues in the original session without send/permission replay, and preserves pending input after Stop', async () => {
     const host = fakeHost();
     await mount(host);
@@ -251,7 +298,7 @@ function fakeHost() {
     id: 'original-session',
     engineId: 'claude',
     dispose: vi.fn(async () => {}),
-    send: vi.fn(async function* () {
+    send: vi.fn(async function* (_input?: unknown) {
       yield {
         type: 'permission_request',
         requestId: 'original-permission',

@@ -11,7 +11,7 @@ import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, TaskVerificationServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
 import type { DatabasePlanningAllocationAudit } from './batchDatabaseAllocation.js';
-import type { BusinessProgressEvidence } from './businessProgress.js';
+import type { BusinessProgressEvidence } from './businessProgressEvidence.js';
 import {
   captureRequirements,
   requirementBindings,
@@ -425,22 +425,10 @@ export async function verifyBatchItems(
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
         item.expected = structuredClone(evidence.expected);
-      const comparable = (value: unknown): unknown => {
-        const projection = evidence.contentProjection;
-        if (!projection) return value;
-        if (!projection.id.trim()) throw new Error('Content projection requires an identifier.');
-        const normalized = projection.normalize(structuredClone(value));
-        if (normalized === undefined)
-          throw new Error('Content projection must retain the verified content.');
-        return normalized;
-      };
-      // Retain the exact frozen intent and raw native evidence. Only a trusted verifier
-      // may exclude its own derived prose from equality and freshness fingerprints.
-      const comparableActual = comparable(evidence.actual);
       const mismatches = [
         ...new Set([
-          ...missingBatchFields(comparable(item.expected), comparableActual),
-          ...missingBatchFields(comparable(evidence.expected), comparableActual),
+          ...missingBatchFields(item.expected, evidence.actual),
+          ...missingBatchFields(evidence.expected, evidence.actual),
         ]),
       ];
       const failedChecks = resolved.checks.filter((check) => {
@@ -458,8 +446,8 @@ export async function verifyBatchItems(
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
         fingerprint: await fingerprint(
           evidence.identity
-            ? { identity: evidence.identity, actual: comparableActual }
-            : comparableActual,
+            ? { identity: evidence.identity, actual: evidence.actual }
+            : evidence.actual,
         ),
         ...(evidence.identity ? { identity: structuredClone(evidence.identity) } : {}),
         ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),
