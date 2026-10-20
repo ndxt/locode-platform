@@ -4,6 +4,17 @@
 The platform locale owns the default editor placeholder, loading state, dialog controls, upload
 validation and vendor toolbar/popover labels through the `vditorTools` namespace.
 
+Both editor and preview default to the current Vite public base plus `vendor/vditor`, rather than
+Vditor's public CDN. Every Vite host using these wrappers must install `vditorAssetsPlugin()` from
+`vite-assets-plugin.mjs`; preview, locode-shell and applications already do so. The plugin serves
+the installed package in development and emits its runtime JS, themes, fonts, emoji and license
+into the production output. Neither the browser nor the asset plugin downloads these assets from
+the Internet. A caller-supplied editor `options.cdn` remains an explicit override.
+
+Content can still link to external images, video or other user-selected URLs. Vditor's optional
+PlantUML renderer uses the public PlantUML service; use Mermaid for diagrams in offline documents.
+The toolbar's vendor help link also requires Internet access.
+
 Vditor 3.11.3 exposes no language setter. `vditor-locale.ts` updates its current options/global
 dictionary and mounted library controls in place. Locale changes do not recreate the editor or call
 `setValue`: Markdown, undo history, selection and input callbacks remain intact. Initialization

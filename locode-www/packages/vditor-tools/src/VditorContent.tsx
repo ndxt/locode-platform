@@ -7,6 +7,7 @@ import type { VditorContentHandle, VditorContentProps, VditorTheme } from './typ
 import { createLocodeVditorUpload } from './upload';
 import { useVditorTheme } from './useVditorTheme';
 import { getVditorContentTheme } from './vditor-theme';
+import { getVditorAssetBase } from './vditor-assets';
 
 type VditorRuntime = Vditor & {
   vditor?: {
@@ -244,6 +245,7 @@ export const VditorContent = forwardRef<VditorContentHandle, VditorContentProps>
       };
 
       editor = new Vditor(mountElement, {
+        cdn: getVditorAssetBase(),
         ...options,
         i18n: vditorMessages(localeRef.current),
         lang: localeRef.current === 'zh-CN' ? 'zh_CN' : 'en_US',

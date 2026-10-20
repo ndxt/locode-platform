@@ -3,6 +3,7 @@ import * as React from 'react';
 import * as Fiber from '@react-three/fiber';
 import * as Drei from '@react-three/drei';
 import autofit from 'autofit.js';
+import dayjs from 'dayjs';
 import * as d3Geo from 'd3-geo';
 import * as echarts from 'echarts';
 import * as echartsCharts from 'echarts/charts';
@@ -34,6 +35,7 @@ export const REACT_PAGE_HOST_MODULES: ReactPageExternalModuleMap = {
   '@react-three/fiber': createModule(Fiber),
   '@react-three/drei': createModule(Drei),
   'autofit.js': createModule({}, autofit),
+  dayjs: createModule({}, dayjs),
   'd3-geo': createModule(d3Geo),
   echarts: createModule(echarts, echarts),
   'echarts/core': createModule(echartsCore, echartsCore),

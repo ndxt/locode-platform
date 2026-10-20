@@ -60,6 +60,9 @@ describe('installed Vditor React integration', () => {
       await act(async () => renderEditor('classic'));
       expect(editor).toBeDefined();
       const runtime = editor!.vditor;
+      expect(runtime.options.cdn).toBe('/vendor/vditor');
+      expect(runtime.options.hint.emojiPath).toBe('/vendor/vditor/dist/images/emoji');
+      expect(runtime.options.preview.theme.path).toBe('/vendor/vditor/dist/css/content-theme');
       const history = runtime.undo;
       const markdown = editor!.getValue();
       const reactContainer = host.firstElementChild!;

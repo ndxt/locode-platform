@@ -14,3 +14,7 @@ declares the intention of a primary page read explicitly.
 await locode.gateway('primary-query-api', { method: 'GET', accessScope: 'page' });
 await locode.gateway('save-api', { method: 'POST', body: values });
 ```
+
+Allowed built-in dependencies, including `dayjs`, are supplied by `REACT_PAGE_HOST_MODULES` and
+bundled with the host application. Opening a React page does not fetch these libraries from a
+public CDN. The explicitly requested Baidu map integration still needs its service and API key.

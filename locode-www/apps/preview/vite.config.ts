@@ -1,4 +1,5 @@
 import { monacoLocalePlugin } from '../../packages/monaco-tools/vite-locale-plugin.mjs';
+import { vditorAssetsPlugin } from '../../packages/vditor-tools/vite-assets-plugin.mjs';
 import { createLogger, defineConfig } from 'vite';
 import type { Logger, ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -119,6 +120,7 @@ export default defineConfig(({ command, mode }) => {
       }),
     },
     plugins: [
+      vditorAssetsPlugin(),
       monacoLocalePlugin(),
       locodeSkillsManifestPlugin(),
       react(),

@@ -68,9 +68,8 @@ const DEFAULT_EXTERNAL_DEPENDENCIES: ReactPageExternalDependency[] = [
   },
   {
     specifier: 'dayjs',
-    kind: 'esm',
-    version: '1.11.13',
-    url: 'https://esm.sh/dayjs@1.11.13',
+    kind: 'host',
+    version: 'host',
     allowStaticImport: true,
   },
   {

@@ -19,11 +19,14 @@
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
+    "@shenbi/i18n": "workspace:*",
+    "@shenbi/locode-runtime-components": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
     "autofit.js": "^3.2.8",
     "d3-geo": "^3.1.1",
+    "dayjs": "1.11.20",
     "echarts": "^6.0.0",
     "gsap": "^3.13.0",
     "keli-heatmap.js": "^2.0.18",
@@ -31,9 +34,7 @@
     "styled-components": "^6.1.19",
     "three": "^0.184.0",
     "typescript": "^5.7.3",
-    "zustand": "^5.0.12",
-    "@shenbi/i18n": "workspace:*",
-    "@shenbi/locode-runtime-components": "workspace:*"
+    "zustand": "^5.0.12"
   },
   "peerDependencies": {
     "react": "^19.0.0",

@@ -40,15 +40,19 @@ export default function Page() {
     expect(issues[0]?.message).toContain('locode.loadExternal');
   });
 
-  it('loads allowed ESM dependencies with a fixed CDN URL', async () => {
-    const importModule = vi.fn(async () => ({ default: 'dayjs-module' }));
+  it('loads dayjs from the bundled host without requesting a CDN', async () => {
+    const dayjs = vi.fn();
+    const importModule = vi.fn();
 
-    const modules = await loadReactPageExternalModules(['dayjs'], { importModule });
+    const modules = await loadReactPageExternalModules(['dayjs'], {
+      hostModules: { dayjs: { __esModule: true, default: dayjs } },
+      importModule,
+    });
 
-    expect(importModule).toHaveBeenCalledWith('https://esm.sh/dayjs@1.11.13');
+    expect(importModule).not.toHaveBeenCalled();
     expect(modules.dayjs).toMatchObject({
       __esModule: true,
-      default: 'dayjs-module',
+      default: dayjs,
     });
   });
 

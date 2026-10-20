@@ -12,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import './style.css';
+import userAgreementUrl from '../assets/legal/user-agreement.pdf?url';
 
 export interface LocodeSendVerifyCodePayload {
   verifyType: 'R' | 'F';
@@ -38,8 +39,7 @@ export interface LocodeReturnToLoginOptions {
   loginName?: string;
 }
 
-export const LOCODE_USER_AGREEMENT_URL =
-  'https://cloud.centit.com/locode/api/fileserver/fileserver/download/preview/dd16b35cfc7a406dbae1b842b27fa865?closeAuth=true';
+export const LOCODE_USER_AGREEMENT_URL = userAgreementUrl;
 
 const VERIFY_CODE_COUNTDOWN_SECONDS = 60;
 

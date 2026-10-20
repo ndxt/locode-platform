@@ -10,7 +10,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "type-check": "tsc -p tsconfig.json --noEmit",
-    "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
+    "test": "node --test vite-assets-plugin.node-test.mjs && node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
     "antd": "^6.3.0",

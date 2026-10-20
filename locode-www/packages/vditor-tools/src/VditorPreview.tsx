@@ -3,6 +3,7 @@ import Vditor from 'vditor';
 import type { VditorPreviewProps } from './types';
 import { useVditorTheme } from './useVditorTheme';
 import { getVditorContentTheme } from './vditor-theme';
+import { getVditorAssetBase } from './vditor-assets';
 
 export function VditorPreview({
   value,
@@ -22,6 +23,7 @@ export function VditorPreview({
     const version = ++renderVersionRef.current;
     element.replaceChildren();
     void Vditor.preview(element, value || '', {
+      cdn: getVditorAssetBase(),
       mode: resolvedTheme === 'dark' ? 'dark' : 'light',
       theme: { current: getVditorContentTheme(resolvedTheme) },
       hljs: { style: resolvedTheme === 'dark' ? 'native' : 'github' },
