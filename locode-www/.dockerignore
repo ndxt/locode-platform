@@ -14,6 +14,17 @@ coverage
 .codex-logs
 .codex-remote-attachments
 release
+tmp
+artifacts
+.agent-runtime
+.locode-work
+.locode-backups
+**/.env
+**/.env.local
+**/.env.production
+**/.env.*.local
+*.tar
+*.tar.gz
 playwright-report
 test-results
 *.log

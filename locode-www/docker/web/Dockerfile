@@ -5,7 +5,9 @@
 # 构建命令：docker build -f docker/web/Dockerfile -t locode-web:latest .
 # =============================================================================
 
-FROM node:22-alpine AS build
+ARG NODE_IMAGE=node:22-alpine
+ARG NGINX_IMAGE=nginx:1.27-alpine
+FROM ${NODE_IMAGE} AS build
 
 # 可选：指定 npm registry（国内构建可传 --build-arg NPM_REGISTRY=https://registry.npmmirror.com）
 ARG NPM_REGISTRY=
@@ -38,7 +40,7 @@ ENV VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=${VITE_APPLICATIONS_DEFAULT_LOGIN_MODE}
 
 RUN pnpm --filter @shenbi/applications... --filter @shenbi/preview... build
 
-FROM nginx:1.27-alpine
+FROM ${NGINX_IMAGE}
 
 ARG RELEASE_VERSION=dev
 ARG RELEASE_TAG=dev
