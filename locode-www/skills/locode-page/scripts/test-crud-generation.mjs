@@ -284,6 +284,26 @@ assert(
 );
 writeJson('无筛选用户列表.page.json', noSearchListPage);
 
+const dialogListPage = generatePageTemplate({
+  ...commonSpec,
+  pageKind: 'list',
+  pageId: 'dialog-list-01',
+  navigationMode: 'dialog',
+  formPageId: ids.form,
+  detailPageId: ids.detail,
+  operations: ['add', 'edit', 'view', 'delete'],
+});
+for (const component of ['Modal', 'Drawer']) {
+  const dialog = dialogListPage.dialogs.find((node) => node.component === component);
+  assert(dialog, `generated embedded list should include a ${component}`);
+  assert(
+    dialog.props.mask.closable === false && dialog.props.keyboard === false,
+    `${component} must not discard the current page/form by backdrop click or Esc`,
+  );
+  assert(dialog.props.closable === true, `${component} must keep its explicit X close control`);
+  assert(!('maskClosable' in dialog.props), `${component} must use current mask.closable`);
+}
+
 const listText = JSON.stringify(listPage);
 const formText = JSON.stringify(formPage);
 const detailText = JSON.stringify(detailPage);

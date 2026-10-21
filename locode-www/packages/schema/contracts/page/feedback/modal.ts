@@ -45,10 +45,31 @@ export const modalContract: ComponentContract = {
       allowExpression: true,
       description: '关闭时销毁 Modal 里的子元素（隐藏时）',
     },
+    mask: {
+      type: 'any',
+      default: true,
+      allowExpression: true,
+      description: '遮罩效果（boolean 或 { enabled, blur, closable }）',
+    },
+    keyboard: {
+      type: 'boolean',
+      default: true,
+      allowExpression: true,
+      description: '是否支持键盘 esc 关闭',
+    },
+    closable: {
+      type: 'boolean',
+      default: true,
+      allowExpression: true,
+      description: '是否显示关闭按钮',
+    },
     maskClosable: {
       type: 'boolean',
       default: true,
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: '请使用 mask.closable 替换',
+      description: '点击蒙层是否允许关闭',
     },
     footer: {
       type: 'any',

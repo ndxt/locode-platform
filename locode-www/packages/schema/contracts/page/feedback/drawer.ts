@@ -45,12 +45,14 @@ export const drawerContract: ComponentContract = {
       type: 'any',
       default: true,
       allowExpression: true,
-      description: '遮罩效果',
+      description: '遮罩效果（boolean 或 { enabled, blur, closable }）',
     },
     maskClosable: {
       type: 'boolean',
       default: true,
       allowExpression: true,
+      deprecated: true,
+      deprecatedMessage: '请使用 mask.closable 替换',
       description: '点击蒙层是否允许关闭',
     },
     destroyOnClose: {

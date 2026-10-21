@@ -28,7 +28,9 @@ belong to the runtime and must not be copied into each page's styles.
 - Preserve visible delete/batch-delete confirmation (`Popconfirm`). Do not replace it with a direct
   delete method call while restyling.
 - In parent Modal/Model forms, save/cancel belongs to the parent footer by default; do not add
-  duplicate child buttons. Do not change dialog opening/closing logic.
+  duplicate child buttons. Preserve dialog opening/submission actions and the `locode-page`
+  explicit-dismissal default: `mask: { "closable": false }`, `keyboard: false`, `closable: true`.
+  Keep an explicitly requested dismissal exception; do not enable outside-click closing for style.
 - Use existing, contracted components. Card uses `variant: "outlined" | "borderless"`;
   style values are simple JSON primitives unless the contract explicitly supports otherwise.
 - Visual inspection and schema validation are separate evidence. Do not report rendered behavior

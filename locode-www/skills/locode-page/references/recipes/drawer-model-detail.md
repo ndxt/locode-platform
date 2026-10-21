@@ -30,6 +30,9 @@ For route-jump detail, use `navigate` instead of this recipe.
   "props": {
     "title": "详情",
     "open": false,
+    "mask": { "closable": false },
+    "keyboard": false,
+    "closable": true,
     "size": 640,
     "destroyOnHidden": true
   },
@@ -55,3 +58,4 @@ For route-jump detail, use `navigate` instead of this recipe.
   key is actually `id`.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
 - Drawer action uses runtime key `__drawer_${id}` internally.
+- Disable backdrop/Esc dismissal as shown; the top-right X or an explicit close control closes the Drawer. Use the same default for form Drawers unless the user explicitly requests otherwise.

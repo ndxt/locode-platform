@@ -46,6 +46,9 @@ For route-jump add/edit, use `navigate` instead of this recipe.
   "props": {
     "title": "{{ dialogPayload?.userCode ? '编辑' : '新增' }}",
     "open": false,
+    "mask": { "closable": false },
+    "keyboard": false,
+    "closable": true,
     "width": 640,
     "okText": "保存",
     "cancelText": "取消",
@@ -85,6 +88,7 @@ For route-jump add/edit, use `navigate` instead of this recipe.
 - In `page.dialogs`, keep `props.open` as `false` or omit runtime state binding; `ShenbiPage` injects the real `open` value.
 - Do not invent modal visibility state names. The modal action uses runtime key `__dialog_${id}` internally.
 - Keep save/cancel controls in the Modal footer by default. Do not set `footer: null` unless the user explicitly asks for custom in-form actions.
+- Disable backdrop/Esc dismissal as shown; cancel or the top-right X remains available. Preserve an explicit user request for other dismissal behavior.
 - `Modal.events.onOk` should call the nested form page with `callModuleMethod`; the target `moduleNodeId` must match the nested `Model.id`.
 - After `callModuleMethod`, run `query`, then close the Modal. Do not add a `delay`.
 - The child form page should expose `submitFromDialog` and throw on validation/save failure so parent `onOk` does not refresh or close.

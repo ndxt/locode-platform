@@ -76,6 +76,10 @@ delegation is a chain-acceptance limitation, not a reason to block ordinary non-
   guessed business values. Loaded edit data must reach both state and the actual Form fields.
 - Component ActionChains belong in `events`, never event-like `props`. Use `Model` for embedded
   pages, never `PageEmbed`; visible row delete uses `Popconfirm.events.onConfirm` by default.
+- Business `Modal`/`Drawer` dialogs use `props.mask: { "closable": false }`, `keyboard: false`, and
+  `closable: true` by default. Dismiss through cancel/close controls or the top-right X, preserving
+  normal successful-submit closing actions. Enable backdrop/Esc dismissal only when explicitly
+  requested; do not add autosave or a new confirmation state to protect form input.
 - Button labels belong in node `children`, not top-level `text`; verify the visible label.
   `Button.props.icon` is a SchemaNode, normally `Icon`, not an icon-name string. Desktop text areas use
   `Input.TextArea`, not the mobile-only standalone `TextArea`.

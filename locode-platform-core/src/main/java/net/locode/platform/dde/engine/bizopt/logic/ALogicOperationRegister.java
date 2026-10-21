@@ -27,13 +27,33 @@ public class ALogicOperationRegister {
     @Qualifier("htmlParseOperation")
     protected HtmlParseOperation htmlParseOperation;
 
+    @Autowired
+    @Qualifier("assignmentOperation")
+    protected AssignmentOperation assignmentOperation;
+
+    @Autowired
+    @Qualifier("objectCompareOperation")
+    protected ObjectCompareOperation objectCompareOperation;
+
+    @Autowired
+    @Qualifier("defineDataOperation")
+    protected DefineDataOperation defineDataOperation;
+
+    @Autowired
+    @Qualifier("encryptOperation")
+    protected EncryptOperation encryptOperation;
+
+    @Autowired
+    @Qualifier("decipherOperation")
+    protected DecipherOperation decipherOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("map", new MapDataOperation());
         bizOptFlow.registerOperation("filter", new FilterDataOperation());
         bizOptFlow.registerOperation("append", new AppendFieldOperation());
         bizOptFlow.registerOperation("desensitize", new DesensitizeOperation());
-        bizOptFlow.registerOperation("assignment", new AssignmentOperation());
+        bizOptFlow.registerOperation("assignment", assignmentOperation);
         bizOptFlow.registerOperation("check", checkRuleOperation);
         bizOptFlow.registerOperation("stat", new StatisticOperation());
         bizOptFlow.registerOperation("interLine", new InterLineCalcOperation());
@@ -45,11 +65,11 @@ public class ALogicOperationRegister {
         bizOptFlow.registerOperation("union", new UnionSetOperation());
         bizOptFlow.registerOperation("intersect", new IntersectSetOperation());
         bizOptFlow.registerOperation("minus", new MinusSetOperation());
-        bizOptFlow.registerOperation("compare", new ObjectCompareOperation());
-        bizOptFlow.registerOperation("defineData", new DefineDataOperation());
+        bizOptFlow.registerOperation("compare", objectCompareOperation);
+        bizOptFlow.registerOperation("defineData", defineDataOperation);
         bizOptFlow.registerOperation("script", new RunScriptOperation()); //JS Python 脚本
-        bizOptFlow.registerOperation("encrypt", new EncryptOperation());
-        bizOptFlow.registerOperation("decipher", new DecipherOperation());
+        bizOptFlow.registerOperation("encrypt", encryptOperation);
+        bizOptFlow.registerOperation("decipher", decipherOperation);
         bizOptFlow.registerOperation("signature", signatureVerifyOperation);
         bizOptFlow.registerOperation("htmlParse", htmlParseOperation);
     }

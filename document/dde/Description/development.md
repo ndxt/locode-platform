@@ -1,6 +1,6 @@
 # DDE 组件开发
 
-所属领域：dde。状态：当前实现与契约。更新日期：2026-10-14。
+所属领域：dde。状态：当前实现与契约。更新日期：2026-10-21。
 代码核验：2026-10-14；文档清理基线 `b9177d40d`。
 
 ## 1. 组件边界与分层
@@ -11,6 +11,7 @@
 4. 新组件实现 `BizOperation`，使用显式 Spring bean 名：
    `@Service("{type}Operation")`。
 5. 同一领域的组件统一在对应 Register 中通过 `BizOptFlow.registerOperation(type, operation)` 注册，不新增平行注册机制。
+   有 Spring 注入或容器生命周期依赖的组件，使用现有 `@Autowired` / `@Qualifier` 注入的 Bean 注册，不能另用 `new` 绕过初始化；没有这些依赖的组件仍可直接创建。
 
 ## 2. 命名与文件映射
 
