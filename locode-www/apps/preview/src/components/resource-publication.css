@@ -2,6 +2,7 @@
   position: relative;
   overflow: visible;
 }
+
 .publication-entry-count {
   position: absolute;
   top: -3px;
@@ -18,6 +19,7 @@
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+
 .publication-unknown-dot {
   position: absolute;
   right: 0;
@@ -29,16 +31,19 @@
   box-shadow: 0 0 0 2px var(--color-bg-sidebar, #fff);
   pointer-events: none;
 }
+
 .resource-publication-modal {
   top: 50px;
   margin: 0 auto;
   padding-bottom: 0;
 }
+
 .resource-publication-modal .ant-modal-container {
   display: flex;
   flex-direction: column;
   height: calc(100dvh - 100px);
 }
+
 .resource-publication-modal .ant-modal-body {
   display: flex;
   flex: 1;
@@ -46,15 +51,17 @@
   min-height: 0;
   overflow: hidden;
 }
+
 .resource-publication-modal .ant-modal-header,
 .resource-publication-modal .ant-modal-footer,
-.resource-publication-modal .ant-modal-body > :not(.publication-table),
+.resource-publication-modal .ant-modal-body> :not(.publication-table),
 .resource-publication-modal .ant-table-header,
 .resource-publication-modal .ant-pagination {
   flex-shrink: 0;
 }
+
 .resource-publication-modal .publication-table,
-.resource-publication-modal .publication-table > .ant-spin,
+.resource-publication-modal .publication-table>.ant-spin,
 .resource-publication-modal .publication-table .ant-spin-container,
 .resource-publication-modal .publication-table .ant-table,
 .resource-publication-modal .publication-table .ant-table-container {
@@ -63,10 +70,12 @@
   flex-direction: column;
   min-height: 0;
 }
+
 .resource-publication-modal .publication-table .ant-table-body {
   flex: 1;
   min-height: 0;
 }
+
 .publication-heading {
   display: flex;
   align-items: center;
@@ -74,6 +83,7 @@
   gap: 6px 14px;
   padding-right: 24px;
 }
+
 .publication-title {
   display: flex;
   align-items: center;
@@ -81,15 +91,18 @@
   gap: 9px;
   font-size: 17px;
 }
+
 .publication-title svg {
   color: #4263eb;
 }
+
 .publication-description {
   min-width: 0;
   color: var(--color-text-secondary, #64748b);
   font-size: 13px;
   font-weight: 400;
 }
+
 .publication-overview {
   display: flex;
   align-items: center;
@@ -100,31 +113,38 @@
   background: var(--color-bg-secondary, #f8fafc);
   font-size: 12px;
 }
-.publication-overview > span {
+
+.publication-overview>span {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
+
 .publication-overview strong {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
+
 .publication-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: #94a3b8;
 }
+
 .publication-dot.pending {
   background: #e8a23b;
 }
+
 .publication-dot.published {
   background: #22a06b;
 }
+
 .publication-total {
   margin-left: auto;
   color: var(--color-text-secondary, #64748b);
 }
+
 .publication-filters {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -132,9 +152,11 @@
   gap: 12px;
   margin: 10px 0;
 }
-.publication-filters > .ant-segmented {
+
+.publication-filters>.ant-segmented {
   justify-self: start;
 }
+
 .publication-filter-actions {
   display: flex;
   flex-shrink: 0;
@@ -143,9 +165,11 @@
   gap: 8px;
   max-width: 340px;
 }
+
 .publication-filter-actions .ant-input-affix-wrapper {
   width: 240px;
 }
+
 .publication-progress {
   display: flex;
   align-items: center;
@@ -159,73 +183,91 @@
   text-align: center;
   color: var(--color-text-secondary, #64748b);
 }
+
 .publication-progress:empty {
   display: none;
 }
+
 .publication-stat-success {
   color: #16a34a;
 }
+
 .publication-stat-skipped {
   color: var(--color-text-secondary, #64748b);
 }
+
 .publication-stat-failed {
   color: #dc2626;
 }
+
 .publication-footer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px) minmax(0, 1fr);
+  display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
+  justify-content: space-between;
 }
+
 .publication-footer-progress {
   min-width: 0;
 }
+
 .publication-footer-actions {
   justify-self: end;
   justify-content: flex-end;
 }
+
 .resource-publication-modal .ant-modal-footer {
   margin: 0;
 }
+
 .publication-footer-hint {
   color: var(--color-text-secondary, #64748b);
-  font-size: 12px;
   text-align: left;
 }
+
 .publication-footer-hint strong {
   color: #4263eb;
 }
+
 .publication-muted,
 .publication-time {
   font-size: 12px;
   color: var(--color-text-secondary, #64748b);
 }
+
 .publication-time {
   font-variant-numeric: tabular-nums;
 }
-.resource-publication-modal .ant-table-thead > tr > th {
+
+.resource-publication-modal .ant-table-thead>tr>th {
   color: var(--color-text-secondary, #64748b);
   font-size: 12px;
   font-weight: 500;
 }
-.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-thead > tr > th,
-.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-tbody > tr > td {
+
+.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-thead>tr>th,
+.resource-publication-modal .ant-table-wrapper .ant-table-small .ant-table-tbody>tr>td {
   padding-block: 2px;
 }
+
 .publication-result {
   min-width: 0;
 }
+
 .publication-result-heading {
   display: flex;
   align-items: center;
   gap: 2px;
   height: 23px;
 }
+
 .publication-result-heading .ant-btn {
   height: 23px;
   padding: 0 3px;
   font-size: 12px;
 }
+
 .publication-error-summary {
   display: block;
   max-width: 180px;
@@ -236,6 +278,7 @@
   font-size: 11px;
   line-height: 20px;
 }
+
 .publication-error-details {
   max-height: 45vh;
   overflow: auto;
@@ -244,45 +287,56 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
 .publication-error-details li {
   margin-bottom: 12px;
   line-height: 1.7;
 }
+
 @media (max-width: 900px) {
   .publication-filters {
     grid-template-columns: auto minmax(0, 1fr);
   }
+
   .publication-progress {
     grid-column: 1 / -1;
     grid-row: 2;
   }
+
   .publication-filter-actions {
     grid-column: 2;
     grid-row: 1;
   }
 }
+
 @media (max-width: 680px) {
   .publication-filters {
     display: flex;
   }
+
   .publication-progress {
     align-self: center;
   }
+
   .publication-filters,
   .publication-footer {
     align-items: flex-start;
     flex-direction: column;
   }
+
   .publication-footer {
     grid-template-columns: minmax(0, 1fr);
   }
+
   .publication-filter-actions {
     width: 100%;
     max-width: none;
   }
+
   .publication-filter-actions .ant-input-affix-wrapper {
     width: 100%;
   }
+
   .publication-overview {
     flex-wrap: wrap;
     gap: 12px;
