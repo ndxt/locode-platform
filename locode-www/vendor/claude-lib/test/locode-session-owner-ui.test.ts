@@ -3,6 +3,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { JSDOM } from 'jsdom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChatSnapshot } from '../packages/web-ui/src/chat/chatPanelTypes.js';
+import type { WebUiEventBus } from '../packages/web-ui/src/protocol.js';
+import type { AgentStreamEvent } from '../packages/core/src/protocol/events.js';
 import { readCurrentSessionId } from '../packages/locode-bridge/src/currentSessionSelection.js';
 import {
   LocodeAgentPanel,
@@ -12,6 +14,7 @@ import {
 const state = vi.hoisted(() => ({
   createHost: vi.fn(),
   snapshot: undefined as ChatSnapshot | undefined,
+  bus: undefined as WebUiEventBus | undefined,
 }));
 vi.mock('../packages/locode-bridge/src/runtimeHost.js', () => ({
   createLocodeRuntimeHost: state.createHost,
@@ -19,6 +22,7 @@ vi.mock('../packages/locode-bridge/src/runtimeHost.js', () => ({
   runtimeAttachmentsFromFiles: vi.fn(),
 }));
 vi.mock('../packages/locode-bridge/src/locodeWorkspaceAdapter.js', () => ({
+  isLocodeDatabaseSnapshotReference: () => false,
   createLocodeWorkspaceAdapter: () => ({
     cwd: () => '/workspace',
     listFiles: async () => [],
@@ -27,8 +31,9 @@ vi.mock('../packages/locode-bridge/src/locodeWorkspaceAdapter.js', () => ({
 }));
 vi.mock('@local/claude-code-agent-web-ui', async () => ({
   ...(await import('../packages/web-ui/src/index.js')),
-  ChatPanel: ({ snapshot }: { snapshot: ChatSnapshot }) => {
+  ChatPanel: ({ snapshot, bus }: { snapshot: ChatSnapshot; bus: WebUiEventBus }) => {
     state.snapshot = snapshot;
+    state.bus = bus;
     return createElement(
       'pre',
       null,
@@ -59,11 +64,124 @@ afterEach(async () => {
   if (root) await act(async () => root?.unmount());
   root = undefined;
   state.snapshot = undefined;
+  state.bus = undefined;
   state.createHost.mockReset();
   vi.unstubAllGlobals();
 });
 
 describe('Locode Panel native session owner', () => {
+  it('drains approved plan exit through saving and stream completion before allowing a mode change', async () => {
+    const host = fakeHost('alice');
+    const assistantHost = fakeHost('alice');
+    state.createHost.mockResolvedValueOnce(host).mockResolvedValueOnce(assistantHost);
+    Object.assign(host.workspace, {
+      toProjectRelativePath: (path: string) => path,
+      setPlanDocumentPath: vi.fn(),
+    });
+    Object.assign(host.session, {
+      updatePlanFilePath: async (path: string) => path,
+      enterPlanMode: vi.fn(),
+    });
+    Object.assign(host.db.sessions, {
+      get: async () => ({ metadata: { locodeAgentPlanFilePath: 'plan.md' } }),
+    });
+    let save!: () => void;
+    let finish!: () => void;
+    let close!: () => void;
+    const saved = new Promise<void>((resolve) => {
+      save = resolve;
+    });
+    const completed = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const closed = new Promise<void>((resolve) => {
+      close = resolve;
+    });
+    const phases: string[] = [];
+    host.session.send.mockImplementation(async function* (): AsyncGenerator<AgentStreamEvent> {
+      let drained = false;
+      try {
+        yield {
+          type: 'tool_use_start',
+          toolUseId: 'exit-plan',
+          toolName: 'ExitPlanMode',
+          input: {},
+        };
+        yield {
+          type: 'tool_result',
+          toolUseId: 'exit-plan',
+          toolName: 'ExitPlanMode',
+          result: { plan: '# Plan' },
+          isError: false,
+        };
+        phases.push('saving');
+        await saved;
+        phases.push('saved');
+        await completed;
+        phases.push('completed');
+        yield {
+          type: 'result',
+          sessionId: host.session.id,
+          text: 'Plan approved.',
+          isError: false,
+          stopReason: 'end_turn',
+        };
+        await closed;
+        drained = true;
+      } finally {
+        phases.push(drained ? 'drained' : 'closed early');
+      }
+    });
+    const container = document.createElement('div');
+    document.body.append(container);
+    const props = {
+      options: {
+        getProjectId: () => 'same-app',
+        getLocodeContext: () => ({
+          applicationId: 'same-app',
+          topUnit: 'tenant',
+          userCode: 'alice',
+        }),
+        vfs: {},
+      },
+      pluginContext: {
+        persistence: { getJSON: async () => ({ chatMode: 'design' }), setJSON: async () => {} },
+      },
+    } as unknown as LocodeAgentPanelProps;
+    root = createRoot(container);
+    await act(async () => root?.render(createElement(LocodeAgentPanel, props)));
+    expect(state.snapshot?.chatMode).toBe('design');
+    await act(async () =>
+      state.bus?.publish({ type: 'chat.prompt.change', value: 'Finish the plan.' }),
+    );
+    await act(async () => state.bus?.publish({ type: 'chat.send' }));
+    expect(host.session.send, container.textContent ?? '').toHaveBeenCalledTimes(1);
+    expect(phases).toEqual(['saving']);
+    expect(state.snapshot?.running).toBe(true);
+    await act(async () => state.bus?.publish({ type: 'chat.mode.select', mode: 'assistant' }));
+    expect(state.snapshot?.chatMode).toBe('design');
+    expect(state.createHost).toHaveBeenCalledTimes(1);
+
+    await act(async () => save());
+    expect(phases).toEqual(['saving', 'saved']);
+    await act(async () => state.bus?.publish({ type: 'chat.mode.select', mode: 'assistant' }));
+    expect(state.snapshot?.chatMode).toBe('design');
+    await act(async () => finish());
+    expect(phases).toEqual(['saving', 'saved', 'completed']);
+    expect(state.snapshot?.running).toBe(true);
+    await act(async () => state.bus?.publish({ type: 'chat.mode.select', mode: 'assistant' }));
+    expect(state.snapshot?.chatMode).toBe('design');
+
+    await act(async () => close());
+    expect(phases).toEqual(['saving', 'saved', 'completed', 'drained']);
+    expect(state.snapshot?.running).toBe(false);
+    expect(host.session.dispose).not.toHaveBeenCalled();
+    await act(async () => state.bus?.publish({ type: 'chat.mode.select', mode: 'assistant' }));
+    expect(state.snapshot?.chatMode).toBe('assistant');
+    expect(state.createHost).toHaveBeenCalledTimes(2);
+    expect(state.createHost.mock.calls[1]?.[0].chatMode).toBe('assistant');
+  });
+
   it('remembers the published session across Panel remount without sending a message', async () => {
     const first = fakeHost('alice');
     const second = fakeHost('alice');

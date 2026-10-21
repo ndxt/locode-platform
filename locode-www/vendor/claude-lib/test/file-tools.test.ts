@@ -9,6 +9,7 @@ import { createReadTool } from '../packages/core/src/tools/file/createReadTool.j
 import { createEditTool } from '../packages/core/src/tools/file/createEditTool.js';
 import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js';
 import { commitAtomicTextWrite } from '../packages/core/src/tools/file/atomicTextWrite.js';
+import { createMemoryWorkspaceAdapter } from './browserHarness.js';
 import {
   askPermission,
   autoPermission,
@@ -397,6 +398,141 @@ describe('file tools', () => {
     } finally {
       await workspace.cleanup();
     }
+  });
+
+  it.each([
+    ['after Read', 'version'],
+    ['after Read', 'mtime'],
+    ['during permission', 'version'],
+    ['during permission', 'mtime'],
+  ])('edits unchanged content %s when only %s advances', async (phase, metadata) => {
+    const content = 'old\nunchanged\n';
+    const workspace = createMemoryWorkspaceAdapter({ 'a.txt': content });
+    const readMetadata = workspace.readTextWithMetadata.bind(workspace);
+    const readRange = workspace.readTextRange.bind(workspace);
+    const write = workspace.writeTextAtomic.bind(workspace);
+    workspace.readTextWithMetadata = async (filePath) => {
+      const file = await readMetadata(filePath);
+      return {
+        ...file,
+        contentHash: undefined,
+        version: metadata === 'mtime' ? undefined : file.version,
+      };
+    };
+    workspace.readTextRange = async (...args) => {
+      const range = await readRange(...args);
+      return { ...range, version: metadata === 'mtime' ? undefined : range.version };
+    };
+    const commit = vi.spyOn(workspace, 'writeTextAtomic');
+    const container = createTestContainer({ cwd: workspace.cwd(), permissions: askPermission() });
+    container.adapters.workspace = workspace;
+    await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+    if (phase === 'after Read') await write('a.txt', content, {});
+    let latest: Awaited<ReturnType<typeof workspace.readTextWithMetadata>> | undefined;
+
+    const { result } = await runTool(
+      createEditTool(),
+      { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
+      container,
+      async (event) => {
+        if (event.type !== 'permission_request') return;
+        if (phase === 'during permission') await write('a.txt', content, {});
+        latest = await workspace.readTextWithMetadata('a.txt');
+        await container.permissionChannel.resolve(event.requestId, { behavior: 'allow' });
+      },
+    );
+
+    expect(result.isError).not.toBe(true);
+    expect(commit).toHaveBeenCalledExactlyOnceWith('/workspace/a.txt', 'new\nunchanged\n', {
+      encoding: latest!.encoding,
+      lineEndings: latest!.lineEndings,
+      expectedMtimeMs: latest!.mtimeMs,
+      expectedContentHash: latest!.contentHash,
+      expectedVersion: latest!.version,
+      expectedExists: true,
+      createDirs: true,
+    });
+    expect((await readMetadata('a.txt')).content).toBe('new\nunchanged\n');
+  });
+
+  it.each(['after Read', 'during permission', 'deleted during permission'])(
+    'rejects changed content %s even when metadata and old_string still match',
+    async (phase) => {
+      const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'old\nunchanged\n' });
+      const readMetadata = workspace.readTextWithMetadata.bind(workspace);
+      const readRange = workspace.readTextRange.bind(workspace);
+      const write = workspace.writeTextAtomic.bind(workspace);
+      workspace.readTextWithMetadata = async (filePath) => ({
+        ...(await readMetadata(filePath)),
+        contentHash: undefined,
+        version: 'same-version',
+        mtimeMs: 1,
+      });
+      workspace.readTextRange = async (...args) => ({
+        ...(await readRange(...args)),
+        version: 'same-version',
+        mtimeMs: 1,
+      });
+      const commit = vi.spyOn(workspace, 'writeTextAtomic');
+      const container = createTestContainer({ cwd: workspace.cwd(), permissions: askPermission() });
+      container.adapters.workspace = workspace;
+      await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+      if (phase === 'after Read') await write('a.txt', 'old\nexternal change\n', {});
+
+      const { result } = await runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
+        container,
+        async (event) => {
+          if (event.type !== 'permission_request') return;
+          if (phase === 'during permission') await write('a.txt', 'old\nexternal change\n', {});
+          if (phase === 'deleted during permission') await workspace.deleteFile!('a.txt', {});
+          await container.permissionChannel.resolve(event.requestId, { behavior: 'allow' });
+        },
+      );
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toContain(
+        phase === 'after Read' ? 'modified since read' : 'changed while waiting',
+      );
+      if (phase !== 'after Read') expect(result.errorCode).toBe('AGENT_WRITE_CONFLICT');
+      expect(commit).not.toHaveBeenCalled();
+      const current = await readMetadata('a.txt');
+      if (phase === 'deleted during permission') expect(current.exists).toBe(false);
+      else expect(current.content).toBe('old\nexternal change\n');
+    },
+  );
+
+  it('keeps atomic CAS protection when content changes after the final Edit read', async () => {
+    const workspace = createMemoryWorkspaceAdapter({ 'a.txt': 'old\nunchanged\n' });
+    const write = workspace.writeTextAtomic.bind(workspace);
+    const container = createTestContainer({ cwd: workspace.cwd(), permissions: autoPermission() });
+    container.adapters.workspace = workspace;
+    await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+    const latest = await workspace.readTextWithMetadata('a.txt');
+    const commit = vi.spyOn(workspace, 'writeTextAtomic').mockImplementation(async (...args) => {
+      await write('a.txt', 'old\nexternal change\n', {});
+      return write(...args);
+    });
+
+    await expect(
+      runTool(
+        createEditTool(),
+        { file_path: 'a.txt', old_string: 'old', new_string: 'new' },
+        container,
+      ),
+    ).rejects.toThrow('File has changed since it was read.');
+    expect(commit).toHaveBeenCalledWith(
+      '/workspace/a.txt',
+      'new\nunchanged\n',
+      expect.objectContaining({
+        expectedMtimeMs: latest.mtimeMs,
+        expectedContentHash: latest.contentHash,
+        expectedVersion: latest.version,
+        expectedExists: true,
+      }),
+    );
+    expect((await workspace.readTextWithMetadata('a.txt')).content).toBe('old\nexternal change\n');
   });
 
   it('creates files and requires read before overwriting existing files', async () => {

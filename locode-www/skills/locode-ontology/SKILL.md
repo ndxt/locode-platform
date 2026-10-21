@@ -5,7 +5,7 @@ description: Design or review Locode ontology models and use selected drafts or 
 
 # Locode Ontology
 
-Use for business modelling or generation from an existing ontology. Ontology remains optional when the task does not require it. Model objects, actions, relationships, states and permissions from requirements; implementations may be pending. Never invent API bindings, hide actions in extension fields, or require implemented actions for model review/publication. Publication is not execution authorization.
+Use for optional structured requirements analysis, requirements/implementation tracking or generation from an existing ontology. Ontology remains optional when the task does not require it. Model objects, actions, relationships, states and permissions from requirements; implementations may be pending. Never invent API bindings, hide actions in extension fields, or require implemented actions for model review/publication. Publication is not execution authorization. Missing business keys, incomplete implementation and normal lifecycle terminal states/cycles do not block model publication; use the shared backend report and preserve pending provenance rather than fabricating completeness.
 
 For an application/module development framework, roadmap or plan (研发框架、研发方案、研发计划),
 load `locode` and `skill://locode/references/sop-plan-guidance.md` first. Choosing ontology to improve

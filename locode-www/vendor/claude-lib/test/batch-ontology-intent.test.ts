@@ -57,7 +57,6 @@ function definition() {
       },
     ],
     'x-design-review': { status: 'approved', reviewId: 'isolated-test-review' },
-    'x-publish-review': { receiptId: 'isolated-test-receipt' },
     'x-business-note': 'retain-all-business-fields',
     'x-ontology-group': '',
   };
@@ -107,7 +106,6 @@ async function fixture(initial?: ReturnType<typeof definition>) {
     current.version.baseVersion = 19;
     current.version.state = 'draft';
     delete current['x-design-review'];
-    delete current['x-publish-review'];
     return current;
   };
   const service = new LocodeArtifactService({
@@ -119,9 +117,40 @@ async function fixture(initial?: ReturnType<typeof definition>) {
       const route = new URL(String(url)).pathname.replace(/^\/apis/, '');
       requests.push(route);
       let data: unknown;
-      if (route === '/app/ontology/draft/revisions/app/mod') data = { '': 20 };
+      if (route === '/app/workspace/app/snapshot')
+        data = {
+          mode: 'v2',
+          generation: '7',
+          revision: '1',
+          fileTree: { version: 1, applicationId: 'app', nodes: [] },
+        };
+      else if (route === '/app/workspace/app/contents:batch')
+        data = {
+          items: [
+            {
+              status: 'ok',
+              draft: {
+                docId: 'native-fixture-doc',
+                applicationId: 'app',
+                moduleId: 'mod',
+                docType: 'ontology',
+                docContent: JSON.stringify(await saved()),
+              },
+            },
+          ],
+        };
+      else if (route === '/app/ontology/draft/revisions/app/mod') data = { '': 20 };
       else if (route === '/app/ontology/draft/app/mod') data = await saved();
-      else if (route === '/app/ontology/draft/validate/app/mod') data = [];
+      else if (route === '/app/ontology/draft/validate/app/mod')
+        data = {
+          rulesVersion: '2026-10-21',
+          inputHash: 'fixture-hash',
+          generation: '7',
+          draftRevisions: { '': 20 },
+          definition: await saved(),
+          sources: [],
+          diagnostics: [],
+        };
       else throw new Error('Unexpected fixture route: ' + route);
       return Response.json({ code: 0, data });
     },
@@ -226,7 +255,7 @@ describe('host-owned ontology write intent', () => {
               : event.type === 'file_edit_applied',
           ),
         ).toBe(true);
-        expect(item.status).toBe('completed');
+        expect(item.status, JSON.stringify(item.verification)).toBe('completed');
         expect(item.verification).toMatchObject({
           saved: true,
           readback: 'matched',
@@ -258,7 +287,6 @@ describe('host-owned ontology write intent', () => {
           contentHash: 'retain-business-hash',
         });
         expect((item.expected as any).definition).not.toHaveProperty('x-design-review');
-        expect((item.expected as any).definition).not.toHaveProperty('x-publish-review');
         expect(f.requests).toContain('/app/ontology/draft/validate/app/mod');
       } finally {
         await f.workspace.cleanup();
@@ -316,7 +344,6 @@ describe('host-owned ontology write intent', () => {
     delete expected.version.baseVersion;
     delete expected.version.state;
     delete expected['x-design-review'];
-    delete expected['x-publish-review'];
     expect(normalized).toEqual({ definition: expected });
   });
 

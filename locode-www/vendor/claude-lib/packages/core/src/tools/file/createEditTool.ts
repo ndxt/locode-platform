@@ -70,7 +70,7 @@ export function createEditTool(): RuntimeTool {
       const current = await workspace.readTextWithMetadata(fullPath);
       context.services.abortSignal.throwIfAborted();
       if (!current.exists) return toolError('File does not exist.');
-      if (fileChangedSinceRead(current, priorRead)) {
+      if (current.content !== priorRead.content) {
         return toolError('File has been modified since read. Read it again before editing.');
       }
       const actualOldString = findActualString(current.content, parsed.old_string);
@@ -127,7 +127,7 @@ export function createEditTool(): RuntimeTool {
         context.services.abortSignal.throwIfAborted();
         const beforeCommit = await workspace.readTextWithMetadata(fullPath);
         context.services.abortSignal.throwIfAborted();
-        if (fileChangedSinceCommit(beforeCommit, current)) {
+        if (!beforeCommit.exists || beforeCommit.content !== current.content) {
           return toolError(
             'File changed while waiting for permission. Read it again before editing.',
             { filePath: fullPath },
@@ -172,35 +172,6 @@ export function createEditTool(): RuntimeTool {
       }
     },
   };
-}
-
-function fileChangedSinceRead(
-  current: { mtimeMs?: number; contentHash?: string; version?: string },
-  priorRead: { timestamp?: number; contentHash?: string; version?: string },
-): boolean {
-  if (current.contentHash && priorRead.contentHash)
-    return current.contentHash !== priorRead.contentHash;
-  if (current.version && priorRead.version) return current.version !== priorRead.version;
-  return (
-    current.mtimeMs !== undefined &&
-    priorRead.timestamp !== undefined &&
-    current.mtimeMs > priorRead.timestamp
-  );
-}
-
-function fileChangedSinceCommit(
-  beforeCommit: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
-  current: { mtimeMs?: number; contentHash?: string; version?: string },
-): boolean {
-  if (!beforeCommit.exists) return false;
-  if (current.contentHash && beforeCommit.contentHash)
-    return beforeCommit.contentHash !== current.contentHash;
-  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version;
-  return (
-    current.mtimeMs !== undefined &&
-    beforeCommit.mtimeMs !== undefined &&
-    beforeCommit.mtimeMs > current.mtimeMs
-  );
 }
 
 async function resolveEditedContent(

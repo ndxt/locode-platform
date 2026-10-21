@@ -59,6 +59,10 @@ buckets. Compacted summaries count as history, and automatic compaction remeasur
 the outgoing request before emitting its request-linked context event. Source buckets
 partition message/tool-result estimates; they are not additional tokens or billed usage.
 
+For a Locode planning send (`UserInput.metadata.chatMode === 'design'`), an approved
+`ExitPlanMode` saves its result and ends normally before any later tool dispatch. Denial
+continues planning; ordinary assistant sends can still plan and implement in one run.
+
 Batch work uses the shared durable ledger independently of transcript compaction.
 Register the complete scope with `TodoWrite.batch`, then request `verify` after
 saving the relevant targets. Host verifiers reread actual saved content; todo ticks do

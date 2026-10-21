@@ -165,9 +165,9 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 - 宿主兑现层：[`packages/editor-ui/README.md`](../../editor-ui/README.md)
 - 跨包合同：[`document/frontend/Description/contracts.md`](../../../../document/frontend/Description/contracts.md)
 
-## Inspector 最小画布宽度提示
+## Inspector 显示
 
-`InspectorTabRequestOptions.minCanvasWidth?: number` 为可选、向后兼容的显示提示。本体论通过已有 `canvasHost.interaction.requestInspectorTab('ontology-properties', { minCanvasWidth: 600 })` 使用。宿主可在停靠辅助栏挤占宽度时临时收起它，保持会话和恢复入口，尊重用户主动恢复，不修改持久布局、不处理浮动辅助栏。省略该字段的 Gateway 等编辑器保持原行为；这不是新增 `PluginContext` 服务。
+`canvasHost.interaction.requestInspectorTab(tabId, options)` 只展开并激活指定的检查器标签；`onlyIfActiveTabId` 可限制请求仅在当前检查器标签匹配时生效。检查器与 AI 智能助手使用独立显示开关，打开、关闭或切换检查器不会改变 AI 智能助手的可见状态。
 
 工作区可向本体论插件工厂注入其拥有的 UI 会话存储并订阅标签生命周期；业务正文与历史仍走既有 canvas document 上下文，布局访问仍走 storage accessor。
 
@@ -198,3 +198,5 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。
 
 `workbenchViews.getTabLabel(tab)` explicitly projects fixed platform text alongside user-provided names (for example, a test target name followed by the localized “Tests” suffix). The host reads this only for tab display. The stored `fileName`, parameters, document, dirty state, and history remain unchanged. Use `useViewLabelForTab` for a fully fixed title; omit both when the stored business title should be displayed as written.
+
+`DiagnosticProviderContribution.subscribe(listener)` 可通知宿主领域共享报告已经更新，宿主复用现有诊断刷新流程读取新结果；返回取消订阅函数。该通知不承载规则或正文，不增加另一套诊断存储。

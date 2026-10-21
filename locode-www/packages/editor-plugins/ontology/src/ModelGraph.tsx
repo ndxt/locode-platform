@@ -36,7 +36,7 @@ import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls
 import { label, objectSemantics, record, rows, type ModelEntry } from './model-graph';
 import { unifiedGraph } from './unified-graph';
 import { CreationPicker, creationMime } from './CreationPicker';
-import { missingDefinitionFields, positionKey, type CreationRequest } from './model-creation';
+import { positionKey, type CreationRequest } from './model-creation';
 import { searchModel } from './model-edit';
 import { selectedDefinitions } from './model-selection';
 import type { useModelLayout } from './useModelLayout';
@@ -48,7 +48,6 @@ type ModelNode = Node<{
   object?: ModelEntry;
   entry?: ModelEntry;
   collection?: string;
-  missing?: string[];
   onAdd?: (event: React.MouseEvent) => void;
   label?: string;
   count?: string;
@@ -85,12 +84,6 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
           />
         )}
       </div>
-      {!!data.missing?.length && (
-        <div className="ontology-node-pending">
-          {ontologyText('modelGraph.ObjectCard.incomplete')}
-          {data.missing.join('、')}
-        </div>
-      )}
       <div className="ontology-node__fields">
         {rows(object.properties).map((property, index) => (
           <button
@@ -142,7 +135,6 @@ function SemanticCard({ data, selected }: NodeProps<ModelNode>) {
   const entry = data.entry!;
   const action = data.collection === 'actions';
   const Icon = action ? Play : ShieldCheck;
-  const missing = data.missing ?? [];
   return (
     <div className={`ontology-node ontology-semantic-card ${selected ? 'is-selected' : ''}`}>
       <Handle type="target" position={Position.Left} isConnectable={false} />
@@ -165,12 +157,6 @@ function SemanticCard({ data, selected }: NodeProps<ModelNode>) {
             ? entry.operations.join(' · ')
             : ontologyText('modelGraph.SemanticCard.selectAnOperationScope')}
       </div>
-      {!!missing.length && (
-        <div className="ontology-node-pending">
-          {ontologyText('modelGraph.SemanticCard.incomplete')}
-          {missing.join('、')}
-        </div>
-      )}
       <Handle type="source" position={Position.Right} isConnectable={false} />
     </div>
   );
@@ -316,7 +302,6 @@ export function ModelGraph({
           data: {
             entry: object,
             collection: node.data.collection,
-            missing: missingDefinitionFields(node.data.collection, object, model),
             ...(objectNode
               ? {
                   object,

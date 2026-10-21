@@ -51,6 +51,12 @@ A plan and the existing runtime records have separate roles. The runtime durably
 tool operations, targets, verification and uncertain receipts. The ordinary plan describes scope,
 review/testing tasks, progress, risks and next steps. Continuous work follows the developer's
 explicit assignment in the original session, without plan binding or automatic Markdown projection.
+Honor user-confirmation steps explicitly selected in the current plan: finish the actual work
+before that agreed boundary, show the saved result in an ordinary response and wait for the
+developer's chat reply before dependent work. Follow
+`references/sop-plan-guidance.md`; continuous-development delegation does not pre-approve those
+future results. After confirmation, mark the ordinary plan item confirmed and continue; do not
+maintain a second confirmation flag in the engine or ledger or add a stop/checkpoint tool.
 The host must not reconstruct a batch or mark targets verified from plan prose. Consult preserved
 execution records for the next actual operation after recovery; do not replay completed writes.
 Count changed target content, independent readback or new acceptance evidence as progress, not

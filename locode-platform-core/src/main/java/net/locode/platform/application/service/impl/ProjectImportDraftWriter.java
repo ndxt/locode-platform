@@ -193,7 +193,7 @@ public class ProjectImportDraftWriter {
     static String cleanOntologyDraft(String content) {
         JSONObject definition = JSON.parseObject(content);
         if (definition == null) throw invalid();
-        definition.remove("x-draft-revisions"); definition.remove("x-design-review"); definition.remove("x-publish-review");
+        definition.remove("x-draft-revisions"); definition.remove("x-design-review");
         JSONObject version = definition.getJSONObject("version");
         if (version != null) { version.remove("number"); version.remove("baseVersion"); version.remove("baseNumber"); version.remove("baseRevision"); version.remove("publishedAt"); version.remove("publishedBy"); version.put("state", "draft"); }
         return definition.toJSONString();

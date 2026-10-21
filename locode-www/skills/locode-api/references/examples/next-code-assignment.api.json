@@ -82,10 +82,9 @@
       "config": {
         "targetData": {
           "__type__": "leftValue",
-          "value": "save_payload"
+          "value": "save_payload.certNo"
         },
-        "assignType": "property",
-        "property": "certNo",
+        "assignType": "assign",
         "data": {
           "__type__": "template",
           "value": "=if(isempty(node_max_code.maxCode), \"ORD0001\", nextValue(node_max_code.maxCode))"

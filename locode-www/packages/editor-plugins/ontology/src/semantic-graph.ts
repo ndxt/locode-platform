@@ -6,6 +6,13 @@ export function semanticGraph(
   layer: 'actions' | 'policies',
   focusObject?: string,
 ) {
+  if (
+    ['objects', 'actions', 'policies'].some(
+      (key) =>
+        model[key] !== undefined && (!Array.isArray(model[key]) || !model[key].every(record)),
+    )
+  )
+    return { nodes: [], edges: [] };
   const objects = rows(model.objects);
   const entries = rows(model[layer]);
   const nodes = objects.map((item, index) => ({
@@ -20,14 +27,12 @@ export function semanticGraph(
       data: { label: label(item.displayName) || label(item.id), entry: item, collection: layer },
     }),
   );
-  const issues: string[] = [];
   const edges = entries.flatMap((item, index) => {
     const target = layer === 'actions' ? item.target : item.object;
     const matches = objects.flatMap((object, i) =>
       object.id === target && label(target) ? [i] : [],
     );
     if (matches.length !== 1) {
-      issues.push(ontologyText('semanticGraph.objectReferenceInvalid', { id: label(item.id) }));
       return [];
     }
     return [
@@ -46,11 +51,8 @@ export function semanticGraph(
     rows(model.actions).forEach((action, index) => {
       const policy = record(action.security) ? action.security.policy : undefined;
       if (!label(policy)) return;
-      const matches = entries.flatMap((item, i) =>
-        item.id === policy && item.object === action.target ? [i] : [],
-      );
+      const matches = entries.flatMap((item, i) => (item.id === policy ? [i] : []));
       if (matches.length !== 1) {
-        issues.push(ontologyText('semanticGraph.policyReferenceInvalid', { id: label(action.id) }));
         return;
       }
       nodes.push({
@@ -85,9 +87,8 @@ export function semanticGraph(
       return {
         nodes: nodes.filter((node) => visible.has(node.id)),
         edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
-        issues,
       };
     }
   }
-  return { nodes, edges, issues };
+  return { nodes, edges };
 }

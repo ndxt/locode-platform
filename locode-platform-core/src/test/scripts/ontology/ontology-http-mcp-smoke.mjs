@@ -57,8 +57,10 @@ try {
   const revisions=await request(`/app/ontology/draft/revisions/${app}/${module}`);
   report.checks.push({name:'draft-revisions',http:revisions.res.status,code:revisions.payload.code,data:revisions.payload.data});
   const validate=await request(`/app/ontology/draft/validate/${app}/${module}`,'POST',{});
-  const diagnostics=Array.isArray(validate.payload.data)?validate.payload.data:[];
-  report.checks.push({name:'draft-validation',http:validate.res.status,code:validate.payload.code,validArray:Array.isArray(validate.payload.data),count:diagnostics.length,codes:[...new Set(diagnostics.map(d=>d.code))].slice(0,15)});
+  const validation=validate.payload.data;
+  if(!validation?.inputHash || !Array.isArray(validation.diagnostics)) throw new Error('Malformed ontology validation report');
+  const diagnostics=validation.diagnostics;
+  report.checks.push({name:'draft-validation',http:validate.res.status,code:validate.payload.code,rulesVersion:validation.rulesVersion,inputHash:validation.inputHash,count:diagnostics.length,codes:[...new Set(diagnostics.map(d=>d.code))].slice(0,15)});
   slug=data?.ontologyId;
   if(slug){
    const published=await request(`/app/ontology/published/${encodeURIComponent(slug)}`);

@@ -1,19 +1,18 @@
 # 本体定义、存储与发布
 
-所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-14。
-代码核验：2026-10-14；文档清理基线 `b9177d40d`。
+所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-21。
 
 ## 1. 总览
 
 设计目标（2026-09-29 用户确认）：本体存储以 AI/Agent 消费为第一目标。表结构与服务能力围绕 Agent 上下文、生成与影响评估设计，人工界面其次；无消费者的派生存储一律不保留。
 
-| 存储对象 | 载体 | 生命周期 |
-| --- | --- | --- |
-| 模型顶层与分组草稿 | F_APPLICATION_DOCUMENT，DOC_TYPE=ontology | workspace 文件，正常保存、历史、回收与恢复 |
-| 推断候选 | F_APPLICATION_DOCUMENT，DOC_TYPE=ontoCandidate | 独立修订、来源、评审历史，不参与模型合并 |
-| 文件目录 | 应用 workspace 文档 | 文件身份和 parentId，不按模块生成目录 |
-| 本体发布快照 | F_ONTOLOGY_DEFINE | 按版本追加，不修改历史 JSON |
-| 来源依赖 | F_ONTOLOGY_DEPENDENCY | 发布时全量重建（同事务），仅保留最新版本，供影响分析使用 |
+| 存储对象           | 载体                                           | 生命周期                                                 |
+| ------------------ | ---------------------------------------------- | -------------------------------------------------------- |
+| 模型顶层与分组草稿 | F_APPLICATION_DOCUMENT，DOC_TYPE=ontology      | workspace 文件，正常保存、历史、回收与恢复               |
+| 推断候选           | F_APPLICATION_DOCUMENT，DOC_TYPE=ontoCandidate | 独立修订、来源、评审历史，不参与模型合并                 |
+| 文件目录           | 应用 workspace 文档                            | 文件身份和 parentId，不按模块生成目录                    |
+| 本体发布快照       | F_ONTOLOGY_DEFINE                              | 按版本追加，不修改历史 JSON                              |
+| 来源依赖           | F_ONTOLOGY_DEPENDENCY                          | 发布时全量重建（同事务），仅保留最新版本，供影响分析使用 |
 
 对象、动作仍保存在模型和发布快照 JSON 中。F_ONTOLOGY_OBJECT_INDEX、F_ONTOLOGY_ACTION_INDEX 没有生产读取者，已移除其创建和写入；不为未来查询预建派生存储。
 
@@ -24,7 +23,7 @@
 - 顶层模型正文 x-ontology-group 为空，分组模型保存 groupId。DOC_NAME 只是显示文件名，不承担分组身份。
 - OntologyDraftStore 合并当前应用、模块下未删除的 ontology 文档；跨组引用在合并后校验。分组不是候选隔离机制。
 - 合并以默认文件为基底，按分组 key 排序追加 objects/links/actions/policies/lifecycles/functions/projections。策略可在当前分组文件创建，重复 ID 报错，不覆盖；groups/valueTypes 仍由默认文件维护。策略没有 group 字段，归属从 workspace 文档索引和 x-ontology-group 读取。
-- 2026-09-15 起分组 policies 参与合并，并校验 policies.object；此前被忽略的重复或未完成策略会产生诊断，不自动迁移、删除或去重。该兼容修补不改变数据库、接口格式或评审门禁。
+- 分组 policies 参与合并，已声明的 policies.object 仍校验引用；同一策略可关联不同对象的动作，产生待复核警告，不授予执行权限。
 - ontoCandidate 独立保存 candidateId、revision、内容 hash、来源、评审及历史，只有经确认后才用于模型或生成。列表在数据库限定应用/模块/类型和删除状态，按 DOC_NAME、DOC_ID 稳定分页，只读取当前页正文并返回摘要字段。
 - 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，修改正文会推进修订并使过期批准失效。内部 workspace 提交继承同事务项目门禁已验证的原 generation（包括 `0`），无有效 scope 时拒绝；不得重新读取当前代数填充旧任务。
 - 来源和需求引用使用真实工件 ID 与版本/hash；正文、workspace、发布快照不代替 Git 实际提交。
@@ -39,8 +38,8 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 发布触发与历史版本（2026-09-29 核实，同日接入前端）：
 
-- 发布入口：编辑器"模型校验与评审"面板在评审确认后提供单按钮"发布新版本"操作——校验结果中的 warning（排除 ONT-BIND-121）内联列出，勾选"我已复核上述 warning"后携带 `confirmWarnings: true` 发布；REST `POST /app/ontology/publish/{applicationId}/{moduleId}` 仍可直接调用（Swagger/脚本/测试）；MCP 发布工具为下一步待办。门禁链：stage → approve（评审回执，绑定精确内容与分组修订）→ publish（服务端在发布动作内部强制：ONT-PUB-601 error 阻断，ONT-PUB-602 warning 需确认位，未带确认位被拒并返回诊断清单，确认后重发；见 OntologyPublication）。独立的 publication-preview 预检端点与 confirmationToken 令牌已于 2026-09-29 删除——令牌的防内容变化职责由评审回执覆盖。
-- 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；运行时消费（Agent 上下文、影响分析作用域）一律取最新 published 版本。历史行的价值是审计与证据——发布人、时间、来源草稿、依赖 hash 与 `x-publish-review` 回执冻结在版本行上，不可变性保证这些证据可信；重新发布总是从草稿进行，不从旧快照恢复。
+- 发布入口：编辑器设计评审后调用 `POST /app/ontology/publish/{applicationId}/{moduleId}`。门禁链为 stage → approve → publish；评审回执绑定真实内容 hash 与完整分组修订，发布重新使用统一规则，只有 error 阻断。warning 保留供复核，不要求独立确认位，不把 inferred 自动升错。MCP 发布工具仍为下一步待办。
+- 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；Agent 上下文、影响分析作用域取最新 published。历史行保存发布人、时间、来源草稿、依赖 hash 与设计回执用于审计；重新发布总是从草稿进行。
 - 若历史版本要服务 AI/Agent（如两次发布间的演进对比上下文），需先设计对应消费端；不为此预建能力。
 
 ## 4. 依赖索引

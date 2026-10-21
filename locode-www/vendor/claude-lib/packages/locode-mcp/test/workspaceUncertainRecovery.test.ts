@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { createStageRecord, MemoryStageRepository } from '../src/stageRepository.js';
 import { sha256Hex } from '../src/sha256.js';
-import { LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME } from '../src/toolDefinitions.js';
+import {
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME,
+} from '../src/toolDefinitions.js';
 import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
@@ -411,8 +414,28 @@ for (const kind of [
     if (kind === 'publish') ops[0]!.publish = true;
     if (kind === 'stale-identity') ops[0]!.remoteId = 'other';
     await f.repository.update(s);
-    await assert.rejects(f.service.resolveUncertainStage('stage1', true));
+    const before = structuredClone(await f.repository.get('stage1'));
+    for (const confirmResolve of kind === 'update' ? [false, true] : [true]) {
+      await assert.rejects(f.service.resolveUncertainStage('stage1', confirmResolve), (error) => {
+        assert.ok(error instanceof Error);
+        if (['update', 'batch', 'publish'].includes(kind)) {
+          assert.match(error.message, /^WORKSPACE_RESOLUTION_UNSUPPORTED:/);
+          assert.match(error.message, /Existing API updates/);
+          assert.match(error.message, /including read-only use/);
+          assert.match(
+            error.message,
+            /No operation receipt was read or resolver request dispatched/,
+          );
+          assert.ok(error.message.includes(LOCODE_ARTIFACT_COMMIT_TOOL_NAME));
+          assert.match(error.message, /Only after verifying workspaceCommitPending=true/);
+          assert.match(error.message, /committing an undispatched stage writes/);
+          assert.match(error.message, /do not replay, clear or restage/);
+        }
+        return true;
+      });
+    }
     assert.equal(f.calls.length, 0);
+    assert.deepEqual(await f.repository.get('stage1'), before);
   });
 }
 
@@ -423,6 +446,12 @@ test('wire input and runtime classify explicit recovery as a write and preview a
     validateLocodeToolInput(name, { stageId: 's', originalRequestJson: 'injected' }),
   );
   const tool = createLocodeArtifactRuntimeTools({} as never).find((x) => x.name === name)!;
+  assert.match(
+    tool.description,
+    /Existing API updates.*unsupported, including default read-only use/,
+  );
+  assert.match(tool.description, /only after verifying workspaceCommitPending=true/);
+  assert.match(tool.description, /Committing an undispatched stage writes/);
   assert.equal(tool.effects!.external, 'write');
   assert.equal(tool.effects!.observationOnly!({ stageId: 's' }), true);
   assert.equal(tool.effects!.observationOnly!({ stageId: 's', confirmResolve: true }), false);

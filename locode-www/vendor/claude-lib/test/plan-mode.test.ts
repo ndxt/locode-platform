@@ -5,6 +5,8 @@ import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js'
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js'
 import { autoPermission, collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
 import type { PermissionAdapter } from '../packages/core/src/adapters/types.js'
+import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js'
+import type { AgentStreamEvent } from '../packages/core/src/protocol/events.js'
 
 describe('plan mode', () => {
   it('exposes plan mode tools by default and supports disabling them', async () => {
@@ -439,7 +441,7 @@ describe('plan mode', () => {
         cwd: workspace.cwd,
         permissionMode: 'plan',
       })
-      const events = await collect(session.send('try exit'))
+      const events = await collect(session.send({ text: 'try exit', metadata: { chatMode: 'design' } }))
 
       expect(events.some(event =>
         event.type === 'tool_result' &&
@@ -447,6 +449,160 @@ describe('plan mode', () => {
         String(event.result).includes('revise the plan'),
       )).toBe(true)
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'still planning', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it.each([false, true])(
+    'persists approved planning results without later dispatch (user stop: %s)',
+    async (interrupted) => {
+      const workspace = await createTempWorkspace()
+      try {
+        const storage = createMemoryStorageAdapter()
+        const order: string[] = []
+        const writeTranscript = storage.writeTranscript.bind(storage)
+        storage.writeTranscript = async (sessionId, messages, metadata) => {
+          await writeTranscript(sessionId, messages, metadata)
+          if (
+            messages.some((message) => message.role === 'tool' && message.name === 'ExitPlanMode')
+          ) {
+            order.push('approval-saved')
+          }
+        }
+        let modelRequests = 0
+        const model = new ScriptedModel(async () => {
+          if (++modelRequests > 1)
+            throw new Error('An approved planning turn must not call the model again.')
+          return streamEvents([
+            { type: 'message_start', messageId: 'approve' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'exit_plan',
+              name: 'ExitPlanMode',
+              inputDelta: '{}',
+            },
+            {
+              type: 'tool_use_delta',
+              index: 1,
+              toolUseId: 'unrequested_write',
+              name: 'Write',
+              inputDelta: '{"file_path":"source.txt","content":"must not run"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ])
+        })
+        const runtime = await createClaudeCodeAgentRuntime({
+          adapters: {
+            model,
+            workspace: createNodeWorkspaceAdapter(workspace.cwd),
+            permissions: autoPermission(),
+            storage,
+            trace: {
+              emit(event) {
+                order.push(event.name)
+              },
+            },
+          },
+        })
+        const session = await runtime.createSession({
+          cwd: workspace.cwd,
+          sessionId: 'planning-finalize',
+          permissionMode: 'plan',
+        })
+        const events: AgentStreamEvent[] = []
+        for await (const event of session.send({
+          text: 'finish the plan',
+          metadata: { chatMode: 'design' },
+        })) {
+          events.push(event)
+          if (interrupted && event.type === 'tool_result' && event.toolName === 'ExitPlanMode') {
+            session.interrupt('User stopped after approval.')
+          }
+        }
+
+        expect(events.at(-1)).toMatchObject({
+          type: 'result',
+          isError: interrupted,
+          stopReason: interrupted ? 'interrupted' : 'end_turn',
+        })
+        expect(model.requests).toHaveLength(1)
+        expect(order.indexOf('approval-saved')).toBeLessThan(
+          order.indexOf(interrupted ? 'agent.run.failed' : 'agent.run.completed'),
+        )
+        expect(order).not.toContain(interrupted ? 'agent.run.completed' : 'agent.run.failed')
+        await expect(readFile(path.join(workspace.cwd, 'source.txt'), 'utf8')).rejects.toThrow()
+        const messages = await storage.readTranscript(session.id)
+        expect(messages.filter((message) => message.role === 'tool')).toMatchObject([
+          { name: 'ExitPlanMode', toolCallId: 'exit_plan' },
+          { name: 'Write', toolCallId: 'unrequested_write', metadata: { isError: true } },
+        ])
+        expect(
+          messages.find((message) => message.toolCallId === 'exit_plan')?.metadata?.isError,
+        ).not.toBe(true)
+        await expect(session.setMode('assistant')).resolves.toBeUndefined()
+        const restored = await runtime.createSession({
+          cwd: workspace.cwd,
+          sessionId: session.id,
+          resume: true,
+        })
+        expect((await restored.getMessages()).filter((message) => message.role === 'tool')).toEqual(
+          messages.filter((message) => message.role === 'tool'),
+        )
+      } finally {
+        await workspace.cleanup()
+      }
+    },
+  )
+
+  it('continues after an assistant enters plan mode and approval exits it in the same send', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async (request) => {
+        const entered = request.messages.some(
+          (message) => message.role === 'tool' && message.name === 'EnterPlanMode',
+        )
+        const approved = request.messages.some(
+          (message) => message.role === 'tool' && message.name === 'ExitPlanMode',
+        )
+        return streamEvents(
+          approved
+            ? [
+                { type: 'message_start', messageId: 'implement' },
+                { type: 'text_delta', text: 'implementation can continue' },
+                { type: 'message_stop', stopReason: 'stop' },
+              ]
+            : [
+                { type: 'message_start', messageId: entered ? 'exit' : 'enter' },
+                {
+                  type: 'tool_use_delta',
+                  index: 0,
+                  toolUseId: entered ? 'exit_plan' : 'enter_plan',
+                  name: entered ? 'ExitPlanMode' : 'EnterPlanMode',
+                  inputDelta: '{}',
+                },
+                { type: 'message_stop', stopReason: 'tool_calls' },
+              ],
+        )
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(
+        session.send({ text: 'plan then implement', metadata: { chatMode: 'assistant' } }),
+      )
+      expect(model.requests).toHaveLength(3)
+      expect(events.at(-1)).toMatchObject({
+        type: 'result',
+        isError: false,
+        text: 'implementation can continue',
+      })
     } finally {
       await workspace.cleanup()
     }

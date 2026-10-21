@@ -1,7 +1,6 @@
 # 本体维护、绑定与生成
 
-所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-14。
-代码核验：2026-10-14；文档清理基线 `b9177d40d`。
+所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-21。
 
 代码真源：[ontology包](../../../locode-platform-core/src/main/java/net/locode/platform/ontology/)、[ontology插件](../../../locode-www/packages/editor-plugins/ontology/)、[Schema](../../../locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json)。
 
@@ -19,4 +18,10 @@ impact后端已实现双向依赖但尚无用户/Agent入口，编辑器Agent按
 
 ## 表达式边界
 
-当前模型声明和静态检查语义表达式，复用VariableFormula受限子集。target/actor/params/context为设计变量域；未知函数/原始SQL/脚本/凭据/跨租户引用拒绝。旧M1的对象查询、Action preview/execute、FunctionRegistry求值属于暂缓方向，不是现行可调用能力。既有DDE求值语法见 [expressions](../../dde/Description/expressions.md)。
+模型中的表达式是设计声明，target/actor/params/context 是描述变量域。普通本体检查不执行表达式，也不使用 SQL/脚本关键字黑名单模拟运行时安全；既有表达式字段内的凭据字面量仍拒绝。真实求值复用平台受限合同及权限，不由模型声明授权。旧对象查询、Action preview/execute、FunctionRegistry 求值属于暂缓方向。既有 DDE 求值语法见 [expressions](../../dde/Description/expressions.md)。
+
+## 统一检查的维护入口
+
+Schema、结构安全读取视图、引用与语义规则均维护在后台 ontology/validation。OntologyValidationReportService 负责当前文件覆盖、只读快照核对、指纹和文件归属；同模块其他文件读取保存内容。OntologySessionStore 拥有前端报告状态，问题和技术检查复用，不在图或表单中复制必填/引用/业务规则。输入控件和安全图投影继续保留。
+
+修改规则时同步检查正式评审/发布、来源漂移、Agent/MCP、canonical locode-ontology Skill、双语资源与定向测试。删除规则同时删除其专属测试和提示，不添加旧响应/旧码映射器。当前合同见 [诊断](diagnostics.md)，检查不写入用户模型。

@@ -239,7 +239,10 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
                     for (String field : List.of("length", "scale")) {
                         if (!column.containsKey(field)) continue;
                         Object number = column.get(field);
-                        if (!(number instanceof Number amount) || amount.doubleValue() < 0
+                        // JDBC numeric scales can be signed, including Oracle's unspecified -127.
+                        if (!(number instanceof Number amount)
+                                || ("length".equals(field) && amount.doubleValue() < 0)
+                                || amount.doubleValue() < -9007199254740991d
                                 || amount.doubleValue() > 9007199254740991d
                                 || amount.doubleValue() != amount.longValue()) throw invalid("columns");
                     }

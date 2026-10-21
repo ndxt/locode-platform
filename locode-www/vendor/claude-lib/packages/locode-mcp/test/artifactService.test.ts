@@ -5467,8 +5467,13 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
   assert.equal(stats.failed, 1);
 });
 
-for (const acceptancePassed of [true, false]) {
-  test(`lifecycle captures actual write identity for cleanup when acceptance passed=${acceptancePassed}`, async () => {
+for (const [acceptancePassed, cleanupPassed] of [
+  [true, true],
+  [false, true],
+  [true, false],
+  [false, false],
+]) {
+  test(`lifecycle preserves acceptance=${acceptancePassed} and cleanup=${cleanupPassed}`, async () => {
     const requests: Array<{ method: string; pathname: string; search: string; body?: unknown }> =
       [];
     const apiWithTests = {
@@ -5581,7 +5586,7 @@ for (const acceptancePassed of [true, false]) {
         });
       }
       if (parsed.pathname.endsWith('/dde/run/delete-api')) {
-        return jsonResponse({ code: 0, data: null });
+        return jsonResponse({ code: cleanupPassed ? 0 : 500, data: null });
       }
       if (parsed.pathname.endsWith('/dde/info/draft')) {
         return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
@@ -5602,8 +5607,32 @@ for (const acceptancePassed of [true, false]) {
       { fileId: 'save-api' },
     )) as LocodeSavedTestCasesRunResult;
 
-    assert.equal(result.totals.passed, acceptancePassed ? 1 : 0);
-    assert.equal(result.failures.length, acceptancePassed ? 0 : 1);
+    assert.equal(result.totals.passed, acceptancePassed && cleanupPassed ? 1 : 0);
+    assert.equal(result.failures.length, acceptancePassed && cleanupPassed ? 0 : 1);
+    const apiWrite = requests.find((request) =>
+      request.pathname.endsWith('/app/workspace/app1/commit'),
+    );
+    const writtenTests = (
+      readCommitDraft(apiWrite?.body, 'api') as {
+        schemaProps?: { gatewayEditorDocument?: { tests?: Array<Record<string, unknown>> } };
+      }
+    ).schemaProps?.gatewayEditorDocument?.tests;
+    const lastRun = readRecord(writtenTests?.[0]?.lastRun);
+    assert.deepEqual(lastRun.snapshot, { code: 0, data: { id: 101 } });
+    assert.equal(
+      lastRun.error,
+      acceptancePassed
+        ? cleanupPassed
+          ? undefined
+          : 'cleanup failed'
+        : cleanupPassed
+          ? 'lifecycle step failed'
+          : 'lifecycle step failed; cleanup failed',
+    );
+    assert.deepEqual((lastRun.requestLogs as Array<{ response: unknown }>).at(-1)?.response, {
+      code: cleanupPassed ? 0 : 500,
+      data: null,
+    });
     const cleanupRequest = requests.find((request) =>
       request.pathname.endsWith('/dde/run/delete-api'),
     );

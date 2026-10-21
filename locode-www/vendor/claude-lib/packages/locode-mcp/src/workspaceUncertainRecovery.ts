@@ -27,6 +27,8 @@ type FrozenRecoveryScope =
 export type FrozenRecoveryIdentity = FrozenRecoveryIdentityBase & FrozenRecoveryScope;
 
 const hex = /^[a-f0-9]{64}$/;
+const unsupportedScopeMessage =
+  "WORKSPACE_RESOLUTION_UNSUPPORTED: This resolver supports only one unpublished new API or one existing Markdown plan update. Existing API updates, other artifact types and batches are unsupported, including read-only use. No operation receipt was read or resolver request dispatched. Read the original stage and operation receipt first. Only after verifying workspaceCommitPending=true may mcp__locode_artifact__commit read that same stage's original receipt without replaying the write; committing an undispatched stage writes. Preserve unknown records and frozen requests; do not replay, clear or restage them.";
 function required(value: unknown): string {
   if (typeof value !== 'string' || !value.trim() || value !== value.trim())
     throw new Error('WORKSPACE_RESOLUTION_INVALID: missing frozen identity.');
@@ -41,9 +43,7 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     !Array.isArray(stage.payload) ||
     stage.payload.length !== 1
   )
-    throw new Error(
-      'WORKSPACE_RESOLUTION_UNSUPPORTED: only one frozen new API or existing plan update is supported.',
-    );
+    throw new Error(unsupportedScopeMessage);
   const op = request.operations[0];
   const artifact = stage.payload[0];
   if (
@@ -55,9 +55,7 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     !isRecord(artifact) ||
     !isRecord(artifact.input)
   )
-    throw new Error(
-      'WORKSPACE_RESOLUTION_UNSUPPORTED: only unpublished new API or existing plan updates are supported.',
-    );
+    throw new Error(unsupportedScopeMessage);
   const api =
     op.fileType === 'api' &&
     artifact.operation === 'create' &&
@@ -73,10 +71,7 @@ export function frozenRecoveryIdentity(stage: LocodeStageRecord): FrozenRecovery
     op.draft.docType === 'plan' &&
     typeof op.expectedNodeRevision === 'string' &&
     op.expectedNodeRevision.length > 0;
-  if (!api && !plan)
-    throw new Error(
-      'WORKSPACE_RESOLUTION_UNSUPPORTED: only unpublished new API or existing plan updates are supported.',
-    );
+  if (!api && !plan) throw new Error(unsupportedScopeMessage);
   const nodeId = required(op.nodeId);
   const remoteId = required(op.remoteId);
   if (

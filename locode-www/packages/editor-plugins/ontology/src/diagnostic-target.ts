@@ -1,4 +1,3 @@
-import { ontologyText } from './i18n';
 type Entry = Record<string, unknown>;
 const entries = (value: unknown): Entry[] =>
   Array.isArray(value) &&
@@ -8,11 +7,35 @@ const entries = (value: unknown): Entry[] =>
 const starts = (path: string, prefix: string) =>
   path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
 
+/** A server-attributed local array path is exact even when semantic IDs are duplicated. */
+export function localDiagnosticTarget(path: string, local: Entry): string | undefined {
+  const match =
+    /^(?:\$\.)?(objects|links|actions|policies|lifecycles)\[(\d+)\](?:\.properties\[(\d+)\])?/.exec(
+      path,
+    );
+  if (!match) return diagnosticTarget(path, local, local);
+  const collection = match[1]!;
+  const index = Number(match[2]);
+  const entry = entries(local[collection])[index];
+  if (!entry) return undefined;
+  if (collection === 'lifecycles') {
+    const owners = entries(local.objects)
+      .map((object, ownerIndex) => ({ object, ownerIndex }))
+      .filter(({ object }) => object.id === entry.object);
+    return owners.length === 1 ? `objects:${owners[0]!.ownerIndex}` : `lifecycles:${index}`;
+  }
+  if (match[3] !== undefined) {
+    if (collection !== 'objects' || !entries(entry.properties)[Number(match[3])]) return undefined;
+    return `objects:${index}:properties:${Number(match[3])}`;
+  }
+  return `${collection}:${index}`;
+}
+
 /** Resolve merged indexes/semantic paths to local form indexes; never guess across groups or duplicate IDs. */
 export function diagnosticTarget(path: string, merged: Entry, local: Entry): string | undefined {
   // Source/Schema validators emit root-qualified JSON paths.
   if (path.startsWith('$.')) path = path.slice(2);
-  // Provenance diagnostics (ONT-SEM-103 / ONT-SCH-101) address elements by
+  // Provenance schema diagnostics address elements by
   // semantic id inside `provenance.{category}.{id}`; resolve to the element
   // itself so reveal jumps to its definition instead of the provenance map.
   // `properties` entries use the compound key `objectId.propertyId`.
@@ -51,11 +74,7 @@ export function diagnosticTarget(path: string, merged: Entry, local: Entry): str
       .filter(({ entry }) => entry.id === id);
     return localMatches.length === 1 ? `${category}:${localMatches[0]!.index}` : undefined;
   }
-  // Bare ONT-SEM-103 property paths (`properties.{objectId}.{propertyId}`) also
-  // land on the owning object's field.
-  const propertyPath = /^properties\.([^.]+)\.([^.]+)$/.exec(path);
-  if (propertyPath) return propertyTarget(propertyPath[1], propertyPath[2]!);
-  // Lifecycles (ONT-REF-202 / ONT-SEM-107 / ONT-SEM-104…) have no graph node of
+  // Lifecycles (ONT-REF-202 / state or transition diagnostics) have no graph node of
   // their own: reveal jumps to the owning object, whose inspector lists its
   // state machines, and falls back to `lifecycles:{index}` for the advanced
   // JSON view when even the owner is unresolvable.
@@ -129,22 +148,6 @@ export function diagnosticTarget(path: string, merged: Entry, local: Entry): str
       : undefined;
   }
   return undefined;
-}
-
-/** Group is a declared schema field; never infer ownership from a diagnostic's array index. */
-export function diagnosticAttribution(path: string, merged: Entry, local: Entry): string {
-  const target = diagnosticTarget(path, merged, merged);
-  const [collection, index] = (target ?? '').split(':');
-  const entry = collection ? entries(merged[collection])[Number(index)] : undefined;
-  const group = typeof entry?.group === 'string' ? entry.group : undefined;
-  const definition = group ? entries(merged.groups).find((item) => item.id === group) : undefined;
-  const name = typeof definition?.displayName === 'string' ? definition.displayName : group;
-  const location = diagnosticTarget(path, merged, local)
-    ? ontologyText('diagnostictarget.location.currentFile')
-    : ontologyText('diagnostictarget.location.mergedModuleDraftOtherFileOrAdvancedRule');
-  return group
-    ? ontologyText('diagnosticAttribution.group', { location, name, group })
-    : ontologyText('diagnosticAttribution.ungrouped', { location });
 }
 
 const isRecord = (value: unknown): value is Entry =>

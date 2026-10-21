@@ -364,7 +364,7 @@ export function createLocodeWorkspaceAdapter({
             (node.type === 'file' && (!node.remoteId || !node.remoteContentRevision)))
         )
           throw workspaceWriteConflict(
-            `Selected artifact or directory is not synchronized: ${node.path}. New local Markdown may be staged for an explicit artifact commit; other drafts must be synchronized or resolved first. Unrelated drafts are not submitted.`,
+            `Selected artifact or directory is not synchronized: ${node.path} (syncStatus=${String(node.syncStatus)}, missingRemoteId=${node.type === 'file' && !node.remoteId}, missingNodeRevision=${!node.remoteNodeRevision}, missingContentRevision=${node.type === 'file' && !node.remoteContentRevision}). Wait for existing pending/syncing to finish; for error/conflict/recovery, inspect the original sync error or receipt first. Do not replay. Only new local Markdown has a staging exception.`,
           );
         dependencies.set(node.id, node);
         if (!node.parentId) break;

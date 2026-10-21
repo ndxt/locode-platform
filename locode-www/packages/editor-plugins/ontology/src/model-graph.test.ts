@@ -10,7 +10,6 @@ describe('business graph projection', () => {
     const before = JSON.stringify(model);
     const graph = modelGraph(model);
     expect(graph.edges).toEqual([]);
-    expect(graph.issues).toHaveLength(2);
     expect(JSON.stringify(model)).toBe(before);
   });
 
@@ -18,7 +17,6 @@ describe('business graph projection', () => {
     const graph = modelGraph({ objects: [{ id: 'a' }], links: [null, { from: 'a', to: 'a' }] });
     expect(graph.objects).toEqual([]);
     expect(graph.edges).toEqual([]);
-    expect(graph.issues[0]).toContain('原文已保留');
   });
 
   it('projects exact relationship endpoints and cardinality', () => {

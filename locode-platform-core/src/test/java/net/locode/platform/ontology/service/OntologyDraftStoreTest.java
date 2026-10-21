@@ -43,4 +43,26 @@ class OntologyDraftStoreTest {
         Assertions.assertTrue(new SemanticGraphValidator().validate(merged).stream().anyMatch(d -> "ONT-SEM-001".equals(d.getCode())));
         Assertions.assertTrue(new ReferenceValidator().validate(merged).stream().anyMatch(d -> "ONT-REF-202".equals(d.getCode()) && "policies[1].object".equals(d.getPath())));
     }
+    @Test
+    void unreadableCollectionOnlySkipsItsOwnSourceAndNeverMutatesInputs() {
+        JSONObject root = JSONObject.of("objects", JSONArray.of(JSONObject.of("id", "base")),
+                "provenance", "unfinished");
+        JSONObject broken = JSONObject.of("objects", "unfinished");
+        JSONObject healthy = JSONObject.of("objects", JSONArray.of(JSONObject.of("id", "peer")),
+                "provenance", JSONObject.of("objects", JSONObject.of("peer", JSONObject.of("status", "inferred"))));
+        String rootBefore = root.toJSONString();
+        String brokenBefore = broken.toJSONString();
+        String healthyBefore = healthy.toJSONString();
+        JSONObject merged = OntologyDraftStore.mergeDocuments(Map.of("", root, "a", broken, "b", healthy));
+        Assertions.assertEquals(JSONArray.of("base", "peer"), new JSONArray(merged.getJSONArray("objects").stream()
+                .map(value -> ((JSONObject) value).getString("id")).toList()));
+        Assertions.assertTrue(merged.getJSONObject("provenance").getJSONObject("objects").containsKey("peer"));
+        Assertions.assertEquals(rootBefore, root.toJSONString());
+        Assertions.assertEquals(brokenBefore, broken.toJSONString());
+        Assertions.assertEquals(healthyBefore, healthy.toJSONString());
+        JSONObject rootBroken = JSONObject.of("objects", 42);
+        JSONObject fromPeer = OntologyDraftStore.mergeDocuments(Map.of("", rootBroken, "b", healthy));
+        Assertions.assertEquals("peer", fromPeer.getJSONArray("objects").getJSONObject(0).getString("id"));
+    }
+
 }

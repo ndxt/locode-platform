@@ -32,7 +32,6 @@ function definition(value = 0) {
       { id: 'request', properties: [{ id: 'amount', constraints: [{ rule: 'gt', value }] }] },
     ],
     'x-design-review': { status: 'approved', reviewId: 'isolated-review' },
-    'x-publish-review': { receiptId: 'isolated-receipt' },
     'x-business-note': 'keep-business-fields',
   };
 }
@@ -176,7 +175,6 @@ async function fixture(
         content.version.baseVersion = 19;
         content.version.state = 'draft';
         delete content['x-design-review'];
-        delete content['x-publish-review'];
         return {
           expected: intendedProjection(path),
           actual: {

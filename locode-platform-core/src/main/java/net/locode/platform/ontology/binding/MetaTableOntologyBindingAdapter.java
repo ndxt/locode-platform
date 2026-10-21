@@ -299,11 +299,8 @@ public class MetaTableOntologyBindingAdapter {
         }
 
         JSONObject key = new JSONObject();
-        // 无主键表退化用首列占位并留诊断线索（校验器会报 ONT-SEM-023 复核）
-        key.put("properties", keyProps.isEmpty()
-                ? new JSONArray().fluentAdd(toSemanticId(sortedColumns.isEmpty()
-                        ? "id" : sortedColumns.get(0).getColumnName()))
-                : keyProps);
+        // Preserve the table source even when its schema declares no primary key.
+        key.put("properties", keyProps);
         JSONObject keySource = new JSONObject()
                 .fluentPut("kind", "table")
                 .fluentPut("tableId", table.getTableId())

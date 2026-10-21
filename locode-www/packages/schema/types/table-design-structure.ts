@@ -103,16 +103,19 @@ export function collectTableDesignStructureIssues(value: unknown): TableDesignSt
         for (const flag of ['isPrimaryKey', 'isForeignKey', 'notNull', 'autoIncrement'])
           if (Object.hasOwn(column, flag) && typeof column[flag] !== 'boolean')
             fail(`${columnTarget}.${flag}`, 'Canonical source flags must be booleans.');
+        // JDBC numeric scale is signed, including Oracle's unspecified scale -127.
         for (const size of ['length', 'scale'])
           if (
             Object.hasOwn(column, size) &&
             (typeof column[size] !== 'number' ||
               !Number.isSafeInteger(column[size]) ||
-              column[size] < 0)
+              (size === 'length' && column[size] < 0))
           )
             fail(
               `${columnTarget}.${size}`,
-              'Canonical source sizing must be a nonnegative safe integer.',
+              size === 'length'
+                ? 'Canonical source length must be a nonnegative safe integer.'
+                : 'Canonical source scale must be a safe integer.',
             );
         for (const field of ['label', 'comment', 'fieldType', 'propertyName', 'defaultValue'])
           if (Object.hasOwn(column, field) && typeof column[field] !== 'string')

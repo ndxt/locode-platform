@@ -170,19 +170,16 @@ it('keeps raw backend role errors in their original language during a switch', a
   expect(execute).toHaveBeenCalledTimes(1);
 });
 
-it('projects translated help while preserving model labels and cardinality identifiers', async () => {
+it('preserves business labels and canonical cardinality identifiers across locales', async () => {
   const value = {
-    objects: [{ id: 'a' }, { id: 'a' }, { id: 'b' }],
+    objects: [{ id: 'a' }, { id: 'b' }],
     links: [{ id: 'ab', displayName: '业务关联', from: 'a', to: 'b', cardinality: 'one-to-many' }],
   };
   const before = JSON.stringify(value);
-  expect(modelGraph(value).issues[0]).toContain('对象 ID');
+  const chinese = modelGraph(value).edges[0]?.label;
   await changeLocale('en-US');
-  expect(modelGraph(value).issues[0]).toBe('Object ID missing or duplicated: a');
+  expect(modelGraph(value).edges[0]?.label).toBe(chinese);
   expect(JSON.stringify(value)).toBe(before);
-  const error = new OntologyUiError('modelGraph.objectIdentityInvalid', { id: '原始ID' });
-  await changeLocale('zh-CN');
-  expect(ontologyErrorText(error)).toBe('对象 ID 缺失或重复：原始ID');
 });
 
 it('creates the same canonical defaults under both locales', async () => {
@@ -192,6 +189,6 @@ it('creates the same canonical defaults under both locales', async () => {
   expect(createModelDraft(model, { kind: 'object' })).toEqual(chinese);
   expect(chinese.model.objects).toEqual([
     ...model.objects,
-    { id: 'object_12345678', key: { properties: [] }, properties: [] },
+    { id: 'object_12345678', properties: [] },
   ]);
 });

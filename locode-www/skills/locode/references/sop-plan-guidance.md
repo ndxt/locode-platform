@@ -1,7 +1,7 @@
 # Markdown plans and optional SOP guidance
 
 Use for a development framework, roadmap, plan or advice about the next useful step. The ordinary
-Markdown document and the developer's instructions describe the work; SOP adds no execution gate,
+Markdown document and the developer's instructions describe the work; SOP adds no machine execution gate,
 binding, task parser, progress state or Agent mode. Planning alone never authorizes implementation.
 
 ## Understand and tailor the work
@@ -23,6 +23,49 @@ numbering are optional; neither a heading nor a task ID is an execution prerequi
 current work and keep later work coarse. Link bulky designs and test results rather than copying
 them into the plan. Separate saved draft, structural checks, publication, runtime and business
 acceptance in the progress text.
+
+## Offer optional user-confirmation steps
+
+When the planned work includes the following deliverables, ask together which applicable
+confirmation steps the developer wants to add. Reuse explicit choices already made; do not ask
+about absent work, add all steps by default or treat silence as agreement.
+
+| Planned work                                                      | Optional step to offer                                                                                                          |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Requirement analysis producing or revising a requirement document | Developer checks, edits and confirms the requirement document before dependent design/development                               |
+| Table-structure design or change                                  | Developer checks, edits and confirms the saved table design before dependent implementation or physical DDL                     |
+| Ontology design                                                   | Developer checks, edits and confirms the model, then publishes it through the existing native ontology review/publication route |
+
+Write selected steps as ordinary work items after their deliverables and before the dependent
+work. State what the developer will inspect and which subsequent work waits. Remove declined or
+inapplicable suggestions; do not impose a new review requirement on already confirmed unchanged
+work. An ontology publication step uses `locode-ontology`'s actual native route; currently the
+developer completes review/publication in the ontology editor. Saving a draft is not publication.
+Without a selected publication requirement, supported reviewed-draft generation remains available.
+
+For delegated execution, the selected confirmation step is a user-agreed boundary for the current
+work: prepare, save and normally verify the actual deliverables before it. Keep later work in the
+plan instead of registering the whole plan or a confirmation flag as current ledger targets.
+Do not delete existing targets, alter checks or hide uncertain operations to create a boundary.
+
+At that boundary, show the actual file/link and relevant changes in an ordinary response and
+finish the current turn, asking the developer to inspect, edit and reply in chat when confirmed.
+Do not leave an unanswered question card open while expecting an ordinary chat reply. Planning
+choices can still use the existing user-question tool. If changes are requested, apply them within
+scope or let the developer edit, read the current result, and present the revised result for
+confirmation. A general instruction to execute the plan, permission to use tools or approval of
+the plan itself does not approve future deliverables.
+Reuse confirmation for unchanged results; no special confirmation phrase is required.
+
+When the developer confirms the shown result (for example, "已确认，请继续"), mark that work item
+confirmed in the ordinary Markdown plan and continue the remaining assigned work without asking
+again whether to continue. This plan note is sufficient; do not also maintain an approval flag in
+the engine or execution ledger. If saving the note fails, report that document issue without
+turning it into another confirmation or repeating the completed work.
+
+Use no SOP checkpoint, approval state, plan parser or automatic ledger binding. Declining an optional confirmation step
+does not waive existing DDL/publication permissions. Only work that actually depends on the
+unconfirmed result waits; do not turn it into a policy for unrelated work.
 
 ## Resolve and save an ordinary document
 

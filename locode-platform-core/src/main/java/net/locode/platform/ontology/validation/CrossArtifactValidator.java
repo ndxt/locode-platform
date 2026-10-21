@@ -2,6 +2,7 @@ package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
@@ -16,22 +17,25 @@ public class CrossArtifactValidator {
 
     public static final String CODE_STATE_INVALID = "ONT-SEM-106";
     public static final String CODE_TRANSITION_ACTION_TARGET = "ONT-SEM-107";
+    public static final String CODE_POLICY_TARGET_MISMATCH = "ONT-SEM-109";
 
     public List<OntologyDiagnostic> validate(JSONObject definition) {
         List<OntologyDiagnostic> diagnostics = new ArrayList<>();
         if (definition == null) {
             return diagnostics;
         }
+        if (definition.containsKey("objects") && definition.get("objects") == null) { return diagnostics; }
         Map<String, JSONObject> objects = mapById(definition.getJSONArray("objects"));
-        Map<String, JSONObject> links = mapById(definition.getJSONArray("links"));
+        Map<String, JSONObject> links = definition.containsKey("links") && definition.get("links") == null
+                ? null : mapById(definition.getJSONArray("links"));
         Map<String, JSONObject> lifecycles = lifecycleByObject(definition.getJSONArray("lifecycles"));
-        validateLifecycles(definition, objects, diagnostics);
+        validateLifecycles(definition, diagnostics);
         validateActionEffects(definition, objects, links, lifecycles, diagnostics);
+        validatePolicyTargets(definition, diagnostics);
         return diagnostics;
     }
 
-    private void validateLifecycles(JSONObject definition, Map<String, JSONObject> objects,
-                                    List<OntologyDiagnostic> diagnostics) {
+    private void validateLifecycles(JSONObject definition, List<OntologyDiagnostic> diagnostics) {
         JSONArray lifecycles = definition.getJSONArray("lifecycles");
         Map<String, JSONObject> actions = mapById(definition.getJSONArray("actions"));
         if (lifecycles == null) {
@@ -41,7 +45,6 @@ public class CrossArtifactValidator {
             JSONObject lifecycle = lifecycles.getJSONObject(i);
             String lifecycleId = lifecycle.getString("id");
             String objectId = lifecycle.getString("object");
-            JSONObject object = objects.get(objectId);
             JSONArray actionTransitions = lifecycle.getJSONArray("transitions");
             if (actionTransitions != null) {
                 for (int j = 0; j < actionTransitions.size(); j++) {
@@ -49,7 +52,7 @@ public class CrossArtifactValidator {
                     JSONObject action = actions.get(transition.getString("action"));
                     // Missing action references are diagnosed by ReferenceValidator.
                     if (action != null && !StringUtils.equals(objectId, action.getString("target"))) {
-                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                                 CODE_TRANSITION_ACTION_TARGET,
                                 "lifecycles." + lifecycleId + ".transitions[" + j + "].action",
                                 "生命周期转换引用的动作目标 " + action.getString("target")
@@ -57,16 +60,6 @@ public class CrossArtifactValidator {
                                 "CrossArtifactValidator").addRelated("action", action.getString("id")));
                     }
                 }
-            }
-            Set<String> propertyIds = propertyIds(object);
-            String stateProperty = lifecycle.getString("stateProperty");
-            if (StringUtils.isNotBlank(stateProperty) && !propertyIds.contains(stateProperty)) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
-                        ReferenceValidator.CODE_DANGLING,
-                        "lifecycles." + lifecycleId + ".stateProperty",
-                        "生命周期状态属性 " + objectId + "." + stateProperty + " 不存在",
-                        "CrossArtifactValidator")
-                        .addRelated("object", objectId));
             }
             Set<String> states = new HashSet<>();
             JSONArray stateArray = lifecycle.getJSONArray("states");
@@ -145,7 +138,7 @@ public class CrossArtifactValidator {
         String effectProperty = effect.getString("property");
         if (StringUtils.isNotBlank(effectProperty)
                 && !StringUtils.equals(effectProperty, lifecycle.getString("stateProperty"))) {
-            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                     "ONT-SEM-003", path + ".property",
                     "动作 " + actionId + " 的状态 effect 属性 " + effectProperty
                             + " 与生命周期状态属性 " + lifecycle.getString("stateProperty")
@@ -185,12 +178,33 @@ public class CrossArtifactValidator {
             objectId = propertyRef.substring(0, separator);
             propertyId = propertyRef.substring(separator + 1);
         }
-        if (!propertyIds(objects.get(objectId)).contains(propertyId)) {
+        JSONObject target = objects.get(objectId);
+        if (target != null && target.containsKey("properties") && target.get("properties") == null) { return; }
+        if (!propertyIds(target).contains(propertyId)) {
             diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                     ReferenceValidator.CODE_DANGLING, path + ".property",
                     "动作 effect 引用的属性 " + objectId + "." + propertyId + " 不存在",
                     "CrossArtifactValidator")
                     .addRelated("object", objectId));
+        }
+    }
+
+    private void validatePolicyTargets(JSONObject definition, List<OntologyDiagnostic> diagnostics) {
+        Map<String, JSONObject> policies = mapById(definition.getJSONArray("policies"));
+        JSONArray actions = definition.getJSONArray("actions");
+        if (actions == null) { return; }
+        for (int i = 0; i < actions.size(); i++) {
+            JSONObject action = actions.getJSONObject(i);
+            JSONObject security = action.getJSONObject("security");
+            JSONObject policy = security == null ? null : policies.get(security.getString("policy"));
+            if (policy != null && StringUtils.isNotBlank(action.getString("target"))
+                    && StringUtils.isNotBlank(policy.getString("object"))
+                    && !StringUtils.equals(action.getString("target"), policy.getString("object"))) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                        CODE_POLICY_TARGET_MISMATCH, "actions." + action.getString("id") + ".security.policy",
+                        I18nSupport.getMessage("warning.ontology.policy_target"),
+                        "CrossArtifactValidator").addRelated("policy", policy.getString("id")));
+            }
         }
     }
 
@@ -208,7 +222,7 @@ public class CrossArtifactValidator {
 
     private void checkDangling(List<OntologyDiagnostic> diagnostics, Map<String, JSONObject> known,
                                String id, String path, String kind) {
-        if (StringUtils.isNotBlank(id) && !known.containsKey(id)) {
+        if (known != null && StringUtils.isNotBlank(id) && !known.containsKey(id)) {
             diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                     ReferenceValidator.CODE_DANGLING, path,
                     "悬空引用：" + path + " 指向不存在的 " + kind + " " + id,
@@ -218,15 +232,19 @@ public class CrossArtifactValidator {
 
     private Map<String, JSONObject> mapById(JSONArray array) {
         Map<String, JSONObject> result = new HashMap<>();
+        Set<String> duplicateIds = new HashSet<>();
         if (array == null) {
             return result;
         }
         for (int i = 0; i < array.size(); i++) {
             JSONObject item = array.getJSONObject(i);
             if (StringUtils.isNotBlank(item.getString("id"))) {
-                result.put(item.getString("id"), item);
+                if (result.putIfAbsent(item.getString("id"), item) != null) {
+                    duplicateIds.add(item.getString("id"));
+                }
             }
         }
+        duplicateIds.forEach(result::remove);
         return result;
     }
 

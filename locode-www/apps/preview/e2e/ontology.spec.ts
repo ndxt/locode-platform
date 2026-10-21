@@ -1,10 +1,85 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 test.describe.configure({ timeout: 90_000 });
-async function open(page: Page) {
-  await page.goto('/ontology-e2e.html');
+async function open(page: Page, validation = false) {
+  await page.goto(`/ontology-e2e.html${validation ? '?validation=1' : ''}`);
   await expect(page.locator('.react-flow__node-businessObject')).toHaveCount(2);
   await expect(page.getByText('模型概况', { exact: true })).toBeVisible();
+}
+async function validationTransport(page: Page) {
+  const state = {
+    fail: false,
+    moduleWarning: false,
+    requests: [] as Array<{ fileId: string; content: string }>,
+  };
+  await page.route('**/__ontology-fixture__/app/ontology/draft/validate/**', async (route) => {
+    const input = route.request().postDataJSON() as { fileId: string; content: string };
+    state.requests.push(input);
+    if (state.fail) {
+      await route.abort('failed');
+      return;
+    }
+    let definition: Record<string, unknown> = {};
+    const diagnostics: Array<Record<string, unknown>> = [];
+    try {
+      definition = typeof input.content === 'string' ? JSON.parse(input.content) : input.content;
+    } catch {
+      diagnostics.push({
+        severity: 'error',
+        code: 'ONT-SCH-101',
+        path: '$',
+        localPath: '$',
+        fileId: input.fileId,
+        message: '统一服务：JSON 无法解析',
+      });
+    }
+    const firstLink = Array.isArray(definition.links)
+      ? (definition.links[0] as { to?: unknown } | undefined)
+      : undefined;
+    if (firstLink?.to === 'missingObject')
+      diagnostics.push({
+        severity: 'error',
+        code: 'ONT-REF-202',
+        path: '$.links[0].to',
+        localPath: '$.links[0].to',
+        fileId: input.fileId,
+        message: '统一服务：关联目标不存在',
+      });
+    if (state.moduleWarning)
+      diagnostics.push({
+        severity: 'warning',
+        code: 'ONT-BIND-120',
+        path: 'objects.external',
+        localPath: '$.objects[0]',
+        fileId: 'external',
+        message: '其他分组的需求内容已变化',
+      });
+    await route.fulfill({
+      json: {
+        rulesVersion: 'tracking-1',
+        inputHash: JSON.stringify(input),
+        generation: '7',
+        draftRevisions: { '': 1 },
+        definition,
+        diagnostics,
+        sources: [
+          {
+            fileId: input.fileId,
+            name: input.fileId === 'ontology' ? '库存本体论' : '第二个模型',
+            group: '',
+            definition,
+          },
+          {
+            fileId: 'external',
+            name: '其他分组',
+            group: 'shared',
+            definition: { objects: [{ id: 'external' }] },
+          },
+        ],
+      },
+    });
+  });
+  return state;
 }
 const viewportTransform = (page: Page) =>
   page.locator('.ontology-flow .react-flow__viewport').getAttribute('style');
@@ -54,10 +129,11 @@ test('narrow console keeps labels on one line and scrolls tabs without hiding wi
 test('model issues follow unsaved content in the console and leave the canvas clear', async ({
   page,
 }, testInfo) => {
-  await open(page);
+  const backend = await validationTransport(page);
+  await open(page, true);
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
   const panel = page.getByTestId('host-bottom-panel');
-  await expect(panel.getByRole('tab', { name: '校验与发布', exact: true })).toBeVisible();
+  await expect(panel.getByRole('tab', { name: /^校验与发布/ })).toBeVisible();
   await panel.getByRole('tab', { name: /^问题/ }).click();
   await expect(page.locator('.ontology-graph-issues')).toHaveCount(0);
   const original = await source(page);
@@ -65,9 +141,7 @@ test('model issues follow unsaved content in the console and leave the canvas cl
   current.links[0].to = 'missingObject';
   const json = page.getByRole('textbox', { name: '文档 JSON' });
   await json.fill(JSON.stringify(current, null, 2));
-  await expect(
-    panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true }),
-  ).toBeVisible();
+  await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: '返回模型画布' }).click();
   await expect(page.locator('.ontology-graph-issues')).toHaveCount(0);
   await expect(page.getByText(/^模型问题/)).toHaveCount(0);
@@ -76,20 +150,59 @@ test('model issues follow unsaved content in the console and leave the canvas cl
       label.replace(/\s*\d+$/, '').trim(),
     ),
   ).toEqual(['问题', '设计', '校验与发布', '文件资源', '版本管理']);
+  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
+  await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toBeVisible();
+  await expect(panel.getByText('ONT-REF-202', { exact: false })).toBeVisible();
+  await panel.getByRole('tab', { name: /^问题/ }).click();
   await page.screenshot({ path: testInfo.outputPath('ontology-console-problems.png') });
   await page.getByText('第二个模型', { exact: true }).click();
-  await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toHaveCount(0);
   await page.getByText('库存本体论', { exact: true }).click();
-  await expect(
-    panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true }),
-  ).toBeVisible();
+  await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toBeVisible();
   await source(page);
   await json.fill(JSON.stringify(original, null, 2));
-  await expect(panel.getByText('关系 申请明细 的端点不存在或不唯一', { exact: true })).toHaveCount(
-    0,
-  );
+  await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toHaveCount(0);
+  expect(
+    backend.requests.some(
+      (request) => JSON.parse(request.content).links?.[0]?.to === 'missingObject',
+    ),
+  ).toBe(true);
+  expect(backend.requests.length).toBeLessThan(15);
+});
+
+test('unified report shares module filtering, raw parse errors and stale failure state', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const backend = await validationTransport(page);
+  backend.moduleWarning = true;
+  await open(page, true);
+  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+  const panel = page.getByTestId('host-bottom-panel');
+  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await expect(panel.getByText('当前文件 0 条 / 模块 1 条')).toBeVisible();
+  await panel.getByLabel('检查范围').selectOption('module');
+  await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
+  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
+  await expect(panel.getByLabel('检查范围')).toHaveValue('module');
+  await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
+  backend.fail = true;
+  await panel.getByRole('button', { name: '技术检查', exact: true }).click();
+  await expect(panel.getByText('检查失败，旧结果已过期')).toBeVisible();
+  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await expect(panel.getByText('检查失败，旧结果已过期')).toBeVisible();
+  await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
+  await expect(panel.getByText('此范围没有问题。')).toHaveCount(0);
+  backend.fail = false;
+  await source(page);
+  const json = page.getByRole('textbox', { name: '文档 JSON' });
+  await json.fill('{ invalid raw');
+  await expect(panel.getByText('统一服务：JSON 无法解析', { exact: false })).toBeVisible();
+  expect(backend.requests.at(-1)?.content).toBe('{ invalid raw');
+  await expect(panel.getByText('当前文件 1 条 / 模块 2 条')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('ontology-unified-report.png') });
+  expect(errors).toEqual([]);
 });
 
 test('field editing, shared history, JSON and file switches retain context', async ({ page }) => {
@@ -132,31 +245,91 @@ test('field editing, shared history, JSON and file switches retain context', asy
   expect(errors).toEqual([]);
 });
 
-test('Inspector yields docked AI space, honors manual reopening, and preserves the conversation', async ({
+test('Inspector and AI remain independently visible across ontology selection, files and panel modes', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
-  const restore = page.getByRole('button', { name: 'AI 已临时收起 · 恢复' });
-  await expect(restore).toBeVisible();
-  await expect(restore).toHaveCSS('position', 'absolute');
-  expect((await restore.boundingBox())!.y).toBeGreaterThan(650);
-  await expect(page.getByLabel('AI 会话')).toBeHidden();
-  await restore.click();
-  await page.getByLabel('AI 会话').fill('保留我的会话');
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(page.getByLabel('AI 会话')).toBeVisible();
-  await page.getByRole('button', { name: '切换检查器' }).click();
-  await expect(page.getByLabel('AI 会话')).toHaveValue('保留我的会话');
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(restore).toBeVisible();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(page.getByLabel('AI 会话')).toHaveValue('保留我的会话');
-  await page.getByRole('button', { name: /浮动.*AI|弹出.*AI/ }).click();
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(page.getByLabel('AI 会话')).toBeVisible();
-  await expect(restore).toBeHidden();
+  const conversation = page.getByLabel('AI 会话', { exact: true });
+  const inspector = page.locator('.inspector__file-id');
+  const inspectorToggle = page.getByRole('button', { name: '切换检查器', exact: true });
+  const frame = page.locator('[data-auxiliary-panel-mode]');
+  const draft = '检查器与助手独立开关时保留此未发送草稿';
+  await expect(conversation).toBeVisible();
+  await conversation.fill(draft);
+  const originalConversation = await conversation.elementHandle();
+  if (!originalConversation) throw new Error('Assistant conversation did not mount');
+  const assertConversationRetained = async () => {
+    await expect(conversation).toBeVisible();
+    await expect(conversation).toHaveValue(draft);
+    expect(
+      await conversation.evaluate(
+        (element, original) => element === original,
+        originalConversation,
+      ),
+    ).toBe(true);
+  };
+  const toggleInspector = async (visible: boolean) => {
+    await inspectorToggle.click();
+    if (visible) await expect(inspector).toBeVisible();
+    else await expect(inspector).toBeHidden();
+    await assertConversationRetained();
+  };
+
+  for (const width of [1366, 1100]) {
+    await page.setViewportSize({ width, height: 768 });
+    if (width === 1100) {
+      await page.getByRole('button', { name: '切换侧边栏', exact: true }).click();
+    }
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+    await toggleInspector(false);
+    await toggleInspector(true);
+    await toggleInspector(false);
+    await page.getByRole('button', { name: '打开属性栏', exact: true }).click();
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+
+    await toggleInspector(false);
+    await objectHeader(page).click();
+    await expect(inspector).toBeVisible();
+    await expect(page.getByText('对象属性', { exact: true })).toBeVisible();
+    await assertConversationRetained();
+    await toggleInspector(false);
+    await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+    await expect(inspector).toBeVisible();
+    await expect(page.getByRole('region', { name: '字段编辑面板' })).toBeVisible();
+    await assertConversationRetained();
+    await page.getByRole('button', { name: '关闭底部面板', exact: true }).click();
+
+    for (const file of ['出库接口', '库存 ER', '第二个模型', '库存本体论']) {
+      await page.getByText(file, { exact: true }).click();
+      await assertConversationRetained();
+    }
+    await expect(inspector).toBeVisible();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    await page.screenshot({ path: testInfo.outputPath(`ontology-inspector-ai-${width}.png`) });
+
+    await page.getByRole('button', { name: '弹出AI Agents', exact: true }).click();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    await toggleInspector(false);
+    await toggleInspector(true);
+    for (const file of ['出库接口', '库存 ER', '库存本体论']) {
+      await page.getByText(file, { exact: true }).click();
+      await assertConversationRetained();
+      await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    }
+    await page.getByRole('button', { name: '将AI Agents恢复停靠', exact: true }).click();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    await assertConversationRetained();
+    const assistantToggle = page.getByRole('button', { name: 'AI Agents', exact: true });
+    await assistantToggle.click();
+    await expect(conversation).toBeHidden();
+    await expect(inspector).toBeVisible();
+    await assistantToggle.click();
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+  }
 });
 
 async function add(page: Page, name: string) {

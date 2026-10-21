@@ -1,9 +1,11 @@
 # 数据处理节点
 
-所属领域：dde。更新日期：2026-10-14；当前Java/Gateway合同为真源。保留调用表和阅读示例，原运行实现叙述由源码替代；算子全集不由旧章节数量限定。
+所属领域：dde。更新日期：2026-10-21；当前Java/Gateway合同为真源。保留调用表和阅读示例，原运行实现叙述由源码替代；算子全集不由旧章节数量限定。
 
 
 数据处理节点用于对流程中的数据集进行转换、过滤、计算、合并等操作。这些节点不直接访问数据库,而是在内存中对已有的数据集进行处理。
+
+四个常用算子的选用：`map` 将一个主输入映射成新数据集；`append` 在已有目标中派生或覆盖字段；`define-data` 从请求、会话及其他已有数据集中组装新格式；`assignment` 只向其他节点已存在的数据集或其字段赋值，不能以自身节点 ID 为目标。新建数据集使用 `define-data`，下游读取被赋值目标，而不是 assignment 节点 ID。内建当前用户数据为 `__session_user`。
 
 ---
 
@@ -11,29 +13,29 @@
 
 ### 功能说明
 
-map 节点对数据集中的字段进行映射转换,可以重命名字段、计算新字段、格式化数据等。类似于 SQL 中的 `SELECT` 子句。
+map 节点以一个主输入对象或数组逐行生成新结果，只保留映射字段并保存到当前节点 ID，不回写输入。表达式可用 `__.` 访问其他已有全局数据集，但不自动关联多个数组。
 
 ### callParams 参数说明
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
 | `data` | object | 是 | 输入数据集,使用 variable 格式引用 |
-| `fieldMap` | object | 是 | 字段映射规则,使用 list-as-map 格式 |
+| `fieldMap` | object | 是 | key 为输出字段名，value 为逐行表达式字符串；也支持 list-as-map 的 key/value 行 |
 | `normalize` | object/array | 否 | 对映射结果应用受限标准化函数：`trim`、`lower`、`upper`、`collapseWhitespace`、`nullIfBlank`、`string`、`number`、`coalesce:默认值` |
 
 **fieldMap 映射规则:**
 
 fieldMap 中的每个条目定义一个输出字段:
 
-- `key`: 输出的新字段名。
-- `template`: 映射表达式。直接写字段名表示取原字段值;以 `=` 开头表示使用表达式计算。
+- key：输出的新字段名。
+- value：直接写逐行表达式，不加 `=` 或 `template` 包装；`list-as-map` 也使用 `value` 保存表达式字符串，避免按根上下文提前求值。
 
 表达式语法支持:
-- 字段引用: `=sourceField`
-- 算术运算: `=price * quantity`
-- 字符串拼接: `=lastName + firstName`
-- 条件表达式: `=score >= 60 ? "及格" : "不及格"`
-- 内置函数: `=toUpperCase(name)`, `=formatDate(createTime, "yyyy-MM-dd")`
+- 字段引用：`sourceField`
+- 算术运算：`price * quantity`
+- 条件表达式：`if(score >= 60, "及格", "不及格")`
+- 全局数据：`__.rates.exchangeRate`
+- 内置函数：`formatdate(createTime, "yyyy-MM-dd")`
 
 ### 示例
 
@@ -49,14 +51,11 @@ fieldMap 中的每个条目定义一个输出字段:
       "value": "orderList"
     },
     "fieldMap": {
-      "__type__": "list-as-map",
-      "value": [
-        { "key": "订单编号", "template": "=orderNo" },
-        { "key": "客户名称", "template": "=customerName" },
-        { "key": "商品总价", "template": "=price * quantity" },
-        { "key": "折扣价", "template": "=price * quantity * discount" },
-        { "key": "下单日期", "template": "=formatDate(createTime, \"yyyy-MM-dd\")" }
-      ]
+      "订单编号": "orderNo",
+      "客户名称": "customerName",
+      "商品总价": "price * quantity",
+      "折扣价": "price * quantity * discount",
+      "下单日期": "formatdate(createTime, \"yyyy-MM-dd\")"
     }
   }
 }
@@ -92,12 +91,9 @@ fieldMap 中的每个条目定义一个输出字段:
       "value": "scoreList"
     },
     "fieldMap": {
-      "__type__": "list-as-map",
-      "value": [
-        { "key": "studentName", "template": "=name" },
-        { "key": "totalScore", "template": "=score" },
-        { "key": "level", "template": "=score >= 90 ? \"优秀\" : (score >= 60 ? \"及格\" : \"不及格\")" }
-      ]
+      "studentName": "name",
+      "totalScore": "score",
+      "level": "if(score >= 90, \"优秀\", if(score >= 60, \"及格\", \"不及格\"))"
     }
   }
 }
@@ -210,13 +206,13 @@ filter 节点根据表达式条件过滤数据集中的记录,保留满足条件
 
 ### 功能说明
 
-append 节点向现有数据集中追加新的计算字段。与 map 节点的区别在于:map 节点只保留 fieldMap 中定义的字段(相当于 SELECT),而 append 节点保留原有所有字段,并额外添加新字段。
+append 节点在现有目标中派生或覆盖字段，保留其他字段并写回原目标；后续仍读取该目标数据集，不读取 append 节点 ID。它不是向数组追加记录。逐行表达式与 map 相同。
 
 ### callParams 参数说明
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
-| `targetData` | string | 是 | 目标数据集引用(数据集名称) |
+| `targetData` | object | 是 | 其他已有目标数据集，使用 leftValue 格式 |
 | `fieldMap` | object | 是 | 新增字段的映射,键为字段名,值为表达式字符串 |
 
 ### 示例
@@ -226,11 +222,11 @@ append 节点向现有数据集中追加新的计算字段。与 map 节点的�
   "nodeId": "append_001",
   "nodeType": "append",
   "callParams": {
-    "targetData": "orderList",
+    "targetData": { "__type__": "leftValue", "value": "orderList" },
     "fieldMap": {
       "totalAmount": "price * quantity",
-      "formattedDate": "formatDate(createTime, \"yyyy年MM月dd日\")",
-      "isUrgent": "priority == \"high\" ? true : false"
+      "formattedDate": "formatdate(createTime, \"yyyy年MM月dd日\")",
+      "isUrgent": "priority == \"high\""
     }
   }
 }
@@ -258,14 +254,14 @@ append 节点向现有数据集中追加新的计算字段。与 map 节点的�
 
 ### 功能说明
 
-assignment 节点用于对流程上下文(bizData)中的变量进行赋值操作,支持直接赋值、追加、合并、属性设置和删除等多种模式。
+assignment 节点用于修改其他节点已存在的数据集或其字段，支持直接赋值、追加、合并和删除。禁止以自身节点 ID 或其子路径为目标；新建数据集使用 define-data。
 
 ### callParams 参数说明
 
 | 参数名 | 类型 | 必填 | 说明 |
 |--------|------|------|------|
-| `assignType` | string | 是 | 赋值类型,见下表 |
-| `targetData` | object | 否 | 目标变量,使用 leftValue 格式(部分类型需要) |
+| `assignType` | string | 否 | 赋值类型，默认 assign，见下表 |
+| `targetData` | object | 是 | 其他已有数据集或字段，使用 leftValue 格式 |
 | `property` | string | 否 | 属性名(property/delete 类型使用) |
 | `data` | any | 否 | 赋值数据,可以是任意值 |
 
@@ -276,7 +272,7 @@ assignment 节点用于对流程上下文(bizData)中的变量进行赋值操作
 | `assign` | 直接赋值 | 将 data 的值直接赋给 targetData 指定的变量 |
 | `append` | 追加 | 将 data 追加到 targetData(数组类型)末尾 |
 | `merge` | 合并 | 将 data 合并到 targetData(对象类型)中 |
-| `property` | 设置属性 | 将 data 赋值给 targetData 的 property 指定的属性 |
+| `property` | 当前实现缺陷 | 实际删除属性且未使用 data；设置字段使用 assign 加目标字段路径 |
 | `delete` | 删除 | 删除 targetData 的 property 指定的属性 |
 
 ### 示例
@@ -301,7 +297,7 @@ assignment 节点用于对流程上下文(bizData)中的变量进行赋值操作
 }
 ```
 
-执行后 bizData 中会新增或覆盖 currentUser 变量。
+前提是 currentUser 已由其他节点创建；执行后覆盖该数据集。其余示例的 selectedItems、configData、orderInfo、tempData 同样必须先存在。
 
 **示例 2: 追加数组元素**
 
@@ -346,12 +342,11 @@ assignment 节点用于对流程上下文(bizData)中的变量进行赋值操作
   "nodeId": "assignment_004",
   "nodeType": "assignment",
   "callParams": {
-    "assignType": "property",
+    "assignType": "assign",
     "targetData": {
       "__type__": "leftValue",
-      "value": "orderInfo"
+      "value": "orderInfo.status"
     },
-    "property": "status",
     "data": "completed"
   }
 }

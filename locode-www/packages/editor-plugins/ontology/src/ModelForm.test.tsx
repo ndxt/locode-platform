@@ -154,7 +154,6 @@ it('creation picker cancellation does not edit, and choosing an object creates o
   expect(app.replaceDocument).toHaveBeenCalledTimes(1);
   expect(app.latest().objects[1]).toMatchObject({
     id: expect.stringMatching(/^object_/),
-    key: { properties: [] },
     properties: [],
   });
   expect(screen.queryByRole('dialog')).toBeNull();

@@ -1,95 +1,79 @@
 # 本体诊断合同
 
-所属领域：ontology。状态：诊断DTO/稳定代码族；运行Schema与校验器为真源。更新日期：2026-10-14。
-代码核验：2026-10-14；文档清理基线 `b9177d40d`。
+所属领域：ontology。状态：当前统一报告与规则合同。更新日期：2026-10-21。
+运行 Schema 与后端 OntologyValidationService 是规则真源；前端图投影不维护业务诊断。
 
-## 1. 诊断 DTO
+## 定位和级别
 
-后端、MCP 和前端对同一诊断显示相同的 `code`/`path`，禁止各自翻译。
+本体可选，用于 ShenBi 的结构化需求分析、需求确认和实现跟踪。缺少对象业务键、尚无实现、推断待确认、未引用的元素、生命周期终态或环不产生逐项诊断。inferred 与缺省绑定仍保留为事实，发布不会自动变成 verified 或已实现。
+
+error 用于结构无法解释、稳定 ID 重复、已填内部引用无效或歧义、来源越权/身份无法证明，以及既有绑定字段内的凭据字面量。warning 用于业务描述矛盾、同名或别名重叠、跨对象策略关联、授权范围内来源失效/漂移及实现契约差异。warning 不需要第二次确认，也不在发布时升为 error。真实执行权限、隐藏字段过滤、工件发布及运行验收保持各自合同。
+
+## 唯一只读报告
+
+`POST /app/ontology/draft/validate/{applicationId}/{moduleId}`
+
+界面传 `{fileId, content, expectedGeneration}`；content 可以是未保存的原始 JSON 字符串或对象。后台授权真实应用/模块，从 workspace 的 fileId 对应原生文档，只替换当前文件，其他同模块文件使用保存内容。无覆盖请求时检查模块保存版本，供 MCP 和脚本使用。两种输入均返回同一种报告，不接受旧数组响应。
 
 ```json
 {
-  "severity": "error",
-  "code": "ONT-SEM-023",
-  "path": "objects.orderItem",
-  "message": "缺少稳定业务键（对象必须声明 id 属性）",
-  "source": { "kind": "validator", "name": "SemanticGraphValidator" },
-  "related": [{ "kind": "table", "id": "T_ORDER_ITEM" }],
-  "suggestions": [
+  "rulesVersion": "2026-10-21",
+  "inputHash": "后台实际输入的SHA-256",
+  "generation": "7",
+  "draftRevisions": { "": 3, "sales": 2 },
+  "definition": {},
+  "sources": [
+    { "fileId": "文件ID", "name": "业务模型", "group": "", "definition": {} }
+  ],
+  "diagnostics": [
     {
-      "label": "以主键列 ITEM_ID 作为业务键",
-      "autofix": "add-key-property",
-      "params": { "object": "orderItem", "column": "ITEM_ID" }
+      "severity": "error",
+      "code": "ONT-REF-202",
+      "path": "actions.submit.target",
+      "fileId": "文件ID",
+      "localPath": "actions[0].target",
+      "message": "已声明的对象引用不存在",
+      "source": { "kind": "validator", "name": "ReferenceValidator" }
     }
   ]
 }
 ```
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| severity | `error` / `warning` / `info` | error 阻断发布；warning 需人工确认后可发布（确认留痕）；info 仅提示 |
-| code | string | 稳定错误码，格式 `ONT-{族}-{序号}`，定稿后不复用、不改义 |
-| path | string | 定义内 JSON 路径（`objects.order.properties.status`），前端点击可跳转定位 |
-| message | string | 中文描述，可含来源名称 |
-| source | object | 产生诊断的校验器（kind=validator/schema/drift/policy/ci，name=校验器名） |
-| related | array | 关联来源工件（可选，多个），如 `{kind:"table",id:"T_ORDER"}`、`{kind:"dde-api",id:"API_X"}` |
-| suggestions | array | 修复建议（可选，多个）；`autofix` 为登记的自动修复动作 ID，存在时前端显示"自动修复"按钮 |
+检查不保存、不同步覆盖正文、不创建评审或发布。输入指纹包含实际正文、来源与修订；检查前后核对 generation、workspace revision 和完整分组修订。发生变化则拒收报告，不给旧正文盖上新修订。
 
-## 2. 错误码族
+原始 JSON 不可解析时返回结构错误，不能回退保存版本显示通过。结构校验隔离坏集合/元素/字段，后续遍历只读取安全部分，仍检查独立的正常部分，不在原文中自动修复。
 
-| 族 | 号段 | 覆盖 | 主要校验器 |
-| --- | --- | --- | --- |
-| ONT-NAME | 0xx | 命名与描述规范 | DefinitionSchemaValidator |
-| ONT-SEM | 0xx | 语义图：键、重复定义、冲突、引用健康 | SemanticGraphValidator |
-| ONT-SCH | 1xx | JSON Schema 结构校验（后端 networknt Draft 2020-12） | DefinitionSchemaValidator |
-| ONT-BIND | 1xx | 来源绑定漂移（来源仍存但内容变化，stale） | DriftDetector |
-| ONT-REF | 2xx | 引用悬空（本体内引用、实现工件已删除，broken） | ReferenceValidator |
-| ONT-POL | 0xx | 权限与安全配置 | PolicyValidator |
-| ONT-VER | 3xx | 版本与依赖 | OntologyManager / DependencyValidator |
-| ONT-IMPL | 4xx | 实现契约（参数/返回/状态字段匹配） | ImplementationValidator |
-| ONT-SEC | 5xx | 禁止内容（SQL/脚本/凭据/未登记函数） | DefinitionSchemaValidator / PolicyValidator |
+## 文件归属与界面状态
 
-约定：号段按族固定，不连号使用、预留扩展空间；同一问题只产出一个 code；诊断可关联多个 related 和多个 suggestions。
+path 是合并模型路径，localPath 是来源文件内路径。重复 ID 不按 ID 覆盖映射；诊断可使用 `related: [{kind:"ontology-file", id:"文件ID", localPath:"objects[0]"}]` 保留多个来源。其他 related 与 suggestions 仍为可选说明数据，不表示自动修复已执行。
 
-## 3. 错误码表（v1 首批）
+问题页、技术检查、文件标记共用一份会话报告。两页均可按当前文件/整个模块筛选，显示相同范围、数量、级别、code 和来源。固定说明输入为“当前文件编辑内容 + 其他本体文件已保存内容”；多个分组同时编辑时，先保存其他分组再检查。
 
-| code | severity | message 模板 | 自动修复 | 说明 |
-| --- | --- | --- | --- | --- |
-| ONT-NAME-001 | info | 建议为 {element} 补充中文描述 | — | 命名规范 |
-| ONT-NAME-002 | info | 语义 ID {id} 建议改用 slug 形式 | — | 可读性 |
-| ONT-SEM-001 | error | 重复定义：{element} 与 {other} 指向同一业务对象（含同义词命中） | — | ONT-EXT-002 冲突检测 |
-| ONT-SEM-002 | error | 跨模块命名冲突：{id} 在 {module} 已定义为不同语义 | — | ONT-EXT-002 |
-| ONT-SEM-003 | error | 属性语义矛盾：{property} 在多处绑定冲突来源或类型不一致 | — | ONT-EXT-002 |
-| ONT-SEM-023 | error | 缺少稳定业务键（对象必须声明 id 属性） | `add-key-property` | 效果图已用 |
-| ONT-SEM-102 | warning | {element} 未被任何动作或投影引用（纸上建模预警） | — | 对应 §17.1 指标 |
-| ONT-SEM-103 | warning | inferred 元素未经用户确认 | `mark-reviewed` | 发布检查以 error 级别报出 |
-| ONT-SEM-104 | info | 生命周期状态 {state} 没有后继转换；如为终态可忽略 | — | 状态死路提示，不阻断发布 |
-| ONT-SEM-105 | info | 生命周期存在状态环 {cycle}；如业务允许循环可忽略 | — | 状态环提示，不阻断发布 |
-| ONT-SEM-106 | warning | 生命周期状态 {state} 或状态字段未在对象/流程中正确声明 | — | 跨工件状态一致性提示 |
-| ONT-SCH-101 | error | 结构校验失败：{ajvPath} {ajvMessage} | — | 后端 networknt 错误映射，path 用 instanceLocation |
-| ONT-BIND-110 | warning | 来源 {table}.{column} 类型已变更（stale） | `sync-binding-hash` | 效果图已用 |
-| ONT-BIND-111 | warning | 来源 {artifact} 内容 hash 与绑定不一致（stale） | `sync-binding-hash` | 漂移检测 |
-| ONT-BIND-120 | info | 需求段落 {sectionId} 内容已变化，请复核 | `sync-requirement-hash` | 需求溯源（ADR-9：提示级，不阻断） |
-| ONT-BIND-121 | warning | 需求引用 {sectionId} 匹配失败（锚点与标题均失效），请重新绑定 | — | 需求溯源 |
-| ONT-REF-201 | error | 引用的 {artifactType} {artifactId} 已删除（broken） | `remove-dangling-implementation`（降级为 manual 绑定） | 效果图已用 |
-| ONT-REF-202 | error | 悬空引用：{path} 指向不存在的 {targetKind} {targetId} | `remove-dangling-ref` | link.from/to、transition.action、enumRef、functionRef、policyRef、group |
-| ONT-REF-203 | warning | {path} 引用了 inferred 状态的元素 {targetId} | — | 发布检查升为 error |
-| ONT-POL-031 | warning | {risk} 级动作缺少确认配置（confirmation） | `set-confirmation-required` | 效果图已用 |
-| ONT-POL-032 | error | irreversible-write 动作 {action} 不允许标记 executable | — | m0 权限矩阵硬性规则 |
-| ONT-POL-033 | warning | 敏感属性 {property}（hide）出现在投影或 AI 上下文中 | `remove-from-projection` | 防泄露 |
-| ONT-POL-034 | error | {risk} 级动作 {action} 缺少策略锚点或审计 | — | 高风险动作发布门禁 |
-| ONT-POL-035 | warning | {risk} 级动作 {action} 未声明幂等键 | `add-idempotency-key` | 防止重复确认/执行 |
-| ONT-VER-301 | error | 保存冲突：baseVersion {base} 落后于当前 {current} | — | 乐观并发 |
-| ONT-VER-302 | warning | 来源工件版本变化：{artifact} {oldVer} → {newVer} | `accept-dependency-version` | 依赖版本治理 |
-| ONT-IMPL-401 | error | 动作参数与实现 {optApiId} 的参数契约不匹配：{detail} | — | DDE 契约对账 |
-| ONT-IMPL-402 | error | 生命周期状态属性 {property} 在流程 {flowCode} 中无对应字段 | — | 流程状态字段对账 |
-| ONT-IMPL-403 | error | 只读动作不得声明写入型 effect（{kind}） | — | 防止 query/read 动作产生隐式写入 |
-| ONT-IMPL-405 | error | Function {id} 的实现类型或实现引用无效 | — | Function 实现目录对账 |
-| ONT-IMPL-406 | error | 工作流 {flowCode} 的固定版本 {version} 不存在 | — | 流程版本对账 |
-| ONT-SEC-501 | error | 定义包含禁止内容：{kind}（原始 SQL/任意脚本/凭据/未登记函数/无边界数据源） | — | §6.1 禁止字段 |
+界面保留未检查、检查中、已完成、已过期、检查失败状态。编辑、连接/身份变化或已知远端修订变化使结果过期；旧响应不能覆盖新输入。网络失败保留上次结果并说明失败，不能用空列表冒充无问题。技术检查强制刷新同入口，不运行另一套校验。
 
-## 4. suggestions与界面修复边界
+## 当前规则
 
-suggestions是诊断建议数据，不等同已实现的自动修复注册执行器。代码可返回add-key-property/sync-binding-hash/mark-reviewed等建议；当前编辑器批量操作只有清理失效来源绑定、移除无效生命周期转换、确认选定推断元素，且只影响当前文件。跨分组须打开对应文件，身份/关系/业务确认不可无条件批量批准。修复后重新技术检查、设计评审和发布，见 [评审合同](review-and-publication.md)。
+| code                     | 级别    | 含义                                             |
+| ------------------------ | ------- | ------------------------------------------------ |
+| ONT-SCH-101              | error   | JSON、核心字段/已填绑定结构、类型、枚举错误      |
+| ONT-SEM-001              | error   | 同类元素稳定 ID 重复                             |
+| ONT-SEM-003/106/107      | warning | 状态描述、属性效果或动作目标待核对               |
+| ONT-SEM-108              | warning | 对象名称/别名重叠                                |
+| ONT-SEM-109              | warning | 动作与策略关联不同对象，待复核                   |
+| ONT-REF-202              | error   | 已填内部引用不存在或不唯一，包括显式业务键       |
+| ONT-REF-201              | warning | 已证明在授权范围内的来源或实现失效               |
+| ONT-IMPL-401/403/405/406 | warning | 参数、读写效果、Function 或流程版本待实现/待核对 |
+| ONT-BIND-110/111/120/121 | warning | 类型/hash/需求内容变化或需求锚点失效             |
+| ONT-SEC-501              | error   | 既有对应字段中的凭据字面量                       |
+| ONT-SEC-502              | error   | 明确越权，拒绝读取详情                           |
+| ONT-SEC-503              | error   | 来源身份或授权范围无法证明，拒绝读取详情         |
 
-显示保持code/path一致，severity决定error阻断、warning复核、info参考；所有提交门禁仍由服务端强制。已删除独立Studio效果图，不把旧界面颜色/按钮预案视为现行承诺。
+只有在当前授权范围内已证明身份的失效来源才降为 warning。未知、无权和已删除不是同一情况，不扫描其他租户寻找被删资源。来源检查先于外部详情对账；错误不能通过降警告绕过。
+
+SQL/脚本关键字黑名单、普通模型执行策略门禁、warning 确认链与前端规则副本已删除。实际表达式执行继续遵循平台执行入口合同。全平台仍可使用 info，但本体本轮不新增提示级规则；稳定 code 不复用旧含义。
+
+## 评审与消费
+
+编辑报告只作诊断。评审和发布仍检查保存版本，绑定真实 reviewId、内容 hash、完整修订及项目 generation。error 阻断相应操作，warning 供复核。模型设计确认不代表业务批准、授权或工件可执行。
+
+Agent/MCP 使用同一报告并核对输入与修订；沿用既有选中元素、模型依据和上下文过滤，不增加全依赖闭包、局部批准协议、检查历史表或持久缓存。详见 [评审发布](review-and-publication.md)。

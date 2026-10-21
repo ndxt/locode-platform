@@ -49,7 +49,7 @@ public class OntologyDefineController extends BaseController {
     private ApplicationManager applicationManager;
 
     @Autowired
-    private OntologyValidationService ontologyValidationService;
+    private OntologyValidationReportService ontologyValidationReportService;
 
     @Autowired
     private OntologyDriftDetector ontologyDriftDetector;
@@ -277,22 +277,16 @@ public class OntologyDefineController extends BaseController {
         return ontologyImpactService.analyzeElement(ontologyId, fromType, fromId);
     }
 
-    @Operation(summary = "校验本体草稿", description = "对合并后的草稿运行结构/引用/语义图校验，"
-            + "返回按 error→warning→info 排序的诊断列表（诊断格式见 m1/ontology-diagnostics-codes.md）")
+    @Operation(summary = "只读检查本体", description = "当前文件正文覆盖保存版本，与同模块其他已保存文件合并；返回含输入指纹、修订与文件归属的统一报告，不保存或评审")
     @PostMapping("/draft/validate/{applicationId}/{moduleId}")
     @WrapUpResponseBody
-    public List<OntologyDiagnostic> validateDraft(
+    public JSONObject validateDraft(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            HttpServletRequest request) {
+            @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, false);
-        JSONObject draft = ontologyManager.getMergedDraft(applicationId, moduleId);
-        if (draft == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "未找到模块 " + moduleId + " 的本体草稿");
-        }
-        return ontologyValidationService.validate(draft);
+        return ontologyValidationReportService.validate(applicationId, moduleId, body);
     }
 
     @Operation(summary = "读取合并后的本体草稿", description = "默认文档与全部分组文档合并为一个逻辑定义，不存在返回 null")
@@ -339,21 +333,19 @@ public class OntologyDefineController extends BaseController {
     }
 
     @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务；"
-            + "存在 warning 时须确认后提交（confirmWarnings=true），error 级诊断始终阻断")
+            + "使用统一诊断结果，error 级诊断阻断发布")
     @PostMapping("/publish/{applicationId}/{moduleId}")
     @WrapUpResponseBody
     @Transactional
     public OntologyDefine publishOntology(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            @RequestBody(required = false) JSONObject review,
             HttpServletRequest request) {
         return write(applicationId, moduleId, request, () -> {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, true);
         OntologyDefine define = ontologyManager.publishOntology(
-                applicationId, moduleId, currentUser.getUserCode(),
-                review != null && review.getBooleanValue("confirmWarnings"));
+                applicationId, moduleId, currentUser.getUserCode());
         logOperation(applicationId, "publish",
                 "发布本体：" + define.getOntologyId() + " v" + define.getVersion(), currentUser, request);
         return define;

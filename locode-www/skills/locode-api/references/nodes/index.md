@@ -24,13 +24,13 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-data-proc
 
-- `append` -> `gateway-data-proc/append.md` - 在指定的数据集中添加新的属性或修改属性; ports: input:in:array, output:out:array
-- `assignment` -> `gateway-data-proc/assignment.md` - 给数据集赋值；直接赋值可创建新的顶层数据集; ports: input:in:any, output:out:any
+- `append` -> `gateway-data-proc/append.md` - 在已有目标数据集的行中派生或覆盖字段，保留其他字段并写回原目标; ports: input:in:array, output:out:array
+- `assignment` -> `gateway-data-proc/assignment.md` - 向指定目标赋值；生成时只使用已有的其他数据集或属性，不对当前节点自身赋值; ports: input:in:any, output:out:any
 - `check` -> `gateway-data-proc/check.md` - 对数据集中的数据按照规则进行校验，返回校验不通过的数据和错误信息; ports: input:in:array, output:out:array
 - `compare` -> `gateway-data-proc/compare.md` - 比较两个数据集之间的变化; ports: old:in:array, new:in:array, output:out:object
 - `cross-table` -> `gateway-data-proc/cross-table.md` - 交叉制表，主要功能是行转列; ports: input:in:array, output:out:array
 - `decipher` -> `gateway-data-proc/decipher.md` - 对数据进行解密; ports: input:in:any, output:out:any
-- `define-data` -> `gateway-data-proc/define-data.md` - 根据描述语言生成一个新的数据集; ports: output:out:object
+- `define-data` -> `gateway-data-proc/define-data.md` - 从请求、会话及其他已有数据集组装新的对象或数据集; ports: output:out:object
 - `desensitize` -> `gateway-data-proc/desensitize.md` - 对数据中的敏感数据进行脱敏操作; ports: input:in:array, output:out:array
 - `encrypt` -> `gateway-data-proc/encrypt.md` - 对数据进行对称加密; ports: input:in:any, output:out:any
 - `filter` -> `gateway-data-proc/filter.md` - 通过对指定数据集的数据筛选，生成新的数据集; ports: input:in:array, output:out:array
@@ -38,7 +38,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `inter-line` -> `gateway-data-proc/inter-line.md` - 类似 Oracle lag/lead 函数，在同一分组中按排序进行跨行操作; ports: input:in:array, output:out:array
 - `intersect` -> `gateway-data-proc/intersect.md` - 求出两个集合的交集数据，按主键比较; ports: left:in:array, right:in:array, output:out:array
 - `join` -> `gateway-data-proc/join.md` - 类似数据库 JOIN 操作，对两个数据集进行左右连接; ports: left:in:array, right:in:array, output:out:array
-- `map` -> `gateway-data-proc/map.md` - 将对象或数组中的内容通过表达式映射生成新对象或数组; ports: input:in:any, output:out:any
+- `map` -> `gateway-data-proc/map.md` - 以一个主输入数据集逐行映射新的节点结果；表达式可用 __. 引用其他数据集; ports: input:in:any, output:out:any
 - `minus` -> `gateway-data-proc/minus.md` - 求两个集合的差集数据，筛选主数据中主键不在从数据集中的记录; ports: main:in:array, sub:in:array, output:out:array
 - `script` -> `gateway-data-proc/script.md` - 仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果; ports: input:in:any, output:out:any
 - `signature` -> `gateway-data-proc/signature.md` - 对文件或数据进行数字签名与验签，支持 SM2_WITH_SM3 算法; ports: input:in:any, output:out:any

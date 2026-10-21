@@ -5,7 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.Md5Encoder;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.ontology.binding.OntologyDriftDetector;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
 import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.po.OntologyDefine;
@@ -16,7 +16,6 @@ import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
 import net.locode.platform.ontology.utils.OntologyIdentity;
-import net.locode.platform.ontology.utils.OntologyPublication;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -29,6 +28,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /**
@@ -54,8 +54,6 @@ public class OntologyManagerImpl implements OntologyManager {
     private OntologyValidationService ontologyValidationService;
     @Autowired
     private OntologyAccess access;
-    @Autowired
-    private OntologyDriftDetector driftDetector;
 
     @Override
     @Transactional(readOnly = true)
@@ -95,7 +93,6 @@ public class OntologyManagerImpl implements OntologyManager {
         version.put("number", currentNumber + 1);
         version.put("baseVersion", currentNumber);
         version.put("state", STATE_DRAFT);
-        definition.remove("x-publish-review");
         definition.remove(OntologyDesignReview.FIELD);
         draftStore.saveLockedDraft(document, definition, userCode);
         if (StringUtils.isNotBlank(groupId)) {
@@ -104,7 +101,6 @@ public class OntologyManagerImpl implements OntologyManager {
                 JSONObject rootDefinition = JSONObject.parseObject(root.getDocContent());
                 JSONObject rootVersion = rootDefinition.getJSONObject("version");
                 if (rootVersion != null) { rootVersion.put("state", STATE_DRAFT); }
-                rootDefinition.remove("x-publish-review");
                 rootDefinition.remove(OntologyDesignReview.FIELD);
                 draftStore.saveLockedDraft(root, rootDefinition, userCode);
             }
@@ -118,7 +114,8 @@ public class OntologyManagerImpl implements OntologyManager {
     public JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions) {
         var app = access.requireModule(applicationId, moduleId, true);
         ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
-        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        Map<String, JSONObject> sourceDocuments = draftStore.getDraftDocuments(applicationId, moduleId);
+        JSONObject merged = sourceDocuments.isEmpty() ? null : OntologyDraftStore.mergeDocuments(sourceDocuments);
         if (merged == null || StringUtils.isBlank(root.getDocContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体根草稿");
         }
@@ -127,7 +124,7 @@ public class OntologyManagerImpl implements OntologyManager {
         if (!OntologyDesignReview.sameRevisions(revisions, expectedRevisions)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿修订已变化，请重新读取");
         }
-        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validateDocuments(sourceDocuments);
         if (ontologyValidationService.hasBlockingError(diagnostics)) {
             ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体存在阻断诊断，不能暂存评审");
             error.setObjectData(diagnostics);
@@ -158,7 +155,6 @@ public class OntologyManagerImpl implements OntologyManager {
         JSONObject definition = JSONObject.parseObject(root.getDocContent());
         definition.put(OntologyDesignReview.FIELD, receipt);
         definition.getJSONObject("version").put("state", state);
-        definition.remove("x-publish-review");
         draftStore.saveLockedDraft(root, definition, access.currentUser());
     }
 
@@ -167,12 +163,13 @@ public class OntologyManagerImpl implements OntologyManager {
     public JSONObject getGenerationContext(String applicationId, String moduleId) {
         var app = access.requireModule(applicationId, moduleId, true);
         JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
-        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        Map<String, JSONObject> sourceDocuments = draftStore.getDraftDocuments(applicationId, moduleId);
+        JSONObject merged = sourceDocuments.isEmpty() ? null : OntologyDraftStore.mergeDocuments(sourceDocuments);
         if (merged == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体草稿");
         access.requireScope(merged, app, moduleId);
         OntologyDesignReview.requireApproved(merged, revisions);
         // Approval protects model edits; referenced platform artifacts can change independently.
-        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validateDocuments(sourceDocuments);
         if (ontologyValidationService.hasBlockingError(diagnostics)) {
             ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "已评审模型的来源或工件校验失败，请修复后重新获取生成上下文");
@@ -192,18 +189,13 @@ public class OntologyManagerImpl implements OntologyManager {
 
     @Override
     public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode) {
-        return publishOntology(applicationId, moduleId, userCode, false);
-    }
-
-    @Override
-    public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
-                                           boolean warningsConfirmed) {
         var app = access.requireModule(applicationId, moduleId, true);
         if (!StringUtils.equals(userCode, access.currentUser())) {
             throw OntologyAccess.denied();
         }
         draftStore.lockDraft(applicationId, moduleId, null);
-        JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
+        Map<String, JSONObject> sourceDocuments = draftStore.getDraftDocuments(applicationId, moduleId);
+        JSONObject merged = sourceDocuments.isEmpty() ? null : OntologyDraftStore.mergeDocuments(sourceDocuments);
         if (merged == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "未找到模块 " + moduleId + " 的本体草稿");
@@ -214,22 +206,19 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         access.requireScope(merged, app, moduleId);
         ontologyId = OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, ontologyId);
-        // Both publish overloads require the same reviewed content and group revisions.
+        // Publication requires the reviewed content and current group revisions.
         // Check before adding publication metadata, which is not part of the reviewed draft.
         OntologyDesignReview.requireApproved(merged, draftStore.getRevisions(applicationId, moduleId));
 
-        JSONArray objects = merged.getJSONArray("objects");
-        if (objects == null || objects.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少对象（objects 为空）");
-        }
-        // 发布门禁：error 级诊断阻断发布（诊断列表放入 objectData 供前端展示）；
-        // warning 复核回执绑定当前内容与分组修订，info 仅提示
-        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
-        if (!ontologyValidationService.hasBlockingError(diagnostics)) {
-            diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
+        // Publication uses the same diagnostic severity as design checks.
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validateDocuments(sourceDocuments);
+        if (ontologyValidationService.hasBlockingError(diagnostics)) {
+            ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.ontology.publish.validation"));
+            error.setObjectData(diagnostics);
+            throw error;
         }
         merged.put("x-draft-revisions", draftStore.getRevisions(applicationId, moduleId));
-        OntologyPublication.enforce(merged, diagnostics, warningsConfirmed, userCode);
         JSONObject scope = merged.getJSONObject("scope");
         String topUnit = scope == null ? null : scope.getString("topUnit");
         if (StringUtils.isBlank(topUnit)) {

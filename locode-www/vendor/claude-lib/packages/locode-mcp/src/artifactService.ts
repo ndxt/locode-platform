@@ -513,10 +513,11 @@ export class LocodeArtifactService {
   /** Per-invocation transport; stage ownership, epochs and cache invalidation remain shared. */
   withRequestSignal(signal: AbortSignal): LocodeArtifactService {
     signal.throwIfAborted();
+    const options = { ...this.options };
+    delete options.projectGeneration;
     return new LocodeArtifactService(
       {
-        ...this.options,
-        projectGeneration: undefined,
+        ...options,
         mcpClientId: this.mcpClientId,
         stageRepository: this.stageRepository,
         client: this.client.withRequestSignal(signal),
@@ -997,7 +998,7 @@ export class LocodeArtifactService {
     );
   }
 
-  /** 校验模块合并草稿，返回 ONT-* 诊断列表（error→warning→info） */
+  /** 只读检查模块保存内容，返回包含输入指纹、修订、文件归属及诊断的统一报告。 */
   async validateOntologyDraft(applicationId: string, moduleId: string): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/draft/validate/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
@@ -4431,6 +4432,8 @@ export class LocodeArtifactService {
       input,
       signal,
     );
+    if (evidence.actual.generation !== this.projectGeneration.require())
+      throw new Error('Ontology diagnostic report belongs to a different project generation.');
     return {
       ...evidence,
       identity: {
@@ -7193,6 +7196,7 @@ async function runSavedApiLifecycleTestCase(options: {
       break;
     }
   }
+  const snapshot = options.requestLogs.at(-1)?.response;
   let cleanupFailed = false;
   for (const step of options.content.cleanupSteps ?? []) {
     const passed = await runSavedApiStep(step, {
@@ -7211,8 +7215,14 @@ async function runSavedApiLifecycleTestCase(options: {
     options.logs,
     options.requestLogs,
     options.assertionResults,
-    options.requestLogs.at(-1)?.response,
-    cleanupFailed ? 'cleanup failed' : failed ? 'lifecycle step failed' : undefined,
+    snapshot,
+    failed
+      ? cleanupFailed
+        ? 'lifecycle step failed; cleanup failed'
+        : 'lifecycle step failed'
+      : cleanupFailed
+        ? 'cleanup failed'
+        : undefined,
   );
 }
 

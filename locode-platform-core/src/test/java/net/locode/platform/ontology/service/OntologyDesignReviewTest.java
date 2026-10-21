@@ -13,6 +13,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 
 class OntologyDesignReviewTest {
     @Test
@@ -39,15 +40,16 @@ class OntologyDesignReviewTest {
         JSONObject model = definition();
         JSONObject revisions = JSONObject.of("", 1);
         Mockito.when(store.getMergedDraft("a", "m")).thenReturn(model);
+        Mockito.when(store.getDraftDocuments("a", "m")).thenAnswer(call -> Map.of("", model));
         Mockito.when(store.getRevisions("a", "m")).thenReturn(revisions);
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
         JSONObject stage = OntologyDesignReview.stage(model, revisions, "u");
         model.put(OntologyDesignReview.FIELD, stage);
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", true));
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
         model.put(OntologyDesignReview.FIELD, OntologyDesignReview.approve(model, revisions,
                 stage.getString("reviewId"), stage.getString("contentHash"), "u", "checked"));
         model.put("displayName", "changed after review");
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", true));
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
         model.remove("displayName");
         Mockito.when(store.getRevisions("a", "m")).thenReturn(JSONObject.of("", 1, "group", 1));
         Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
@@ -105,8 +107,10 @@ class OntologyDesignReviewTest {
         root.setDocContent(definition().toJSONString());
         Mockito.when(store.lockDraft("a", "m", null)).thenReturn(root);
         Mockito.when(store.getMergedDraft("a", "m")).thenAnswer(call -> JSONObject.parseObject(root.getDocContent()));
+        Mockito.when(store.getDraftDocuments("a", "m"))
+                .thenAnswer(call -> Map.of("", JSONObject.parseObject(root.getDocContent())));
         Mockito.when(store.getRevisions("a", "m")).thenReturn(JSONObject.of("", 1));
-        Mockito.when(validator.validate(Mockito.any())).thenReturn(List.of());
+        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(List.of());
         Mockito.doAnswer(call -> { root.setDocContent(((JSONObject) call.getArgument(1)).toJSONString()); return null; })
                 .when(store).saveLockedDraft(Mockito.eq(root), Mockito.any(), Mockito.eq("session-user"));
         JSONObject stage = manager.stageDraft("a", "m", JSONObject.of("", 1));
@@ -118,16 +122,25 @@ class OntologyDesignReviewTest {
         Assertions.assertEquals(stage.getString("contentHash"), context.getString("contentHash"));
         context.getJSONObject("definition").put("ontologyId", "mutated-copy");
         Assertions.assertEquals("test", JSONObject.parseObject(root.getDocContent()).getString("ontologyId"));
+        List<OntologyDiagnostic> unrelatedImplementation = List.of(new OntologyDiagnostic(
+                "warning", "ONT-IMPL-401", "actions.unrelated.implementation",
+                "Implementation parameters changed", "test"));
+        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(unrelatedImplementation);
+        JSONObject warningContext = manager.getGenerationContext("a", "m");
+        Assertions.assertFalse(warningContext.getBooleanValue("runnable"));
+        Assertions.assertEquals(stage.getString("contentHash"), warningContext.getString("contentHash"));
+        Assertions.assertEquals("inferred", warningContext.getJSONObject("definition")
+                .getJSONObject("provenance").getJSONObject("objects").getJSONObject("request").getString("status"));
         // A source can disappear without changing the approved model or its revisions.
         List<OntologyDiagnostic> brokenSources = List.of(new OntologyDiagnostic(
                 "error", "ONT-SEC-502", "$.objects[0].key.source.tableId",
                 "来源不在授权范围内", "OntologySourceScope"));
-        Mockito.when(validator.validate(Mockito.any())).thenReturn(brokenSources);
+        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(brokenSources);
         Mockito.when(validator.hasBlockingError(brokenSources)).thenReturn(true);
         Assertions.assertThrows(ObjectException.class, () -> manager.getGenerationContext("a", "m"));
         Assertions.assertEquals("approved", JSONObject.parseObject(root.getDocContent())
                 .getJSONObject("version").getString("state"));
-        Mockito.when(validator.validate(Mockito.any())).thenReturn(List.of());
+        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(List.of());
         Assertions.assertFalse(manager.getGenerationContext("a", "m").getBooleanValue("runnable"));
         JSONObject changed = JSONObject.parseObject(root.getDocContent());
         changed.put("displayName", "edited after review");

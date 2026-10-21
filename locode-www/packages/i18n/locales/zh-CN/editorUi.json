@@ -584,7 +584,6 @@
     "fileLoadFailed": "文件加载失败",
     "retry": "重试",
     "resizeBottomPanel": "调整底部面板高度",
-    "restoreAssistant": "AI 已临时收起 · 恢复",
     "pageUpdated": "页面配置已更新"
   },
   "inspectorChrome": {

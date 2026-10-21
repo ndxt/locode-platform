@@ -55,7 +55,8 @@ try {
         const revisions = await request(`/app/ontology/draft/revisions/${suffix}`);
         const draft = await request(`/app/ontology/draft/${suffix}`);
         const diagnostics = await request(`/app/ontology/draft/validate/${suffix}`, 'POST');
-        report.models.push({ fileId: node.id, remoteId: node.remoteId, ontologyId: model.ontologyId, moduleId: model.scope.moduleId, revisions: revisions.data, draft: summary(draft), validation: summary(diagnostics), diagnosticCounts: Array.isArray(diagnostics.data) ? diagnostics.data.reduce((counts, item) => ({ ...counts, [item.severity]: (counts[item.severity] ?? 0) + 1 }), {}) : null });
+        if (!Array.isArray(diagnostics.data?.diagnostics) || !diagnostics.data.inputHash) throw new Error('Malformed ontology validation report');
+        report.models.push({ fileId: node.id, remoteId: node.remoteId, ontologyId: model.ontologyId, moduleId: model.scope.moduleId, revisions: revisions.data, draft: summary(draft), validation: summary(diagnostics), diagnosticCounts: diagnostics.data.diagnostics.reduce((counts, item) => ({ ...counts, [item.severity]: (counts[item.severity] ?? 0) + 1 }), {}) });
         if (revisions.code !== 0 || draft.code !== 0 || diagnostics.code !== 0) throw new Error('Model read/validation failed');
       }
     }

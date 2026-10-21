@@ -10,35 +10,29 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/**
- * 引用校验器（ONT-M2-101）：本体内悬空引用（ONT-REF-202）与
- * 引用 inferred 元素（ONT-REF-203，提示级；发布检查升为 error）。
- */
+/** Explicit internal references resolve to exactly one semantic identity. */
 @Component
 public class ReferenceValidator {
 
     public static final String CODE_DANGLING = "ONT-REF-202";
-    public static final String CODE_INFERRED_REF = "ONT-REF-203";
 
     public List<OntologyDiagnostic> validate(JSONObject definition) {
         List<OntologyDiagnostic> diagnostics = new ArrayList<>();
         if (definition == null) {
             return diagnostics;
         }
-        Set<String> objectIds = collectIds(definition.getJSONArray("objects"));
-        Set<String> actionIds = collectIds(definition.getJSONArray("actions"));
-        Set<String> valueTypeIds = collectIds(definition.getJSONArray("valueTypes"));
-        Set<String> functionIds = collectIds(definition.getJSONArray("functions"));
-        Set<String> policyIds = collectIds(definition.getJSONArray("policies"));
-        Set<String> groupIds = collectIds(definition.getJSONArray("groups"));
-        Set<String> inferredIds = collectInferredIds(definition);
+        Set<String> objectIds = knownIds(definition, "objects");
+        Set<String> actionIds = knownIds(definition, "actions");
+        Set<String> valueTypeIds = knownIds(definition, "valueTypes");
+        Set<String> functionIds = knownIds(definition, "functions");
+        Set<String> policyIds = knownIds(definition, "policies");
+        Set<String> groupIds = knownIds(definition, "groups");
         validateLinks(definition, diagnostics, objectIds, groupIds);
         validateObjects(definition, diagnostics, valueTypeIds, functionIds, policyIds, groupIds);
         validatePolicies(definition, diagnostics, objectIds);
         validateLifecycles(definition, diagnostics, objectIds, actionIds);
         validateProjections(definition, diagnostics, objectIds, actionIds);
-        validateActions(definition, diagnostics, objectIds, policyIds, functionIds, groupIds,
-                inferredIds);
+        validateActions(definition, diagnostics, objectIds, policyIds, functionIds, groupIds);
         return diagnostics;
     }
 
@@ -74,7 +68,7 @@ public class ReferenceValidator {
                     "objects." + objectId + ".group");
             JSONObject key = object.getJSONObject("key");
             JSONArray keyProps = key == null ? null : key.getJSONArray("properties");
-            Set<String> propIds = collectIds(object.getJSONArray("properties"));
+            Set<String> propIds = knownIds(object, "properties");
             if (keyProps != null) {
                 for (int j = 0; j < keyProps.size(); j++) {
                     checkRef(diagnostics, propIds, keyProps.getString(j),
@@ -132,7 +126,7 @@ public class ReferenceValidator {
                     "lifecycles." + lifecycleId + ".object", "object");
             JSONObject object = findById(definition.getJSONArray("objects"), objectId);
             if (object != null) {
-                Set<String> propIds = collectIds(object.getJSONArray("properties"));
+                Set<String> propIds = knownIds(object, "properties");
                 checkRef(diagnostics, propIds, lifecycle.getString("stateProperty"),
                         "lifecycles." + lifecycleId + ".stateProperty", "property");
             }
@@ -150,8 +144,7 @@ public class ReferenceValidator {
 
     private void validateActions(JSONObject definition, List<OntologyDiagnostic> diagnostics,
                                  Set<String> objectIds, Set<String> policyIds,
-                                 Set<String> functionIds, Set<String> groupIds,
-                                 Set<String> inferredIds) {
+                                 Set<String> functionIds, Set<String> groupIds) {
         JSONArray actions = definition.getJSONArray("actions");
         if (actions == null) {
             return;
@@ -173,14 +166,7 @@ public class ReferenceValidator {
             }
             checkGroupRef(diagnostics, groupIds, action.getString("group"),
                     "actions." + actionId + ".group");
-            // 引用 inferred 目标对象（提示级）
-            String target = action.getString("target");
-            if (StringUtils.isNotBlank(target) && inferredIds.contains("objects." + target)) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
-                        CODE_INFERRED_REF, "actions." + actionId + ".target",
-                        "actions." + actionId + ".target 引用了 inferred 状态的元素 " + target,
-                        "ReferenceValidator"));
-            }
+
         }
     }
 
@@ -190,7 +176,7 @@ public class ReferenceValidator {
         if (projections == null) {
             return;
         }
-        Set<String> lifecycleIds = collectIds(definition.getJSONArray("lifecycles"));
+        Set<String> lifecycleIds = knownIds(definition, "lifecycles");
         for (int i = 0; i < projections.size(); i++) {
             JSONObject projection = projections.getJSONObject(i);
             String path = "projections[" + i + "]";
@@ -212,12 +198,12 @@ public class ReferenceValidator {
 
     private void checkRef(List<OntologyDiagnostic> diagnostics, Set<String> knownIds,
                           String refId, String path, String targetKind) {
-        if (StringUtils.isBlank(refId) || knownIds.contains(refId)) {
+        if (knownIds == null || StringUtils.isBlank(refId) || knownIds.contains(refId)) {
             return;
         }
         diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                 CODE_DANGLING, path,
-                "悬空引用：" + path + " 指向不存在的 " + targetKind + " " + refId,
+                "悬空引用：" + path + " 指向不存在或不唯一的 " + targetKind + " " + refId,
                 "ReferenceValidator")
                 .addSuggestion("删除悬空引用字段", "remove-dangling-ref", null));
     }
@@ -227,50 +213,38 @@ public class ReferenceValidator {
         checkRef(diagnostics, groupIds, groupId, path, "group");
     }
 
+    private Set<String> knownIds(JSONObject owner, String field) {
+        // A malformed collection is already diagnosed by Schema; dependent reference checks stop.
+        if (owner.containsKey(field) && owner.get(field) == null) { return null; }
+        return collectIds(owner.getJSONArray(field));
+    }
+
     private Set<String> collectIds(JSONArray array) {
         Set<String> ids = new HashSet<>();
+        Set<String> duplicates = new HashSet<>();
         if (array != null) {
             for (int i = 0; i < array.size(); i++) {
                 String id = array.getJSONObject(i).getString("id");
                 if (StringUtils.isNotBlank(id)) {
-                    ids.add(id);
+                    if (!ids.add(id)) { duplicates.add(id); }
                 }
             }
         }
+        ids.removeAll(duplicates);
         return ids;
     }
 
     private JSONObject findById(JSONArray array, String id) {
-        if (array == null || StringUtils.isBlank(id)) {
-            return null;
-        }
+        if (array == null || StringUtils.isBlank(id)) { return null; }
+        JSONObject found = null;
         for (int i = 0; i < array.size(); i++) {
             JSONObject item = array.getJSONObject(i);
-            if (StringUtils.equals(id, item.getString("id"))) {
-                return item;
+            if (id.equals(item.getString("id"))) {
+                if (found != null) { return null; }
+                found = item;
             }
         }
-        return null;
+        return found;
     }
 
-    private Set<String> collectInferredIds(JSONObject definition) {
-        Set<String> inferred = new HashSet<>();
-        JSONObject provenance = definition.getJSONObject("provenance");
-        if (provenance == null) {
-            return inferred;
-        }
-        for (String category : new String[]{"objects", "links", "actions", "lifecycles"}) {
-            JSONObject categoryMap = provenance.getJSONObject(category);
-            if (categoryMap == null) {
-                continue;
-            }
-            for (String elementId : categoryMap.keySet()) {
-                JSONObject entry = categoryMap.getJSONObject(elementId);
-                if (entry != null && "inferred".equals(entry.getString("status"))) {
-                    inferred.add(category + "." + elementId);
-                }
-            }
-        }
-        return inferred;
-    }
 }

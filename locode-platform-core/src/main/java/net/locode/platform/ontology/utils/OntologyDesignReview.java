@@ -18,7 +18,6 @@ public final class OntologyDesignReview {
     public static String hash(JSONObject definition) {
         JSONObject content = JSONObject.parseObject(definition.toJSONString());
         content.remove(FIELD);
-        content.remove("x-publish-review");
         if (content.getJSONObject("version") != null) content.getJSONObject("version").remove("state");
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(

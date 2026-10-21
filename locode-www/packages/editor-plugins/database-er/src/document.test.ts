@@ -8,6 +8,29 @@ import {
 } from './document';
 
 describe('database document helpers', () => {
+  it('opens and serializes Oracle numeric source scales without changing the stored snapshot or layout', () => {
+    const physical = {
+      id: 'oracle-db:ORDERS',
+      columns: [{ name: 'ID', type: 'NUMBER', length: 0, scale: -127, raw: { scale: -127 } }],
+    };
+    const stored = {
+      type: 'database-er-module-table-design',
+      format: 'unified',
+      version: 1,
+      docId: 'existing-oracle-doc',
+      resourceId: 'oracle-db',
+      resourceName: 'Oracle',
+      tables: [{ id: 'orders-node', tableName: 'ORDERS', sources: { physical } }],
+      graph: { tables: [{ id: 'orders-node', position: { x: 123, y: 456 } }], relations: [] },
+    };
+    const before = JSON.stringify(stored);
+    const opened = normalizeDatabaseDocument(stored);
+    expect(opened.docId).toBe(stored.docId);
+    expect(opened.nodes[0]!.position).toEqual({ x: 123, y: 456 });
+    expect(opened.nodes[0]!.data.columns[0]).toMatchObject({ name: 'ID', scale: -127 });
+    expect(serializeDesignDocument(opened).tables[0]!.sources.physical).toEqual(physical);
+    expect(JSON.stringify(stored)).toBe(before);
+  });
   it('opens the current empty V1 native document without creating or changing its identity', () => {
     const stored = {
       type: 'database-er-module-table-design',

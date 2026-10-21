@@ -6,7 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { label, record, rows, type ModelEntry } from './model-graph';
 import { patchEntry, propertyTypes } from './model-edit';
-import { missingDefinitionFields, uniqueDraftId } from './model-creation';
+import { uniqueDraftId } from './model-creation';
 import { FreeInput, FreeTextArea } from './free-text';
 
 const getRisks = () => [
@@ -225,7 +225,6 @@ export function SemanticRuleForm({
     );
   };
   const security = record(entry.security) ? entry.security : {};
-  const missing = missingDefinitionFields(collection, entry, model);
   const object = rows(model.objects).find((item) => item.id === entry.object);
   const roles = strings(entry.roles);
   const roleSelector = (value: string[], change: (value: string[]) => void, name: string) => (
@@ -245,13 +244,6 @@ export function SemanticRuleForm({
   );
   return (
     <div className="ontology-semantic-form">
-      {!!missing.length && (
-        <Alert
-          type="warning"
-          showIcon
-          title={ontologyText('rules.incomplete', { fields: missing.join('、') })}
-        />
-      )}
       {collection === 'actions' ? (
         <>
           {text(ontologyText('semanticRuleForm.SemanticRuleForm.actionName'), 'displayName')}
@@ -297,7 +289,7 @@ export function SemanticRuleForm({
               {select(
                 ontologyText('semanticRuleForm.SemanticRuleForm.bindPermissionPolicy'),
                 security.policy,
-                options(rows(model.policies).filter((policy) => policy.object === entry.target)),
+                options(rows(model.policies)),
                 (policy) => nested('security', { policy }),
                 true,
               )}
@@ -322,19 +314,6 @@ export function SemanticRuleForm({
                 (confirmation) => nested('security', { confirmation }),
               )}
             </>
-          )}
-          {['reversible-write', 'approval', 'irreversible-write'].includes(
-            label(security.risk),
-          ) && (
-            <Alert
-              type="info"
-              title={ontologyText(
-                'semanticRuleForm.SemanticRuleForm.title.writeOperationsRequireAConfirmationModePermissionPolicy',
-              )}
-              description={ontologyText(
-                'semanticRuleForm.SemanticRuleForm.description.theBackendReportsAWarningWhenReversibleWrites',
-              )}
-            />
           )}
           <Collapse
             ghost
@@ -494,7 +473,7 @@ export function SemanticRuleForm({
               },
             ]}
           />
-          {!entry.implementation && (
+          {entry.implementation === undefined && (
             <p className="ontology-muted">
               {ontologyText(
                 'semanticRuleForm.SemanticRuleForm.theImplementationIsPendingGenerationOrBindingDesign',
@@ -597,7 +576,7 @@ export function SemanticRuleForm({
             {select(
               ontologyText('semanticRuleForm.SemanticRuleForm.bindToAction'),
               bindingAction,
-              options(rows(model.actions).filter((action) => action.target === entry.object)),
+              options(rows(model.actions)),
               setBindingAction,
               true,
             )}

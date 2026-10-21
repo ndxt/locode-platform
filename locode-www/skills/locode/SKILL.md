@@ -14,6 +14,8 @@ reference. Use actual workspace files and platform contracts, not remembered exa
 For an application/module development framework, roadmap or plan, first read
 `references/sop-plan-guidance.md`. Produce a tailored development plan even when the request also
 chooses ontology to improve later generation; load `locode-ontology` for that model-specific work.
+Offer applicable requirement-document, table-design and ontology-confirmation/publication steps
+as optional plan work, following that guidance; reuse the developer's existing choices.
 Planning alone does not authorize implementation, model approval or publication. Preserve an
 explicitly selected ontology and its actual source/review state; publication is not a blanket
 prerequisite for planning or supported generation from a reviewed draft.

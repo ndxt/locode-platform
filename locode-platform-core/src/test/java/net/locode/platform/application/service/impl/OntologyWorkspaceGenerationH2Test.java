@@ -12,7 +12,6 @@ import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.controller.OntologyDefineController;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
 import net.locode.platform.ontology.dao.OntologyDependencyDao;
@@ -56,7 +55,7 @@ class OntologyWorkspaceGenerationH2Test {
             fixture.controller.approveDraft("app", "module", JSONObject.of("reviewId", stage.getString("reviewId"),
                     "contentHash", stage.getString("contentHash"), "comment", "Reviewed isolated fixture"), request);
             fixture.assertState(6, generation, "3", "approved");
-            fixture.controller.publishOntology("app", "module", JSONObject.of("confirmWarnings", true), request);
+            fixture.controller.publishOntology("app", "module", request);
             fixture.assertState(7, generation, "4", "published");
             Assertions.assertEquals(1, fixture.environment.jdbc.queryForObject("select count(*) from F_ONTOLOGY_DEFINE", Integer.class));
             Assertions.assertThrows(IllegalStateException.class, () -> fixture.environment.transaction.execute(status -> {
@@ -163,11 +162,8 @@ class OntologyWorkspaceGenerationH2Test {
             OntologyManagerImpl manager = new OntologyManagerImpl();
             ReflectionTestUtils.setField(manager, "draftStore", drafts); ReflectionTestUtils.setField(manager, "access", access);
             OntologyValidationService validation = Mockito.mock(OntologyValidationService.class);
-            Mockito.when(validation.validate(Mockito.any())).thenAnswer(call -> new ArrayList<>());
+            Mockito.when(validation.validateDocuments(Mockito.anyMap())).thenAnswer(call -> new ArrayList<>());
             ReflectionTestUtils.setField(manager, "ontologyValidationService", validation);
-            OntologyDriftDetector drift = Mockito.mock(OntologyDriftDetector.class);
-            Mockito.when(drift.detectSnapshot(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenReturn(List.of());
-            ReflectionTestUtils.setField(manager, "driftDetector", drift);
             OntologyDefineDao definitions = new OntologyDefineDao(); definitions.setDataSource(documentDao.getDataSource());
             OntologyDependencyDao dependencies = new OntologyDependencyDao(); dependencies.setDataSource(documentDao.getDataSource());
             ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions); ReflectionTestUtils.setField(manager, "dependencyDao", dependencies);

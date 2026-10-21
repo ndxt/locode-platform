@@ -2,9 +2,9 @@
 
 Start from business terms and ownership, not one object per table. Separate authoritative objects, read projections, value types, and event/operation records. A workflow status projection is not automatically the lifecycle of the business document.
 
-Record identity scope and source bindings. A physical primary key identifies a row; its business uniqueness across applications, tenants and business types requires evidence. A matching column name does not confirm a relationship or its cardinality. Preserve unknown cardinality as a review item rather than claiming one-to-one.
+Record stable semantic identity, scope and known source bindings. A requirements object may have no business key or properties yet; never invent a key from the first column. A physical primary key identifies a row; its business uniqueness across applications, tenants and business types requires evidence. A matching column name does not confirm a relationship or its cardinality. Preserve unknown cardinality as a review item rather than claiming one-to-one.
 
-For each action, identify its target, input/output, preconditions, effects, risk, confirmation and audit requirements from business needs. The action guides later API/flow generation. Implementation binding is optional: leave it absent until an implementation exists; verify real contracts only when a binding is supplied. Missing implementations do not block model review or model publication. A query must not declare write effects even when unbound. Upsert/reconcile may be repeatable; append-only logging does not imply idempotency or tamper protection. Hidden or undiscoverable actions must not be made visible to help generation.
+For each action, identify its target and known input/output, preconditions, effects and relevant business security needs. Risk, confirmation, policy, audit and idempotency details are optional design information, not mandatory model-publication configuration; never invent them to satisfy a check. The action guides later API/flow generation. Implementation binding is optional: leave it absent until an implementation exists; verify real contracts only when a binding is supplied. Missing implementations do not block model review or model publication. A query description that declares write effects produces a warning to clarify the business meaning; the model does not authorize writes. Upsert/reconcile may be repeatable; append-only logging does not imply idempotency or tamper protection. Hidden or undiscoverable actions must not be made visible to help generation.
 
 An action does not require a new Gateway API. Reuse the actual native capability or existing
 artifact under its supported `implementation.kind` (`workflow`, `metaobject`, `function` or
@@ -43,8 +43,8 @@ Keep storage fileId separate from the schema's semantic ontologyId; do not add r
 `skill://locode/references/artifact-identity.md`. Existing path edits retain that identity.
 
 When creating or updating an ontology document from a requirement document, do not emit the
-whole model in one huge Write/Edit call. Write the document skeleton (objects with identifiers
-and key fields) first, then add properties, actions, relations, and states through several
+whole model in one huge Write/Edit call. Write the document skeleton (objects with stable semantic
+identifiers and names) first, then add properties, actions, relations, and states through several
 targeted edits. Keep each tool call payload small: streamed JSON arguments of many thousands of
 characters are frequently corrupted before they reach the platform, and a corrupted call is
 rejected without executing.

@@ -12,7 +12,7 @@ const assignTypeOptions = [
 
 export const assignmentProps: ContractProps = [
   propEntry('targetData', {
-    ...leftValueProp('赋值目标；直接赋值可创建新的顶层数据集，其他方式使用已有目标'),
+    ...leftValueProp('生成时指向此前已存在的其他数据集或其属性，禁止使用当前 assignment 节点自身 ID'),
     required: true,
   }),
   propEntry(
@@ -43,7 +43,7 @@ export const assignmentProps: ContractProps = [
   propEntry('data', {
     type: 'any',
     required: true,
-    description: '根据描述语言生成新的数据集',
+    description: '要赋给已有目标的值；新数据集用 define-data 组装，不进行自赋值',
     setter: typedValueSetter({
       valueKinds: ['constant', 'template', 'variable'],
     }),
@@ -58,7 +58,7 @@ export const assignmentContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'Equal',
   color: '#a855f7',
-  description: '给数据集赋值；直接赋值可创建新的顶层数据集',
+  description: '向指定目标赋值；生成时只使用已有的其他数据集或属性，不对当前节点自身赋值',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: assignmentProps,
   ports: {

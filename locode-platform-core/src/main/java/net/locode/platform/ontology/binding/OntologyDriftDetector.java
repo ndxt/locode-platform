@@ -58,14 +58,18 @@ public class OntologyDriftDetector {
      */
     @Transactional(readOnly = true)
     public List<OntologyDiagnostic> detect(String applicationId, String moduleId) {
-        access.requireModule(applicationId, moduleId);
-        JSONObject draft = draftStore.getMergedDraft(applicationId, moduleId);
-        if (draft != null) {
-            List<OntologyDiagnostic> structural = new net.locode.platform.ontology.validation.DefinitionSchemaValidator().validate(draft);
-            if (!structural.isEmpty()) { return structural; }
-            List<OntologyDiagnostic> scopeDiagnostics = sourceScope.validate(draft);
-            if (!scopeDiagnostics.isEmpty()) { return scopeDiagnostics; }
+        var app = access.requireModule(applicationId, moduleId);
+        Map<String, JSONObject> documents = draftStore.getDraftDocuments(applicationId, moduleId);
+        if (documents.isEmpty()) { return new ArrayList<>(); }
+        List<OntologyDiagnostic> structural = new net.locode.platform.ontology.validation.DefinitionSchemaValidator()
+                .validateSources(documents);
+        if (!structural.isEmpty()) { return structural; }
+        for (JSONObject source : documents.values()) {
+            if (source.get("scope") instanceof JSONObject) { access.requireScope(source, app, moduleId); }
         }
+        JSONObject draft = OntologyDraftStore.mergeDocuments(documents);
+        List<OntologyDiagnostic> scopeDiagnostics = sourceScope.validate(draft);
+        if (!scopeDiagnostics.isEmpty()) { return scopeDiagnostics; }
         return detectSnapshot(applicationId, moduleId, draft);
     }
 
@@ -114,7 +118,7 @@ public class OntologyDriftDetector {
             MetaTable table = metaTableDao.getObjectById(tableId);
             TableDesignJsonUtils.TableSnapshot snapshot = snapshots.get(tableId);
             if (table == null && snapshot == null) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         "ONT-REF-201", path + ".key.source",
                         "引用的 表 " + tableId + " 已删除（broken）", "OntologyDriftDetector")
                         .addRelated("table", tableId));
@@ -144,7 +148,7 @@ public class OntologyDriftDetector {
                 if (table == null) {
                     String currentHash = snapshot.columnHashes().get(columnName);
                     if (currentHash == null) {
-                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                                 "ONT-REF-201", propPath,
                                 "引用的 列 " + tableId + "." + columnName + " 已删除（broken）",
                                 "OntologyDriftDetector")
@@ -162,7 +166,7 @@ public class OntologyDriftDetector {
                 }
                 MetaColumn column = metaColumnDao.getMetaColumnById(tableId, columnName);
                 if (column == null) {
-                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                             "ONT-REF-201", propPath,
                             "引用的 列 " + tableId + "." + columnName + " 已删除（broken）",
                             "OntologyDriftDetector")
@@ -215,7 +219,7 @@ public class OntologyDriftDetector {
                 continue;
             }
             if (metaRelationDao.getObjectById(relationId) == null) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         "ONT-REF-201", "links." + link.getString("id") + ".source",
                         "引用的 关系 " + relationId + " 已删除（broken）", "OntologyDriftDetector")
                         .addRelated("relation", relationId));
@@ -340,7 +344,7 @@ public class OntologyDriftDetector {
                             "OntologyDriftDetector"));
                 } else if (StringUtils.isNotBlank(boundHash)
                         && !StringUtils.equals(boundHash, currentHash)) {
-                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_INFO,
+                    diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                             "ONT-BIND-120", path,
                             "需求段落 " + sectionId + " 内容已变化，请复核", "OntologyDriftDetector")
                             .addSuggestion("接受需求段落当前 hash", "sync-requirement-hash", null));

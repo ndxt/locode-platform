@@ -152,8 +152,8 @@ update 节点基于平台的元数据表进行数据写入操作,支持新增、
 |--------|------|------|--------|------|
 | `tableId` | string | 是 | -- | 元数据表 ID |
 | `updateType` | string | 否 | `new` | 操作类型,见下表 |
-| `withChildrenDeep` | number | 否 | 1 | 级联更新深度 |
-| `relations` | array<string> | 否 | -- | 按精确关系路径级联更新，例如 `items`、`items.details`；与显式 `withChildrenDeep` 互斥，空数组只更新根对象 |
+| `withChildrenDeep` | number | 否 | 1 | 级联更新深度；0 表示不按深度级联 |
+| `relations` | array<string> | 否 | -- | 按精确关系路径级联更新，例如 `items`、`items.details`；仅与显式非零的 `withChildrenDeep` 互斥，允许与 0 并存；空数组只更新根对象 |
 | `data` | variable | 是 | -- | 操作数据,使用 variable 格式引用数据集 |
 
 **updateType 取值说明:**

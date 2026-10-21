@@ -304,8 +304,6 @@ export interface WorkbenchViewDocumentContext {
 }
 
 export interface InspectorTabRequestOptions {
-  /** Temporarily yield docked auxiliary space when the remaining canvas is narrower. */
-  minCanvasWidth?: number | undefined;
   onlyIfActiveTabId?: string | undefined;
 }
 
@@ -507,6 +505,8 @@ export interface CanvasRendererContribution extends OrderedContribution {
 }
 
 export interface DiagnosticProviderContext {
+  /** Existing host save/renderer refresh version; domain report notifications do not change it. */
+  refreshVersion?: string | undefined;
   file: EditorDiagnosticFileContext;
   content?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext | undefined;
@@ -514,6 +514,8 @@ export interface DiagnosticProviderContext {
 }
 
 export interface DiagnosticProviderContribution extends OrderedContribution {
+  /** Notify the host when a shared domain report changes outside a document edit. */
+  subscribe?: ((listener: () => void) => () => void) | undefined;
   /**
    * Optional file type filter. If omitted, the provider runs for every file type.
    */

@@ -749,6 +749,7 @@ export class PiAgentSession implements AgentSession {
         maxTurns: this.runtimeOptions.maxTurns ?? 80,
         depth: 0,
         trace,
+        input,
       });
       let finalResult: PiLoopResult = { text: '', stopReason: 'end_turn' };
       while (true) {
@@ -810,6 +811,7 @@ export class PiAgentSession implements AgentSession {
             maxTurns: this.runtimeOptions.maxTurns ?? 80,
             depth: 0,
             trace,
+            input,
           });
           while (true) {
             const step = await synthesis.next();
@@ -1237,6 +1239,7 @@ export class PiAgentSession implements AgentSession {
       trace: AgentTraceContext;
       signal?: AbortSignal;
       checkpoint?: (phase: 'assistant' | 'tool_batch') => Promise<void>;
+      input?: string | UserInput;
     },
   ): AsyncGenerator<AgentStreamEvent, PiLoopResult> {
     let lastText = '';
@@ -1873,6 +1876,7 @@ export class PiAgentSession implements AgentSession {
       }
 
       const pendingNewMessages: RuntimeMessage[] = [];
+      let planApproval: ToolExecutionResult | undefined;
       for (const batch of partitionDelegationToolCalls(completed.toolCalls, tools)) {
         const results = yield* this.executePiToolBatch(batch, tools, state, {
           depth: options.depth,
@@ -1898,6 +1902,34 @@ export class PiAgentSession implements AgentSession {
           recordPiToolResult(call.name, result, state);
         }
         await options.checkpoint?.('tool_batch');
+        const approvedIndex =
+          options.depth === 0 &&
+          options.input &&
+          typeof options.input !== 'string' &&
+          options.input.metadata?.chatMode === 'design'
+            ? batch.findIndex(
+                (call, index) =>
+                  call.name === 'ExitPlanMode' && piToolResultSucceeded(results[index]!),
+              )
+            : -1;
+        if (approvedIndex >= 0) {
+          planApproval = results[approvedIndex]!;
+          for (const call of completed.toolCalls.slice(
+            completed.toolCalls.indexOf(batch[approvedIndex]!) + 1,
+          )) {
+            const content = 'Not executed: the planning turn ended after plan approval.';
+            harness.appendMessages([toolRuntimeMessage(call, content, true)]);
+            yield {
+              type: 'tool_result',
+              toolUseId: call.id,
+              toolName: call.name,
+              result: content,
+              isError: true,
+              rootRunId: modelTrace.rootRunId,
+            };
+          }
+          break;
+        }
       }
       // Keep all results of one assistant tool-call group contiguous. Inline
       // Skill instructions are user messages; interleaving them makes provider
@@ -1911,6 +1943,15 @@ export class PiAgentSession implements AgentSession {
         data: { stopReason: completed.stopReason, toolCallCount: completed.toolCalls.length },
       });
       if (options.depth === 0) await this.persist('message', turnTrace);
+      if (planApproval) {
+        const signal = options.signal ?? this.currentAbortSignal();
+        if (signal.aborted) throw abortError(signal.reason);
+        return {
+          text: completed.text || planApproval.content,
+          stopReason: 'end_turn',
+          usage: Object.keys(aggregateUsage).length > 0 ? aggregateUsage : undefined,
+        };
+      }
     }
     throw new PiAgentTurnLimitError(turnLimit, lastText);
   }
@@ -2926,7 +2967,7 @@ export class PiAgentSession implements AgentSession {
         ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Prefer explore/review/test/general-purpose for read-only work; use writer only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
         : undefined,
       (state.appState ?? this.appState).permissionMode === 'plan'
-        ? `Design mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
+        ? `Plan mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
         : undefined,
       '',
       'Available Skills:',

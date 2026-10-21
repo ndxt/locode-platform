@@ -65,6 +65,51 @@ afterEach(async () => {
 });
 
 describe('page publication controls', () => {
+  it('shows live batch progress only while publishing', () => {
+    const props = {
+      open: true,
+      targets: [target('页面一'), target('页面二')],
+      dirtyIds: new Set<string>(),
+      loading: false,
+      onClose: vi.fn(),
+      onRefresh: vi.fn(),
+      onPublish: vi.fn(),
+    };
+    const queued = {
+      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
+      'page:页面二': { resourceId: '页面二', fileType: 'page', phase: 'queued' },
+    } as const;
+    const { rerender } = render(
+      <ResourcePublicationPanel {...props} busy={false} results={{}} />,
+    );
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    rerender(<ResourcePublicationPanel {...props} busy results={queued} />);
+    expect(screen.getByRole('progressbar', { name: '发布中 0/2' })).toHaveAttribute(
+      'aria-valuenow',
+      '0',
+    );
+    const halfway = {
+      ...queued,
+      'page:页面一': { ...queued['page:页面一'], phase: 'success' as const },
+    };
+    rerender(<ResourcePublicationPanel {...props} busy results={halfway} />);
+    expect(screen.getByRole('progressbar', { name: '发布中 1/2' })).toHaveAttribute(
+      'aria-valuenow',
+      '50',
+    );
+    const done = {
+      ...halfway,
+      'page:页面二': { ...queued['page:页面二'], phase: 'failed' as const },
+    };
+    rerender(<ResourcePublicationPanel {...props} busy results={done} />);
+    expect(screen.getByRole('progressbar', { name: '发布中 2/2' })).toHaveAttribute(
+      'aria-valuenow',
+      '100',
+    );
+    rerender(<ResourcePublicationPanel {...props} busy={false} results={done} />);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
   it('updates chrome without resetting search or selection or triggering publication', async () => {
     const onRefresh = vi.fn();
     const onPublish = vi.fn();

@@ -220,6 +220,107 @@ async function flushWorkbenchEffects(count = 8) {
 
 describe('TestCenterWorkbenchView result panel', () => {
   it.each([
+    ['lifecycle step failed', '主请求失败'],
+    ['cleanup failed', '清理失败'],
+    ['lifecycle step failed; cleanup failed', '主请求失败；清理失败'],
+  ])('distinguishes lifecycle failure %s and keeps the main response', async (error, message) => {
+    const target: TestTargetFile = { id: 'lifecycle-api', name: 'Lifecycle API', fileType: 'api' };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      steps: [{ name: '主步骤', method: 'POST', path: '/create' }],
+      cleanupSteps: [
+        { name: '清理步骤', fileId: 'cleanup-api', method: 'DELETE', path: '/delete' },
+      ],
+    });
+    const primary = { items: [] };
+    const result: TestRunResult = {
+      ...createRunResult('failed'),
+      duration: 30,
+      error,
+      snapshot: primary,
+      requestLogs: [
+        { method: 'POST', path: '/create', status: 200, response: primary, duration: 10 },
+        {
+          method: 'DELETE',
+          path: '/delete',
+          status: 405,
+          response: { error: 'cleanup rejected' },
+          duration: 9876,
+        },
+      ],
+      assertionResults: [
+        { name: '主步骤 / 返回值', target: '$.data', passed: false, message: '主返回值不符' },
+        { name: '清理步骤 / status', target: 'status', passed: false, message: '清理请求被拒绝' },
+      ],
+    };
+    const container = await renderWorkbench({ target, testCase, result });
+
+    expect(container.querySelector('.test-center-error')?.textContent).toBe(message);
+    expect(container.querySelector('.test-center-result-compact')?.textContent).not.toContain(
+      '9876 ms',
+    );
+    const actualEditor = container
+      .querySelectorAll('.test-center-json-pane')[1]!
+      .querySelector('textarea')!;
+    expect(JSON.parse(actualEditor.value)).toEqual(primary);
+    await expandDetails(container);
+    expect(
+      container.querySelectorAll('.test-center-assertion-table-row')[0]?.textContent,
+    ).toContain('主步骤 / 返回值');
+    expect(
+      container.querySelectorAll('.test-center-assertion-table-row')[1]?.textContent,
+    ).toContain('清理步骤 / status');
+    expect(container.textContent).toContain('主返回值不符');
+    expect(container.textContent).toContain('清理请求被拒绝');
+    if (error === 'lifecycle step failed; cleanup failed') {
+      await act(async () => {
+        await changeLanguage('en-US');
+      });
+      expect(container.querySelector('.test-center-error')?.textContent).toBe(
+        'Main request failed; cleanup failed',
+      );
+      expect(container.textContent).toContain('主步骤 / 返回值');
+    }
+    expect(container.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('does not present a cleanup-only response as a missing main response', async () => {
+    const target: TestTargetFile = { id: 'no-main-response', name: 'No response', fileType: 'api' };
+    const testCase = createCase(target, {
+      kind: 'api',
+      executionMode: 'remoteDebug',
+      steps: [{ method: 'POST', path: '/create' }],
+      cleanupSteps: [{ fileId: 'cleanup-api', method: 'DELETE', path: '/delete' }],
+    });
+    const result: TestRunResult = {
+      ...createRunResult('failed'),
+      error: 'lifecycle step failed',
+      requestLogs: [
+        {
+          method: 'DELETE',
+          path: '/delete',
+          status: 200,
+          response: { cleaned: true },
+          duration: 9876,
+        },
+      ],
+    };
+    const container = await renderWorkbench({ target, testCase, result });
+
+    expect(
+      container.querySelector('.test-center-json-pane .test-center-json-empty')?.textContent,
+    ).toBeTruthy();
+    expect(
+      container.querySelectorAll('.test-center-json-pane')[1]?.querySelector('textarea'),
+    ).toBeNull();
+    expect(container.querySelector('.test-center-result-compact')?.textContent).not.toContain(
+      '9876 ms',
+    );
+    expect(container.writeFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
     { applicationId: 'foreign-application' },
     { targetFileId: 'foreign-target' },
     { targetFileType: 'page' },

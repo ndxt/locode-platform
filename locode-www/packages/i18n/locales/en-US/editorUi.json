@@ -584,7 +584,6 @@
     "fileLoadFailed": "Could not load the file",
     "retry": "Retry",
     "resizeBottomPanel": "Resize bottom panel",
-    "restoreAssistant": "AI panel temporarily hidden · Restore",
     "pageUpdated": "Page configuration updated"
   },
   "inspectorChrome": {

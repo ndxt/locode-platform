@@ -26,14 +26,14 @@ describe('business semantics from the canonical fixture', () => {
     expect(screen.getByText(/ORDER_APPROVAL/)).toBeTruthy();
     expect(screen.getByText(/规则导入/)).toBeTruthy();
   });
-  it('marks an unbound action implementation prominently (mirrors ONT-IMPL-407)', () => {
+  it('shows an unbound action as pending without manufacturing an error', () => {
     const action = { ...model.actions[0] };
     delete action.implementation;
     render(<ActionDetails model={model} action={action} />);
     const line = screen.getByText(/实现：/, { exact: false });
-    expect(line.textContent).toContain('未绑定');
+    expect(line.textContent).toContain('待实现');
     expect(line.textContent).toContain('模型发布不表示业务可执行');
-    expect(line.className).toContain('text-red-600');
+    expect(line.className).not.toContain('text-red-600');
   });
   it('renders data and property restrictions alongside action permission', () => {
     render(<PolicyDetails policy={model.policies[0]} />);

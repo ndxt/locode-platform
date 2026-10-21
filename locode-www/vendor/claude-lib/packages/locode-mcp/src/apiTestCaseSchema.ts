@@ -64,8 +64,17 @@ export const apiTestCaseDefinitions = {
     properties: {
       id: text,
       name: text,
-      fileId: text,
+      fileId: {
+        ...text,
+        description:
+          'Real Debug API ID for this step; omit to reuse the current target. Another API requires its confirmed fileId.',
+      },
       ...requestFields,
+      path: {
+        ...text,
+        description:
+          'Required request path label; it does not route real Debug calls to another API. Select another API with fileId.',
+      },
       capture: {
         type: 'object',
         additionalProperties: text,

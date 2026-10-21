@@ -633,6 +633,7 @@ async function runRemoteLifecycleTestCase(
     }
   }
 
+  const snapshot = requestLogs.at(-1)?.response;
   let cleanupFailed = false;
   for (const step of content.cleanupSteps ?? []) {
     const passed = await runRemoteStep(step, {
@@ -647,8 +648,13 @@ async function runRemoteLifecycleTestCase(
     if (!passed) cleanupFailed = true;
   }
 
-  const snapshot = requestLogs.at(-1)?.response;
-  const error = cleanupFailed ? 'cleanup failed' : failed ? 'lifecycle step failed' : undefined;
+  const error = failed
+    ? cleanupFailed
+      ? 'lifecycle step failed; cleanup failed'
+      : 'lifecycle step failed'
+    : cleanupFailed
+      ? 'cleanup failed'
+      : undefined;
   return finalResult(startedAt, logs, requestLogs, assertionResults, snapshot, error);
 }
 
