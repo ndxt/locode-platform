@@ -6,6 +6,8 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.ontology.binding.DdeOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.service.OntologyDraftStore;
@@ -20,6 +22,7 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 
 class OntologySourceScopeTest {
@@ -76,10 +79,14 @@ class OntologySourceScopeTest {
     }
 
     @Test
-    void missingDocumentsRemainForDriftDiagnosticsRatherThanBecomingScopeErrors() {
+    void missingSourceIdentityIsUnknownAndDoesNotClaimDeletion() {
         ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
-        Assertions.assertTrue(validator(documents, Mockito.mock(OntologyAccess.class))
-                .validate(definition()).isEmpty());
+        List<OntologyDiagnostic> diagnostics = validator(documents, Mockito.mock(OntologyAccess.class))
+                .validate(definition());
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("ONT-SEC-503", diagnostics.get(0).getCode());
+        Assertions.assertEquals("error", diagnostics.get(0).getSeverity());
+        Mockito.verify(documents, Mockito.never()).getDocumentContent(Mockito.anyString());
     }
 
     @Test
@@ -118,11 +125,12 @@ class OntologySourceScopeTest {
     }
 
     @Test
-    void validApplicationRequirementStillReportsInferredAndUnimplementedElementsWithoutApproval() {
+    void validApplicationRequirementRetainsUnconfirmedAndUnimplementedFactsWithoutOldWarnings() {
         ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
         Mockito.when(documents.getDocumentById("requirement"))
                 .thenReturn(document("app", null, ApplicationDocument.DOC_TYPE_REQUIREMENT));
         OntologyValidationService validation = new OntologyValidationService();
+        ReflectionTestUtils.setField(validation, "driftDetector", Mockito.mock(OntologyDriftDetector.class));
         ReflectionTestUtils.setField(validation, "sourceScope",
                 validator(documents, Mockito.mock(OntologyAccess.class)));
         ReflectionTestUtils.setField(validation, "definitionSchemaValidator", new DefinitionSchemaValidator());
@@ -130,15 +138,12 @@ class OntologySourceScopeTest {
         ReflectionTestUtils.setField(validation, "semanticGraphValidator", new SemanticGraphValidator());
         ReflectionTestUtils.setField(validation, "crossArtifactValidator", new CrossArtifactValidator());
         ReflectionTestUtils.setField(validation, "implementationValidator", new ImplementationValidator());
-        ReflectionTestUtils.setField(validation, "policyValidator", new PolicyValidator());
         JSONObject definition = definition();
         String before = definition.toJSONString();
         List<OntologyDiagnostic> diagnostics = validation.validate(definition);
         Assertions.assertFalse(diagnostics.stream().anyMatch(d -> "error".equals(d.getSeverity())),
                 diagnostics.toString());
-        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-REF-203".equals(d.getCode())
-                && "warning".equals(d.getSeverity())));
-        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-IMPL-407".equals(d.getCode())));
+        Assertions.assertTrue(diagnostics.isEmpty(), diagnostics.toString());
         Assertions.assertEquals(before, definition.toJSONString());
         Assertions.assertThrows(ObjectException.class,
                 () -> OntologyDesignReview.requireApproved(definition, JSONObject.of("", 1)));
@@ -159,7 +164,7 @@ class OntologySourceScopeTest {
         JSONObject definition = definition();
         definition.getJSONObject("provenance").getJSONObject("objects").getJSONObject("request")
                 .getJSONObject("requirementRef").put("sectionId", sectionId);
-        Mockito.when(store.getMergedDraft("app", "module")).thenReturn(definition);
+        Mockito.when(store.getDraftDocuments("app", "module")).thenReturn(Map.of("", definition));
         OntologyDriftDetector drift = new OntologyDriftDetector();
         ReflectionTestUtils.setField(drift, "access", access);
         ReflectionTestUtils.setField(drift, "sourceScope", validator(documents, access));
@@ -175,9 +180,100 @@ class OntologySourceScopeTest {
 
     private static Stream<Arguments> requirementDriftCases() {
         return Stream.of(
-                Arguments.of(true, "## Requirement\nCurrent source.\n", "Requirement", "ONT-BIND-120", "info"),
+                Arguments.of(true, "## Requirement\nCurrent source.\n", "Requirement", "ONT-BIND-120", "warning"),
                 Arguments.of(true, "## Requirement\nCurrent source.\n", "Missing", "ONT-BIND-121", "warning"),
-                Arguments.of(false, null, "Requirement", "ONT-BIND-121", "warning"));
+                Arguments.of(false, null, "Requirement", "ONT-SEC-503", "error"));
+    }
+
+    @Test
+    void unavailableImplementationInKnownApplicationIsWarningButUnknownOrForeignSourcesNeverReadDetails() {
+        ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
+        Mockito.when(documents.getDocumentById("requirement"))
+                .thenReturn(document("app", null, ApplicationDocument.DOC_TYPE_REQUIREMENT));
+        OptApiInfoDao apis = Mockito.mock(OptApiInfoDao.class);
+        OntologySourceScope scope = validator(documents, Mockito.mock(OntologyAccess.class));
+        ReflectionTestUtils.setField(scope, "apis", apis);
+        DdeOntologyBindingAdapter adapter = Mockito.mock(DdeOntologyBindingAdapter.class);
+        ImplementationValidator implementations = new ImplementationValidator();
+        ReflectionTestUtils.setField(implementations, "ddeOntologyBindingAdapter", adapter);
+        OntologyValidationService validation = new OntologyValidationService();
+        ReflectionTestUtils.setField(validation, "driftDetector", Mockito.mock(OntologyDriftDetector.class));
+        ReflectionTestUtils.setField(validation, "sourceScope", scope);
+        ReflectionTestUtils.setField(validation, "definitionSchemaValidator", new DefinitionSchemaValidator());
+        ReflectionTestUtils.setField(validation, "referenceValidator", new ReferenceValidator());
+        ReflectionTestUtils.setField(validation, "semanticGraphValidator", new SemanticGraphValidator());
+        ReflectionTestUtils.setField(validation, "crossArtifactValidator", new CrossArtifactValidator());
+        ReflectionTestUtils.setField(validation, "implementationValidator", implementations);
+        JSONObject model = definition();
+        model.getJSONArray("actions").getJSONObject(0).put("implementation",
+                JSONObject.of("kind", "dde-api", "optApiId", "api"));
+        OptApiInfo api = new OptApiInfo();
+        api.setApplicationId("app");
+        api.setOptStatus("F");
+        Mockito.when(apis.getObjectById("api")).thenReturn(api);
+        List<OntologyDiagnostic> diagnostics = validation.validate(model);
+        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-REF-201".equals(d.getCode())
+                && "warning".equals(d.getSeverity())), diagnostics.toString());
+        Assertions.assertFalse(validation.hasBlockingError(diagnostics));
+        Mockito.verify(adapter).isImplementationAvailable("api");
+        Mockito.clearInvocations(adapter);
+
+        api.setApplicationId("other-app");
+        diagnostics = validation.validate(model);
+        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-SEC-502".equals(d.getCode())));
+        Mockito.verifyNoInteractions(adapter);
+
+        api.setApplicationId(null);
+        diagnostics = validation.validate(model);
+        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-SEC-503".equals(d.getCode())));
+        Mockito.verifyNoInteractions(adapter);
+
+        Mockito.when(apis.getObjectById("api")).thenReturn(null);
+        diagnostics = validation.validate(model);
+        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-SEC-503".equals(d.getCode())));
+        Mockito.verifyNoInteractions(adapter);
+    }
+
+    @Test
+    void unifiedFacadeIncludesRequirementChangesAndRejectsUnknownOrDeniedSourcesBeforeDriftDetails() {
+        ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
+        ApplicationDocument source = document("app", null, ApplicationDocument.DOC_TYPE_REQUIREMENT);
+        Mockito.when(documents.getDocumentById("requirement")).thenReturn(source);
+        Mockito.when(documents.getDocumentContent("requirement"))
+                .thenReturn("## Requirement\nThe reviewed requirement changed.\n");
+        OntologyAccess access = Mockito.mock(OntologyAccess.class);
+        OntologyDriftDetector drift = new OntologyDriftDetector();
+        ReflectionTestUtils.setField(drift, "documentManager", documents);
+        OntologyValidationService validation = new OntologyValidationService();
+        ReflectionTestUtils.setField(validation, "sourceScope", validator(documents, access));
+        ReflectionTestUtils.setField(validation, "definitionSchemaValidator", new DefinitionSchemaValidator());
+        ReflectionTestUtils.setField(validation, "referenceValidator", new ReferenceValidator());
+        ReflectionTestUtils.setField(validation, "semanticGraphValidator", new SemanticGraphValidator());
+        ReflectionTestUtils.setField(validation, "crossArtifactValidator", new CrossArtifactValidator());
+        ReflectionTestUtils.setField(validation, "implementationValidator", new ImplementationValidator());
+        ReflectionTestUtils.setField(validation, "driftDetector", drift);
+        JSONObject model = definition();
+        String original = model.toJSONString();
+        List<OntologyDiagnostic> diagnostics = validation.validateDocuments(Map.of("", model));
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("ONT-BIND-120", diagnostics.get(0).getCode());
+        Assertions.assertEquals("warning", diagnostics.get(0).getSeverity());
+        Assertions.assertFalse(validation.hasBlockingError(diagnostics));
+        Assertions.assertEquals(original, model.toJSONString());
+        Mockito.verify(documents).getDocumentContent("requirement");
+        Mockito.clearInvocations(documents);
+
+        source.setApplicationId("foreign-app");
+        Assertions.assertTrue(validation.hasBlockingError(validation.validateDocuments(Map.of("", model))));
+        Mockito.verify(documents, Mockito.never()).getDocumentContent(Mockito.anyString());
+        Mockito.clearInvocations(documents);
+        Mockito.when(documents.getDocumentById("requirement")).thenReturn(null);
+        Assertions.assertTrue(validation.hasBlockingError(validation.validateDocuments(Map.of("", model))));
+        Mockito.verify(documents, Mockito.never()).getDocumentContent(Mockito.anyString());
+        Mockito.clearInvocations(documents);
+        model.put("scope", "malformed");
+        Assertions.assertTrue(validation.hasBlockingError(validation.validateDocuments(Map.of("", model))));
+        Mockito.verifyNoInteractions(documents);
     }
 
     private OntologySourceScope validator(ApplicationDocumentManager documents, OntologyAccess access) {

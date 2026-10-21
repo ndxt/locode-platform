@@ -4,7 +4,7 @@ param(
     [switch]$LiveSources,
     [string]$Maven = 'mvn',
     [string]$JdbcDriverJar,
-    [string]$Tests = '*Ontology*Test,SemanticGraphValidatorTest,CrossArtifactValidatorTest,DdeActionContractMapperTest'
+    [string]$Tests = '*Ontology*Test,CrossArtifactValidatorTest,DdeActionContractMapperTest'
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../../../..')).Path

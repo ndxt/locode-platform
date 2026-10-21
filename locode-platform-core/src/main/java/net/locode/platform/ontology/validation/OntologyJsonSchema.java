@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
@@ -15,7 +16,8 @@ import java.util.List;
 public final class OntologyJsonSchema {
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private static final byte[] SCHEMA_BYTES = loadSchemaBytes();
-    private static final JsonSchema SCHEMA = loadSchema();
+    private static final JsonSchema SCHEMA = loadSchema(false);
+    private static final JsonSchema GROUP_SCHEMA = loadSchema(true);
     private OntologyJsonSchema() { }
 
     private static byte[] loadSchemaBytes() {
@@ -29,10 +31,17 @@ public final class OntologyJsonSchema {
         }
     }
 
-    private static JsonSchema loadSchema() {
+    private static JsonSchema loadSchema(boolean groupFragment) {
         try {
+            JSONObject schema = document();
+            if (groupFragment) {
+                // Group files supply only their declared fragment. Version is host-owned and
+                // can contain a revision number alone; supplied values retain canonical types.
+                schema.remove("required");
+                schema.getJSONObject("properties").getJSONObject("version").remove("required");
+            }
             return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
-                    .getSchema(MAPPER.readTree(SCHEMA_BYTES));
+                    .getSchema(MAPPER.readTree(schema.toJSONString()));
         } catch (java.io.IOException e) {
             throw new IllegalStateException("Cannot parse ontology schema", e);
         }
@@ -44,9 +53,17 @@ public final class OntologyJsonSchema {
     }
 
     public static List<OntologyDiagnostic> validate(JSONObject definition) {
+        return validate(definition, SCHEMA);
+    }
+
+    public static List<OntologyDiagnostic> validateGroup(JSONObject definition) {
+        return validate(definition, GROUP_SCHEMA);
+    }
+
+    private static List<OntologyDiagnostic> validate(JSONObject definition, JsonSchema schema) {
         List<OntologyDiagnostic> result = new ArrayList<>();
         try {
-            for (var message : SCHEMA.validate(MAPPER.readTree(definition.toJSONString()))) {
+            for (var message : schema.validate(MAPPER.readTree(definition.toJSONString(JSONWriter.Feature.WriteNulls)))) {
                 result.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
                         "ONT-SCH-101", message.getInstanceLocation().toString(),
                         message.getMessage(), "OntologyJsonSchema"));

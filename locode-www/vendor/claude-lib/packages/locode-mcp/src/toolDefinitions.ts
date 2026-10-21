@@ -615,7 +615,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
     description:
-      'Validate the merged ontology draft of a module (structure/reference/semantic graph/implementation/policy checks). Returns diagnostics sorted error→warning→info with stable codes (ONT-*) and optional autofix suggestions.',
+      'Read-only check of a module’s saved ontology files using the same backend rules as the IDE: structure, internal references, authorized sources, semantic consistency, implementation differences and requirements drift. Returns one report with rulesVersion, inputHash, generation, draftRevisions, sources and diagnostics. Errors block; warnings track incomplete or changed implementation and require no separate confirmation. Does not save, approve or publish the model.',
     inputSchema: {
       type: 'object',
       properties: {

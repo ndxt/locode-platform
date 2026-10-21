@@ -2,6 +2,7 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.po.ApplicationDocument;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -49,20 +50,41 @@ public class OntologyDraftStore {
      */
     @Transactional(readOnly = true)
     public JSONObject getMergedDraft(String applicationId, String moduleId) {
-        Map<String, JSONObject> documents = documentManager.listDocumentJsons(
-                applicationId, moduleId, DOC_TYPE);
+        Map<String, JSONObject> documents = getDraftDocuments(applicationId, moduleId);
         if (documents.isEmpty()) {
             return null;
         }
-        JSONObject merged = documents.get("");
-        if (merged == null) {
-            merged = new JSONObject();
+        return mergeDocuments(documents);
+    }
+
+    /** Original fragments are needed for source-aware checks before a pure merge. */
+    @Transactional(readOnly = true)
+    public Map<String, JSONObject> getDraftDocuments(String applicationId, String moduleId) {
+        return documentManager.listDocumentJsons(applicationId, moduleId, DOC_TYPE);
+    }
+
+    /** Pure merge shared by saved checks and read-only editor overlays. */
+    public static JSONObject mergeDocuments(Map<String, JSONObject> documents) {
+        JSONObject root = documents.get("");
+        JSONObject merged = root == null ? new JSONObject()
+                : JSONObject.parseObject(root.toJSONString(JSONWriter.Feature.WriteNulls));
+        // Invalid collections are diagnosed at their source. They cannot replace healthy peers.
+        for (String field : MERGED_ARRAY_FIELDS) {
+            if (merged.containsKey(field) && !(merged.get(field) instanceof JSONArray)) {
+                merged.put(field, new JSONArray());
+            }
+        }
+        if (merged.containsKey("provenance") && !(merged.get("provenance") instanceof JSONObject)) {
+            merged.put("provenance", new JSONObject());
+        }
+        if (merged.get("provenance") instanceof JSONObject provenance) {
+            provenance.entrySet().removeIf(entry -> !(entry.getValue() instanceof JSONObject));
         }
         for (Map.Entry<String, JSONObject> entry : new TreeMap<>(documents).entrySet()) {
             if (entry.getKey().isEmpty() || entry.getValue() == null) {
                 continue;
             }
-            mergeGroupDocument(merged, entry.getValue());
+            mergeGroupDocument(merged, JSONObject.parseObject(entry.getValue().toJSONString(JSONWriter.Feature.WriteNulls)));
         }
         return merged;
     }
@@ -76,12 +98,13 @@ public class OntologyDraftStore {
         return revisions;
     }
 
-    private void mergeGroupDocument(JSONObject merged, JSONObject groupDoc) {
+    private static void mergeGroupDocument(JSONObject merged, JSONObject groupDoc) {
         for (String field : MERGED_ARRAY_FIELDS) {
-            JSONArray source = groupDoc.getJSONArray(field);
-            if (source == null || source.isEmpty()) {
+            if (!groupDoc.containsKey(field)) {
                 continue;
             }
+            Object raw = groupDoc.get(field);
+            if (!(raw instanceof JSONArray source)) { continue; }
             JSONArray target = merged.getJSONArray(field);
             if (target == null) {
                 target = new JSONArray();
@@ -89,8 +112,9 @@ public class OntologyDraftStore {
             }
             target.addAll(source);
         }
-        JSONObject provenance = groupDoc.getJSONObject("provenance");
+        JSONObject provenance = groupDoc.get("provenance") instanceof JSONObject object ? object : null;
         if (provenance != null && !provenance.isEmpty()) {
+            if (merged.containsKey("provenance") && !(merged.get("provenance") instanceof JSONObject)) return;
             JSONObject mergedProvenance = merged.getJSONObject("provenance");
             if (mergedProvenance == null) {
                 mergedProvenance = new JSONObject();
@@ -100,6 +124,8 @@ public class OntologyDraftStore {
                 if (!(category.getValue() instanceof JSONObject categoryMap)) {
                     continue;
                 }
+                if (mergedProvenance.containsKey(category.getKey())
+                        && !(mergedProvenance.get(category.getKey()) instanceof JSONObject)) continue;
                 JSONObject targetCategory = mergedProvenance.getJSONObject(category.getKey());
                 if (targetCategory == null) {
                     targetCategory = new JSONObject();

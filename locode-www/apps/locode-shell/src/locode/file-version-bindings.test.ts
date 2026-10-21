@@ -1151,7 +1151,6 @@ describe('document file versions', () => {
         'x-ontology-group': 'group-B',
         objects: [{ id: 'imported', displayName: 'Imported' }],
         'x-design-review': { reviewId: 'foreign' },
-        'x-publish-review': { approved: true },
       },
     };
     const preview = (await h.bindings[IDS.preview]!({
@@ -1179,7 +1178,6 @@ describe('document file versions', () => {
     });
     const applied = h.replaceDocument.mock.calls[0]![2] as Record<string, unknown>;
     expect(applied).not.toHaveProperty('x-design-review');
-    expect(applied).not.toHaveProperty('x-publish-review');
     expect(applied).toMatchObject({ scope: body.scope, version: body.version });
   });
 

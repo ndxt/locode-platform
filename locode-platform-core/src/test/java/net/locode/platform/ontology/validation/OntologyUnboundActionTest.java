@@ -2,12 +2,9 @@ package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.ObjectException;
-import net.locode.platform.ontology.utils.OntologyPublication;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
-import java.util.ArrayList;
 
 class OntologyUnboundActionTest {
     private JSONObject model() {
@@ -26,27 +23,20 @@ class OntologyUnboundActionTest {
         JSONObject model = model();
         Assertions.assertTrue(OntologyJsonSchema.validate(model).isEmpty());
         var diagnostics = new ImplementationValidator().validate(model);
-        Assertions.assertEquals(1, diagnostics.size());
-        Assertions.assertEquals("warning", diagnostics.get(0).getSeverity());
-        Assertions.assertEquals("ONT-IMPL-407", diagnostics.get(0).getCode());
-        Assertions.assertThrows(ObjectException.class, () -> OntologyPublication.enforce(model,
-                new ArrayList<>(diagnostics), false, "designer"));
-        Assertions.assertDoesNotThrow(() -> OntologyPublication.enforce(model,
-                new ArrayList<>(diagnostics), true, "designer"));
+        Assertions.assertTrue(diagnostics.isEmpty());
         Assertions.assertFalse(model.getJSONArray("actions").getJSONObject(0).containsKey("implementation"));
     }
 
     @Test
-    void unboundQueryCannotDeclareWritesAndExplicitMalformedBindingIsStillInvalid() {
+    void unboundQueryEffectsNeedReviewAndExplicitMalformedBindingIsStillInvalid() {
         JSONObject model = model();
         JSONObject action = model.getJSONArray("actions").getJSONObject(0);
         action.put("effects", JSONArray.parseArray("[{\"kind\":\"state\",\"to\":\"approved\"}]"));
         Assertions.assertTrue(new ImplementationValidator().validate(model).stream()
-                .anyMatch(d -> "ONT-IMPL-403".equals(d.getCode()) && "error".equals(d.getSeverity())));
+                .anyMatch(d -> "ONT-IMPL-403".equals(d.getCode()) && "warning".equals(d.getSeverity())));
         action.remove("effects");
         action.put("implementation", JSONObject.of("kind", "dde-api"));
-        Assertions.assertTrue(new ImplementationValidator().validate(model).stream()
-                .anyMatch(d -> "error".equals(d.getSeverity())));
+        Assertions.assertFalse(OntologyJsonSchema.validate(model).isEmpty());
         action.put("implementation", "not-a-binding");
         Assertions.assertFalse(OntologyJsonSchema.validate(model).isEmpty());
     }

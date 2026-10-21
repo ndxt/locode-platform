@@ -39,7 +39,9 @@ import {
   removeLifecycleTransitions,
 } from './model-edit';
 import { loadModelSources } from './model-sources';
-import { ontologyGraphDiagnosticProvider } from './ontology-diagnostics';
+import { createOntologyValidationProvider, fileDiagnostics } from './validation-report';
+import { ValidationProblems } from './ValidationProblems';
+import { localDiagnosticTarget } from './diagnostic-target';
 import './ontology.css';
 
 export function ModelEditor({
@@ -367,6 +369,20 @@ export function ModelEditor({
     [environment?.pluginContext, store],
   );
   const commands = environment?.pluginContext?.commands;
+  useEffect(
+    () =>
+      store.validation(fileId).setNavigator((item) => {
+        const report = store.validation(fileId).getSnapshot().report;
+        const source = report?.sources.find((candidate) => candidate.fileId === item.fileId);
+        if (!source) return;
+        const target = localDiagnosticTarget(item.localPath ?? item.path, source.definition);
+        if (source.fileId === fileId) {
+          if (target) onReveal(target);
+          else onJSON();
+        } else void onRevealExternal(source.fileId, target);
+      }),
+    [store, fileId, onReveal, onJSON, onRevealExternal],
+  );
   const refresh = useCallback(async () => {
     doc.commitEdit();
     const result = await commands?.execute?.('workspace.refreshRemote');
@@ -448,7 +464,7 @@ export function ModelEditor({
       )}
       <ModelReview
         onRender={renderReview}
-        loadSources={loadSources}
+        validation={store.validation(fileId)}
         onRevealExternal={(targetFile, target) => {
           void onRevealExternal(targetFile, target);
         }}
@@ -537,7 +553,7 @@ export function createOntologyStudioPlugin(
     name: 'Ontology Model',
     version: '0.1.0',
     contributes: {
-      diagnosticProviders: [ontologyGraphDiagnosticProvider],
+      diagnosticProviders: [createOntologyValidationProvider(store)],
       bottomPanelTabs: [
         ...(['fields', 'review'] as const).map((tab) => ({
           id: `ontology-${tab}`,
@@ -562,6 +578,28 @@ export function createOntologyStudioPlugin(
           render: ({ file }: BottomPanelTabRenderContext) =>
             file ? <OntologyBottom store={store} fileId={file.id ?? 'untitled'} tab={tab} /> : null,
         })),
+        {
+          id: 'problems',
+          get label() {
+            return ontologyText('validation.problems');
+          },
+          order: 0,
+          fileTypes: ['ontology'],
+          subscribe: store.subscribeValidation,
+          badgeCount: ({ file }: BottomPanelTabRenderContext) => {
+            if (!file?.id) return undefined;
+            const state = store.validation(file.id).getSnapshot();
+            return state.report
+              ? state.filter === 'module'
+                ? state.report.diagnostics.length
+                : fileDiagnostics(state.report, file.id).length
+              : undefined;
+          },
+          render: ({ file }: BottomPanelTabRenderContext) =>
+            file?.id ? (
+              <ValidationProblems validation={store.validation(file.id)} fileId={file.id} />
+            ) : null,
+        },
       ],
       inspectorTabs: [
         {

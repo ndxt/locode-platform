@@ -43,7 +43,7 @@ public class OntologyDocumentStore {
         return documents.listObjectsBySql(sql, new Object[]{app, module, type});
     }
 
-    private List<ApplicationDocument> scopedDocuments(String app, String module, String type) {
+    public List<ApplicationDocument> scopedDocuments(String app, String module, String type) {
         return documents.listObjectsBySql("select *" + SCOPE_SQL, new Object[]{app, module, type});
     }
 

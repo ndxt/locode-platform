@@ -1,4 +1,5 @@
 import type React from 'react';
+import { OntologyValidationController } from './validation-report';
 
 export type OntologyLayer = 'all' | 'objects' | 'actions' | 'policies';
 export type OntologyViewport = { x: number; y: number; zoom: number };
@@ -28,6 +29,23 @@ const initial = (): OntologyViewState => ({
 
 /** Workspace-owned UI only. The host document session remains the sole working copy. */
 export class OntologySessionStore {
+  private validations = new Map<string, OntologyValidationController>();
+  private validationListeners = new Set<() => void>();
+  validation(fileId: string) {
+    let controller = this.validations.get(fileId);
+    if (!controller) {
+      controller = new OntologyValidationController();
+      controller.subscribe(() => this.validationListeners.forEach((listener) => listener()));
+      this.validations.set(fileId, controller);
+    }
+    return controller;
+  }
+  subscribeValidation = (listener: () => void) => {
+    this.validationListeners.add(listener);
+    return () => {
+      this.validationListeners.delete(listener);
+    };
+  };
   private static nextIdentity = 0;
   readonly identity = ++OntologySessionStore.nextIdentity;
   private entries = new Map<string, { state: OntologyViewState; token: symbol }>();
@@ -126,6 +144,11 @@ export class OntologySessionStore {
   retainOpenFiles() {
     const open = this.getOpenFileIds?.();
     if (!open) return;
+    for (const key of this.validations.keys())
+      if (!open.has(key)) {
+        this.validations.get(key)?.dispose();
+        this.validations.delete(key);
+      }
     for (const key of this.entries.keys())
       if (!open.has(key)) {
         this.entries.delete(key);
@@ -143,6 +166,8 @@ export class OntologySessionStore {
       unsubscribe();
       this.active = false;
       this.entries.clear();
+      this.validations.forEach((controller) => controller.dispose());
+      this.validations.clear();
       this.inspectors.clear();
       this.panels.clear();
       this.edits.clear();

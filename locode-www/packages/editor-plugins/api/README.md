@@ -198,3 +198,5 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。
 
 `workbenchViews.getTabLabel(tab)` explicitly projects fixed platform text alongside user-provided names (for example, a test target name followed by the localized “Tests” suffix). The host reads this only for tab display. The stored `fileName`, parameters, document, dirty state, and history remain unchanged. Use `useViewLabelForTab` for a fully fixed title; omit both when the stored business title should be displayed as written.
+
+`DiagnosticProviderContribution.subscribe(listener)` 可通知宿主领域共享报告已经更新，宿主复用现有诊断刷新流程读取新结果；返回取消订阅函数。该通知不承载规则或正文，不增加另一套诊断存储。

@@ -32,30 +32,17 @@ export function modelGraph(value: ModelEntry) {
     return {
       objects: [],
       edges: [],
-      issues: [ontologyText('modelGraph.invalidCollections', { collections: invalid.join('、') })],
     };
   const objects = rows(value.objects);
-  const issues: string[] = [];
   const identities = new Map<string, number[]>();
   objects.forEach((object, index) => {
     const id = label(object.id);
     identities.set(id, [...(identities.get(id) ?? []), index]);
-    if (!id || identities.get(id)!.length > 1)
-      issues.push(
-        ontologyText('modelGraph.objectIdentityInvalid', {
-          id: id || ontologyText('modelGraph.missingId'),
-        }),
-      );
   });
   const edges = rows(value.links).flatMap((link, index) => {
     const from = identities.get(label(link.from));
     const to = identities.get(label(link.to));
     if (!label(link.from) || !label(link.to) || from?.length !== 1 || to?.length !== 1) {
-      issues.push(
-        ontologyText('modelGraph.invalidRelationEndpoints', {
-          name: label(link.displayName) || label(link.id),
-        }),
-      );
       return [];
     }
     return [
@@ -70,7 +57,7 @@ export function modelGraph(value: ModelEntry) {
       },
     ];
   });
-  return { objects, edges, issues };
+  return { objects, edges };
 }
 
 export function objectSemantics(value: ModelEntry, objectId: string) {

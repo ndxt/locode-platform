@@ -14,7 +14,6 @@ import {
 } from './model-graph';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { CreationRequest } from './model-creation';
-import { missingDefinitionFields } from './model-creation';
 import { patchEntry } from './model-edit';
 import { ModelEvidence, ActionDetails, PolicyDetails } from './SemanticDetails';
 import { SemanticRuleForm } from './SemanticRuleForm';
@@ -111,13 +110,8 @@ export function ModelInspector({
             : ontologyText('modelInspector.ModelInspector.modelOverview')}
         </strong>
         {readOnly && <Tag>{ontologyText('modelInspector.ModelInspector.readOnly')}</Tag>}
-        {/* Mirrors ONT-IMPL-407: the backend flags actions whose implementation
-            node is missing; make the same fact visible where the user lands
-            after clicking the diagnostic's 定位 button. */}
-        {collection === 'actions' && entry && !record(entry.implementation) && (
-          <Tag color="error">
-            {ontologyText('modelInspector.ModelInspector.implementationUnbound')}
-          </Tag>
+        {collection === 'actions' && entry && entry.implementation === undefined && (
+          <Tag>{ontologyText('modelInspector.ModelInspector.implementationUnbound')}</Tag>
         )}
       </div>
       {!entry && (
@@ -138,15 +132,6 @@ export function ModelInspector({
           </span>
         </div>
       )}
-      {entry &&
-        collection &&
-        !['actions', 'policies'].includes(collection) &&
-        missingDefinitionFields(collection, entry, model).length > 0 && (
-          <Tag color="warning">
-            {ontologyText('modelInspector.ModelInspector.incomplete')}
-            {missingDefinitionFields(collection, entry, model).join('、')}
-          </Tag>
-        )}
       {entry && (
         <label className="ontology-control">
           <span>{ontologyText('modelInspector.ModelInspector.semanticId')}</span>

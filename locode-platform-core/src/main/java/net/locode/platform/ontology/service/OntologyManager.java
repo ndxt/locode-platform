@@ -44,13 +44,6 @@ public interface OntologyManager {
     OntologyDefine publishOntology(String applicationId, String moduleId, String userCode);
 
     /**
-     * 发布本体（带 warning 复核确认）：存在 warning 时必须显式确认后才会发布，
-     * error 级诊断（含未确认推断元素）始终阻断。
-     */
-    OntologyDefine publishOntology(String applicationId, String moduleId, String userCode,
-                                   boolean warningsConfirmed);
-
-    /**
      * 最新已发布版本，不存在返回 null
      */
     OntologyDefine getLatestPublished(String ontologyId);

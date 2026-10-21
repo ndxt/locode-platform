@@ -120,14 +120,14 @@ class OntologyBusinessPilotTest {
                 var validation = new OntologyValidationService(); wire(validation, "definitionSchemaValidator", new DefinitionSchemaValidator());
                 wire(validation, "referenceValidator", new ReferenceValidator()); wire(validation, "semanticGraphValidator", new SemanticGraphValidator());
                 wire(validation, "crossArtifactValidator", new CrossArtifactValidator()); wire(validation, "implementationValidator", implementation);
-                wire(validation, "policyValidator", new PolicyValidator()); wire(validation, "sourceScope", scope);
+                wire(validation, "sourceScope", scope);
                 var drift = new OntologyDriftDetector(); wire(drift, "documentManager", docs);
                 wire(drift, "metaTableDao", Mockito.mock(MetaTableDao.class)); wire(drift, "metaColumnDao", Mockito.mock(MetaColumnDao.class));
                 wire(drift, "metaRelationDao", Mockito.mock(MetaRelationDao.class)); wire(drift, "ddeAdapter", dde); wire(drift, "workflowAdapter", workflows);
                 var definitions = OntologyPersistenceIntegrationTest.dao(new OntologyDefineDao(), ds);
                 var dependencies = OntologyPersistenceIntegrationTest.dao(new OntologyDependencyDao(), ds);
                 var manager = new OntologyManagerImpl(); wire(manager, "draftStore", store); wire(manager, "ontologyDefineDao", definitions);
-                wire(manager, "dependencyDao", dependencies); wire(manager, "access", access); wire(manager, "ontologyValidationService", validation); wire(manager, "driftDetector", drift);
+                wire(manager, "dependencyDao", dependencies); wire(manager, "access", access); wire(manager, "ontologyValidationService", validation); wire(validation, "driftDetector", drift);
 
                 var reverse = new MetaTableOntologyBindingAdapter(); wire(reverse, "documentManager", docs);
                 wire(reverse, "metaTableDao", Mockito.mock(MetaTableDao.class)); wire(reverse, "metaColumnDao", Mockito.mock(MetaColumnDao.class));
@@ -159,10 +159,7 @@ class OntologyBusinessPilotTest {
                 var stage = tx.execute(s -> manager.stageDraft(appId, module, store.getRevisions(appId, module)));
                 tx.execute(s -> manager.approveDraft(appId, module, stage.getString("reviewId"),
                         stage.getString("contentHash"), "Integration fixture design reviewed; not a business sign-off"));
-                ObjectException warning = Assertions.assertThrows(ObjectException.class,
-                        () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
-                Assertions.assertTrue(warning.getMessage().startsWith("ONT-PUB-602"));
-                var published = tx.execute(s -> manager.publishOntology(appId, module, user, true));
+                var published = tx.execute(s -> manager.publishOntology(appId, module, user));
                 Assertions.assertEquals(1, published.getVersion());
                 var impact = new OntologyImpactService(); wire(impact, "ontologyDefineDao", definitions);
                 wire(impact, "dependencyDao", dependencies); wire(impact, "access", access);
@@ -191,9 +188,10 @@ class OntologyBusinessPilotTest {
                 }
                 tx.execute(s -> OntologyWorkspaceFixture.saveSource(docs, appId, module, changedDesign.toJSONString(), user));
                 var broken = drift.detectSnapshot(appId, module, store.getMergedDraft(appId, module));
-                Assertions.assertTrue(broken.stream().anyMatch(d -> "error".equals(d.getSeverity()) && d.getPath().contains("bizstate")));
-                Assertions.assertThrows(ObjectException.class, () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
-                Assertions.assertEquals(1, definitions.getLatestPublished(published.getOntologyId()).getVersion());
+                Assertions.assertTrue(broken.stream().anyMatch(d -> "warning".equals(d.getSeverity()) && d.getPath().contains("bizstate")));
+                var republished = tx.execute(s -> manager.publishOntology(appId, module, user));
+                Assertions.assertEquals(2, republished.getVersion());
+                Assertions.assertEquals(2, definitions.getLatestPublished(published.getOntologyId()).getVersion());
                 JSONObject badFlow = new JSONObject().fluentPut("actions", new JSONArray().fluentAdd(new JSONObject()
                         .fluentPut("id", "approval.invalidFlow").fluentPut("implementation", new JSONObject()
                                 .fluentPut("kind", "workflow").fluentPut("flowCode", flow.getFlowCode()).fluentPut("version", "2147483647"))));

@@ -1769,6 +1769,63 @@ describe('AppShell', () => {
     );
   });
 
+  it('refreshes shared provider results on notifications and unsubscribes on unmount', async () => {
+    let notify: (() => void) | undefined;
+    let message = 'First report';
+    const unsubscribe = vi.fn();
+    const provider = vi.fn(({ file }: DiagnosticProviderContext) => [
+      {
+        id: 'shared-report',
+        level: 'warning' as const,
+        code: 'SHARED',
+        message,
+        file,
+        chain: { reference: 'shared', scope: 'document', page: file.id },
+      },
+    ]);
+    const plugin = defineEditorPlugin({
+      id: 'shared-report',
+      name: 'Shared report',
+      contributes: {
+        diagnosticProviders: [
+          {
+            id: 'shared-report',
+            fileTypes: ['page'],
+            provide: provider,
+            subscribe: (listener) => {
+              notify = listener;
+              return unsubscribe;
+            },
+          },
+        ],
+      },
+    });
+    const app = render(
+      <AppShell
+        workspaceId="shared-report"
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={[plugin]}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+    await waitFor(() =>
+      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')[0]?.message).toBe(
+        'First report',
+      ),
+    );
+    message = 'New shared report';
+    act(() => notify?.());
+    await waitFor(() =>
+      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')[0]?.message).toBe(
+        'New shared report',
+      ),
+    );
+    app.unmount();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
   it('opens the documents site from the title bar help button', () => {
     const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
 

@@ -7,6 +7,7 @@
   "required": ["$schema", "ontologyId", "displayName", "scope", "version", "objects"],
   "properties": {
     "$schema": { "const": "locode.business-ontology/v1" },
+    "x-ontology-group": { "type": "string", "description": "Workspace 托管的本体分组身份，空字符串表示根文档" },
     "ontologyId": {
       "type": "string",
       "pattern": "^[a-z][a-zA-Z0-9_-]*$",
@@ -101,21 +102,29 @@
       "required": ["kind"],
       "properties": {
         "kind": {
-          "enum": ["table", "column", "relation", "dde-api", "workflow", "page", "function", "manual"]
+          "enum": ["table", "column", "relation", "dde-api", "workflow", "page", "manual"]
         },
-        "tableId": { "type": "string" },
+        "tableId": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "serviceId": { "type": "string", "description": "数据源/资源 ID，必须带租户/应用边界" },
-        "column": { "type": "string" },
+        "column": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "checkRuleId": { "type": "string", "description": "平台字段校验规则 ID；只引用规则，不复制规则表达式" },
         "referenceType": { "type": "string", "description": "平台字段引用类型事实" },
         "dictionaryCode": { "type": "string", "description": "平台数据字典代码；仅当 referenceType=1 且为单一字典时填写" },
-        "relationId": { "type": "string" },
-        "optApiId": { "type": "string" },
-        "flowCode": { "type": "string" },
-        "pageId": { "type": "string" },
+        "relationId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "optApiId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "flowCode": { "type": "string", "minLength": 1, "pattern": "\\S" },
+        "pageId": { "type": "string", "minLength": 1, "pattern": "\\S" },
         "version": { "type": "string", "description": "来源版本或内容 hash，漂移检测依据" },
         "verifiedAt": { "type": "string", "format": "date-time" }
       },
+      "allOf": [
+        { "if": { "properties": { "kind": { "const": "table" } }, "required": ["kind"] }, "then": { "required": ["tableId"] } },
+        { "if": { "properties": { "kind": { "const": "column" } }, "required": ["kind"] }, "then": { "required": ["tableId", "column"] } },
+        { "if": { "properties": { "kind": { "const": "relation" } }, "required": ["kind"] }, "then": { "required": ["relationId"] } },
+        { "if": { "properties": { "kind": { "const": "dde-api" } }, "required": ["kind"] }, "then": { "required": ["optApiId"] } },
+        { "if": { "properties": { "kind": { "const": "workflow" } }, "required": ["kind"] }, "then": { "required": ["flowCode"] } },
+        { "if": { "properties": { "kind": { "const": "page" } }, "required": ["kind"] }, "then": { "required": ["pageId"] } }
+      ],
       "additionalProperties": false
     },
     "expression": {
@@ -140,7 +149,7 @@
     },
     "objectType": {
       "type": "object",
-      "required": ["id", "displayName", "key", "properties"],
+      "required": ["id", "displayName"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "displayName": { "type": "string", "minLength": 1 },
@@ -153,7 +162,6 @@
           "properties": {
             "properties": {
               "type": "array",
-              "minItems": 1,
               "items": { "type": "string", "description": "引用本对象 properties[].id" }
             },
             "source": { "$ref": "#/$defs/sourceBinding" }
@@ -162,7 +170,6 @@
         },
         "properties": {
           "type": "array",
-          "minItems": 1,
           "items": { "$ref": "#/$defs/property" }
         },
         "policyRefs": { "type": "array", "items": { "type": "string" } }
@@ -266,7 +273,7 @@
     "functionDef": {
       "type": "object",
       "description": "Function：只读业务逻辑（计算/查询），变更逻辑只能经 Action 进入（ADR-2）",
-      "required": ["id", "displayName", "implementation"],
+      "required": ["id", "displayName"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "displayName": { "type": "string", "minLength": 1 },
@@ -291,7 +298,7 @@
     },
     "lifecycle": {
       "type": "object",
-      "required": ["id", "object", "stateProperty", "initial", "transitions"],
+      "required": ["id", "object"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "object": { "type": "string", "description": "引用 objects[].id" },
@@ -301,7 +308,6 @@
         "source": { "$ref": "#/$defs/sourceBinding" },
         "transitions": {
           "type": "array",
-          "minItems": 1,
           "items": {
             "type": "object",
             "required": ["id", "from", "to", "action"],
@@ -321,7 +327,7 @@
     },
     "actionType": {
       "type": "object",
-      "required": ["id", "displayName", "kind", "target", "security"],
+      "required": ["id", "displayName", "kind", "target"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "displayName": { "type": "string", "minLength": 1 },
@@ -380,12 +386,17 @@
           "required": ["kind"],
           "properties": {
             "kind": { "enum": ["dde-api", "workflow", "metaobject", "function"] },
-            "optApiId": { "type": "string" },
-            "flowCode": { "type": "string" },
-            "startApiId": { "type": "string" },
-            "functionRef": { "type": "string" },
+            "optApiId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "flowCode": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "startApiId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "functionRef": { "type": "string", "minLength": 1, "pattern": "\\S" },
             "version": { "type": "string" }
           },
+          "allOf": [
+            { "if": { "properties": { "kind": { "const": "dde-api" } }, "required": ["kind"] }, "then": { "required": ["optApiId"] } },
+            { "if": { "properties": { "kind": { "const": "workflow" } }, "required": ["kind"] }, "then": { "required": ["flowCode"] } },
+            { "if": { "properties": { "kind": { "const": "function" } }, "required": ["kind"] }, "then": { "required": ["functionRef"] } }
+          ],
           "additionalProperties": false
         },
         "security": {
@@ -425,13 +436,12 @@
     },
     "policy": {
       "type": "object",
-      "required": ["id", "object", "operations"],
+      "required": ["id", "object"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "object": { "type": "string" },
         "operations": {
           "type": "array",
-          "minItems": 1,
           "description": "四类权限分别评估：schema 可见/实例可读/动作可预览/动作可执行",
           "items": { "enum": ["discover", "read", "preview", "execute"] }
         },
@@ -480,7 +490,7 @@
     },
     "provenanceEntry": {
       "type": "object",
-      "description": "溯源落到每个语义元素；inferred 元素不进 AI 上下文、不可发布",
+      "description": "溯源落到每个语义元素；inferred 保留待确认事实，不代表已确认需求或业务可执行",
       "required": ["source", "status"],
       "properties": {
         "source": {

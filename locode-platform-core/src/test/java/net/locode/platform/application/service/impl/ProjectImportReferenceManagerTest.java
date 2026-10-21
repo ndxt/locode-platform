@@ -213,7 +213,7 @@ class ProjectImportReferenceManagerTest {
     void ontologyScopeUsesActualTargetStorageIdentityAndSourceReviewReceiptsAreCleared() {
         JSONObject ontology = JSONObject.of("ontologyId", "local-slug", "scope", JSONObject.of("applicationId", "A", "topUnit", "source-tenant", "moduleId", "old-module"),
                 "objects", new JSONArray(), "actions", JSONArray.of(JSONObject.of("implementation", JSONObject.of("optApiId", "old-api"))),
-                "x-design-review", JSONObject.of("approvedBy", "source-user"), "x-publish-review", JSONObject.of("status", "approved"));
+                "x-design-review", JSONObject.of("approvedBy", "source-user"));
         JSONObject body = JSONObject.of("ontologyId", "source-storage", "moduleId", "old-module", "applicationId", "A", "topUnit", "source-tenant", "definitionJson", ontology.toJSONString());
         String storage = OntologyIdentity.storageId("tenant", "B", "target-module", "local-slug");
         Preflight result = convert(List.of(def("ontology", "ontologyId", "source-storage", body)), List.of(newBinding("ontology", "ontologyId", "source-storage", storage),
@@ -222,7 +222,7 @@ class ProjectImportReferenceManagerTest {
         JSONObject json = JSON.parseObject(result.definitions().get(0).body().getString("definitionJson"));
         Assertions.assertEquals("local-slug", json.getString("ontologyId")); Assertions.assertEquals("B", json.getJSONObject("scope").getString("applicationId"));
         Assertions.assertEquals("target-api", json.getJSONArray("actions").getJSONObject(0).getJSONObject("implementation").getString("optApiId"));
-        Assertions.assertFalse(json.containsKey("x-design-review")); Assertions.assertFalse(json.containsKey("x-publish-review"));
+        Assertions.assertFalse(json.containsKey("x-design-review"));
     }
 
     @Test

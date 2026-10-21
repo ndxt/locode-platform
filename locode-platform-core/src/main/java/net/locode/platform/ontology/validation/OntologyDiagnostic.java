@@ -21,7 +21,7 @@ public class OntologyDiagnostic implements Serializable {
     public static final String SEVERITY_WARNING = "warning";
     public static final String SEVERITY_INFO = "info";
 
-    @Schema(title = "严重级别", description = "error 阻断发布；warning 需确认；info 仅提示")
+    @Schema(title = "严重级别", description = "error 阻断相关确认；warning 提示待复核")
     private String severity;
 
     @Schema(title = "错误码", description = "ONT-{族}-{序号}，定稿后不复用、不改义")
@@ -29,6 +29,12 @@ public class OntologyDiagnostic implements Serializable {
 
     @Schema(title = "定义内 JSON 路径", description = "如 objects.order.properties.status")
     private String path;
+
+    @Schema(title = "来源文件ID")
+    private String fileId;
+
+    @Schema(title = "来源文件内路径")
+    private String localPath;
 
     @Schema(title = "诊断描述")
     private String message;

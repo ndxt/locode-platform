@@ -233,7 +233,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
         if (definition == null || definition.getJSONObject("scope") == null) throw new IllegalArgumentException("Ontology scope is missing");
         JSONObject scope = definition.getJSONObject("scope"); scope.put("topUnit", application.getTopUnit()); scope.put("applicationId", application.getApplicationId());
         scope.put("moduleId", body.get("moduleId"));
-        definition.remove("x-design-review"); definition.remove("x-publish-review");
+        definition.remove("x-design-review");
         clearOntologyVerificationTimes(definition);
         if (storage != null && !OntologyIdentity.storageId(application.getTopUnit(), application.getApplicationId(), body.getString("moduleId"), definition.getString("ontologyId"))
                 .equals(storage.key().getString("ontologyId"))) throw new IllegalArgumentException("Ontology storage key is outside the actual target scope");

@@ -6,18 +6,14 @@ import net.locode.platform.ontology.binding.DdeActionContractMapper;
 import net.locode.platform.ontology.binding.DdeOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.PageOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.WorkflowOntologyBindingAdapter;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.*;
 
-/**
- * 实现契约校验器（ONT-M2-103）：动作声明的实现工件必须真实存在
- *（DDE API/工作流/页面，ONT-REF-201 broken）；DDE 参数契约做类型和必填对账
- *（ONT-IMPL-401）；工作流固定版本存在（ONT-IMPL-406）；读动作禁止写 effects
- *（ONT-IMPL-403）；Function 实现完整性（ONT-IMPL-405）。
- */
+/** Compare declared implementation bindings with current artifacts without blocking analysis. */
 @Component
 public class ImplementationValidator {
 
@@ -57,12 +53,9 @@ public class ImplementationValidator {
         for (int i = 0; i < actions.size(); i++) {
             JSONObject action = actions.getJSONObject(i);
             String actionId = action.getString("id");
-            validateReadActionEffects(action, "actions." + actionId, diagnostics);
+            validateReadActionEffects(action, diagnostics);
             JSONObject implementation = action.getJSONObject("implementation");
-            if (implementation == null) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
-                        "ONT-IMPL-407", "actions." + actionId + ".implementation",
-                        "动作 " + actionId + " 待生成或绑定实现；模型发布不表示业务可执行", "ImplementationValidator"));
+            if (implementation == null || StringUtils.isBlank(implementation.getString("kind"))) {
                 continue;
             }
             String kind = implementation.getString("kind");
@@ -70,10 +63,9 @@ public class ImplementationValidator {
             switch (StringUtils.defaultString(kind)) {
                 case "dde-api" -> {
                     String optApiId = implementation.getString("optApiId");
-                    if (StringUtils.isBlank(optApiId)) {
-                        missing(diagnostics, path, actionId, "dde-api");
-                    } else if (!ddeOntologyBindingAdapter.isImplementationAvailable(optApiId)) {
-                        broken(diagnostics, path, "DDE API", optApiId, actionId);
+                    if (StringUtils.isBlank(optApiId)) { continue; }
+                    if (!ddeOntologyBindingAdapter.isImplementationAvailable(optApiId)) {
+                        broken(diagnostics, path, "DDE API", optApiId);
                     } else {
                         validateDdeParameters(action,
                                 ddeOntologyBindingAdapter.getApiContract(optApiId),
@@ -82,35 +74,31 @@ public class ImplementationValidator {
                 }
                 case "workflow" -> {
                     String flowCode = implementation.getString("flowCode");
-                    if (StringUtils.isBlank(flowCode)) {
-                        missing(diagnostics, path, actionId, "workflow");
-                    } else if (!workflowOntologyBindingAdapter.isImplementationAvailable(flowCode)) {
-                        broken(diagnostics, path, "工作流", flowCode, actionId);
+                    if (StringUtils.isBlank(flowCode)) { continue; }
+                    if (!workflowOntologyBindingAdapter.isImplementationAvailable(flowCode)) {
+                        broken(diagnostics, path, "工作流", flowCode);
                     } else if (StringUtils.isNotBlank(implementation.getString("version"))
                             && !workflowOntologyBindingAdapter.isVersionAvailable(
                                     flowCode, implementation.getString("version"))) {
-                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                                 CODE_WORKFLOW_VERSION, path + ".version",
                                 "工作流 " + flowCode + " 的固定版本 "
                                         + implementation.getString("version") + " 不存在",
                                 "ImplementationValidator")
                                 .addRelated("workflow", flowCode));
                     }
-                    validateMissingSubflows(flowCode, implementation.getString("version"),
-                            path, actionId, diagnostics);
+                    validateMissingSubflows(flowCode, implementation.getString("version"), path, actionId, diagnostics);
                     String startApiId = implementation.getString("startApiId");
                     if (StringUtils.isNotBlank(startApiId)
                             && !ddeOntologyBindingAdapter.isImplementationAvailable(startApiId)) {
                         broken(diagnostics, path + ".startApiId",
-                                "DDE API", startApiId, actionId);
+                                "DDE API", startApiId);
                     }
                 }
-                case "function", "metaobject", "manual" -> {
-                    // function 引用由 ReferenceValidator 检查；manual 无需对账
+                case "function", "metaobject" -> {
+                    // Internal function references are checked by ReferenceValidator.
                 }
-                default -> diagnostics.add(new OntologyDiagnostic(
-                        OntologyDiagnostic.SEVERITY_ERROR, CODE_BROKEN, path,
-                        "未知实现类型 " + kind, "ImplementationValidator"));
+                default -> { /* Invalid kinds already have a canonical Schema error. */ }
             }
         }
     }
@@ -131,7 +119,7 @@ public class ImplementationValidator {
             if (StringUtils.isNotBlank(flowCode)
                     && !workflowOntologyBindingAdapter.isImplementationAvailable(flowCode)) {
                 String path = "lifecycles." + lifecycle.getString("id") + ".source";
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_BROKEN, path,
                         "引用的 工作流 " + flowCode + " 已删除（broken）", "ImplementationValidator")
                         .addRelated("workflow", flowCode));
@@ -140,7 +128,7 @@ public class ImplementationValidator {
                     && !workflowOntologyBindingAdapter.isVersionAvailable(
                             flowCode, source.getString("version"))) {
                 String path = "lifecycles." + lifecycle.getString("id") + ".source.version";
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_WORKFLOW_VERSION, path,
                         "工作流 " + flowCode + " 的固定版本 "
                                 + source.getString("version") + " 不存在",
@@ -167,7 +155,7 @@ public class ImplementationValidator {
             if (StringUtils.isNotBlank(projection.getString("pageId"))
                     && !pageOntologyBindingAdapter.isProjectionAvailable(
                             projection.getString("pageId"))) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_BROKEN, path + ".pageId",
                         "引用的 页面 " + projection.getString("pageId") + " 已删除（broken）",
                         "ImplementationValidator")
@@ -176,7 +164,7 @@ public class ImplementationValidator {
             if (StringUtils.isNotBlank(projection.getString("optApiId"))
                     && !ddeOntologyBindingAdapter.isImplementationAvailable(
                             projection.getString("optApiId"))) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_BROKEN, path + ".optApiId",
                         "引用的 DDE API " + projection.getString("optApiId") + " 已删除（broken）",
                         "ImplementationValidator")
@@ -185,7 +173,7 @@ public class ImplementationValidator {
             if (StringUtils.isNotBlank(projection.getString("flowCode"))
                     && !workflowOntologyBindingAdapter.isImplementationAvailable(
                             projection.getString("flowCode"))) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_BROKEN, path + ".flowCode",
                         "引用的 工作流 " + projection.getString("flowCode") + " 已删除（broken）",
                         "ImplementationValidator")
@@ -208,7 +196,8 @@ public class ImplementationValidator {
                 continue;
             }
             String kind = implementation.getString("kind");
-            switch (StringUtils.defaultString(kind)) {
+            if (StringUtils.isBlank(kind)) { continue; }
+            switch (kind) {
                 case "expression" -> {
                     if (StringUtils.isBlank(implementation.getString("expression"))) {
                         functionError(diagnostics, path + ".expression", functionId,
@@ -231,15 +220,14 @@ public class ImplementationValidator {
                                 "builtin 实现缺少登记的内置函数名");
                     }
                 }
-                default -> functionError(diagnostics, path, functionId,
-                        "未知 Function 实现类型 " + kind);
+                default -> { /* Invalid kinds already have a canonical Schema error. */ }
             }
         }
     }
 
     private void validateDdeParameters(JSONObject action, JSONObject contract, String path,
                                        List<OntologyDiagnostic> diagnostics) {
-        if (contract == null) {
+        if (contract == null || (action.containsKey("parameters") && action.get("parameters") == null)) {
             return;
         }
         JSONArray contractParameters = contract.getJSONArray("parameters");
@@ -263,7 +251,7 @@ public class ImplementationValidator {
             }
             String parameterId = contractParameter.getString("id");
             if (!actionParameters.containsKey(normalizeName(parameterId))) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_DDE_PARAMETER, path,
                         "动作参数缺少实现要求的必填参数 " + parameterId,
                         "ImplementationValidator"));
@@ -274,7 +262,7 @@ public class ImplementationValidator {
             JSONObject actionParameter = entry.getValue();
             JSONObject contractParameter = parametersById.get(entry.getKey());
             if (contractParameter == null) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_DDE_PARAMETER, path + ".parameters." + actionParameter.getString("id"),
                         "动作参数 " + actionParameter.getString("id") + " 未在实现契约中声明",
                         "ImplementationValidator"));
@@ -283,7 +271,7 @@ public class ImplementationValidator {
             String actionType = actionParameter.getString("type");
             String apiType = contractParameter.getString("type");
             if (!DdeActionContractMapper.isTypeCompatible(actionType, apiType)) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_DDE_PARAMETER, path + ".parameters." + actionParameter.getString("id"),
                         "参数 " + actionParameter.getString("id") + " 类型不兼容：本体 "
                                 + actionType + "，实现 " + apiType,
@@ -312,8 +300,7 @@ public class ImplementationValidator {
         return StringUtils.defaultString(name).toLowerCase(Locale.ROOT);
     }
 
-    private void validateReadActionEffects(JSONObject action, String implementationPath,
-                                           List<OntologyDiagnostic> diagnostics) {
+    private void validateReadActionEffects(JSONObject action, List<OntologyDiagnostic> diagnostics) {
         JSONObject security = action.getJSONObject("security");
         boolean readAction = "query".equals(action.getString("kind"))
                 || (security != null && "read".equals(security.getString("risk")));
@@ -323,10 +310,10 @@ public class ImplementationValidator {
         }
         for (int i = 0; i < effects.size(); i++) {
             String kind = effects.getJSONObject(i).getString("kind");
-            if (Set.of("state", "property", "link").contains(kind)) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+            if (kind != null && Set.of("state", "property", "link").contains(kind)) {
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_READ_ACTION_EFFECT, "actions." + action.getString("id") + ".effects[" + i + "]",
-                        "只读动作不得声明写入型 effect（" + kind + "）", "ImplementationValidator")
+                        I18nSupport.getMessage("warning.ontology.read_effect", kind), "ImplementationValidator")
                         .addRelated("action", action.getString("id")));
             }
         }
@@ -334,7 +321,7 @@ public class ImplementationValidator {
 
     private void functionError(List<OntologyDiagnostic> diagnostics, String path,
                                String functionId, String message) {
-        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                 CODE_FUNCTION_IMPLEMENTATION, path,
                 "Function " + functionId + " " + message, "ImplementationValidator")
                 .addRelated("function", functionId));
@@ -346,7 +333,7 @@ public class ImplementationValidator {
         JSONArray missing = workflowOntologyBindingAdapter.listMissingSubflows(flowCode, version);
         for (int i = 0; i < missing.size(); i++) {
             String subFlowCode = missing.getString(i);
-            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                     CODE_BROKEN, path,
                     ownerId + " 引用的子流程 " + subFlowCode + " 不存在或未发布",
                     "ImplementationValidator")
@@ -354,20 +341,12 @@ public class ImplementationValidator {
         }
     }
 
-    private void missing(List<OntologyDiagnostic> diagnostics, String path,
-                         String actionId, String implKind) {
-        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
-                CODE_BROKEN, path,
-                "动作 " + actionId + " 的 " + implKind + " 实现缺少绑定 ID", "ImplementationValidator"));
-    }
-
     private void broken(List<OntologyDiagnostic> diagnostics, String path,
-                        String artifactType, String artifactId, String actionId) {
-        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                        String artifactType, String artifactId) {
+        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                 CODE_BROKEN, path,
-                "引用的 " + artifactType + " " + artifactId + " 已删除（broken）",
+                I18nSupport.getMessage("warning.ontology.binding_unavailable", artifactType, artifactId),
                 "ImplementationValidator")
-                .addRelated(artifactType, artifactId)
-                .addSuggestion("实现绑定降级为 manual 并标记待补", "remove-dangling-implementation", null));
+                .addRelated(artifactType, artifactId));
     }
 }

@@ -2,17 +2,13 @@ package net.locode.platform.ontology;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.common.ObjectException;
 import net.locode.platform.ontology.utils.OntologyIdentity;
-import net.locode.platform.ontology.utils.OntologyPublication;
 import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
 import net.locode.platform.ontology.validation.OntologyJsonSchema;
-import net.locode.platform.ontology.validation.PolicyValidator;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -62,20 +58,4 @@ class OntologyCloseoutTest {
         assertTrue(OntologyJsonSchema.validate(doc).isEmpty());
     }
 
-    @Test void inferredNeverPublishesEvenWithWarningsConfirmed() throws Exception {
-        JSONObject doc = minimal();
-        doc.put("provenance", new JSONObject().fluentPut("objects", new JSONObject()
-                .fluentPut("order", new JSONObject().fluentPut("status", "inferred"))));
-        assertThrows(ObjectException.class, () -> OntologyPublication.enforce(doc, new ArrayList<>(), true, "u"));
-    }
-
-    @Test void noConfirmationIsAnErrorForWriteActions() {
-        JSONObject doc = new JSONObject().fluentPut("actions", new JSONArray().fluentAdd(new JSONObject()
-                .fluentPut("id", "approve").fluentPut("security", new JSONObject()
-                        .fluentPut("risk", "approval").fluentPut("confirmation", "none")
-                        .fluentPut("policy", "approver"))
-                .fluentPut("audit", new JSONObject().fluentPut("required", true))));
-        assertTrue(new PolicyValidator().validate(doc).stream()
-                .anyMatch(d -> "ONT-POL-031".equals(d.getCode()) && "error".equals(d.getSeverity())));
-    }
 }

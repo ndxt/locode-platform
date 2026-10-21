@@ -28,6 +28,5 @@ export function unifiedGraph(model: ModelEntry) {
     objects: base.objects,
     nodes: [...nodes.values()],
     edges,
-    issues: [...new Set([...base.issues, ...actions.issues, ...policies.issues])],
   };
 }

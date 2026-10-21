@@ -5,7 +5,7 @@ import zhCN from 'antd/locale/zh_CN';
 import { Bot } from 'lucide-react';
 import { AppShell } from '@shenbi/editor-ui';
 import type { FileTabState, FileContent } from '@shenbi/editor-core';
-import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type PluginBackendService } from '@shenbi/editor-plugin-api';
 import { createOntologyStudioPlugin, OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
@@ -148,6 +148,23 @@ const initialTabs = [
   tab('database', 'db', '库存 ER'),
   tab('api', 'api', '出库接口'),
 ];
+// Only the validation acceptance cases opt into this intercepted, isolated transport.
+// This URL never reaches native application APIs or real business data.
+const validationBackend: PluginBackendService = {
+  applicationId: 'inventory',
+  topUnit: 'e2e',
+  userCode: 'fixture',
+  captureProjectGeneration: () => '7',
+  request: async <T,>(path: string, options?: { method?: string; body?: unknown }) => {
+    const response = await fetch(`/__ontology-fixture__${path}`, {
+      method: options?.method ?? 'GET',
+      headers: { 'Content-Type': 'application/json' },
+      ...(options?.body === undefined ? {} : { body: JSON.stringify(options.body) }),
+    });
+    if (!response.ok) throw new Error('Isolated validation transport unavailable');
+    return response.json() as Promise<T>;
+  },
+};
 function AssistantFixture() {
   const [text, setText] = useState('验收会话保持不变');
   return (
@@ -279,6 +296,9 @@ function Fixture() {
       </div>
       <AppShell
         pluginContext={{
+          ...(new URLSearchParams(window.location.search).has('validation')
+            ? { backend: validationBackend }
+            : {}),
           commands: {
             execute: async (id, payload) => {
               if (id === 'locode.admin.authorization.list')

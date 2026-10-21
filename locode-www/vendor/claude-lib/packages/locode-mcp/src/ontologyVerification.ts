@@ -9,7 +9,6 @@ export function ontologyWriteIntent(definition: Record<string, unknown>) {
   if (isRecord(expected.version))
     for (const key of ['number', 'baseVersion', 'state']) delete expected.version[key];
   delete expected['x-design-review'];
-  delete expected['x-publish-review'];
   return { definition: expected };
 }
 
@@ -79,12 +78,19 @@ export async function readOntologyVerification(
       'Selected ontology document revision is absent or differs from merged revisions.',
     );
   signal?.throwIfAborted();
-  const diagnostics = await client.request(`/app/ontology/draft/validate/${suffix}`, {
+  const report = await client.request(`/app/ontology/draft/validate/${suffix}`, {
     method: 'POST',
   });
   if (
-    !Array.isArray(diagnostics) ||
-    !diagnostics.every(
+    !isRecord(report) ||
+    !['rulesVersion', 'inputHash', 'generation'].every(
+      (key) => typeof report[key] === 'string' && report[key].length > 0,
+    ) ||
+    !isRecord(report.definition) ||
+    !isRecord(report.draftRevisions) ||
+    !Array.isArray(report.sources) ||
+    !Array.isArray(report.diagnostics) ||
+    !report.diagnostics.every(
       (value) =>
         isRecord(value) &&
         ['error', 'warning', 'info'].includes(String(value.severity)) &&
@@ -94,7 +100,13 @@ export async function readOntologyVerification(
         value.message.trim().length > 0,
     )
   )
-    throw new Error('Ontology diagnostics are incomplete or malformed.');
+    throw new Error('Ontology diagnostic report is incomplete or malformed.');
+  const diagnostics = report.diagnostics;
+  if (
+    canonicalJson(before.revisions) !== canonicalJson(report.draftRevisions) ||
+    canonicalJson(before.merged) !== canonicalJson(report.definition)
+  )
+    throw new Error('Ontology diagnostic report differs from the selected saved input.');
   const [after, reread] = await Promise.all([
     readContext(),
     readFile({ fileId: ref.fileId, fileType: 'ontology' }),
@@ -115,6 +127,9 @@ export async function readOntologyVerification(
       definition,
       revisions: after.revisions,
       mergedContentSha256: sha256Hex(canonicalJson(after.merged)),
+      rulesVersion: report.rulesVersion,
+      inputHash: report.inputHash,
+      generation: report.generation,
       diagnostics,
     },
     identity: { fileId: ref.fileId, fileType: ref.fileType, moduleId: ref.moduleId },

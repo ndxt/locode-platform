@@ -37,13 +37,13 @@ class CrossArtifactValidatorTest {
     }
 
     @Test
-    void rejectsTransitionWhoseExistingActionTargetsAnotherObject() {
+    void warnsWhenTransitionActionTargetsAnotherObject() {
         JSONObject definition = stateModel("request", "approve", "approved");
         definition.getJSONArray("objects").add(JSONObject.of("id", "other", "properties", new JSONArray()));
         definition.getJSONArray("actions").getJSONObject(0).put("target", "other");
         Assertions.assertTrue(new CrossArtifactValidator().validate(definition).stream().anyMatch(d ->
                 CrossArtifactValidator.CODE_TRANSITION_ACTION_TARGET.equals(d.getCode())
-                        && OntologyDiagnostic.SEVERITY_ERROR.equals(d.getSeverity())
+                        && OntologyDiagnostic.SEVERITY_WARNING.equals(d.getSeverity())
                         && "lifecycles.lifecycle.transitions[0].action".equals(d.getPath())));
     }
 
@@ -66,7 +66,7 @@ class CrossArtifactValidatorTest {
     }
 
     @Test
-    void detectsDanglingStatePropertyAndUnknownEffectProperty() {
+    void detectsUnknownEffectPropertyWithoutRepeatingStatePropertyReference() {
         JSONObject definition = new JSONObject()
                 .fluentPut("objects", new JSONArray().fluentAdd(new JSONObject()
                         .fluentPut("id", "order")
@@ -87,9 +87,9 @@ class CrossArtifactValidatorTest {
 
         List<OntologyDiagnostic> diagnostics = new CrossArtifactValidator().validate(definition);
 
-        assertTrue(diagnostics.stream().anyMatch(d ->
-                ReferenceValidator.CODE_DANGLING.equals(d.getCode())
-                        && d.getPath().contains("stateProperty")));
+        Assertions.assertFalse(diagnostics.stream().anyMatch(d -> d.getPath().contains("stateProperty")));
+        assertTrue(new ReferenceValidator().validate(definition).stream().anyMatch(d ->
+                ReferenceValidator.CODE_DANGLING.equals(d.getCode()) && d.getPath().contains("stateProperty")));
         assertTrue(diagnostics.stream().anyMatch(d ->
                 ReferenceValidator.CODE_DANGLING.equals(d.getCode())
                         && d.getPath().contains("effects[0].property")));

@@ -45,7 +45,16 @@ function backendFixture(overrides: Record<string, unknown> = {}) {
           ],
         };
       else if (path.includes('/draft/revisions/')) data = { '': 1 };
-      else if (path.includes('/draft/validate/')) data = [];
+      else if (path.includes('/draft/validate/'))
+        data = {
+          rulesVersion: '2026-10-21',
+          inputHash: 'fixture-hash',
+          generation: '7',
+          draftRevisions: { '': 1 },
+          definition,
+          sources: [],
+          diagnostics: [],
+        };
       else if (path.endsWith('/draft/app/mod')) data = definition;
       else throw new Error('Unexpected endpoint: ' + path);
       return Response.json({ code: 0, data });
@@ -90,6 +99,7 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
   };
   const requests: string[] = [];
   let diagnostics: unknown = [];
+  let reportOverride: unknown;
   let revisions: Record<string, unknown> = { '': 2 };
   let mutation: (() => void) | undefined;
   const service = new LocodeArtifactService({
@@ -104,7 +114,15 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
       if (path === '/app/ontology/draft/revisions/app/mod') data = revisions;
       else if (path === '/app/ontology/draft/app/mod') data = definition;
       else if (path === '/app/ontology/draft/validate/app/mod') {
-        data = diagnostics;
+        data = reportOverride ?? {
+          rulesVersion: '2026-10-21',
+          inputHash: 'fixture-hash',
+          generation: '7',
+          draftRevisions: structuredClone(revisions),
+          definition: structuredClone(definition),
+          sources: [],
+          diagnostics,
+        };
         mutation?.();
       } else throw new Error('Unexpected request ' + path);
       return Response.json({ code: 0, data });
@@ -159,6 +177,9 @@ function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1]
     },
     set diagnostics(value: unknown) {
       diagnostics = value;
+    },
+    set report(value: unknown) {
+      reportOverride = value;
     },
     set revisions(value: Record<string, unknown>) {
       revisions = value;
@@ -215,7 +236,6 @@ test('ontology intent normalization is idempotent and preserves old frozen busin
     objects: [{ id: 'obj.old', source: { version: 'keep-source-version' } }],
     actions: [{ id: 'act.old', security: { policy: 'keep-policy' } }],
     'x-design-review': { status: 'pending' },
-    'x-publish-review': { status: 'pending' },
   };
   const snapshot = structuredClone(frozen);
   const normalized = ontologyIntentNormalizer.normalize(frozen);
@@ -278,6 +298,29 @@ test('warnings remain visible and never constitute review or publication approva
   assert.equal(result.valid, true);
   assert.match(result.details.join(' '), /ONT-W/);
   assert.match(result.details.join(' '), /publication|approval|runtime/i);
+});
+
+test('the saved ontology verifier rejects the retired bare diagnostic response', async () => {
+  const f = fixture();
+  f.report = [];
+  await assert.rejects(f.verifier.read('/workspace/model.ontology.json', f.services), /report/i);
+});
+
+test('the saved ontology verifier rejects a report from another project generation', async () => {
+  const f = fixture();
+  f.report = {
+    rulesVersion: '2026-10-21',
+    inputHash: 'fixture-hash',
+    generation: '8',
+    definition: f.definition,
+    draftRevisions: { '': 2 },
+    sources: [],
+    diagnostics: [],
+  };
+  await assert.rejects(
+    f.verifier.read('/workspace/model.ontology.json', f.services),
+    /generation/i,
+  );
 });
 
 for (const kind of ['revision', 'content', 'identity']) {

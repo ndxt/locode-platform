@@ -1086,6 +1086,7 @@ export function AppShell({
     Record<string, Record<string, unknown> | undefined>
   >({});
   const [diagnosticSaveEpoch, setDiagnosticSaveEpoch] = React.useState(0);
+  const [diagnosticReportEpoch, setDiagnosticReportEpoch] = React.useState(0);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
   const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
@@ -4073,6 +4074,19 @@ export function AppShell({
   ]);
 
   React.useEffect(() => {
+    const unsubscribe = diagnosticProviders.flatMap((provider) =>
+      provider.subscribe
+        ? [provider.subscribe(() => setDiagnosticReportEpoch((value) => value + 1))]
+        : [],
+    );
+    return () => unsubscribe.forEach((dispose) => dispose());
+  }, [diagnosticProviders]);
+
+  const diagnosticRefreshVersion = `${diagnosticSaveEpoch}:${rendererContentVersionValue}`;
+  const diagnosticRefreshVersionRef = React.useRef(diagnosticRefreshVersion);
+  diagnosticRefreshVersionRef.current = diagnosticRefreshVersion;
+
+  React.useEffect(() => {
     if (!activeDiagnosticFile) {
       return;
     }
@@ -4104,6 +4118,7 @@ export function AppShell({
               content,
               pluginContext: resolvedPluginContext,
               componentBindingRules,
+              refreshVersion: diagnosticRefreshVersion,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {
@@ -4136,6 +4151,8 @@ export function AppShell({
     canvasRendererContent,
     componentBindingRules,
     diagnosticSaveEpoch,
+    diagnosticReportEpoch,
+    diagnosticRefreshVersion,
     diagnosticProviders,
     replaceFileDiagnostics,
     resolvedPluginContext,
@@ -4184,6 +4201,7 @@ export function AppShell({
               content,
               pluginContext: resolvedPluginContext,
               componentBindingRules,
+              refreshVersion: diagnosticRefreshVersionRef.current,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {

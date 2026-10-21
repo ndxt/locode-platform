@@ -318,23 +318,26 @@
   min-height: 40px;
   padding: 6px 12px;
 }
-.ontology-review__bar > span[role='status'] {
+.ontology-review__bar > .ontology-validation-summary {
   flex: 1;
-  font-size: 11px;
-  color: var(--text-secondary);
 }
 .ontology-review__details {
   padding: 0 12px 12px;
   font-size: 12px;
 }
-.ontology-review__details li {
+.ontology-review__details li,
+.ontology-problems li {
   padding: 8px;
   margin: 6px 0;
   border: 1px solid var(--border-ide);
   border-radius: 4px;
 }
-.ontology-review__details code {
+.ontology-review__details code,
+.ontology-problems code {
   overflow-wrap: anywhere;
+}
+.ontology-problems {
+  padding: 12px;
 }
 .ontology-dialog .ant-modal-body {
   max-height: calc(100vh - 240px);
@@ -399,12 +402,6 @@
   margin-left: auto;
   flex-shrink: 0;
 }
-.ontology-node-pending {
-  padding: 4px 12px;
-  font-size: 10px;
-  color: var(--text-secondary);
-  background: var(--bg-canvas);
-}
 .ontology-semantic-card .ontology-node__header {
   min-height: 48px;
 }
@@ -463,4 +460,18 @@
 .ontology-edge-label:hover .ontology-edge-actions,
 .ontology-edge-label:focus-within .ontology-edge-actions {
   display: flex;
+}
+.ontology-validation-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.ontology-validation-summary select {
+  color: var(--text-primary);
+  background: var(--bg-panel);
+  border: 1px solid var(--border-ide);
+  border-radius: 4px;
 }

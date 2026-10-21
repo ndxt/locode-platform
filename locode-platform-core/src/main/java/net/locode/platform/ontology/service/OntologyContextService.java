@@ -13,7 +13,7 @@ import java.util.*;
 /**
  * 语义上下文服务（ONT-M2-106）：向 AI/Agent 与前端提供按粒度裁剪的本体语义。
  * 三级粒度：summary（意图检索）/ full（对象详情）/ neighborhood（关系邻域）。
- * 数据只取已发布版本（草稿不参与运行时）；sensitive=hide 属性不进上下文（ONT-POL-033）；
+ * 数据只取已发布版本（草稿不参与运行时）；sensitive=hide 属性由上下文策略过滤；
  * inferred 元素不进入本服务提供的可信发布上下文。
  */
 @Service

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createModelDraft, missingDefinitionFields, positionKey } from './model-creation';
+import { createModelDraft, positionKey } from './model-creation';
 import {
   deleteDefinitions,
   definitionReferences,
@@ -19,7 +19,6 @@ describe('contextual model creation', () => {
     const action = createModelDraft(base, { kind: 'action', object: 0 });
     const entry = (action.model.actions as Record<string, unknown>[])[0]!;
     expect(entry).toEqual({ id: expect.stringMatching(/^action_[a-z0-9]+/), target: 'order' });
-    expect(missingDefinitionFields('actions', entry)).toEqual(['名称', '动作类型', '风险等级']);
     const policy = createModelDraft(action.model, { kind: 'policy', object: 0 });
     expect((policy.model.policies as object[])[0]).toEqual({
       id: expect.any(String),
@@ -54,17 +53,6 @@ describe('contextual model creation', () => {
     );
   });
 });
-it('derives completion from primary keys and declared references without persisting flags', () => {
-  expect(missingDefinitionFields('objects', base.objects[0]!, base)).toContain('主键字段');
-  expect(
-    missingDefinitionFields(
-      'policies',
-      { id: 'p', object: 'missing', operations: ['instanceReadable'] },
-      base,
-    ),
-  ).toContain('引用待核对（含跨分组引用）');
-});
-
 describe('semantic reference protection and clipboard mapping', () => {
   const model = {
     ...base,

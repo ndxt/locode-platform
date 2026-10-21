@@ -570,7 +570,6 @@ function keepCurrentIdentity(
       else delete result[key];
     }
     delete result['x-design-review'];
-    delete result['x-publish-review'];
   }
   if (kind === 'document' && native.docType === 'tableDesign') {
     // The design's graph id/name and editor docId are part of the target identity.

@@ -114,7 +114,7 @@ export function ModelEvidence({
 export function ActionDetails({ model, action }: { model: ModelEntry; action: ModelEntry }) {
   useCurrentLocale();
   const security = record(action.security) ? action.security : {};
-  const unbound = !record(action.implementation);
+  const unbound = action.implementation === undefined;
   const implementation = record(action.implementation) ? action.implementation : {};
   return (
     <article
@@ -153,9 +153,14 @@ export function ActionDetails({ model, action }: { model: ModelEntry; action: Mo
         {ontologyText('semanticDetails.ActionDetails.confirmationRequired')}
         {label(security.confirmation) || ontologyText('semanticDetails.ActionDetails.notDeclared')}
       </p>
-      <p className={unbound ? 'text-red-600' : undefined}>
+      <p>
         {ontologyText('semanticDetails.ActionDetails.implementation')}
-        {label(implementation.kind) || ontologyText('semanticDetails.ActionDetails.unbound')}{' '}
+        {label(implementation.kind) ||
+          ontologyText(
+            unbound
+              ? 'semanticDetails.ActionDetails.unbound'
+              : 'semanticDetails.ActionDetails.notConfigured',
+          )}{' '}
         {label(implementation.optApiId) || label(implementation.flowCode)}
         {unbound &&
           ontologyText('semanticDetails.ActionDetails.publishingAModelDoesNotMakeBusinessActions')}
