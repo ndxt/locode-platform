@@ -129,51 +129,66 @@ describe('api sandbox runner', () => {
     });
     expect(calls[3]?.request.query).toEqual({ id: 9001 });
     expect(result.logs.some((entry) => entry.message.includes('清理'))).toBe(true);
+    expect(result.error).toBe('lifecycle step failed');
+    expect(result.snapshot).toEqual({
+      code: 0,
+      data: { id: 9001, batchCode: 'AI_TEST_BATCH_001', purchaseQty: 120 },
+    });
+    expect(result.requestLogs.at(-1)?.response).toEqual({ code: 0, data: null });
   });
 
-  it('marks cleanup failures on otherwise successful lifecycle cases', async () => {
-    const result = await runApiTestCase(
-      apiCase({
-        kind: 'api',
-        executionMode: 'remoteDebug',
-        steps: [
-          {
-            id: 'create',
-            name: '创建测试数据',
-            fileId: 'save-api',
-            method: 'POST',
-            path: '/save',
-            body: { code: 'AI_TEST_CLEANUP_001' },
-            assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
-            capture: { createdId: '$.data.id' },
+  it.each([true, false])(
+    'preserves lifecycle acceptance passed=%s when cleanup fails',
+    async (acceptancePassed) => {
+      const result = await runApiTestCase(
+        apiCase({
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          steps: [
+            {
+              id: 'create',
+              name: '创建测试数据',
+              fileId: 'save-api',
+              method: 'POST',
+              path: '/save',
+              body: { code: 'AI_TEST_CLEANUP_001' },
+              assertions: [
+                { target: '$.code', operator: 'equals', expected: acceptancePassed ? 0 : 1 },
+              ],
+              capture: { createdId: '$.data.id' },
+            },
+          ],
+          cleanupSteps: [
+            {
+              id: 'cleanup',
+              name: '清理测试数据',
+              fileId: 'delete-api',
+              method: 'DELETE',
+              path: '/delete',
+              query: { id: '{{createdId}}' },
+              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+            },
+          ],
+        }),
+        {
+          remoteExecutor: {
+            executeFile: async (fileId) =>
+              fileId === 'delete-api'
+                ? { status: 500, data: { code: 500, message: 'delete failed' } }
+                : { status: 200, data: { code: 0, data: { id: 1 } } },
           },
-        ],
-        cleanupSteps: [
-          {
-            id: 'cleanup',
-            name: '清理测试数据',
-            fileId: 'delete-api',
-            method: 'DELETE',
-            path: '/delete',
-            query: { id: '{{createdId}}' },
-            assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
-          },
-        ],
-      }),
-      {
-        remoteExecutor: {
-          executeFile: async (fileId) =>
-            fileId === 'delete-api'
-              ? { status: 500, data: { code: 500, message: 'delete failed' } }
-              : { status: 200, data: { code: 0, data: { id: 1 } } },
         },
-      },
-    );
+      );
 
-    expect(result.status).toBe('failed');
-    expect(result.error).toContain('cleanup');
-    expect(result.assertionResults.some((item) => item.name.includes('清理'))).toBe(true);
-  });
+      expect(result.status).toBe('failed');
+      expect(result.error).toBe(
+        acceptancePassed ? 'cleanup failed' : 'lifecycle step failed; cleanup failed',
+      );
+      expect(result.snapshot).toEqual({ code: 0, data: { id: 1 } });
+      expect(result.requestLogs.at(-1)?.response).toEqual({ code: 500, message: 'delete failed' });
+      expect(result.assertionResults.some((item) => item.name.includes('清理'))).toBe(true);
+    },
+  );
 
   it('handles pagination, sorting and filtering with rollback', async () => {
     const seedData = [

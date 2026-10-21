@@ -654,10 +654,27 @@ function getLatestRequestLog(result: TestRunResult | undefined) {
   return result.requestLogs[result.requestLogs.length - 1];
 }
 
-function getActualResponse(result: TestRunResult | undefined): unknown {
+function getActualResponse(
+  result: TestRunResult | undefined,
+  content: TestCaseContent | undefined,
+): unknown {
   if (!result) return undefined;
+  if (content?.kind === 'api' && content.steps?.length) return result.snapshot;
   if (result.snapshot !== undefined) return result.snapshot;
   return getLatestRequestLog(result)?.response;
+}
+
+function executionErrorText(error: string): string {
+  switch (error) {
+    case 'lifecycle step failed':
+      return i18n.t('errors.mainRequestFailed', { ns: 'pluginTestCenter' });
+    case 'cleanup failed':
+      return i18n.t('errors.cleanupFailed', { ns: 'pluginTestCenter' });
+    case 'lifecycle step failed; cleanup failed':
+      return i18n.t('errors.mainAndCleanupFailed', { ns: 'pluginTestCenter' });
+    default:
+      return error;
+  }
 }
 
 function collectComparableJsonPaths(
@@ -894,6 +911,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     ? (state.resultsByCaseId[activeCase.caseId] ?? activeCase.lastRun)
     : undefined;
   const activeIsApiCase = activeCase ? isApiTestCaseContent(activeCase.content) : false;
+  const activeIsApiLifecycle =
+    activeCase?.content.kind === 'api' && Boolean(activeCase.content.steps?.length);
   const activeIsPageCase = activeCase?.content.kind === 'page';
   const activeIsStaticCase =
     activeCase?.content.kind === 'api-static' || activeCase?.content.kind === 'page-static';
@@ -955,11 +974,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
       return savedExpectedResponse;
     }
   }, [activeIsApiCase, apiExpectedJsonText, savedExpectedResponse]);
-  const actualResponse = getActualResponse(activeResult);
+  const actualResponse = getActualResponse(activeResult, activeCase?.content);
   const latestRequestLog = getLatestRequestLog(activeResult);
   const assertionRows = buildAssertionDisplayRows(activeCase?.content, activeResult);
   const assertionCount = assertionRows.length;
-  const responseTime = latestRequestLog?.duration ?? activeResult?.duration;
+  const responseTime = activeIsApiLifecycle
+    ? undefined
+    : (latestRequestLog?.duration ?? activeResult?.duration);
   const responseCompareSummary = React.useMemo(
     () => buildJsonCompareSummary(expectedResponse, actualResponse),
     [actualResponse, expectedResponse],
@@ -2048,7 +2069,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       </div>
                     )}
                     {activeResult?.error ? (
-                      <div className="test-center-error">{activeResult.error}</div>
+                      <div className="test-center-error">
+                        {executionErrorText(activeResult.error)}
+                      </div>
                     ) : null}
                   </div>
                 </section>
@@ -2150,7 +2173,11 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                       />
                       <div className="test-center-json-pane">
                         <div className="test-center-json-pane-title">
-                          <span>{i18n.t('panels.actual', { ns: 'pluginTestCenter' })}</span>
+                          <span>
+                            {i18n.t(activeIsApiLifecycle ? 'panels.mainActual' : 'panels.actual', {
+                              ns: 'pluginTestCenter',
+                            })}
+                          </span>
                           <span className="test-center-json-actions">
                             <button
                               type="button"
@@ -2269,7 +2296,8 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
                               }`}
                             >
                               <span title={item.target ?? item.name}>
-                                {item.status === 'pending' && activeIsStaticCase
+                                {activeIsApiLifecycle ||
+                                (item.status === 'pending' && activeIsStaticCase)
                                   ? item.name
                                   : (item.target ?? item.name)}
                               </span>

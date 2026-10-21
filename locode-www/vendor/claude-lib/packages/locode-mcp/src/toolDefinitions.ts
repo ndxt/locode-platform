@@ -1120,7 +1120,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
     description:
-      'Save API test cases into an existing draft. content.kind is api (runtime) or api-static (graph checks); read_api_test_context supplies the actual method/path. Replaces source:ai cases of submitted kinds by default and preserves manual/preset cases. GET uses query, body-root POST/PUT/PATCH uses raw JSON body. Enabled mutation success cases require AI_TEST data and cleanupSteps. Negative cases must assert an error status or non-zero business code. Unknown fields and malformed nested values are rejected before backend IO.',
+      'Save API test cases into an existing draft. content.kind is api (runtime) or api-static (graph checks); read_api_test_context supplies the actual method/path. Replaces source:ai cases of submitted kinds by default and preserves manual/preset cases. GET uses query, body-root POST/PUT/PATCH uses raw JSON body. Enabled mutation success cases require AI_TEST data and cleanupSteps. Real Debug steps select step.fileId, or reuse the current target when omitted; path does not route to another API. Cross-API cleanup needs a confirmed existing fileId and method; never invent delete routes or create APIs solely for cleanup. Report unavailable cleanup. Negative cases must assert an error status or non-zero business code. Unknown fields and malformed nested values are rejected before backend IO.',
     inputSchema: {
       type: 'object',
       $defs: apiTestCaseDefinitions,
@@ -1273,7 +1273,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
     description:
-      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
+      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. Real Debug API steps select step.fileId, or reuse the current target when omitted; path is not cross-API routing. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
     inputSchema: {
       type: 'object',
       properties: {

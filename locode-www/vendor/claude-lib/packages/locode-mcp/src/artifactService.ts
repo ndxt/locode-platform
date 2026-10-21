@@ -7193,6 +7193,7 @@ async function runSavedApiLifecycleTestCase(options: {
       break;
     }
   }
+  const snapshot = options.requestLogs.at(-1)?.response;
   let cleanupFailed = false;
   for (const step of options.content.cleanupSteps ?? []) {
     const passed = await runSavedApiStep(step, {
@@ -7211,8 +7212,14 @@ async function runSavedApiLifecycleTestCase(options: {
     options.logs,
     options.requestLogs,
     options.assertionResults,
-    options.requestLogs.at(-1)?.response,
-    cleanupFailed ? 'cleanup failed' : failed ? 'lifecycle step failed' : undefined,
+    snapshot,
+    failed
+      ? cleanupFailed
+        ? 'lifecycle step failed; cleanup failed'
+        : 'lifecycle step failed'
+      : cleanupFailed
+        ? 'cleanup failed'
+        : undefined,
   );
 }
 

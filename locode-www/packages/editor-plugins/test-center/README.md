@@ -24,6 +24,7 @@
 - workbench view 展示用例列表、JSON 编辑器、执行结果和请求日志。
 - 默认接口执行使用 sandbox runner，不写真实后端。
 - 显式 `remoteDebug` 模式才会调用 `filesystem.executeFile(fileId, request, { mode: 'debug' })`。
+- 真实 Debug 的步骤通过 `step.fileId` 选择接口，省略时沿用当前目标；`path` 记录请求路径，不按它路由到另一个接口。跨接口清理必须使用已确认的接口 ID 和实际方法，不能仅填写一个删除路径。
 - 显式执行页面用例才挂载 `@shenbi/engine`，使用实际选中文件及 canonical Ant Design resolver，
   等待动作和 React 状态提交后执行 DOM、状态及原生 Gateway 请求断言。打开、预览和编辑不执行生命周期。
 - 当前桌面基础组件可以实际执行；移动、嵌套 Model、扩展组件、直接 fetch、script 和 datasource
@@ -55,6 +56,8 @@
 
 执行器按用例正文的 `kind` 区分 `api`、`api-static`、`page-static` 和页面 DOM 用例，
 平台语言和展示徽标不改写用例类型、业务名称、JSON 正文、实际响应或日志正文。
+
+接口生命周期结果的 `snapshot` 保留清理前最后一个主步骤的响应，完整请求记录仍包含主步骤和清理步骤。主请求失败、清理失败以及两者同时失败分别显示，中英文界面均保留失败断言的步骤名称；清理失败不覆盖主请求失败。生命周期没有主响应时实际结果留空，不展示清理响应或把清理耗时当主请求耗时，已有总耗时照常显示。整体通过/失败规则不变，HTTP 200 本身不代表业务验收通过。
 
 ## Test storage
 

@@ -107,3 +107,11 @@ Core、Node、i18n、agent-runtime、agent-pi五包当前源码构建及Core/Nod
 普通Agent文件写入先保存本地并入现有outbox，返回时未必已获远端确认。artifact.stage会检查目标及父目录的既有同步状态和远端身份/版本；它不会等待、flush或提交无关草稿。此次只补充现有状态及缺失身份/版本的布尔诊断，不输出原lastError正文，不改变拒绝条件。Shell暂存和workspace adapter两文件41/41通过，保留零flush/零pull及本地正文保护，覆盖错误内容不外泄。
 
 resolve_uncertain仍只接受单个未发布新API或已有计划更新，已有API更新即使默认只读也在原回执GET前拒绝。本次仅澄清错误和工具说明：先核同一原stage/operation；确认已派发且workspaceCommitPending=true时，同一原stage的artifact_commit才只读原回执，未派发stage调用commit仍是写入。未知记录不清除、不换stage重放；没有扩大封闭器。既有范围/原回执/证明/租约回归62/62通过，已有API更新默认及确认调用均零GET/POST、记录不变。详细日志为stage-diagnostic-tests.log及uncertain-guidance-targeted.log。
+
+## 接口用例目标与清理结果（2026-10-21）
+
+只读核查发现，TestOnt03新增接口的后台P与主请求POST一致；AI用例清理步骤只有DELETE和删除path，缺少另一接口的fileId，按现有执行合同仍调用新增接口而被405拒绝。保留的原运行记录为17项断言、14项通过；主请求返回200但两项响应断言失败，不能认定新增业务已通过或没有写入。未重跑该业务请求。
+
+本轮只补工具Schema描述、保存/运行工具说明和API Skill真源：真实Debug用step.fileId选择接口，省略沿用当前目标，path不跨接口路由；清理使用已确认的真实接口及方法。没有新增字段、必填规则、状态、路由或校验。浏览器与MCP生命周期汇总在清理前保留主响应，双失败保留两项原因，完整请求记录不变；工作台用中英文明确显示主请求/清理失败及断言步骤名。主响应缺省时不回落到清理响应或耗时。
+
+隔离反例先在旧实现复现失败：浏览器3项、MCP4项、UI4项。最终浏览器执行器15/15、MCP工件服务80/80、工作台41/41、用例合同4/4、Skills入口资源7/7通过；执行器及工作台定向类型检查通过，61组中英文资源校验通过。均使用模拟执行器和临时文件，没有调用真实模型/业务接口，未改用户安装中的Skills或当前服务。当前轮次结束、保存会话并确认UI空闲后才合并推送。日志位于本机TEMP的plan-mode-finalize-20261020目录，前缀lifecycle及api-test-routing。

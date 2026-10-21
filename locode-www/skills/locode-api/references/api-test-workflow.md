@@ -41,8 +41,12 @@ with `status`, `response` and/or `template`; assertions use `target`, `operator`
 Each setup or cleanup step requires `method` and `path`, with its own assertions. `capture` maps
 variable names to response paths, for example `{"createdId":"$.data.id"}`. Later test steps use
 `"{{createdId}}"` to retain the captured value's type; this test-runner syntax is not a Gateway
-node expression. Never invent IDs for cleanup. Successful mutation cases require isolated
-`AI_TEST` data and `cleanupSteps`.
+node expression. In real Debug execution, `step.fileId` selects the API; omitting it reuses the
+current target. `path` is a required request label, not routing to another API. For cross-API cleanup,
+use the confirmed existing cleanup API's `fileId` and actual `method`, with captured test IDs.
+Never invent a delete path or create a new API solely to clean up a test. If no authorized cleanup
+capability is available, report that limitation; do not claim cleanup succeeded. Successful mutation
+cases require isolated `AI_TEST` data and `cleanupSteps`.
 Negative cases assert the actual expected error status or non-zero business code. Matching HTTP
 or business rejection can pass the negative test; wrong errors, missing codes, protocol failures
 and transport failures cannot. Do not turn failed writes into success assertions. Do not run
