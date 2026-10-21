@@ -6,6 +6,7 @@ import {
   Checkbox,
   Input,
   Modal,
+  Progress,
   Segmented,
   Space,
   Table,
@@ -459,7 +460,20 @@ export function ResourcePublicationPanel({
                 components={{ count: <strong /> }}
               />
             </span>
-            <Space size={8} wrap>
+            <div className="publication-footer-progress">
+              {busy && completed.length > 0 ? (
+                <Progress
+                  percent={Math.round((finished / completed.length) * 100)}
+                  size="small"
+                  status="active"
+                  aria-label={previewText('publicationProgress', {
+                    done: finished,
+                    total: completed.length,
+                  })}
+                />
+              ) : null}
+            </div>
+            <Space className="publication-footer-actions" size={8} wrap>
               <Button onClick={onClose}>{previewText('common.close')}</Button>
               {failures.length > 0 ? (
                 <Button

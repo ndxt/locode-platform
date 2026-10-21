@@ -172,10 +172,17 @@
   color: #dc2626;
 }
 .publication-footer {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px) minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
+}
+.publication-footer-progress {
+  min-width: 0;
+}
+.publication-footer-actions {
+  justify-self: end;
+  justify-content: flex-end;
 }
 .resource-publication-modal .ant-modal-footer {
   margin: 0;
@@ -265,6 +272,9 @@
   .publication-footer {
     align-items: flex-start;
     flex-direction: column;
+  }
+  .publication-footer {
+    grid-template-columns: minmax(0, 1fr);
   }
   .publication-filter-actions {
     width: 100%;
