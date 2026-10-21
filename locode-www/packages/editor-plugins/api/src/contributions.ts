@@ -304,8 +304,6 @@ export interface WorkbenchViewDocumentContext {
 }
 
 export interface InspectorTabRequestOptions {
-  /** Temporarily yield docked auxiliary space when the remaining canvas is narrower. */
-  minCanvasWidth?: number | undefined;
   onlyIfActiveTabId?: string | undefined;
 }
 

@@ -1,5 +1,4 @@
 import { useBottomPanel } from '../hooks/useBottomPanel';
-import { useInspectorSpacePolicy } from '../hooks/useInspectorSpacePolicy';
 import React, { useCallback } from 'react';
 import { Button } from 'antd';
 import { useExecutionStore } from '../store/executionStore';
@@ -1977,19 +1976,6 @@ export function AppShell({
         })),
     [auxiliaryPanels, currentLocale],
   );
-  const assistantPanelSize = auxiliaryPanelSize;
-  const inspectorSpace = useInspectorSpacePolicy({
-    fileId: activeFileTab?.fileId,
-    container: auxiliaryPanelContainerRef,
-    sidebarWidth: effectiveShowFileContextPanel ? fileContextPanelSize : 0,
-    inspectorWidth: inspectorSize,
-    auxiliaryWidth: assistantPanelSize,
-    inspectorVisible: effectiveShowInspector,
-    auxiliaryVisible: showAssistantPanel,
-    floating: Boolean(
-      activeAuxiliaryPanel?.floatable && activeAuxiliaryPanelLayout?.mode === 'floating',
-    ),
-  });
 
   const openPrimaryPanel = React.useCallback(
     (panelId: string, options?: { activityItemId?: string | undefined }) => {
@@ -2220,7 +2206,7 @@ export function AppShell({
         showConsole: effectiveShowConsole,
         canToggleConsole,
         hasAssistantPanel: auxiliaryPanels.length > 0,
-        showAssistantPanel: showAssistantPanel && !inspectorSpace.hidden,
+        showAssistantPanel,
         isMaximized,
         setShowSidebar: setCurrentSidebarVisible,
         setShowFileContextPanel: (value) => {
@@ -2236,7 +2222,6 @@ export function AppShell({
         setShowConsole: setConsoleVisible,
         setShowAssistantPanel: (value) => {
           markAuxiliaryPanelInteraction();
-          if (value) inspectorSpace.restore();
           setShowAssistantPanel(value);
         },
         setShowCommandPalette,
@@ -2251,7 +2236,6 @@ export function AppShell({
             return false;
           }
           markAuxiliaryPanelInteraction();
-          inspectorSpace.restore();
           setActiveAuxiliaryPanelId(panel.id);
           setShowAssistantPanel(true);
           setIsMaximized(false);
@@ -2299,8 +2283,6 @@ export function AppShell({
       selectedNodeSchemaId,
       setCurrentSidebarVisible,
       showAssistantPanel,
-      inspectorSpace.hidden,
-      inspectorSpace.restore,
       toggleMaximize,
       zoomCanvasIn,
       zoomCanvasOut,
@@ -2832,11 +2814,10 @@ export function AppShell({
       }
       const requestId = quickInsertFollowupIdRef.current + 1;
       quickInsertFollowupIdRef.current = requestId;
-      inspectorSpace.requestSpace(options?.minCanvasWidth);
       setShowInspector(true);
       setInspectorActiveTabRequest({ tabId, requestId });
     },
-    [activeInspectorTabId, inspectorSpace.requestSpace],
+    [activeInspectorTabId],
   );
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
     (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
@@ -4431,7 +4412,7 @@ export function AppShell({
       }
       markAuxiliaryPanelInteraction();
 
-      if (showAssistantPanel && !inspectorSpace.hidden && activeAuxiliaryPanelId === nextPanelId) {
+      if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
         debugAppShellPersistence('toggle assistant panel', {
           workspaceId,
           panelId: nextPanelId,
@@ -4446,7 +4427,6 @@ export function AppShell({
         panelId: nextPanelId,
         showAssistantPanel: true,
       });
-      inspectorSpace.restore();
       setActiveAuxiliaryPanelId(nextPanelId);
       setShowAssistantPanel(true);
       setIsMaximized(false);
@@ -4457,8 +4437,6 @@ export function AppShell({
       markAuxiliaryPanelInteraction,
       showAssistantPanel,
       workspaceId,
-      inspectorSpace.hidden,
-      inspectorSpace.restore,
     ],
   );
   const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
@@ -4621,8 +4599,7 @@ export function AppShell({
   const visibleDockedAuxiliaryPanel =
     showAssistantPanel &&
     activeAuxiliaryPanel &&
-    !(activeAuxiliaryPanel.floatable && activeAuxiliaryPanelLayout?.mode === 'floating') &&
-    !inspectorSpace.hidden;
+    !(activeAuxiliaryPanel.floatable && activeAuxiliaryPanelLayout?.mode === 'floating');
   const titleBarSwitcherVariant: TitleBarSwitcherVariant = isAdminWorkbenchMode
     ? 'tenant'
     : 'project';
@@ -4671,7 +4648,7 @@ export function AppShell({
           setIsMaximized(false);
         }}
         assistantPanelButtons={assistantPanelButtons}
-        showAssistantPanel={showAssistantPanel && !inspectorSpace.hidden}
+        showAssistantPanel={showAssistantPanel}
         activeAuxiliaryPanelId={activeAuxiliaryPanelId}
         onToggleAssistantPanel={handleToggleAssistantPanel}
         isMaximized={isMaximized}
@@ -5135,15 +5112,6 @@ export function AppShell({
               </div>
             )}
 
-            {inspectorSpace.hidden && (
-              <Button
-                size="small"
-                style={{ position: 'absolute', right: 12, bottom: 12, zIndex: 30 }}
-                onClick={inspectorSpace.restore}
-              >
-                {t('hostMessages.restoreAssistant')}
-              </Button>
-            )}
             {mountedAuxiliaryPanels.map((panel) => {
               const isActive = panel.id === activeAuxiliaryPanel?.id;
               const panelLayout = auxiliaryPanelLayouts[panel.id];
@@ -5166,9 +5134,7 @@ export function AppShell({
                   floatable={panel.floatable === true}
                   floating={panelFloating}
                   floatingBounds={panelFloatingBounds}
-                  visible={
-                    showAssistantPanel && isActive && (panelFloating || !inspectorSpace.hidden)
-                  }
+                  visible={showAssistantPanel && isActive}
                   label={panel.label}
                   popOutLabel={t('titleBar.popOutAuxiliaryPanel', {
                     label: panel.label,

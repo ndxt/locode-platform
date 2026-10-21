@@ -80,7 +80,7 @@ export function ModelEditor({
   const fieldCommit = useRef<(() => void) | undefined>(undefined);
   const requestInspector = canvasHost?.interaction?.requestInspectorTab;
   const onInspector = useCallback(
-    () => requestInspector?.('ontology-properties', { minCanvasWidth: 600 }),
+    () => requestInspector?.('ontology-properties'),
     [requestInspector],
   );
   const onReveal = useCallback(

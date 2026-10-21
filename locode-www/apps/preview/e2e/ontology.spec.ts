@@ -132,31 +132,91 @@ test('field editing, shared history, JSON and file switches retain context', asy
   expect(errors).toEqual([]);
 });
 
-test('Inspector yields docked AI space, honors manual reopening, and preserves the conversation', async ({
+test('Inspector and AI remain independently visible across ontology selection, files and panel modes', async ({
   page,
-}) => {
+}, testInfo) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await open(page);
-  const restore = page.getByRole('button', { name: 'AI 已临时收起 · 恢复' });
-  await expect(restore).toBeVisible();
-  await expect(restore).toHaveCSS('position', 'absolute');
-  expect((await restore.boundingBox())!.y).toBeGreaterThan(650);
-  await expect(page.getByLabel('AI 会话')).toBeHidden();
-  await restore.click();
-  await page.getByLabel('AI 会话').fill('保留我的会话');
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(page.getByLabel('AI 会话')).toBeVisible();
-  await page.getByRole('button', { name: '切换检查器' }).click();
-  await expect(page.getByLabel('AI 会话')).toHaveValue('保留我的会话');
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(restore).toBeVisible();
-  await page.setViewportSize({ width: 1920, height: 1080 });
-  await expect(page.getByLabel('AI 会话')).toHaveValue('保留我的会话');
-  await page.getByRole('button', { name: /浮动.*AI|弹出.*AI/ }).click();
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByRole('button', { name: '打开属性栏' }).click();
-  await expect(page.getByLabel('AI 会话')).toBeVisible();
-  await expect(restore).toBeHidden();
+  const conversation = page.getByLabel('AI 会话', { exact: true });
+  const inspector = page.locator('.inspector__file-id');
+  const inspectorToggle = page.getByRole('button', { name: '切换检查器', exact: true });
+  const frame = page.locator('[data-auxiliary-panel-mode]');
+  const draft = '检查器与助手独立开关时保留此未发送草稿';
+  await expect(conversation).toBeVisible();
+  await conversation.fill(draft);
+  const originalConversation = await conversation.elementHandle();
+  if (!originalConversation) throw new Error('Assistant conversation did not mount');
+  const assertConversationRetained = async () => {
+    await expect(conversation).toBeVisible();
+    await expect(conversation).toHaveValue(draft);
+    expect(
+      await conversation.evaluate(
+        (element, original) => element === original,
+        originalConversation,
+      ),
+    ).toBe(true);
+  };
+  const toggleInspector = async (visible: boolean) => {
+    await inspectorToggle.click();
+    if (visible) await expect(inspector).toBeVisible();
+    else await expect(inspector).toBeHidden();
+    await assertConversationRetained();
+  };
+
+  for (const width of [1366, 1100]) {
+    await page.setViewportSize({ width, height: 768 });
+    if (width === 1100) {
+      await page.getByRole('button', { name: '切换侧边栏', exact: true }).click();
+    }
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+    await toggleInspector(false);
+    await toggleInspector(true);
+    await toggleInspector(false);
+    await page.getByRole('button', { name: '打开属性栏', exact: true }).click();
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+
+    await toggleInspector(false);
+    await objectHeader(page).click();
+    await expect(inspector).toBeVisible();
+    await expect(page.getByText('对象属性', { exact: true })).toBeVisible();
+    await assertConversationRetained();
+    await toggleInspector(false);
+    await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+    await expect(inspector).toBeVisible();
+    await expect(page.getByRole('region', { name: '字段编辑面板' })).toBeVisible();
+    await assertConversationRetained();
+    await page.getByRole('button', { name: '关闭底部面板', exact: true }).click();
+
+    for (const file of ['出库接口', '库存 ER', '第二个模型', '库存本体论']) {
+      await page.getByText(file, { exact: true }).click();
+      await assertConversationRetained();
+    }
+    await expect(inspector).toBeVisible();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    await page.screenshot({ path: testInfo.outputPath(`ontology-inspector-ai-${width}.png`) });
+
+    await page.getByRole('button', { name: '弹出AI Agents', exact: true }).click();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    await toggleInspector(false);
+    await toggleInspector(true);
+    for (const file of ['出库接口', '库存 ER', '库存本体论']) {
+      await page.getByText(file, { exact: true }).click();
+      await assertConversationRetained();
+      await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'floating');
+    }
+    await page.getByRole('button', { name: '将AI Agents恢复停靠', exact: true }).click();
+    await expect(frame).toHaveAttribute('data-auxiliary-panel-mode', 'docked');
+    await assertConversationRetained();
+    const assistantToggle = page.getByRole('button', { name: 'AI Agents', exact: true });
+    await assistantToggle.click();
+    await expect(conversation).toBeHidden();
+    await expect(inspector).toBeVisible();
+    await assistantToggle.click();
+    await expect(inspector).toBeVisible();
+    await assertConversationRetained();
+  }
 });
 
 async function add(page: Page, name: string) {

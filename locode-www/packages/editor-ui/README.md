@@ -166,7 +166,7 @@ trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条�
 
 JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，插件复用保存、正文替换与只读行为，不复制编辑器。
 
-## 文档会话、设计面板与 Inspector 空间
+## 文档会话、设计面板与 Inspector
 
 文件打开状态由 `editor-core` 标签管理，`AppShell` 在正文就绪前只展示文件名和加载/重试界面，并暂停目标文件操作、隐藏属性面板。`useWorkspaceHost.handleOpenFileFromTree` 传递目录名称、路径和类型，数据库资源解析通过 `resolveFile` 返回实际文件，不自行抢占标签焦点。
 
@@ -176,7 +176,7 @@ JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，
 
 本体与 ER 的领域设计视图通过控制台标签展示，不再挂载画布内的独立抽屉。宿主只管理控制台的标签、尺寸和最大化，领域行编辑、远端数据、保存仍由插件持有。
 
-Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当前容器减去侧栏/Inspector/停靠辅助栏后的宽度，临时隐藏辅助栏并保留已挂载会话；用户恢复优先、浮动栏不参与。该策略不写布局偏好，文件/属性栏退出或空间充足后还原。
+Inspector 与 AI 智能助手使用独立显示开关。打开、关闭或切换 Inspector 标签只改变属性栏，不会自动隐藏 AI 智能助手；本体、页面和 Gateway 编辑器遵循相同规则，停靠和浮动布局均保留助手原有可见状态及会话。
 
 ## 宿主底部 Panel 扩展
 
