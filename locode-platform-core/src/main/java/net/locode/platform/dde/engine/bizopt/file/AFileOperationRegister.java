@@ -92,6 +92,18 @@ public class AFileOperationRegister {
     @Qualifier("checkFileOperation")
     protected CheckFileOperation checkFileOperation;
 
+    @Autowired
+    @Qualifier("chartImageOperation")
+    protected ChartImageOperation chartImageOperation;
+
+    @Autowired
+    @Qualifier("writeCsvOperation")
+    protected WriteCsvOperation writeCsvOperation;
+
+    @Autowired
+    @Qualifier("writeObjectFileOperation")
+    protected WriteObjectFileOperation writeObjectFileOperation;
+
     @PostConstruct
     void registerOperation(){
         bizOptFlow.registerOperation("excelIn", excelImportOperation);
@@ -104,16 +116,16 @@ public class AFileOperationRegister {
         bizOptFlow.registerOperation("fileSave", saveFileOperation);
         bizOptFlow.registerOperation("fileDelete", deleteFileOperation);
         bizOptFlow.registerOperation("fileAuth", authFileAccessOperation);
-        bizOptFlow.registerOperation("chartImage", new ChartImageOperation());
+        bizOptFlow.registerOperation("chartImage", chartImageOperation);
         bizOptFlow.registerOperation("toPdf", docToPdfOperation);
         bizOptFlow.registerOperation("ftpUpload", ftpUploadOperation);
         bizOptFlow.registerOperation("ftpDownload", ftpDownloadOperation);
         bizOptFlow.registerOperation("fileCheck", checkFileOperation);
         bizOptFlow.registerOperation("fileMerge", mergeFileOperation);
         bizOptFlow.registerOperation("csvRead", readCsvOperation);
-        bizOptFlow.registerOperation("csvWrite", new WriteCsvOperation());
+        bizOptFlow.registerOperation("csvWrite", writeCsvOperation);
         bizOptFlow.registerOperation("objRead", readObjectFileOperation);
-        bizOptFlow.registerOperation("objWrite", new WriteObjectFileOperation());
+        bizOptFlow.registerOperation("objWrite", writeObjectFileOperation);
         bizOptFlow.registerOperation("sqliteOut", sqliteExportOperation);
         bizOptFlow.registerOperation("sqliteIn", sqliteImportOperation);
     }

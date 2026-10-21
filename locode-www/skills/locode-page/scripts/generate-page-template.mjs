@@ -1257,6 +1257,9 @@ function generateListPage(spec) {
       props: {
         title: `{{ dialogPayload?.${spec.primaryKey} ? '编辑${spec.entityName}' : '新增${spec.entityName}' }}`,
         open: false,
+        mask: { closable: false },
+        keyboard: false,
+        closable: true,
         width: spec.formDialogWidth ?? 720,
         okText: '保存',
         cancelText: '取消',
@@ -1289,6 +1292,9 @@ function generateListPage(spec) {
       props: {
         title: `${spec.entityName}详情`,
         open: false,
+        mask: { closable: false },
+        keyboard: false,
+        closable: true,
         size: spec.detailDrawerWidth ?? 760,
         destroyOnHidden: true,
       },

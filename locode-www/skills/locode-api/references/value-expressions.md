@@ -154,5 +154,7 @@ Assignment targets use `leftValue` and must not point at stack/context roots beg
 
 - Metadata query filters: prefer `template` unless the node contract needs a raw object/array.
 - Metadata or SQL pagination defaults: use `=if(...)`, not `${...}`, so page numbers stay numeric.
-- `end.config.returnData`: use `variable` with the upstream node id only, such as `node_query`.
+- `end.config.returnData`: use `variable` for a whole upstream dataset, such as `node_query`;
+  use an object `template` for a custom response shape. See the
+  [end usage](usage/gateway-endpoints/end.md) for both forms and the invalid object-expression form.
 - String labels or file names: use normal templates such as `订单-${__request_params.orderNo}`.
