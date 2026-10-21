@@ -10,6 +10,8 @@ import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
 import { exportTableExcel } from './table-excel';
+import { buildMonthlyMatrix } from './monthly-matrix';
+import { normalizeQueryFilters } from './query-utils';
 import type { RuntimeDebugEvent } from './debug-events';
 import type { RuntimeActionExecutionOptions, RuntimeActionScope } from './action-debug';
 
@@ -153,7 +155,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       computed: computedRef.current,
       ds: toExpressionDataSources(dsStateRef.current),
       refs: refsRef.current,
-      utils: { dayjs, exportTableExcel },
+      utils: { dayjs, exportTableExcel, buildMonthlyMatrix, normalizeQueryFilters },
       ...extra,
     }),
     [getMethodExpressionContext],

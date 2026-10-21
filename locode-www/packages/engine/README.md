@@ -63,6 +63,14 @@ Descriptions 的标签和内容内边距统一为 `5px 8px`，设计预览与运
 
 ## 对外入口
 
+页面还可调用 `utils.buildMonthlyMatrix(response, { idField, nameField, metrics, monthField? })`。
+`metrics` 为 `{ key, title }[]`；返回展示用 `columns`、含原始数值和千分位文字的 `rows`、
+以及可直接交给 `exportTableExcel` 的 `exportColumns`。保留首次出现的分组顺序，补齐 12 个月，
+第 13 月作为服务端合计；未提供时仅对该组月度数据求和。字段与指标由页面提供，引擎不含业务编码。
+
+`utils.normalizeQueryFilters(values, { ranges?, dateFields? })` 将表单日期范围映射为指定起止字段，
+并格式化 Dayjs 值；清空范围会清空两个端点，不修改原始输入，不重新解析历史字符串日期。
+
 - 主入口：`src/index.ts`
 - 冻结类型入口：`src/types/contracts.ts`
 - mocks 入口：`src/__mocks__/index.ts`
