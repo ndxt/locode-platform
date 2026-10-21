@@ -93,3 +93,17 @@ TestOnt03原轮次的真实轨迹显示：ExitPlanMode工具执行成功后，Pa
 Core、Node、i18n、agent-runtime、agent-pi五包当前源码构建及Core/Node浏览器类型检查通过，产物仅写隔离工作区；没有安装或改写共享依赖。构建与测试日志保留在本机TEMP的plan-mode-finalize-20261020目录。
 
 中文“设计”及英文“Design”仅在既有国际化键composer.mode.design上更名为“计划 / Plan”，内部design及历史配置不变；61组中英文资源校验通过。修复与验证不调用真实模型或业务API，不重放原ExitPlanMode，不刷新、续跑或停止用户当前测试。当前轮次结束并保存会话后才合并推送；合并源码不代表服务已重启加载。
+
+## Edit正文未变时的版本变化（2026-10-21）
+
+用户确认试点只有Agent操作；原错误不据此归因于人工编辑。旧实现按版本或时间判断陈旧，已用临时文件独立复现正文相同、仅版本或时间推进的误拒绝。先加反例运行旧代码，file-tools共40项中33通过、7项按预期失败；其中四项覆盖完整Read后与授权等待期间仅元信息变化，两项覆盖正文变化但元信息相同，一项覆盖授权期间文件删除。最终落盘竞争的反例和原32项通过。
+
+修复只将Edit的两处前置条件改为已有完整正文严格比较，并删除两个单次调用的旧helper。文件删除和真实正文变化仍拒绝；部分读取限制、精确替换、权限与取消保持。原子writeTextAtomic参数块逐字核对不变，仍取最后读回的版本、内容指纹、时间及存在性；最后快照至落盘之间的竞争仍可被CAS拒绝，不自动重试。
+
+最终file-tools、文件变更取消及workspace三文件60/60通过；Core及浏览器类型检查通过。独立审查通过，无新状态、缓存字段或恢复流程；没有修改业务文件、调用模型/业务API或影响当前测试。红绿、类型检查和CAS核对证据在本机TEMP的plan-mode-finalize-20261020目录，文件名前缀edit-content-identity及edit-core。与计划模式修复一起等待当前轮次结束及会话保存后合并推送。
+
+## 暂存与未知提交提示（2026-10-21）
+
+普通Agent文件写入先保存本地并入现有outbox，返回时未必已获远端确认。artifact.stage会检查目标及父目录的既有同步状态和远端身份/版本；它不会等待、flush或提交无关草稿。此次只补充现有状态及缺失身份/版本的布尔诊断，不输出原lastError正文，不改变拒绝条件。Shell暂存和workspace adapter两文件41/41通过，保留零flush/零pull及本地正文保护，覆盖错误内容不外泄。
+
+resolve_uncertain仍只接受单个未发布新API或已有计划更新，已有API更新即使默认只读也在原回执GET前拒绝。本次仅澄清错误和工具说明：先核同一原stage/operation；确认已派发且workspaceCommitPending=true时，同一原stage的artifact_commit才只读原回执，未派发stage调用commit仍是写入。未知记录不清除、不换stage重放；没有扩大封闭器。既有范围/原回执/证明/租约回归62/62通过，已有API更新默认及确认调用均零GET/POST、记录不变。详细日志为stage-diagnostic-tests.log及uncertain-guidance-targeted.log。

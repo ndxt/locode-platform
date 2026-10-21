@@ -132,8 +132,13 @@ commit, resolver or status-notification POST. An undispatched stage is rejected 
 This host method is not registered as a model tool and does not authorize restaging an unknown write.
 
 `artifact_resolve_uncertain` is a separate recovery operation for an already-dispatched,
-uncertain stage containing one new, unpublished API. Its default reads the original native
-operation outcome only. `confirmResolve:true` can ask the native transaction resolver to prove
+uncertain stage containing one new, unpublished API or one existing Markdown plan update.
+Other scopes, including existing API updates, are rejected before the original outcome GET,
+even with the default read-only option. Inspect the same retained stage and operation first.
+Only a confirmed `workspaceCommitPending:true` stage uses `artifact_commit` to read its
+original receipt without another commit POST; committing an undispatched stage is a write.
+For supported scopes, the default reads the original native operation outcome only.
+`confirmResolve:true` can ask the native transaction resolver to prove
 non-commit and fence that operation permanently; it sends the exact retained request JSON and
 original generation, never a refreshed generation or a commit replay. The resolver does not
 write the API draft. A not-committed result closes the stage only after exact application,

@@ -184,10 +184,7 @@ describe('embedded artifact staging over the durable VFS', () => {
 
     await expect(
       workspace.prepareArtifactStage({
-        paths: [
-          '/workspace/requirements/NewRequirement.md',
-          '/workspace/requirements/NewPlan.md',
-        ],
+        paths: ['/workspace/requirements/NewRequirement.md', '/workspace/requirements/NewPlan.md'],
       }),
     ).rejects.toThrow('not synchronized');
     expect(flush).not.toHaveBeenCalled();
@@ -202,7 +199,7 @@ describe('embedded artifact staging over the durable VFS', () => {
       status: 'pending',
     });
     await expect(workspace.prepareArtifactStage({ paths: [path] })).rejects.toThrow(
-      'not synchronized',
+      'syncStatus=pending, missingRemoteId=false, missingNodeRevision=false, missingContentRevision=false',
     );
     expect(flush).not.toHaveBeenCalled();
     expect(pull).not.toHaveBeenCalled();
@@ -214,10 +211,33 @@ describe('embedded artifact staging over the durable VFS', () => {
     await base.putFileSyncState(projectId, {
       ...(await base.getFileSyncState(projectId, 'node'))!,
       status: 'conflict',
+      lastError: 'Private original error: SQL and credentials must not be copied.',
+    });
+    const rejected = workspace.prepareArtifactStage({ paths: [path] });
+    await expect(rejected).rejects.toThrow(
+      'syncStatus=conflict, missingRemoteId=false, missingNodeRevision=false, missingContentRevision=false',
+    );
+    await expect(rejected).rejects.not.toThrow('Private original error');
+    expect(flush).not.toHaveBeenCalled();
+    expect(pull).not.toHaveBeenCalled();
+    workspace.dispose();
+  });
+
+  it('identifies missing remote versions without flushing or changing the draft', async () => {
+    const { base, workspace, flush, pull } = await fixture();
+    await base.putFileSyncState(projectId, {
+      ...(await base.getFileSyncState(projectId, 'node'))!,
+      remoteId: undefined,
+      remoteNodeRevision: undefined,
+      remoteContentRevision: undefined,
     });
     await expect(workspace.prepareArtifactStage({ paths: [path] })).rejects.toThrow(
-      'not synchronized',
+      'syncStatus=clean, missingRemoteId=true, missingNodeRevision=true, missingContentRevision=true',
     );
+    expect(await base.readFile(projectId, 'node')).toEqual({
+      id: 'stale-body-id',
+      value: 'original',
+    });
     expect(flush).not.toHaveBeenCalled();
     expect(pull).not.toHaveBeenCalled();
     workspace.dispose();

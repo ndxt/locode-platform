@@ -749,12 +749,12 @@ const session = await runtime.createSession({
 
 - 输入为 `file_path`、`old_string`、`new_string`，以及可选的 `replace_all`。
 - 它执行精确字符串替换，不是 unified diff 协议。
-- 文件必须先被显式读取。
-- 部分读取会作为会话文件状态被跟踪；提交前，工具会再次读取完整文件。
-- 除非 `replace_all` 为 true，否则会拒绝过期文件、缺失的 `old_string` 以及有歧义的多处匹配。
+- 文件必须先被显式完整读取；部分读取仍被跟踪，但不足以授权编辑。
+- 以已读取的正文检查是否过期；正文相同、仅版本号或修改时间变化可以继续，正文真实变化仍拒绝。
+- 缺失的 `old_string` 会被拒绝；多处匹配须明确提供 `replace_all: true`。
 - 它会发出结构化补丁预览，供 UI 展示。
-- 权限批准后会再次检查文件是否过期。
-- 通过 `WorkspaceAdapter.writeTextAtomic` 提交。
+- 权限批准后再次检查文件存在且正文未变。
+- 通过 `WorkspaceAdapter.writeTextAtomic` 提交，仍使用最后读回的版本、指纹、时间及存在性保护并发写入。
 
 Diff 仅作为展示和审计产物，并不是发送给模型的编辑协议。
 
