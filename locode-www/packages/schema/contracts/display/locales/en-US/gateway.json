@@ -138,7 +138,7 @@
     "displayNameKey": "Start loop"
   },
   "gateway/Gateway.LoopEnd": {
-    "description": "End the current loop body and output its aggregated results",
+    "description": "Marks the loop-body boundary; execution continues through the output when the loop finishes. Does not create a dataset or automatically aggregate results.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -1118,11 +1118,11 @@
     "displayNameKey": "Compare data"
   },
   "gateway/Gateway.Script": {
-    "description": "Process data using JavaScript scripts through Nashorn, the embedded Java JavaScript engine",
+    "description": "Use only when the developer explicitly requests creating or modifying a script. Prefer native operators by default and explain any capability gap first. Runs runOpt(bizModel) with Graal JavaScript or Python, reads actual Java datasets, and returns the current node's result.",
     "props/scriptType/description": "python | js",
     "props/scriptType/enum/string:\"python\"/label": "Python",
     "props/scriptType/enum/string:\"js\"/label": "JavaScript",
-    "props/scriptText/description": "JS/Python script; must contain runOpt(var bizModel)",
+    "props/scriptText/description": "JavaScript/Python script; must define runOpt(bizModel). JavaScript runs on Graal. The engine passes BizModel and the current Java host objects directly, rather than HTTP JSON. `__session_user` is a UserInfo: read only required fields with `bizModel.getDataSet('__session_user').getUserCode()/getUserName()`; do not return or serialize the entire user object. For PageQueryResult, use getObjList()/getPageDesc(); for the FlowInstance returned by create-flow, use getFlowInstId()/getInstState(). Access JSONObject/Map fields with get('field'); JSONArray/List supports Array.isArray, length, indexing, and map. Arrays of objects returned across script contexts become Java ArrayList<Map> values detached from the script context. Direct JSON.stringify may produce [{},{}]; explicitly project known business fields into plain JavaScript objects, then stringify the projected result. Convert Long primary keys directly from their original values to exact strings, without Number conversion. Do not apply JSON.parse(String(javaObject)) to an entire object, export unknown fields, or treat reflective dot paths from typed templates/formulas as JavaScript property syntax. Field access for HTTP JSON retains its existing contract.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -1963,8 +1963,9 @@
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
     "ports/inputs/params/label": "Params",
-    "ports/outputs/flowId/label": "Workflow instance object (FlowInstance, including flowInstId)",
-    "displayNameKey": "Create workflow"
+    "ports/outputs/flowId/label": "Workflow instance object (FlowInstance)",
+    "displayNameKey": "Create workflow",
+    "ports/outputs/flowId/description": "flowId is a connection port name, not a dataset wrapper field. The node dataset is the Java FlowInstance itself. In internal JavaScript, use var flow = bizModel.getDataSet('node_create_flow'), then call flow.getFlowInstId() and flow.getInstState(); do not read flow.flowInstId or node_create_flow.flowId. Typed templates/formulas can still use node_create_flow.flowInstId through reflection. Use the flowInstId field only in the HTTP-serialized JSON; do not convert the entire instance with JSON.parse."
   },
   "gateway/Gateway.SubmitFlow": {
     "description": "Submit a workflow instance",
@@ -2043,7 +2044,7 @@
     "props/sortOrder/enum/string:\"desc\"/label": "desc",
     "props/pageNo/description": "Page number; default: 1.",
     "props/pageSize/description": "Page size; default: 20.",
-    "props/isReturnPageInfo/description": "Return pagination metadata",
+    "props/isReturnPageInfo/description": "For regular task queries, false returns a root JSONArray. Internal scripts can use Array.isArray, length, indexing, and map on bizModel.getDataSet('node_tasks'). When true, the internal dataset is a Java PageQueryResult: first obtain var q = bizModel.getDataSet('node_tasks'), use q.getObjList() for the list, and q.getPageDesc().getTotalRows(), q.getPageDesc().getPageNo(), and q.getPageDesc().getPageSize() for pagination. Do not read q.objList/q.pageDesc internally; the {objList,pageDesc} fields apply only to HTTP-serialized JSON. Replace node_tasks with the actual node ID. taskType=nodeOperators always returns an array directly; isReturnPageInfo does not change the array root. pageNo/pageSize do not paginate this result, but must still pass common parameter validation (pageNo>=1, 1<=pageSize<=1000). In that case, reference node_tasks directly, not node_tasks.objList.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -2055,8 +2056,9 @@
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
     "ports/inputs/params/label": "Params",
-    "ports/outputs/tasks/label": "Task list",
-    "displayNameKey": "Task list"
+    "ports/outputs/tasks/label": "Task list (array or paginated result)",
+    "displayNameKey": "Task list",
+    "ports/outputs/tasks/description": "tasks is a connection port name, not a dataset wrapper field. Regular queries return a root array or an internal Java PageQueryResult according to isReturnPageInfo; use getObjList()/getPageDesc() internally. Only HTTP JSON has {objList,pageDesc} fields. nodeOperators always returns an array. Do not use nodeId.tasks, treat a JavaBean as a plain JSON object, or convert the entire object with JSON.parse."
   },
   "gateway/Gateway.TaskManager": {
     "description": "Manage tasks",
@@ -2272,7 +2274,7 @@
     "props/sortOrder/enum/string:\"desc\"/label": "Descending",
     "props/pageNo/description": "Page number; default: 1.",
     "props/pageSize/description": "Page size; default: 20.",
-    "props/isReturnPageInfo/description": "Return pagination metadata",
+    "props/isReturnPageInfo/description": "For flow/node/definition, false returns a root JSONArray. Internal scripts can use Array.isArray, length, indexing, and map on bizModel.getDataSet('node_query'). When true, the internal dataset is a Java PageQueryResult: first obtain var q = bizModel.getDataSet('node_query'), use q.getObjList() for the list, and q.getPageDesc().getTotalRows(), q.getPageDesc().getPageNo(), and q.getPageDesc().getPageSize() for pagination. Do not read q.objList/q.pageDesc internally; the {objList,pageDesc} fields apply only to HTTP-serialized JSON. Replace node_query with the actual node ID.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -2284,8 +2286,9 @@
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
     "ports/inputs/params/label": "Query conditions",
-    "ports/outputs/records/label": "Query result",
-    "displayNameKey": "Workflow query"
+    "ports/outputs/records/label": "Query results (array or paginated result)",
+    "displayNameKey": "Workflow query",
+    "ports/outputs/records/description": "records is a connection port name, not a dataset wrapper field. When false, the result is a root array; when true, use getObjList()/getPageDesc() on the internal Java PageQueryResult. Only HTTP JSON has {objList,pageDesc} fields. Do not use nodeId.records, treat a JavaBean as a plain JSON object, or convert the entire object with JSON.parse."
   },
   "gateway/Gateway.FlowStats": {
     "description": "Count current-tenant workflows or nodes by business, time, node, state, application and department",
@@ -2701,7 +2704,11 @@
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
     "ports/inputs/params/label": "Params",
     "ports/outputs/serialNo/label": "Serial number",
-    "displayNameKey": "Serial number"
+    "displayNameKey": "Serial number",
+    "props/databaseId/description": "Optional database resource. When configured, sequence allocation and business writes to that resource share the same transaction. Leave empty to use the platform sequence service.",
+    "props/serialTable/description": "Sequence pool table for resource mode; must contain OWNER_CODE, CODE_CODE, CODE_DATE, CUR_NO, CREATE_TIME, and LAST_CODE_TIME, plus a three-column primary key.",
+    "props/minValue/description": "Lower bound for the used sequence number in resource mode; default 0. Only raises the lower bound; does not reset existing sequence numbers.",
+    "props/maxValue/description": "Upper sequence limit in resource mode; defaults to Long.MAX_VALUE when empty. Further allocation is rejected once the limit is reached."
   },
   "gateway/Gateway.SessionData": {
     "description": "Session data operations",

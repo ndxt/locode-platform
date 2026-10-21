@@ -15,4 +15,4 @@ Stage* middle-platform集成默认排除；仅显式-Pmiddle-platform-tests执�
 
 四算子的选择与表达式说明、示例、节点提示和中英文展示同步核对源码；assignment 只指导修改其他已有目标，不添加运行时状态或校验。使用既有四源清单检查、Skills 资源测试及 API JSON 校验，不以文档检查代替业务请求验收。验证记录位于本机临时目录 `metadata-update-relations-20261021`；当前服务未重启加载这些改动。
 
-展示资源边界测试 3 项与 i18n 资源检查 61 组通过；全量 canonical/display 对齐测试仍被 15 条既有 Gateway 说明遗漏阻断（LoopEnd、Script、CreateFlow、TaskList、FlowQuery、SerialNumber）。本轮涉及的五个节点共九处描述已对齐，另补齐 LoopStart 的两条既有中英文遗漏；没有扩大修改其余节点逻辑或资源。
+展示资源：15 条既有 Gateway 说明遗漏（LoopEnd、Script、CreateFlow、TaskList、FlowQuery、SerialNumber）已补齐中英文，各更新 8 条、补入 7 条；待翻译清单仅移除对应 8 个旧路径，共享条目的其他引用保留。全量 canonical/display 对齐及展示边界测试共 4 项通过，i18n 资源检查 61 组通过。只同步展示资源与清单，不修改规范合同、引擎逻辑或校验机制；验证记录位于本机临时目录 `gateway-display-resources-20261021`。

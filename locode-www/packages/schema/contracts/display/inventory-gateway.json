@@ -942,9 +942,6 @@
   "当前项": [
     "gateway/Gateway.LoopStart#ports/outputs/item/label"
   ],
-  "结束当前循环体并输出汇总结果": [
-    "gateway/Gateway.LoopEnd#description"
-  ],
   "输入": [
     "gateway/Gateway.LoopEnd#ports/inputs/input/label",
     "gateway/Gateway.LoopBreak#ports/inputs/input/label",
@@ -1054,8 +1051,7 @@
   ],
   "查询结果": [
     "gateway/Gateway.Query#ports/outputs/result/label",
-    "gateway/Gateway.EsQuery#ports/outputs/result/label",
-    "gateway/Gateway.FlowQuery#ports/outputs/records/label"
+    "gateway/Gateway.EsQuery#ports/outputs/result/label"
   ],
   "根据元数据中的表结构自动更新数据库，支持级联更新": [
     "gateway/Gateway.Update#description"
@@ -2027,12 +2023,6 @@
   "比较结果": [
     "gateway/Gateway.Compare#ports/outputs/output/label"
   ],
-  "利用 Nashorn（Java 嵌入式 JavaScript 引擎）通过 JS 脚本进行处理": [
-    "gateway/Gateway.Script#description"
-  ],
-  "js/python 脚本，必须包含 runOpt(var bizModel) 函数": [
-    "gateway/Gateway.Script#props/scriptText/description"
-  ],
   "对数据进行对称加密": [
     "gateway/Gateway.Encrypt#description"
   ],
@@ -2830,9 +2820,6 @@
     "gateway/Gateway.CreateFlow#props/optParams/description",
     "gateway/Gateway.SubmitFlow#props/optParams/description"
   ],
-  "流程实例对象（FlowInstance，含 flowInstId 字段）": [
-    "gateway/Gateway.CreateFlow#ports/outputs/flowId/label"
-  ],
   "提交流程实例": [
     "gateway/Gateway.SubmitFlow#description"
   ],
@@ -2916,13 +2903,6 @@
   "每页数量，默认20": [
     "gateway/Gateway.TaskList#props/pageSize/description",
     "gateway/Gateway.FlowQuery#props/pageSize/description"
-  ],
-  "是否返回分页信息": [
-    "gateway/Gateway.TaskList#props/isReturnPageInfo/description",
-    "gateway/Gateway.FlowQuery#props/isReturnPageInfo/description"
-  ],
-  "任务列表": [
-    "gateway/Gateway.TaskList#ports/outputs/tasks/label"
   ],
   "管理任务": [
     "gateway/Gateway.TaskManager#description"
