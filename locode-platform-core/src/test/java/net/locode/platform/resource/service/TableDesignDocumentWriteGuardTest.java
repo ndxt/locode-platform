@@ -200,6 +200,35 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
+    void signedNumericScaleMustStillMatchTheNativeSourceWithoutRewritingIt() {
+        for (int scale : new int[]{-127, -2}) {
+            Fixture f = new Fixture();
+            JSONObject content = f.content();
+            JSONObject raw = JSONObject.of("columnName", "ID", "columnType", "NUMBER", "maxLength", 0, "scale", scale);
+            JSONObject nativeTable = JSONObject.of("tableName", "probe", "columns", JSONArray.of(raw));
+            Mockito.when(f.metadata.getRealTableDetails(RESOURCE, "probe")).thenReturn(nativeTable);
+            JSONObject column = JSONObject.of("name", "ID", "type", "NUMBER", "length", 0, "scale", scale, "raw", raw);
+            JSONObject source = JSONObject.of("id", RESOURCE + ":probe", "tableName", "probe", "columns", JSONArray.of(column));
+            content.getJSONArray("tables").getJSONObject(0).put("sources", JSONObject.of("physical", source));
+            String nativeBefore = nativeTable.toJSONString();
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                String proposed = content.toJSONString();
+                Assertions.assertEquals(proposed, f.guard.beforeWrite(f.target(null), proposed, "user"));
+                Assertions.assertEquals(nativeBefore, nativeTable.toJSONString());
+                column.put("scale", scale - 1);
+                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+                column.put("scale", scale);
+                column.put("length", -1);
+                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+                column.put("length", 0);
+                column.put("scale", -9007199254740992d);
+                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+                Mockito.verifyNoInteractions(f.drafts);
+            }
+        }
+    }
+
+    @Test
     void actualSharedReadAndCompleteCanonicalColumnsPassWithoutMutatingAnyInputOrSharedTable() {
         Fixture f = new Fixture(); String content = f.content().toJSONString();
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
