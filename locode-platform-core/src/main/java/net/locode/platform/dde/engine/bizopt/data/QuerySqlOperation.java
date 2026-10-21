@@ -349,8 +349,8 @@ public class QuerySqlOperation implements BizOperation {
                 // limit 小于 pageSize 时当前页可能被截断，无法据此推断总数，标记为未知避免误判为最后一页。
                 if (readOptions.limit() > 0 && readOptions.limit() < ps) {
                     pageDesc.setTotalRows(-1);
-                } else if (ps > 0 && resSize == ps) {
-                    // 分页，并且不是最后一页
+                } else if (ps > 0 && (resSize == ps || (resSize == 0 && pn > 1))) {
+                    // 满页或越过末页的空页都不能根据当前页长度推断总数。
                     String sGetCountSql = SqlStatementAnalyzer.buildGetCountSQL(qap.getQuery());
                     Object obj = getScalarObjectQuery(
                         conn, sGetCountSql, paramsMap, dataOptContext, readOptions);
