@@ -1,6 +1,6 @@
 {
-  "defineData": "创建数据集",
+  "defineData": "从请求、会话及其他已有数据集组装新的数据结构，结果保存到当前节点 ID",
   "callParams": {
-    "jsonValue": "json String 作为数据转换的模版；模版参见../../prompt/JSONTransformer.md"
+    "jsonValue": "JSONTransformer 模板，可结合 __request_body、__session_user 和上游数据集；模版参见../../prompt/JSONTransformer.md"
   }
 }

@@ -47,14 +47,14 @@ export const updateProps: ContractProps = [
   }),
   propEntry(
     'withChildrenDeep',
-    numberProp('级联查询深度', {
+    numberProp('级联更新深度，0 不按深度级联', {
       default: 1,
     }),
   ),
   propEntry(
     'relations',
     stringListProp(
-      '按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象',
+      '按精确关系路径级联更新，例如 items、items.details；仅与显式非零的 withChildrenDeep 互斥，withChildrenDeep=0 可并存；空数组仅更新根对象',
       {
         default: [],
       },

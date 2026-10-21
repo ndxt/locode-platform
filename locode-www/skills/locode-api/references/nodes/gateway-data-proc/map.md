@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `map`
 - nodeType: `map`
 - category: `gateway-data-proc`
-- description: 将对象或数组中的内容通过表达式映射生成新对象或数组
+- description: 以一个主输入数据集逐行映射新的节点结果；表达式可用 __. 引用其他数据集
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-proc/map.md).
 

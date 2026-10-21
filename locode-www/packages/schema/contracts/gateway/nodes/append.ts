@@ -18,7 +18,7 @@ export const appendContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'PlusSquare',
   color: '#a855f7',
-  description: '在指定的数据集中添加新的属性或修改属性',
+  description: '在已有目标数据集的行中派生或覆盖字段，保留其他字段并写回原目标',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: appendProps,
   ports: {

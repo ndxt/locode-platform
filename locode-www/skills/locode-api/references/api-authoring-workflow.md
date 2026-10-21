@@ -75,9 +75,11 @@ or an unknown contract path, select its exact category/path in
   [list](recipes/sql-query-list.md) or [detail](recipes/sql-query-detail.md);
   for writes, [sql-run-base.md](recipes/sql-run-base.md) plus
   [update](recipes/sql-run-update.md) or [batch](recipes/sql-run-batch.md).
-- **Derived/default fields, payload assembly or next-code:** read
+- **Projection, derived/default fields, payload assembly or next-code:** read
   [data-shaping-define-assignment.md](recipes/data-shaping-define-assignment.md).
-  Use native `map` / `define-data` / `assignment` for these operations.
+  Use `map` for a new projection of one main input, `append` to enrich an existing target,
+  `define-data` to assemble multiple datasets, and `assignment` to change another existing
+  target. Never use an assignment's own node id as its target or to initialize a new dataset.
 - **Dictionary/user/unit/JSON/SQL references:** read
   [metadata-reference-fields.md](metadata-reference-fields.md) when those columns affect
   responses, save payloads or Swagger; labels are response-only, and dictionary codes need evidence.

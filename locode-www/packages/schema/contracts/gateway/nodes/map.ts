@@ -30,7 +30,7 @@ export const mapContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'ArrowLeftRight',
   color: '#a855f7',
-  description: '将对象或数组中的内容通过表达式映射生成新对象或数组',
+  description: '以一个主输入数据集逐行映射新的节点结果；表达式可用 __. 引用其他数据集',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: mapProps,
   ports: {

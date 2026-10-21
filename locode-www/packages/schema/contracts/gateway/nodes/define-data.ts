@@ -7,7 +7,7 @@ export const defineDataProps: ContractProps = [
     type: 'any',
     default: '{}',
     required: true,
-    description: '根据描述语言生成新的数据集',
+    description: '通过 JSON 模板从请求、会话及已有数据集组装新结构，保存到当前节点 ID',
     setter: {
       type: 'code',
       language: 'json',
@@ -23,7 +23,7 @@ export const defineDataContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'FileCode',
   color: '#a855f7',
-  description: '根据描述语言生成一个新的数据集',
+  description: '从请求、会话及其他已有数据集组装新的对象或数据集',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: defineDataProps,
   ports: {

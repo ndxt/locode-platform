@@ -49,10 +49,10 @@ public class MetadataUpdateOperation implements BizOperation {
      * databaseId : "数据库资源ID",
      * tableId : "元数据表ID",
      * updateType : "修改类别： new ｜update ｜delete ｜merge ｜softDelete ｜updateWithVersion ",
-     * withChildrenDeep : "级联查询深度",
-     * relations : ["items", "items.details"]，按精确关系路径级联更新/删除；与显式配置的
+     * withChildrenDeep : "级联更新深度",
+     * relations : ["items", "items.details"]，按精确关系路径级联更新/删除；与显式配置的非零
      *     withChildrenDeep 互斥，relations=[] 只处理根对象，路径在数据库访问前校验循环、深度、
-     *     数量和写权限。未配置 relations 时保留 withChildrenDeep=1 的老语义。
+     *     数量和写权限。未配置 relations 时 withChildrenDeep 默认为 1。
      * data:{
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
@@ -73,9 +73,10 @@ public class MetadataUpdateOperation implements BizOperation {
         boolean relationsConfigured = bizOptNode.getCallParams() != null
             && bizOptNode.getCallParams().containsKey("relations");
         List<String> relationPaths = null;
-        if (relationsConfigured && bizOptNode.getCallParams().containsKey("withChildrenDeep")) {
+        if (relationsConfigured && bizOptNode.getCallParams().containsKey("withChildrenDeep")
+            && withChildrenDeep != 0) {
             return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
-                "withChildrenDeep 与 relations 不能同时配置");
+                messageSource.getMessage("dde.614.update_relation_depth_conflict", null, dataOptContext.getLocale()));
         }
         try {
             if (relationsConfigured) {

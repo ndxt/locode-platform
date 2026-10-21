@@ -3,10 +3,12 @@
 ## Relations
 
 `relations` 按元数据中已定义的精确关系路径级联写入子表，例如 `["items", "items.details"]`，
-语义与 `query.relations` 对应。它与 `withChildrenDeep` 互斥：显式配置两者会失败。
+语义与 `query.relations` 对应。仅与显式非零的 `withChildrenDeep` 互斥；
+`withChildrenDeep: 0` 表示不按深度级联，可以与 `relations` 同时出现，按明确的关系路径处理。
 
 - `relations` 缺省 = `withChildrenDeep=1` 的旧级联语义。
 - `relations: []`（空数组）只更新根对象，不级联。
+- `withChildrenDeep: 0` 且未配置 `relations` 时同样只更新根对象；省略深度的默认值仍为 1。
 - 配置 `relations` 时会校验写权限；根对象与子对象主键在写入后回填到输出。
 - 路径存在性、深度、数量与循环在写入前校验。
 

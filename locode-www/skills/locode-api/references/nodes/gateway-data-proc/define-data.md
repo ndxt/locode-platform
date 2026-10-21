@@ -6,13 +6,13 @@ Source: `packages/schema/contracts/gateway`
 - kind: `define-data`
 - nodeType: `define-data`
 - category: `gateway-data-proc`
-- description: 根据描述语言生成一个新的数据集
+- description: 从请求、会话及其他已有数据集组装新的对象或数据集
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-proc/define-data.md).
 
 ## Config Props
 
-- `jsonValue`: any; required; default={}; setter=code - 根据描述语言生成新的数据集
+- `jsonValue`: any; required; default={}; setter=code - 通过 JSON 模板从请求、会话及已有数据集组装新结构，保存到当前节点 ID
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

@@ -4,24 +4,31 @@ Use this recipe when an API needs business data shaping: default values, derived
 payload assembly, max-number/next-code generation, copying request/session fields, merging objects,
 appending list items, or deleting properties.
 
-Use native `map`, `define-data` and `assignment` for deterministic data changes. Do not add Script
+Use native `map`, `append`, `define-data` and `assignment` for deterministic data changes. Do not add Script
 for loops, library calls or an unsupported expression unless the developer explicitly requests
 Script. First explain the concrete native capability gap; complexity alone does not select Script.
 
 ## Decision Table
 
-| Need                                    | Node pattern                                                           |
-| --------------------------------------- | ---------------------------------------------------------------------- |
-| Create a scratch object or save payload | `define-data`                                                          |
-| Replace a whole variable/dataset        | `assignment` with `assignType: "assign"`                               |
-| Set one field on an object              | `assignment` with `assignType: "property"`                             |
-| Merge several fields into an object     | `assignment` with `assignType: "merge"`                                |
-| Append an item to a list property       | `assignment` with `assignType: "append"`                               |
-| Delete an object property               | `assignment` with `assignType: "delete"`                               |
-| Compute a max-number next code          | `sql-query` or metadata `query` -> `assignment` using `nextValue(...)` |
-| Translate a dictionary/user/unit code   | metadata reference or `map`/`append` with `dict(catalogCode, value)`   |
+| Need                                                            | Node pattern                                                                        |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Project one main input into a new dataset                       | `map`; field expressions use the current input row                                  |
+| Derive or overwrite fields while preserving the existing target | `append`; writes back to that target                                                |
+| Assemble a new object from request/session/prior datasets       | `define-data`                                                                       |
+| Replace a whole variable/dataset                                | `assignment` with `assignType: "assign"`                                            |
+| Set one field in an existing object                             | `assignment` with `assignType: "assign"` and a target such as `save_payload.certNo` |
+| Merge several fields into an object                             | `assignment` with `assignType: "merge"`                                             |
+| Append an item to a list property                               | `assignment` with `assignType: "append"`                                            |
+| Delete an object property                                       | `assignment` with `assignType: "delete"`                                            |
+| Compute a max-number next code                                  | `sql-query` or metadata `query` -> `assignment` using `nextValue(...)`              |
+| Translate a dictionary/user/unit code                           | metadata reference or `map`/`append` with `dict(catalogCode, value)`                |
 
-Read the `define-data` and `assignment` node contracts after choosing this pattern.
+Read only the chosen node's contract and linked Usage. `map` can read another root dataset through
+`__.` expressions, but does not automatically join inputs; ordinary multi-source payload assembly
+uses `define-data`. `append` is field enrichment, distinct from `assignment`'s array `append` mode.
+An assignment must target a dataset already produced by another node, never itself or its own id's
+properties. It does not publish a dataset under the assignment node id; downstream reads the target.
+The current `property` mode does not set the supplied value; use `assign` with a field path instead.
 
 When metadata is not already producing a read-only display property, a `map` or `append` node may
 derive one with the binary dictionary function:
@@ -29,20 +36,15 @@ derive one with the binary dictionary function:
 ```json
 {
   "fieldMap": {
-    "statusDesc": {
-      "__type__": "template",
-      "value": "=dict(\"orderStatus\", status)"
-    },
-    "ownerName": {
-      "__type__": "template",
-      "value": "=dict(\"userCode\", ownerCode)"
-    }
+    "statusDesc": "dict(\"orderStatus\", status)",
+    "ownerName": "dict(\"userCode\", ownerCode)"
   }
 }
 ```
 
 The first argument is a catalog code and the second is the current row code. Do not submit these
-derived labels back to metadata `update` nodes.
+derived labels back to metadata `update` nodes. `fieldMap` values are per-row expression strings;
+do not wrap them in `template` or prefix them with `=` for these two operators.
 
 ## Value Rules
 
@@ -81,9 +83,8 @@ See `../examples/next-code-assignment.api.json` for a compact full API anchor.
   "id": "assign_cert_no",
   "kind": "assignment",
   "config": {
-    "targetData": { "__type__": "leftValue", "value": "save_payload" },
-    "assignType": "property",
-    "property": "certNo",
+    "targetData": { "__type__": "leftValue", "value": "save_payload.certNo" },
+    "assignType": "assign",
     "data": {
       "__type__": "template",
       "value": "=if(isempty(node_max_code.maxCode), \"ORD0001\", nextValue(node_max_code.maxCode))"
@@ -148,9 +149,8 @@ Assign one property from an upstream query:
 
 ```json
 {
-  "targetData": { "__type__": "leftValue", "value": "save_payload" },
-  "assignType": "property",
-  "property": "customerName",
+  "targetData": { "__type__": "leftValue", "value": "save_payload.customerName" },
+  "assignType": "assign",
   "data": { "__type__": "template", "value": "=node_customer.customerName" }
 }
 ```

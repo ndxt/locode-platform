@@ -16,7 +16,7 @@ on a 404; list the matching resource directory only when a route does not identi
 ## Minimal native implementation
 
 Use the fewest nodes that express the confirmed business behavior through native operators,
-metadata CRUD, `map`, `define-data`, `assignment`, branches and supported SQL. A semantic ontology
+metadata CRUD, `map`, `append`, `define-data`, `assignment`, branches and supported SQL. A semantic ontology
 action does not require a new API; reuse its actual native implementation or existing artifact.
 Do not recreate authentication, generic input checks, workflow state guards or transaction handling
 already enforced by the selected platform capability. Verify its actual boundary; keep project-specific
@@ -27,6 +27,12 @@ New or replacement graph logic uses no `script` by default. Only an explicit dev
 use or edit Script permits selecting it; complex logic or an unsupported native expression is not
 an automatic fallback. Explain the concrete native capability gap first. Preserve existing Script
 nodes during unrelated edits; remove or refactor them only when that change is explicitly requested.
+
+Choose data shaping by purpose: `map` projects one main input into a new dataset; `append`
+adds or changes fields in an existing target; `define-data` assembles a new structure from
+request/session/prior datasets. `assignment` changes another already existing dataset or its
+field: never target the current assignment node itself, and use `define-data` for a new dataset.
+Read the [data-shaping recipe](references/recipes/data-shaping-define-assignment.md) when needed.
 
 ## Choose the task
 

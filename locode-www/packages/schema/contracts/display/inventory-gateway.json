@@ -882,14 +882,8 @@
   "是": [
     "gateway/Gateway.Branch#ports/outputs/true/label"
   ],
-  "开始遍历数组或集合，并把当前项送入循环体": [
-    "gateway/Gateway.LoopStart#description"
-  ],
   "循环方式：forEach|range|traverseTree，默认forEach": [
     "gateway/Gateway.LoopStart#props/cycleType/description"
-  ],
-  "forEach/traverseTree 的遍历对象，通常为数据集引用": [
-    "gateway/Gateway.LoopStart#props/loopObject/description"
   ],
   "支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名": [
     "gateway/Gateway.LoopStart#props/loopObject/setter/placeholder",
@@ -1084,12 +1078,6 @@
   ],
   "待更新的数据集。new/update/merge/updateWithVersion 使用对象字段，delete/softDelete 使用主键 Map；都必须使用原始元数据 propertyName，例如 userCode、userName；只有元数据字段名就是 id 时才用 id。不要使用过滤后缀 id_eq / userCode_eq，也不要使用物理列名。删除主键字段应和请求参数同名，例如 userCode -> __request_params.userCode，不要改成 id。": [
     "gateway/Gateway.Update#props/data/description"
-  ],
-  "级联查询深度": [
-    "gateway/Gateway.Update#props/withChildrenDeep/description"
-  ],
-  "按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象": [
-    "gateway/Gateway.Update#props/relations/description"
   ],
   "更新结果": [
     "gateway/Gateway.Update#ports/outputs/result/label"
@@ -1682,16 +1670,6 @@
   "返回结果": [
     "gateway/Gateway.CallModule#ports/outputs/result/label"
   ],
-  "根据描述语言生成一个新的数据集": [
-    "gateway/Gateway.DefineData#description"
-  ],
-  "根据描述语言生成新的数据集": [
-    "gateway/Gateway.DefineData#props/jsonValue/description",
-    "gateway/Gateway.Assignment#props/data/description"
-  ],
-  "将对象或数组中的内容通过表达式映射生成新对象或数组": [
-    "gateway/Gateway.Map#description"
-  ],
   "字段映射关系，key为字段名，value为计算表达式": [
     "gateway/Gateway.Map#props/fieldMap/description"
   ],
@@ -1718,9 +1696,6 @@
   ],
   "过滤条件描述": [
     "gateway/Gateway.Filter#props/filters/setter/columns/description/prop/description"
-  ],
-  "在指定的数据集中添加新的属性或修改属性": [
-    "gateway/Gateway.Append#description"
   ],
   "目标数据集，指向需要添加派生字段的数据集": [
     "gateway/Gateway.Append#props/targetData/description"
@@ -1755,12 +1730,6 @@
   ],
   "固定脱敏规则": [
     "gateway/Gateway.Desensitize#props/desensitizeFields/setter/columns/value/prop/description"
-  ],
-  "给数据集赋值；直接赋值可创建新的顶层数据集": [
-    "gateway/Gateway.Assignment#description"
-  ],
-  "赋值目标；直接赋值可创建新的顶层数据集，其他方式使用已有目标": [
-    "gateway/Gateway.Assignment#props/targetData/description"
   ],
   "赋值方式：assign | append | merge | property | delete，默认assign": [
     "gateway/Gateway.Assignment#props/assignType/description"

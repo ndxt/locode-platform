@@ -108,12 +108,12 @@
     "displayNameKey": "条件分支"
   },
   "gateway/Gateway.LoopStart": {
-    "description": "开始遍历数组或集合，并把当前项送入循环体",
+    "description": "开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代",
     "props/cycleType/description": "循环方式：forEach|range|traverseTree，默认forEach",
     "props/cycleType/enum/string:\"forEach\"/label": "For Each",
     "props/cycleType/enum/string:\"range\"/label": "Range",
     "props/cycleType/enum/string:\"traverseTree\"/label": "Traverse Tree",
-    "props/loopObject/description": "forEach/traverseTree 的遍历对象，通常为数据集引用",
+    "props/loopObject/description": "forEach/traverseTree 的遍历对象；每轮当前值写入本循环节点 ID 的数据集",
     "props/loopObject/setter/placeholder": "支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名",
     "props/rangeBegin/description": "range 起始值，默认0",
     "props/rangeEnd/description": "range 结束值（不包含），默认0",
@@ -238,8 +238,8 @@
     "props/updateType/enum/string:\"softDelete\"/label": "软删除",
     "props/updateType/enum/string:\"updateWithVersion\"/label": "版本更新",
     "props/data/description": "待更新的数据集。new/update/merge/updateWithVersion 使用对象字段，delete/softDelete 使用主键 Map；都必须使用原始元数据 propertyName，例如 userCode、userName；只有元数据字段名就是 id 时才用 id。不要使用过滤后缀 id_eq / userCode_eq，也不要使用物理列名。删除主键字段应和请求参数同名，例如 userCode -> __request_params.userCode，不要改成 id。",
-    "props/withChildrenDeep/description": "级联查询深度",
-    "props/relations/description": "按精确关系路径级联更新，例如 items、items.details；与 withChildrenDeep 互斥，空数组仅更新根对象",
+    "props/withChildrenDeep/description": "级联更新深度，0 不按深度级联",
+    "props/relations/description": "按精确关系路径级联更新，例如 items、items.details；仅与显式非零的 withChildrenDeep 互斥，withChildrenDeep=0 可并存；空数组仅更新根对象",
     "props/name/description": "节点名称，用于生成后台节点 name。",
     "props/description/description": "节点说明，用于生成后台节点 description。",
     "props/exceptionAsError/description": "执行节点异常时，是否将异常视为错误并中断流程。",
@@ -679,8 +679,8 @@
     "displayNameKey": "调用模块"
   },
   "gateway/Gateway.DefineData": {
-    "description": "根据描述语言生成一个新的数据集",
-    "props/jsonValue/description": "根据描述语言生成新的数据集",
+    "description": "从请求、会话及其他已有数据集组装新的对象或数据集",
+    "props/jsonValue/description": "通过 JSON 模板从请求、会话及已有数据集组装新结构，保存到当前节点 ID",
     "props/jsonValue/setter/placeholder": "{}",
     "props/name/description": "节点名称，用于生成后台节点 name。",
     "props/description/description": "节点说明，用于生成后台节点 description。",
@@ -696,7 +696,7 @@
     "displayNameKey": "定义数据"
   },
   "gateway/Gateway.Map": {
-    "description": "将对象或数组中的内容通过表达式映射生成新对象或数组",
+    "description": "以一个主输入数据集逐行映射新的节点结果；表达式可用 __. 引用其他数据集",
     "props/data/description": "数据集名.变量名",
     "props/fieldMap/description": "字段映射关系，key为字段名，value为计算表达式",
     "props/fieldMap/setter/keyLabel": "字段名",
@@ -742,7 +742,7 @@
     "displayNameKey": "数据筛选"
   },
   "gateway/Gateway.Append": {
-    "description": "在指定的数据集中添加新的属性或修改属性",
+    "description": "在已有目标数据集的行中派生或覆盖字段，保留其他字段并写回原目标",
     "props/targetData/description": "目标数据集，指向需要添加派生字段的数据集",
     "props/targetData/setter/placeholder": "数据集名.变量名 或表达式",
     "props/fieldMap/description": "派生字段映射关系，key 为字段名，value 为计算表达式",
@@ -786,8 +786,8 @@
     "displayNameKey": "数据脱敏"
   },
   "gateway/Gateway.Assignment": {
-    "description": "给数据集赋值；直接赋值可创建新的顶层数据集",
-    "props/targetData/description": "赋值目标；直接赋值可创建新的顶层数据集，其他方式使用已有目标",
+    "description": "向指定目标赋值；生成时只使用已有的其他数据集或属性，不对当前节点自身赋值",
+    "props/targetData/description": "生成时指向此前已存在的其他数据集或其属性，禁止使用当前 assignment 节点自身 ID",
     "props/targetData/setter/placeholder": "数据集名.变量名 或表达式",
     "props/assignType/description": "赋值方式：assign | append | merge | property | delete，默认assign",
     "props/assignType/enum/string:\"assign\"/label": "直接赋值",
@@ -795,7 +795,7 @@
     "props/assignType/enum/string:\"merge\"/label": "合并属性",
     "props/assignType/enum/string:\"property\"/label": "属性赋值",
     "props/assignType/enum/string:\"delete\"/label": "删除属性",
-    "props/data/description": "根据描述语言生成新的数据集",
+    "props/data/description": "要赋给已有目标的值；新数据集用 define-data 组装，不进行自赋值",
     "props/name/description": "节点名称，用于生成后台节点 name。",
     "props/description/description": "节点说明，用于生成后台节点 description。",
     "props/exceptionAsError/description": "执行节点异常时，是否将异常视为错误并中断流程。",

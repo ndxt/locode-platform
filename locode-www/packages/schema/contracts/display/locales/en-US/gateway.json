@@ -108,12 +108,12 @@
     "displayNameKey": "Conditional branch"
   },
   "gateway/Gateway.LoopStart": {
-    "description": "Start iterating an array or collection and pass the current item into the loop body",
+    "description": "Start a loop; each iteration stores its current value in the dataset named by this node ID, and the engine advances automatically",
     "props/cycleType/description": "Loop mode: forEach|range|traverseTree; default: forEach.",
     "props/cycleType/enum/string:\"forEach\"/label": "For Each",
     "props/cycleType/enum/string:\"range\"/label": "Range",
     "props/cycleType/enum/string:\"traverseTree\"/label": "Traverse Tree",
-    "props/loopObject/description": "Iteration source for forEach/traverseTree, usually a dataset reference",
+    "props/loopObject/description": "Iteration source for forEach/traverseTree; each current value is stored in the dataset named by this loop node ID",
     "props/loopObject/setter/placeholder": "Supports templates ${variableName} or ${datasetName.fieldName} and expressions =variableName+datasetName.fieldName",
     "props/rangeBegin/description": "Range start; default: 0.",
     "props/rangeEnd/description": "Range end, exclusive; default: 0.",
@@ -238,8 +238,8 @@
     "props/updateType/enum/string:\"softDelete\"/label": "Soft delete",
     "props/updateType/enum/string:\"updateWithVersion\"/label": "Versioned update",
     "props/data/description": "Dataset to update. new/update/merge/updateWithVersion use object fields; delete/softDelete use a primary-key Map. Always use original metadata propertyName values, such as userCode/userName; use id only if the metadata field is named id. Do not use filter suffixes such as id_eq/userCode_eq or physical column names. Delete primary-key fields must match request parameter names, such as userCode -> __request_params.userCode; do not rename them id.",
-    "props/withChildrenDeep/description": "Cascade query depth",
-    "props/relations/description": "Cascade updates using exact relationship paths such as items or items.details. Mutually exclusive with withChildrenDeep; an empty array updates only the root object.",
+    "props/withChildrenDeep/description": "Cascade update depth; 0 disables depth-based cascading.",
+    "props/relations/description": "Cascade updates using exact relationship paths such as items or items.details. Only conflicts with an explicitly nonzero withChildrenDeep; withChildrenDeep=0 is allowed. An empty array updates only the root object.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -679,8 +679,8 @@
     "displayNameKey": "Call module"
   },
   "gateway/Gateway.DefineData": {
-    "description": "Generate a new dataset using the description language",
-    "props/jsonValue/description": "Generate a new dataset using the description language",
+    "description": "Assemble a new object or dataset from request, session, and other existing datasets",
+    "props/jsonValue/description": "Use a JSON template to assemble a new structure from request, session, and existing datasets, and store it under the current node ID",
     "props/jsonValue/setter/placeholder": "{}",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
@@ -696,7 +696,7 @@
     "displayNameKey": "Define data"
   },
   "gateway/Gateway.Map": {
-    "description": "Map object or array contents into a new object or array using expressions",
+    "description": "Map rows from one primary input dataset into this node's new result; expressions can read other datasets via __.",
     "props/data/description": "Dataset.variable",
     "props/fieldMap/description": "Field mapping: key is the field name; value is the calculation expression",
     "props/fieldMap/setter/keyLabel": "Field name",
@@ -742,7 +742,7 @@
     "displayNameKey": "Filter data"
   },
   "gateway/Gateway.Append": {
-    "description": "Add or modify properties in the specified dataset",
+    "description": "Derive or overwrite fields in an existing target dataset's rows, preserve other fields, and write back to the same target",
     "props/targetData/description": "Target dataset where derived fields will be added",
     "props/targetData/setter/placeholder": "datasetName.variableName or an expression",
     "props/fieldMap/description": "Derived field mapping: key is the field name; value is the calculation expression",
@@ -786,8 +786,8 @@
     "displayNameKey": "Mask data"
   },
   "gateway/Gateway.Assignment": {
-    "description": "Assign a dataset value; direct assignment can create a new top-level dataset",
-    "props/targetData/description": "Assignment target. Direct assignment can create a new top-level dataset; other modes use an existing target.",
+    "description": "Assign to a specified target; when authoring, use only other existing datasets or properties, never this node itself",
+    "props/targetData/description": "When authoring, target other datasets or properties that already exist; do not use the current assignment node's own ID",
     "props/targetData/setter/placeholder": "datasetName.variableName or an expression",
     "props/assignType/description": "Assignment mode: assign | append | merge | property | delete; default: assign.",
     "props/assignType/enum/string:\"assign\"/label": "Direct assignment",
@@ -795,7 +795,7 @@
     "props/assignType/enum/string:\"merge\"/label": "Merge properties",
     "props/assignType/enum/string:\"property\"/label": "Assign property",
     "props/assignType/enum/string:\"delete\"/label": "Delete property",
-    "props/data/description": "Generate a new dataset using the description language",
+    "props/data/description": "Value to assign to the existing target; assemble new datasets with define-data and avoid self-assignment",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",

@@ -1,12 +1,12 @@
 {
-  "assignment": "赋值运算",
+  "assignment": "向已有的其他数据集或其属性赋值，不生成当前节点自身的数据集；新结构用 defineData",
   "callParams": {
     "assignType": "assign | append | merge | property | delete",
     "targetData": {
       "__type__": "leftValue",
-      "value": "变量表达式.通常指向一个数据集"
+      "value": "此前已存在的其他数据集或其属性路径，不能是当前 assignment 节点自身 ID"
     },
-    "property": "property 属性名，assignType 为 property 和 delete 时有效 ",
+    "property": "delete 模式的属性名；当前 property 模式不用于设置值，字段赋值使用 assign 加 targetData 字段路径",
     "data": "值，可以是任意形式的值,"
   }
 }

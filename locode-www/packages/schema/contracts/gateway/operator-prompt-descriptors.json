@@ -33,7 +33,7 @@
   },
   "update": {
     "returnData": true,
-    "describe": "功能说明 根据元数据中的表结构自动更新数据库，保留 withChildrenDeep 和全部 updateType，也可用与其互斥的 relations 精确关系路径级联更新"
+    "describe": "功能说明 根据元数据中的表结构自动更新数据库，保留 withChildrenDeep 和全部 updateType；relations 按精确关系路径级联更新，仅与显式非零的 withChildrenDeep 互斥，withChildrenDeep=0 可并存，relations=[] 仅更新根对象"
   },
   "sqlQuery": {
     "returnData": true,
@@ -85,7 +85,7 @@
   },
   "map": {
     "returnData": true,
-    "describe": "功能说明 字段映射是将一个数据集中的内容通过表达式方式映射生成新数据集，可选用受限 normalize 函数标准化结果"
+    "describe": "功能说明 以一个主输入数据集逐行映射新节点结果，不回写原数据集；可用 __. 读取其他数据集但不自动关联，普通多源组装用 defineData；可选受限 normalize 标准化"
   },
   "filter": {
     "returnData": true,
@@ -93,7 +93,7 @@
   },
   "append": {
     "returnData": false,
-    "describe": "**功能说明** 添加派生字段，是在指定的数据集中添加新的属性，或者修改属性（新增的属性名和已有的属性名相同时，原始值会被覆盖）"
+    "describe": "功能说明 在已有 targetData 中逐行派生或覆盖字段，保留其他字段并写回原目标；下游继续读目标，不读 append 节点 ID；不是追加数组记录"
   },
   "desensitize": {
     "returnData": true,
@@ -101,7 +101,7 @@
   },
   "assignment": {
     "returnData": false,
-    "describe": "功能描述 给一个已存在的数据集进行赋值"
+    "describe": "功能描述 向已有的其他数据集或其属性赋值，不对当前 assignment 节点自身赋值；新数据集用 defineData。下游读取被修改目标。字段赋值用 assign 加目标路径，当前 property 模式不用于设置值"
   },
   "check": {
     "returnData": true,
@@ -153,7 +153,7 @@
   },
   "defineData": {
     "returnData": true,
-    "describe": "**功能描述** 根据描述语言生成一个新的数据集提供给其它数据集使用"
+    "describe": "功能描述 根据 JSONTransformer 模板，从 __request_body、__session_user 及其他已有数据集组装新的结构，结果保存于当前节点 ID；适合多源保存参数或返回对象"
   },
   "script": {
     "returnData": true,
