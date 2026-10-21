@@ -334,7 +334,7 @@
   "publicationPendingCount": "Publication Center, {{count}} items to publish",
   "publicationPendingUnknown": "{{label}}; some statuses are unknown. Open and refresh.",
   "publicationProgress": "Publishing {{done}}/{{total}}",
-  "publishSelectionCount": "Publish Selected ({{count}})",
+  "confirmPublication": "Confirm Publication",
   "publicationWorkingProgress": " · Processing {{done}}/{{total}}",
   "selectResource": "Select {{name}}",
   "resolveResourceSync": "Resolve synchronization issues for {{name}}",

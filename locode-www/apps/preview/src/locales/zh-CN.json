@@ -334,7 +334,7 @@
   "publicationPendingCount": "发布中心，{{count}} 项待发布",
   "publicationPendingUnknown": "{{label}}；部分状态未知，打开后刷新",
   "publicationProgress": "发布中 {{done}}/{{total}}",
-  "publishSelectionCount": "发布所选（{{count}}）",
+  "confirmPublication": "确认发布",
   "publicationWorkingProgress": " · 正在处理 {{done}}/{{total}}",
   "selectResource": "选择 {{name}}",
   "resolveResourceSync": "处理 {{name}} 的同步问题",
