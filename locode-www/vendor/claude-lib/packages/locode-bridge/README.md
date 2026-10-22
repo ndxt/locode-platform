@@ -168,8 +168,7 @@ menu stage/commit 与 permission stage/commit，不再暴露混合菜单/角色�
 
 宿主额外提供数据库选择、文档候选、菜单/页面选项以及页面 writer 工作单工具；这些 UI
 能力不属于 stdio 目录的同名业务能力。编辑器 artifact 参数使用 VFS `paths`，stdio 使用
-inline artifacts 或受限 localFiles；保存用例执行复用同一工具合同，编辑器注入 Test Center
-runner，stdio 的页面行为用例仍明确返回不支持。目录元数据和合同门禁不代表所有业务
+inline artifacts 或受限 localFiles。目录元数据和合同门禁不代表所有业务
 persona、权限或实际页面行为已经等价。
 
 ## Markdown 计划与普通会话

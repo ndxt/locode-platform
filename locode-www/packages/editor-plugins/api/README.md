@@ -62,7 +62,7 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 `getPluginStorageAccess(context).filesystem.reloadFile(fileId)` 是可选的单件原生重载桥。
 在线宿主仅对没有本地编辑、待处理同步或冲突的目标兑现；身份、应用代数与正文修订必须匹配。
-它更新该件缓存及版本基线，并通过非强制命令更新已打开的干净标签；不会提交队列、丢弃脏正文或写入测试统计。
+它更新该件缓存及版本基线，并通过非强制命令更新已打开的干净标签；不会提交队列或丢弃脏正文。
 不提供该能力的本地宿主继续使用自己的文件读取。调用失败时不得以旧缓存冒充新鲜原生正文。
 
 - `getPluginDocumentAccess(context)`

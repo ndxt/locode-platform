@@ -26,7 +26,7 @@
 
 ## A05 ER Browser正文覆盖
 
-类型/状态：待验收覆盖。选定f068 `f068997d8e364ed5b3e675bf0f0a1f06`真实草稿来源/候选/单件保存通过，原stage `locode-stage-mv6mozsq-fad4a51f25cfd`只一次commit、workspace1151/app129/generation1、仍unpublished；tableId `1aj61t98Sq-I8cVrvwlFng`来自原生回执，native/publicstdio全文一致。未取得该新f068 UserD Browser正文独立回读，不把此前Browser选择/错误拒绝变成这次正文证据。重开：合法Browser身份与同一真实版本可读，零DDL/DML/同步/发布。验收所选全文/摘要/来源一致、18未选正文及dirtyf57保持；testStats仅摘要不得计20份全文。来源原b03-live-source-\*-v2-20261013.json；目标内容SHA `a647bff01f27098d9defded32b5e9c116c7e3922ef43aa17715be4c1774ca8a6`。
+类型/状态：待验收覆盖。选定f068 `f068997d8e364ed5b3e675bf0f0a1f06`真实草稿来源/候选/单件保存通过，原stage `locode-stage-mv6mozsq-fad4a51f25cfd`只一次commit、workspace1151/app129/generation1、仍unpublished；tableId `1aj61t98Sq-I8cVrvwlFng`来自原生回执，native/publicstdio全文一致。未取得该新f068 UserD Browser正文独立回读，不把此前Browser选择/错误拒绝变成这次正文证据。重开：合法Browser身份与同一真实版本可读，零DDL/DML/同步/发布。验收所选全文/摘要/来源一致、18未选正文及dirtyf57保持。来源原b03-live-source-\*-v2-20261013.json；目标内容SHA `a647bff01f27098d9defded32b5e9c116c7e3922ef43aa17715be4c1774ca8a6`。
 
 ## A06公司VERTICAL-001历史样例
 

@@ -1,6 +1,6 @@
 # `@shenbi/editor-plugin-project-stats`
 
-提供项目统计工作台视图 `project-stats.overview`，包含工件、文件、测试用例、接口运行和开发任务统计。
+提供项目统计工作台视图 `project-stats.overview`，包含工件、文件、接口运行和开发任务统计。
 统计页面及其数据 store 由本包维护，查询通过现有后端接口完成。
 
 “运行与监控”的活动栏入口和侧边栏导航由 `@shenbi/editor-plugin-runtime-monitor` 维护，

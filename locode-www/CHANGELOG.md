@@ -32,7 +32,6 @@
 - ac8919872 fix(dde): allow zero-depth relations and clarify data-shaping skills
 - 735251da6 fix(ontology): 独立控制检查器与助手并移除旧让位策略
 - 7bf58ac51 docs(shenbi): 记录终态保存后的修复合并状态
-- b0b4e8a66 fix(test-center): 区分主请求与清理失败并澄清步骤目标
 - 37a444e24 Merge remote-tracking branch 'origin/master' into codex/plan-mode-finalize-20261020
 - adf72428d fix(agent): 仅按正文拒绝陈旧编辑并澄清暂存诊断
 - e5c766274 fix(agent): 正常收尾计划模式并更新工作模式名称
@@ -165,9 +164,8 @@
 - 29715ec25 fix(shenbi): 保留接口图描述并记录需求草案原生保存
 - 944e2b043 fix(shenbi): 完成计划进度回写并修复材料解析与审批回读
 - 058d8c568 fix(agent): 修复原生根节点计划验证并保存现场结果
-- 4582ac573 feat(agent): 增加原生计划验证并修复测试中心冷启动
-- 0a96f9249 fix(agent): 原生刷新用例并修复单目标统计
-- 441e76500 test(agent): 回读空设计文档并重验已保存接口用例
+- 4582ac573 feat(agent): 增加原生计划验证
+- 441e76500 test(agent): 回读空设计文档
 - 2b7860412 fix(agent): 消除文档归属校验的启动循环依赖
 - 4e9bdd21f fix(agent): 保留原生工件身份并校验发布接口合同
 - abfda11dc test(agent): 验证菜单授权往返与业务方法分发
@@ -345,7 +343,7 @@
 - 977549e7e feat(application): configure runtime pages and section settings
 - d828624be fix(auth): use BCrypt for local MySQL login
 - 7f6064bec fix(editor): align responsive layouts and console visibility
-- b03f47f54 feat(pm): separate test center and add runtime feedback
+- b03f47f54 feat(pm): add runtime feedback
 - 4f7b7b9a7 refactor(git): remove legacy GitLab configuration migration
 - bb39583df refactor(config): centralize frontend and agent environment
 - 60fab75fa fix(admin): align tab icons and dock personal settings
@@ -364,7 +362,6 @@
 - 7d75a5a69 docs(shenbi): preserve P24 paused restart evidence and P25 resume boundary
 - a43b0e04c feat(runtime-monitor): filter API logs by execution duration
 - 83bc63e3c fix(runtime-monitor): unify API execution logs across console and monitoring
-- 352456164 fix(test-center): repair workbench baseline regressions
 - 239f6acbd feat(i18n): complete platform frontend bilingual UI
 - baffbdb61 refactor(ide): simplify application picker and contextual console
 - 5b793f2f4 feat(editor): unify runtime monitoring and application logs
@@ -641,7 +638,6 @@
 - 679092f76 fix(agent): 防止冷却目标占满批次验证名额
 - 574df7702 fix(agent): 分离接口响应语义并按真实结果验收负例
 - 90bfd3aea fix(agent): 按接口版本预检请求体并记录执行阶段
-- 606ebd367 fix(agent): 公开测试用例结构并在后台访问前拒绝错误输入
 - 55ca7f422 feat(agent): 展示上下文来源分项并区分未测量状态
 - e3ee32173 fix(agent): 统一 Pi 出站上下文来源计量与压缩后快照
 - 82cb86c52 refactor(skills): remove legacy migration and preserve unmanaged files
@@ -1227,11 +1223,11 @@
 
 ### Notes
 
-- 文件树已发布状态改为绿色勾选；移除网站地图和 MCP 活动入口；测试中心整合至 Issues 可折叠分区并保存布局；恢复总体测试执行及生命周期用例编辑，包含最新聊天修复。
+- 文件树已发布状态改为绿色勾选；移除网站地图和 MCP 活动入口，包含最新聊天修复。
 
 ### Changes
 
-- 0c8d7ebb9 feat(editor): 精简发布标记并将测试中心整合至 Issues 侧栏
+- 0c8d7ebb9 feat(editor): 精简发布标记
 - 0c565404e fix(chat): 完善聊天时间显示并修复窄容器适配
 - ba11bf04e fix(agent-pi): 修复超大工具参数 malformed 后恢复必然失败的问题
 - d9f681e2b feat(files): 为接口文件添加紧凑类型角标
@@ -1677,8 +1673,7 @@
 - 61f26c372 refactor: 设计文档存储改道 F_APPLICATION_DOCUMENT，WorkspaceSync/ApplicationMap 重写存储通道
 - 75bc10321 docs: 确认第7节决议，记录阶段0执行结果
 - 3ab096b74 feat: 新增应用设计文档四层结构与 /app/document 接口；应用级文档约定改为 MODULE_ID=APPLICATION_ID
-- 8b09615ba feat: 新增 ApplicationDocument PO；文档类型 testCenterStats 更名 testStats
-- b95217af4 docs: 新增 testCenterStats 独立文档类型及迁移 SQL，落 p9 建表脚本
+- 8b09615ba feat: 新增 ApplicationDocument PO
 - 65883c21c docs: DOC_ID 改为确定性 MD5 主键，去除唯一索引，新增 DOC_NAME 与迁移 SQL 附录
 - 2a17c4269 docs: 文档类型 workspaceSync 更名为 workspace，补充方案B迁移拆分细节
 - a60e1805f docs: 应用/模块设计文档独立存储重构计划（F_APPLICATION_DOCUMENT，方案B）
@@ -2369,7 +2364,6 @@
 - 8ba19578e 添加注释
 - a8fd34d9d 修复一体化 Docker 构建依赖
 - cc276b73d feat(mcp): 支持多应用连接与应用级路由
-- 09aee58e6 feat(test-center): 重构测试用例工作台
 - b04a55400 Merge remote-tracking branch 'origin/master'
 - f2e13339b 修改了一个标题
 - de3f6ebaa fix(issues): 恢复 GitHub 风格 Issues 图标
@@ -2495,10 +2489,6 @@
 - 3a767a3a9 整理代码，准备下一步DOC文档开发
 - 180d0df85 整理代码，准备下一步DOC文档开发
 - f8010d94d docs(dde): 新增接口元数据/接口文档/MCP 工具规范与研发计划
-- 6e604be07 feat(locode-mcp): 新增已保存测试执行工具
-- 301317924 fix(locode-mcp): 补强页面和接口测试用例规则
-- 5f6b27be7 merge: 合并 Locode AI 测试联动修复
-- b36bf9d31 fix(locode-ai): 联动测试中心执行并修复失败用例
 - 9fb71e9e3 fix(locode-ai): 修复内置 AI 工具重复注册
 - 30ef0f3bc fix: 应用无 pageId 时默认打开首个菜单页
 - 4bd9539e6 fix: 修复图标组件类型构建错误
@@ -2523,35 +2513,22 @@
 - 50f552336 Merge remote-tracking branch 'origin/master'
 - 354000467 feat: 完善请假报销 AI 工作台确认与发票上传
 - 257d6ce90 feat: add captcha input for locode password reset
-- ab1cf627e fix(test-center): 运行前清理测试旧结果
 - ee9413002 fix(agent): 保留运行时对话历史
-- da0a803f1 fix(test-center): 增强当前文件批量执行反馈
 - ea09232f2 fix(agent): 注入运行时日期上下文
 - 39d5b09ec Merge branch 'codex/ai-kb-config-chat'
 - 7aebd168c Merge branch 'codex/figma'
-- 62634ea66 fix(test-center): 按可见顺序执行全局测试
-- ecaf7e03c fix(test-center): 按可见顺序执行全局测试
 - f9c8b60dd merge: 合并 master AI 工作台工具联动
 - 1f2ccd248 merge: 合并 AI 工作台工具联动
 - 05f881c5e feat: 支持 AI 工作台工具成功联动
-- 0f94101ee fix(test-center): 优化总体执行控制
-- cf978fe02 fix(test-center): 优化总体执行控制
-- 5fc78db6c merge: 合并测试中心总体执行总数修复
-- 13a701dd3 fix(test-center): 校准总体执行真实用例总数
 - 3e145f5b8 Merge branch 'codex/ai-kb-config-chat'
 - 4fb13a978 docs(skill): 补充 React Page 多文件与接口调用规范
-- f538193cd fix(test-center): 修复总体执行队列卡住
 - 7cb844846 merge: 合并知识库文档查看接口
 - b29d766d7 feat(agent): 增强知识库文档查看接口
-- 4b2f23d66 merge: 合并测试中心总体批量执行
-- 15bdae625 feat(test-center): 支持总体批量执行用例
 - 9eda3cac5 整理代码
 - 98e20f1c9 merge: 合并 Agent Runtime 调试修复
 - ec4742394 fix(agent): 修复知识库与业务工具运行时调试链路
 - 31f34cdb0 整理代码, 给修改密码添加验证码
 - 609e20a56 feat(react-page): 支持 Locode 运行时请求
-- d5a3faa49 merge: 合并测试中心用例详情视觉优化
-- 895546330 feat(test-center): 优化用例详情视觉呈现
 - cf1625368 fix(applications): 优化菜单背景色预设
 - 355e068a5 merge: 合并 Locode MCP 数据库表结构工具
 - 0e51bd59c feat(mcp): 补齐 Locode 数据库表结构工具
@@ -2563,24 +2540,19 @@
 - 2aac403f3 Merge branch 'codex/sc-datav'
 - 0e93413b3 Merge remote-tracking branch 'origin/master'
 - d462a802d fix(react-page): 展开多文件模块草稿
-- 783031476 merge: 合并接口测试用例清理
-- 070e222b9 test: 清理无效接口测试用例
 - 91a9d6482 merge: 合并 Agent Runtime 路径修复
 - 6a6f249ad fix(runtime): 修正 Agent Runtime 请求路径
 - dfe86b206 merge: 合并 Agent 工具集管理接口
 - 776b77bc8 chore: 更新 Claude Code 本地命令权限白名单
 - 0e2ee33a9 refactor(im): listMyOneTimePages 支持过滤条件+分页查询
 - 02d542463 feat(im): OneTimePage 增加保存接口 + creator 权限校验
-- 0543fbf19 test: 完善页面静态与行为测试用例
 - d5028c586 feat(agent): 增加工具集管理接口
 - 19442d4c7 merge: 同步远端 master
 - 3446a03ec merge: 合并 React Page 多文件模块能力
 - 63d0a849b feat: 完善 AgentBubble 模型配置与工具运行时
 - fc4691084 feat: 支持 React Page 多文件模块草稿
-- 363aaaa08 feat(test-center): 支持 API 静态结构测试
 - 19b24c076 feat(figma): 支持通过链接直连导入设计
 - ec18dba7c feat(agent): 打通文档知识库问答闭环
-- 07d1d3af3 feat(test-center): 支持接口生命周期测试用例
 - b6e1f401f feat(figma-importer): 支持 Figma 像素级导入模式
 - 4181916a3 feat(agent): 增加知识库文档与提示词配置接口
 - dc6a46ca1 feat(AgentBubble): 支持知识库文档配置
@@ -2597,10 +2569,8 @@
 - d16cc63a9 fix(AgentBubble): 对齐编辑态预览并支持画布选中
 - 0e00c7da5 fix(preview): 修复依赖预构建解析
 - 7cd96f06f feat(react-page): 支持复杂 TSX 页面资产引用
-- 8daa1a0b4 refactor(测试中心): 重构用例详情布局
 - 3b456204e merge: 合并 AgentBubble 运行时模型配置
 - 8c3752ab7 feat(AgentBubble): 支持运行时模型下拉配置
-- 5b9a97d17 fix(测试中心): 优化用例删除与结果布局
 - 3e191e691 fix(短信): 增强阿里云短信失败诊断
 - 0268d3ecb feat(文件上传): 增加源文件下载按钮
 - 01b8900dc fix: 补全 sc-datav 示例类型入口
@@ -2611,7 +2581,6 @@
 - 7329fe794 feat: 接入 sc-datav 大屏 React 页面示例
 - 9294660c5 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4277be39d 小报错
-- 1d58d32df feat: 支持基于接口节点生成测试用例
 - 748a48b1d debug(im): 添加 STOMP 客户端调试日志
 - 2cee29d9e Merge branch 'master' into codex/x-mcp-im
 - a1c253e83 fix: 补全 AgentBubble 画布预览输入区
@@ -2709,19 +2678,14 @@
 - d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4500f224a 完善IM
 - fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
-- 2a014780c fix(test-center): 修复接口结果区拖拽布局
-- 6856277d2 feat(test-center): 支持结果面板拖拽布局
 - 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
 - 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
 - a558be93c fix(react-page): 按 TSX 解析裸文件名页面
 - f0c2b3f09 docs(locode-api): 补充网关节点端口规范
-- 75894f1ea fix(test-center): 优化执行结果展示
 - eccca3a74 fix: preview:web 自动递增预览端口
 - 0850c3829 fix: preview:web 复用已启动服务
-- 6f362c502 feat(test-center): 优化接口单元测试结果区
 - 85e009f08 feat: 新增 React 代码页面 PoC
 - 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
-- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
 - 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
 - 8ddfff14b feat: 支持文件树 Manifest 差异预览
 - 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动
@@ -2806,19 +2770,14 @@
 - d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4500f224a 完善IM
 - fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
-- 2a014780c fix(test-center): 修复接口结果区拖拽布局
-- 6856277d2 feat(test-center): 支持结果面板拖拽布局
 - 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
 - 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
 - a558be93c fix(react-page): 按 TSX 解析裸文件名页面
 - f0c2b3f09 docs(locode-api): 补充网关节点端口规范
-- 75894f1ea fix(test-center): 优化执行结果展示
 - eccca3a74 fix: preview:web 自动递增预览端口
 - 0850c3829 fix: preview:web 复用已启动服务
-- 6f362c502 feat(test-center): 优化接口单元测试结果区
 - 85e009f08 feat: 新增 React 代码页面 PoC
 - 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
-- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
 - 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
 - 8ddfff14b feat: 支持文件树 Manifest 差异预览
 - 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动

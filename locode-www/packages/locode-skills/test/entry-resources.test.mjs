@@ -77,7 +77,6 @@ const domainReferences = {
     'references/live-mcp-progressive-workflow.md',
     'references/file-relationships.md',
     'references/dictionary-writes.md',
-    'references/saved-test-workflow.md',
     'references/checklist.md',
     'references/validation-rules.md',
   ],

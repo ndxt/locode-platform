@@ -48,7 +48,6 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | 关系 / relation | `MetaRelation.relationId/parentTableId/childTableId/relationDetail`，E15 | 表草稿/ER明确关系，必要基线分层保存 | 正式 MetaRelation | 项目ER文档内所选关系随正常文档追加；全局formal relation仅绑定REUSE，不写MetaRelation或制造未来正式关系。relationDetail 是字段名对应，不改成字段UUID |
 | 普通文档 / document | `ApplicationDocument.docId/applicationId/moduleId/docType/docName/docContent/deleted`；plan、requirement、tableDesign、ontology及合法扩展，E16 | 完整正文与允许扩展，包含无文件节点对象 | 无独立发布态的正文 CURRENT；ontology正式定义另见下行 | 保留类型；JSON按其声明结构转换，Markdown普通正文保留。普通文档用稳定docId，不按类型/名称吞并 |
 | workspace / document（容器定义） | 同一ApplicationDocument的workspace singleton；数据库docContent字符串中的outer.fileTree含nodes、id/parentId/type/fileType/docType/remoteId/sortOrder及研发tombstones，归档docContent展开为JSON值，E02、E16 | FULL保存Document封套及结构化docContent，包括原控制字段作为历史正文；真实单例缺失仅WARN、不合成PO、仍采无节点对象。PARTIAL不携workspace Document/全文树，只`.locode/workspace-nodes.json`所选节点及必要祖先原生数组 | FULL原生Document仅组织上下文；未发布设计对象及节点在manifest排除，不据原树发布它们。RELEASE PARTIAL同样不带完整Document | 导入提交“目标现状＋节点增量”，保留未选节点/目标回收站/目标映射；恢复研发结构但受共享/运行保护。apply清理并重建目标workspaceSync/receipt/outbox/nodeRevision/contentRevision，不运行或迁入源archiveSources。来源映射只使用新持久表 |
-| 派生统计singleton / document（排除） | testStats 为唯一其他已确认singleton；确定性docId取 applicationId/docType 的MD5，E16 | 已确认是派生测试运行统计缓存，正文不入包；coverage明确 DERIVED_TEST_STATISTICS_CACHE + INFO，不ERROR。页面/API测试设计与正常测试文档保留 | 同样排除，不能伪称发布内容 | 不导入、不覆盖目标缓存；测试设计不能因名称带test而被泛删 |
 | 本体 / ontology | 草稿为docType=ontology的 ApplicationDocument；正式 `OntologyDefine(ontologyId,version)` 含scope、definitionJson、dependencyHash、sourceDraftId，E18、E20 | 草稿及必要正式基线；文档ID与本体逻辑身份分开记录 | 当前有效不可变正式定义＋必要精确版本；不是草稿文档冒充正式本体 | 写真实关联文档对应的目标scope草稿，清源修订/审核/发布回执，由正常文档guard生成目标修订。RELEASE通过实际sourceDraftId选中关联文档，并核类型/模块/应用范围一致，以formal.definitionJson(B0)作导入候选shadow正文；开发源仍D1。sourceDraftId仅正式合并定义的主文档，RELEASE所选分组文档若没有真实正式关联证据则精准ERROR，须改从CURRENT导入或调整选择，不能混B0/D1或静默丢节点。无真实/未选来源文档同样ERROR，不伪造来源文档身份，不写正式OntologyDefine或未来formal mapping。归档字节不因shadow改动 |
 | 本体依赖索引 / ontology定义的派生证据 | `OntologyDependency` 的 ontologyId/version/fromType/fromId/toType/toId/dependencyKind/requiredVersion/verificationState，E18、E21 | 来自已验证正式定义或从定义解析；说明来源 | 同正式定义冻结的真实依赖，不假定DB保存历史索引 | 不直接写目标正式依赖索引；正常领域发布后重建。E21确认索引仅保留最新版本检索，历史依赖须从不可变definitionJson恢复 |
 | 项目角色 / role | `RoleInfo.roleCode/roleType/topUnit/applicationId`，E22 | 项目 S 角色完整定义；RolePower或流程RO节点明确引用的D/F等租户/内置角色，只按ID读取并核对实际归属，作为外部绑定；不枚举租户角色或成员 | CURRENT | 追加选中项目角色，映射roleCode；恢复若移除角色仍被UserRole引用则阻断，不调用级联删除用户分配的方法 |
@@ -113,7 +112,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | FileFolderInfo、文件记录与附件字节 | 不打进ZIP、不复制到目标文件服务；设计中外部file引用保留诊断/绑定。workspace文件节点不是附件FileInfo行 | E34、旧ApplicationVersionManagerImpl:300～329已有附件通道，必须移除本期入口 |
 | 业务服务中的类别/申请等业务行 | 包只有结构/允许定义，不含SELECT导出的业务行；版本操作前后业务主键、类别、状态、实例关联和值不变 | OA准备B0后先完成业务提交/审批，再建立基线；正常业务增量单列 |
 | 真实物理表/索引/约束 | Git恢复/包导入期间DDL调用次数为0，schema指纹不变；源formal baseline不写成目标MetaTable事实 | E13/E14；正常T01领域表发布所需DDL属于fixture准备，须与本断言分开 |
-| API运行进度、调度执行记录、缓存、outbox | API真实lastRunTime/nextRunTime、JobRun/流程实例回执和testStats缓存不归档；设计taskType/taskCron保留。FULL原workspace正文中控制字段仅作历史冻结，apply不执行或复制来源保存队列/回执 | E09；版本操作持久记录/来源映射属于控制数据，不递归入项目包 |
+| API运行进度、调度执行记录、缓存、outbox | API真实lastRunTime/nextRunTime、JobRun/流程实例回执不归档；设计taskType/taskCron保留。FULL原workspace正文中控制字段仅作历史冻结，apply不执行或复制来源保存队列/回执 | E09；版本操作持久记录/来源映射属于控制数据，不递归入项目包 |
 | secret、运行身份 | Token、密码、带凭据URL/extProps、Git本地路径不得入包；审计用户仅作来源说明，不创建用户；imGroupId/logo附件不据包重建运行关系 | E05/E26；允许字段白名单与真实配置样例需S02/S03核对 |
 
 不变断言同时比对行数和关键字段，不能仅统计行数。正常登录、审计及本次操作回执可有预期增量，不能将其当成“版本内容全部属于第5类而禁止记录”。本期没有运行态完整回滚承诺。
@@ -133,7 +132,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | api两个 | 正常API引用类别表和外目录公共API；两API相互调用形成最小循环，验证身份可预分配；dictionary节点用真实字段catalog，附静态字符串和不能自动迁移的运行包装变体 |
 | flow一个 | 同objectKey含版本0草稿与一个有效正式定义；三个结构节点、一个人工步骤；C.optCode、optParam.viewPageId以及节点/流转拓扑明确，普通nodeCode不被重编 |
 | 四种Flow*Define各一个 | 模块局部roleCode/organize角色/stageCode/varName包含重复局部字符串以证明类型隔离；formulaCode与expireCallApi有明确绑定 |
-| document：requirement、tableDesign、testStats负例各一个；workspace结构一份 | requirement含普通旧ID/URL负例；ER文档明确sources；testStats明确排除+INFO，测试设计文档保留；FULL workspace保留空目录、原控制字段、一个tombstone且未带对应活动正文；PARTIAL不带完整树 |
+| document：requirement、tableDesign各一个；workspace结构一份 | requirement含普通旧ID/URL负例；ER文档明确sources；FULL workspace保留空目录、原控制字段、一个tombstone且未带对应活动正文；PARTIAL不带完整树 |
 | table两个、relation一个 | 显式证据配对同逻辑表DRAFT/FORMAL_BASELINE；列columnName/checkRuleId、两表关系及局部字段名；另做“同名但不同来源ID且无配对证据”诊断变体，不把错误数据放成功fixture |
 | ontology一个及其草稿文档身份 | DRAFT/PUBLISHED定义、scope/slugs、table/page/api/requirement精确来源与审核回执；按目标storageId可预期，清源回执；派生依赖不写目标正式索引 |
 | S项目role一个、A/M RolePower各一项、data-scope两个 | A逗号scope列表逐项映射；M.optApiId故意与API旧ID形似但映射module；另有null/空/all变体，M带scope为拒绝变体 |
@@ -179,7 +178,7 @@ S01规范化fixture可冻结上述已确认实体边界与诊断规则，不能�
 | E13 | [resource/po/TableStruct.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/TableStruct.java)：39～88、126～137、296～302、320～354 |
 | E14 | [resource/po/MetaTable.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/MetaTable.java)：31～109、324～327确定性ID；[MetaColumn.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/MetaColumn.java)：23～31、89～119；[application/utils/TableDesignJsonUtils.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/TableDesignJsonUtils.java)：83～87 sources、226～236字段关系、256～303 metadata关系 |
 | E15 | [resource/po/MetaRelation.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/MetaRelation.java)：30～50 |
-| E16 | [application/po/ApplicationDocument.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/po/ApplicationDocument.java)：29～91、97～111 singleton；只有workspace/testStats是singleton |
+| E16 | [application/po/ApplicationDocument.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/po/ApplicationDocument.java)：文档身份与workspace singleton |
 | E17 | [resource/po/DataCatalog.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataCatalog.java)：20～80；[DataDictionary.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataDictionary.java)：17～61 |
 | E18 | [ontology/po/OntologyDefine.java](../../../locode-platform-core/src/main/java/net/locode/platform/ontology/po/OntologyDefine.java)：26～73；[OntologyDependency.java](../../../locode-platform-core/src/main/java/net/locode/platform/ontology/po/OntologyDependency.java)：24～65 |
 | E19 | 复合局部键证据见E12、E14、E17、E24；没有统一“所有ID都UUID22”的事实 |

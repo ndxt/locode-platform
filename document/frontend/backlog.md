@@ -12,14 +12,6 @@
 
 来源：2026-09-11 frontpage/process/ide-memory两报告（Git可恢复）；其旧V1与类型错误结论应先查当前代码，不能当作仍开放缺陷。
 
-## FE-02 测试中心窄屏断言与布局核定
-
-类型/状态：待验收/修复。2026-10-14既有Playwright三项中拖动与语言切换通过；800px窄布局用例在第277行expect主workbench分隔线隐藏失败。
-
-未完成原因：当前CSS在<640px隐藏主分隔线、<=980px只隐藏detail内部线，旧用例800px对全部首线的预期与源码不同；本轮仅迁输出路径，未改变布局/断言，未重跑旧提交确认历史起点。
-
-下一步：核定640/800/980px产品规则，再更新恰当布局或断言，验证JSON面板堆叠、实际拖动、横向溢出与最小宽度。代码入口：apps/preview/e2e/test-center-workbench.spec.ts、packages/editor-plugins/test-center/src/styles/test-center.css。验收：三个既有场景及明确断点通过，输出仅在test-results。
-
 ## FE-03 多文件分屏与新服务面的候选设计
 
 类型/状态：暂缓研究，按真实需求重开。TabManager当前单activeTabId；多个pane需独立tab组、canvas document/runtime/surface与持久布局，历史分析未实现这些合同。独立navigation/clipboard/overlay服务也缺少稳定跨插件样本。

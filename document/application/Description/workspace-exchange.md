@@ -16,7 +16,7 @@
 - 所有归档正文是 JSON 文本。原显示名为 Markdown 或 React 源文件时，文档属性及源码字符串仍在原生 JSON 中；必要时追加 `.json`，例如 `说明.md.json`、`sample.page.tsx.json`，不产生 `.modules/` 归档目录。
 - 数据库对象没有文件树节点时，正文放 `.locode/` 的固定补充位置并报告；不丢弃对象，也不在在线 workspace 自动创建“未分类”目录。正式定义与必要的精确历史流程定义另有稳定系统位置。
 - FULL 包的 `.locode/workspace.json` 是 `ApplicationDocument` 封套，归档 docContent 是结构化 JSON 值，直接从 `docContent.fileTree` 定位目录。plan/requirement 的 docContent 保持 Markdown 原字符串，其它文档类型的数据库 JSON 字符串均展开后统一排版；数据库 `DOC_CONTENT` 仍是字符串，恢复/导入再序列化写回。`.locode/workspace-nodes.json` 是范围节点索引，不是另一种 workspace 正文。PARTIAL 只带必要节点、祖先和依赖，不带完整 workspace 容器。
-- 来源应用描述、模块、角色、A/M 权限、scope、流程上下文、i18n、非秘密资源描述、表草稿与正式 metadata 按同一清单登记。Git Token、数据库连接秘密及运行/业务数据不入包。testStats 是派生统计，明确排除；测试设计正文保留。
+- 来源应用描述、模块、角色、A/M 权限、scope、流程上下文、i18n、非秘密资源描述、表草稿与正式 metadata 按同一清单登记。Git Token、数据库连接秘密及运行/业务数据不入包。
 
 原生对象转归档文本的统一出口使用 `JSON.toJSONString(obj, JSONWriter.Feature.WriteMapNullValue, JSONWriter.Feature.PrettyFormat)`，UTF-8 多行缩进；manifest 同样输出可逐行比较的 JSON。非 plan/requirement 的 docContent 在采集时展开为 JSON 值，不保留该外层字符串的原缩进、空白和属性顺序；结构中 Markdown、源码、普通字符串及 CRLF 保持原文，不解析任意未声明字符串字段。Git 与 ZIP 对形成的 BODY byte[] 原样传递，不反复序列化。portableKey、contentDigest 和计划 fingerprint 继续使用紧凑 canonical JSON，不作为文件正文。
 

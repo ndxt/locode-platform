@@ -98,13 +98,11 @@ from rebuilding platform user/role/permission systems.
 
 ## Acceptance and progress
 
-Use only the changed domains' runtime recipes routed by cross-domain acceptance. Test Center
-cases are optional; read `skill://locode/references/saved-test-workflow.md` only for requested
-saved-case work. Do not automatically create or run cases. Existing authorization can instead
-support direct API probes, manual page checks or structural validation. Verify the agreed role's
-navigation, published API access and denied cases where required; record the method and actual
+Use only the changed domains' runtime recipes routed by cross-domain acceptance. Existing
+authorization can support direct API probes, manual page checks or structural validation. Verify
+the agreed role's navigation, published API access and denied cases where required; record the method and actual
 evidence. Structural validation, saved draft, publication/physical structure and user-task completion
-remain distinct layers. Test Center unavailability does not block independent development.
+remain distinct layers.
 Preserve explicitly agreed or registered checks and failed/unknown results; missing evidence stays
 unverified. Do not remove obligations, claim acceptance or rerun business writes merely to clear tests.
 
