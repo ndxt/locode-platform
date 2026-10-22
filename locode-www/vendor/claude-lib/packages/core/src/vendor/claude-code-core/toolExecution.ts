@@ -22,6 +22,7 @@ import {
 } from '../../protocol/trace.js';
 import { randomUUID } from '../../runtime/ids.js';
 import type { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
+import { admitRuntimeToolCall } from '../../tools/toolInputAdmission.js';
 
 export async function* executeToolCall(input: {
   toolCall: RuntimeToolCall;
@@ -169,8 +170,10 @@ export async function* executeToolCall(input: {
   let result: ToolExecutionResult;
   let releaseWriter: (() => void) | undefined;
   let executionError: unknown;
+  let executed = false;
   const deferred = input.loopGuard?.before(toolCall, tool);
   try {
+    if (!deferred) admitRuntimeToolCall(toolCall, tools);
     if (
       !deferred &&
       tool.effects?.workspace === 'write' &&
@@ -178,7 +181,11 @@ export async function* executeToolCall(input: {
     ) {
       releaseWriter = await context.acquireWorkspaceWriter?.();
     }
-    result = deferred?.result ?? (yield* drainTool(tool.execute(toolCall.input, context)));
+    if (deferred) result = deferred.result;
+    else {
+      executed = true;
+      result = yield* drainTool(tool.execute(toolCall.input, context));
+    }
   } catch (error) {
     executionError = error;
     result = toolError(errorToMessage(error), error, stableErrorCode(error));
@@ -212,7 +219,7 @@ export async function* executeToolCall(input: {
       data: {
         toolName: toolCall.name,
         isError: Boolean(result.isError),
-        executed: !deferred,
+        executed,
         errorCode: result.errorCode,
         ...safeToolTraceData(result.data),
       },

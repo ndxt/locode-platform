@@ -5,6 +5,7 @@ import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   ToolLoopGuard,
   DurableUserInputQueue,
@@ -19,6 +20,7 @@ import {
   emitAgentTrace,
   flushAgentTrace,
   isStructuredModelError,
+  isRawToolInput,
   protocolOutcomeForStopReason,
   resolveToolInputRecoveryTarget,
   toolCallDiagnosticHash,
@@ -1704,14 +1706,31 @@ export class PiAgentSession implements AgentSession {
 
       outputTokenRecoveryAttempts = 0;
 
-      if (activeToolInputRecovery) {
-        try {
+      const admittedCalls: PiToolCall[] = [];
+      try {
+        if (activeToolInputRecovery)
           assertDirectedToolInputRecoveryCalls(
             completed.toolCalls,
             activeToolInputRecovery.toolName,
           );
-          for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
-        } catch (error) {
+        for (const call of completed.toolCalls) {
+          try {
+            admitRuntimeToolCall(call, tools);
+            admittedCalls.push(call);
+          } catch (error) {
+            if (
+              error instanceof ToolInputAdmissionError &&
+              error.code === TOOL_INPUT_SCHEMA_INVALID_CODE &&
+              error.retryable &&
+              !isRawToolInput(call.input) &&
+              tools.some((tool) => tool.name === call.name)
+            )
+              continue;
+            throw error;
+          }
+        }
+      } catch (error) {
+        if (activeToolInputRecovery) {
           const diagnostic = recordPiToolInputRejection(
             state,
             error,
@@ -1732,6 +1751,42 @@ export class PiAgentSession implements AgentSession {
           });
           throw piToolInputRecoveryExhausted(error);
         }
+        if (!(error instanceof ToolInputAdmissionError)) throw error;
+        const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
+          error,
+          state,
+          tools,
+          options.depth === 0,
+        );
+        const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
+        const rejectedTool = recoveryTools.find((tool) => tool.name === error.toolName);
+        const diagnostic = recordPiToolInputRejection(
+          state,
+          error,
+          rejectedCall?.input,
+          rejectedTool?.inputSchema,
+        );
+        const recovery = createPiToolInputRecoveryGroup(error, recoveryTools, rejectedCall);
+        if (!recovery) throw error;
+        activeToolInputRecovery = recovery;
+        this.emitTrace(modelTrace, {
+          level: 'warn',
+          category: 'model',
+          name: 'tool_input_recovery',
+          data: {
+            attempt: recovery.attempt,
+            maxAttempts: MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS,
+            errorCode: error.code,
+            recoveryGroupId: recovery.id,
+            toolName: recovery.toolName,
+            ...diagnostic,
+          },
+        });
+        harness.appendMessages([piToolInputRecoveryRuntimeMessage(error, recovery)]);
+        await options.checkpoint?.('assistant');
+        continue;
+      }
+      if (activeToolInputRecovery) {
         this.emitTrace(modelTrace, {
           level: 'info',
           category: 'model',
@@ -1743,47 +1798,8 @@ export class PiAgentSession implements AgentSession {
           },
         });
         activeToolInputRecovery = undefined;
-      } else {
-        try {
-          for (const call of completed.toolCalls) admitRuntimeToolCall(call, tools);
-        } catch (error) {
-          if (!(error instanceof ToolInputAdmissionError)) throw error;
-          const recoveryTools = this.recoveryToolsForRegisteredButInactiveCall(
-            error,
-            state,
-            tools,
-            options.depth === 0,
-          );
-          const rejectedCall = completed.toolCalls.find((call) => call.name === error.toolName);
-          const rejectedTool = recoveryTools.find((tool) => tool.name === error.toolName);
-          const diagnostic = recordPiToolInputRejection(
-            state,
-            error,
-            rejectedCall?.input,
-            rejectedTool?.inputSchema,
-          );
-          const recovery = createPiToolInputRecoveryGroup(error, recoveryTools, rejectedCall);
-          if (!recovery) throw error;
-          activeToolInputRecovery = recovery;
-          this.emitTrace(modelTrace, {
-            level: 'warn',
-            category: 'model',
-            name: 'tool_input_recovery',
-            data: {
-              attempt: recovery.attempt,
-              maxAttempts: MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS,
-              errorCode: error.code,
-              recoveryGroupId: recovery.id,
-              toolName: recovery.toolName,
-              ...diagnostic,
-            },
-          });
-          harness.appendMessages([piToolInputRecoveryRuntimeMessage(error, recovery)]);
-          await options.checkpoint?.('assistant');
-          continue;
-        }
       }
-      recordPiPlannedToolCalls(completed.toolCalls, tools, state);
+      recordPiPlannedToolCalls(admittedCalls, tools, state);
       const assistantMessage = assistantRuntimeMessage(completed, options.agentId, modelTrace);
       harness.appendMessages([assistantMessage]);
       await options.checkpoint?.('assistant');
@@ -2070,11 +2086,14 @@ export class PiAgentSession implements AgentSession {
       },
     };
     let result: ToolExecutionResult;
+    let executed = false;
+    let inputRejection: ToolInputAdmissionError | undefined;
     let releaseWriter: (() => void) | undefined;
     const permissionTraces = new Map<string, AgentTraceContext>();
     const loopGuard = (state.toolLoopGuard ??= new ToolLoopGuard());
     const deferred = loopGuard.before(call, tool);
     try {
+      if (!deferred) admitRuntimeToolCall(call, tools);
       if (
         !deferred &&
         tool.effects?.workspace === 'write' &&
@@ -2082,7 +2101,11 @@ export class PiAgentSession implements AgentSession {
       ) {
         releaseWriter = await context.acquireWorkspaceWriter?.();
       }
-      const generator = deferred ? undefined : tool.execute(call.input, context);
+      let generator: ReturnType<RuntimeTool['execute']> | undefined;
+      if (!deferred) {
+        executed = true;
+        generator = tool.execute(call.input, context);
+      }
       while (true) {
         if (!generator) {
           result = deferred!.result;
@@ -2149,6 +2172,19 @@ export class PiAgentSession implements AgentSession {
         isError: true,
         errorCode: stableRuntimeErrorCode(error),
       };
+      if (!executed && error instanceof ToolInputAdmissionError) {
+        inputRejection = error;
+        this.emitTrace(toolTrace, {
+          level: 'warn',
+          category: 'tool',
+          name: 'input_rejected',
+          data: {
+            toolName: call.name,
+            executed: false,
+            ...sanitizedPiToolInputDiagnostic(error, call.input, tool.inputSchema),
+          },
+        });
+      }
     } finally {
       releaseWriter?.();
     }
@@ -2180,6 +2216,8 @@ export class PiAgentSession implements AgentSession {
       rootRunId: options.trace.rootRunId,
       errorCode: result.errorCode,
     };
+    if (inputRejection)
+      recordPiToolInputRejection(state, inputRejection, call.input, tool.inputSchema);
     this.emitTrace(toolTrace, {
       level: result.isError ? 'error' : 'info',
       category: 'tool',
@@ -2188,7 +2226,7 @@ export class PiAgentSession implements AgentSession {
       data: {
         toolName: call.name,
         resultLength: (result.modelVisibleContent ?? result.content).length,
-        executed: !deferred,
+        executed,
         errorCode: result.errorCode,
         ...safePiToolTraceData(result.data),
       },

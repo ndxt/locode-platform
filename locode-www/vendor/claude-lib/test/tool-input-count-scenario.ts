@@ -46,6 +46,11 @@ export async function verifyActualSchemaIssueMetrics(
         { type: 'text_delta', text: 'diagnostic observed' },
         { type: 'message_stop', stopReason: 'stop' },
       ]);
+    if (child && turn > 2 + discoveryCalls)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'schema errors observed; no write executed' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
     const discover =
       child && turn === 1 && !request.tools.some((candidate) => candidate.name === toolName);
     if (discover) discoveryCalls++;
@@ -105,15 +110,23 @@ export async function verifyActualSchemaIssueMetrics(
     await collectBrowserEvents(session.send('observe diagnostic counts'));
     const [run] = session.listSubagents();
     assert.equal(executions, 0);
-    assert.equal(childTurns, 2 + discoveryCalls);
+    assert.equal(childTurns, 3 + discoveryCalls);
     assert.equal(run?.result?.metrics?.submitRejected, 2);
     assert.equal(run?.result?.metrics?.schemaIssueCount, 12);
     const messages = await session.readSubagentTranscript(run!.agentId);
-    const recovery = messages.find(
-      (message) => message.metadata?.runtime === 'tool_input_recovery',
+    assert.equal(
+      messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+      false,
     );
-    assert.equal(recovery?.metadata?.issueCount, 6);
-    assert.equal(recovery?.metadata?.issuesTruncated, true);
+    const rejections = messages.filter(
+      (message) =>
+        message.role === 'tool' && message.name === toolName && message.metadata?.isError,
+    );
+    assert.equal(rejections.length, 2);
+    for (const rejection of rejections) {
+      assert.equal(rejection.metadata?.errorCode, 'TOOL_INPUT_SCHEMA_INVALID');
+      assert.ok(rejection.content.includes('Showing 4 of 6 schema issues'));
+    }
     const diagnostics = traces.filter(
       (event) => event.data && Array.isArray(event.data.schemaIssues),
     );
