@@ -45,7 +45,7 @@ const requiredValueTool: RuntimeTool = {
 };
 
 describe('runtime tool input admission', () => {
-  it('keeps actual child schema issue totals in metrics, safe trace and recovery metadata', () =>
+  it('keeps actual child schema issue totals in metrics, safe trace and tool results', () =>
     verifyActualSchemaIssueMetrics((options) => createClaudeCodeAgentRuntime(options)));
   it('rejects malformed JSON without preserving a raw payload', () => {
     const secret = 'never-log-this-raw-value';
@@ -173,8 +173,167 @@ describe('runtime tool input admission', () => {
 });
 
 describe('QueryEngine tool input recovery', () => {
-  it('keeps true diagnostic totals through directed recovery metadata and exhausted errors', async () => {
+  it('can choose an existing target after rejected creation without replaying completed work', async () => {
+    const executed: string[] = [];
+    const traces: AgentTraceEvent[] = [];
+    let permissionRequests = 0;
+    const tools: RuntimeTool[] = ['SaveCompletedWork', 'CreateDesign', 'ReadExistingDesign'].map(
+      (name) => ({
+        ...requiredValueTool,
+        name,
+        effects: { workspace: name === 'CreateDesign' ? 'write' : 'none' },
+        async *execute(input, context) {
+          if (name === 'CreateDesign')
+            yield* context.services.permissionChannel.request({
+              requestId: 'create-permission',
+              toolName: name,
+              input,
+              message: 'Create a new design',
+            });
+          executed.push(name);
+          return { content: `${name} done` };
+        },
+      }),
+    );
+    const model = new ScriptedBrowserModel(async (request) => {
+      const turn = model.requests.length;
+      if (turn === 3) {
+        expect(request.toolChoice).toBeUndefined();
+        expect(request.tools.map((tool) => tool.name)).toEqual(tools.map((tool) => tool.name));
+        expect(request.messages.at(-1)).toMatchObject({
+          role: 'tool',
+          toolCallId: 'routing_call_2',
+          metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
+        });
+      }
+      return browserStreamEvents(
+        turn === 4
+          ? [
+              { type: 'text_delta', text: 'existing design reused' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]
+          : [
+              { type: 'message_start', messageId: `routing_${turn}` },
+              {
+                type: 'tool_use_delta',
+                index: 0,
+                toolUseId: `routing_call_${turn}`,
+                name: tools[turn - 1]!.name,
+                inputDelta: turn === 2 ? '{"wrong":true}' : '{"value":"confirmed"}',
+              },
+              { type: 'message_stop', stopReason: 'tool_calls' },
+            ],
+      );
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: {
+          async decide() {
+            permissionRequests++;
+            return { behavior: 'allow' };
+          },
+        },
+        storage: createMemoryStorageAdapter(),
+        trace: { emit: (event) => traces.push(event) },
+      },
+      toolRegistry: { createTools: () => tools },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('reuse the existing design'));
+
+    expect(executed).toEqual(['SaveCompletedWork', 'ReadExistingDesign']);
+    expect(permissionRequests).toBe(0);
+    expect(traces.some((event) => event.name === 'workspace.writer.acquired')).toBe(false);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    expect(traces.find((event) => event.name === 'tool.execution.failed')?.data).toMatchObject({
+      toolName: 'CreateDesign',
+      executed: false,
+      errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE,
+    });
+    const messages = await session.getMessages();
+    expect(messages.filter((message) => message.role === 'tool')).toHaveLength(3);
+    expect(messages.some((message) => message.metadata?.runtime === 'tool_input_recovery')).toBe(
+      false,
+    );
+  });
+
+  it('records mixed valid and schema-invalid calls once in their original order', async () => {
+    const executed: string[] = [];
+    const workspace = createMemoryWorkspaceAdapter();
+    const tools: RuntimeTool[] = ['WriteOnce', 'RejectedWrite', 'ReadAfter'].map((name) => ({
+      ...requiredValueTool,
+      name,
+      effects: { workspace: name === 'ReadAfter' ? 'read' : 'write' },
+      async *execute() {
+        yield* [];
+        executed.push(name);
+        if (name === 'WriteOnce') {
+          await workspace.writeTextAtomic('/workspace/mixed.txt', 'retained content', {});
+          return { content: 'saved once' };
+        }
+        if (name === 'ReadAfter') {
+          const file = await workspace.readTextWithMetadata('/workspace/mixed.txt');
+          return { content: file.content };
+        }
+        throw new Error('The invalid write must never execute.');
+      },
+    }));
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (model.requests.length === 2) {
+        expect(request.toolChoice).toBeUndefined();
+        expect(request.messages.filter((message) => message.role === 'tool')).toMatchObject([
+          { toolCallId: 'mixed_0', content: 'saved once' },
+          {
+            toolCallId: 'mixed_1',
+            metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
+          },
+          { toolCallId: 'mixed_2', content: 'retained content' },
+        ]);
+        return browserStreamEvents([
+          { type: 'text_delta', text: 'mixed calls completed' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'mixed-calls' },
+        ...tools.map((tool, index) => ({
+          type: 'tool_use_delta' as const,
+          index,
+          toolUseId: `mixed_${index}`,
+          name: tool.name,
+          inputDelta: index === 1 ? '{}' : '{"value":"confirmed"}',
+        })),
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    });
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => tools },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('execute the mixed calls'));
+    expect(executed).toEqual(['WriteOnce', 'ReadAfter']);
+    expect(model.requests).toHaveLength(2);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    expect((await workspace.readTextWithMetadata('/workspace/mixed.txt')).content).toBe(
+      'retained content',
+    );
+    expect((await session.getMessages()).filter((message) => message.role === 'tool')).toHaveLength(
+      3,
+    );
+  });
+
+  it('keeps true diagnostic totals in ordinary rejected tool results and safe traces', async () => {
     let executions = 0;
+    const traces: AgentTraceEvent[] = [];
     const properties = Object.fromEntries(
       Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
     );
@@ -190,6 +349,11 @@ describe('QueryEngine tool input recovery', () => {
     let attempt = 0;
     const model = new ScriptedBrowserModel(async () => {
       attempt++;
+      if (attempt === 3)
+        return browserStreamEvents([
+          { type: 'text_delta', text: 'parameters need correction' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
       return browserStreamEvents([
         { type: 'message_start', messageId: `count_${attempt}` },
         {
@@ -211,22 +375,27 @@ describe('QueryEngine tool input recovery', () => {
         workspace,
         permissions: browserAutoPermission(),
         storage: createMemoryStorageAdapter(),
+        trace: { emit: (event) => traces.push(event) },
       },
       toolRegistry: { createTools: () => [tool] },
     });
     const session = await runtime.createSession({ cwd: workspace.cwd() });
     const events = await collectBrowserEvents(session.send('write'));
     expect(executions).toBe(0);
-    expect(attempt).toBe(2);
-    expect(events.find((event) => event.type === 'runtime_error')).toMatchObject({
-      code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-      error: { details: { issueCount: 6, issuesTruncated: true } },
+    expect(attempt).toBe(3);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    const rejections = (await session.getMessages()).filter((message) => message.role === 'tool');
+    expect(rejections).toHaveLength(2);
+    expect(rejections[0]).toMatchObject({
+      content: expect.stringContaining('Showing 4 of 6 schema issues'),
+      metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
     });
-    expect(
-      (await session.getMessages()).find(
-        (message) => message.metadata?.runtime === 'tool_input_recovery',
-      ),
-    ).toMatchObject({ metadata: { issueCount: 6, issuesTruncated: true } });
+    expect(traces.filter((event) => event.name === 'tool.input.rejected')).toHaveLength(2);
+    expect(traces.find((event) => event.name === 'tool.input.rejected')?.data).toMatchObject({
+      issueCount: 6,
+      issuesTruncated: true,
+      executed: false,
+    });
   });
   it('repairs an enum using its choices and executes only the valid call once', async () => {
     const executed: unknown[] = [];
@@ -248,7 +417,7 @@ describe('QueryEngine tool input recovery', () => {
     const model = new ScriptedBrowserModel(async (request) => {
       turn += 1;
       if (turn === 2) {
-        expect(request.toolChoice).toBe('required');
+        expect(request.toolChoice).toBeUndefined();
         expect(request.tools.map((candidate) => candidate.name)).toEqual([tool.name]);
         expect(request.messages.at(-1)?.content).toContain('["query","path","cookie","header"]');
       }
@@ -287,7 +456,7 @@ describe('QueryEngine tool input recovery', () => {
     expect(turn).toBe(3);
     expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
   });
-  it('restores task tools after schema repair even when execution returns a business gate', async () => {
+  it('keeps task tools available after schema rejection and a later business gate', async () => {
     const executed: string[] = [];
     const gatedTool: RuntimeTool = {
       ...requiredValueTool,
@@ -310,9 +479,9 @@ describe('QueryEngine tool input recovery', () => {
     const model = new ScriptedBrowserModel(async (request) => {
       turn += 1;
       if (turn === 2) {
-        expect(request.toolChoice).toBe('required');
-        expect(request.tools.map((tool) => tool.name)).toEqual([gatedTool.name]);
-        expect(request.messages.at(-1)?.content).toContain('Only the rejected tool');
+        expect(request.toolChoice).toBeUndefined();
+        expect(request.tools.map((tool) => tool.name)).toEqual([gatedTool.name, nextTool.name]);
+        expect(request.messages.at(-1)?.metadata?.errorCode).toBe(TOOL_INPUT_SCHEMA_INVALID_CODE);
       }
       if (turn >= 3) {
         expect(request.toolChoice).toBeUndefined();
@@ -361,7 +530,7 @@ describe('QueryEngine tool input recovery', () => {
       (await session.getMessages()).some(
         (message) => message.metadata?.runtime === 'tool_input_recovery',
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('does not reactivate a persisted repair directive when resuming a session', async () => {
@@ -509,7 +678,7 @@ describe('QueryEngine tool input recovery', () => {
     );
   });
 
-  it('retries one rejected call and executes only the corrected input', async () => {
+  it('accepts a model-corrected call after an ordinary schema error', async () => {
     let executions = 0;
     const tool: RuntimeTool = {
       ...requiredValueTool,
@@ -522,7 +691,9 @@ describe('QueryEngine tool input recovery', () => {
     };
     let modelAttempt = 0;
     const model = new ScriptedBrowserModel(async (request) => {
-      if (request.messages.some((message) => message.role === 'tool')) {
+      if (
+        request.messages.some((message) => message.role === 'tool' && !message.metadata?.isError)
+      ) {
         return browserStreamEvents([
           { type: 'message_start', messageId: 'done' },
           { type: 'text_delta', text: 'done' },
@@ -560,16 +731,92 @@ describe('QueryEngine tool input recovery', () => {
     const events = await collectBrowserEvents(session.send('write'));
 
     expect(executions).toBe(1);
-    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(1);
+    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(2);
     expect(events.at(-1)).toMatchObject({ type: 'result', isError: false, text: 'done' });
     const messages = await session.getMessages();
     expect(messages.some((message) => message.metadata?.runtime === 'tool_input_recovery')).toBe(
-      true,
+      false,
     );
-    expect(messages.some((message) => message.id === 'attempt_1')).toBe(false);
+    expect(messages.some((message) => message.id === 'attempt_1')).toBe(true);
   });
 
-  it('stops after the recovery input is invalid and never executes the tool', async () => {
+  it('returns a schema error normally after protocol recovery produces trustworthy JSON', async () => {
+    let executions = 0;
+    const tool: RuntimeTool = {
+      ...requiredValueTool,
+      async *execute() {
+        yield* [];
+        executions++;
+        return { content: 'saved' };
+      },
+    };
+    const model = new ScriptedBrowserModel(async (request) => {
+      const turn = model.requests.length;
+      if (turn === 1)
+        return browserStreamEvents([
+          {
+            type: 'error',
+            error: createStructuredModelError({
+              code: MODEL_MALFORMED_TOOL_CALL_CODE,
+              message: 'malformed arguments',
+              source: 'protocol',
+              retryable: true,
+              details: { toolName: tool.name },
+            }),
+          },
+        ]);
+      if (turn === 3) {
+        expect(request.toolChoice).toBeUndefined();
+        expect(request.messages.at(-1)).toMatchObject({
+          role: 'tool',
+          metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
+        });
+      }
+      return browserStreamEvents(
+        turn === 4
+          ? [
+              { type: 'text_delta', text: 'done' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]
+          : [
+              { type: 'message_start', messageId: `protocol_${turn}` },
+              {
+                type: 'tool_use_delta',
+                index: 0,
+                toolUseId: `protocol_call_${turn}`,
+                name: tool.name,
+                inputDelta: turn === 2 ? '{}' : '{"value":"corrected"}',
+              },
+              { type: 'message_stop', stopReason: 'tool_calls' },
+            ],
+      );
+    });
+    const workspace = createMemoryWorkspaceAdapter();
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+      },
+      toolRegistry: { createTools: () => [tool] },
+    });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('save'));
+    expect(executions).toBe(1);
+    expect(model.requests.map((request) => request.toolChoice)).toEqual([
+      undefined,
+      'required',
+      undefined,
+      undefined,
+    ]);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    expect((await session.getMessages()).filter((message) => message.role === 'tool')).toHaveLength(
+      2,
+    );
+  });
+
+  it('bounds repeated schema failures with the existing loop guard without executing writes', async () => {
     let executions = 0;
     const tool: RuntimeTool = {
       ...requiredValueTool,
@@ -611,32 +858,18 @@ describe('QueryEngine tool input recovery', () => {
     const events = await collectBrowserEvents(session.send('write'));
 
     expect(executions).toBe(0);
-    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(0);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'runtime_error',
-        code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-      }),
-    );
+    expect(modelAttempt).toBe(24);
+    expect(events.some((event) => event.type === 'runtime_error')).toBe(false);
+    expect(events.filter((event) => event.type === 'tool_result')).toHaveLength(24);
     expect(events.at(-1)).toMatchObject({
       type: 'result',
       isError: true,
-      stopReason: 'tool_input_invalid',
+      stopReason: 'task_stalled',
     });
-    const terminalError = events.find(
-      (event) =>
-        event.type === 'runtime_error' && event.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-    );
-    expect(terminalError).toMatchObject({
-      error: expect.objectContaining({
-        details: expect.objectContaining({
-          primaryErrorCode: TOOL_INPUT_SCHEMA_INVALID_CODE,
-        }),
-      }),
-    });
+    expect(model.requests.every((request) => request.toolChoice === undefined)).toBe(true);
   });
 
-  it('allows only a directed page-submit retry after a page contract rejection', async () => {
+  it('allows a different ready tool after a page schema rejection', async () => {
     let submitExecutions = 0;
     let pingExecutions = 0;
     const submitTool: RuntimeTool = {
@@ -675,6 +908,11 @@ describe('QueryEngine tool input recovery', () => {
     let attempt = 0;
     const model = new ScriptedBrowserModel(async () => {
       attempt += 1;
+      if (attempt === 3)
+        return browserStreamEvents([
+          { type: 'text_delta', text: 'used independent evidence' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]);
       return browserStreamEvents([
         { type: 'message_start', messageId: `page_contract_${attempt}` },
         {
@@ -700,22 +938,19 @@ describe('QueryEngine tool input recovery', () => {
     const session = await runtime.createSession({ cwd: workspace.cwd() });
     const events = await collectBrowserEvents(session.send('create page'));
 
-    expect(attempt).toBe(2);
+    expect(attempt).toBe(3);
     expect(submitExecutions).toBe(0);
-    expect(pingExecutions).toBe(0);
-    expect(events).toContainEqual(
-      expect.objectContaining({
-        type: 'runtime_error',
-        code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-      }),
-    );
-    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(0);
-    expect(model.requests[1]?.toolChoice).toBe('required');
-    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([submitTool.name]);
+    expect(pingExecutions).toBe(1);
+    expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+    expect(model.requests[1]?.toolChoice).toBeUndefined();
+    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([
+      submitTool.name,
+      pingTool.name,
+    ]);
     const messages = await session.getMessages();
-    expect(
-      messages.find((message) => message.metadata?.runtime === 'tool_input_recovery')?.content,
-    ).toContain('{"page": <complete PageSchema object>}');
+    expect(messages.find((message) => message.role === 'tool')).toMatchObject({
+      metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
+    });
   });
 
   it('preserves an assembly conflict as the primary error after directed recovery fails', async () => {
@@ -740,15 +975,16 @@ describe('QueryEngine tool input recovery', () => {
         ]);
       }
       return browserStreamEvents([
-        { type: 'message_start', messageId: 'assembly_retry_invalid' },
         {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'assembly_retry_call',
-          name: requiredValueTool.name,
-          inputDelta: '{"wrong":true}',
+          type: 'error',
+          error: createStructuredModelError({
+            code: MODEL_MALFORMED_TOOL_CALL_CODE,
+            message: 'tool JSON remains malformed',
+            source: 'protocol',
+            retryable: true,
+            details: { toolName: requiredValueTool.name },
+          }),
         },
-        { type: 'message_stop', stopReason: 'tool_calls' },
       ]);
     });
     const workspace = createMemoryWorkspaceAdapter();
@@ -778,7 +1014,7 @@ describe('QueryEngine tool input recovery', () => {
     });
   });
 
-  it('closes a recovered group and grants a fresh retry to a later bad call', async () => {
+  it('keeps independent schema errors local to their calls', async () => {
     let stageExecutions = 0;
     const stageTool: RuntimeTool = {
       name: 'ArtifactStage',
@@ -851,7 +1087,7 @@ describe('QueryEngine tool input recovery', () => {
 
     expect(modelAttempt).toBe(5);
     expect(stageExecutions).toBe(2);
-    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(2);
+    expect(events.filter((event) => event.type === 'tool_use_start')).toHaveLength(4);
     expect(events.some((event) => event.type === 'runtime_error')).toBe(false);
     expect(events.at(-1)).toMatchObject({
       type: 'result',
@@ -860,13 +1096,19 @@ describe('QueryEngine tool input recovery', () => {
     });
     expect(model.requests.map((request) => request.toolChoice)).toEqual([
       undefined,
-      'required',
       undefined,
-      'required',
+      undefined,
+      undefined,
       undefined,
     ]);
-    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([stageTool.name]);
-    expect(model.requests[3]?.tools.map((tool) => tool.name)).toEqual([stageTool.name]);
+    expect(model.requests[1]?.tools.map((tool) => tool.name)).toEqual([
+      stageTool.name,
+      pingTool.name,
+    ]);
+    expect(model.requests[3]?.tools.map((tool) => tool.name)).toEqual([
+      stageTool.name,
+      pingTool.name,
+    ]);
     expect(model.requests[2]?.tools.map((tool) => tool.name)).toEqual([
       stageTool.name,
       pingTool.name,

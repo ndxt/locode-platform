@@ -1,6 +1,6 @@
 # 开发任务、验收与恢复契约
 
-所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-20；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-22；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
 
 ## 当前任务与真实目标
 
@@ -65,6 +65,8 @@ Browser 新建计划保留 `mcp__locode_plan_host__create_plan`，提供项目�
 原会话所有权、执行记录、权限、真实验证、版本/CAS 与未知原操作保护保留。刷新或中断由用户明确继续原身份/应用/引擎/session，只核下一任务相关材料及实际依赖，不要求全计划/完整账本扫描。结果未知只读原 receipt，不清历史、不换 ID 重放。关闭页面后续跑永久不在需求中；历史恢复覆盖限制与业务未验收项继续按 [backlog](../backlog.md) 的原范围记录，不把它们变成生成计划的条件。
 
 ## 无效循环与请求取消
+
+Max/Mini 对当前可用工具的完整可信 JSON 仍按原 schema 校验；普通参数错误在权限、写锁和实际执行前返回未执行的工具错误。下一轮保留正常工具选择，可修正参数或改用适当工具，不因一次纠正失败结束整轮，也不重放已成功操作。协议 JSON 损坏、调用身份不可信、`_raw` 或未激活工具保留原定向纠正边界；协议纠正后仅剩普通参数错误时回到正常工具循环。无效参数不补默认值、不放宽 schema、不代表业务工具已执行；重复无进展复用下述保护。
 
 Max/Mini 使用同一工具循环保护：新增实质资料、工件内容/校验/保存/依赖证据变化算进展；时间戳、请求/事务标识变化、Todo 文案和重复成功结果本身不算。连续12次无实质进展的工具结果或退避后提示一次诊断与改道；再12次仍无进展返回 `task_stalled`，明确未完成。新的用户补充、有效进展或仍在工作的子代理保留继续机会；不按工件数停止，也不增加模型可调用的停止工具。
 

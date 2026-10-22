@@ -10,10 +10,10 @@ import {
   ScriptedBrowserModel,
 } from '../../../vendor/claude-lib/test/browserHarness.ts';
 
-test('Pi keeps the real issue totals through child metrics, safe trace and recovery metadata', () =>
+test('Pi keeps the real issue totals through child metrics, safe trace and tool errors', () =>
   verifyActualSchemaIssueMetrics((options) => createPiAgentRuntime(options)));
 
-test('Pi exposes bounded issue diagnostics with real totals in the final public runtime error', async () => {
+test('Pi exposes bounded issue diagnostics without ending a run after a schema rejection', async () => {
   const properties = Object.fromEntries(
     Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
   );
@@ -21,13 +21,18 @@ test('Pi exposes bounded issue diagnostics with real totals in the final public 
   let executions = 0;
   const model = new ScriptedBrowserModel(async () => {
     calls++;
+    if (calls > 1)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'The invalid input was not executed.' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
     return browserStreamEvents([
       { type: 'message_start', messageId: `count-${calls}` },
       {
         type: 'tool_use_delta',
         index: 0,
         toolUseId: `call-${calls}`,
-        name: 'StructuredWrite',
+        name: 'Write',
         inputDelta: JSON.stringify(
           Object.fromEntries(Object.keys(properties).map((key) => [key, 'private-value'])),
         ),
@@ -41,7 +46,7 @@ test('Pi exposes bounded issue diagnostics with real totals in the final public 
     toolRegistry: {
       createTools: () => [
         {
-          name: 'StructuredWrite',
+          name: 'Write',
           description: 'Observe diagnostics.',
           inputSchema: { type: 'object', properties },
           effects: { workspace: 'none' },
@@ -57,13 +62,21 @@ test('Pi exposes bounded issue diagnostics with real totals in the final public 
   try {
     const session = await runtime.createSession({ cwd: workspace.cwd() });
     const events = await collectBrowserEvents(session.send('write'));
-    const error = events.find((event) => event.type === 'runtime_error') as any;
+    const error = events.find((event) => event.type === 'tool_result' && event.isError);
     assert.equal(calls, 2);
     assert.equal(executions, 0);
-    assert.equal(error.code, 'TOOL_INPUT_RECOVERY_EXHAUSTED');
-    assert.equal(error.error.details.issueCount, 6);
-    assert.equal(error.error.details.issuesTruncated, true);
-    assert.equal(error.error.details.issues.length, 4);
+    assert.equal(
+      error?.type === 'tool_result' ? error.errorCode : undefined,
+      'TOOL_INPUT_SCHEMA_INVALID',
+    );
+    assert.match(
+      error?.type === 'tool_result' ? String(error.result) : '',
+      /Showing 4 of 6 schema issues/,
+    );
+    assert.equal(
+      events.some((event) => event.type === 'runtime_error'),
+      false,
+    );
     assert.ok(!JSON.stringify(error).includes('private-value'));
   } finally {
     await runtime.dispose();

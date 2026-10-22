@@ -48,10 +48,12 @@ import { toolError } from '../../tools/types.js';
 import {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
   isToolInputAdmissionError,
+  isRawToolInput,
   resolveToolInputRecoveryTarget,
   toolInputRecoveryMessage,
 } from '../../tools/toolInputAdmission.js';
@@ -827,7 +829,8 @@ export class QueryEngine {
         Object.assign(this.executionUsage, aggregateUsage);
         usage = aggregateUsage;
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
-        let assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
+        const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
+        const admittedToolCalls: RuntimeToolCall[] = [];
         if (assistantToolCalls.length > 0 || (recoveryAtTurnStart && !outputLimitHit)) {
           try {
             if (recoveryAtTurnStart) {
@@ -836,9 +839,36 @@ export class QueryEngine {
                 recoveryAtTurnStart.toolName,
               );
             }
-            assistantToolCalls = assistantToolCalls.map((toolCall) =>
-              admitRuntimeToolCall(toolCall, this.visibleTools()),
-            );
+            const tools = this.visibleTools();
+            for (const toolCall of assistantToolCalls) {
+              try {
+                admitRuntimeToolCall(toolCall, tools);
+                admittedToolCalls.push(toolCall);
+              } catch (error) {
+                if (
+                  !isToolInputAdmissionError(error) ||
+                  error.code !== TOOL_INPUT_SCHEMA_INVALID_CODE ||
+                  !error.retryable ||
+                  isRawToolInput(toolCall.input) ||
+                  !tools.some((tool) => tool.name === toolCall.name)
+                )
+                  throw error;
+                const diagnostic = sanitizedToolInputDiagnostic(
+                  error,
+                  toolCall.input,
+                  tools.find((tool) => tool.name === toolCall.name)?.inputSchema,
+                );
+                emitAgentTrace(this.container.adapters.trace, {
+                  source: 'core.runtime',
+                  level: 'warn',
+                  category: 'tool',
+                  name: 'tool.input.rejected',
+                  context: turnTrace,
+                  data: { toolName: error.toolName, executed: false, ...diagnostic },
+                  error: toAgentTraceError(error),
+                });
+              }
+            }
           } catch (error) {
             if (!isToolInputAdmissionError(error)) throw error;
             const rejectedCall = assistantToolCalls.find((call) => call.name === error.toolName);
@@ -902,7 +932,7 @@ export class QueryEngine {
         if (recoveryAtTurnStart && !outputLimitHit) {
           this.completeToolInputRecovery(recoveryAtTurnStart, turnTrace);
         }
-        this.recordPlannedToolCalls(assistantToolCalls);
+        this.recordPlannedToolCalls(admittedToolCalls);
         finalText = assistant.text;
         if (outputLimitHit || assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
@@ -2089,8 +2119,7 @@ export class QueryEngine {
       const planApproval =
         endAfterPlanApproval &&
         executed.find(
-          ({ toolCall, result }) =>
-            toolCall.name === 'ExitPlanMode' && toolResultSucceeded(result),
+          ({ toolCall, result }) => toolCall.name === 'ExitPlanMode' && toolResultSucceeded(result),
         );
       if (planApproval) {
         const skipped = toolCalls
@@ -2325,6 +2354,11 @@ export class QueryEngine {
     pendingNewMessages: RuntimeMessage[],
   ): Promise<void> {
     for (const { toolCall, result } of executed) {
+      if (
+        result.errorCode === TOOL_INPUT_SCHEMA_INVALID_CODE &&
+        isToolInputAdmissionError(result.data)
+      )
+        this.recordToolInputRejection(result.data, toolCall.input);
       this.messages.push({
         id: createMessageId('tool'),
         createdAt: Date.now(),

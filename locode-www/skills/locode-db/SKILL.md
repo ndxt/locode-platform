@@ -92,8 +92,9 @@ contain several resources, so never filter the document candidates by the chosen
 An explicit missing, inaccessible or conflicting target never falls back to another candidate.
 
 In embedded ShenBi, `mcp__locode_db_host__get_selection` reports the independent decisions and actual
-candidates. Confirm explicit choices with `mcp__locode_db_host__select_targets`, retaining the actual
-resourceId/docId as the session's explicit targets. A plan may supply candidate IDs after a fresh
+candidates. Reuse a unique document directly; do not call the creation tool to update it. For several
+documents, ask which one to use and record the explicit choice with `mcp__locode_db_host__select_targets`,
+retaining the actual resourceId/docId. A plan may supply candidate IDs after a fresh
 read, but its text is not target authorization. This normal permission confirms
 the target only, not a table change, DDL or publication. Revalidate saved choices after restoration;
 switching editor tabs must not override them.
@@ -117,8 +118,9 @@ stage/commit separately; preserve existing members and layout, then independentl
 For an existing design, discover `mcp__locode_artifact__validate`, `mcp__locode_artifact__diff`,
 `mcp__locode_artifact__stage` and `mcp__locode_artifact__commit`. Load both `locode` and `locode-db`
 with the Skill tool before staging. `mcp__locode_db__stage_design_document` creates the first empty
-document only; it cannot update an existing document. Do not falsify `expectedNoDesignDocuments`
-to use that creation route for an update.
+document only after discovery reports zero candidates. It cannot update an existing document;
+`expectedNoDesignDocuments:false` is invalid. Read/Edit the existing selected file, then use the
+artifact validate/diff/stage/commit tools above with its real docId.
 Embedded artifact tools use `{paths:[{path:"/workspace/module/design.db.json",fileId:"<explicit selected native docId>",docType:"tableDesign"}]}`.
 Read the complete current V2 document first. The host must match that docId to the native workspace
 path and retain its CAS versions; graph.id and resourceId never fill a missing document choice.

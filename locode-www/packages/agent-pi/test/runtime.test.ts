@@ -909,7 +909,7 @@ test('Pi stops after a second schema-invalid _raw tool call without executing it
   await runtime.dispose();
 });
 
-test('Pi limits a rejected Locode page submit to one directed submit retry', async () => {
+test('Pi lets the model choose another active tool after an ordinary schema rejection', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   let submitExecutions = 0;
   let unrelatedExecutions = 0;
@@ -948,12 +948,19 @@ test('Pi limits a rejected Locode page submit to one directed submit retry', asy
   };
   const model = new ScriptedBrowserModel(async (request) => {
     const first = model.requests.length === 1;
+    if (model.requests.length > 2)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'The read completed; the page was not submitted.' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
     if (!first) {
-      assert.deepEqual(
-        request.tools.map((tool) => tool.name),
-        [pageSubmit.name],
+      assert.ok(request.tools.some((tool) => tool.name === unrelated.name));
+      assert.notEqual(request.toolChoice, 'required');
+      assert.ok(
+        request.messages.some(
+          (message) => message.role === 'tool' && message.metadata?.isError === true,
+        ),
       );
-      assert.equal(request.toolChoice, 'required');
     }
     return browserStreamEvents([
       { type: 'message_start', messageId: `page-submit-${model.requests.length}` },
@@ -980,7 +987,7 @@ test('Pi limits a rejected Locode page submit to one directed submit retry', asy
             {
               name: 'page-submit-recovery',
               description: 'Exercise the bound page submit contract.',
-              allowedTools: [pageSubmit.name],
+              allowedTools: [pageSubmit.name, unrelated.name],
               userInvocable: true,
             },
           ];
@@ -990,7 +997,7 @@ test('Pi limits a rejected Locode page submit to one directed submit retry', asy
             name: 'page-submit-recovery',
             description: 'Exercise the bound page submit contract.',
             content: 'Submit the bound page.',
-            allowedTools: [pageSubmit.name],
+            allowedTools: [pageSubmit.name, unrelated.name],
             userInvocable: true,
           };
         },
@@ -999,20 +1006,391 @@ test('Pi limits a rejected Locode page submit to one directed submit retry', asy
   });
   const session = await runtime.createSession({ cwd: workspace.cwd() });
   const events = await collectBrowserEvents(session.send('/page-submit-recovery'));
-  const runtimeError = events.find((event) => event.type === 'runtime_error');
-
-  assert.equal(model.requests.length, 2);
+  assert.equal(model.requests.length, 3);
   assert.equal(submitExecutions, 0);
-  assert.equal(unrelatedExecutions, 0);
+  assert.equal(unrelatedExecutions, 1);
   assert.equal(
-    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
-    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-  );
-  assert.equal(
-    events.some((event) => event.type === 'tool_use_start'),
+    events.some((event) => event.type === 'runtime_error'),
     false,
   );
   await runtime.dispose();
+});
+
+test('Pi pairs valid write, schema rejection and valid read results in the same assistant message', async () => {
+  const workspace = createMemoryWorkspaceAdapter({ 'existing.db.json': '{"id":"er-existing"}' });
+  const writes: unknown[] = [];
+  let reads = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1)
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'mixed-tool-group' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'mixed-write',
+          name: 'Write',
+          inputDelta: '{"value":"kept"}',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 1,
+          toolUseId: 'mixed-invalid',
+          name: 'Write',
+          inputDelta: '{}',
+        },
+        {
+          type: 'tool_use_delta',
+          index: 2,
+          toolUseId: 'mixed-read',
+          name: 'Read',
+          inputDelta: '{}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    assert.notEqual(request.toolChoice, 'required');
+    const results = request.messages.filter((message) => message.role === 'tool');
+    assert.deepEqual(
+      results.map((message) => [message.toolCallId, message.metadata?.isError]),
+      [
+        ['mixed-write', false],
+        ['mixed-invalid', true],
+        ['mixed-read', false],
+      ],
+    );
+    assert.equal(results[1]?.metadata?.errorCode, 'TOOL_INPUT_SCHEMA_INVALID');
+    return browserStreamEvents([
+      {
+        type: 'text_delta',
+        text: 'The valid write and read completed; the invalid call did not execute.',
+      },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: { model, workspace, permissions: browserAutoPermission() },
+    toolRegistry: {
+      createTools: () => [
+        {
+          name: 'Write',
+          description: 'Write a validated value.',
+          effects: { workspace: 'write' },
+          inputSchema: {
+            type: 'object',
+            properties: { value: { type: 'string' } },
+            required: ['value'],
+          },
+          async *execute(input) {
+            yield* [];
+            writes.push(input);
+            await workspace.writeTextAtomic('completed.txt', 'kept', {});
+            return { content: 'saved' };
+          },
+        },
+        {
+          name: 'Read',
+          description: 'Read the existing ER.',
+          effects: { workspace: 'read' },
+          inputSchema: { type: 'object' },
+          async *execute() {
+            yield* [];
+            reads++;
+            return { content: (await workspace.readTextWithMetadata('existing.db.json')).content };
+          },
+        },
+      ],
+    },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write once and read the existing ER'));
+    assert.deepEqual(writes, [{ value: 'kept' }]);
+    assert.equal(reads, 1);
+    assert.equal((await workspace.readTextWithMetadata('completed.txt')).content, 'kept');
+    assert.equal(model.requests.length, 2);
+    assert.equal(events.filter((event) => event.type === 'tool_result').length, 3);
+    assert.equal(
+      events.some((event) => event.type === 'runtime_error'),
+      false,
+    );
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('Pi returns a trusted schema error to the normal loop after a directed JSON repair', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    const turn = model.requests.length;
+    if (turn === 2) assert.equal(request.toolChoice, 'required');
+    if (turn === 3) {
+      assert.notEqual(request.toolChoice, 'required');
+      assert.ok(
+        request.messages.some(
+          (message) =>
+            message.role === 'tool' && message.metadata?.errorCode === 'TOOL_INPUT_SCHEMA_INVALID',
+        ),
+      );
+    }
+    if (turn > 3)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'The corrected write completed.' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    return browserStreamEvents([
+      { type: 'message_start', messageId: `repair-${turn}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `repair-${turn}`,
+        name: 'Write',
+        inputDelta: turn === 1 ? '{"value":' : turn === 2 ? '{}' : '{"value":"corrected"}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => executions++),
+    adapters: { model, workspace, permissions: browserAutoPermission() },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(
+      session.send('repair the JSON and correct the arguments'),
+    );
+    assert.equal(executions, 1);
+    assert.equal(model.requests.length, 4);
+    assert.equal(
+      events.some((event) => event.type === 'runtime_error'),
+      false,
+    );
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('Pi preserves a completed write and updates the existing ER after rejecting create arguments', async () => {
+  const workspace = createMemoryWorkspaceAdapter({ 'existing.db.json': '{"id":"er-existing"}' });
+  const traces: AgentTraceEvent[] = [];
+  const executed: string[] = [];
+  const createName = 'mcp__locode_db__stage_design_document';
+  const readName = 'ReadDesignDocuments';
+  const updateName = 'UpdateDesignDocument';
+  const tools: RuntimeTool[] = [
+    {
+      name: 'Write',
+      description: 'Save independent completed work.',
+      inputSchema: { type: 'object' },
+      effects: { workspace: 'write' },
+      async *execute() {
+        yield* [];
+        executed.push('Write');
+        await workspace.writeTextAtomic('completed.txt', 'preserved', {});
+        return { content: 'independent work saved' };
+      },
+    },
+    {
+      name: createName,
+      description: 'Create an ER only when none exists.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          moduleId: { type: 'string' },
+          expectedNoDesignDocuments: { const: true },
+        },
+        required: ['name', 'moduleId', 'expectedNoDesignDocuments'],
+      },
+      effects: { workspace: 'write' },
+      async *execute() {
+        yield* [];
+        executed.push(createName);
+        throw new Error('Invalid creation arguments must never reach the tool.');
+      },
+    },
+    {
+      name: readName,
+      description: 'Read the existing ER.',
+      inputSchema: { type: 'object' },
+      effects: { workspace: 'read' },
+      async *execute() {
+        yield* [];
+        executed.push(readName);
+        const file = await workspace.readTextWithMetadata('existing.db.json');
+        return { content: file.content };
+      },
+    },
+    {
+      name: updateName,
+      description: 'Update the selected existing ER.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { const: 'er-existing' } },
+        required: ['id'],
+      },
+      effects: { workspace: 'write' },
+      async *execute() {
+        yield* [];
+        executed.push(updateName);
+        await workspace.writeTextAtomic(
+          'existing.db.json',
+          '{"id":"er-existing","updated":true}',
+          {},
+        );
+        return { content: 'existing ER updated' };
+      },
+    },
+  ];
+  const model = new ScriptedBrowserModel(async (request) => {
+    const turn = model.requests.length;
+    if (turn === 3) {
+      assert.notEqual(request.toolChoice, 'required');
+      assert.ok(request.tools.some((tool) => tool.name === updateName));
+      const rejected = request.messages.find((message) => message.toolCallId === 'er-call-2');
+      assert.equal(rejected?.metadata?.isError, true);
+      assert.match(rejected!.content, /required field/);
+      assert.ok(request.messages.some((message) => message.toolCallId === 'er-call-1'));
+    }
+    if (turn > 4)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'Existing ER updated; independent work preserved.' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    const name = ['Write', createName, readName, updateName][turn - 1]!;
+    return browserStreamEvents([
+      { type: 'message_start', messageId: `er-${turn}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `er-call-${turn}`,
+        name,
+        inputDelta: JSON.stringify(
+          turn === 2
+            ? { expectedNoDesignDocuments: false }
+            : turn === 4
+              ? { id: 'er-existing' }
+              : {},
+        ),
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: { createTools: () => tools },
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      trace: { emit: (event) => traces.push(event) },
+      skills: {
+        async listSkills() {
+          return [
+            {
+              name: 'er-repair',
+              description: 'Edit the existing ER.',
+              allowedTools: tools.map((tool) => tool.name),
+              userInvocable: true,
+            },
+          ];
+        },
+        async loadSkill() {
+          return {
+            name: 'er-repair',
+            description: 'Edit the existing ER.',
+            content: 'Read and update the existing ER.',
+            allowedTools: tools.map((tool) => tool.name),
+            userInvocable: true,
+          };
+        },
+      },
+    },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('/er-repair'));
+    assert.deepEqual(executed, ['Write', readName, updateName]);
+    assert.equal((await workspace.readTextWithMetadata('completed.txt')).content, 'preserved');
+    assert.match(
+      (await workspace.readTextWithMetadata('existing.db.json')).content,
+      /"updated":true/,
+    );
+    assert.equal(
+      events.some((event) => event.type === 'runtime_error'),
+      false,
+    );
+    assert.equal(
+      events.some((event) => event.type === 'permission_request'),
+      false,
+    );
+    assert.equal(
+      traces.some(
+        (event) => event.name === 'writer_acquired' && event.data?.toolName === createName,
+      ),
+      false,
+    );
+    assert.equal(
+      traces.find(
+        (event) =>
+          event.category === 'tool' &&
+          event.name === 'failed' &&
+          event.data?.toolName === createName,
+      )?.data?.executed,
+      false,
+    );
+    assert.equal(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+      false,
+    );
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+test('Pi uses the existing loop guard when ordinary schema errors never make progress', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: `invalid-${model.requests.length}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `invalid-${model.requests.length}`,
+        name: 'Write',
+        inputDelta: '{}',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => executions++),
+    adapters: { model, workspace, permissions: browserAutoPermission() },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    const events = await collectBrowserEvents(session.send('write a valid value'));
+    assert.equal(executions, 0);
+    assert.equal(model.requests.length, 24);
+    assert.equal(
+      events.find((event) => event.type === 'runtime_error')?.code,
+      'AGENT_TASK_STALLED',
+    );
+    assert.ok(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_loop_diagnosis',
+      ),
+    );
+    assert.equal(
+      (await session.getMessages()).some(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ),
+      false,
+    );
+  } finally {
+    await runtime.dispose();
+  }
 });
 
 test('Pi gives a later independent invalid call its own directed recovery attempt', async () => {
