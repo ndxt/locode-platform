@@ -5,7 +5,12 @@ import mobileZhCN from 'antd-mobile/es/locales/zh-CN';
 import mobileEnUS from 'antd-mobile/es/locales/en-US';
 import MobileConfigProvider from 'antd-mobile/es/components/config-provider';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { resolvePageSchemaSurface, type PageSchema, type PageSurface } from '@shenbi/schema';
+import {
+  decodePageParameterValues,
+  resolvePageSchemaSurface,
+  type PageSchema,
+  type PageSurface,
+} from '@shenbi/schema';
 import {
   compileSchema,
   ShenbiPage,
@@ -23,11 +28,12 @@ import {
   notification,
 } from './runtime-component-registry';
 import { FileUploadRuntimeContext } from './file-upload-context';
-import { createApplicationRuntimeRouterAdapter } from './runtime-router';
+import { createApplicationRuntimeRouterAdapter, readRuntimePageQuery } from './runtime-router';
 import type { CapabilityStore } from './agent/capability-store';
 import { AgentRuntimeContext } from './agent/agent-runtime-context';
 import { SystemPickerRuntimeProvider } from '@shenbi/locode-runtime-components';
 import { isNativeShellRuntime, stripMobileNativeShellHeader } from '../shell-session';
+import { useWorkspacePage } from './workspace/ApplicationWorkspace';
 
 type RuntimeModalType = 'confirm' | 'info' | 'success' | 'warning' | 'error';
 
@@ -118,6 +124,17 @@ function RuntimePageViewContent({
   onRouteResultConsumed,
 }: RuntimePageViewProps) {
   const locale = useCurrentLocale();
+  const workspacePage = useWorkspacePage();
+  const effectiveParams = useMemo(
+    () =>
+      workspacePage
+        ? decodePageParameterValues(
+            schema.paramsSchema,
+            readRuntimePageQuery(workspacePage.location.search),
+          )
+        : params,
+    [workspacePage?.location.search, schema.paramsSchema, params],
+  );
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const location = useLocation();
@@ -125,16 +142,30 @@ function RuntimePageViewContent({
   const resolver = useMemo(() => createRuntimeResolver(schema, surface), [schema, surface]);
   const router = useMemo(
     () =>
+      workspacePage?.router ??
       createApplicationRuntimeRouterAdapter({ location, navigate, applicationId, onBackResult }),
-    [applicationId, location, navigate, onBackResult],
+    [applicationId, location, navigate, onBackResult, workspacePage?.router],
+  );
+  const getPopupContainer = useCallback(
+    (triggerNode?: HTMLElement) => {
+      return (
+        workspacePage?.popupContainer ??
+        (triggerNode?.ownerDocument?.body as HTMLElement) ??
+        pageRoot ??
+        document.body
+      );
+    },
+    [pageRoot, workspacePage?.popupContainer],
   );
   const supportsScopedMessage = typeof message.useMessage === 'function';
   const supportsScopedNotification = typeof notification.useNotification === 'function';
   const [messageApi, messageContextHolder] = supportsScopedMessage
-    ? message.useMessage()
+    ? message.useMessage(workspacePage ? { getContainer: () => getPopupContainer() } : undefined)
     : [message, null];
   const [notificationApi, notificationContextHolder] = supportsScopedNotification
-    ? notification.useNotification()
+    ? notification.useNotification(
+        workspacePage ? { getContainer: () => getPopupContainer() } : undefined,
+      )
     : [notification, null];
   const appContext = (
     AntdApp as typeof AntdApp & {
@@ -142,18 +173,19 @@ function RuntimePageViewContent({
     }
   ).useApp?.();
 
-  const getPopupContainer = useCallback(
-    (triggerNode?: HTMLElement) => {
-      return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
-    },
-    [pageRoot],
-  );
   const confirm = useMemo(
     () => createRuntimeConfirmAdapter(appContext?.modal, getPopupContainer),
     [appContext?.modal, getPopupContainer],
   );
 
   const runtime = usePageRuntime(schema, {
+    ...(workspacePage
+      ? {
+          workspace: workspacePage.adapter,
+          workspaceRoot: true,
+          workspaceActive: workspacePage.active,
+        }
+      : {}),
     fetcher,
     gatewayExecutor,
     ...(gatewayDownloader ? { gatewayDownloader } : {}),
@@ -162,7 +194,7 @@ function RuntimePageViewContent({
     router,
     getPopupContainer,
     nestedModuleRegistry: nestedModuleRegistryRef.current,
-    ...(params ? { params } : {}),
+    ...(effectiveParams ? { params: effectiveParams } : {}),
     ...(confirm ? { confirm } : {}),
     ...(active !== undefined ? { active } : {}),
     ...(routeResult !== undefined ? { routeResult } : {}),
@@ -190,6 +222,7 @@ function RuntimePageViewContent({
   const agentRuntimeContextValue = useMemo(
     () => ({
       capabilityStore,
+      ...(workspacePage ? { pageInstanceId: workspacePage.adapter.instanceId } : {}),
       navigate: (target: {
         applicationId: string;
         pageId: string;
@@ -204,7 +237,14 @@ function RuntimePageViewContent({
       ...(agentRuntimeBasePath ? { basePath: agentRuntimeBasePath } : {}),
       ...(applicationId ? { applicationId } : {}),
     }),
-    [agentRuntimeBasePath, agentRuntimeFetcher, applicationId, capabilityStore, router],
+    [
+      agentRuntimeBasePath,
+      agentRuntimeFetcher,
+      applicationId,
+      capabilityStore,
+      router,
+      workspacePage?.adapter,
+    ],
   );
 
   const pageElement = (

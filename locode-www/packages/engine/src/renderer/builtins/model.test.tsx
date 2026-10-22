@@ -7,6 +7,7 @@ import { ShenbiContext } from '../node-renderer';
 import { Model } from './model';
 import type { GatewayExecutor, NestedModuleInvoker } from '../../types/contracts';
 import { createRuntimeAccessHandledError } from '../../runtime/access-error';
+import type { RuntimeWorkspaceAdapter } from '@shenbi/schema';
 
 function renderModel(
   props: Record<string, unknown>,
@@ -20,10 +21,12 @@ function renderModel(
     fetcher?: typeof fetch;
     components?: Record<string, any>;
     gatewayExecutor?: GatewayExecutor;
+    workspace?: RuntimeWorkspaceAdapter;
   } = {},
 ) {
   const runtime = createMockRuntime();
   if (options.fetcher) runtime.fetcher = options.fetcher;
+  if (options.workspace) runtime.workspace = options.workspace;
   const resolver = createMockResolver(options.components ?? {});
   return render(
     createElement(
@@ -60,6 +63,35 @@ function createOverlayStub(name: string) {
 }
 
 describe('Model builtin', () => {
+  it('contributes child dirty state to its tab without replacing the root title or refresh handler', async () => {
+    const workspace: RuntimeWorkspaceAdapter = {
+      instanceId: 'contract-a',
+      refreshTabs: vi.fn(),
+      registerRefresh: vi.fn(),
+      setTitle: vi.fn(),
+      setDirty: vi.fn(),
+    };
+    const view = renderModel(
+      { fileId: 'child' },
+      {
+        mode: 'runtime',
+        workspace,
+        fileLoader: async () => ({
+          id: 'child',
+          body: [],
+          state: { changed: { default: true } },
+          workspace: { dirty: '{{ state.changed }}', title: 'Child title' },
+          lifecycle: { onRefresh: [] },
+        }),
+      },
+    );
+    await waitFor(() => expect(workspace.setDirty).toHaveBeenCalledWith(expect.any(Object), true));
+    expect(workspace.setTitle).not.toHaveBeenCalled();
+    expect(workspace.registerRefresh).not.toHaveBeenCalled();
+    const owner = vi.mocked(workspace.setDirty).mock.calls.find((call) => call[1])![0];
+    view.unmount();
+    expect(workspace.setDirty).toHaveBeenLastCalledWith(owner, false);
+  });
   it.each([1, 2])('%i 层嵌套页面的动作与数据源继承宿主 HTTP 适配器', async (depth) => {
     const response = () =>
       new Response(JSON.stringify([]), {

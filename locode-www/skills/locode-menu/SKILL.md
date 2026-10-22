@@ -49,3 +49,5 @@ Offline `menuRoleGrants` defaults to `[]`; confirmed roles must be real.
   only on exit success. Web/IndexedDB/virtual `/workspace` (or uncertain filesystem access) uses
   manual inspection and `Validation: manual Web check completed`, listing issues and unverified
   checks explicitly. Do not launch Node, shell, or a subagent just to validate a virtual path.
+
+For application tab opening policies, read [workspace tabs](skill://locode-page/references/workspace-tabs.md). Policies use appSetUp.workspace.menuOverrides keyed by native moduleId; offline openMode is not an application tab policy.

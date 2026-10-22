@@ -44,12 +44,17 @@ type ReactPageCompiledState = {
 };
 
 export interface ReactPageRuntimeState {
+  componentLibrary?: typeof antd | undefined;
   compiled: ReactPageCompileResult;
   externalStatus: ReactPageExternalModulesState['status'];
   locode: ReactPageLocodeContext;
 }
 
 export interface UseReactPageRuntimeOptions {
+  /** Optional instance-scoped UI adapters supplied by an applications workspace. */
+  componentLibrary?: typeof antd | undefined;
+  navigate?: ReactPageLocodeContext['navigate'];
+  workspace?: ReactPageLocodeContext['workspace'];
   params?: Record<string, unknown> | undefined;
   fileName?: string | undefined;
   entryFileName?: string | undefined;
@@ -499,6 +504,8 @@ export function useReactPageRuntime(
 
   const locode = useMemo(
     (): ReactPageLocodeContext => ({
+      ...(options.navigate ? { navigate: options.navigate } : {}),
+      ...(options.workspace ? { workspace: options.workspace } : {}),
       params: params ?? {},
       ...(pageId ? { pageId } : {}),
       ...(appId ? { appId } : {}),
@@ -513,6 +520,8 @@ export function useReactPageRuntime(
     }),
     [
       apiPrefix,
+      options.navigate,
+      options.workspace,
       appId,
       downloadGateway,
       externalConfig,
@@ -589,6 +598,7 @@ export function useReactPageRuntime(
     compiled,
     externalStatus: externalModules.status,
     locode,
+    ...(options.componentLibrary ? { componentLibrary: options.componentLibrary } : {}),
   };
 }
 
@@ -637,7 +647,12 @@ function ReactPageRuntimeContent({
     return (
       <div className={className} data-react-page-ready="true">
         <ReactPageErrorBoundary resetKey={resetKey ?? source}>
-          <PreviewComponent React={React} antd={antd} icons={Icons} locode={state.locode} />
+          <PreviewComponent
+            React={React}
+            antd={state.componentLibrary ?? antd}
+            icons={Icons}
+            locode={state.locode}
+          />
         </ReactPageErrorBoundary>
       </div>
     );
@@ -666,6 +681,9 @@ function ReactPageRuntimeContent({
 }
 
 function ReactPageRuntimeViewWithHook({
+  navigate,
+  workspace,
+  componentLibrary,
   params,
   source,
   modules,
@@ -681,6 +699,9 @@ function ReactPageRuntimeViewWithHook({
   className,
 }: ReactPageRuntimeViewProps) {
   const state = useReactPageRuntime(source, {
+    navigate,
+    workspace,
+    componentLibrary,
     params,
     fileName,
     entryFileName,

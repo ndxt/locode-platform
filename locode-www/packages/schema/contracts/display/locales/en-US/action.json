@@ -84,7 +84,7 @@
   "action/navigate": {
     "displayName": "Navigate",
     "description": "Navigate to a different page route",
-    "params/to/description": "Target route",
+    "params/to/description": "Route target; optional workspace metadata: target current/tab, reuse match/never, key, title, refresh",
     "params/replace/description": "Replace current history entry",
     "params/back/description": "Go back to previous page",
     "params/result/description": "Return payload delivered to the previous cached mobile route when going back"
@@ -246,5 +246,10 @@
     "description": "Emit a custom event to the parent component",
     "params/event/description": "Event name",
     "params/payload/description": "Event payload"
+  },
+  "action/refreshTabs": {
+    "displayName": "Refresh workspace tab data",
+    "description": "Request onRefresh on the opener or matching open tabs; inactive tabs refresh when activated",
+    "params/target/description": "opener (default), {key}, or {pageId}; never opens or reloads a page"
   }
 }

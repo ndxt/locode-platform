@@ -1,5 +1,6 @@
 /* @vitest-environment jsdom */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ComponentProps, ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReactPageRuntimeView } from './runtime';
 import { createReactPageTemplate } from './react-page-template';
@@ -35,6 +36,42 @@ afterEach(() => {
 });
 
 describe('ReactPageRuntimeView', () => {
+  it('passes optional workspace navigation, lifecycle and scoped UI into the actual TSX view', async () => {
+    const navigate = vi.fn();
+    const setTitle = vi.fn();
+    const setDirty = vi.fn();
+    const refreshTabs = vi.fn(async () => ({ accepted: 1, unsupported: 0, missing: false }));
+    const unregister = vi.fn();
+    const onRefresh = vi.fn(() => unregister);
+    const componentLibrary = {
+      Button: ({ children, onClick }: { children: ReactNode; onClick: () => void }) => (
+        <button data-testid="scoped-button" onClick={onClick}>
+          {children}
+        </button>
+      ),
+    } as unknown as ComponentProps<typeof ReactPageRuntimeView>['componentLibrary'];
+    render(
+      <ReactPageRuntimeView
+        source={`export default function Page({React, antd, locode}) {
+        React.useEffect(() => {
+          locode.workspace.setTitle('Contract A');
+          locode.workspace.setDirty(true);
+          return locode.workspace.onRefresh(() => locode.workspace.refreshTabs('opener'));
+        }, [locode.workspace]);
+        return <antd.Button onClick={() => locode.navigate({pageId: 'detail'})}>Open contract</antd.Button>;
+      }`}
+        workspace={{ instanceId: 'contract-a', setTitle, setDirty, refreshTabs, onRefresh }}
+        navigate={navigate}
+        componentLibrary={componentLibrary}
+      />,
+    );
+    fireEvent.click(await screen.findByTestId('scoped-button'));
+    expect(setTitle).toHaveBeenCalledWith('Contract A');
+    expect(setDirty).toHaveBeenCalledWith(true);
+    expect(onRefresh).toHaveBeenCalledWith(expect.any(Function));
+    expect(onRefresh.mock.calls.length - unregister.mock.calls.length).toBe(1);
+    expect(navigate).toHaveBeenCalledWith({ pageId: 'detail' });
+  });
   it('shares the application host context with compiled application page imports', async () => {
     externalDepsMock.loadReactPageExternalModules.mockImplementation(async (specifiers, options) =>
       Object.fromEntries(specifiers.map((name: string) => [name, options.hostModules[name]])),

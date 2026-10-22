@@ -1,7 +1,18 @@
 import type { ComponentType } from 'react';
 import * as ts from 'typescript';
+import type { RuntimeWorkspaceAdapter } from '@shenbi/schema';
 
 export interface ReactPageLocodeContext {
+  navigate?: ((to: unknown, options?: { replace?: boolean }) => void | Promise<void>) | undefined;
+  workspace?:
+    | {
+        instanceId: string;
+        onRefresh: RuntimeWorkspaceAdapter['registerRefresh'];
+        refreshTabs: RuntimeWorkspaceAdapter['refreshTabs'];
+        setTitle: RuntimeWorkspaceAdapter['setTitle'];
+        setDirty: (dirty: boolean) => void;
+      }
+    | undefined;
   params?: Record<string, unknown> | undefined;
   pageId?: string | undefined;
   appId?: string | undefined;

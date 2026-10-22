@@ -1686,6 +1686,23 @@ export function generatePageTemplate(inputSpec) {
       ),
     ];
   }
+  if (spec.workspace) {
+    const workspace = isObject(spec.workspace) ? spec.workspace : {};
+    page.workspace = {
+      ...(workspace.title !== undefined ? { title: workspace.title } : {}),
+      ...(workspace.dirty !== undefined ? { dirty: workspace.dirty } : {}),
+    };
+    if (spec.pageKind === 'list')
+      page.lifecycle.onRefresh = [{ type: 'callMethod', name: 'query' }];
+    if (spec.pageKind === 'form' && workspace.notifyOnSave !== undefined) {
+      const save = page.methods.handleSubmit.body.find((action) => action.type === 'callGateway');
+      const beforeBack = save.onSuccess.findIndex((action) => action.type === 'navigate');
+      save.onSuccess.splice(beforeBack < 0 ? save.onSuccess.length : beforeBack, 0, {
+        type: 'refreshTabs',
+        target: workspace.notifyOnSave,
+      });
+    }
+  }
   return page;
 }
 

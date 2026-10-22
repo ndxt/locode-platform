@@ -2,7 +2,7 @@
 
 Read this index first. After deciding which Action nodes a workflow needs, read only the listed node contract files for those action types.
 
-Generated from `packages/schema/contracts/action-contracts.ts`. Total action contracts: 30.
+Generated from `packages/schema/contracts/action-contracts.ts`. Total action contracts: 31.
 
 ## state - State & Invocation
 
@@ -21,6 +21,7 @@ Generated from `packages/schema/contracts/action-contracts.ts`. Total action con
 
 - `navigate` -> `nav/navigate.md` - 页面路由跳转
 - `openUrl` -> `nav/openurl.md` - 在新窗口或当前窗口打开外部 URL
+- `refreshTabs` -> `nav/refreshtabs.md` - 通知来源页签、指定业务键或指定页面的已开页签执行 onRefresh；后台页激活后合并刷新
 - `setQuery` -> `nav/setquery.md` - 修改 URL 查询参数
 
 ## feedback - Feedback

@@ -18,3 +18,5 @@ await locode.gateway('save-api', { method: 'POST', body: values });
 Allowed built-in dependencies, including `dayjs`, are supplied by `REACT_PAGE_HOST_MODULES` and
 bundled with the host application. Opening a React page does not fetch these libraries from a
 public CDN. The explicitly requested Baidu map integration still needs its service and API key.
+
+Applications 宿主增量注入 locode.navigate 和可选 locode.workspace。工作区桥提供 instanceId、onRefresh（返回注销函数）、refreshTabs、setTitle、setDirty；无工作区时属性缺失，页面应按能力检测。注册刷新回调应读取最新筛选与分页，不重跑页面初始化。

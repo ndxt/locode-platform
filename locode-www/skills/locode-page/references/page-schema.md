@@ -148,3 +148,5 @@ do not add another input-level `value`/`onChange` store or mutate fields from th
   `response.data.objList`.
 - Read gateway errors inside `onError` with `error`.
 - Read dialog payload inside `dialogs` with `dialogPayload`.
+
+For optional workspace titles, dirty declarations and save-to-list data refresh, read [workspace tabs](skill://locode-page/references/workspace-tabs.md). Existing routes and embedded Model callbacks remain valid.

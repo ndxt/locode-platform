@@ -3490,6 +3490,7 @@ export class LocodeArtifactService {
       tables: summarizePageTables(document),
       dialogs: summarizePageDialogs(document),
       gatewayCalls: summarizePageGatewayCalls(document),
+      workspace: summarizePageWorkspace(document),
       existingTests: normalizeExistingPageTestCases(document.tests, {
         applicationId: this.applicationId,
         ref,
@@ -5948,6 +5949,9 @@ function walkPageActionChain(
       'onError',
       'onFinally',
       'finally',
+      'catch',
+      'onOk',
+      'onCancel',
     ]) {
       const nested = action[key];
       if (Array.isArray(nested)) {
@@ -5962,6 +5966,38 @@ function walkPageActionChain(
       }
     }
   });
+}
+
+function summarizePageWorkspace(
+  document: PageSchema,
+): NonNullable<LocodePageTestContextResult['workspace']> {
+  const actions: NonNullable<LocodePageTestContextResult['workspace']>['actions'] = [];
+  for (const [chainPath, chain] of collectPageActionChains(document)) {
+    walkPageActionChain(chain, chainPath, (action, path) => {
+      if (action.type !== 'navigate' && action.type !== 'refreshTabs') return;
+      const to = isRecord(action.to) ? action.to : {};
+      actions.push({
+        path,
+        type: String(action.type),
+        ...(typeof to.pageId === 'string' ? { pageId: to.pageId } : {}),
+        ...(to.workspace !== undefined ? { workspace: to.workspace } : {}),
+        ...(action.type === 'refreshTabs' ? { target: action.target ?? 'opener' } : {}),
+      });
+    });
+  }
+  const workspace = isRecord(document.workspace) ? document.workspace : {};
+  const lifecycle = isRecord(document.lifecycle) ? document.lifecycle : {};
+  return {
+    hasRefreshHandler: Array.isArray(lifecycle.onRefresh),
+    hasDirtyDeclaration: workspace.dirty !== undefined,
+    hasDynamicTitle: workspace.title !== undefined,
+    actions,
+    requiresApplicationWorkspaceTest: Boolean(
+      actions.some((action) => action.workspace || action.type === 'refreshTabs') ||
+      lifecycle.onRefresh ||
+      Object.keys(workspace).length,
+    ),
+  };
 }
 
 function describeGatewayApi(

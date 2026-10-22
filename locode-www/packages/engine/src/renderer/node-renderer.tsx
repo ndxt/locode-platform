@@ -1,3 +1,4 @@
+import { isRuntimeNavigationCancelled } from '../runtime/navigation-cancelled';
 import {
   createElement,
   Fragment,
@@ -724,6 +725,7 @@ export function NodeRenderer({
   ...injectedProps
 }: NodeRendererProps): ReactElement | null {
   const { runtime, resolver, getPopupContainer, mode } = useShenbi();
+  const workspaceOverlayOpened = useRef(false);
   const isDesign = mode === 'design';
   const suppressDesignNodeMarkers = isDesign && extraContext?.__suppressDesignNodeMarkers === true;
   const ctx: ExpressionContext = runtime.getContext(extraContext);
@@ -822,7 +824,8 @@ export function NodeRenderer({
     return (...args: any[]) => {
       const eventData = args.length > 1 ? args : args[0];
       return runtime.executeActions(chain, eventData, extraContext).catch((error) => {
-        console.error('[shenbi] executeActions failed', error);
+        if (!isRuntimeNavigationCancelled(error))
+          console.error('[shenbi] executeActions failed', error);
         if (options?.rethrow) {
           throw error;
         }
@@ -886,6 +889,15 @@ export function NodeRenderer({
   }
 
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
+    if (runtime.workspaceActive !== false && (resolvedProps.open || resolvedProps.visible))
+      workspaceOverlayOpened.current = true;
+    if (runtime.workspace && runtime.workspaceActive === false) {
+      resolvedProps.open = false;
+      if ('visible' in resolvedProps) resolvedProps.visible = false;
+      if (workspaceOverlayOpened.current) resolvedProps.forceRender = true;
+      resolvedProps.destroyOnHidden = false;
+      if ('destroyOnClose' in resolvedProps) resolvedProps.destroyOnClose = false;
+    }
     if (resolvedProps.getContainer === undefined || resolvedProps.getContainer === false) {
       resolvedProps.getContainer = getPopupContainer ?? (() => document.body);
     }
@@ -978,9 +990,20 @@ export function NodeRenderer({
   if (POPUP_COMPONENTS.has(node.componentType)) {
     if (resolvedProps.getPopupContainer === undefined || resolvedProps.getPopupContainer === null) {
       if (!isDesign) {
-        resolvedProps.getPopupContainer = () => document.body;
+        resolvedProps.getPopupContainer = runtime.workspace
+          ? getPopupContainer
+          : () => document.body;
       }
     }
+  }
+
+  if (runtime.workspace) {
+    if (typeof resolvedProps.id === 'string')
+      resolvedProps.id = `${runtime.workspace.instanceId}-${resolvedProps.id}`;
+    if (node.componentType === 'Form' && typeof resolvedProps.name === 'string')
+      resolvedProps.name = `${runtime.workspace.instanceId}-${resolvedProps.name}`;
+    if (POPUP_COMPONENTS.has(node.componentType) && runtime.workspaceActive === false)
+      resolvedProps.open = false;
   }
 
   // Select 容错：options 常被误配为字符串，自动解析为数组。

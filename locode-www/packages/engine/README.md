@@ -146,3 +146,7 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 
 `captureDebugValue` 在复制时限制展示数据的体积、层级、集合及字符串长度，不调用业务对象的 getter/toJSON。
 动作调试支持执行代次取消；未匹配 console 日志的动作不构造日志快照或响应副本。
+
+## 可选工作区宿主
+
+运行时可注入 RuntimeWorkspaceAdapter，根页负责标题和 onRefresh，嵌套 Model 共享通知能力并独立上报 dirty。引擎不管理页签栏、存储或应用菜单。RuntimeRouterAdapter 的可选 getLocation/replaceQuery 将 syncToUrl 限定到实例路由；没有适配器时保留原行为。workspaceActive 仅控制工作区可见性，不复用移动 onShow。动作定时器与默认 state 按 runtime 隔离，销毁后不再执行后续业务动作。导航取消作为独立控制流穿过 catch，保留 finally 清理。

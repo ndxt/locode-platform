@@ -16,6 +16,7 @@ export * from './contract-visibility';
 export * from './page-parameters';
 export * from './agent-analysis';
 export * from './application-runtime';
+export * from './workspace';
 export * from './create-schema-node';
 export * from '../contracts';
 

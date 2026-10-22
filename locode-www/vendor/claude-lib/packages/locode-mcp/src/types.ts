@@ -1215,6 +1215,19 @@ export interface LocodePageTestContextInput {
 }
 
 export interface LocodePageTestContextResult {
+  workspace?: {
+    hasRefreshHandler: boolean;
+    hasDirtyDeclaration: boolean;
+    hasDynamicTitle: boolean;
+    actions: Array<{
+      path: string;
+      type: string;
+      pageId?: string;
+      workspace?: unknown;
+      target?: unknown;
+    }>;
+    requiresApplicationWorkspaceTest: boolean;
+  };
   ref: LocodeArtifactRef;
   page: {
     fileId: string;

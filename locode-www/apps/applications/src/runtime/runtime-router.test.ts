@@ -7,6 +7,7 @@ import {
   createApplicationRuntimeRouterAdapter,
   isRuntimeDraftPreviewSearch,
   resolveRuntimeNavigateTarget,
+  readRuntimePageQuery,
 } from './runtime-router';
 
 function createLocation(search = '?pageId=list&id=legacy&token=t&unit=u') {
@@ -118,5 +119,16 @@ describe('runtime-router', () => {
     expect(navigate).toHaveBeenNthCalledWith(5, -1);
     expect(onBackResult).toHaveBeenCalledTimes(1);
     expect(onBackResult).toHaveBeenCalledWith({ changed: true, primaryKey: 'u1' });
+  });
+});
+
+it('keeps business ids while excluding runtime markers from every workspace instance', () => {
+  expect(
+    readRuntimePageQuery(
+      '?id=contract-a&filter=open&__locodePreview=draft&__locodeShell=native&token=secret&unit=tenant&applicationId=app',
+    ),
+  ).toEqual({ id: 'contract-a', filter: 'open' });
+  expect(readRuntimePageQuery('?id=legacy-app&contractCode=A', true)).toEqual({
+    contractCode: 'A',
   });
 });

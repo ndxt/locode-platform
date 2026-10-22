@@ -7455,6 +7455,7 @@ const LIFECYCLE_EVENT_CONFIG: Array<{
   { key: 'onLoad', Icon: Box, descriptionKey: 'pageEvents.onLoadDescription' },
   { key: 'onMount', Icon: Columns3, descriptionKey: 'pageEvents.onMountDescription' },
   { key: 'onShow', Icon: RotateCcw, descriptionKey: 'pageEvents.onShowDescription' },
+  { key: 'onRefresh', Icon: RotateCcw, descriptionKey: 'pageEvents.onRefreshDescription' },
   { key: 'onUnmount', Icon: ArrowRight, descriptionKey: 'pageEvents.onUnmountDescription' },
 ];
 
@@ -8734,6 +8735,26 @@ function EventSetter({
           onFilterChange={setActiveEventFilter}
         />
 
+        {shouldShowLifecycleGroup ? (
+          <div className="flex flex-col gap-2 rounded border border-border p-2">
+            <label className="text-[12px]">{t('pageEvents.workspaceTitle')}</label>
+            <ExpressionInput
+              value={typeof schema.workspace?.title === 'string' ? schema.workspace.title : ''}
+              ariaLabel={t('pageEvents.workspaceTitle')}
+              onChange={(value) =>
+                onPatchSchema({ workspace: { ...schema.workspace, title: value } })
+              }
+            />
+            <label className="text-[12px]">{t('pageEvents.workspaceDirty')}</label>
+            <ExpressionInput
+              value={typeof schema.workspace?.dirty === 'string' ? schema.workspace.dirty : ''}
+              ariaLabel={t('pageEvents.workspaceDirty')}
+              onChange={(value) =>
+                onPatchSchema({ workspace: { ...schema.workspace, dirty: value || false } })
+              }
+            />
+          </div>
+        ) : null}
         {shouldShowLifecycleGroup ? (
           <EventSettingGroup
             title={t('pageEvents.lifecycleTitle')}

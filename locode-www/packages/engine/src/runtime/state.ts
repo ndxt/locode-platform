@@ -8,18 +8,30 @@ export interface PageStateController {
   dispatch: (action: StateAction) => void;
 }
 
+function cloneDefault(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(cloneDefault);
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype)
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, cloneDefault(item)]),
+    );
+  return value;
+}
+
 export function createInitialState(page: PageSchema): Record<string, any> {
   const stateDef = page.state ?? {};
   const initial: Record<string, any> = {};
 
   for (const [key, field] of Object.entries(stateDef)) {
-    initial[key] = field?.default ?? null;
+    initial[key] = cloneDefault(field?.default ?? null);
   }
 
   return initial;
 }
 
-export function pageStateReducer(state: Record<string, any>, action: StateAction): Record<string, any> {
+export function pageStateReducer(
+  state: Record<string, any>,
+  action: StateAction,
+): Record<string, any> {
   switch (action.type) {
     case 'SET':
       return setByPathImmutable(state, action.key, action.value);

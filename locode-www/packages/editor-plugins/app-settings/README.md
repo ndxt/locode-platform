@@ -126,3 +126,5 @@ Git 比较固定两个完整提交，只读文件变化清单和两侧原始正�
 
 宿主测试位于 preview 的 project-version-workbench、ApplicationImSettings/ApplicationGitSettings
 和 locode-shell 的 application-im-settings/admin-command-bindings；本包没有独立 test script。
+
+页面工作区设置保存在 appSetUp.workspace，使用原 projectRevision/generation 保存链。菜单打开与复用刷新策略按原生 moduleId 保存到该配置中；菜单列表只读，不把这些策略提交为 ModuleInfo 字段。

@@ -112,3 +112,11 @@ React 页面从 `@shenbi/locode-runtime-components` 导入同一组组件及 `us
 单独提供菜单选中和展开状态；内置框架和 `ApplicationMenu` 使用同一结果。菜单定位只
 匹配后台已经返回的可见菜单，不增加页面、菜单或接口权限。直接打开没有独立菜单且
 没有来源历史的页面仍不推测其归属；不按同名、文件夹、模块或用户角色猜测父菜单。
+
+## 可选页面工作区
+
+`appSetUp.workspace.mode` 缺省为 `single`；`tabs` 在桌面应用框架的唯一 ApplicationOutlet 中启用页签。配置沿用原应用保存接口，菜单策略存入 `menuOverrides[真实moduleId]`，不改变原生菜单授权。旧 navigate 默认当前页签；显式 `to.workspace` 可复用或新开，同页不同参数独立。
+
+工作区区分数据刷新与页面重新加载。页面声明 `lifecycle.onRefresh`；保存成功后的 `refreshTabs` 精确通知来源实例或按 key/pageId 选择已开实例。隐藏页及有未保存内容的页等待激活且 clean 后合并刷新；未声明能力的旧页面不重挂。可选页面 workspace.title/dirty 支持动态标题及未保存保护，Model 子页的 dirty 汇总到所在页签。
+
+每实例独立路由、执行状态及浮层。页签布局在 sessionStorage 中按租户、用户、应用和预览来源隔离，浏览器刷新恢复布局而非表单草稿。浏览器历史语义保持不变，手机壳与独立页面入口沿用原行为。完整写法与生成规则见 [工作区使用说明](../../skills/locode-page/references/workspace-tabs.md)。

@@ -320,7 +320,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read a compact application/module index, full artifact counts, default module IDs and available skills. No draft bodies. Follow modulePage.nextOffset; use file_search then file_read for artifacts. Request includeDescriptions:true only for requirements, optionally one moduleId. Context discovery does not prove runtime permissions or publication.',
+      'Read a compact application/module index, normalized optional application.workspace settings, full artifact counts, default module IDs and available skills. No draft bodies. Follow modulePage.nextOffset; use file_search then file_read for artifacts. Request includeDescriptions:true only for requirements, optionally one moduleId. Context discovery does not prove runtime permissions or publication.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1217,7 +1217,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, and existing embedded tests. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
+      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, optional workspace navigation/refresh/title/dirty declarations, and existing embedded tests. Cross-tab behavior requires application-workspace integration tests; a single-page runner does not establish it. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
     inputSchema: {
       type: 'object',
       properties: {

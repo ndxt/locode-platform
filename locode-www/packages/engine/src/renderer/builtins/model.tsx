@@ -360,6 +360,10 @@ function ModelRuntimeContent(props: ModelContentProps): ReactElement | null {
     accessScopeExplicit: true,
     params: hostParams,
     onEmit,
+    ...(parentCtx.runtime.workspace ? { workspace: parentCtx.runtime.workspace } : {}),
+    ...(parentCtx.runtime.workspaceActive !== undefined
+      ? { workspaceActive: parentCtx.runtime.workspaceActive }
+      : {}),
     ...(parentCtx.runtime.fetcher ? { fetcher: parentCtx.runtime.fetcher } : {}),
     ...(parentCtx.message ? { message: parentCtx.message } : {}),
     ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),

@@ -1653,8 +1653,9 @@ describe('runtime/action-executor', () => {
       body: [{ type: 'setState', key: 'v', value: '{{state.v}}' }],
     };
 
-    const p1 = executeActions([debounceAction], createCtx({ v: 1 }), dispatch, createOptions());
-    const p2 = executeActions([debounceAction], createCtx({ v: 2 }), dispatch, createOptions());
+    const runtimeOptions = createOptions();
+    const p1 = executeActions([debounceAction], createCtx({ v: 1 }), dispatch, runtimeOptions);
+    const p2 = executeActions([debounceAction], createCtx({ v: 2 }), dispatch, runtimeOptions);
 
     await vi.advanceTimersByTimeAsync(100);
     await Promise.all([p1, p2]);

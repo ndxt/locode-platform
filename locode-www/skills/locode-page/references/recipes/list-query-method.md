@@ -46,3 +46,5 @@ the actual list-query API id.
 - Write AntD `sorter.field/order` into `state.sorter`, converting AntD `order` from `ascend/descend` to backend `asc/desc`.
 - Pass filters and pagination through `params`, not direct fetch actions.
 - For custom API response shapes, adapt only the two `onSuccess` assignments.
+
+For optional workspace titles, dirty declarations and save-to-list data refresh, read [workspace tabs](skill://locode-page/references/workspace-tabs.md). Existing routes and embedded Model callbacks remain valid.

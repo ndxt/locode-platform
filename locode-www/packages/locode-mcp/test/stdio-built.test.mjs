@@ -48,6 +48,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
         appName: 'Built stdio test',
         topUnit: 'tenant-built',
         generation: '7',
+        appSetUp: { workspace: { mode: 'tabs' }, privateConfig: 'not-for-context' },
       };
     } else if (url.pathname.endsWith('/app/module/list/app-built-stdio')) {
       data = [];
@@ -139,13 +140,41 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     tool.name.endsWith('save_draft_table_columns'),
   );
   assert.ok(columnsTool.inputSchema.required.includes('expectedFingerprint'));
-  for (const skill of ['locode', 'locode-api', 'locode-flow']) {
+  for (const skill of ['locode', 'locode-api', 'locode-flow', 'locode-page', 'locode-page-theme']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }
   const context = await callTool(rpc, 'context_get', { applicationId: 'app-built-stdio' });
   assert.equal(context.isError, undefined, JSON.stringify(context));
   assert.equal('artifacts' in context.structuredContent.result, false);
+  assert.equal(context.structuredContent.result.application.workspace.mode, 'tabs');
+  assert.equal(JSON.stringify(context.structuredContent.result).includes('not-for-context'), false);
+  const workspaceGuide = await callTool(rpc, toolNames.skillRead, {
+    name: 'locode-page',
+    path: 'references/workspace-tabs.md',
+  });
+  assert.equal(workspaceGuide.isError, undefined, JSON.stringify(workspaceGuide));
+  assert.ok(JSON.stringify(workspaceGuide).includes('onRefresh'));
+  const workspacePage = await callTool(rpc, toolNames.validate, {
+    applicationId: 'app-built-stdio',
+    artifacts: [
+      {
+        fileType: 'page',
+        fileId: 'workspace-built-page',
+        name: 'Workspace page',
+        content: {
+          id: 'workspace-built-page',
+          name: 'Workspace page',
+          body: { component: 'Container', children: [] },
+          workspace: { title: '{{ params.contractCode }}', dirty: '{{ state.changed }}' },
+          lifecycle: { onRefresh: [{ type: 'refreshTabs', target: { key: 'contracts' } }] },
+        },
+      },
+    ],
+  });
+  assert.equal(workspacePage.isError, undefined, JSON.stringify(workspacePage));
+  assert.equal(workspacePage.structuredContent.result.ok, true, JSON.stringify(workspacePage));
+
   const tree = await callTool(rpc, 'file_tree_list', { applicationId: 'app-built-stdio' });
   const treeResult = tree.structuredContent.result;
   assert.equal(treeResult.nodePage.total, 0);

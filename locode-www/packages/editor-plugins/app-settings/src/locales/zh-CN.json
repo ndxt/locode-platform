@@ -263,7 +263,18 @@
     "bottomLeft": "左下角",
     "header": "顶部栏",
     "extensionScripts": "扩展脚本",
-    "enableToEdit": "启用后可编辑"
+    "enableToEdit": "启用后可编辑",
+    "workspaceMode": "页面工作区",
+    "workspaceHelp": "默认单页面。多页签保留页面状态；刷新后恢复页签不恢复未保存表单。",
+    "workspaceSingle": "单页面",
+    "workspaceTabs": "多页签",
+    "workspaceRestore": "刷新后恢复已打开页签",
+    "workspaceMenuPolicies": "菜单打开策略",
+    "workspaceMenuFailed": "菜单读取失败，请重新打开应用设置后重试",
+    "workspaceReuse": "复用已有页签（默认）",
+    "workspaceNew": "总是新开页签",
+    "workspaceCurrent": "当前页签打开",
+    "workspaceRefreshOnReuse": "复用时刷新数据"
   },
   "builtinPages": {
     "loginDefault": {

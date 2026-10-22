@@ -27,6 +27,7 @@ export function DefaultFramework({
   menuItems,
   openKeys,
   menuPageId,
+  menuSelectedKeys,
   handleRuntimeMenuClick,
   setOpenKeys,
   setImHeaderContainer,
@@ -78,7 +79,7 @@ export function DefaultFramework({
               items={menuItems}
               mode="inline"
               openKeys={collapsed ? [] : openKeys}
-              selectedKeys={menuPageId ? [`page-${menuPageId}`] : []}
+              selectedKeys={menuSelectedKeys ?? (menuPageId ? [`page-${menuPageId}`] : [])}
               theme={sideMenuTheme}
               onClick={({ key }) => handleRuntimeMenuClick(String(key))}
               onOpenChange={(keys) => setOpenKeys(keys.map(String))}
@@ -100,7 +101,7 @@ export function DefaultFramework({
                 className="admin-top-menu"
                 items={menuItems}
                 mode="horizontal"
-                selectedKeys={menuPageId ? [`page-${menuPageId}`] : []}
+                selectedKeys={menuSelectedKeys ?? (menuPageId ? [`page-${menuPageId}`] : [])}
                 theme={topMenuTheme}
                 onClick={({ key }) => handleRuntimeMenuClick(String(key))}
               />
@@ -148,6 +149,7 @@ export interface DefaultFrameworkProps {
   openKeys: string[];
   currentPageId: string | undefined;
   menuPageId: string | undefined;
+  menuSelectedKeys?: string[] | undefined;
   handleRuntimeMenuClick: (key: string) => void;
   setOpenKeys: (keys: string[]) => void;
   setImHeaderContainer: (node: HTMLDivElement | null) => void;

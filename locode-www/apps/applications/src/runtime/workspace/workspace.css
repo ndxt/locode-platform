@@ -1,0 +1,86 @@
+.application-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+}
+.application-workspace-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ant-color-border-secondary, #e5e7eb);
+  background: var(--ant-color-bg-container, #fff);
+}
+.application-workspace-tabs {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+  min-width: 0;
+  gap: 4px;
+  scrollbar-width: thin;
+}
+.application-workspace-tab {
+  display: flex;
+  align-items: center;
+  flex: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  max-width: 260px;
+}
+.application-workspace-tab.is-active {
+  background: var(--ant-color-primary-bg, #e6f4ff);
+  border-color: var(--ant-color-primary-border, #91caff);
+}
+.application-workspace-tab button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 7px 9px;
+  font: inherit;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.application-workspace-tab.is-active > button:first-child {
+  color: var(--ant-color-primary, #1677ff);
+}
+.application-workspace-tab .application-workspace-close {
+  padding: 6px;
+  font-size: 11px;
+  flex: none;
+}
+.application-workspace-content {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+.application-workspace-page {
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.application-workspace-page[hidden] {
+  display: none !important;
+}
+.application-workspace-scroll {
+  height: 100%;
+  overflow: auto;
+}
+.application-workspace-overlays {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1000;
+}
+.application-workspace-overlays > * {
+  pointer-events: auto;
+}
+.application-workspace-overlays .ant-modal-mask,
+.application-workspace-overlays .ant-modal-wrap,
+.application-workspace-overlays > .ant-drawer {
+  position: absolute;
+}

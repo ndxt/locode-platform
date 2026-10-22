@@ -105,3 +105,12 @@ fingerprints, independent readback and unknown-receipt recovery are separate fro
 ## API Permissions
 
 The permission plugin can derive API resources from `api-gateway` files through `queryFileOptions('api')`. API permissions use the Gateway start route and method to build keys like `attendance:approval:list:get`. Menu permissions are separate visible-entry keys such as `attendance:approval:list`.
+
+## Application workspace tab policies
+
+The desktop runtime reads optional `appSetUp.workspace.menuOverrides[actualModuleId]` with
+`open: reuse | new | current` and optional boolean `refresh`. These settings are saved through
+application settings, not the native menu mutation payload above. Do not submit workspace policy
+as a menu field or repurpose offline openMode. Read
+[workspace tabs](skill://locode-page/references/workspace-tabs.md). Existing applications default to
+single page and menu grants remain native ModuleInfo/RolePower authorization.

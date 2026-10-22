@@ -1604,6 +1604,22 @@ function validatePage(filePath, doc, { apiMethodsById = new Map() } = {}) {
     return;
   }
   if (doc.type === 'api-gateway') return;
+  if (doc.workspace !== undefined) {
+    const value = doc.workspace;
+    if (!isObject(value)) errors.push(`${filePath}: workspace must be an object`);
+    else if (
+      value.dirty !== undefined &&
+      typeof value.dirty !== 'boolean' &&
+      !(typeof value.dirty === 'string' && /^\s*\{\{[\s\S]*\}\}\s*$/.test(value.dirty)) &&
+      !(
+        isObject(value.dirty) &&
+        (value.dirty.type === 'JSExpression' || value.dirty.__type === 'JSExpression')
+      )
+    ) {
+      errors.push(`${filePath}: workspace.dirty must be a boolean or a full expression`);
+    }
+  }
+
   validateLocodeId(filePath, 'page id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim())
     errors.push(`${filePath}: missing string name`);

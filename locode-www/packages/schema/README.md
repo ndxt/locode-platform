@@ -263,3 +263,7 @@ Recompute presentation with locale in a UI memo dependency. Keep runtime/store/g
 Gateway `sql-run.runParamTypes` 是静态的命名参数类型映射，目前仅支持 `CLOB`。声明值须为字符串或 null，空串为 SQL NULL；重复占位符独立绑定。此配置不改变原 SQL、结果参数、普通参数或事务，也不接收请求提供的 JDBC 类型或 Java 对象。
 
 `collectTableDesignStructureIssues` / `assertTableDesignStructure` define the current live V2 tableDesign envelope and canonical ColumnDef placement. They preserve input bytes and do not prove native source existence. Native source authorization/readback belongs to the backend document write guard; offline nodes/edges are separate proposals.
+
+## 工作区增量合同
+
+`types/workspace.ts` 定义应用工作区配置、navigate.to.workspace、refreshTabs 目标及宿主适配器。PageSchema 可选 workspace.title/dirty 与 lifecycle.onRefresh；字段缺失时保留原单页行为。静态校验、MCP 和 skill 使用同一合同；这些字段不授予页面或接口权限。

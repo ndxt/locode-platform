@@ -314,5 +314,19 @@
   "applicationImSlotRequired": "Header messaging requires ApplicationImEntry in the framework",
   "applicationEmptyEntry": "No business entry is configured or no pages are accessible",
   "applicationLoginDependencyUnauthorized": "A login page dependency requires authentication. Correct its anonymous access configuration.",
-  "applicationFrameworkRecursiveTarget": "A framework page cannot be its own business entry or nested business page"
+  "applicationFrameworkRecursiveTarget": "A framework page cannot be its own business entry or nested business page",
+  "workspaceTabs": "Open pages",
+  "workspaceActions": "Tab actions",
+  "workspaceUnsavedTitle": "Unsaved changes",
+  "workspaceUnsavedContent": "Continuing will discard unsaved changes in the affected pages. Continue?",
+  "workspaceDiscard": "Discard and continue",
+  "workspaceLimit": "Up to 20 tabs can be open. Close a tab first.",
+  "workspaceRefreshFailed": "Data refresh failed. Retry in the target page.",
+  "workspaceRefreshData": "Refresh data",
+  "workspaceReload": "Reload page",
+  "workspaceClose": "Close tab",
+  "workspaceCloseOthers": "Close other tabs",
+  "workspaceCloseRight": "Close tabs to the right",
+  "workspaceCloseAll": "Close all tabs",
+  "workspaceEmpty": "Open a page from the menu to start"
 }

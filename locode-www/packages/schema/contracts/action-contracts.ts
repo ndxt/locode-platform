@@ -393,8 +393,10 @@ const navigate: ActionContract = {
       name: 'to',
       type: 'PropValue',
       required: false,
-      description: '跳转目标',
-      descriptionEn: 'Target route',
+      description:
+        '跳转目标；对象可附加 workspace: {target: current/tab, reuse: match/never, key?, title?, refresh?}，不进入业务参数',
+      descriptionEn:
+        'Route target; optional workspace metadata: target current/tab, reuse match/never, key, title, refresh',
       allowExpression: true,
     },
     replace: {
@@ -423,6 +425,29 @@ const navigate: ActionContract = {
     },
   },
   defaultTemplate: { type: 'navigate', to: '' },
+};
+
+const refreshTabs: ActionContract = {
+  type: 'refreshTabs',
+  displayName: '通知页签刷新数据',
+  displayNameEn: 'Refresh workspace tab data',
+  description: '通知来源页签、指定业务键或指定页面的已开页签执行 onRefresh；后台页激活后合并刷新',
+  descriptionEn:
+    'Request onRefresh on the opener or matching open tabs; inactive tabs refresh when activated',
+  group: 'nav',
+  icon: 'RefreshCw',
+  color: 'var(--color-primary-bg)',
+  params: {
+    target: {
+      name: 'target',
+      type: 'PropValue',
+      required: false,
+      allowExpression: true,
+      description: '省略或 opener：来源实例；{key}：匹配业务键；{pageId}：该页面全部已开实例',
+      descriptionEn: 'opener (default), {key}, or {pageId}; never opens or reloads a page',
+    },
+  },
+  defaultTemplate: { type: 'refreshTabs', target: 'opener' },
 };
 
 const setQuery: ActionContract = {
@@ -1117,6 +1142,7 @@ const emit: ActionContract = {
 // ─── Registry ─────────────────────────────────────────────────────────────────
 
 export const ACTION_CONTRACTS: Record<string, ActionContract> = {
+  refreshTabs,
   // State & Invocation
   setState,
   callMethod,

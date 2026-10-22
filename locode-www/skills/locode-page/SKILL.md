@@ -137,3 +137,5 @@ Preserve validate/diff/stage/commit and independent saved-document readback in t
 artifact/workspace workflow. Batch entry repairs also require parameterized and ordinary opening,
 rerender and asynchronous-dictionary checks from the routed recipe. Initialization never saves
 business data, and adding metadata alone does not prove prefill.
+
+For optional application workspace tabs, record-specific titles, unsaved protection or cross-tab data refresh, read [workspace tabs](references/workspace-tabs.md). Preserve old page behavior unless the new capability is requested.

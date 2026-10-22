@@ -7,6 +7,7 @@ import {
   readApplicationPageReference,
   DEFAULT_FRAMEWORK_PAGE_REFERENCE,
   type ApplicationPageReference,
+  readApplicationWorkspaceConfiguration,
 } from '@shenbi/schema';
 import { builtinFrameworkPages } from '../../builtin_pages/registry';
 import {
@@ -56,6 +57,11 @@ import {
 } from '../runtime-router';
 import type { ApplicationImPlacement } from '@shenbi/im/config';
 import { resolveRuntimeMenuPageId } from '../runtime-menu-context';
+import {
+  ApplicationWorkspace,
+  type ApplicationWorkspaceHandle,
+} from '../workspace/ApplicationWorkspace';
+import type { WorkspacePageSnapshot } from '../workspace/controller';
 
 const ApplicationIm = lazy(() => import('../../im/ApplicationIm'));
 const RuntimeIssueFeedbackModal = lazy(() => import('../../issues/RuntimeIssueFeedbackModal'));
@@ -157,6 +163,8 @@ function useApplicationLayoutSettings(): [
 }
 
 export interface ApplicationRuntimeLayoutProps {
+  workspacePage?: WorkspacePageSnapshot | undefined;
+  onWorkspaceReload?: (() => void) | undefined;
   configuration?: Record<string, unknown> | undefined;
   frameworkPage?: ApplicationPageReference | undefined;
   roleRuntime?: Omit<PlatformApplicationPageProps, 'pageId' | 'role'> | undefined;
@@ -269,12 +277,15 @@ function renderMenuIcon(iconUri: string | undefined): ReactNode {
 function buildModuleMenuItems(
   modules: ApplicationMenuModule[],
   applicationId?: string | undefined,
+  workspaceEnabled = false,
 ): ItemType<MenuItemType>[] {
   const childrenByParent = groupApplicationMenuModulesByParent(modules, applicationId);
 
   const toItem = (moduleInfo: ApplicationMenuModule): ItemType<MenuItemType> => {
     const children = childrenByParent.get(moduleInfo.moduleId) ?? [];
-    const key = getApplicationMenuModuleKey(moduleInfo);
+    const key = workspaceEnabled
+      ? `module-${moduleInfo.moduleId}`
+      : getApplicationMenuModuleKey(moduleInfo);
     return {
       key,
       icon: renderMenuIcon(moduleInfo.iconUri),
@@ -288,6 +299,8 @@ function buildModuleMenuItems(
 }
 
 export function ApplicationRuntimeLayout({
+  workspacePage,
+  onWorkspaceReload,
   configuration,
   frameworkPage = DEFAULT_FRAMEWORK_PAGE_REFERENCE,
   roleRuntime,
@@ -305,6 +318,16 @@ export function ApplicationRuntimeLayout({
   topUnit,
 }: ApplicationRuntimeLayoutProps) {
   useCurrentLocale();
+  const workspaceConfiguration = useMemo(
+    () => readApplicationWorkspaceConfiguration(configuration?.workspace),
+    [configuration?.workspace],
+  );
+  const workspaceEnabled =
+    workspaceConfiguration.mode === 'tabs' && Boolean(applicationId && workspacePage);
+  const workspaceRef = useRef<ApplicationWorkspaceHandle>(null);
+  const guardedLogout = useCallback(async () => {
+    if (!workspaceRef.current || (await workspaceRef.current.confirmLeave())) await onLogout();
+  }, [onLogout]);
   const showIm = Boolean(imEnabled && applicationId && topUnit && user?.userCode);
   const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
@@ -351,7 +374,7 @@ export function ApplicationRuntimeLayout({
         const modules = await loadApplicationMenuModules(currentApplicationId);
         if (!cancelled) {
           setModules(modules);
-          setMenuItems(buildModuleMenuItems(modules, currentApplicationId));
+          setMenuItems(buildModuleMenuItems(modules, currentApplicationId, workspaceEnabled));
         }
       } catch {
         if (!cancelled) {
@@ -369,11 +392,19 @@ export function ApplicationRuntimeLayout({
     return () => {
       cancelled = true;
     };
-  }, [applicationId, user?.userCode]);
+  }, [applicationId, user?.userCode, workspaceEnabled]);
 
   useEffect(() => {
-    setOpenKeys(findApplicationMenuOpenKeysByPageId(modules, menuPageId));
-  }, [menuPageId, modules]);
+    const keys = findApplicationMenuOpenKeysByPageId(modules, menuPageId);
+    setOpenKeys(
+      workspaceEnabled
+        ? keys.map((key) => {
+            const module = modules.find((item) => getApplicationMenuModuleKey(item) === key);
+            return module ? `module-${module.moduleId}` : key;
+          })
+        : keys,
+    );
+  }, [menuPageId, modules, workspaceEnabled]);
 
   useEffect(() => {
     const currentMenu = menuPageId
@@ -384,6 +415,31 @@ export function ApplicationRuntimeLayout({
 
   const handleRuntimeMenuClick = useCallback(
     (key: string) => {
+      if (workspaceEnabled && workspaceRef.current) {
+        const module = key.startsWith('module-')
+          ? modules.find((item) => item.moduleId === key.slice(7))
+          : modules.find((item) => item.pageCode === key.slice(5));
+        if (!module?.pageCode) return;
+        const policy = workspaceConfiguration.menuOverrides[module.moduleId];
+        void workspaceRef.current
+          .open(
+            {
+              pageId: module.pageCode,
+              search: draftPreviewSearch,
+              workspace: {
+                target: policy?.open === 'current' ? 'current' : 'tab',
+                reuse: policy?.open === 'new' ? 'never' : 'match',
+                title: module.moduleName,
+                refresh: policy?.refresh,
+              },
+            },
+            undefined,
+            false,
+            module.moduleId,
+          )
+          .catch(() => undefined);
+        return;
+      }
       const pageId = key.startsWith('page-') ? key.slice(5) : '';
       if (pageId && pageId !== currentPageId) {
         navigate({
@@ -393,7 +449,51 @@ export function ApplicationRuntimeLayout({
         });
       }
     },
-    [applicationId, currentPageId, draftPreviewSearch, navigate],
+    [
+      applicationId,
+      currentPageId,
+      draftPreviewSearch,
+      navigate,
+      modules,
+      workspaceEnabled,
+      workspaceConfiguration,
+    ],
+  );
+
+  const sourceMenuId = (location.state as { __workspace?: { menuId?: string } } | null)?.__workspace
+    ?.menuId;
+  const selectedMenu =
+    modules.find((item) => item.moduleId === sourceMenuId && item.pageCode === menuPageId) ??
+    modules.find((item) => item.pageCode === menuPageId);
+  const selectedMenuKeys = workspaceEnabled
+    ? [selectedMenu?.moduleId].filter(Boolean).map((id) => `module-${id}`)
+    : menuPageId
+      ? [`page-${menuPageId}`]
+      : [];
+  const outlet = workspaceEnabled ? (
+    <ApplicationWorkspace
+      ref={workspaceRef}
+      applicationId={applicationId!}
+      scope={JSON.stringify([
+        topUnit,
+        user?.userCode ?? 'guest',
+        applicationId,
+        draftPreviewSearch,
+      ])}
+      restoreTabs={workspaceConfiguration.restoreTabs}
+      page={{
+        ...workspacePage!,
+        title:
+          selectedMenu?.pageCode === workspacePage?.pageId
+            ? selectedMenu?.moduleName
+            : workspacePage?.title,
+      }}
+      onReload={onWorkspaceReload}
+    >
+      {children}
+    </ApplicationWorkspace>
+  ) : (
+    children
   );
 
   const [slotCounts, setSlotCounts] = useState({ outlet: 0, im: 0 });
@@ -419,7 +519,9 @@ export function ApplicationRuntimeLayout({
     () => ({
       auth: { status: user ? 'authenticated' : 'unauthenticated', user },
       configuration,
-      outlet: children,
+      outlet,
+      menuSelectedKeys: selectedMenuKeys,
+      onMenuClick: handleRuntimeMenuClick,
       menuItems,
       currentPageId,
       menuPageId,
@@ -430,7 +532,7 @@ export function ApplicationRuntimeLayout({
       userMenu: (
         <ApplicationHeader
           user={user}
-          onLogout={onLogout}
+          onLogout={guardedLogout}
           onLogin={onLogin}
           onOpenAppearance={() => setAppearanceOpen(true)}
           onOpenFeedback={
@@ -447,6 +549,8 @@ export function ApplicationRuntimeLayout({
     [
       configuration,
       children,
+      outlet,
+      guardedLogout,
       menuItems,
       currentPageId,
       menuPageId,
@@ -493,13 +597,14 @@ export function ApplicationRuntimeLayout({
             openKeys={openKeys}
             currentPageId={currentPageId}
             menuPageId={menuPageId}
+            menuSelectedKeys={selectedMenuKeys}
             handleRuntimeMenuClick={handleRuntimeMenuClick}
             setOpenKeys={setOpenKeys}
             setImHeaderContainer={setImHeaderContainer}
             topMenuTheme={topMenuTheme}
             settings={settings}
             user={user}
-            onLogout={onLogout}
+            onLogout={guardedLogout}
             onLogin={onLogin}
             setAppearanceOpen={setAppearanceOpen}
             feedbackAvailable={feedbackAvailable}

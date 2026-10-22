@@ -37,3 +37,5 @@ Validate default export, import boundaries and syntax; run supported compile/pre
 verify the requested rendering/input/submit behavior. Distinguish source generation, draft save,
 publication and observed runtime acceptance; report unavailable checks. Other metadata, API, menu
 and workflow artifacts use their own Locode skills.
+
+For application tabs, titles, unsaved protection or data refresh, read the workspace section of [runtime bridge](references/runtime-bridge.md) and [workspace tabs](skill://locode-page/references/workspace-tabs.md). Use the injected bridge rather than browser globals.
