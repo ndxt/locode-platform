@@ -3,7 +3,7 @@ import { i18n } from '@shenbi/i18n';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { Position } from '@xyflow/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import {
   GatewayCanvas,
   buildGatewayDisplayEdges,
@@ -826,7 +826,10 @@ describe('GatewayCanvas', () => {
     const viewport = container.querySelector<HTMLElement>('.react-flow__viewport')!;
     const beforeCenter = viewport.style.transform;
 
-    fireEvent.click(await screen.findByRole('button', { name: /大纲脚本/ }));
+    fireEvent.click(await screen.findByRole('button', { name: '节点统计（1）' }));
+    const summary = await screen.findByRole('dialog', { name: '节点统计' });
+    fireEvent.click(within(summary).getByRole('button', { name: /JS 脚本/ }));
+    fireEvent.click(within(summary).getByRole('button', { name: '大纲脚本' }));
 
     await waitFor(() => expect(viewport.style.transform).not.toBe(beforeCenter));
     expect(viewport.style.transform).not.toContain('NaN');

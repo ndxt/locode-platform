@@ -55,7 +55,12 @@
   },
   "outline": {
     "empty": "No outline is available.",
-    "execution": "Execution outline",
+    "nodeSummary": "Node summary",
+    "viewNodeSummary": "Click to view node summary",
+    "summarySearchNodes": "Search summary nodes",
+    "searchNodes": "Search node names",
+    "noMatches": "No matching nodes",
+    "nodeCount": "Node summary ({{count}})",
     "loopReference": "Return to {{label}}",
     "mergeReference": "Merge into {{label}}",
     "loopHint": "Loop return edge",

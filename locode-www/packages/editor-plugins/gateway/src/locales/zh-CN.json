@@ -55,7 +55,12 @@
   },
   "outline": {
     "empty": "当前没有可展示的大纲。",
-    "execution": "执行大纲",
+    "nodeSummary": "节点统计",
+    "viewNodeSummary": "点击查看节点统计",
+    "summarySearchNodes": "搜索统计节点",
+    "searchNodes": "搜索节点名称",
+    "noMatches": "未找到匹配的节点",
+    "nodeCount": "节点统计（{{count}}）",
     "loopReference": "回到 {{label}}",
     "mergeReference": "汇合到 {{label}}",
     "loopHint": "循环回边",

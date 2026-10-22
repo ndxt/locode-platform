@@ -13,13 +13,14 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
-    "@shenbi/engine": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-plugin-setter": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
+    "@shenbi/engine": "workspace:*",
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "@xyflow/react": "^12.0.0",
+    "antd": "^6.4.5",
     "dagre": "0.8.5",
     "lucide-react": "^0.575.0"
   },

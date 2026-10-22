@@ -120,6 +120,17 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 ## Platform display locale
 
+大纲搜索框右侧扩展区的 Tag 统计当前画布全部实际节点，包含未连接节点，不重复计算循环及汇合引用。
+Tag 悬停提示“点击查看节点统计”，点击后打开统计浮层。浮层按节点类型及契约颜色分组，
+每次打开默认全部折叠，图标显示在分组 Tag 内，分组标题使用紧凑间距；点击节点复用
+大纲的选中和画布聚焦操作并关闭浮层。增删节点即时更新数量，切换文件关闭旧浮层。
+统计标题右侧的搜索独立筛选浮层节点，自动展开匹配分组并显示匹配数量；清空时恢复全部分组并折叠。
+该搜索不改变大纲搜索或全部节点总数，每次打开浮层都会重置。
+
+大纲顶部复用组件面板的 `SidebarSearch`，支持按节点名称搜索，忽略大小写及首尾空格。搜索结果按执行顺序平铺，
+包含未连接节点且不重复列出回边、汇合引用；清空搜索恢复原树形大纲。节点统计始终为
+全部实际节点数。统计入口和搜索框固定，仅节点列表滚动，切换文件清空搜索。
+
 The plugin uses the `pluginGateway` namespace and domain-qualified contract presentations for built-in node names, descriptions, ports and setter help. Language changes update palette, canvas controls, inspector, outline, metadata forms and local diagnostics without replacing the plugin, graph document, debug target or history store. Palette display assets keep their canonical drag payloads; diagnostic IDs depend on stable code/anchor/parameters, not rendered messages.
 
 Saved node labels, config descriptions, expressions, dynamic branch names, default document/node seeds, inferred context schema metadata, API parameter identifiers, backend responses and log bodies retain their original values. These may include Chinese in English mode. Locale projection must never write them back to .api.json.

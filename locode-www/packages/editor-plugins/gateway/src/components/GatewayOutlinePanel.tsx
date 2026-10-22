@@ -1,10 +1,13 @@
-import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n, useCurrentLocale } from '@shenbi/i18n';
 import { gatewayText } from '../i18n';
 import React from 'react';
-import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
+import { Collapse, Popover, Tag, Tooltip } from 'antd';
+import { resolveContractPresentation } from '@shenbi/schema';
+import { getPresentedFileProjection, SidebarSearch, useDiagnosticStore } from '@shenbi/editor-ui';
 import * as LucideIcons from 'lucide-react';
 import { buildGatewayOutlineProjection, type GatewayOutlineItem } from '../gateway-outline';
 import { useGatewaySidebarState } from './gateway-sidebar-state';
+import { NODE_CONTRACTS, type GatewayNode, type GatewayNodeKind } from '../types';
 
 type LucideIconComponent = React.ComponentType<{
   size?: number;
@@ -33,6 +36,160 @@ function shouldIndentChildren(item: GatewayOutlineItem): boolean {
   return item.nodeKind === 'branch' || item.nodeKind === 'loop-start';
 }
 
+function searchOutline(items: GatewayOutlineItem[], query: string): GatewayOutlineItem[] {
+  const term = query.trim().toLocaleLowerCase();
+  if (!term) return items;
+  const matches: GatewayOutlineItem[] = [];
+  const visit = (item: GatewayOutlineItem) => {
+    if (item.kind === 'node' && item.label.toLocaleLowerCase().includes(term)) {
+      matches.push({ ...item, children: [] });
+    }
+    item.children.forEach(visit);
+  };
+  items.forEach(visit);
+  return matches;
+}
+
+function GatewayNodeSummary({
+  nodes,
+  selectedNodeId,
+  onSelectNode,
+}: {
+  nodes: GatewayNode[];
+  selectedNodeId?: string | undefined;
+  onSelectNode?: ((nodeId: string) => void) | undefined;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const [query, setQuery] = React.useState('');
+  const [expandedGroups, setExpandedGroups] = React.useState<string[]>([]);
+  const resultsRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (resultsRef.current) resultsRef.current.scrollTop = 0;
+  }, [query]);
+  const groups = new Map<GatewayNodeKind, GatewayNode[]>();
+  for (const node of nodes) {
+    const group = groups.get(node.data.kind) ?? [];
+    group.push(node);
+    groups.set(node.data.kind, group);
+  }
+  const term = query.trim().toLocaleLowerCase();
+  const visibleGroups = [...groups]
+    .map(
+      ([kind, group]) =>
+        [kind, group.filter((node) => node.data.label.toLocaleLowerCase().includes(term))] as const,
+    )
+    .filter(([, group]) => group.length > 0);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(nextOpen) => {
+        setOpen(nextOpen);
+        if (nextOpen) {
+          setExpandedGroups([]);
+          setQuery('');
+        }
+      }}
+      trigger="click"
+      placement="rightTop"
+      destroyOnHidden
+      title={
+        <div className="gateway-outline-summary__heading">
+          <span>{gatewayText('outline.nodeSummary')}</span>
+          <SidebarSearch
+            placeholder={gatewayText('outline.searchNodes')}
+            aria-label={gatewayText('outline.summarySearchNodes')}
+            value={query}
+            onChange={(event) => {
+              const value = event.target.value;
+              const nextTerm = value.trim().toLocaleLowerCase();
+              setQuery(value);
+              setExpandedGroups(
+                nextTerm
+                  ? [...groups]
+                      .filter(([, group]) =>
+                        group.some((node) =>
+                          node.data.label.toLocaleLowerCase().includes(nextTerm),
+                        ),
+                      )
+                      .map(([kind]) => kind)
+                  : [],
+              );
+            }}
+          />
+        </div>
+      }
+      content={
+        <div
+          className="gateway-outline-summary"
+          ref={resultsRef}
+          role="dialog"
+          aria-label={gatewayText('outline.nodeSummary')}
+        >
+          {visibleGroups.length === 0 ? (
+            <div className="gateway-sidebar__empty">{gatewayText('outline.noMatches')}</div>
+          ) : null}
+          <Collapse
+            ghost
+            size="small"
+            activeKey={expandedGroups}
+            onChange={setExpandedGroups}
+            items={visibleGroups.map(([kind, group]) => {
+              const contract = NODE_CONTRACTS[kind];
+              const typeLabel = contract
+                ? (resolveContractPresentation(
+                    contract,
+                    i18n.language === 'en-US' ? 'en-US' : 'zh-CN',
+                    'gateway',
+                  ).displayNameKey ?? kind)
+                : kind;
+              return {
+                key: kind,
+                label: (
+                  <Tag
+                    className="gateway-outline-summary__group"
+                    color={contract?.color ?? 'default'}
+                    icon={renderNodeIcon(contract?.icon)}
+                  >
+                    {typeLabel}
+                  </Tag>
+                ),
+                extra: <span className="gateway-outline-summary__total">{group.length}</span>,
+                children: group.map((node) => (
+                  <button
+                    key={node.id}
+                    type="button"
+                    className="gateway-outline__row"
+                    aria-pressed={selectedNodeId === node.id}
+                    title={node.data.label || typeLabel}
+                    onClick={() => {
+                      onSelectNode?.(node.id);
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="gateway-outline__label">{node.data.label || typeLabel}</span>
+                  </button>
+                )),
+              };
+            })}
+          />
+        </div>
+      }
+    >
+      <Tooltip title={open ? null : gatewayText('outline.viewNodeSummary')}>
+        <button
+          type="button"
+          className="gateway-outline__count"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-label={gatewayText('outline.nodeCount', { count: nodes.length })}
+        >
+          <Tag color="blue">{nodes.length}</Tag>
+        </button>
+      </Tooltip>
+    </Popover>
+  );
+}
+
 function OutlineRow({
   item,
   depth,
@@ -57,7 +214,7 @@ function OutlineRow({
       <button
         type="button"
         className={`gateway-outline__row${isSelected ? ' gateway-outline__row--selected' : ''}${errorCount > 0 ? ' gateway-outline__row--error' : ''}`}
-        style={{ paddingLeft: 12 + depth * 16 }}
+        style={{ paddingLeft: 5 + depth * 16 }}
         title={errorCount > 0 && item.nodeId ? nodeFirstMessage[item.nodeId] : item.hint}
         disabled={!isClickable}
         onClick={() => {
@@ -100,6 +257,12 @@ export function GatewayOutlinePanel() {
   useCurrentLocale();
   const sidebarState = useGatewaySidebarState();
   const fileId = sidebarState.fileId;
+  const [query, setQuery] = React.useState('');
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => setQuery(''), [fileId]);
+  React.useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [fileId, query]);
   const nodes = sidebarState.nodes;
   const edges = sidebarState.edges;
   const diagnosticUpdatedAt = useDiagnosticStore((state) =>
@@ -128,13 +291,31 @@ export function GatewayOutlinePanel() {
       targetHandle: edge.targetHandle ?? '',
     })),
   });
+  const visibleOutline = searchOutline(outline.tree, query);
 
   return (
-    <div className="gateway-sidebar">
+    <div className="gateway-sidebar gateway-sidebar--outline">
       <div className="gateway-sidebar__section">
-        <div className="gateway-sidebar__section-title">{gatewayText('outline.execution')}</div>
-        <div className="gateway-outline">
-          {outline.tree.map((item) => (
+        <SidebarSearch
+          className="gateway-outline__search"
+          placeholder={gatewayText('outline.searchNodes')}
+          aria-label={gatewayText('outline.searchNodes')}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          addonAfter={
+            <GatewayNodeSummary
+              key={fileId}
+              nodes={nodes}
+              selectedNodeId={sidebarState.selectedNodeId}
+              onSelectNode={sidebarState.onSelectNode}
+            />
+          }
+        />
+        <div className="gateway-outline" ref={listRef}>
+          {visibleOutline.length === 0 ? (
+            <div className="gateway-sidebar__empty">{gatewayText('outline.noMatches')}</div>
+          ) : null}
+          {visibleOutline.map((item) => (
             <OutlineRow
               key={item.id}
               item={item}
