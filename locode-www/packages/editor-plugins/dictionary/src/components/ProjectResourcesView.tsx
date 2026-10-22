@@ -1,7 +1,11 @@
 import { dictionaryText, useDictionaryLocale } from '../i18n';
 import { createDisplayError, useDisplayMessageState } from '@shenbi/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginCommandAccess,
+  projectWriteHeaders,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import {
   ApplicationResourcesSection,
   normalizeApplicationResource,
@@ -20,6 +24,23 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
   const applicationId = context.backend?.applicationId?.trim() ?? '';
   const topUnit = context.backend?.topUnit?.trim() ?? '';
   const commands = useMemo(() => getPluginCommandAccess(context), [context]);
+  const scope = useMemo(
+    () => ({ applicationId, topUnit, generation: undefined as string | undefined }),
+    [applicationId, topUnit, context.backend, commands],
+  );
+  const scopeRef = useRef<typeof scope | null>(scope);
+  scopeRef.current = scope;
+  const captureGeneration = () => {
+    if (scopeRef.current !== scope)
+      throw new DOMException('Workspace context changed', 'AbortError');
+    const generation = projectWriteHeaders(context.backend?.captureProjectGeneration?.())[
+      'X-Project-Generation'
+    ]!;
+    if (scope.generation !== undefined && scope.generation !== generation)
+      throw createDisplayError(() => dictionaryText('projectGenerationChanged'));
+    scope.generation ??= generation;
+    return scope.generation;
+  };
   const [rows, setRows] = useState<AdminApplicationResourceRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
@@ -38,36 +59,48 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
     }
     setLoading(true);
     try {
+      const generation = projectWriteHeaders(context.backend?.captureProjectGeneration?.())[
+        'X-Project-Generation'
+      ]!;
+      if (scope.generation !== undefined && scope.generation !== generation)
+        throw createDisplayError(() => dictionaryText('projectGenerationChanged'));
+      scope.generation ??= generation;
       const payload = await commands.execute('locode.admin.application.listServices', {
         applicationId,
       });
-      if (requestVersion !== version.current) return;
+      if (requestVersion !== version.current || scopeRef.current !== scope) return;
       setRows(resourceRows(payload));
       setReady(true);
     } catch (cause) {
-      if (requestVersion === version.current) {
+      if (requestVersion === version.current && scopeRef.current === scope) {
         setError(() =>
           cause instanceof Error ? cause.message : dictionaryText('resourceReadFailed'),
         );
       }
     } finally {
-      if (requestVersion === version.current) setLoading(false);
+      if (requestVersion === version.current && scopeRef.current === scope) setLoading(false);
     }
-  }, [applicationId, commands, context.backend?.request]);
+  }, [applicationId, commands, context.backend, scope]);
 
   useEffect(() => {
+    scopeRef.current = scope;
     setRows([]);
+    setCreating(false);
+    setSaving(false);
     void reload();
     return () => {
       version.current += 1;
+      if (scopeRef.current === scope) scopeRef.current = null;
     };
-  }, [reload]);
+  }, [reload, scope]);
 
   const refreshWorkspace = async () => {
     try {
+      if (scopeRef.current !== scope) return;
       await commands.execute('fs.refreshTree');
     } catch {
-      context.notifications?.warning?.(dictionaryText('fileRefreshFailed'));
+      if (scopeRef.current === scope)
+        context.notifications?.warning?.(dictionaryText('fileRefreshFailed'));
     }
   };
 
@@ -75,19 +108,23 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
     if (!ready || creating || saving) return;
     setCreating(true);
     try {
+      const expectedGeneration = captureGeneration();
       await commands.execute('locode.admin.application.createLocalDatabase', {
         applicationId,
         topUnit,
+        expectedGeneration,
       });
+      if (scopeRef.current !== scope) return;
       context.notifications?.success?.(dictionaryText('databaseCreated'));
       await reload();
       await refreshWorkspace();
     } catch (cause) {
-      context.notifications?.error?.(
-        cause instanceof Error ? cause.message : dictionaryText('databaseCreateFailed'),
-      );
+      if (scopeRef.current === scope)
+        context.notifications?.error?.(
+          cause instanceof Error ? cause.message : dictionaryText('databaseCreateFailed'),
+        );
     } finally {
-      setCreating(false);
+      if (scopeRef.current === scope) setCreating(false);
     }
   };
 
@@ -95,19 +132,23 @@ export function ProjectResourcesView({ context }: { context: PluginContext }) {
     if (!ready || creating || saving) return;
     setSaving(true);
     try {
+      const expectedGeneration = captureGeneration();
       await commands.execute('locode.admin.application.removeDispense', {
         applicationId,
+        expectedGeneration,
         resourceId: row.serviceId || row.resourceId,
       });
+      if (scopeRef.current !== scope) return;
       context.notifications?.success?.(dictionaryText('associationRemoved'));
       await reload();
       await refreshWorkspace();
     } catch (cause) {
-      context.notifications?.error?.(
-        cause instanceof Error ? cause.message : dictionaryText('associationRemoveFailed'),
-      );
+      if (scopeRef.current === scope)
+        context.notifications?.error?.(
+          cause instanceof Error ? cause.message : dictionaryText('associationRemoveFailed'),
+        );
     } finally {
-      setSaving(false);
+      if (scopeRef.current === scope) setSaving(false);
     }
   };
 

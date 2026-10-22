@@ -41,5 +41,7 @@
   "addLocalDatabase": "添加本地文件数据库",
   "unsupportedDictionaryAction": "未实现的字典动作：{{action}}",
   "unsupportedValidationAction": "未实现的校验规则动作：{{action}}",
-  "unsupportedExpressionAction": "未实现的权限表达式动作：{{action}}"
+  "unsupportedExpressionAction": "未实现的权限表达式动作：{{action}}",
+  "projectGenerationChanged": "项目版本已变化，请重新打开工作区后操作。",
+  "resourceCreatedButNotAssociated": "资源已创建但未关联项目，资源标识：{{resourceId}}。请通过项目管理引入该资源，勿重复创建。"
 }

@@ -483,6 +483,15 @@ export function AdminValidationRuleView({
         ? await invoke('create', payload)
         : await invoke('update', payload);
       if (!result.ok) {
+        if (
+          result.data &&
+          typeof result.data === 'object' &&
+          'resourceCreated' in result.data &&
+          result.data.resourceCreated === true
+        ) {
+          setDraft(null);
+          setSelectedId('');
+        }
         notifyWarning(result.reason ?? adminText('failedToSaveTheValidationRule'));
         return;
       }

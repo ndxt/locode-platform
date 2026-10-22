@@ -1120,6 +1120,7 @@ export function AdminDatabaseView({
   const [rows, setRows] = useState<AdminDatabaseRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [listError, setListError] = useState('');
   const [filtersDraft, setFiltersDraft] = useState<AdminDatabaseFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<AdminDatabaseFilters>(EMPTY_FILTERS);
   const [pagination, setPagination] = useState<AdminListPaginationState>({
@@ -1132,6 +1133,7 @@ export function AdminDatabaseView({
   const [selectedTableRows, setSelectedTableRows] = useState<AdminDatabaseTableRow[]>([]);
   const [tableTotal, setTableTotal] = useState(0);
   const [tableLoading, setTableLoading] = useState(false);
+  const [metadataReady, setMetadataReady] = useState(false);
   const [tableFiltersDraft, setTableFiltersDraft] =
     useState<AdminDatabaseTableFilters>(EMPTY_TABLE_FILTERS);
   const [tableFilters, setTableFilters] = useState<AdminDatabaseTableFilters>(EMPTY_TABLE_FILTERS);
@@ -1222,6 +1224,25 @@ export function AdminDatabaseView({
   const pageModuleRef = useRef(pageModule);
   const pluginContextRef = useRef(pluginContext);
   const listInFlightKeyRef = useRef('');
+  const listRequestIdRef = useRef(0);
+  const listScopeKey = JSON.stringify([
+    pageModule.hostNamespace,
+    pageModule.viewId,
+    runtimeContext?.topUnit ?? pluginContext.backend?.topUnit,
+    runtimeContext?.userCode ?? pluginContext.backend?.userCode,
+  ]);
+  const listScopeRef = useRef({ key: listScopeKey, active: true });
+  if (listScopeRef.current.key !== listScopeKey) {
+    listScopeRef.current = { key: listScopeKey, active: true };
+    listInFlightKeyRef.current = '';
+  }
+  useEffect(() => {
+    const scope = listScopeRef.current;
+    scope.active = true;
+    return () => {
+      scope.active = false;
+    };
+  }, [listScopeKey]);
   const tableInFlightKeyRef = useRef('');
   const tableRequestIdRef = useRef(0);
   const initializedListViewKeyRef = useRef('');
@@ -1466,30 +1487,36 @@ export function AdminDatabaseView({
 
   const loadList = useCallback(
     async (nextFilters = filters, nextPagination = pagination, force = false) => {
-      const requestKey = JSON.stringify({ nextFilters, nextPagination });
+      const scope = listScopeRef.current;
+      const requestKey = JSON.stringify({ scope: scope.key, nextFilters, nextPagination });
       if (!force && listInFlightKeyRef.current === requestKey) return;
+      const requestId = ++listRequestIdRef.current;
+      const isCurrent = () =>
+        scope.active && scope === listScopeRef.current && requestId === listRequestIdRef.current;
       listInFlightKeyRef.current = requestKey;
       setLoading(true);
+      setListError('');
       try {
         const result = await invoke('list', {
           query: nextFilters,
-          page: {
-            pageNo: nextPagination.current,
-            pageSize: nextPagination.pageSize,
-          },
+          page: { pageNo: nextPagination.current, pageSize: nextPagination.pageSize },
         });
-        if (!result.ok) {
-          setRows([]);
-          setTotal(0);
-          void message.warning(result.reason ?? adminText('failedToLoadDataAndServices'));
-          return;
-        }
+        if (!isCurrent()) return;
+        if (!result.ok) throw new Error(result.reason ?? adminText('failedToLoadDataAndServices'));
         const nextRows = normalizeDatabases(result.data);
         setRows(nextRows);
         setTotal(extractTotal(result.data, nextRows.length));
+      } catch (error) {
+        if (!isCurrent()) return;
+        const reason =
+          error instanceof Error ? error.message : adminText('failedToLoadDataAndServices');
+        setListError(reason);
+        void message.warning(reason);
       } finally {
-        listInFlightKeyRef.current = '';
-        setLoading(false);
+        if (isCurrent()) {
+          listInFlightKeyRef.current = '';
+          setLoading(false);
+        }
       }
     },
     [filters, invoke, message, pagination],
@@ -1512,6 +1539,7 @@ export function AdminDatabaseView({
       const requestId = ++tableRequestIdRef.current;
       tableInFlightKeyRef.current = requestKey;
       setTableLoading(true);
+      setMetadataReady(false);
       try {
         const result = await invoke('list', {
           scope: 'tables',
@@ -1530,6 +1558,7 @@ export function AdminDatabaseView({
           return;
         }
         const nextRows = normalizeTables(result.data);
+        setMetadataReady(true);
         setTableRows(nextRows);
         setTableTotal(extractTotal(result.data, nextRows.length));
       } finally {
@@ -1564,16 +1593,20 @@ export function AdminDatabaseView({
 
   const startEditDatabase = useCallback(
     async (row: AdminDatabaseRow) => {
+      const scope = listScopeRef.current;
       let detail = row;
       const result = await invoke('detail', { record: row });
-      if (result.ok) {
-        detail = normalizeDatabase(unwrapPayload(result.data)) ?? row;
+      if (!scope.active || scope !== listScopeRef.current) return;
+      if (!result.ok) {
+        void message.warning(result.reason ?? adminText('failedToLoadDataAndServices'));
+        return;
       }
+      detail = normalizeDatabase(unwrapPayload(result.data)) ?? row;
       setActiveDatabase(detail);
       setEditingKey(row.key);
       databaseForm.setFieldsValue({ [row.key]: buildDatabaseValues(detail) });
     },
-    [databaseForm, invoke],
+    [databaseForm, invoke, message],
   );
 
   const cancelDatabaseEdit = useCallback(() => {
@@ -1586,13 +1619,15 @@ export function AdminDatabaseView({
 
   const saveDatabase = useCallback(
     async (row: AdminDatabaseRow) => {
+      const scope = listScopeRef.current;
       const values = (await databaseForm.validateFields())[row.key];
-      if (!values) return;
+      if (!values || !scope.active || scope !== listScopeRef.current) return;
       const isNew = row.key === NEW_DATABASE_KEY;
       const record = buildDatabasePayload(values, isNew ? null : row);
       const result = await invoke(isNew ? 'create' : 'update', {
         record,
       });
+      if (!scope.active || scope !== listScopeRef.current) return;
       if (!result.ok) {
         void message.error(result.reason ?? adminText('failedToSaveTheResource'));
         return;
@@ -1721,7 +1756,7 @@ export function AdminDatabaseView({
     | undefined;
   const metadataDatabase =
     !selectionMode && selectedDatabase?.serviceType === 'D' ? selectedDatabase : null;
-  const metadataActionDisabled = !metadataDatabase;
+  const metadataActionDisabled = !metadataDatabase || !metadataReady;
   const metadataDatabaseName =
     metadataDatabase?.serviceName ||
     metadataDatabase?.serviceId ||
@@ -3667,12 +3702,21 @@ export function AdminDatabaseView({
   );
 
   useEffect(() => {
-    const viewKey = `${pageModule.hostNamespace}:${pageModule.viewId}`;
+    const viewKey = listScopeKey;
     if (initializedListViewKeyRef.current === viewKey) return;
     initializedListViewKeyRef.current = viewKey;
+    setRows([]);
+    setTotal(0);
+    setListError('');
+    setActiveDatabase(null);
+    setMetadataReady(false);
+    setEditingKey('');
+    setTableRows([]);
+    setSelectedTableRows([]);
+    tableRequestIdRef.current += 1;
     void loadList(filters, pagination);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageModule.hostNamespace, pageModule.viewId]);
+  }, [listScopeKey]);
 
   useEffect(() => {
     if (isReadOnly) {
@@ -3775,6 +3819,8 @@ export function AdminDatabaseView({
         <div style={{ padding: '0 10px 8px', flexShrink: 0 }}>{selectionAction}</div>
       ) : null}
 
+      {listError && <Alert type="error" showIcon title={listError} />}
+
       <AdminPaginatedBlock
         paginationState={pagination}
         total={total}
@@ -3817,7 +3863,11 @@ export function AdminDatabaseView({
             loading={loading}
             pagination={paginationConfig}
             scroll={{ y: 'calc(100vh - 220px)' }}
-            locale={{ emptyText: loading ? adminText('loading') : adminText('noDataOrServices') }}
+            locale={{
+              emptyText: loading
+                ? adminText('loading')
+                : listError || adminText('noDataOrServices'),
+            }}
           />
         )}
       </AdminPaginatedBlock>
@@ -3939,7 +3989,7 @@ export function AdminDatabaseView({
                     size="small"
                     placeholder={adminText('searchByTableNameOrChineseName')}
                     value={tableFiltersDraft.likeTableNameOrLabel}
-                    disabled={metadataActionDisabled}
+                    disabled={!metadataDatabase}
                     onChange={(event) =>
                       setTableFiltersDraft((previous) => ({
                         ...previous,
@@ -3954,7 +4004,7 @@ export function AdminDatabaseView({
                     placeholder={adminText('type')}
                     options={TABLE_TYPE_OPTIONS.map((option) => ({ ...option }))}
                     value={tableFiltersDraft.tableType || undefined}
-                    disabled={metadataActionDisabled}
+                    disabled={!metadataDatabase}
                     onChange={(value) =>
                       setTableFiltersDraft((previous) => ({ ...previous, tableType: value ?? '' }))
                     }
@@ -3965,7 +4015,7 @@ export function AdminDatabaseView({
                     placeholder={adminText('status')}
                     options={TABLE_STATUS_OPTIONS.map((option) => ({ ...option }))}
                     value={tableFiltersDraft.publishStatus || undefined}
-                    disabled={metadataActionDisabled}
+                    disabled={!metadataDatabase}
                     onChange={(value) =>
                       setTableFiltersDraft((previous) => ({
                         ...previous,
@@ -3979,7 +4029,7 @@ export function AdminDatabaseView({
                       type="primary"
                       className="admin-icon-button"
                       icon={<Search size={14} />}
-                      disabled={metadataActionDisabled}
+                      disabled={!metadataDatabase}
                       onClick={applyTableFilters}
                     >
                       {adminText('search')}
@@ -3988,7 +4038,7 @@ export function AdminDatabaseView({
                       size="small"
                       className="admin-icon-button"
                       icon={<RotateCcw size={14} />}
-                      disabled={metadataActionDisabled}
+                      disabled={!metadataDatabase}
                       onClick={resetTableFilters}
                     >
                       {adminText('reset')}

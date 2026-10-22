@@ -1,11 +1,12 @@
 {
   "name": "shenbi",
-  "version": "0.1.67",
+  "version": "0.1.68",
   "description": "",
   "main": "index.js",
   "scripts": {
     "test": "pnpm -r run test",
     "skills:pack": "node scripts/package-skills.mjs",
+    "package:jituo:offline": "node scripts/package-jituo-offline.mjs",
     "skills:check": "node packages/locode-skills/scripts/check-skills.mjs",
     "skills:sync:locode": "node scripts/sync-locode-skills.mjs",
     "skills:check-contracts": "node scripts/check-locode-skill-contract-drift.mjs",

@@ -1,0 +1,129 @@
+# No company development database, Redis or ES addresses are used by this profile.
+server:
+  port: 8080
+  forward-headers-strategy: framework
+  servlet:
+    context-path: /apis
+spring:
+  application:
+    name: locode-apis
+  servlet:
+    multipart:
+      max-file-size: 100MB
+      max-request-size: 1000MB
+  freemarker:
+    check-template-location: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+dde:
+  job:
+    time-zone: Asia/Shanghai
+framework:
+  app:
+    home: /data/locode
+    temp-dir: /data/locode/temp
+    file-dir: /data/locode/files
+    file-db-dir: /data/locode/dbs
+    repo-dir: /data/locode/repo
+    log-dir: /data/locode/logs
+    psw-encrypt-type: BCrypt
+    psw-validity-period: 180
+  jdbc:
+    driver: com.mysql.cj.jdbc.Driver
+    url: jdbc:mysql://mysql:3306/${MYSQL_DATABASE:locode}?characterEncoding=UTF-8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
+    username: ${MYSQL_USER:locode}
+    password: ${MYSQL_PASSWORD}
+    maximum-pool-size: 10
+    minimum-idle: 1
+    connection-test-query: SELECT 1
+    pool-name: HikariPool-jituo
+  cache-redis:
+    enabled: true
+    host: redis
+    port: 6379
+    password: ${REDIS_PASSWORD}
+    database: 0
+  session-redis:
+    enabled: true
+    host: redis
+    port: 6379
+    password: ${REDIS_PASSWORD}
+    database: 1
+  session:
+    cookie-secure: ${LOCODE_COOKIE_SECURE:false}
+    cookie-http-only: true
+    cookie-path: /
+    cookie-same-site: Lax
+    web-max-concurrent-login: -1
+    mobile-max-concurrent-login: 1
+    max-try-times: 5
+    lock-minutes: 15
+  elastic-search:
+    enabled: false
+  encrypt:
+    userinfo:
+      algorithm: none
+      key: ''
+      fields: []
+  email-service:
+    smtp-host: localhost
+    smtp-port: 25
+    smtp-user: ''
+    smtp-password: ''
+  aliyun-sms-service:
+    access-key: ''
+    access-secret: ''
+    endpoint: ''
+    region: ''
+    sms-signature: ''
+    sms-template:
+      register: ''
+      validate: ''
+  aliyun-mt-service:
+    access-key: ''
+    access-secret: ''
+    endpoint: ''
+    region: ''
+  msg-push-config:
+    enable: false
+  websocket:
+    allowed-origins:
+      - ${LOCODE_PUBLIC_ORIGIN:http://localhost:8088}
+  cors:
+    enabled: true
+    allowed-origins:
+      - ${LOCODE_PUBLIC_ORIGIN:http://localhost:8088}
+    allowed-methods: GET,POST,PUT,DELETE,OPTIONS
+    allowed-headers: '*'
+    allow-credentials: true
+  csrf:
+    enabled: true
+  xss:
+    enabled: true
+    exclude-paths:
+      - /apis/page/info/draft
+      - /apis/flow/define/draft
+      - /apis/app/info/requirement
+      - /apis/app/module/tableDesign
+      - /apis/app/module/requirement
+      - /apis/pm/help
+  rate-limit:
+    enabled: false
+  default-values:
+    tenant:
+      use-limit-days: 365
+      user-number-limit: 10
+      unit-number-limit: 5
+      app-number-limit: 2
+      service-number-limit: 2
+      file-space-limit: 5000000000
+      data-space-limit: 5
+auth:
+  login-captcha:
+    enabled: ${LOCODE_LOGIN_CAPTCHA_ENABLED:true}
+  sso:
+    callback-base-url: ${LOCODE_SSO_CALLBACK_BASE_URL:}
+  m2m:
+    enabled: false

@@ -120,6 +120,7 @@ export interface BackendAccess {
   userCode?: string | undefined;
   captureProjectGeneration?: (() => string | undefined) | undefined;
   expectedGeneration?: string | undefined;
+  assertCurrent?: (() => void) | undefined;
   canRequest: () => boolean;
   request: <T>(path: string, options?: BackendRequestOptions) => Promise<T> | undefined;
 }
@@ -1068,31 +1069,57 @@ function assertKnownBackendRoleCodes(
   }
 }
 
+function freezeBackendWriteAccess(backend: BackendAccess): BackendAccess {
+  if (backend.expectedGeneration !== undefined) {
+    backend.assertCurrent?.();
+    return backend;
+  }
+  const expectedGeneration = projectWriteHeaders(backend.captureProjectGeneration?.())[
+    'X-Project-Generation'
+  ]!;
+  const assertCurrent = () => {
+    backend.assertCurrent?.();
+    if (backend.captureProjectGeneration?.() !== expectedGeneration)
+      throw createDisplayError(() => permissionText('projectWriteContextChanged'));
+  };
+  return {
+    ...backend,
+    expectedGeneration,
+    assertCurrent,
+    request: <T,>(path: string, options?: BackendRequestOptions) => {
+      assertCurrent();
+      return backend.request<T>(path, options)?.then((value) => {
+        assertCurrent();
+        return value;
+      });
+    },
+  };
+}
+
 async function requestBackend<T>(
   backendAccess: BackendAccess,
   path: string,
   options?: BackendRequestOptions,
 ): Promise<T> {
-  const result = backendAccess.request<T>(
+  const write = options?.method && options.method !== 'GET';
+  const access = write ? freezeBackendWriteAccess(backendAccess) : backendAccess;
+  access.assertCurrent?.();
+  const result = access.request<T>(
     path,
-    options?.method && options.method !== 'GET'
+    write
       ? {
           ...options,
-          headers: {
-            ...options.headers,
-            ...projectWriteHeaders(
-              backendAccess.expectedGeneration ?? backendAccess.captureProjectGeneration?.(),
-            ),
-          },
+          headers: { ...options.headers, ...projectWriteHeaders(access.expectedGeneration) },
         }
       : options,
   );
-  if (!result) {
+  if (!result)
     throw createDisplayError(() =>
       permissionText('backendRequestsAreUnavailableInThisEnvironment'),
     );
-  }
-  return await result;
+  const value = await result;
+  access.assertCurrent?.();
+  return value;
 }
 
 async function loadBackendPermissionMenus(
@@ -1145,6 +1172,7 @@ async function createBackendMenuModule(
   applicationId: string,
   item: PermissionMenuItem,
 ): Promise<PermissionMenuItem> {
+  backendAccess = freezeBackendWriteAccess(backendAccess);
   const response = await requestBackend<unknown>(backendAccess, '/app/module', {
     method: 'POST',
     body: buildBackendModuleBody(backendAccess, applicationId, item),
@@ -1168,6 +1196,7 @@ async function updateBackendMenuModule(
   applicationId: string,
   item: PermissionMenuItem,
 ): Promise<void> {
+  backendAccess = freezeBackendWriteAccess(backendAccess);
   await requestBackend<unknown>(backendAccess, '/app/module', {
     method: 'PUT',
     body: buildBackendModuleBody(backendAccess, applicationId, item),
@@ -1222,6 +1251,7 @@ async function saveBackendMenuRoleCodeGrants(
   manageableRoleCodes: Set<string>,
   selectedRoleCodes: string[],
 ): Promise<string[]> {
+  backendAccess = freezeBackendWriteAccess(backendAccess);
   const topUnit = getBackendTopUnit(backendAccess);
   if (!topUnit) {
     throw createDisplayError(() =>
@@ -1281,6 +1311,7 @@ export async function syncGeneratedPermissionMenus(
     throw createDisplayError(() => permissionText('noMenuConfigurationToSynchronize'));
   }
 
+  backendAccess = freezeBackendWriteAccess(backendAccess);
   const existingMenus = await loadBackendPermissionMenus(backendAccess, applicationId);
   const existingMenuIds = new Set(flattenPermissionMenus(existingMenus).map((item) => item.id));
   const normalizedMenus = normalizeMenuOrders(payload.menus);
@@ -1397,6 +1428,7 @@ async function persistBackendMenuOrderChanges(
   previousMenus: PermissionMenuItem[],
   nextMenus: PermissionMenuItem[],
 ): Promise<void> {
+  backendAccess = freezeBackendWriteAccess(backendAccess);
   const previousById = new Map(
     flattenPermissionMenus(previousMenus).map((item) => [item.id, item]),
   );
@@ -1573,26 +1605,51 @@ export function MenuManagementView({
   const locale = usePermissionLocale();
   const backendRequestRef = useRef(context.backend?.request);
   const notificationsRef = useRef(context.notifications);
+  const backendCaptureRef = useRef(context.backend?.captureProjectGeneration);
+  backendCaptureRef.current = context.backend?.captureProjectGeneration;
   backendRequestRef.current = context.backend?.request;
   notificationsRef.current = context.notifications;
   const backendApplicationId = context.backend?.applicationId?.trim() || undefined;
   const backendTopUnit = context.backend?.topUnit?.trim() || undefined;
   const backendUserCode = context.backend?.userCode?.trim() || undefined;
   const backendCanRequest = Boolean(context.backend?.request);
-  const backendAccess = useMemo<BackendAccess>(
-    () => ({
+  const backendScopeRef = useRef({
+    applicationId: backendApplicationId,
+    topUnit: backendTopUnit,
+    userCode: backendUserCode,
+  });
+  if (
+    backendScopeRef.current.applicationId !== backendApplicationId ||
+    backendScopeRef.current.topUnit !== backendTopUnit ||
+    backendScopeRef.current.userCode !== backendUserCode
+  )
+    backendScopeRef.current = {
       applicationId: backendApplicationId,
       topUnit: backendTopUnit,
       userCode: backendUserCode,
-      captureProjectGeneration: () => context.backend?.captureProjectGeneration?.(),
+    };
+  const backendAccess = useMemo<BackendAccess>(() => {
+    const scope = backendScopeRef.current;
+    return {
+      applicationId: backendApplicationId,
+      topUnit: backendTopUnit,
+      userCode: backendUserCode,
+      captureProjectGeneration: () => {
+        if (scope !== backendScopeRef.current)
+          throw new DOMException('Workspace context changed', 'AbortError');
+        return backendCaptureRef.current?.();
+      },
       canRequest: () => backendCanRequest,
+      assertCurrent: () => {
+        if (scope !== backendScopeRef.current)
+          throw new DOMException('Workspace context changed', 'AbortError');
+      },
       request: <T,>(path: string, options?: BackendRequestOptions) => {
         const request = backendRequestRef.current;
         return request?.<T>(path, options);
       },
-    }),
-    [backendApplicationId, backendCanRequest, backendTopUnit, backendUserCode],
-  );
+    };
+  }, [backendApplicationId, backendCanRequest, backendTopUnit, backendUserCode]);
   const storageAccess = useMemo(
     () => getPluginStorageAccess(context),
     [context.filesystem, context.persistence],
@@ -2046,9 +2103,10 @@ export function MenuManagementView({
 
       if (menuDataSource === 'backend') {
         try {
+          const task = freezeBackendWriteAccess(backendAccess);
           for (const removedItem of [...removedItems].reverse()) {
             await requestBackend<unknown>(
-              backendAccess,
+              task,
               `/app/module/${encodeURIComponent(removedItem.id)}`,
               { method: 'DELETE' },
             );
@@ -2211,8 +2269,9 @@ export function MenuManagementView({
             const error = getMenuPageBindingError(item.component, pageFileOptions);
             if (error) throw new Error(`${item.name}：${error}`);
           }
+          const task = freezeBackendWriteAccess(backendAccess);
           for (const item of itemsToSave) {
-            await updateBackendMenuModule(backendAccess, backendApplicationId, item);
+            await updateBackendMenuModule(task, backendApplicationId, item);
           }
         } catch (error) {
           notifyWarning(

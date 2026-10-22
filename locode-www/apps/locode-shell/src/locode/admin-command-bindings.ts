@@ -1052,7 +1052,6 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request('/res/service', {
-        captureDatabaseGeneration: 'resource-list',
         query: p as Record<string, unknown>,
       });
     },

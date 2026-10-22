@@ -1,0 +1,160 @@
+name: ${LOCODE_PROJECT_NAME:-jituo-locode}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: '20m'
+    max-file: '5'
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:?Run configure first}
+  pull_policy: never
+  environment: &backend-env
+    TZ: Asia/Shanghai
+    SPRING_PROFILES_ACTIVE: jituo
+    SPRING_CONFIG_LOCATION: file:/config/application-jituo.yaml
+    MYSQL_DATABASE: ${MYSQL_DATABASE:-locode}
+    MYSQL_USER: ${MYSQL_USER:-locode}
+    MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run configure first}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?Run configure first}
+    LOCODE_APP_HOME: /data/locode
+    LOCODE_COOKIE_SECURE: ${LOCODE_COOKIE_SECURE:-false}
+    LOCODE_LOGIN_CAPTCHA_ENABLED: ${LOCODE_LOGIN_CAPTCHA_ENABLED:-true}
+    LOCODE_PUBLIC_ORIGIN: ${LOCODE_PUBLIC_ORIGIN:?Set the customer browser origin}
+  volumes:
+    - ./config:/config:ro
+    - ./data/backend:/data/locode
+  logging: *logging
+
+services:
+  mysql:
+    image: ${MYSQL_IMAGE:?Run configure first}
+    pull_policy: never
+    command:
+      [
+        '--lower-case-table-names=1',
+        '--character-set-server=utf8mb4',
+        '--collation-server=utf8mb4_0900_ai_ci',
+      ]
+    environment:
+      TZ: Asia/Shanghai
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-locode}
+      MYSQL_USER: ${MYSQL_USER:-locode}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Run configure first}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Run configure first}
+    volumes:
+      - ./data/mysql:/var/lib/mysql
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          'MYSQL_PWD="$$MYSQL_PASSWORD" mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" "$$MYSQL_DATABASE" -Nse "SELECT 1" >/dev/null',
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+    restart: unless-stopped
+    logging: *logging
+
+  redis:
+    image: ${REDIS_IMAGE:?Run configure first}
+    pull_policy: never
+    command: ['sh', '-c', 'exec redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Run configure first}
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  bootstrap:
+    <<: *backend
+    profiles: [tools]
+    entrypoint: [java, -jar, /locode.jar]
+    command: ['--locode.bootstrap.enabled=true']
+    environment:
+      <<: *backend-env
+      LOCODE_BOOTSTRAP_CREDENTIALS_FILE: /run/locode-bootstrap/credentials.json
+      LOCODE_BOOTSTRAP_PLATFORM_LOGIN: ${LOCODE_BOOTSTRAP_PLATFORM_LOGIN:-admin}
+      LOCODE_BOOTSTRAP_TENANT_LOGIN: ${LOCODE_BOOTSTRAP_TENANT_LOGIN:-jituo-admin}
+      LOCODE_BOOTSTRAP_TENANT_CODE: ${LOCODE_BOOTSTRAP_TENANT_CODE:-jituo}
+      LOCODE_BOOTSTRAP_TENANT_NAME: ${LOCODE_BOOTSTRAP_TENANT_NAME:-济拓}
+      LOCODE_BOOTSTRAP_TENANT_USE_LIMIT_DAYS: ${LOCODE_BOOTSTRAP_TENANT_USE_LIMIT_DAYS:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_USER_NUMBER_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_USER_NUMBER_LIMIT:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_UNIT_NUMBER_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_UNIT_NUMBER_LIMIT:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_APP_NUMBER_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_APP_NUMBER_LIMIT:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_SERVICE_NUMBER_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_SERVICE_NUMBER_LIMIT:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_FILE_SPACE_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_FILE_SPACE_LIMIT:?Set tenant quota}
+      LOCODE_BOOTSTRAP_TENANT_DATA_SPACE_LIMIT: ${LOCODE_BOOTSTRAP_TENANT_DATA_SPACE_LIMIT:?Set tenant quota}
+    volumes:
+      - ./config:/config:ro
+      - ./data/backend:/data/locode
+      - ./state:/run/locode-bootstrap
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  backend:
+    <<: *backend
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  agent:
+    image: ${AGENT_IMAGE:?Run configure first}
+    pull_policy: never
+    environment:
+      TZ: Asia/Shanghai
+      NODE_ENV: production
+      WEB_API_PORT: '3100'
+      LOCODE_API_BASE_URL: http://backend:8080/apis
+      AI_PROVIDERS: openai
+      AI_PROVIDER: openai
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_BLOCK_MODEL: ${OPENAI_MODEL:-}
+      OPENAI_MODELS: ${OPENAI_MODEL:-}
+      MODEL_API_FORMAT: ${MODEL_API_FORMAT:-openai}
+      MODEL_MAX_TOKENS: ${MODEL_MAX_TOKENS:-8192}
+      MODEL_WEB_SEARCH: 'off'
+    volumes:
+      - ./data/agent:/app/.agent-runtime
+      - ./lib:/installer:ro
+      - ./state:/install-state:ro
+    depends_on:
+      backend: { condition: service_started }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          'fetch("http://127.0.0.1:3100/health").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+    logging: *logging
+
+  web:
+    image: ${WEB_IMAGE:?Run configure first}
+    pull_policy: never
+    ports:
+      - '${LOCODE_BIND_ADDRESS:-0.0.0.0}:${LOCODE_HTTP_PORT:-8088}:80'
+    environment:
+      LOCODE_BACKEND_ORIGIN: http://backend:8080
+      LOCODE_AGENT_ORIGIN: http://agent:3100
+    depends_on:
+      backend: { condition: service_started }
+      agent: { condition: service_healthy }
+    restart: unless-stopped
+    logging: *logging

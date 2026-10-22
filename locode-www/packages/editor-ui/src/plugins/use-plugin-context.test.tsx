@@ -29,6 +29,27 @@ function renderBackendContext(backend: PluginBackendService) {
 }
 
 describe('usePluginContext', () => {
+  it('rejects old backend callbacks after switching project even if its generation is equal', () => {
+    const request = vi.fn();
+    const backend: PluginBackendService = {
+      applicationId: 'old',
+      topUnit: 'tenant',
+      captureProjectGeneration: () => '1',
+      request,
+    };
+    const { result, rerender } = renderBackendContext(backend);
+    const old = result.current.backend!;
+    rerender({ backend: { ...backend, applicationId: 'new' } });
+    expect(() => old.captureProjectGeneration!()).toThrow('Workspace context changed');
+    expect(() => old.request('/app/module', { method: 'POST' })).toThrow(
+      'Workspace context changed',
+    );
+    expect(request).not.toHaveBeenCalled();
+    expect(result.current.backend!.captureProjectGeneration!()).toBe('1');
+    rerender({ backend });
+    expect(() => old.captureProjectGeneration!()).toThrow('Workspace context changed');
+    expect(result.current.backend!.captureProjectGeneration!()).toBe('1');
+  });
   it('document/selection subscribe 会同步最新状态', () => {
     const replaceSchema = vi.fn();
     const executeCommand = vi.fn();

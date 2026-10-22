@@ -1,5 +1,14 @@
 # Applications
 
+## Ant Design 全局默认配置
+
+入口通过 `ApplicationsLocaleProvider` 为桌面端 Modal 设置 `mask.closable: false`，
+默认点击外部遮罩不关闭。页面显式设置的 `mask.closable` 或既有 `maskClosable` 优先，
+不改变关闭按钮、取消按钮及 Esc 的原有行为。嵌套主题和语言 Provider 继续继承该默认值。
+应用启动时调用 `configureApplicationsAntdStaticMethods`，用同一 Provider 包裹 Ant Design
+静态方法的 `holderRender`，使静态弹框及消息共享应用语言；静态弹框同样保留显式配置优先级。
+`App.useApp().modal` 和 `Modal.useModal()` 使用调用处的上下文；移动端 antd-mobile 保持原行为。
+
 ## 流程实例图
 
 业务 PageSchema 使用 `FlowInstanceView`。运行宿主按 `flowInstId` / `flowCode`

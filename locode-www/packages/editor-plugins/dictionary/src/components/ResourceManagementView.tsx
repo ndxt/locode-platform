@@ -89,6 +89,11 @@ function ResourceManagementView({
 
   return (
     <ViewComponent
+      key={JSON.stringify([
+        pluginContext.backend?.applicationId,
+        pluginContext.backend?.topUnit,
+        pluginContext.backend?.userCode,
+      ])}
       viewId={config.viewId}
       pageModule={pageModule}
       pluginContext={pluginContext}

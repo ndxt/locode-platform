@@ -10,6 +10,7 @@ const workspaceRoot = path.resolve(appDir, '../..')
 const locodeWwwRoot = path.resolve(workspaceRoot, '../..')
 const distDir = path.join(appDir, 'dist')
 const distSkillsDir = path.join(distDir, 'skills')
+const runtimePackages = ['pdf-parse']
 
 function resolveEsbuild() {
   const searchRoots = [workspaceRoot, locodeWwwRoot]
@@ -44,7 +45,7 @@ await esbuild.build({
   bundle: true,
   packages: 'bundle',
   // PDF.js resolves its native canvas and worker relative to the installed package.
-  external: ['pdf-parse'],
+  external: runtimePackages,
   platform: 'node',
   format: 'esm',
   target: 'node22',
@@ -54,6 +55,11 @@ await esbuild.build({
   tsconfig: path.join(appDir, 'tsconfig.json'),
   logLevel: 'info',
 })
+
+fs.writeFileSync(
+  path.join(distDir, 'runtime-packages.json'),
+  `${JSON.stringify({ packages: runtimePackages }, null, 2)}\n`,
+)
 
 fs.writeFileSync(
   path.join(distDir, 'server.cjs'),

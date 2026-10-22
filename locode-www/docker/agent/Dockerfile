@@ -4,13 +4,15 @@
 # 构建上下文：locode-www/
 # 构建命令：docker build -f docker/agent/Dockerfile -t locode-agent:latest .
 #
-# 依赖链（4 个 workspace 包）：
+# 依赖链：
 #   web-api -> runtime(packages/node) -> core(packages/core)
-#   web-api -> @shenbi/locode-mcp-activity（纯 TS，esbuild 直接打包 src）
-# 产物经 esbuild bundle:true 全量打包，运行时无需 node_modules
+#   web-api -> @shenbi/schema / @shenbi/locode-mcp-activity
+# PDF.js 必须保留已安装的 pdf-parse、worker 和目标 Linux 原生 canvas。
+# 构建与运行使用同一 glibc Node 镜像，生产依赖从锁定的 workspace 部署。
 # =============================================================================
 
-FROM node:22-alpine AS build
+ARG NODE_IMAGE=node:22-bookworm-slim
+FROM ${NODE_IMAGE} AS build
 
 # 可选：指定 npm registry（国内构建可传 --build-arg NPM_REGISTRY=https://registry.npmmirror.com）
 ARG NPM_REGISTRY=
@@ -30,6 +32,7 @@ COPY vendor/claude-lib/packages/core/package.json ./vendor/claude-lib/packages/c
 COPY vendor/claude-lib/packages/node/package.json ./vendor/claude-lib/packages/node/
 COPY vendor/claude-lib/apps/web-api/package.json ./vendor/claude-lib/apps/web-api/
 COPY packages/locode-mcp-activity/package.json ./packages/locode-mcp-activity/
+COPY packages/schema/package.json ./packages/schema/
 
 RUN --mount=type=cache,id=pnpm-agent,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile
@@ -38,12 +41,18 @@ COPY vendor/claude-lib/packages/core/ ./vendor/claude-lib/packages/core/
 COPY vendor/claude-lib/packages/node/ ./vendor/claude-lib/packages/node/
 COPY vendor/claude-lib/apps/web-api/ ./vendor/claude-lib/apps/web-api/
 COPY packages/locode-mcp-activity/ ./packages/locode-mcp-activity/
+# 不复制 schema/tests 下的独立预览 workspace，它依赖完整前端。
+COPY packages/schema/tsconfig.json ./packages/schema/
+COPY packages/schema/types/ ./packages/schema/types/
+COPY packages/schema/contracts/ ./packages/schema/contracts/
+COPY scripts/locode-dev-config.mjs scripts/locode-dev-config.d.mts ./scripts/
 # build.mjs 会将 locode-www/skills 拷入 web-api 的 dist/skills
 COPY skills/ ./skills/
 
 RUN pnpm --filter @local/claude-code-agent-web-api... build
+RUN node vendor/claude-lib/apps/web-api/scripts/prepare-runtime.mjs /runtime
 
-FROM node:22-alpine
+FROM ${NODE_IMAGE}
 
 ARG RELEASE_VERSION=dev
 ARG RELEASE_TAG=dev
@@ -65,10 +74,12 @@ WORKDIR /app
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.cjs ./server.cjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/server.mjs ./server.mjs
 COPY --from=build /workspace/vendor/claude-lib/apps/web-api/dist/skills ./skills
+COPY --from=build /runtime/node_modules ./node_modules
+COPY --from=build /runtime/runtime-dependencies.json ./runtime-dependencies.json
 
 EXPOSE 3100
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD wget -qO- http://127.0.0.1:${WEB_API_PORT}/health >/dev/null 2>&1 || exit 1
+  CMD node -e "fetch('http://127.0.0.1:' + process.env.WEB_API_PORT + '/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
 
 CMD ["node", "server.cjs"]

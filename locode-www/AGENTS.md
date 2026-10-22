@@ -7,6 +7,14 @@ Guidance for AI coding agents working in `locode-www`.
 - This repo is now a pnpm monorepo centered on `apps/*`, `packages/*`, and `packages/editor-plugins/*`.
 - The legacy standalone `apps/im` app and port 5180 entry have been removed. Maintain IM in `apps/applications`, `packages/im`, and `packages/editor-plugins/im`.
 
+## 济拓 customer deployment context
+
+- User-confirmed on 2026-10-19: 济拓 uses the three separate Docker images `locode-background-apis`, `locode-web`, and `locode-agent`, under `hub.centit.com:80/locode/`.
+- Known delivery tags: backend `0.1.22-r1-g77b6dced85b1`; web and agent `0.1.22-g57d0c401fc69`. These are historical delivery identifiers, not proof of the customer's currently running version or the latest release.
+- The next offline delivery is a **first installation**, without Internet access but with access to an **internal model service**. Customer OS/architecture confirmed 2026-10-19: **Ubuntu 22.04, amd64**. Customer runtime confirmed 2026-10-20: **Docker 28.3.2, build 578ccf6; Docker Compose v2.24.7**. Preserve the existing runtime; the 22.04 delivery supplies no Docker/Compose host packages. The separate 192.168.137.58 test host is Ubuntu26.04.1/amd64. New Ubuntu22 userland + exact Docker/Compose isolated offline verification does not establish customer kernel/systemd/reboot or actual customer web UI acceptance. See the 22.04 package verification records; older 24/26 archives are not customer 22.04 deliveries.
+- Check remote registry tags as well as the local Docker cache when identifying available versions. A missing local tag does not establish that the release does not exist.
+- Installation requirements, current packaging gaps, and acceptance criteria are maintained in [the deployment guide](../document/operations/Description/deployment.md#济拓离线交付); outstanding work is tracked only in the operations backlog.
+
 ## Workspace Basics
 
 - Package manager: `pnpm@10`

@@ -404,6 +404,109 @@ describe('calculateBackendMenuRoleGrantDiff', () => {
 });
 
 describe('syncGeneratedPermissionMenus', () => {
+  const taskPayload = () => ({
+    openAfterSync: false,
+    menuRoleGrants: [],
+    menus: ['first', 'second'].map(
+      (id, index): PermissionMenuItem => ({
+        id,
+        parentId: null,
+        name: id,
+        order: index + 1,
+        status: 'enabled',
+        route: `/${id}`,
+        component: `page-${id}`,
+        permission: `${id}:list`,
+        icon: 'icon-menu',
+        visible: true,
+        cache: false,
+        external: false,
+        externalUrl: '',
+        openMode: 'internal',
+        remark: '',
+      }),
+    ),
+  });
+
+  it('captures before the initial read and sends no write if its generation changes while reading', async () => {
+    let generation = '9007199254740993';
+    let complete!: (value: unknown) => void;
+    const request = vi.fn(
+      () =>
+        new Promise<unknown>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const task = syncGeneratedPermissionMenus(
+      {
+        applicationId: 'app',
+        topUnit: 'tenant',
+        captureProjectGeneration: () => generation,
+        canRequest: () => true,
+        request: request as BackendAccess['request'],
+      },
+      taskPayload(),
+    );
+    generation = '9007199254740994';
+    complete([]);
+    await expect(task).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a batch after its first write if the project epoch changes', async () => {
+    let generation = '9007199254740993';
+    const request = vi.fn(async (_path: string, options?: { method?: string; body?: unknown }) => {
+      if (options?.method === 'POST') {
+        generation = '9007199254740994';
+        return options.body;
+      }
+      return [];
+    });
+    await expect(
+      syncGeneratedPermissionMenus(
+        {
+          applicationId: 'app',
+          topUnit: 'tenant',
+          captureProjectGeneration: () => generation,
+          canRequest: () => true,
+          request: request as BackendAccess['request'],
+        },
+        taskPayload(),
+      ),
+    ).rejects.toThrow();
+    expect(request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(1);
+    expect(request.mock.calls.find(([, options]) => options?.method === 'POST')?.[1]).toMatchObject(
+      { headers: { 'X-Project-Generation': '9007199254740993' } },
+    );
+  });
+
+  it('stops a delayed task after switching project even with the same generation', async () => {
+    let current = true;
+    let complete!: (value: unknown) => void;
+    const request = vi.fn(
+      () =>
+        new Promise<unknown>((resolve) => {
+          complete = resolve;
+        }),
+    );
+    const task = syncGeneratedPermissionMenus(
+      {
+        applicationId: 'app',
+        topUnit: 'tenant',
+        captureProjectGeneration: () => '1',
+        assertCurrent: () => {
+          if (!current) throw new DOMException('Workspace changed', 'AbortError');
+        },
+        canRequest: () => true,
+        request: request as BackendAccess['request'],
+      },
+      taskPayload(),
+    );
+    current = false;
+    complete([]);
+    await expect(task).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
   it('upserts modules without placeholder APIs and syncs typed module grants', async () => {
     const calls: Array<{ path: string; options: unknown }> = [];
     const request = vi.fn(async (path: string, options?: unknown) => {

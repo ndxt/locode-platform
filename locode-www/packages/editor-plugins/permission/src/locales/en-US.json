@@ -275,5 +275,6 @@
   "permissionCategory": "Permissions",
   "rolesShown": "Showing {{selected}}/{{total}} roles",
   "selectedMenus": "{{count}} menus selected",
-  "selectedApis": "{{count}} APIs selected"
+  "selectedApis": "{{count}} APIs selected",
+  "projectWriteContextChanged": "The project context or version has changed. Reopen the workspace before continuing."
 }

@@ -1,5 +1,5 @@
 import { permissionText, usePermissionLocale } from '../../i18n';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Form, Input, Modal, Space, Typography, message as antdMessage } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { PermissionDataScopeRecord } from '../../types';
@@ -8,7 +8,11 @@ import {
   buildPresetFilterCondition,
   type DataScopePresetId,
 } from './data-scope-presets';
-import { createDataScope, updateDataScope } from './data-scope-backend';
+import {
+  captureDataScopeWriteContext,
+  createDataScope,
+  updateDataScope,
+} from './data-scope-backend';
 
 interface DataScopeFormValues {
   scopeName: string;
@@ -67,6 +71,9 @@ export function DataScopeEditForm({
   const locale = usePermissionLocale();
   const [form] = Form.useForm<DataScopeFormValues>();
   const [saving, setSaving] = useState(false);
+  const scope = useMemo(() => ({}), [context.backend, moduleId, open, editing]);
+  const scopeRef = useRef(scope);
+  scopeRef.current = scope;
   const isEdit = Boolean(editing);
   const modalTitle = isEdit ? permissionText('editDataScope') : permissionText('newDataScope');
 
@@ -74,6 +81,7 @@ export function DataScopeEditForm({
     if (!open) {
       return;
     }
+    setSaving(false);
     form.resetFields();
     const preset = editing
       ? parsePresetFromFilterCondition(editing.filterCondition)
@@ -103,30 +111,34 @@ export function DataScopeEditForm({
   };
 
   const handleOk = async () => {
-    const values = await form.validateFields();
-    const record: PermissionDataScopeRecord = {
-      optScopeCode: editing?.optScopeCode ?? '',
-      moduleId,
-      scopeName: values.scopeName.trim(),
-      filterCondition: values.filterCondition.trim(),
-      scopeMemo: values.scopeMemo?.trim() ?? '',
-    };
+    if (saving) return;
     setSaving(true);
     try {
-      if (isEdit && editing) {
-        await updateDataScope(context, record);
-      } else {
-        await createDataScope(context, record);
-      }
+      const writeContext = captureDataScopeWriteContext(context);
+      const values = await form.validateFields();
+      if (scopeRef.current !== scope) return;
+      const record: PermissionDataScopeRecord = {
+        optScopeCode: editing?.optScopeCode ?? '',
+        moduleId,
+        scopeName: values.scopeName.trim(),
+        filterCondition: values.filterCondition.trim(),
+        scopeMemo: values.scopeMemo?.trim() ?? '',
+      };
+      if (isEdit && editing) await updateDataScope(writeContext, record);
+      else await createDataScope(writeContext, record);
+      if (scopeRef.current !== scope) return;
       antdMessage.success(
         isEdit ? permissionText('dataScopeUpdated') : permissionText('dataScopeCreated'),
       );
       onSaved();
     } catch (error) {
-      // 后端保存时校验失败（表达式语法/列存在性等）会抛出带原因的本地化消息
-      antdMessage.error(getErrorMessage(error));
+      if (
+        scopeRef.current === scope &&
+        !(error && typeof error === 'object' && 'errorFields' in error)
+      )
+        antdMessage.error(getErrorMessage(error));
     } finally {
-      setSaving(false);
+      if (scopeRef.current === scope) setSaving(false);
     }
   };
 

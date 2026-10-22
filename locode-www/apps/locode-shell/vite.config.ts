@@ -1,4 +1,5 @@
 import { monacoLocalePlugin } from '../../packages/monaco-tools/vite-locale-plugin.mjs';
+import { vditorAssetsPlugin } from '../../packages/vditor-tools/vite-assets-plugin.mjs';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -54,7 +55,13 @@ export default defineConfig(({ command }) => {
         },
       },
     },
-    plugins: [monacoLocalePlugin(), locodeSkillsManifestPlugin(), react(), tailwindcss()],
+    plugins: [
+      vditorAssetsPlugin(),
+      monacoLocalePlugin(),
+      locodeSkillsManifestPlugin(),
+      react(),
+      tailwindcss(),
+    ],
     appType: 'spa',
     optimizeDeps: {
       exclude: ['monaco-editor'],

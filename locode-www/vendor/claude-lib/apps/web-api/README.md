@@ -8,6 +8,26 @@ from the installed package. Deploy the app with its production dependencies, inc
 `pnpm --filter @local/claude-code-agent-web-api test:built` to check real PDF extraction and
 invalid-PDF handling through the built server's public attachment routes.
 
+The standalone `docker/agent/Dockerfile` installs the locked workspace dependencies
+on Linux, builds the server, and copies external production dependencies from that
+installed tree without reinstalling version ranges. Its
+Node Debian build and runtime stages use the same base so PDF.js's native canvas
+matches the target platform. Do not copy Windows `node_modules` into this image.
+From `locode-www`, build and verify an Ubuntu amd64 delivery image with:
+
+```powershell
+docker build --platform linux/amd64 -f docker/agent/Dockerfile -t locode-agent:verification .
+node docker/agent/test-image.mjs locode-agent:verification
+```
+
+The image verification starts a temporary container with its network disabled and
+image filesystem read-only. It checks the real server and image healthcheck,
+bundled Skills, and both public PDF routes against the full repository PDF,
+including an invalid PDF followed by a valid retry. It removes only that temporary
+container. `NODE_IMAGE` can be supplied as a build argument to freeze the same
+approved Node base digest for both stages. `/app/runtime-dependencies.json` records
+the source lockfile hash and the copied package versions/platform for verification.
+
 ## Configuration
 
 The server uses the shared `locode-www/.env.local` for frontend and LLM Agent startup configuration. Existing process environment variables win over values in this file. App, vendor, build-output, and parent-directory environment files are not discovered or merged.

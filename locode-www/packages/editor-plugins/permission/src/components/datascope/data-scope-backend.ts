@@ -13,6 +13,33 @@ import {
 } from '@shenbi/editor-plugin-api';
 import type { PermissionDataScopeRecord } from '../../types';
 
+export function captureDataScopeWriteContext(context: PluginContext): PluginContext {
+  const backend = context.backend;
+  const expectedGeneration = projectWriteHeaders(backend?.captureProjectGeneration?.())[
+    'X-Project-Generation'
+  ]!;
+  const assertCurrent = () => {
+    if (context.backend !== backend || backend?.captureProjectGeneration?.() !== expectedGeneration)
+      throw createDisplayError(() => permissionText('projectWriteContextChanged'));
+  };
+  return {
+    ...context,
+    backend: {
+      ...backend,
+      captureProjectGeneration: () => {
+        assertCurrent();
+        return expectedGeneration;
+      },
+      request: async <T>(path: string, options?: PluginBackendRequestOptions) => {
+        assertCurrent();
+        const result = await backend!.request<T>(path, options);
+        assertCurrent();
+        return result;
+      },
+    },
+  };
+}
+
 async function requestBackend<T>(
   context: PluginContext,
   path: string,
