@@ -910,7 +910,7 @@ function normalizeSharedFileTreeManifest(
         const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
         if (
           isDocumentFileType(fileType) &&
-          (!docType || ['workspace', 'testStats'].includes(docType))
+          (!docType || docType === 'workspace')
         ) {
           throw shellError(() =>
             shellText('messages.invalidOrdinaryDocumentTypeForWorkspaceNodeParameter', {

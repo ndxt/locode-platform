@@ -267,10 +267,6 @@ export default defineConfig(({ command, mode }) => {
           __dirname,
           '../../packages/editor-plugins/permission/src/index.ts',
         ),
-        '@shenbi/editor-plugin-test-center': path.resolve(
-          __dirname,
-          '../../packages/editor-plugins/test-center/src/index.ts',
-        ),
         '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
           __dirname,
           '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',

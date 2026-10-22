@@ -716,55 +716,6 @@ function validPageContent(id: string): Record<string, unknown> {
   };
 }
 
-test('embedded API test readers resolve nested workspace files by document identity', async () => {
-  for (const [name, method] of [
-    ['mcp__locode_test__read_api_test_context', 'readApiTestContext'],
-    ['mcp__locode_test__validate_api_static', 'validateApiStatic'],
-  ]) {
-    let received: unknown;
-    const tools = createLocodeArtifactRuntimeTools({
-      applicationId: 'app1',
-      [method]: async (input: unknown) => {
-        received = input;
-        return { ok: true };
-      },
-    } as never);
-    const tool = tools.find((candidate) => candidate.name === name)!;
-    const result = await finishRuntimeTool(tool, { path: '/custom-root/folder/save.api.json' }, {
-      cwd: () => '/custom-root',
-      resolvePath: async (path: string) => path,
-      readTextWithMetadata: async () => ({
-        exists: true,
-        content: JSON.stringify({ id: 'saved-api', type: 'api-gateway' }),
-      }),
-    } as never);
-    assert.equal(result.isError, undefined, result.content);
-    assert.equal((received as { fileId?: string }).fileId, 'saved-api');
-    assert.equal(tool.effects?.workspace, 'read');
-  }
-});
-
-test('embedded API test readers reject a document without identity before backend access', async () => {
-  let called = false;
-  const tools = createLocodeArtifactRuntimeTools({
-    applicationId: 'app1',
-    validateApiStatic: async () => {
-      called = true;
-      return { ok: true };
-    },
-  } as never);
-  const tool = tools.find(
-    (candidate) => candidate.name === 'mcp__locode_test__validate_api_static',
-  )!;
-  const result = await finishRuntimeTool(tool, { path: '/workspace/folder/save.api.json' }, {
-    cwd: () => '/workspace',
-    resolvePath: async (path: string) => path,
-    readTextWithMetadata: async () => ({ exists: true, content: '{"type":"api-gateway"}' }),
-  } as never);
-  assert.equal(result.isError, true);
-  assert.equal(called, false);
-});
-
 async function finishRuntimeTool(
   tool: ReturnType<typeof createLocodeArtifactRuntimeTools>[number],
   input: unknown,

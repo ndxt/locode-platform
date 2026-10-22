@@ -29,9 +29,6 @@ import {
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
-  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
 
@@ -243,38 +240,9 @@ test('metadata sync semantic failure emits failed activity without synced target
   assert.deepEqual(activities[1]?.targets, []);
 });
 
-test('page test save uses the persisted mobile target type for navigation', async () => {
-  const service = createService();
-  const input = { fileId: 'mobile-page-1' };
-  const context = createMcpWriteActivityContext(
-    service,
-    LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-    input,
-  );
-  assert.ok(context);
-  const activity = await reportMcpActivitySucceeded(
-    service,
-    context,
-    LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-    input,
-    { revision: 'revision-mobile-tests', stats: { targetFileType: 'mobile' } },
-  );
-  assert.deepEqual(activity.targets, [
-    {
-      targetId: 'file:mobile-page-1',
-      kind: 'file',
-      fileId: 'mobile-page-1',
-      surface: 'mobile',
-      action: 'test-saved',
-    },
-  ]);
-  assert.equal(activity.workspace?.revision, 'revision-mobile-tests');
-});
-
-test('API test and contract metadata saves include workspace checkpoints', async () => {
+test('API contract metadata saves include workspace checkpoints', async () => {
   const service = createService();
   for (const [toolName, revision] of [
-    [LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME, 'revision-api-tests'],
     [LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, 'revision-swagger'],
   ] as const) {
     const input = { fileId: 'api-workspace-1' };
@@ -308,8 +276,6 @@ test('persistent write coverage excludes previews, runs, and unconfirmed databas
     LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     LOCODE_MENU_COMMIT_TOOL_NAME,
     LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
-    LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-    LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
     LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   ];
   for (const toolName of alwaysPersistent) {
@@ -337,7 +303,6 @@ test('persistent write coverage excludes previews, runs, and unconfirmed databas
     );
     assert.equal(isMcpPersistentWriteToolCall(toolName, { [confirmation]: true }), true, toolName);
   }
-  assert.equal(isMcpPersistentWriteToolCall(LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME, {}), false);
   assert.equal(isMcpPersistentWriteToolCall(LOCODE_GATEWAY_RUN_TOOL_NAME, {}), false);
 });
 

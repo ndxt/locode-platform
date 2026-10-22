@@ -49,19 +49,12 @@ const ISSUE_STATS = {
   byType: [{ key: 'B', value: 6 }],
   byPriority: [{ key: 'H', value: 4 }],
 };
-const TEST_STATS = {
-  statsByTargetId: {
-    'target-1': { total: 10, passed: 8, failed: 1, skipped: 1, notRun: 0, targetFileType: 'page' },
-  },
-};
-
 function defaultRoutes(): Record<string, unknown> {
   return {
     '/dde/log/stats/app-summary': SUMMARY,
     '/dde/info/draft/query': { objList: [], pageDesc: { totalRows: 4 } },
     '/page/info/draft/query': { objList: [], pageDesc: { totalRows: 2 } },
     '/flow/define/draft/query': { objList: [], pageDesc: { totalRows: 1 } },
-    '/app/document/app-1/testStats': TEST_STATS,
     '/file/info/stat/application/app-1': { fileCount: 1204, totalSize: 2048 },
     '/pm/issues/stats': ISSUE_STATS,
     '/dde/log/stats/app': [{ runBeginTime: '2026-09-17', successPieces: 30, errorPieces: 2 }],
@@ -93,14 +86,14 @@ describe('project-stats store', () => {
     expect(store.getSnapshot().loading.runtime).toBe(false);
     expect(finished).toBe(false);
     const second = store.load(context);
-    expect(request).toHaveBeenCalledTimes(10);
+    expect(request).toHaveBeenCalledTimes(9);
     finishSummary(SUMMARY);
     await Promise.all([first, second]);
     expect(store.getSnapshot().summary).toEqual(SUMMARY);
-    expect(request).toHaveBeenCalledTimes(10);
+    expect(request).toHaveBeenCalledTimes(9);
   });
 
-  it('loads all groups and aggregates test stats by target', async () => {
+  it('loads artifact, task and runtime statistics', async () => {
     const context = createRoutingContext(defaultRoutes());
     const store = createProjectStatsStore();
     const promise = store.load(context);
@@ -111,7 +104,6 @@ describe('project-stats store', () => {
     expect(snapshot.applicationId).toBe('app-1');
     expect(snapshot.summary).toEqual(SUMMARY);
     expect(snapshot.drafts).toEqual({ apiDrafts: 4, pageDrafts: 2, flowDrafts: 1 });
-    expect(snapshot.tests).toEqual(expect.objectContaining({ total: 10, passed: 8, failed: 1 }));
     expect(snapshot.files).toEqual({ fileCount: 1204, totalSize: 2048 });
     expect(snapshot.issues).toEqual(ISSUE_STATS);
     expect(snapshot.trend).toEqual([
@@ -148,7 +140,7 @@ describe('project-stats store', () => {
     await store.load(context);
     await flushAsync();
     const firstLoadCalls = request.mock.calls.length;
-    expect(firstLoadCalls).toBe(10);
+    expect(firstLoadCalls).toBe(9);
 
     // 已加载过：再次 load（如主区页面与侧栏面板分别挂载）不重复请求。
     await store.load(context);

@@ -327,7 +327,6 @@
   "platformBrowserTitle": "{{name}} - Locode Platform",
   "publicationFailureCount": "{{count}} publications failed. View details in Publication Center.",
   "dirtyFilePreserved": "{{name}} has unsaved changes. Local content has been preserved.",
-  "testTabLabel": "{{name}} · Tests",
   "mcpComparisonTitle": "{{name}} · MCP Change Comparison",
   "publicationStatusDetail": "{{status}}{{detail}}",
   "publicationStatusTooltip": "{{status}}; {{reason}}",

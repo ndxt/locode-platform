@@ -607,9 +607,6 @@
     "pending": "本地修改等待同步",
     "swagger": "已生成 Swagger 文档"
   },
-  "activityBar": {
-    "testCenter": "测试中心"
-  },
   "shellChrome": {
     "minimap": {
       "title": "画布概览",

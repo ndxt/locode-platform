@@ -127,10 +127,6 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-plugins/permission/src/index.ts',
       ),
-      '@shenbi/editor-plugin-test-center': path.resolve(
-        __dirname,
-        '../../packages/editor-plugins/test-center/src/index.ts',
-      ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),

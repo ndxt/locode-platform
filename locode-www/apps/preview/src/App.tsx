@@ -3115,15 +3115,13 @@ function PreviewShellAppContent({
           return { outcome: options.activate ? 'opened' : 'background' };
         }
 
-        const shouldOpenTestCenter = target.kind === 'file' && target.action === 'test-saved';
-        const useAutomaticPreview =
-          options.intent === 'automatic' && target.kind === 'file' && !shouldOpenTestCenter;
+        const useAutomaticPreview = options.intent === 'automatic' && target.kind === 'file';
         const openResult = await commandExecutor('engine.openResource', {
           target,
           ...(target.kind === 'file' ? { fileId: target.fileId } : {}),
           ...(target.kind === 'database' ? { resourceId: target.resourceId } : {}),
           preview: useAutomaticPreview,
-          activate: shouldOpenTestCenter ? false : options.activate,
+          activate: options.activate,
           reveal: options.activate,
           ...(useAutomaticPreview && options.replacePreviewFileId
             ? { replacePreviewFileId: options.replacePreviewFileId }
@@ -3133,20 +3131,6 @@ function PreviewShellAppContent({
         const openOutcome = readNavigationOutcome(openResult);
         if (openOutcome.outcome !== 'opened') return openOutcome;
 
-        if (shouldOpenTestCenter) {
-          await commandExecutor('workbench.openView', {
-            viewId: 'test-center',
-            instanceId: target.fileId,
-            label: previewText('testTabLabel', { name: target.label ?? target.fileId }),
-            preview: false,
-            activate: options.activate,
-            params: {
-              targetFileId: target.fileId,
-              targetFileType: target.surface,
-              targetName: target.label ?? target.fileId,
-            },
-          });
-        }
         const previewFileId =
           target.kind === 'file' ? readAutomaticPreviewFileId(target.fileId) : undefined;
         return {

@@ -42,7 +42,6 @@
     "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-plugin-runtime-monitor": "workspace:*",
     "@shenbi/editor-plugin-shadow-docs-viewer": "workspace:*",
-    "@shenbi/editor-plugin-test-center": "workspace:*",
     "@shenbi/editor-plugin-workflow": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/engine": "workspace:*",

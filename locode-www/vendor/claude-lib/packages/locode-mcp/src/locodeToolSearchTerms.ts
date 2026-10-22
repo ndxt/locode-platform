@@ -64,13 +64,6 @@ const operationTerms: Readonly<Record<string, readonly string[]>> = {
   research__read: ['读取来源', '来源分页'],
   ontology__validate: ['校验', '本体校验', '校验模型'],
   ontology__drift: ['模型漂移', '模型差异'],
-  test__read_page_test_context: ['页面测试', '页面用例'],
-  test__validate_page_static: ['页面测试', '校验页面'],
-  test__save_page_test_cases: ['页面测试', '保存页面用例'],
-  test__read_api_test_context: ['接口测试', '接口用例'],
-  test__validate_api_static: ['接口测试', '校验接口'],
-  test__save_api_test_cases: ['接口测试', '保存接口用例'],
-  test__run_saved_test_cases: ['执行测试', '运行用例'],
 };
 
 export function locodeToolSearchTerms(name: string): readonly string[] {

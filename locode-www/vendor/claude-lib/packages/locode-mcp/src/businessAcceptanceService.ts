@@ -3,7 +3,6 @@ import {
   artifactPublicationEvidence,
   artifactPublicationEvidenceSourceId,
   databasePublicationEvidence,
-  savedTestRunEvidence,
   validateBusinessProgressEvidenceBinding,
   type BusinessProgressApprovalExpectation,
   type BusinessProgressApprovalReadback,
@@ -14,7 +13,6 @@ import {
   type BusinessProgressEvidence,
   type BusinessProgressEvidenceBinding,
   type BusinessProgressHostReceipt,
-  type BusinessProgressSavedTestRun,
 } from '@local/claude-code-agent-core/browser';
 import { artifactDiffDigest } from './artifactDiff.js';
 
@@ -57,138 +55,6 @@ export class LocodeBusinessAcceptanceService {
 
   constructor(private readonly options: LocodeBusinessAcceptanceOptions) {
     this.now = options.now ?? Date.now;
-  }
-
-  /** One existing multi-target executor invocation, with separately fenced artifact observations. */
-  async executeSavedRuntimeTestBatch<T>(
-    bindings: BusinessProgressEvidenceBinding[],
-    execute: () => Promise<T>,
-    select: (
-      result: T,
-      binding: BusinessProgressEvidenceBinding,
-    ) => BusinessProgressSavedTestRun | undefined,
-  ): Promise<{
-    result: T;
-    targets: Array<{
-      target: string;
-      acceptance: LocodeBusinessAcceptanceResult<BusinessProgressSavedTestRun>;
-    }>;
-  }> {
-    const before = new Map<string, BusinessProgressEvidenceBinding>();
-    const failures = new Map<string, unknown>();
-    for (const expected of bindings) {
-      try {
-        validateBusinessProgressEvidenceBinding(expected);
-        const fresh = validateBusinessProgressEvidenceBinding(
-          await this.options.readFreshBinding(expected.target),
-        );
-        const semantic = (value: BusinessProgressEvidenceBinding) => {
-          const copy = structuredClone(value);
-          delete copy.storageRevision;
-          delete copy.runtimeSource;
-          return copy;
-        };
-        if (
-          (await artifactDiffDigest(semantic(expected))) !==
-          (await artifactDiffDigest(semantic(fresh)))
-        )
-          throw new Error('Native source or target versions changed before execution.');
-        before.set(expected.target, fresh);
-      } catch (error) {
-        failures.set(expected.target, error);
-      }
-    }
-    const startedAt = this.now();
-    // An unavailable proof binding must not prevent an authorized saved-test operation.
-    // A thrown/ambiguous execution is propagated and never replayed.
-    const result = await execute();
-    const targets: Array<{
-      target: string;
-      acceptance: LocodeBusinessAcceptanceResult<BusinessProgressSavedTestRun>;
-    }> = [];
-    for (const expected of bindings) {
-      const previous = before.get(expected.target);
-      if (!previous) {
-        targets.push({
-          target: expected.target,
-          acceptance: rejected(true, 'unverified', failures.get(expected.target)),
-        });
-        continue;
-      }
-      let run: BusinessProgressSavedTestRun | undefined;
-      try {
-        run = select(result, expected);
-        if (!run) throw new Error('Current native executor receipt is unavailable.');
-        const after = validateBusinessProgressEvidenceBinding(
-          await this.options.readFreshBinding(expected.target),
-        );
-        const completedAt = this.now();
-        const receipt: BusinessProgressHostReceipt = {
-          origin: 'platform-host',
-          sourceId: String(run.runId),
-          startedAt,
-          completedAt,
-          before: previous,
-          after,
-        };
-        const proof = savedTestRunEvidence(expected, receipt, run);
-        targets.push({
-          target: expected.target,
-          acceptance: {
-            result: run,
-            evidence: proof,
-            observation: {
-              origin: 'platform-host',
-              sourceId: receipt.sourceId,
-              nativeIdentity: structuredClone(expected.identity),
-              applicationId: expected.applicationId,
-              generation: expected.generation,
-              startedAt,
-              completedAt,
-              ...(previous.storageRevision ? { storageBefore: previous.storageRevision } : {}),
-              ...(after.storageRevision ? { storageAfter: after.storageRevision } : {}),
-            },
-            acceptance: { state: proof.state === 'passed' ? 'verified' : 'unverified' },
-            callbackInvoked: true,
-            automaticRetryAllowed: false,
-          },
-        });
-      } catch (error) {
-        const unknown =
-          !!run &&
-          (run.status === 'timeout' ||
-            run.status === 'running' ||
-            run.cases.some((item) => item.outcome === 'unknown'));
-        targets.push({
-          target: expected.target,
-          acceptance: {
-            ...rejected<BusinessProgressSavedTestRun>(
-              true,
-              unknown ? 'unknown' : 'unverified',
-              error,
-            ),
-            ...(run ? { result: run } : {}),
-          },
-        });
-      }
-    }
-    return { result, targets };
-  }
-
-  executeSavedRuntimeTests(
-    expected: BusinessProgressEvidenceBinding,
-    execute: () => Promise<BusinessProgressSavedTestRun>,
-  ): Promise<LocodeBusinessAcceptanceResult<BusinessProgressSavedTestRun>> {
-    return this.observe(
-      expected,
-      execute,
-      (result) => String(result.runId),
-      savedTestRunEvidence,
-      (result) =>
-        result.status === 'running' ||
-        result.status === 'timeout' ||
-        result.cases.some((item) => item.outcome === 'unknown'),
-    );
   }
 
   observeArtifactPublication(
@@ -298,7 +164,6 @@ export class LocodeBusinessAcceptanceService {
       );
       const comparable = (value: BusinessProgressEvidenceBinding) => {
         const copy = structuredClone(value);
-        delete copy.runtimeSource;
         if (executeWhenUnbound) delete copy.storageRevision;
         return copy;
       };

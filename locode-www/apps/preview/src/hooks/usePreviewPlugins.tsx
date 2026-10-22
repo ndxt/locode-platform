@@ -1,7 +1,6 @@
 import { DatabaseEditSessions } from '@shenbi/editor-plugin-database-er';
 import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
-import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
 import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
@@ -118,10 +117,6 @@ export function usePreviewPlugins({
   const projectStatsPlugin = useMemo(
     () => createProjectStatsPlugin(),
     [vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
-  );
-  const testCenterInstance = useMemo(
-    () => createTestCenterInstance(),
-    [workspaceProjectId, vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
   );
 
   const databaseEditSessions = useMemo(
@@ -293,7 +288,6 @@ export function usePreviewPlugins({
       databaseEditSessions,
       gatewayHistoryStore,
       ontologySessionStore,
-      testCenterInstance,
       project: projectProxy,
       workspace: workspaceProxy,
       workspaceEvents,
@@ -324,7 +318,6 @@ export function usePreviewPlugins({
     databaseEditSessions,
     gatewayHistoryStore,
     ontologySessionStore,
-    testCenterInstance,
     appMode,
     executeAppCommand,
     workspaceEvents,

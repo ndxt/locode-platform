@@ -170,13 +170,13 @@ function createAiUsageStatsWorkbenchTab() {
   };
 }
 
-function createTestCenterWorkbenchTab() {
+function createResourceDetailsWorkbenchTab() {
   return {
     kind: 'workbench' as const,
-    fileId: 'workbench:test-center:api-1',
-    viewId: 'test-center',
+    fileId: 'workbench:resource-details:api-1',
+    viewId: 'resource-details',
     instanceId: 'api-1',
-    fileName: 'API 1 · 用例',
+    fileName: 'API 1 · 详情',
     params: {
       targetFileId: 'api-1',
     },
@@ -237,10 +237,10 @@ function createFilesAiUsageSyncPlugin() {
   });
 }
 
-function createFilesTestCenterSyncPlugin() {
+function createFilesResourceDetailsSyncPlugin() {
   return defineEditorPlugin({
-    id: 'plugin.files-test-center-sync',
-    name: 'Files and Test Center Sync Plugin',
+    id: 'plugin.files-resource-details-sync',
+    name: 'Files and Resource Details Sync Plugin',
     contributes: {
       activityBarItems: [
         {
@@ -256,15 +256,15 @@ function createFilesTestCenterSyncPlugin() {
           relatedFileTypes: ['page', 'mobile', 'api', 'md'],
         },
         {
-          id: 'test-center.activity',
-          label: 'Test Center',
+          id: 'resource-details.activity',
+          label: 'Resource Details',
           icon: MockIcon,
           order: 40,
           target: {
             type: 'panel',
-            panelId: 'test-center',
+            panelId: 'resource-details',
           },
-          relatedViewIds: ['test-center'],
+          relatedViewIds: ['resource-details'],
         },
       ],
       primaryPanels: [
@@ -274,19 +274,19 @@ function createFilesTestCenterSyncPlugin() {
           render: () => <div>Files Panel</div>,
         },
         {
-          id: 'test-center',
-          label: 'Test Center',
+          id: 'resource-details',
+          label: 'Resource Details',
           keepAlive: true,
-          render: () => <div>Test Center Panel</div>,
+          render: () => <div>Resource Details Panel</div>,
         },
       ],
       workbenchViews: [
         {
-          id: 'test-center',
-          label: '测试中心',
+          id: 'resource-details',
+          label: '资源详情',
           render: (_context, tab) => (
             <div>
-              {`Test Center Workspace Content:${tab.instanceId}:${String(
+              {`Resource Details Workspace Content:${tab.instanceId}:${String(
                 tab.params?.['targetFileId'],
               )}`}
             </div>
@@ -2100,45 +2100,45 @@ describe('AppShell', () => {
     expect(screen.getByText('Workbench Session:session-42:session-42')).toBeInTheDocument();
   });
 
-  it('allows switching from the test center workbench tab back to a regular file tab', () => {
+  it('allows switching from the resource details workbench tab back to a regular file tab', () => {
     const onActivateTab = vi.fn();
     const tabs = [
       createPageTab(),
       {
         kind: 'workbench' as const,
-        fileId: 'workbench:test-center',
-        viewId: 'test-center',
-        fileName: '测试中心',
+        fileId: 'workbench:resource-details',
+        viewId: 'resource-details',
+        fileName: '资源详情',
         isDirty: false,
       },
     ];
     const plugins = [
       defineEditorPlugin({
-        id: 'plugin.test-center-workbench',
-        name: 'Test Center Workbench Plugin',
+        id: 'plugin.resource-details-workbench',
+        name: 'Resource Details Workbench Plugin',
         contributes: {
           activityBarItems: [
             {
-              id: 'test-center.activity',
-              label: 'Test Center',
+              id: 'resource-details.activity',
+              label: 'Resource Details',
               icon: MockIcon,
-              target: { type: 'panel', panelId: 'test-center' },
-              relatedViewIds: ['test-center'],
+              target: { type: 'panel', panelId: 'resource-details' },
+              relatedViewIds: ['resource-details'],
             },
           ],
           primaryPanels: [
             {
-              id: 'test-center',
-              label: 'Test Center',
+              id: 'resource-details',
+              label: 'Resource Details',
               keepAlive: true,
-              render: () => <div>Test Center Panel</div>,
+              render: () => <div>Resource Details Panel</div>,
             },
           ],
           workbenchViews: [
             {
-              id: 'test-center',
-              label: '测试中心',
-              render: () => <div>Test Center Workspace Content</div>,
+              id: 'resource-details',
+              label: '资源详情',
+              render: () => <div>Resource Details Workspace Content</div>,
             },
           ],
         },
@@ -2148,7 +2148,7 @@ describe('AppShell', () => {
     const { rerender } = render(
       <AppShell
         tabs={tabs}
-        activeTabId="workbench:test-center"
+        activeTabId="workbench:resource-details"
         plugins={plugins}
         onActivateTab={onActivateTab}
       >
@@ -2156,7 +2156,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByText('Test Center Workspace Content')).toBeInTheDocument();
+    expect(screen.getByText('Resource Details Workspace Content')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Page 1'));
     expect(onActivateTab).toHaveBeenCalledWith('page-1');
 
@@ -2166,10 +2166,10 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.queryByText('Test Center Workspace Content')).not.toBeInTheDocument();
+    expect(screen.queryByText('Resource Details Workspace Content')).not.toBeInTheDocument();
   });
 
-  it('restores the independent Test Center panel for its instance tabs', async () => {
+  it('restores the independent Resource Details panel for its instance tabs', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockImplementation(async (_workspaceId, namespace) => {
         if (namespace === 'layout') {
@@ -2188,10 +2188,10 @@ describe('AppShell', () => {
       createPageTab(),
       {
         kind: 'workbench' as const,
-        fileId: 'workbench:test-center:api-1',
-        viewId: 'test-center',
+        fileId: 'workbench:resource-details:api-1',
+        viewId: 'resource-details',
         instanceId: 'api-1',
-        fileName: 'API 1 · 用例',
+        fileName: 'API 1 · 详情',
         params: {
           targetFileId: 'api-1',
         },
@@ -2200,36 +2200,36 @@ describe('AppShell', () => {
     ];
     const plugins = [
       defineEditorPlugin({
-        id: 'plugin.test-center-instance',
-        name: 'Test Center Instance Plugin',
+        id: 'plugin.resource-details-instance',
+        name: 'Resource Details Instance Plugin',
         contributes: {
           activityBarItems: [
             {
-              id: 'test-center.activity',
-              label: 'Test Center',
+              id: 'resource-details.activity',
+              label: 'Resource Details',
               icon: MockIcon,
               target: {
                 type: 'panel',
-                panelId: 'test-center',
+                panelId: 'resource-details',
               },
-              relatedViewIds: ['test-center'],
+              relatedViewIds: ['resource-details'],
             },
           ],
           primaryPanels: [
             {
-              id: 'test-center',
-              label: 'Test Center',
+              id: 'resource-details',
+              label: 'Resource Details',
               keepAlive: true,
-              render: () => <div>Test Center Panel</div>,
+              render: () => <div>Resource Details Panel</div>,
             },
           ],
           workbenchViews: [
             {
-              id: 'test-center',
-              label: '测试中心',
+              id: 'resource-details',
+              label: '资源详情',
               render: (_context, tab) => (
                 <div>
-                  {`Test Center Workspace Content:${tab.instanceId}:${String(
+                  {`Resource Details Workspace Content:${tab.instanceId}:${String(
                     tab.params?.['targetFileId'],
                   )}`}
                 </div>
@@ -2242,25 +2242,25 @@ describe('AppShell', () => {
 
     render(
       <AppShell
-        workspaceId="test-center-panel-restore"
+        workspaceId="resource-details-panel-restore"
         persistenceAdapter={adapter}
         tabs={tabs}
-        activeTabId="workbench:test-center:api-1"
+        activeTabId="workbench:resource-details:api-1"
         plugins={plugins}
       >
         <div>Content</div>
       </AppShell>,
     );
 
-    expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(await screen.findByText('Test Center Panel')).toBeVisible();
+    expect(screen.getByText('Resource Details Workspace Content:api-1:api-1')).toBeInTheDocument();
+    expect(await screen.findByText('Resource Details Panel')).toBeVisible();
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalledWith(
-        'test-center-panel-restore',
+        'resource-details-panel-restore',
         'layout',
         'workbench',
         expect.objectContaining({
-          activePrimaryPanelId: 'test-center',
+          activePrimaryPanelId: 'resource-details',
           showFileContextPanel: true,
           showSidebar: true,
         }),
@@ -2268,19 +2268,19 @@ describe('AppShell', () => {
     });
   });
 
-  it('syncs to the independent Test Center panel when clicking its workbench tab', async () => {
+  it('syncs to the independent Resource Details panel when clicking its workbench tab', async () => {
     const adapter: WorkspacePersistenceAdapter = {
       getJSON: vi.fn().mockResolvedValue(undefined),
       setJSON: vi.fn().mockResolvedValue(undefined),
       remove: vi.fn().mockResolvedValue(undefined),
     };
     const onActivateTab = vi.fn();
-    const tabs = [createPageTab(), createTestCenterWorkbenchTab()];
-    const plugins = [createFilesTestCenterSyncPlugin()];
+    const tabs = [createPageTab(), createResourceDetailsWorkbenchTab()];
+    const plugins = [createFilesResourceDetailsSyncPlugin()];
 
     const { rerender } = render(
       <AppShell
-        workspaceId="test-center-click-panel-sync"
+        workspaceId="resource-details-click-panel-sync"
         persistenceAdapter={adapter}
         tabs={tabs}
         activeTabId="page-1"
@@ -2293,22 +2293,22 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('API 1 · 用例'));
-    expect(onActivateTab).toHaveBeenCalledWith('workbench:test-center:api-1');
-    expect(await screen.findByText('Test Center Panel')).toBeVisible();
+    fireEvent.click(screen.getByText('API 1 · 详情'));
+    expect(onActivateTab).toHaveBeenCalledWith('workbench:resource-details:api-1');
+    expect(await screen.findByText('Resource Details Panel')).toBeVisible();
     expect(screen.queryByText('Files Panel')).not.toBeInTheDocument();
     const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
     expect(activityBar).not.toBeNull();
     expect(
-      within(activityBar as HTMLElement).getByRole('button', { name: 'Test Center' }),
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Resource Details' }),
     ).toHaveAttribute('aria-pressed', 'true');
 
     rerender(
       <AppShell
-        workspaceId="test-center-click-panel-sync"
+        workspaceId="resource-details-click-panel-sync"
         persistenceAdapter={adapter}
         tabs={tabs}
-        activeTabId="workbench:test-center:api-1"
+        activeTabId="workbench:resource-details:api-1"
         plugins={plugins}
         onActivateTab={onActivateTab}
       >
@@ -2316,13 +2316,13 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByText('Test Center Workspace Content:api-1:api-1')).toBeInTheDocument();
-    expect(screen.getByText('Test Center Panel')).toBeVisible();
+    expect(screen.getByText('Resource Details Workspace Content:api-1:api-1')).toBeInTheDocument();
+    expect(screen.getByText('Resource Details Panel')).toBeVisible();
 
     fireEvent.click(screen.getByText('Page 1'));
     expect(onActivateTab).toHaveBeenCalledWith('page-1');
     expect(await screen.findByText('Files Panel')).toBeInTheDocument();
-    expect(screen.getByText('Test Center Panel')).not.toBeVisible();
+    expect(screen.getByText('Resource Details Panel')).not.toBeVisible();
   });
 
   it('keeps activity action entries useful without clearing the current panel', async () => {

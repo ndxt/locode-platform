@@ -25,7 +25,7 @@ public class WorkspaceReconciliationDao {
         append(result, "document", "select DOC_ID as remote_id, DOC_NAME as name, DOC_TYPE as doc_type, "
             + "IS_DELETED as deleted, DOC_CONTENT as content, LAST_UPDATE_TIME as updated_at "
             + "from F_APPLICATION_DOCUMENT where APPLICATION_ID=? "
-            + "and DOC_TYPE not in ('workspace','testStats','applicationMap')", applicationId, false);
+            + "and DOC_TYPE not in ('workspace','applicationMap')", applicationId, false);
         append(result, "page", "select p.PAGE_ID as remote_id, p.PAGE_NAME as name, p.IS_DELETED as deleted "
             + "from F_PAGE_DEFINE p where p.APPLICATION_ID=? and not exists "
             + "(select 1 from F_PAGE_DRAFT d where d.PAGE_ID=p.PAGE_ID)", applicationId, true);
@@ -46,7 +46,7 @@ public class WorkspaceReconciliationDao {
         appendRequired(result, "page", "select PAGE_ID as remote_id, PAGE_NAME as name, IS_DELETED as deleted, LAST_UPDATE_TIME as updated_at from F_PAGE_DRAFT where APPLICATION_ID=?", applicationId, false);
         appendRequired(result, "api", "select OPT_API_ID as remote_id, OPT_NAME as name, IS_DELETED as deleted, TASK_TYPE as api_task_type, LAST_UPDATE_TIME as updated_at from F_OPT_API_DRAFT where APPLICATION_ID=?", applicationId, false);
         appendRequired(result, "flow", "select FLOW_CODE as remote_id, FLOW_NAME as name, IS_DELETED as deleted, LAST_UPDATE_TIME as updated_at from F_FLOW_DEFINE where APPLICATION_ID=? and FLOW_VERSION=0", applicationId, false);
-        appendRequired(result, "document", "select DOC_ID as remote_id, DOC_NAME as name, DOC_TYPE as doc_type, IS_DELETED as deleted, LAST_UPDATE_TIME as updated_at from F_APPLICATION_DOCUMENT where APPLICATION_ID=? and DOC_TYPE not in ('workspace','testStats','applicationMap')", applicationId, false);
+        appendRequired(result, "document", "select DOC_ID as remote_id, DOC_NAME as name, DOC_TYPE as doc_type, IS_DELETED as deleted, LAST_UPDATE_TIME as updated_at from F_APPLICATION_DOCUMENT where APPLICATION_ID=? and DOC_TYPE not in ('workspace','applicationMap')", applicationId, false);
         appendRequired(result, "page", "select p.PAGE_ID as remote_id, p.PAGE_NAME as name, p.IS_DELETED as deleted from F_PAGE_DEFINE p where p.APPLICATION_ID=? and not exists (select 1 from F_PAGE_DRAFT d where d.PAGE_ID=p.PAGE_ID and d.APPLICATION_ID=p.APPLICATION_ID)", applicationId, true);
         appendRequired(result, "api", "select p.OPT_API_ID as remote_id, p.OPT_NAME as name, p.IS_DELETED as deleted from F_OPT_API_INFO p where p.APPLICATION_ID=? and not exists (select 1 from F_OPT_API_DRAFT d where d.OPT_API_ID=p.OPT_API_ID and d.APPLICATION_ID=p.APPLICATION_ID)", applicationId, true);
         appendRequired(result, "flow", "select p.FLOW_CODE as remote_id, p.FLOW_NAME as name, p.IS_DELETED as deleted from F_FLOW_DEFINE p where p.APPLICATION_ID=? and p.FLOW_VERSION>0 and p.FLOW_VERSION=(select max(v.FLOW_VERSION) from F_FLOW_DEFINE v where v.FLOW_CODE=p.FLOW_CODE and v.APPLICATION_ID=p.APPLICATION_ID) and not exists (select 1 from F_FLOW_DEFINE d where d.FLOW_CODE=p.FLOW_CODE and d.FLOW_VERSION=0 and d.APPLICATION_ID=p.APPLICATION_ID)", applicationId, true);

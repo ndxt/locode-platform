@@ -676,13 +676,6 @@
       {
         "objectKey": {
           "kind": "document",
-          "portableKey": "singleton-testStats"
-        },
-        "reason": "NOT_SELECTED"
-      },
-      {
-        "objectKey": {
-          "kind": "document",
           "portableKey": "singleton-workspace"
         },
         "reason": "NOT_SELECTED"
@@ -696,5 +689,5 @@
       }
     ]
   },
-  "contentDigest": "646444752b75ad87ab39c27c1f066d9fb385abc9640e8450e6f704013b2eb3d1"
+  "contentDigest": "6541ca54e9570d18864f1d1a2e1199c211b579f6443e0bbea0998ed8c1cb0247"
 }

@@ -18,8 +18,7 @@ import { getFileColor, getFileIcon } from '@shenbi/editor-plugin-files';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { API_STAT_TYPE_OPTIONS, type ApiStatType } from './constants';
 import { useProjectStatsStore, type ProjectStatsStore } from './stats-store';
-import { formatBytes, formatCount, formatPercent } from './stats-format';
-import type { ProjectStatsSnapshot } from './types';
+import { formatBytes, formatCount } from './stats-format';
 
 const LazyApiTrendChart = React.lazy(() =>
   import('./StatsCharts').then((m) => ({ default: m.ApiTrendChart })),
@@ -152,71 +151,8 @@ function DraftBadge({ count }: { count: number | undefined }) {
   if (!count || count <= 0) return null;
   return (
     <span className="project-stats__draft-badge">
-      {i18n.t('tests.draft', { ns: 'pluginProjectStats' })} {formatCount(count)}
+      {i18n.t('artifacts.draft', { ns: 'pluginProjectStats' })} {formatCount(count)}
     </span>
-  );
-}
-
-function TestCaseSegmentBar({ snapshot }: { snapshot: ProjectStatsSnapshot }) {
-  useCurrentLocale();
-  const tests = snapshot.tests;
-  const segments = [
-    {
-      label: i18n.t('tests.passed', { ns: 'pluginProjectStats' }),
-      value: tests?.passed ?? 0,
-      className: 'is-passed',
-    },
-    {
-      label: i18n.t('status.failed', { ns: 'pluginProjectStats' }),
-      value: tests?.failed ?? 0,
-      className: 'is-failed',
-    },
-    {
-      label: i18n.t('tests.skipped', { ns: 'pluginProjectStats' }),
-      value: tests?.skipped ?? 0,
-      className: 'is-skipped',
-    },
-    {
-      label: i18n.t('tests.notRun', { ns: 'pluginProjectStats' }),
-      value: tests?.notRun ?? 0,
-      className: 'is-not-run',
-    },
-  ];
-  const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
-  if (!tests || total <= 0) {
-    return (
-      <div className="project-stats__empty-hint">
-        {i18n.t('empty.tests', { ns: 'pluginProjectStats' })}
-      </div>
-    );
-  }
-  return (
-    <div className="project-stats__segment">
-      <div
-        className="project-stats__segment-track"
-        role="img"
-        aria-label={segments.map((s) => `${s.label} ${s.value}`).join('，')}
-      >
-        {segments.map((segment) =>
-          segment.value > 0 ? (
-            <div
-              key={segment.label}
-              className={`project-stats__segment-fill ${segment.className}`}
-              style={{ width: `${(segment.value / total) * 100}%` }}
-              title={`${segment.label} ${segment.value}`}
-            />
-          ) : null,
-        )}
-      </div>
-      <div className="project-stats__segment-legend">
-        {segments.map((segment) => (
-          <span key={segment.label} className="project-stats__segment-item">
-            <span className={`project-stats__segment-dot ${segment.className}`} />
-            {segment.label} {formatCount(segment.value)}
-          </span>
-        ))}
-      </div>
-    </div>
   );
 }
 
@@ -354,25 +290,6 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 {formatBytes(snapshot.files?.totalSize)}
               </div>
             </ArtifactCard>
-            <Card className="project-stats__kpi-card project-stats__kpi-card--wide" hoverable>
-              <div className="project-stats__kpi-with-bar">
-                <Statistic
-                  title={
-                    <span>
-                      {i18n.t('artifacts.tests', { ns: 'pluginProjectStats' })}{' '}
-                      <span className="project-stats__draft-badge">
-                        {i18n.t('tests.passed', { ns: 'pluginProjectStats' })}{' '}
-                        {formatPercent(snapshot.tests?.passed ?? 0, snapshot.tests?.total ?? 0) ??
-                          '—'}
-                      </span>
-                    </span>
-                  }
-                  value={formatCount(snapshot.tests?.total)}
-                  suffix={i18n.t('units.records', { ns: 'pluginProjectStats' })}
-                />
-                <TestCaseSegmentBar snapshot={snapshot} />
-              </div>
-            </Card>
           </>
         )}
       </section>

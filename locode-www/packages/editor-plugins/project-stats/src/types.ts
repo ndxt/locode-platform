@@ -19,23 +19,6 @@ export interface DraftCounts {
   flowDrafts: number | undefined;
 }
 
-/** 测试用例统计（应用文档 docType=testStats，按目标聚合后的汇总）。 */
-export interface TestStatsSummary {
-  total: number;
-  enabled: number;
-  passed: number;
-  failed: number;
-  skipped: number;
-  notRun: number;
-  byFileType: Array<{
-    fileType: string;
-    label: string;
-    total: number;
-    passed: number;
-    failed: number;
-  }>;
-}
-
 /** GET /file/info/stat/application/{applicationId}。 */
 export interface FileStat {
   fileCount?: number;
@@ -85,7 +68,6 @@ export interface ProjectStatsSnapshot {
   applicationId: string | undefined;
   summary: AppSummary | undefined;
   drafts: DraftCounts;
-  tests: TestStatsSummary | undefined;
   files: FileStat | undefined;
   issues: IssueStats | undefined;
   trend: ApiTrendPoint[];

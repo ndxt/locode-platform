@@ -174,7 +174,7 @@ function fixture(
           fileTree: { version: 1, applicationId: 'app1', nodes, tombstones: [] },
         });
       }
-      if (path.endsWith('/app/workspace/app1/test-stats') && method === 'GET') return json({});
+
       return json([]);
     },
   });
@@ -345,148 +345,7 @@ for (const action of ['copy', 'rename'] as const) {
   });
 }
 
-test('fileId-only API test save preserves native name, owner and every non-test draft field', async () => {
-  const { service, requests, readApiDraft } = fixture();
-  const before = readApiDraft();
-  const result = await service.saveApiTestCases({
-    fileId: 'workspace-api-node',
-    cases: [
-      {
-        name: 'Static graph review',
-        content: { kind: 'api-static', checks: ['graph'] },
-      },
-    ],
-  });
-  assert.equal(result.fileId, apiId);
-  assert.equal(result.savedCount, 1);
-  const after = readApiDraft();
-  assert.equal(after.optName, nativeName);
-  assert.equal(after.moduleId, moduleId);
-  const expected = structuredClone(before);
-  expected.schemaProps.gatewayEditorDocument.tests = after.schemaProps.gatewayEditorDocument.tests;
-  assert.deepEqual(after, expected);
-  assert.equal(
-    requests.filter(
-      (request) => request.method === 'PUT' && request.path.endsWith('/dde/info/draft'),
-    ).length,
-    1,
-  );
-  const read = await service.readFile({ fileId: apiId, fileType: 'api' });
-  assert.equal(read.ref.name, nativeName);
-  assert.equal(read.ref.moduleId, moduleId);
-  assert.equal(read.content?.name, nativeName);
-});
-
-test('saved API run uses native name and CAS owner while persisting only tests.lastRun', async () => {
-  const { service, requests, readApiDraft } = fixture();
-  await service.saveApiTestCases({
-    fileId: apiId,
-    cases: [
-      {
-        name: 'Static graph review',
-        content: { kind: 'api-static', checks: ['graph'] },
-      },
-    ],
-  });
-  const before = readApiDraft();
-  const result = await service.runSavedTestCases({ fileId: apiId });
-  assert.equal(result.targetResults[0]?.targetName, nativeName, JSON.stringify(result));
-  assert.equal(result.targetResults[0]?.persistence?.status, 'saved', JSON.stringify(result));
-  const after = readApiDraft();
-  const expected = structuredClone(before);
-  expected.schemaProps.gatewayEditorDocument.tests = after.schemaProps.gatewayEditorDocument.tests;
-  assert.deepEqual(after, expected);
-  assert.ok(after.schemaProps.gatewayEditorDocument.tests[0].lastRun);
-  const commit = requests.findLast(
-    (request) => request.method === 'POST' && request.path.endsWith('/commit'),
-  );
-  assert.equal(commit?.body.operations[0].draft.moduleId, moduleId);
-  assert.equal(commit?.body.operations[0].expectedNodeRevision, '3');
-  assert.equal(commit?.body.operations[0].expectedContentRevision, '5');
-});
-
-test('API test mutation rejects a different native identity before any write', async () => {
-  const { readApiDraft } = fixture();
-  const foreign = readApiDraft();
-  foreign.optApiId = 'another-api';
-  const invalid = fixture({ apiDraft: foreign });
-  await assert.rejects(
-    () =>
-      invalid.service.saveApiTestCases({
-        fileId: apiId,
-        cases: [
-          {
-            name: 'Static graph review',
-            content: { kind: 'api-static', checks: ['graph'] },
-          },
-        ],
-      }),
-    /Native artifact identity/,
-  );
-  assert.equal(
-    invalid.requests.filter(
-      (request) =>
-        request.method !== 'GET' &&
-        !request.path.endsWith('/app/document/validate-table-design/app1'),
-    ).length,
-    0,
-  );
-});
-
-test('API test mutation rejects a native draft in another application before writing', async () => {
-  const foreign = fixture().readApiDraft();
-  foreign.applicationId = 'app2';
-  const invalid = fixture({ apiDraft: foreign });
-  await assert.rejects(
-    () =>
-      invalid.service.saveApiTestCases({
-        fileId: apiId,
-        cases: [
-          {
-            name: 'Static graph review',
-            content: { kind: 'api-static', checks: ['graph'] },
-          },
-        ],
-      }),
-    /current application/,
-  );
-  assert.equal(
-    invalid.requests.filter(
-      (request) =>
-        request.method !== 'GET' &&
-        !request.path.endsWith('/app/document/validate-table-design/app1'),
-    ).length,
-    0,
-  );
-});
-
 for (const field of ['optApiId', 'applicationId'] as const) {
-  test(`API test save refuses a native draft missing ${field} before any write`, async () => {
-    const draft = fixture().readApiDraft();
-    delete draft[field];
-    const invalid = fixture({ apiDraft: draft });
-    await assert.rejects(
-      () =>
-        invalid.service.saveApiTestCases({
-          fileId: apiId,
-          cases: [
-            {
-              name: 'Static graph review',
-              content: { kind: 'api-static', checks: ['graph'] },
-            },
-          ],
-        }),
-      /Native artifact identity or application/,
-    );
-    assert.equal(
-      invalid.requests.filter(
-        (request) =>
-          request.method !== 'GET' &&
-          !request.path.endsWith('/app/document/validate-table-design/app1'),
-      ).length,
-      0,
-    );
-  });
 }
 
 test('native identity equality does not normalize padded IDs into the requested artifact', async () => {

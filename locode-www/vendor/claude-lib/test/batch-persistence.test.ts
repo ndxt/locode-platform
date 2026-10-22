@@ -341,7 +341,7 @@ it('treats restored business evidence as a historical view without rewriting the
     {
       target: batch.items[0]!.path,
       layer: 'runtime',
-      source: 'test-run',
+      source: 'platform-readback',
       evidenceId: 'original-receipt',
       fingerprint: 'original-fingerprint',
       checkedAt: 1,

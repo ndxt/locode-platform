@@ -327,7 +327,6 @@
   "platformBrowserTitle": "{{name}} - 乐扣智能平台",
   "publicationFailureCount": "{{count}} 项发布失败，请在发布中心查看详情",
   "dirtyFilePreserved": "{{name}} 有未保存修改，已保留本地内容",
-  "testTabLabel": "{{name}} · 用例",
   "mcpComparisonTitle": "{{name}} · MCP 变更比较",
   "publicationStatusDetail": "{{status}}{{detail}}",
   "publicationStatusTooltip": "{{status}}；{{reason}}",

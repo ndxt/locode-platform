@@ -586,7 +586,6 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
             templates: { type: 'object' },
             syncToUrl: { type: 'array', items: { type: 'object' } },
             debug: { type: 'object' },
-            tests: { type: 'array', items: { type: 'object' } },
             surface: { type: 'string', enum: ['page', 'mobile'] },
           },
           required: ['id', 'name', 'moduleId', 'type', 'body'],

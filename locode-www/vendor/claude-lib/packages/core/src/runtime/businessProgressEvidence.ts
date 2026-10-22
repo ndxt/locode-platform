@@ -20,11 +20,11 @@ export interface BusinessProgressArtifactIdentity {
   contentRevision?: string;
 }
 
-/** Supplied by a host that has read the publication receipt/test run, never by a completion claim. */
+/** Supplied by a host that has read the native publication or approval receipt. */
 export interface BusinessProgressEvidence {
   target: string;
   layer: 'published' | 'runtime';
-  source: 'platform-readback' | 'test-run';
+  source: 'platform-readback';
   evidenceId: string;
   fingerprint: string;
   checkedAt: number;
@@ -35,97 +35,12 @@ export interface BusinessProgressEvidence {
   historical?: true;
 }
 
-export const SAVED_TEST_ARTIFACT_NORMALIZER_ID = 'saved-test-execution-observation-v1';
-
-/** Only the canonical saved run observation is mutable execution metadata. */
-export function normalizeSavedTestArtifact(value: unknown): unknown {
-  const copy = structuredClone(value);
-  if (copy && typeof copy === 'object' && !Array.isArray(copy)) {
-    const tests = (copy as Record<string, unknown>).tests;
-    if (Array.isArray(tests)) {
-      for (const test of tests) {
-        if (test && typeof test === 'object' && !Array.isArray(test))
-          delete (test as Record<string, unknown>).lastRun;
-      }
-    }
-  }
-  return copy;
-}
-
-/** The exact saved verifier digest: native identity plus the complete normalized implementation. */
-export function savedTestArtifactFingerprint(
+/** Bind the complete artifact body to its verified native identity. */
+export function businessProgressArtifactFingerprint(
   content: unknown,
   identity: Record<string, string>,
 ): Promise<string> {
-  return fingerprint({ identity, actual: normalizeSavedTestArtifact(content) });
-}
-
-/** Complete executable case content; descriptive metadata remains bound by the whole saved artifact. */
-export function savedTestCaseDefinitionFingerprint(definition: {
-  caseId: string;
-  content: unknown;
-}): Promise<string> {
-  return savedTestArtifactFingerprint(
-    { caseId: definition.caseId, content: definition.content },
-    {},
-  );
-}
-
-export interface BusinessProgressMountedPageObservation {
-  applicationId: string;
-  generation: string;
-  nativeFileId: string;
-  fileType: 'page' | 'mobile';
-  sourceFingerprint: string;
-  definitionFingerprint: string;
-  gatewayFingerprints?: Record<string, string>;
-  runId: number;
-  startedAt: number;
-  completedAt: number;
-}
-
-const mountedPageReceipts = new WeakMap<
-  BusinessProgressRuntimeCase,
-  {
-    observation: BusinessProgressMountedPageObservation;
-    snapshot: string;
-  }
->();
-
-/** Privileged host closure. JSON results and passed flags cannot acquire its private observation. */
-export function createBusinessProgressPageHostCapture() {
-  const actualResults = new WeakMap<object, BusinessProgressMountedPageObservation>();
-  return {
-    observe(result: object, observation: BusinessProgressMountedPageObservation): void {
-      actualResults.set(result, structuredClone(observation));
-    },
-    capture(result: object, receipt: BusinessProgressRuntimeCase): BusinessProgressRuntimeCase {
-      const observation = actualResults.get(result);
-      if (!observation && receipt.executor === 'page-host' && receipt.outcome === 'completed')
-        receipt.outcome = 'unavailable';
-      if (!observation || receipt.executor !== 'page-host' || receipt.outcome !== 'completed')
-        return receipt;
-      mountedPageReceipts.set(receipt, {
-        observation: structuredClone(observation),
-        snapshot: canonical(receipt),
-      });
-      return receipt;
-    },
-  };
-}
-
-/** Only propagate an already trusted exact current object; JSON/history never gain host provenance. */
-export function cloneBusinessProgressRuntimeCase(
-  receipt: BusinessProgressRuntimeCase,
-): BusinessProgressRuntimeCase {
-  const copy = structuredClone(receipt);
-  const observed = mountedPageReceipts.get(receipt);
-  if (observed && observed.snapshot === canonical(receipt))
-    mountedPageReceipts.set(copy, {
-      observation: structuredClone(observed.observation),
-      snapshot: canonical(copy),
-    });
-  return copy;
+  return fingerprint({ identity, actual: content });
 }
 
 /** Fresh native artifact, predicate and dependency observations from the platform host. */
@@ -137,16 +52,8 @@ export interface BusinessProgressEvidenceBinding {
   fingerprint: string;
   checks: BatchCheck[];
   dependencies: Record<string, string>;
-  /** Native IDs for registered file dependencies that lifecycle tests actually invoke. */
-  dependencyFileIds?: Record<string, string>;
-  /** Honest native storage versions; lastRun persistence can change these without changing intent. */
+  /** Native storage versions observed with the artifact. */
   storageRevision?: { nodeRevision: string; contentRevision: string };
-  /** Fresh host-only sidecar, computed from the native body; never a public proof input. */
-  runtimeSource?: {
-    fingerprint: string;
-    caseFingerprints: Record<string, string>;
-    dependencyFingerprints?: Record<string, string>;
-  };
 }
 
 /**
@@ -161,121 +68,6 @@ export interface BusinessProgressHostReceipt {
   completedAt: number;
   before: BusinessProgressEvidenceBinding;
   after: BusinessProgressEvidenceBinding;
-}
-
-/** Structural subset of the existing Test Center/stdio TestRunResult; raw bodies stay in the host. */
-export interface BusinessProgressNativeTestResult {
-  status: 'passed' | 'failed' | 'skipped';
-  duration: number;
-  assertionResults: Array<{ id?: string | undefined; name: string; passed: boolean }>;
-  requestLogs: Array<{ status?: number | undefined }>;
-  error?: string | undefined;
-}
-
-export interface BusinessProgressRuntimeCase {
-  caseId: string;
-  applicationId: string;
-  targetFileId: string;
-  targetFileType: 'api' | 'page' | 'mobile';
-  kind: 'api' | 'page' | 'api-static' | 'page-static';
-  /** The branch actually invoked by the host, never inferred from a passed summary. */
-  executor: 'api-remote' | 'page-host' | 'api-sandbox' | 'static' | 'unavailable';
-  /** Native transport/runner outcome; a caught timeout may otherwise be flattened to status failed. */
-  outcome: 'completed' | 'unknown' | 'unavailable';
-  /** Actual native invocation/mounted preview identities, not the saved case's target labels. */
-  executedTargetFileIds: string[];
-  runId: number;
-  startedAt: number;
-  completedAt: number;
-  /** Read from the saved definition before running; page uses its complete step count. */
-  expectedAssertions: number;
-  /** Required for page behavior; zero-step page runners currently return passed. */
-  pageSteps?: number;
-  result: BusinessProgressNativeTestResult;
-}
-
-export interface BusinessProgressSavedTestRun {
-  status: 'completed' | 'failed' | 'timeout' | 'running';
-  runId: number;
-  /** Enabled runtime cases selected from the saved version, including every required case. */
-  requiredCaseIds: string[];
-  /** Captured by the current executor; persisted lastRun alone has no run identity. */
-  cases: BusinessProgressRuntimeCase[];
-}
-
-export interface BusinessProgressSavedCaseDefinition {
-  caseId: string;
-  content: {
-    kind: BusinessProgressRuntimeCase['kind'];
-    assertions?: unknown[] | undefined;
-    steps?: unknown[] | undefined;
-    cleanupSteps?: unknown[] | undefined;
-  };
-}
-
-/** Capture the actual runner branch and invocation IDs at execution, without exporting request bodies. */
-export function captureBusinessProgressRuntimeCase(input: {
-  definition: BusinessProgressSavedCaseDefinition;
-  applicationId: string;
-  targetFileId: string;
-  targetFileType: BusinessProgressRuntimeCase['targetFileType'];
-  runId: number;
-  startedAt: number;
-  completedAt: number;
-  executor: BusinessProgressRuntimeCase['executor'];
-  outcome: BusinessProgressRuntimeCase['outcome'];
-  executedTargetFileIds: string[];
-  result: BusinessProgressNativeTestResult;
-}): BusinessProgressRuntimeCase {
-  const { content } = input.definition;
-  const page = content.kind === 'page';
-  const steps = [...(content.steps ?? []), ...(content.cleanupSteps ?? [])];
-  const expectedAssertions = page
-    ? (content.steps?.length ?? 0)
-    : steps.length
-      ? steps.reduce<number>((count, step) => {
-          const assertions =
-            step && typeof step === 'object'
-              ? (step as { assertions?: unknown }).assertions
-              : undefined;
-          return count + (Array.isArray(assertions) ? assertions.length : 0);
-        }, 0)
-      : (content.assertions?.length ?? 0);
-  return {
-    caseId: input.definition.caseId,
-    applicationId: input.applicationId,
-    targetFileId: input.targetFileId,
-    targetFileType: input.targetFileType,
-    kind: content.kind,
-    executor: input.executor,
-    outcome: input.outcome,
-    executedTargetFileIds: [...new Set(input.executedTargetFileIds)],
-    runId: input.runId,
-    startedAt: input.startedAt,
-    completedAt: input.completedAt,
-    expectedAssertions,
-    ...(page ? { pageSteps: content.steps?.length ?? 0 } : {}),
-    result: {
-      status: input.result.status,
-      duration: input.result.duration,
-      assertionResults: input.result.assertionResults.map((assertion) => ({
-        ...(assertion.id ? { id: assertion.id } : {}),
-        name: assertion.name,
-        passed: assertion.passed,
-      })),
-      requestLogs: input.result.requestLogs.map((request) => ({
-        ...(request.status !== undefined ? { status: request.status } : {}),
-      })),
-      ...(input.result.error
-        ? {
-            error:
-              input.outcome === 'unavailable'
-                ? 'native-executor-unavailable'
-                : 'native-execution-failed',
-          }
-        : {}),
-    },
-  };
 }
 
 /** Trusted per-target evidence, with exact checks and existing dependency rules. */
@@ -332,155 +124,7 @@ export function businessProgressEvidenceBindingFromBatch(
     fingerprint: verification.fingerprint,
     checks: structuredClone(item.checks),
     dependencies,
-    dependencyFileIds: Object.fromEntries(
-      (item.dependencies ?? []).flatMap((path) => {
-        const fileId = batch.items.find((candidate) => candidate.path === path)?.verification
-          ?.identity?.fileId;
-        return fileId ? [[path, fileId]] : [];
-      }),
-    ),
   });
-}
-
-/** Reuses actual Test Center results; aggregate totals and static/sandbox passes are insufficient. */
-export function savedTestRunEvidence(
-  expected: BusinessProgressEvidenceBinding,
-  receipt: BusinessProgressHostReceipt,
-  run: BusinessProgressSavedTestRun,
-): BusinessProgressEvidence {
-  assertReceipt(expected, receipt, true);
-  if (run.status !== 'completed') reject('the saved test run is not completed');
-  integer(run.runId, 'native test run ID');
-  if (receipt.sourceId !== String(run.runId)) reject('native test run ID does not match source ID');
-  if (!Array.isArray(run.requiredCaseIds) || !run.requiredCaseIds.length)
-    reject('a nonempty complete runtime case selection is required');
-  for (const caseId of run.requiredCaseIds) text(caseId);
-  if (new Set(run.requiredCaseIds).size !== run.requiredCaseIds.length)
-    reject('duplicate required runtime case');
-  if (
-    !Array.isArray(run.cases) ||
-    new Set(run.cases.map((item) => item.caseId)).size !== run.cases.length ||
-    canonical([...run.requiredCaseIds].sort()) !==
-      canonical(run.cases.map((item) => item.caseId).sort())
-  )
-    reject('runtime results do not cover the exact saved case selection');
-  if (!expected.identity.fileId) reject('runtime tests require a native artifact file ID');
-  let failed = false;
-  for (const item of run.cases) {
-    if (
-      item.applicationId !== expected.applicationId ||
-      item.targetFileId !== expected.identity.fileId ||
-      item.targetFileType !== expected.identity.fileType
-    )
-      reject('runtime case targets a different native artifact');
-    if (item.runId !== run.runId) reject('runtime case belongs to another run');
-    assertInterval(item.startedAt, item.completedAt, receipt);
-    if (item.outcome !== 'completed') reject('native runtime outcome is unknown or unavailable');
-    if (!Array.isArray(item.executedTargetFileIds) || !item.executedTargetFileIds.length)
-      reject('native runtime execution target identity is missing');
-    for (const fileId of item.executedTargetFileIds) text(fileId);
-    if (!item.executedTargetFileIds.includes(expected.identity.fileId))
-      reject('runtime execution did not observe the artifact being accepted');
-    const registeredFiles = new Set([
-      expected.identity.fileId,
-      ...Object.values(expected.dependencyFileIds ?? {}),
-    ]);
-    if (item.executedTargetFileIds.some((fileId) => !registeredFiles.has(fileId)))
-      reject('runtime execution invoked an artifact without a bound dependency version');
-    const api = item.kind === 'api' && item.executor === 'api-remote';
-    const page = item.kind === 'page' && item.executor === 'page-host';
-    if (!api && !page) reject('static, sandbox or unavailable execution is not runtime evidence');
-    if ((api && item.targetFileType !== 'api') || (page && item.targetFileType === 'api'))
-      reject('runtime executor does not match the artifact type');
-    integer(item.expectedAssertions, 'saved assertion count', 1);
-    if (page) {
-      integer(item.pageSteps, 'saved page step count', 1);
-      if (item.expectedAssertions !== item.pageSteps)
-        reject('page evidence must cover the saved behavior steps');
-    }
-    const result = item.result;
-    if (!result || !['passed', 'failed'].includes(result.status))
-      reject('runtime case has no terminal execution result');
-    if (!Number.isFinite(result.duration) || result.duration < 0)
-      reject('invalid native test duration');
-    if (!Array.isArray(result.assertionResults) || !Array.isArray(result.requestLogs))
-      reject('native test observations are missing');
-    for (const assertion of result.assertionResults) {
-      text(assertion.name);
-      if (typeof assertion.passed !== 'boolean') reject('invalid native assertion result');
-    }
-    if (result.error?.endsWith('-unavailable')) reject('the native executor is unavailable');
-    if (
-      api &&
-      (!result.requestLogs.length ||
-        result.requestLogs.some(
-          (entry) => !Number.isInteger(entry.status) || entry.status! < 100 || entry.status! > 599,
-        ))
-    )
-      reject('API result has no native execution response');
-    // A completed native failure remains a failure, including cleanup and early assertion failures.
-    if (result.status === 'failed') {
-      if (!result.error && !result.assertionResults.some((assertion) => !assertion.passed))
-        reject('native failure has no observed error or failed assertion');
-      failed = true;
-      if (page) assertMountedPageSource(item, receipt, run.requiredCaseIds);
-      continue;
-    }
-    if (
-      result.error ||
-      result.assertionResults.some((assertion) => !assertion.passed) ||
-      result.assertionResults.length < item.expectedAssertions ||
-      (page && result.assertionResults.length !== item.pageSteps)
-    )
-      reject('passed result lacks the complete saved assertions');
-    if (page) assertMountedPageSource(item, receipt, run.requiredCaseIds);
-  }
-  return evidence(expected, receipt, 'runtime', failed ? 'failed' : 'passed');
-}
-
-function assertMountedPageSource(
-  item: BusinessProgressRuntimeCase,
-  receipt: BusinessProgressHostReceipt,
-  requiredCaseIds: string[],
-) {
-  const actual = mountedPageReceipts.get(item);
-  if (!actual || actual.snapshot !== canonical(item))
-    reject('a current trusted mounted page receipt is required');
-  const observation = actual.observation;
-  integer(observation.runId, 'mounted page run ID');
-  if (
-    observation.runId !== item.runId ||
-    observation.startedAt < item.startedAt ||
-    observation.completedAt > item.completedAt
-  )
-    reject('mounted page observation belongs to another execution interval or run');
-  for (const binding of [receipt.before, receipt.after]) {
-    if (
-      observation.applicationId !== binding.applicationId ||
-      observation.generation !== binding.generation ||
-      observation.nativeFileId !== binding.identity.fileId ||
-      observation.fileType !== binding.identity.fileType
-    )
-      reject('mounted page native owner, application or generation changed');
-    if (
-      !binding.runtimeSource ||
-      binding.runtimeSource.fingerprint !== observation.sourceFingerprint ||
-      binding.runtimeSource.caseFingerprints[item.caseId] !== observation.definitionFingerprint
-    )
-      reject('mounted implementation or executed case differs from the fresh native saved source');
-    if (
-      canonical(Object.keys(binding.runtimeSource.caseFingerprints).sort()) !==
-      canonical([...requiredCaseIds].sort())
-    )
-      reject('mounted page run does not cover the complete native saved runtime case selection');
-    for (const fileId of item.executedTargetFileIds.filter(
-      (fileId) => fileId !== item.targetFileId,
-    )) {
-      const actualDigest = observation.gatewayFingerprints?.[fileId];
-      if (!actualDigest || binding.runtimeSource.dependencyFingerprints?.[fileId] !== actualDigest)
-        reject('actual loaded Gateway definition differs from its fresh native dependency source');
-    }
-  }
 }
 
 export interface BusinessProgressApprovalExpectation {
@@ -728,7 +372,6 @@ export function artifactPublicationEvidence(
 function assertReceipt(
   expected: BusinessProgressEvidenceBinding,
   receipt: BusinessProgressHostReceipt,
-  allowExecutionStorageChange = false,
 ) {
   assertBinding(expected);
   if (!receipt || receipt.origin !== 'platform-host')
@@ -739,13 +382,7 @@ function assertReceipt(
   if (receipt.completedAt < receipt.startedAt) reject('host execution is not completed');
   for (const observed of [receipt.before, receipt.after]) {
     assertBinding(observed);
-    const stable = (binding: BusinessProgressEvidenceBinding) => {
-      const copy = structuredClone(binding);
-      delete copy.runtimeSource;
-      if (allowExecutionStorageChange) delete copy.storageRevision;
-      return copy;
-    };
-    if (canonical(stable(observed)) !== canonical(stable(expected)))
+    if (canonical(observed) !== canonical(expected))
       reject('artifact, generation, checks or dependency versions changed');
   }
 }
@@ -771,46 +408,12 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
           'fingerprint',
           'checks',
           'dependencies',
-          'dependencyFileIds',
           'storageRevision',
-          'runtimeSource',
         ].includes(key),
     )
   )
     reject('unexpected native binding fields');
   for (const field of [value.applicationId, value.target, value.fingerprint]) text(field);
-  if (value.runtimeSource) {
-    if (typeof value.runtimeSource !== 'object' || Array.isArray(value.runtimeSource))
-      reject('invalid native runtime source sidecar');
-    if (
-      Object.keys(value.runtimeSource).some(
-        (field) => !['fingerprint', 'caseFingerprints', 'dependencyFingerprints'].includes(field),
-      )
-    )
-      reject('invalid native runtime source sidecar');
-    text(value.runtimeSource.fingerprint);
-    if (
-      !value.runtimeSource.caseFingerprints ||
-      typeof value.runtimeSource.caseFingerprints !== 'object' ||
-      Array.isArray(value.runtimeSource.caseFingerprints)
-    )
-      reject('invalid saved runtime case fingerprints');
-    for (const [caseId, digest] of Object.entries(value.runtimeSource.caseFingerprints)) {
-      text(caseId);
-      text(digest);
-    }
-    if (value.runtimeSource.dependencyFingerprints) {
-      if (
-        typeof value.runtimeSource.dependencyFingerprints !== 'object' ||
-        Array.isArray(value.runtimeSource.dependencyFingerprints)
-      )
-        reject('invalid native Gateway dependency fingerprints');
-      for (const [fileId, digest] of Object.entries(value.runtimeSource.dependencyFingerprints)) {
-        text(fileId);
-        text(digest);
-      }
-    }
-  }
   if (
     typeof value.generation !== 'string' ||
     !/^(0|[1-9][0-9]*)$/.test(value.generation) ||
@@ -885,15 +488,6 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
     text(key);
     text(version);
   }
-  if (value.dependencyFileIds) {
-    if (typeof value.dependencyFileIds !== 'object' || Array.isArray(value.dependencyFileIds))
-      reject('invalid native file dependency identity map');
-    for (const [target, fileId] of Object.entries(value.dependencyFileIds)) {
-      text(fileId);
-      if (!Object.hasOwn(value.dependencies, target))
-        reject('native file dependency has no registered version');
-    }
-  }
   if (value.storageRevision) {
     if (Object.keys(value.storageRevision).sort().join(',') !== 'contentRevision,nodeRevision')
       reject('invalid native storage revision fields');
@@ -908,13 +502,6 @@ function assertBinding(value: BusinessProgressEvidenceBinding) {
   }
 }
 
-function assertInterval(startedAt: number, completedAt: number, host: BusinessProgressHostReceipt) {
-  integer(startedAt, 'case start time');
-  integer(completedAt, 'case completion time');
-  if (startedAt < host.startedAt || completedAt < startedAt || completedAt > host.completedAt)
-    reject('runtime case is outside the current host execution');
-}
-
 function evidence(
   expected: BusinessProgressEvidenceBinding,
   receipt: BusinessProgressHostReceipt,
@@ -924,7 +511,7 @@ function evidence(
   return {
     target: expected.target,
     layer,
-    source: layer === 'runtime' ? 'test-run' : 'platform-readback',
+    source: 'platform-readback',
     evidenceId: receipt.sourceId,
     fingerprint: expected.fingerprint,
     checkedAt: receipt.completedAt,

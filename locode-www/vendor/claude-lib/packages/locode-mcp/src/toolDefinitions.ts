@@ -1,4 +1,3 @@
-import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
@@ -59,19 +58,10 @@ export const LOCODE_DICTIONARY_CREATE_TOOL_NAME = 'mcp__locode_dictionary__creat
 export const LOCODE_DICTIONARY_UPDATE_TOOL_NAME = 'mcp__locode_dictionary__update';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
-export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
-  'mcp__locode_test__read_api_test_context';
-export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
-export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
 export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
 export const LOCODE_API_SKELETON_TOOL_NAME = 'mcp__locode_api__skeleton';
 export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
   'mcp__locode_api__save_contract_metadata';
-export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
-  'mcp__locode_test__read_page_test_context';
-export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
-export const LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_page_test_cases';
-export const LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME = 'mcp__locode_test__run_saved_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -1092,48 +1082,6 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
-    name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-    description:
-      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests. Use this context to cover static structure, normal requests, request parameter placement, list/detail response shape, negative parameter validation, and write lifecycle cleanup.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
-    description:
-      'Validate one Locode Gateway API draft statically as a test case source, checking graph structure, port handles, control-flow pairing, required node config, and legacy expressions without running backend data.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-    description:
-      'Save API test cases into an existing draft. content.kind is api (runtime) or api-static (graph checks); read_api_test_context supplies the actual method/path. Replaces source:ai cases of submitted kinds by default and preserves manual/preset cases. GET uses query, body-root POST/PUT/PATCH uses raw JSON body. Enabled mutation success cases require AI_TEST data and cleanupSteps. Real Debug steps select step.fileId, or reuse the current target when omitted; path does not route to another API. Cross-API cleanup needs a confirmed existing fileId and method; never invent delete routes or create APIs solely for cleanup. Report unavailable cleanup. Negative cases must assert an error status or non-zero business code. Unknown fields and malformed nested values are rejected before backend IO.',
-    inputSchema: {
-      type: 'object',
-      $defs: apiTestCaseDefinitions,
-      properties: {
-        fileId: { type: 'string' },
-        replaceAiGenerated: { type: 'boolean' },
-        cases: apiTestCasesSchema,
-      },
-      required: ['fileId', 'cases'],
-      additionalProperties: false,
-    },
-  },
-  {
     name: LOCODE_API_SKELETON_TOOL_NAME,
     description:
       'Build a deterministic authoring-only Gateway API skeleton from one reviewed create work_order. Read locode and locode-api Skills first. Fresh authenticated native reads check application generation, actual module, target absence and reviewed dependency versions. Returns fixed reviewed identity/request metadata with start/end nodes and pending business logic; no business edges, native save, publication or runtime acceptance. Edit work orders are rejected.',
@@ -1211,78 +1159,6 @@ const LOCODE_BASE_TOOLS: Array<{
         },
       },
       required: ['fileId', 'reviewedMetadata'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
-    description:
-      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, and existing embedded tests. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
-    description:
-      'Validate one Locode PageSchema draft statically as a test case source, checking schema shape, component contracts, event placement, forms, tables, dialogs, gateway calls, and AntD compatibility without running backend requests.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-    description:
-      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases. Page behavior cases must include valid steps; interaction steps need a locator, fill/select/check need value, and key assertion steps need expected data or another verifiable target.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        replaceAiGenerated: { type: 'boolean' },
-        cases: {
-          type: 'array',
-          minItems: 1,
-          items: {
-            type: 'object',
-            properties: {
-              caseId: { type: 'string' },
-              name: { type: 'string' },
-              enabled: { type: 'boolean' },
-              tags: { type: 'array', items: { type: 'string' } },
-              content: { type: 'object', additionalProperties: true },
-            },
-            required: ['name', 'content'],
-            additionalProperties: false,
-          },
-        },
-      },
-      required: ['fileId', 'cases'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-    description:
-      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. Real Debug API steps select step.fileId, or reuse the current target when omitted; path is not cross-API routing. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        targetIds: { type: 'array', items: { type: 'string' } },
-        activate: { type: 'boolean' },
-        waitForCompletion: { type: 'boolean' },
-        timeoutMs: { type: 'number' },
-      },
       additionalProperties: false,
     },
   },

@@ -3,13 +3,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
-import { collectPluginContributes } from '@shenbi/editor-plugin-api';
-import { EditorTabs } from '../../../packages/editor-ui/src/ui/EditorTabs';
 import { createAiUsagePlugin } from '../../../packages/editor-plugins/ai-usage/src/plugin';
 import { createAiUsageStore } from '../../../packages/editor-plugins/ai-usage/src/ai-usage-store';
 import { AiUsageStatsView } from '../../../packages/editor-plugins/ai-usage/src/AiUsagePanel';
 import { createProjectStatsPlugin } from '../../../packages/editor-plugins/project-stats/src/plugin';
-import { createTestCenterInstance } from '../../../packages/editor-plugins/test-center/src/plugin';
 vi.stubGlobal(
   'ResizeObserver',
   class {
@@ -36,7 +33,7 @@ afterEach(async () => {
   cleanup();
   await changeLanguage('zh-CN');
 });
-describe('monitoring and test center with real bilingual resources', () => {
+describe('monitoring with real bilingual resources', () => {
   it('preserves AI usage filters and the selected details tab without reloading logs', async () => {
     const listLogs = vi.fn(async () => [
       {
@@ -145,50 +142,5 @@ describe('monitoring and test center with real bilingual resources', () => {
     expect(request).toHaveBeenCalledTimes(calls);
     expect(view.render).toBe(renderer);
     expect(view.label).toBe('Project statistics');
-  });
-  it('projects the test suffix while preserving stored names, dirty state, parameters, and store', async () => {
-    const instance = createTestCenterInstance();
-    const view = instance.plugin.contributes!.workbenchViews![0]!;
-    const collected = collectPluginContributes([instance.plugin]);
-    expect(collected.workbenchViews?.[0]).toBe(view);
-    const getTabLabel = view.getTabLabel!;
-    const tab = {
-      kind: 'workbench' as const,
-      fileId: 'case',
-      fileName: '用户接口 · 用例',
-      viewId: view.id,
-      instanceId: 'user-api',
-      params: { targetName: '用户接口', targetFileId: 'user-api' },
-      isDirty: true,
-    };
-    const raw = JSON.stringify(tab);
-    const renderIdentity = view.render;
-    const getStore = () =>
-      (
-        instance.plugin.contributes!.primaryPanels![0]!.render({
-          environment: {},
-          selection: {},
-          commands: {},
-        }) as React.ReactElement<{ store: unknown }>
-      ).props.store;
-    const store = getStore();
-    render(
-      <EditorTabs
-        tabs={[tab]}
-        activeTabId={tab.fileId}
-        workbenchLabelByViewId={{ [view.id]: getTabLabel }}
-      />,
-    );
-    const label = screen.getByText('用户接口 · 用例');
-    const element = label.closest('[draggable]');
-    await act(async () => {
-      await changeLanguage('en-US');
-    });
-    expect(screen.getByText('用户接口 · Tests').closest('[draggable]')).toBe(element);
-    expect(screen.getByText('用户接口 · Tests')).toHaveClass('italic');
-    expect(JSON.stringify(tab)).toBe(raw);
-    expect(view.render).toBe(renderIdentity);
-    expect(view.getTabLabel).toBe(getTabLabel);
-    expect(getStore()).toBe(store);
   });
 });

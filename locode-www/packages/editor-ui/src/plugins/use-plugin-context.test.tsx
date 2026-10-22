@@ -257,7 +257,7 @@ describe('usePluginContext', () => {
       },
     );
     expect(result.current.filesystem?.reloadFile).toBeUndefined();
-    const body = { id: 'native-file', tests: [{ caseId: 'one' }] };
+    const body = { id: 'native-file', notes: [{ id: 'one' }] };
     const reloadFile = vi.fn(async () => body);
     rerender({ fs: { ...filesystem, reloadFile } });
     await expect(result.current.filesystem!.reloadFile!('node-id')).resolves.toBe(body);

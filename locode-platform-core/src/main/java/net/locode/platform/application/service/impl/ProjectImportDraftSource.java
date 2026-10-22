@@ -2,6 +2,7 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -102,7 +103,7 @@ public final class ProjectImportDraftSource {
     public static boolean context(ProjectImportDefinition definition) {
         String kind = definition.sourceKey().kind();
         return Set.of("application", "resource-binding", "service", "catalog", "rule", "formula").contains(kind)
-                || "document".equals(kind) && Set.of("workspace", "testStats").contains(String.valueOf(definition.body().get("docType")));
+                || "document".equals(kind) && !ApplicationDocument.isFileDocType(String.valueOf(definition.body().get("docType")));
     }
 
     private static ObjectException invalid() { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_apply.shadow_invalid")); }

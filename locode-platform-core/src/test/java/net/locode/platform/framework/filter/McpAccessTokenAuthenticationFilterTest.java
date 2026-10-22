@@ -66,54 +66,19 @@ class McpAccessTokenAuthenticationFilterTest {
     }
 
 
-    @Test
-    void authenticatesExactApplicationStatisticsReadAndRetainsDownstreamAuthorization() throws Exception {
-        StubManager manager = new StubManager();
-        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
-        for (String applicationId : List.of("TestOnt01", "app_1-A")) {
-            MockHttpServletRequest request = request("GET", "/apis/app/document/" + applicationId + "/testStats");
-            request.addHeader("Authorization", "Bearer loc_pat_test.statistics_contract");
-            MockHttpServletResponse response = new MockHttpServletResponse();
-            AtomicInteger chainCalls = new AtomicInteger();
-            filter.doFilter(request, response, (req, res) -> {
-                Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
-                chainCalls.incrementAndGet();
-                ((jakarta.servlet.http.HttpServletResponse) res).setStatus(403);
-            });
-            Assertions.assertEquals(1, chainCalls.get(), applicationId);
-            Assertions.assertEquals(403, response.getStatus(), applicationId);
-            Assertions.assertNull(request.getSession(false));
-        }
-        Assertions.assertEquals(2, manager.calls.get());
-    }
 
     @Test
-    void rejectsStatisticsWritesDocumentReadsAndMalformedApplicationPathsBeforeAuthentication() throws Exception {
+    void rejectsUnsupportedDocumentReadsBeforeAuthentication() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
         String[][] requests = {
-                {"POST", "/apis/app/document/app-1/testStats"},
-                {"PUT", "/apis/app/document/app-1/testStats"},
-                {"PATCH", "/apis/app/document/app-1/testStats"},
-                {"DELETE", "/apis/app/document/app-1/testStats"},
-                {"HEAD", "/apis/app/document/app-1/testStats"},
                 {"GET", "/apis/app/document/app-1/workspace"},
                 {"GET", "/apis/app/document/app-1/plan"},
                 {"GET", "/apis/app/document/document-1"},
-                {"GET", "/apis/app/document//testStats"},
-                {"GET", "/apis/app/document/../testStats"},
-                {"GET", "/apis/app/document/app-1/testStats/extra"},
-                {"GET", "/apis/app/document/app-1/testStats/"},
-                {"GET", "/apis/app/document/app-1;extra/testStats"},
-                {"GET", "/apis/app/document/app%2F1/testStats"},
-                {"GET", "/apis/app/document/app%252f1/testStats"},
-                {"GET", "/apis/app/document/app%5c1/testStats"},
-                {"GET", "/apis/app/document/app-1/testStatsOther"},
-                {"GET", "/apis/app/document/test-stats/app-1/target-1"}
         };
         for (String[] item : requests) {
             MockHttpServletRequest request = request(item[0], item[1]);
-            request.addHeader("Authorization", "Bearer loc_pat_test.statistics_contract");
+            request.addHeader("Authorization", "Bearer loc_pat_test.document_contract");
             MockHttpServletResponse response = new MockHttpServletResponse();
             MockFilterChain chain = new MockFilterChain();
             filter.doFilter(request, response, chain);
@@ -361,7 +326,6 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/document/listing/app-1"},
                 {"GET", "/apis/app/document/doc-1"},
                 {"POST", "/apis/app/document"},
-                {"POST", "/apis/app/document/test-stats/app-1/target-1"}
         };
 
         for (String[] item : requests) {
@@ -694,7 +658,6 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/ontology/context/neighborhood/ontology-1/object-1"},
                 {"POST", "/apis/app/ontology/draft/validate/app-1/module-1"},
                 {"POST", "/apis/app/ontology/draft/drift/app-1/module-1"},
-                {"PUT", "/apis/app/document/test-stats/app-1/target-1"}
         };
         for (String[] item : requests) {
             MockHttpServletRequest request = request(item[0], item[1]);
@@ -731,11 +694,6 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/ontology/candidates/app-1/module-1/candidate-1/extra"},
                 {"POST", "/apis/app/ontology/draft/validate/app-1/module-1/extra"},
                 {"GET", "/apis/app/ontology/context/unknown/ontology-1/object-1"},
-                {"GET", "/apis/app/document/test-stats/app-1/target-1"},
-                {"DELETE", "/apis/app/document/test-stats/app-1/target-1"},
-                {"PUT", "/apis/app/document/test-stats//target-1"},
-                {"PUT", "/apis/app/document/test-stats/app-1"},
-                {"PUT", "/apis/app/document/test-stats/app-1/target-1/extra"}
         };
         for (String[] item : requests) {
             MockHttpServletRequest request = request(item[0], item[1]);

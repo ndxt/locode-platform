@@ -101,7 +101,6 @@ export interface PageSchema {
   lifecycle?: LifecycleDef;
   lifecycleMeta?: LifecycleMetaDef;
   debug?: PageDebugDef | undefined;
-  tests?: Array<Record<string, unknown>> | undefined;
 }
 
 export function resolvePageSchemaSurface(

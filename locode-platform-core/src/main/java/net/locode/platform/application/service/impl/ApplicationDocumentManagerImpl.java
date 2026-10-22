@@ -163,23 +163,6 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
-    public void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode) {
-        if (StringUtils.isBlank(targetId) || statistics == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "测试目标和统计信息不能为空");
-        }
-        ApplicationDocument document = lockDocument(applicationId, null, ApplicationDocument.DOC_TYPE_TEST_STATS, null);
-        JSONObject content = StringUtils.isBlank(document.getDocContent()) ? new JSONObject() : JSON.parseObject(document.getDocContent());
-        JSONObject targets = content.getJSONObject("statsByTargetId");
-        if (targets == null) targets = new JSONObject();
-        targets.put(targetId, statistics);
-        content.put("statsByTargetId", targets);
-        content.put("version", 1);
-        Date now = DatetimeOpt.currentUtilDate();
-        content.put("updatedAt", now.toInstant().toString());
-        updateLockedDocument(document, content.toJSONString(), userCode, now);
-    }
-
-    @Override
     public void restoreDocument(String docId) {
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         if (document == null) return;

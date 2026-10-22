@@ -864,7 +864,7 @@ CREATE TABLE `F_APPLICATION_DOCUMENT` (
                                 `DOC_ID` varchar(32) NOT NULL COMMENT '文档ID（MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)）',
                                 `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
                                 `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID，等于 APPLICATION_ID 时表示应用本身的文档',
-                                `DOC_TYPE` varchar(16) NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
+                                `DOC_TYPE` varchar(16) NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap，后续扩展',
                                 `DOC_NAME` varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
                                 `DOC_SUMMARY` varchar(200) DEFAULT NULL COMMENT '文档摘要',
                                 `DOC_CONTENT` longtext COMMENT '文档内容',

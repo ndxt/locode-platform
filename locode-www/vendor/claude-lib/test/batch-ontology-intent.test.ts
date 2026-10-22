@@ -361,8 +361,7 @@ describe('host-owned ontology write intent', () => {
         expect(item.intentNormalizations).toEqual([
           {
             at: expect.any(Number),
-            normalizerId:
-              'locode-ontology-write-intent-v1+locode-workflow-flow-intent-v1+saved-test-execution-observation-v1',
+            normalizerId: 'locode-ontology-write-intent-v1+locode-workflow-flow-intent-v1',
             previous: original,
             normalized: item.expected,
             priorFingerprint: 'prior-readback-fingerprint',

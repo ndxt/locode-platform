@@ -47,7 +47,7 @@ test('basic artifact errors locate the exact field without echoing or changing r
 test('document and code-page basic errors retain their source and field distinction', () => {
   const artifacts = [
     { fileType: 'md', docType: 'workspace', source: 7 },
-    { fileType: 'document', docType: 'testStats', content: [] },
+    { fileType: 'document', docType: 'unsupported', content: [] },
     { fileType: 'react-page', source: '' },
     { fileType: 'invalid', content: {} },
   ] as unknown as LocodeArtifactInput[];

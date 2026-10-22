@@ -46,7 +46,7 @@ public class GitVersionController extends BaseController {
         return projectGitManager.commits(applicationId, limit, SessionDataUtils.assertGetSessionUser(request));
     }
 
-    @Operation(summary = "读取当前对象的研发版本历史", description = "kind为page/api/flow/document；按页面、接口、流程原生主键或文档docId匹配清单，返回正文或位置发生变化的固定提交；不支持工作区状态和测试统计内部文档")
+    @Operation(summary = "读取当前对象的研发版本历史", description = "kind为page/api/flow/document；按页面、接口、流程原生主键或文档docId匹配清单，返回正文或位置发生变化的固定提交；不支持工作区状态等内部文档")
     @GetMapping("/{applicationId}/object-history")
     @WrapUpResponseBody
     public JSONObject getObjectHistory(@PathVariable String applicationId, @RequestParam String kind,

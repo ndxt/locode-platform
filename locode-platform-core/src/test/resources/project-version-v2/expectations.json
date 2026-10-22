@@ -73,10 +73,6 @@
       "portableKey": "singleton-workspace"
     },
     {
-      "kind": "document",
-      "portableKey": "singleton-testStats"
-    },
-    {
       "kind": "i18n",
       "portableKey": "sha256:709a701da6ca897df82d2bbfc17882ce67b71786e79c043909c8bfc31573a9a9"
     },

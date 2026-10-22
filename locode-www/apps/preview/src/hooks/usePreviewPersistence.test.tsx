@@ -160,113 +160,116 @@ describe('usePreviewPersistence', () => {
     });
   });
 
-  it.each([false, true])('按调用方过滤规则丢弃不识别的工作台标签，保留测试标签：%s', async (keepTestTab) => {
-    const restoreSnapshot = vi.fn();
-    const execute = vi.fn(async () => undefined);
-    const testTab = {
-      fileId: 'workbench:test-center:api-1',
-      fileName: '查询 · 用例',
-      kind: 'workbench',
-      viewId: 'test-center',
-      instanceId: 'api-1',
-      isDirty: false,
-    };
-    const workspacePersistence = {
-      getJSON: vi.fn(async <T,>(_: string, key: string) => {
-        if (key === 'shell-session:project-empty') {
-          return {
-            tabs: {
-              tabs: [
-                {
-                  fileId: 'workbench:admin.myApplications',
-                  fileName: '我的应用',
-                  kind: 'workbench',
-                  viewId: 'admin.myApplications',
-                  isDirty: false,
-                },
-                {
-                  fileId: 'workbench:application-map.workspace',
-                  fileName: '网站地图',
-                  kind: 'workbench',
-                  viewId: 'application-map.workspace',
-                  isDirty: false,
-                },
-                ...(keepTestTab ? [testTab] : []),
-              ],
-              activeTabId: 'workbench:application-map.workspace',
+  it.each([false, true])(
+    '按调用方过滤规则丢弃不识别的工作台标签，保留测试标签：%s',
+    async (keepTestTab) => {
+      const restoreSnapshot = vi.fn();
+      const execute = vi.fn(async () => undefined);
+      const testTab = {
+        fileId: 'workbench:resource-details:api-1',
+        fileName: '查询 · 详情',
+        kind: 'workbench',
+        viewId: 'resource-details',
+        instanceId: 'api-1',
+        isDirty: false,
+      };
+      const workspacePersistence = {
+        getJSON: vi.fn(async <T,>(_: string, key: string) => {
+          if (key === 'shell-session:project-empty') {
+            return {
+              tabs: {
+                tabs: [
+                  {
+                    fileId: 'workbench:admin.myApplications',
+                    fileName: '我的应用',
+                    kind: 'workbench',
+                    viewId: 'admin.myApplications',
+                    isDirty: false,
+                  },
+                  {
+                    fileId: 'workbench:application-map.workspace',
+                    fileName: '网站地图',
+                    kind: 'workbench',
+                    viewId: 'application-map.workspace',
+                    isDirty: false,
+                  },
+                  ...(keepTestTab ? [testTab] : []),
+                ],
+                activeTabId: 'workbench:application-map.workspace',
+              },
+              expandedIds: [],
+            } as T;
+          }
+          return null;
+        }),
+        setJSON: vi.fn(async () => undefined),
+      } as const;
+
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        writable: true,
+        value: {},
+      });
+
+      renderHook(() => {
+        const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
+        const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
+
+        usePreviewPersistence({
+          appMode: 'shell',
+          activeProjectId: 'project-empty',
+          activeScenario,
+          setActiveScenario,
+          renderMode,
+          setRenderMode,
+          fileEditor: {
+            commands: {
+              execute,
             },
-            expandedIds: [],
-          } as T;
-        }
-        return null;
-      }),
-      setJSON: vi.fn(async () => undefined),
-    } as const;
-
-    Object.defineProperty(globalThis, 'indexedDB', {
-      configurable: true,
-      writable: true,
-      value: {},
-    });
-
-    renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<ScenarioKey>('user-management');
-      const [renderMode, setRenderMode] = useState<RenderMode>('iframe');
-
-      usePreviewPersistence({
-        appMode: 'shell',
-        activeProjectId: 'project-empty',
-        activeScenario,
-        setActiveScenario,
-        renderMode,
-        setRenderMode,
-        fileEditor: {
-          commands: {
-            execute,
           },
-        },
-        fileExplorerExpandedIds: [],
-        fileExplorerFocusedId: undefined,
-        setFileExplorerExpandedIds: vi.fn(),
-        setFileExplorerFocusedId: vi.fn(),
-        scenarioValues: ['user-management', 'tree-management'],
-        tabManager: {
-          restoreSnapshot,
-        },
-        tabSnapshot: {
-          tabs: [],
-          activeTabId: undefined,
-        },
-        vfs: {
-          listTree: vi.fn(async () => []),
-          readFile: vi.fn(async () => ({})),
-        },
-        vfsInitialized: true,
-        vfsInitializationFailed: false,
-        workspacePersistence: workspacePersistence as any,
-        sessions: {
-          ensureSession: vi.fn(),
-          getSession: vi.fn(),
-        } as any,
-        shouldRestoreShellTab: (tab) =>
-          tab.kind !== 'workbench' ||
-          (!tab.viewId.startsWith('admin.') && tab.viewId !== 'application-map.workspace'),
+          fileExplorerExpandedIds: [],
+          fileExplorerFocusedId: undefined,
+          setFileExplorerExpandedIds: vi.fn(),
+          setFileExplorerFocusedId: vi.fn(),
+          scenarioValues: ['user-management', 'tree-management'],
+          tabManager: {
+            restoreSnapshot,
+          },
+          tabSnapshot: {
+            tabs: [],
+            activeTabId: undefined,
+          },
+          vfs: {
+            listTree: vi.fn(async () => []),
+            readFile: vi.fn(async () => ({})),
+          },
+          vfsInitialized: true,
+          vfsInitializationFailed: false,
+          workspacePersistence: workspacePersistence as any,
+          sessions: {
+            ensureSession: vi.fn(),
+            getSession: vi.fn(),
+          } as any,
+          shouldRestoreShellTab: (tab) =>
+            tab.kind !== 'workbench' ||
+            (!tab.viewId.startsWith('admin.') && tab.viewId !== 'application-map.workspace'),
+        });
       });
-    });
 
-    await waitFor(() => {
-      expect(restoreSnapshot).toHaveBeenCalledWith({
-        tabs: keepTestTab ? [expect.objectContaining(testTab)] : [],
-        activeTabId: keepTestTab ? testTab.fileId : undefined,
+      await waitFor(() => {
+        expect(restoreSnapshot).toHaveBeenCalledWith({
+          tabs: keepTestTab ? [expect.objectContaining(testTab)] : [],
+          activeTabId: keepTestTab ? testTab.fileId : undefined,
+        });
+        expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+          snapshot: {
+            schema: expect.objectContaining({ id: expect.any(String) }),
+            isDirty: false,
+          },
+        });
       });
-      expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
-        snapshot: {
-          schema: expect.objectContaining({ id: expect.any(String) }),
-          isDirty: false,
-        },
-      });
-    });
-  });
+    },
+  );
 
   it('admin entry does not restore or persist shell session tabs', async () => {
     const workspacePersistence = {

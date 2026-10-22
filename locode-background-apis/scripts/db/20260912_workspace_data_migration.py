@@ -14,11 +14,11 @@ from pathlib import Path
 
 common = runpy.run_path(str(Path(__file__).with_name("20260912_common_module_migration.py")))
 query, connect, encode = (common[name] for name in ("query", "connect", "encode"))
-SINGLETONS = {"workspace", "applicationMap", "testStats"}
+SINGLETONS = {"workspace", "applicationMap"}
 EXTENSIONS = {"page": ".page.json", "mobile": ".mobile.json", "react-page": ".page.tsx",
               "api": ".api.json", "flow": ".flow.json", "md": ".md", "db": ".db.json", "document": ".document.json"}
 RESERVED = {".git", "application.json", "workspace.json", "modules.json", "artifact-index.json", "services.json",
-            "checkrules.json", "roleformulas.json", "applicationmap.json", "flowcontexts.json", "teststats.json",
+            "checkrules.json", "roleformulas.json", "applicationmap.json", "flowcontexts.json",
             "dictionaries", "tablestructs", "files", "回收站"}
 STAMP = 1789171200000
 DATE = "2026-09-12 00:00:00"

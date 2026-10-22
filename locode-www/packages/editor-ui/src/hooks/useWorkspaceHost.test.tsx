@@ -115,9 +115,9 @@ async function renderNativeReloadHost(
     type: 'api-gateway',
     nodes: [],
     edges: [],
-    tests: [],
+    notes: [],
   };
-  const freshBody = { ...oldBody, tests: [{ caseId: 'native-1' }, { caseId: 'native-2' }] };
+  const freshBody = { ...oldBody, notes: [{ id: 'native-1' }, { id: 'native-2' }] };
   let body: FileContent = oldBody;
   const reloadRemoteFile = vi.fn(
     async (_project: string, _file: string, options?: { beforeApply?: () => void }) => {

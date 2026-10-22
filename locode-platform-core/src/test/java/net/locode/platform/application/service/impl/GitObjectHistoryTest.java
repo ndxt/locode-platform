@@ -113,7 +113,7 @@ class GitObjectHistoryTest {
     @Test
     void internalAndDeletedDocumentsDoNotProvideSingleFileVersions() throws Exception {
         commit("initial");
-        for (String type : new String[]{"workspace", "testStats"}) {
+        for (String type : new String[]{"workspace"}) {
             changeDocumentType(type, JSONObject.of("fileTree", JSONObject.of("nodes", new JSONArray()))); commit("internal document " + type);
             Assertions.assertThrows(ObjectException.class, () -> manager.getObjectHistory(app, branch, "document", "doc-plan", 30));
         }

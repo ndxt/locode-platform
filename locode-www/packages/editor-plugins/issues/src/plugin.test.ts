@@ -51,7 +51,7 @@ describe('Issues plugin manifest', () => {
       plugin.contributes?.workbenchViews?.some((view) => view.id === ISSUES_LIST_VIEW_ID),
     ).toBe(true);
   });
-  it('associates only issue views with the activity entry, keeping Test Center independent', () => {
+  it('associates only issue views with the activity entry', () => {
     const plugin = createIssuesPlugin();
     expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toEqual([
       ISSUES_LIST_VIEW_ID,

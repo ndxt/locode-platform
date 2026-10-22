@@ -53,7 +53,6 @@ export type PreviewCanvasState = CanvasEditingState;
 
 export interface PreviewPluginFactoryContext {
   projectStatsPlugin?: import('@shenbi/editor-plugin-api').EditorPluginManifest;
-  testCenterInstance?: import('@shenbi/editor-plugin-test-center').TestCenterInstance | undefined;
   databaseEditSessions?:
     | import('@shenbi/editor-plugin-database-er').DatabaseEditSessions
     | undefined;

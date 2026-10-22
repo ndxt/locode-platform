@@ -9,7 +9,6 @@ import type {
   RuntimeAttachment,
   RuntimeMessage,
   QueuedUserInput,
-  SubagentRun,
   ThinkingRuntimeOptions,
 } from '@local/claude-code-agent-runtime/browser';
 import { createAgentTraceContext, emitAgentTrace } from '@local/claude-code-agent-runtime/browser';
@@ -155,7 +154,7 @@ import {
   mergeQueuedUserInputs,
   sameAttachmentReferences,
 } from './queuedInputSubmission.js';
-import type { LocodeSavedTestCaseRunInput } from '@local/claude-code-agent-locode-mcp/runtime-tools';
+import type {} from '@local/claude-code-agent-locode-mcp/runtime-tools';
 import {
   isLocodeDatabaseActiveFile,
   isLocodeSelectedDatabaseContext,
@@ -210,7 +209,6 @@ const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
 const LOCODE_WORKFLOW_PROMPT_HINT =
   'workflow: use visible tools directly; ToolSearch discovers missing capabilities. Before artifact work, load locode and matching domain Skills; read only applicable references. Read-only discovery within the task needs no additional user confirmation. Reuse existing scope authorization; honor tool previews, permission gates and action-specific confirmation. Ask only for missing authorization or unresolved decisions. Follow the requested answer format and length.';
-const TEST_CENTER_RUN_TARGETS_COMMAND_ID = 'testCenter.runTargets';
 const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
@@ -592,32 +590,6 @@ export function LocodeAgentPanel({
   const activeWorkspaceRef = useRef(workspace);
   activeWorkspaceRef.current = workspace;
 
-  const runSavedTestCasesThroughTestCenter = useCallback(
-    async (input: LocodeSavedTestCaseRunInput) => {
-      const targetIds = Array.from(
-        new Set(
-          input.targetIds
-            .map((targetId) => targetId.trim())
-            .filter((targetId) => targetId.length > 0),
-        ),
-      );
-      if (targetIds.length === 0) {
-        throw new Error('No test target ids provided.');
-      }
-      const execute = pluginContextRef.current.commands?.execute;
-      if (!execute) {
-        throw new Error('Locode command service is unavailable.');
-      }
-      return execute(TEST_CENTER_RUN_TARGETS_COMMAND_ID, {
-        targetIds,
-        activate: input.activate !== false,
-        waitForCompletion: input.waitForCompletion !== false,
-        timeoutMs: input.timeoutMs ?? 120_000,
-      });
-    },
-    [],
-  );
-
   const activeFilePath = useMemo(() => {
     const activeFile = options.getActiveFile?.();
     const path = activeFile?.filePath ?? activeFile?.fileName;
@@ -998,7 +970,6 @@ export function LocodeAgentPanel({
             }
           }
         },
-        runSavedTestCases: runSavedTestCasesThroughTestCenter,
         allowAllPermissions: (request) =>
           shouldAutoAllowPermission(allowedPermissionScopesRef.current, request),
         runtimeIdentity: createLocodeRuntimeIdentity(),
@@ -1085,7 +1056,7 @@ export function LocodeAgentPanel({
     modelOptionsLoaded,
     nativeUserCode,
     projectId,
-    runSavedTestCasesThroughTestCenter,
+
     runtimePreferencesReady,
     running,
     currentSessionTarget,

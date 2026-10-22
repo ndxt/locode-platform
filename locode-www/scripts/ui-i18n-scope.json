@@ -32,7 +32,6 @@
     "packages/editor-plugins/runtime-monitor/src",
     "packages/editor-plugins/setter",
     "packages/editor-plugins/shadow-docs-viewer/src",
-    "packages/editor-plugins/test-center/src",
     "packages/editor-plugins/workflow/src",
     "packages/editor-ui/src",
     "packages/expression-input",
@@ -47,16 +46,6 @@
     "vendor/claude-lib/packages/web-ui/src"
   ],
   "excludedText": [
-    {
-      "file": "apps/preview/src/test-center-e2e.tsx",
-      "text": "Fixture execution is disabled",
-      "reason": "独立浏览器测试 fixture 的保护异常，仅用于发现意外执行；不是产品界面文案。"
-    },
-    {
-      "file": "apps/preview/src/test-center-e2e.tsx",
-      "text": "Fixture editor is not ready",
-      "reason": "独立浏览器测试 fixture 的就绪诊断异常，不作为平台界面文字展示。"
-    },
     {
       "file": "apps/applications/src/App.tsx",
       "text": "${runtimeShellApplicationName} Swagger",
@@ -750,11 +739,6 @@
     {
       "file": "apps/preview/src/file-open-e2e.tsx",
       "text": "文件",
-      "reason": "独立 E2E/文档截图入口的测试夹具、演示项目数据或测试断言；不是平台常规页面固定文字。"
-    },
-    {
-      "file": "apps/preview/src/issues-sidebar-e2e.tsx",
-      "text": "测试中心",
       "reason": "独立 E2E/文档截图入口的测试夹具、演示项目数据或测试断言；不是平台常规页面固定文字。"
     },
     {
@@ -5458,21 +5442,6 @@
       "reason": "技术标识、枚举判断、字段路径、快捷键/状态图形或输入示例；保持协议及可识别技术名称，相关界面说明已翻译。"
     },
     {
-      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
-      "text": "${responseTime} ms",
-      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
-      "text": "manual, smoke",
-      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/TestCenterWorkbenchView.tsx",
-      "text": "ms",
-      "reason": "manual/smoke 是测试 tag 示例值；ms 是国际单位。测试数据与实际响应正文保留。"
-    },
-    {
       "file": "packages/editor-plugins/workflow/src/components/flow-expression-functions.ts",
       "text": "activizeTimer",
       "reason": "表达式函数调用名，点击后插入公式源码；函数标题与说明已有双语，调用名必须保持执行语义。"
@@ -7916,26 +7885,6 @@
       "file": "vendor/claude-lib/packages/locode-bridge/src/runtimeHost.ts",
       "text": "Configure one Locode artifact service source.",
       "reason": "宿主配置冲突诊断；不属于固定产品界面文字。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
-      "text": "page-run-cancelled",
-      "reason": "真实页面测试执行器的机器状态诊断码；固定界面运行/取消状态使用TestCenter本地化词条，原始执行诊断保留供开发验收追溯。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
-      "text": "native-gateway-executor-unavailable",
-      "reason": "真实页面测试执行器的机器能力诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
-      "text": "native-gateway-definition-unavailable",
-      "reason": "真实页面测试执行器的机器定义绑定诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
-    },
-    {
-      "file": "packages/editor-plugins/test-center/src/mounted-page-runner.tsx",
-      "text": "engine-settle-timeout",
-      "reason": "真实页面测试执行器的机器期限诊断码；不是固定界面控件文案，原始执行诊断保留供开发验收追溯。"
     }
   ]
 }

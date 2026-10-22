@@ -24,7 +24,7 @@ export function bindBusinessAcceptanceEvidence(
       !isRecord(observation) ||
       proof.historical !== undefined ||
       !['runtime', 'published'].includes(String(proof.layer)) ||
-      proof.source !== (proof.layer === 'runtime' ? 'test-run' : 'platform-readback') ||
+      proof.source !== 'platform-readback' ||
       !['passed', 'failed'].includes(String(proof.state)) ||
       typeof proof.target !== 'string' ||
       typeof proof.evidenceId !== 'string' ||
@@ -62,7 +62,7 @@ export function bindBusinessAcceptanceEvidence(
       const evidence: BusinessProgressEvidence = {
         target: binding.target,
         layer: proof.layer as 'runtime' | 'published',
-        source: proof.layer === 'runtime' ? 'test-run' : 'platform-readback',
+        source: 'platform-readback',
         evidenceId: proof.evidenceId,
         fingerprint: binding.fingerprint,
         checkedAt: proof.checkedAt,
