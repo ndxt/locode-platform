@@ -84,6 +84,34 @@ const issueLabels: Record<string, string> = {
   },
 };
 
+/** An enum description may list its first option after a short caption; that option
+ * belongs in the help text, rather than becoming part of the field's label.
+ */
+function enumCaptionSchema(inputSchema: unknown): unknown {
+  if (!inputSchema || typeof inputSchema !== 'object' || Array.isArray(inputSchema))
+    return inputSchema;
+  const schema = inputSchema as Record<string, unknown>;
+  const result = { ...schema };
+  if (
+    Array.isArray(schema.enum) &&
+    schema.title === undefined &&
+    typeof schema.description === 'string'
+  ) {
+    const caption = schema.description.match(/^\s*([^:：\n=；;，,。]{1,30})\s*[:：]/u)?.[1]?.trim();
+    if (caption) result.title = caption;
+  }
+  if (
+    schema.properties &&
+    typeof schema.properties === 'object' &&
+    !Array.isArray(schema.properties)
+  )
+    result.properties = Object.fromEntries(
+      Object.entries(schema.properties).map(([name, child]) => [name, enumCaptionSchema(child)]),
+    );
+  if (schema.items) result.items = enumCaptionSchema(schema.items);
+  return result;
+}
+
 /** Trusted controls only. File upload uses the existing platform component; no business execution here.
  * The form consumes projected API/page parameter schema, never arbitrary model-generated PageSchema/JSX/actions.
  */
@@ -97,7 +125,11 @@ export function AgentActionForm({
   onOpenBusinessPage,
 }: AgentActionFormProps) {
   useCurrentLocale();
-  const compiled = useMemo(() => compileAgentForm(inputSchema), [inputSchema]);
+  const compiled = useMemo(() => {
+    const original = compileAgentForm(inputSchema);
+    // Only project labels after the original contract passes the bounded schema compiler.
+    return original.supported ? compileAgentForm(enumCaptionSchema(inputSchema)) : original;
+  }, [inputSchema]);
   // Keep a field visible while typing; do not make a completed input disappear mid-edit.
   const [initialIssues] = useState(() =>
     compiled.supported ? validateAgentFormValues(compiled.form, values, 'submit') : [],
@@ -283,13 +315,40 @@ export function AgentActionForm({
           onChange={(v) => change(path, typeof v === 'number' ? v : undefined)}
         />
       );
+    } else if (field.format === 'date-time') {
+      const offset =
+        typeof value === 'string' ? value.match(/(?:Z|[+-]\d{2}:\d{2})$/)?.[0] : undefined;
+      // Keep the wall time as text: interpreting an existing offset timestamp in the
+      // browser timezone can change its day or normalize a foreign time across a DST gap.
+      control = (
+        <Input
+          {...props}
+          type="datetime-local"
+          step={1}
+          value={typeof value === 'string' ? (offset ? value.slice(0, -offset.length) : value) : ''}
+          onChange={(event) => {
+            const wallTime = event.target.value;
+            if (!wallTime) return change(path, undefined);
+            // Native controls can omit zero seconds, while the API requires them.
+            const timestamp = wallTime.length === 16 ? `${wallTime}:00` : wallTime;
+            let timezone = offset;
+            if (!timezone) {
+              // First selection uses the offset for that local date, including its DST rule.
+              const minutes = -new Date(timestamp).getTimezoneOffset();
+              const hours = String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0');
+              const remainder = String(Math.abs(minutes) % 60).padStart(2, '0');
+              timezone = `${minutes >= 0 ? '+' : '-'}${hours}:${remainder}`;
+            }
+            change(path, timestamp + timezone);
+          }}
+        />
+      );
     } else {
       control = (
         <Input
           {...props}
           type={field.format === 'date' ? 'date' : 'text'}
           value={typeof value === 'string' ? value : ''}
-          placeholder={field.format === 'date-time' ? '2026-09-20T08:00:00+08:00' : undefined}
           onChange={(e) => change(path, e.target.value)}
         />
       );
@@ -328,6 +387,8 @@ export function AgentActionForm({
   const summary = (field: AgentFormField, value: AgentFormValue | undefined): ReactNode => {
     if (field.format === 'locode-file-id' && typeof value === 'string')
       return <FileUpload value={value} disabled maxCount={1} />;
+    if (field.format === 'date-time' && typeof value === 'string')
+      return value.replace('T', ' ').replace(/(Z|[+-]\d{2}:\d{2})$/, ' $1');
     if (field.kind === 'array' && Array.isArray(value))
       return (
         <div>

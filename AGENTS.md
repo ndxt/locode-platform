@@ -9,6 +9,14 @@ for compatibility with earlier versions. When replacing a tool or contract, remo
 implementation and update all active callers, skills, docs, and tests together. Preserve current
 required behavior and user data; historical compatibility alone is not a reason to retain code.
 
+## Business Assistant Boundary
+
+Keep business-assistant platform code generic. Application-specific classifications, enum codes,
+field names, defaults, working hours and business examples belong to the application's artifacts,
+contracts or explicitly saved profile, not platform prompts or runtime special cases. Follow this
+boundary even when a test scenario does not achieve the desired result. Fix generic capability
+gaps in the platform and report missing application contracts without hardcoding the test business.
+
 ## Build / Lint / Test Commands
 
 ### Required restart workflow after pulling or syncing code
