@@ -42,7 +42,17 @@ export function ApplicationsLocaleProvider({ children }: { children: React.React
     dayjs.locale(locale === 'zh-CN' ? 'zh-cn' : 'en');
     document.documentElement.lang = locale;
   }, [locale]);
-  return <ConfigProvider locale={antdLocale ?? zhCN}>{children}</ConfigProvider>;
+  return (
+    <ConfigProvider locale={antdLocale ?? zhCN} modal={{ mask: { closable: false } }}>
+      {children}
+    </ConfigProvider>
+  );
+}
+
+export function configureApplicationsAntdStaticMethods(): void {
+  ConfigProvider.config({
+    holderRender: (children) => <ApplicationsLocaleProvider>{children}</ApplicationsLocaleProvider>,
+  });
 }
 
 export function ApplicationsLanguageSelector() {
