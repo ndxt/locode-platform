@@ -108,6 +108,8 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 ## 接口归属模块
 
+节点属性标题直接读取节点契约的图标和颜色，与画布及大纲一致，不维护另一份节点类型图标表。
+
 接口属性顶部的文件 ID 及复制操作由宿主 Inspector 统一提供；接口配置标题下不重复展示文件 ID，也不维护独立的剪贴板状态。插件仍使用真实 `fileId` 读取当前接口诊断。
 
 `GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。

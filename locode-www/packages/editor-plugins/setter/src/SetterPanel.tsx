@@ -7272,7 +7272,7 @@ function StyleSetter({
   }
 
   return (
-    <div className="flex flex-col gap-4 p-3 text-text-primary">
+    <div className="flex flex-col gap-3 p-2 text-text-primary">
       {contractStyleEntries.length > 0 ? (
         <SetterGroup title={t('style.semanticStyleProps')}>
           <PropsGroup
