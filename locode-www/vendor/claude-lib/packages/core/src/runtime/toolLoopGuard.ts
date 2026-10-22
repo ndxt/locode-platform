@@ -149,6 +149,52 @@ export class ToolLoopGuard {
         /* Plain successful text is evidence too. */
       }
     }
+    const receipt =
+      evidence && typeof evidence === 'object' && !Array.isArray(evidence)
+        ? (evidence as Record<string, unknown>)
+        : undefined;
+    if (
+      call.name === 'mcp__locode_artifact__commit' &&
+      receipt?.status === 'completed' &&
+      Array.isArray(receipt.committed) &&
+      receipt.committed.every((item) => item && typeof item === 'object' && !Array.isArray(item))
+    ) {
+      // Native workspace receipts prove dispatch, not changed artifact content.
+      evidence = {
+        status: receipt.status,
+        committed: receipt.committed.map((item) => {
+          const { result: _nativeReceipt, ...artifact } = item as Record<string, unknown>;
+          return artifact;
+        }),
+      };
+    } else if (
+      call.name === 'mcp__locode_artifact__diff' &&
+      Array.isArray(evidence) &&
+      evidence.every(
+        (item) =>
+          item &&
+          typeof item === 'object' &&
+          item.snapshot &&
+          typeof item.snapshot.proposedDigest === 'string',
+      )
+    ) {
+      // The base may acquire native save stamps while the proposal stays unchanged.
+      evidence = evidence.map((item) => ({
+        artifactIndex: item.artifactIndex,
+        fileType: item.fileType,
+        fileId: item.fileId,
+        name: item.name,
+        path: item.path,
+        operation: item.operation,
+        changed: item.changed,
+        baseReadback: item.baseReadback,
+        snapshot: { proposedDigest: item.snapshot.proposedDigest },
+        changePage:
+          Array.isArray(item.changes) && item.changes.length > 0
+            ? { offset: item.changePage?.offset, limit: item.changePage?.limit }
+            : undefined,
+      }));
+    }
     const outcome = this.semanticIdentity(evidence);
     // Unknown/oversized results cannot establish equality; preserve the existing conservative boundary.
     if (!outcome) {
@@ -165,6 +211,33 @@ export class ToolLoopGuard {
 
   private semanticIdentity(value: unknown): string | undefined {
     return this.identity(value, true);
+  }
+
+  private failureEvidence(value: unknown): unknown {
+    try {
+      if (typeof value === 'string' && value.length <= MAX_IDENTITY_CHARS)
+        value = JSON.parse(value);
+      if (
+        value &&
+        typeof value === 'object' &&
+        !Array.isArray(value) &&
+        (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+      ) {
+        const receipt = value as Record<string, unknown>;
+        if (
+          typeof receipt.executionAttempted === 'boolean' &&
+          typeof receipt.failurePhase === 'string' &&
+          ['input-validation', 'contract-read', 'execution'].includes(receipt.failurePhase)
+        ) {
+          // Only the runtime envelope owns timing; nested business durations remain evidence.
+          const { duration: _duration, ...evidence } = receipt;
+          return evidence;
+        }
+      }
+    } catch {
+      /* Plain text and unidentifiable values retain their existing conservative comparison. */
+    }
+    return value;
   }
 
   before(call: RuntimeToolCall, tool?: Pick<RuntimeTool, 'effects'>): ToolLoopDecision | undefined {
@@ -208,20 +281,25 @@ export class ToolLoopGuard {
       this.readEpoch += 1;
     }
     const key = this.identity([call.name, call.input]);
+    let failed: unknown;
+    try {
+      failed =
+        result.isError ||
+        (result.data &&
+          typeof result.data === 'object' &&
+          'ok' in result.data &&
+          result.data.ok === false);
+    } catch {
+      return { result };
+    }
     const outcome = this.semanticIdentity([
       result.errorCode ?? null,
-      result.isError ? result.content : (result.data ?? result.content),
-      result.isError ? (result.data ?? null) : null,
+      failed ? this.failureEvidence(result.content) : (result.data ?? result.content),
+      failed ? this.failureEvidence(result.data ?? null) : null,
     ]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
     if (!key || !outcome) return { result };
     const previous = this.entries.get(key);
-    const failed =
-      result.isError ||
-      (result.data &&
-        typeof result.data === 'object' &&
-        'ok' in result.data &&
-        result.data.ok === false);
     if (!failed) {
       if (previous?.success && previous.success !== outcome) this.progress += 1;
       const sameRead =

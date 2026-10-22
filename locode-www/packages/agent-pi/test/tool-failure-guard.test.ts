@@ -14,7 +14,10 @@ import {
 } from '../../../vendor/claude-lib/test/browserHarness.ts';
 import { createPiAgentRuntime } from '../src/index.ts';
 import { verifyUnchangedReadDispatch } from '../../../vendor/claude-lib/test/unchanged-read-scenario.ts';
-import { verifyFailedReadAfterMutation } from '../../../vendor/claude-lib/test/failed-read-mutation-scenario.ts';
+import {
+  verifyFailedReadAfterMutation,
+  verifyGatewayFailureDispatch,
+} from '../../../vendor/claude-lib/test/failed-read-mutation-scenario.ts';
 
 test('Pi bounds unchanged reads, performs uncertain-write readback and resets per user run', async () => {
   await verifyUnchangedReadDispatch(createPiAgentRuntime);
@@ -26,6 +29,10 @@ test('Pi bounds compound-tool previews but allows confirmation and uncertain-wri
 
 test('Pi freshly verifies failed reads after mutations without replaying uncertain writes', async () => {
   await verifyFailedReadAfterMutation(createPiAgentRuntime);
+});
+
+test('Pi defers identical Gateway failures despite timing drift before requesting authorization', async () => {
+  await verifyGatewayFailureDispatch(createPiAgentRuntime);
 });
 
 test('Pi defers identical failing dispatches, retains compact feedback and resets for a new user run', async () => {

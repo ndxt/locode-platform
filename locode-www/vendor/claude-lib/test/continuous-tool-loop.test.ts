@@ -4,11 +4,88 @@ import { ToolLoopGuard } from '../packages/core/src/runtime/toolLoopGuard.js';
 import type { BatchProgress } from '../packages/core/src/runtime/batchProgress.js';
 import { verifyContinuousToolLoop } from './continuous-tool-loop-scenario.js';
 
-for (const mode of ['alternating', 'research', 'unknown-write', 'queued-input'] as const)
+for (const mode of [
+  'alternating',
+  'research',
+  'unknown-write',
+  'queued-input',
+  'artifact-churn',
+  'artifact-content-change',
+] as const)
   it(`Max continuous loop: ${mode}`, async () =>
     verifyContinuousToolLoop((options) => new ClaudeCodeRuntime(options), mode));
 
 describe('continuous semantic progress boundaries', () => {
+  const commitReceipt = (i: number, fileId = 'flow-1') => ({
+    stageId: `locode-stage-${i}`,
+    status: 'completed',
+    replayed: i % 2 === 0,
+    expiresAt: new Date(1_800_000 + i * 1000).toISOString(),
+    revision: String(i),
+    committed: [
+      {
+        fileId,
+        fileType: 'flow',
+        name: 'Approval',
+        moduleId: 'flow-module',
+        path: '/approval.flow.json',
+        operation: 'update',
+        published: false,
+        publishResult: null,
+        result: {
+          status: 'committed',
+          applicationId: 'app',
+          operationId: `operation-${i}`,
+          transactionId: `transaction-${i}`,
+          revision: String(i),
+          nodes: [
+            { id: 'node-1', remoteId: fileId, nodeRevision: String(i), contentRevision: String(i) },
+          ],
+          artifacts: [
+            { nodeId: 'node-1', remoteId: fileId, fileType: 'flow', moduleId: 'flow-module' },
+          ],
+        },
+      },
+    ],
+  });
+  const artifactObservation = (
+    guard: ToolLoopGuard,
+    i: number,
+    tool: 'commit' | 'diff',
+    data: unknown,
+  ) =>
+    guard.after(
+      {
+        id: `artifact-${i}`,
+        name: `mcp__locode_artifact__${tool}`,
+        input:
+          tool === 'commit' ? { stageId: `locode-stage-${i}` } : { paths: ['/approval.flow.json'] },
+      },
+      { content: JSON.stringify(data), data },
+      { effects: { workspace: 'none', external: tool === 'commit' ? 'write' : 'read' } },
+    );
+  const diffReceipt = (i: number, proposedDigest = 'b'.repeat(64)) => [
+    {
+      artifactIndex: 0,
+      fileType: 'flow',
+      fileId: 'flow-1',
+      name: 'Approval',
+      path: '/approval.flow.json',
+      operation: 'update',
+      changed: true,
+      baseReadback: 'observed',
+      snapshot: { baseDigest: String(i).padStart(64, '0'), proposedDigest },
+      changes: [
+        {
+          path: '$.lastUpdateTime',
+          type: 'changed',
+          beforeValue: { kind: 'string', preview: `platform-${i}`, length: 10 },
+          afterValue: { kind: 'string', preview: 'original', length: 8 },
+        },
+      ],
+      changePage: { total: 1, offset: 0, limit: 25, returned: 1, nextOffset: null },
+    },
+  ];
   const observation = (
     guard: ToolLoopGuard,
     i: number,
@@ -26,6 +103,109 @@ describe('continuous semantic progress boundaries', () => {
     expect(guard.continuation()?.action).toBe('diagnose');
     for (let i = 13; i < 25; i++) observation(guard, i, i % 2 ? 'A' : 'B');
     expect(guard.continuation()?.action).toBe('stalled');
+  });
+  it('does not count artifact receipt IDs, expiry or native revisions as substantive progress', () => {
+    const guard = new ToolLoopGuard();
+    for (let i = 0; i < 13; i++) {
+      const receipt = commitReceipt(i);
+      const retained = structuredClone(receipt);
+      const output = artifactObservation(guard, i, 'commit', receipt);
+      expect(output.result.data).toBe(receipt);
+      expect(receipt).toEqual(retained);
+    }
+    expect(guard.continuation()?.action).toBe('diagnose');
+    for (let i = 13; i < 25; i++) artifactObservation(guard, i, 'commit', commitReceipt(i));
+    expect(guard.continuation()?.action).toBe('stalled');
+  });
+  it('compares artifact proposed content while retaining actual diff and readback changes', () => {
+    const guard = new ToolLoopGuard();
+    for (let i = 0; i < 13; i++) artifactObservation(guard, i, 'diff', diffReceipt(i));
+    expect(guard.continuation()?.action).toBe('diagnose');
+    const saved = diffReceipt(13).map((item) => ({ ...item, changed: false, changes: [] }));
+    artifactObservation(guard, 13, 'diff', saved);
+    expect(guard.continuation()).toBeUndefined();
+
+    const readback = new ToolLoopGuard();
+    const unavailable = [
+      {
+        ...diffReceipt(0)[0]!,
+        changed: null,
+        baseReadback: 'unavailable',
+        operation: 'unknown',
+        snapshot: { baseDigest: null, proposedDigest: 'b'.repeat(64) },
+        changes: [],
+      },
+    ];
+    for (let i = 0; i < 13; i++) artifactObservation(readback, i, 'diff', unavailable);
+    expect(readback.continuation()?.action).toBe('diagnose');
+    artifactObservation(readback, 13, 'diff', diffReceipt(13));
+    expect(readback.continuation()).toBeUndefined();
+  });
+  it('retains new artifact content, target and publication evidence without erasing business versions', () => {
+    const content = new ToolLoopGuard();
+    const targets = new ToolLoopGuard();
+    const business = new ToolLoopGuard();
+    for (let i = 0; i < 50; i++) {
+      artifactObservation(content, i, 'diff', diffReceipt(i, String(i).padStart(64, 'a')));
+      artifactObservation(targets, i, 'commit', commitReceipt(i, `flow-${i}`));
+      observation(business, i, 'BusinessRead', { revision: i, expiresAt: i });
+      expect(content.continuation()).toBeUndefined();
+      expect(targets.continuation()).toBeUndefined();
+      expect(business.continuation()).toBeUndefined();
+    }
+    const publication = new ToolLoopGuard();
+    for (let i = 0; i < 13; i++) artifactObservation(publication, i, 'commit', commitReceipt(i));
+    expect(publication.continuation()?.action).toBe('diagnose');
+    const published = commitReceipt(13);
+    artifactObservation(publication, 13, 'commit', {
+      ...published,
+      committed: published.committed.map((item) => ({
+        ...item,
+        published: true,
+        publishResult: { revision: 'business-v2', expiresAt: 'business-expiry' },
+      })),
+    });
+    expect(publication.continuation()).toBeUndefined();
+    for (let i = 0; i < 12; i++)
+      artifactObservation(content, i, 'diff', diffReceipt(i, String(i % 2).padStart(64, 'a')));
+    expect(content.continuation()?.action).toBe('diagnose');
+  });
+  it('retains actual diff page progress without counting repeated page transport changes', () => {
+    const guard = new ToolLoopGuard();
+    for (let i = 0; i < 50; i++) {
+      const page = diffReceipt(i).map((item) => ({
+        ...item,
+        changePage: {
+          total: 50,
+          offset: i,
+          limit: 1,
+          returned: 1,
+          nextOffset: i < 49 ? i + 1 : null,
+        },
+      }));
+      artifactObservation(guard, i, 'diff', page);
+      expect(guard.continuation()).toBeUndefined();
+    }
+    for (let i = 0; i < 12; i++) {
+      const page = diffReceipt(i).map((item) => ({
+        ...item,
+        changePage: { total: 100 + i, offset: 0, limit: 1, returned: 1, nextOffset: 20 + i },
+      }));
+      artifactObservation(guard, i, 'diff', page);
+    }
+    expect(guard.continuation()?.action).toBe('diagnose');
+  });
+  it('does not count different empty diff pages as substantive progress', () => {
+    const guard = new ToolLoopGuard();
+    for (let i = 0; i < 13; i++) {
+      const empty = diffReceipt(i).map((item) => ({
+        ...item,
+        changes: [],
+        changePage: { total: 1, offset: 100 + i, limit: 1, returned: 0, nextOffset: null },
+      }));
+      artifactObservation(guard, i, 'diff', empty);
+    }
+    expect(guard.continuation()?.action).toBe('diagnose');
   });
   it('never strips metadata from returned evidence or guesses equivalence for non-JSON results', () => {
     const guard = new ToolLoopGuard();
