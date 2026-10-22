@@ -1,5 +1,92 @@
 # CHANGELOG
 
+## cloud-v0.1.68 - 2026-10-22
+
+- Version: 0.1.68
+- Previous tag: cloud-v0.1.67
+- Source commit: e5d8b03d371e0cd79dab70fe5f7e23551e423d06
+
+### Notes
+
+- 应用弹框默认禁止遮罩关闭，保留页面显式配置并统一静态弹框
+- 同步ER复用、普通参数诊断、DDE算子注册及生成规则修复
+
+### Changes
+
+- e5d8b03d3 fix(applications): 默认禁止弹框遮罩关闭并保留页面显式配置
+- b9f6dc5c0 merge: 同步最新代码用于云端发布
+- 2bab89c21 docs(shenbi): 记录ER复用及参数错误修复的本机加载
+- 334e5b849 fix(agent): 复用已有ER并允许普通参数错误后继续选用工具
+- 41e5635e1 style(publication): 优化进度条并统一确认发布按钮文案
+- 56008a9cc merge: 合并 Codefan 最新修复用于济拓离线包补发
+- d520742aa docs: record source delivery without interrupting active testing
+- f7acc0f77 fix(dde): register injected operators and clarify generation guidance
+- 4bf723a5e merge: 同步最新代码用于济拓离线交付重建
+- fffe1cd65 fix(dde): 修正越过末页时的分页总数
+- 7f12b13d0 style(publication): 调整页脚排列与提示样式
+- 363eeee3a feat(engine): 增加月度汇总与查询条件标准化工具
+- 8a757826d feat(publication): 调整页脚布局并显示实时发布进度
+- 73817b4f0 refactor(ontology): 统一校验报告并精简需求建模规则
+- 59a8e2f9e feat(skills): add optional plan review handoffs without engine state
+- e771479bd fix(schema): synchronize Gateway display resources
+- ac8919872 fix(dde): allow zero-depth relations and clarify data-shaping skills
+- 735251da6 fix(ontology): 独立控制检查器与助手并移除旧让位策略
+- 7bf58ac51 docs(shenbi): 记录终态保存后的修复合并状态
+- b0b4e8a66 fix(test-center): 区分主请求与清理失败并澄清步骤目标
+- 37a444e24 Merge remote-tracking branch 'origin/master' into codex/plan-mode-finalize-20261020
+- adf72428d fix(agent): 仅按正文拒绝陈旧编辑并澄清暂存诊断
+- e5c766274 fix(agent): 正常收尾计划模式并更新工作模式名称
+- 382384140 fix(database): 保留原生数值字段的有符号scale以恢复设计文档打开
+- affec38bd fix(build): 保留既有换行规则并补充安装脚本约束
+- 7f0a8cfbf docs(deploy): 记录济拓运行环境与离线交付约束
+- 7351de71a feat(deploy): 增加济拓离线安装与打包工具
+- 01147274d fix(agent): 补齐镜像 PDF 运行依赖与校验工具
+- 7ae179a00 fix(web): 内置离线运行资源并移除默认 CDN 依赖
+- 4cab1d9d0 merge: 合并领导最新修改并保留本地资源修复与交付文档
+- 232f562c5 docs(deploy): 归档济拓离线安装手册与验证记录
+- fc9d0b78e Merge remote-tracking branch 'origin/master'
+- 90e4b612d fix(agent): 完善取消链并精简读取和同次校验
+- 11f2beed4 chore(db): 建表脚本按开发库实际结构全量同步并清理无映射遗留列
+- a1223bc16 fix(resource): 修复数据库列表显示与项目版本参数传递
+- 7b03a90f5 fix(agent): 识别持续无效循环并提供有界诊断退出
+- 08d6af8d1 fix(skills): 明确本体按需采用并修正数据库工具名
+- 4f61e29a1 fix(agent): 精简回执诊断、上下文去重与异常日志
+- 296b3c8a4 docs(sop): 记录试点结束与计划旧提交安全收尾
+- 25c9a2d93 fix(workspace): 收尾计划未确认提交且保留人工修改
+- ace9c9c99 docs(sop): 记录执行账本优化加载与保全结果
+- 809b4b0c3 perf(agent): 减少执行账本重复保存并明确核验范围
+- 5b6c4cd33 Document completed lightweight SOP cleanup and preservation checks
+- 363e58878 Simplify plan-guided development and remove SOP stop constraints
+- c0bf1cf41 docs(sop): 记录简化加载与原会话保全结果
+- ec152add0 refactor(sop): 简化计划指导与持续开发接线
+- e6ef6da4e docs(sop): record verified checkpoint and preserved acceptance scope
+- 18f93206a docs(sop): record master merge preservation and remaining acceptance
+- 428ff1bcb merge: integrate ShenBi SOP fixes with current master
+- e3202af36 fix(publication): 优化发布中心布局并修复分页排序与中文表头
+- 350249aee style(files): 将各处计划图标统一为橙色
+- 92028e4a1 fix(editor): 调整画布工具顺序并统一适应画布文案
+- fa2bb6e14 fix(shenbi): keep SOP plan sync failures local and deduplicate pasted images
+- 633dc30e6 fix(editor): 修正节点选择并简化画布布局工具
+- c4a744314 fix(gateway): 排除内部存储模块以修复归属选项加载
+- 5b5bfbea6 docs(sop): record tenant repair and formal PC handoff
+- 11610dc16 fix(ide): preserve application tenant in role and agent contexts
+- 69386b4f8 refactor(application): 删除一次性配置迁移接口改用 SQL 回填
+- d10053990 feat(agent): 将助手操作移入标题栏并完善双语提示
+- 00c611f72 fix(editor): 统一属性栏文件 ID 复制入口
+- 4f8e2e09d feat(editor): 精简本体设计面板并统一底部操作布局
+- f16b3d506 feat(editor): 精简状态栏并展示品牌与联系信息
+- 0313900d3 feat(editor): 统一控制台设计面板并清理独立抽屉
+- 05fb86054 feat(agent): 重整助手面板工具栏与子代理详情
+- 21e8cafa0 fix(types): 清理 Locode 集成严格类型欠项
+- dff0a10f5 fix(mobile-shell): 统一原生壳标题返回、消除路由切换闪屏并完善底部安全区与locode-mobile规范
+- 2d5991d34 docs(sop): retain baseline editor type-check limitation
+- cfc77d235 docs(sop): record current-branch repairs and paused acceptance
+- 3e0835261 fix(sop): prepare minimal APIs, structured questions and description truncation
+- fa3dfb24c fix(agent): stabilize subagent completion and SOP generation
+- e4a497a5f feat(log): 无 Elasticsearch 环境的日志存储轻量化替代
+- 9faf25c40 style(workflow): 区分发布状态颜色并统一描述组件内边距
+
+
 ## cloud-v0.1.67 - 2026-10-16
 
 - Version: 0.1.67
