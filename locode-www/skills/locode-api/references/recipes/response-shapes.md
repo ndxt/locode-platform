@@ -2,6 +2,9 @@
 
 Use this to keep Gateway API outputs aligned with generated PageSchema methods.
 
+When assembling these objects in `end.returnData`, use a native object as `template.value`;
+see [End usage](../usage/gateway-endpoints/end.md) for structured fields and the `objList` example.
+
 ## List query
 
 List pages expect:

@@ -2784,6 +2784,147 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
   });
 
+  it.each([
+    ['object', { objList: '=node_stat', nested: { count: '=count' } }],
+    ['array', [{ objList: '=node_stat' }]],
+    ['any', { objList: '=node_stat' }],
+    ['any', ['=node_stat']],
+  ] as const)('typedValue %s 模板完整回显并保留 JSON 容器类型', (type, value) => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: defineContractProps({
+        returnData: {
+          type,
+          setter: { type: 'typedValue', valueKinds: ['constant', 'template', 'variable'] },
+        },
+      }),
+    };
+    const { rerender } = render(
+      <SetterPanel
+        selectedNode={{
+          id: 'structured-template',
+          component: 'Gateway.End',
+          props: { returnData: { __type__: 'template', value } },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('returnData');
+    expect(JSON.parse(input.textContent ?? '')).toEqual(value);
+    fireEvent.blur(input);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: { __type__: 'template', value },
+    });
+    const edited = type === 'object' ? { objList: '=node_stat', total: '=count' } : ['=node_stat'];
+    rerender(
+      <SetterPanel
+        selectedNode={{
+          id: 'structured-template',
+          component: 'Gateway.End',
+          props: { returnData: { __type__: 'template', value: JSON.stringify(edited) } },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+    fireEvent.blur(screen.getByLabelText('returnData'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: { __type__: 'template', value: edited },
+    });
+  });
+
+  it('typedValue 模板 JSON 输入保留对象，非法 JSON 留在输入框且不提交', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: defineContractProps({
+        returnData: {
+          type: 'object',
+          setter: { type: 'typedValue', valueKinds: ['constant', 'template', 'variable'] },
+        },
+      }),
+    };
+    const { rerender } = render(
+      <SetterPanel
+        selectedNode={{
+          id: 'new-json-template',
+          component: 'Gateway.End',
+          props: { returnData: { __type__: 'template', value: '{ "objList":' } },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('returnData');
+    fireEvent.blur(input);
+    expect(onPatchProps).not.toHaveBeenCalled();
+    expect(input.textContent).toBe('{ "objList":');
+    expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
+    rerender(
+      <SetterPanel
+        selectedNode={{
+          id: 'new-json-template',
+          component: 'Gateway.End',
+          props: { returnData: { __type__: 'template', value: '{ "objList": "=node_stat" }' } },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+    fireEvent.blur(screen.getByLabelText('returnData'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: { __type__: 'template', value: { objList: '=node_stat' } },
+    });
+    expect(screen.queryByText('属性值必须是object JSON')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['object', '=node_stat'],
+    ['object', '{{query.id}}'],
+    ['array', 'plain text'],
+    ['any', '123'],
+    ['string', '{"literal":true}'],
+  ] as const)('typedValue %s 模板保留原字符串 %s', (type, value) => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: defineContractProps({
+        returnData: {
+          type,
+          setter: { type: 'typedValue', valueKinds: ['constant', 'template', 'variable'] },
+        },
+      }),
+    };
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'string-template',
+          component: 'Gateway.End',
+          props: { returnData: { __type__: 'template', value } },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+    const input = screen.getByLabelText('returnData');
+    fireEvent.blur(input);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: { __type__: 'template', value },
+    });
+  });
+
   it('typedValue 会自动识别旧的 template/variable 值类型', async () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',

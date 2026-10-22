@@ -353,6 +353,23 @@ function isSameValue(left: unknown, right: unknown): boolean {
 }
 
 function parseValueByContractType(raw: unknown, contractProp: ContractProp): unknown {
+  if (
+    isRecord(raw) &&
+    raw.__type__ === 'template' &&
+    typeof raw.value === 'string' &&
+    ['object', 'array', 'any'].includes(contractProp.type)
+  ) {
+    const trimmed = raw.value.trim();
+    if (!isExpressionLiteral(trimmed) && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
+      return {
+        ...raw,
+        value: parseValueByContractType(raw.value, {
+          ...contractProp,
+          type: trimmed.startsWith('[') ? 'array' : 'object',
+        }),
+      };
+    }
+  }
   if (typeof raw === 'string' && contractProp.allowExpression && isExpressionLiteral(raw)) {
     return raw;
   }
@@ -3013,6 +3030,13 @@ function resolveTypedValueKind(
 }
 
 function resolveTypedValueRaw(value: unknown, propMeta: ContractProp): string {
+  if (
+    isRecord(value) &&
+    value.__type__ === 'template' &&
+    (isRecord(value.value) || Array.isArray(value.value))
+  ) {
+    return formatJsonValue(value.value);
+  }
   if (isRecord(value) && typeof value.value === 'string') {
     return value.value;
   }

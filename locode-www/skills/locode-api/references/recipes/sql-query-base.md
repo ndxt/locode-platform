@@ -4,7 +4,7 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 
 ## Backend Behavior
 
-- `querySql` is parameter-driven SQL processed by backend `QueryUtils.translateQuery`.
+- `querySql` is parameter-driven SQL processed by backend `ParamsDrivenSQL.translateQuery`.
 - `queryParams` is the SQL parameter map. Gateway request values must be mapped here first.
 - Result column names returned by `Gateway.SqlQuery` are automatically converted from `snake_case`
   to camelCase before API/page consumption.
