@@ -1,5 +1,10 @@
 # API test cases
 
+Saved Test Center cases are optional and are created or executed only for requested saved-case
+work, reusing existing authorization. For direct API validation, use the `gateway_run` guidance
+below without creating cases. Preserve agreed or registered checks and failed/unknown results;
+unavailable Test Center work does not block unrelated development or establish acceptance.
+
 For coverage and the bounded repair/rerun loop, read
 `skill://locode/references/saved-test-workflow.md`; the API-specific input and result contract follows.
 
