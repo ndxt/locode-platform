@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, ChevronRight, Info, Search } from 'lucide-react';
+import { Box, ChevronRight, Info } from 'lucide-react';
+import { SidebarSearch } from './SidebarSearch';
 import * as LucideIcons from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import {
@@ -767,24 +768,14 @@ function PalettePanelBase({
       }`}
       ref={containerRef}
     >
-      <div
-        className={`border-b border-border-ide/50 ${variant === 'overlay' ? 'p-3' : 'p-1.5 px-2'}`}
-      >
-        <div className="relative flex items-center">
-          <Search size={12} className="absolute left-2.5 text-text-secondary opacity-70" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            placeholder={searchPlaceholder ?? t('search.placeholder')}
-            value={searchTerm}
-            onChange={(event) => setSearchTerm(event.target.value)}
-            {...(searchInputTestId ? { 'data-testid': searchInputTestId } : {})}
-            className={`w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-[4px] pl-8 pr-2 text-xs text-text-primary focus:outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-text-secondary/60 transition-colors ${
-              variant === 'overlay' ? 'h-8' : 'h-6'
-            }`}
-          />
-        </div>
-      </div>
+      <SidebarSearch
+        ref={searchInputRef}
+        variant={variant}
+        placeholder={searchPlaceholder ?? t('search.placeholder')}
+        value={searchTerm}
+        onChange={(event) => setSearchTerm(event.target.value)}
+        {...(searchInputTestId ? { 'data-testid': searchInputTestId } : {})}
+      />
 
       <div
         className={`flex-1 overflow-y-auto custom-scrollbar ${

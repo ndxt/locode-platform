@@ -22,6 +22,9 @@ AppShell 的二次插件上下文包装保持同一工作区及服务身份下�
 
 ## 这个包负责什么
 
+`SidebarSearch` 统一组件面板及流程、接口大纲的搜索栏外观。它保留 Palette 的 sidebar/overlay
+密度、输入框引用与原生输入事件，并通过 `addonAfter` 提供右侧扩展区，供大纲显示节点统计。
+
 平台语言切换由 AppShell 的 locale 订阅刷新展示。贡献文字保持 string 协议，由 owner 在 `label/title/category/description` 上声明读取显式 namespace/key 的原生 getter；collect/merge 保留对象和 getter，显示投影 memo 依赖 locale，插件工厂、activate/cleanup、业务 store 和编辑文档不依赖翻译函数。固定 workbench view 可设置 `useViewLabelForTab: true`，顶部只投影当前 view.label，不改 TabManager.fileName；文件名和业务实例名继续显示原文。真实 Preview i18n 集成回归覆盖连续切换时的插件身份、生命周期、dirty 正文和撤销快照，组件库测试中的翻译替身不能替代这些证据。
 
 品牌图标统一存放在 `src/assets/locode-logo.png`，壳层通过 `src/assets/branding.ts` 的模块资源 URL 加载，Preview 与 Locode Shell 入口调用 `applyLocodeFavicon` 设置同一文件作为浏览器图标。资源随 Vite 打包，不要求宿主应用在 `public` 目录复制图标。
