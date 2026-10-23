@@ -9,6 +9,7 @@ export * from './runtime/design-runtime';
 export * from './runtime/computed';
 export * from './runtime/action-executor';
 export * from './runtime/access-error';
+export * from './runtime/navigation-cancelled';
 export * from './runtime/action-debug';
 export * from './runtime/debug-events';
 export * from './runtime/watcher';

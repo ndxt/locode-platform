@@ -1,3 +1,4 @@
+import { isNativeShellRuntime } from './shell-session';
 import {
   ApplicationPageHostProvider,
   type ApplicationLoginValues,
@@ -7,6 +8,7 @@ import { PlatformApplicationPage } from './runtime/application_pages/PlatformApp
 import { builtinLoginPages } from './builtin_pages/registry';
 import {
   readApplicationPageReference,
+  readApplicationWorkspaceConfiguration,
   DEFAULT_LOGIN_PAGE_REFERENCE,
   DEFAULT_FRAMEWORK_PAGE_REFERENCE,
   type ApplicationPageReference,
@@ -62,6 +64,8 @@ import {
 import { type LoginDirectoryOption } from './builtin_pages/login/default';
 import { resolveCapabilityTenant, useCapabilityStore } from './runtime/agent/use-capability-store';
 import { RuntimePageView } from './runtime/RuntimePageView';
+import { WorkspaceReactPage } from './runtime/workspace/WorkspaceReactPage';
+import { changedWorkspaceAuthIdentity } from './runtime/workspace/auth-identity';
 import { RuntimeAccessBoundary } from './runtime/access-feedback/RuntimeAccessBoundary';
 import { RuntimeAccessFeedback } from './runtime/access-feedback/RuntimeAccessFeedback';
 import { classifyRuntimeAccessError } from './runtime/access-feedback/access-error';
@@ -70,6 +74,7 @@ import {
   buildRuntimePageSearch,
   isRuntimeDraftPreviewSearch,
   RUNTIME_PREVIEW_QUERY_KEY,
+  readRuntimePageQuery,
 } from './runtime/runtime-router';
 import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
 import { returnToIssue } from './issues/issue-integration';
@@ -87,6 +92,8 @@ interface RuntimeRouteContext {
 }
 
 interface PageLoadState {
+  reloadVersion?: number;
+  routeIdentity?: string;
   loading: boolean;
   page?: PageSchema;
   pageDetail?: LocodeRuntimePageDetail;
@@ -145,13 +152,6 @@ interface MobileRouteResultEntry {
 const DEFAULT_DOCUMENT_TITLE = () => applicationsText('runtimeTitle');
 const EMPTY_TENANT_LOGIN_DIRECTORIES: readonly LoginDirectoryOption[] = [];
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
-const RUNTIME_ROUTE_QUERY_KEYS = [
-  'pageId',
-  'fileId',
-  'applicationId',
-  '__locodeShell',
-  RUNTIME_PREVIEW_QUERY_KEY,
-] as const;
 const MOBILE_ROUTE_CACHE_LIMIT = 6;
 const ReactPageRuntimeView = lazy(async () => {
   const module = await import('@shenbi/editor-plugin-react-page/runtime');
@@ -420,16 +420,7 @@ function appendRuntimePageParams(
   if (!search) {
     return;
   }
-  const params = new URLSearchParams(search);
-  for (const key of [...RUNTIME_ROUTE_QUERY_KEYS, ...SENSITIVE_RUNTIME_QUERY_KEYS]) {
-    params.delete(key);
-  }
-  if (stripLegacyApplicationIdKey) {
-    params.delete('id');
-  }
-  for (const [key, value] of params.entries()) {
-    result[key] = value;
-  }
+  Object.assign(result, readRuntimePageQuery(search, stripLegacyApplicationIdKey));
 }
 
 function readRuntimePageParams(
@@ -665,6 +656,11 @@ export function App() {
   });
   const [loginRequired, setLoginRequired] = useState(false);
   const [sessionRevision, setSessionRevision] = useState(0);
+  const [workspaceReloadVersion, setWorkspaceReloadVersion] = useState(0);
+  const reloadWorkspacePage = useCallback(
+    () => setWorkspaceReloadVersion((value) => value + 1),
+    [],
+  );
   const applicationAuthContext = useMemo(
     () => ({
       ...locodeContext,
@@ -686,6 +682,32 @@ export function App() {
   });
   const authRef = useRef(auth);
   authRef.current = auth;
+  useEffect(() => {
+    let generation = 0;
+    let mounted = true;
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== 'locode2_store' && event.key !== null) return;
+      if (event.key !== null && !changedWorkspaceAuthIdentity(event.oldValue, event.newValue))
+        return;
+      const current = ++generation;
+      setLoginRequired(true);
+      setSessionRevision((value) => value + 1);
+      void authRef.current
+        .refreshSession()
+        .then((restored) => {
+          if (mounted && current === generation) setLoginRequired(!restored);
+        })
+        .catch(() => {
+          /* The normal sign-in surface remains available. */
+        });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      mounted = false;
+      generation++;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
   const unauthorizedRecoveryRef = useRef(new Set<string>());
   const recoveringRef = useRef(false);
   const loginRequiredRef = useRef(loginRequired);
@@ -1080,6 +1102,10 @@ export function App() {
     });
 
     async function loadRuntimeTarget() {
+      if ((location.state as { __workspaceEmpty?: boolean } | null)?.__workspaceEmpty) {
+        setLoadState({ loading: false, emptyEntry: true, routeIdentity });
+        return;
+      }
       try {
         let pageDetail: LocodeRuntimePageDetail;
         let application = applicationPreload.application;
@@ -1148,6 +1174,8 @@ export function App() {
           setLoadState({
             loading: false,
             page: pageDetail.schema,
+            routeIdentity,
+            reloadVersion: workspaceReloadVersion,
             pageDetail,
             ...(pageDetail.surface ? { surface: pageDetail.surface } : {}),
             ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
@@ -1175,6 +1203,8 @@ export function App() {
           setLoadState((previous) => ({
             loading: false,
             error: extractErrorMessage(error),
+            routeIdentity,
+            reloadVersion: workspaceReloadVersion,
             errorKind,
             ...(previous.surface ? { surface: previous.surface } : {}),
           }));
@@ -1191,6 +1221,7 @@ export function App() {
     auth.state.status,
     auth.state.user?.userCode,
     sessionRevision,
+    workspaceReloadVersion,
     loginRequired,
     applicationPreload.loading,
     applicationPreload.application,
@@ -1213,6 +1244,11 @@ export function App() {
   const loadedRuntimeSurface =
     loadState.pageDetail?.surface ?? loadState.page?.surface ?? loadState.surface;
   const renderWithoutApplicationShell = directPageRoute;
+  const desktopWorkspaceEnabled =
+    !directPageRoute &&
+    !isNativeShellRuntime() &&
+    readApplicationWorkspaceConfiguration(applicationPreload.application?.appSetUp?.workspace)
+      .mode === 'tabs';
   const loadedRuntimeRouteIdentity = useMemo(() => {
     if (!loadState.page) {
       return undefined;
@@ -1659,7 +1695,9 @@ export function App() {
           {(access) =>
             reactPageSource !== undefined ? (
               <Suspense fallback={<RuntimeSpin description={applicationsText('loadingPage')} />}>
-                <ReactPageRuntimeView
+                <WorkspaceReactPage
+                  paramsSchema={loadState.page?.paramsSchema}
+                  paramsDefaults={loadState.page?.params}
                   key={`${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}:${loadedRuntimeRouteIdentity ?? routeIdentity}`}
                   source={reactPageProject?.source ?? reactPageSource}
                   entryFileName={reactPageProject?.entryFileName}
@@ -1823,6 +1861,19 @@ export function App() {
   };
   const renderApplicationShell = (content: ReactNode) => (
     <ApplicationRuntimeLayout
+      workspacePage={
+        !isNativeShellRuntime()
+          ? {
+              pageId: routeContext.pageId ?? loadState.pageId,
+              ready:
+                !loadState.loading &&
+                loadState.routeIdentity === routeIdentity &&
+                loadState.reloadVersion === workspaceReloadVersion,
+              title: loadState.page?.name,
+            }
+          : undefined
+      }
+      onWorkspaceReload={reloadWorkspacePage}
       configuration={applicationPreload.application?.appSetUp}
       key={`${runtimeShellApplicationId}:${auth.state.user?.userCode ?? 'guest'}:${sessionRevision}`}
       frameworkPage={
@@ -1860,11 +1911,11 @@ export function App() {
     renderWithoutApplicationShell ? content : renderApplicationShell(content);
 
   if (loadState.loading || (!loadState.page && !loadState.error && !loadState.emptyEntry)) {
-    if (shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
+    if (!desktopWorkspaceEnabled && shouldRenderCachedMobileRoute && cachedMobileRouteEntry) {
       return renderRouteContent(renderMobileRouteCache(cachedMobileRouteEntry, 'enter'));
     }
 
-    if (shouldRenderMobileExitingPage) {
+    if (!desktopWorkspaceEnabled && shouldRenderMobileExitingPage) {
       if (cachedMobilePreviousEntry) {
         return renderRouteContent(renderMobileRouteCache(cachedMobilePreviousEntry, 'exit'));
       }
@@ -1914,7 +1965,7 @@ export function App() {
     );
   }
 
-  if (currentMobilePageCacheEntry) {
+  if (!desktopWorkspaceEnabled && currentMobilePageCacheEntry) {
     return renderRouteContent(renderMobileRouteCache(currentMobilePageCacheEntry, 'enter'));
   }
 

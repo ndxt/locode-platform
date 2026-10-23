@@ -32,6 +32,23 @@ export const RUNTIME_PREVIEW_QUERY_KEY = LOCODE_RUNTIME_PREVIEW_QUERY_KEY;
 export const isRuntimeDraftPreviewSearch = isLocodeRuntimeDraftPreviewSearch;
 export const buildRuntimeDraftPreviewSearch = buildLocodeRuntimeDraftPreviewSearch;
 
+/** Standard route parameters are business values; runtime/auth markers never enter page params. */
+export function readRuntimePageQuery(
+  search: string,
+  stripLegacyApplicationId = false,
+): Record<string, string> {
+  const params = new URLSearchParams(search);
+  for (const key of [
+    ...RUNTIME_PAGE_ROUTE_QUERY_KEYS,
+    ...RUNTIME_AUTH_QUERY_KEYS,
+    '__locodeShell',
+    RUNTIME_PREVIEW_QUERY_KEY,
+  ])
+    params.delete(key);
+  if (stripLegacyApplicationId) params.delete('id');
+  return Object.fromEntries(params);
+}
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)

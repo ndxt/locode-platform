@@ -2,7 +2,10 @@ import type { CapabilityStore } from './capability-store';
 import { createContext, useContext } from 'react';
 
 export interface AgentRuntimeContextValue {
-  navigate?: ((target: { applicationId: string; pageId: string; params: Record<string, string> }) => void) | undefined;
+  pageInstanceId?: string | undefined;
+  navigate?:
+    | ((target: { applicationId: string; pageId: string; params: Record<string, string> }) => void)
+    | undefined;
   capabilityStore?: CapabilityStore | undefined;
   fetcher: typeof fetch;
   basePath?: string | undefined;

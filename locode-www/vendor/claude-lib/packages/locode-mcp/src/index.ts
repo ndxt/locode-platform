@@ -143,6 +143,7 @@ export type {
   LocodeArtifactValidationResult,
   LocodeApiContractContextInput,
   LocodeApiContractContextResult,
+  LocodePageWorkspaceSummary,
   LocodeApiContractSaveInput,
   LocodeApiContractSaveResult,
   LocodeApiReviewedMetadata,

@@ -158,6 +158,13 @@ application/module requirements are needed. These are live catalog pages, not a 
 Internal backend context caching remains unchanged; this reduces model-visible output, not
 backend fetch count or proven memory allocation. Discovery never proves runtime authorization.
 
+`context_get` includes normalized application workspace settings without exposing the remaining
+`appSetUp`. PageSchema `file_read` results include a `workspace` summary of navigation and
+refresh targets, `onRefresh`, dynamic titles and dirty declarations. This read-only summary
+supports page review and test planning; cross-tab behavior still needs application-workspace
+integration tests. It uses the current file-reading tools and does not restore the removed
+Test Center tools.
+
 Previously message-only basic artifact errors now expose a stable `code` and an artifact-relative JSON Pointer in
 `target`, with `artifactIndex` locating the item in the submitted batch. Existing specialized
 page/Gateway/flow diagnostics keep their own rule codes and target forms. Repair only the located,

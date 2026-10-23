@@ -872,7 +872,10 @@
     "onMount": "onMount",
     "onUnmount": "onUnmount",
     "warningSelfLoop": "Watcher #{{index}} may self-loop: {{methodName}}() writes back to {{sourcePath}}.",
-    "warningDuplicate": "Watcher #{{index}} duplicates another rule: {{sourcePath}} -> {{methodName}}()."
+    "warningDuplicate": "Watcher #{{index}} duplicates another rule: {{sourcePath}} -> {{methodName}}().",
+    "onRefreshDescription": "Runs on an explicit workspace data refresh; preserve filters and pagination",
+    "workspaceTitle": "Tab title (text or expression)",
+    "workspaceDirty": "Unsaved changes expression"
   },
   "eventAssists": {
     "quickAdd": "Add",

@@ -32,6 +32,8 @@ export interface ApplicationLoginState {
 }
 
 export interface ApplicationPageHost {
+  menuSelectedKeys?: string[] | undefined;
+  onMenuClick?: ((key: string) => void) | undefined;
   configuration?: Record<string, unknown> | undefined;
   auth?: { status: 'authenticated' | 'unauthenticated'; user?: unknown } | undefined;
   outlet?: ReactNode;
@@ -100,10 +102,14 @@ export function ApplicationMenu({
         style={style}
         mode={mode}
         items={host.menuItems ?? []}
-        selectedKeys={host.menuPageId ? [`page-${host.menuPageId}`] : []}
+        selectedKeys={host.menuSelectedKeys ?? (host.menuPageId ? [`page-${host.menuPageId}`] : [])}
         {...(host.menuOpenKeys ? { openKeys: host.menuOpenKeys } : {})}
         {...(host.onMenuOpenChange ? { onOpenChange: host.onMenuOpenChange } : {})}
         onClick={({ key }) => {
+          if (host.onMenuClick) {
+            host.onMenuClick(key);
+            return;
+          }
           if (key.startsWith('page-')) host.onNavigate?.(key.slice(5));
         }}
       />

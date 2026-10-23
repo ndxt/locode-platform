@@ -8,6 +8,8 @@ import {
   DEFAULT_LOGIN_PAGE_REFERENCE,
   getBuiltinApplicationPages,
   readApplicationPageReference,
+  readApplicationWorkspaceConfiguration,
+  type ApplicationWorkspaceConfiguration,
   type ApplicationPageReference,
   type ApplicationPageRole,
 } from '@shenbi/schema';
@@ -50,10 +52,12 @@ import {
 } from 'lucide-react';
 import { APP_SETTINGS_APPLICATION_COMMAND_IDS } from './settings-workbench-commands';
 import { GitSettingsSection } from './GitSettingsSection';
+import { WorkspaceSettingsFields } from './WorkspaceSettingsFields';
 import './style.css';
 const { TextArea } = Input;
 const { Dragger } = Upload;
 type SettingsFormValues = {
+  workspace: ApplicationWorkspaceConfiguration;
   imEnabled: boolean;
   imPlacement: ApplicationImPlacement;
   applicationId: string;
@@ -85,6 +89,7 @@ type SettingsSection = 'basic' | 'runtime' | 'scripts';
 const SETTINGS_SECTION_FIELDS: Record<SettingsSection, Array<keyof SettingsFormValues>> = {
   basic: ['appName', 'applicationDesc', 'logoFileId', 'i18n'],
   runtime: [
+    'workspace',
     'loginPage',
     'frameworkPage',
     'pageCode',
@@ -121,6 +126,7 @@ const PROJECT_MEMBER_COMMAND_IDS = {
   listUsers: 'locode.admin.user.list',
 } as const;
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
+  workspace: readApplicationWorkspaceConfiguration(undefined),
   imEnabled: false,
   imPlacement: 'right-bottom',
   applicationId: '',
@@ -363,6 +369,7 @@ function normalizeSettingsState(
     projectRevision: typeof record.projectRevision === 'string' ? record.projectRevision : '',
     generation: typeof record.generation === 'string' ? record.generation : '',
     logLevel: normalizeLogLevel(setup.logLevel),
+    workspace: readApplicationWorkspaceConfiguration(setup.workspace),
     loginPage:
       setup.loginPage == null || setup.loginPage === ''
         ? DEFAULT_LOGIN_PAGE_REFERENCE
@@ -427,6 +434,7 @@ function buildSavePayload(
       {},
       {
         logLevel: values.logLevel,
+        workspace: values.workspace,
         loginPage: values.loginPage,
         frameworkPage: values.frameworkPage,
         pageCode: values.pageCode,
@@ -1221,6 +1229,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <span>{i18n.t('settings.accessAndRuntime', { ns: 'pluginAppSettings' })}</span>
               </h3>
               <div className="settings-basic-fields">
+                <WorkspaceSettingsFields context={pluginContext} applicationId={applicationId} />
                 <Form.Item
                   label={i18n.t('settings.loginPage', { ns: 'pluginAppSettings' })}
                   name="loginPage"

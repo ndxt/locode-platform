@@ -7,6 +7,7 @@ import type {
   ExpressionContext,
   FormRule,
   PageSchema,
+  RuntimeWorkspaceAdapter,
   SchemaNode,
 } from '@shenbi/schema';
 import type { GatewayRequest } from '../gateway/types';
@@ -72,6 +73,8 @@ export interface NestedModuleInvoker {
 }
 
 export interface PageRuntime {
+  workspaceActive?: boolean | undefined;
+  workspace?: RuntimeWorkspaceAdapter | undefined;
   /** Host HTTP adapter inherited by nested Model runtimes. */
   fetcher?: RuntimeFetcher | undefined;
   state: Record<string, any>;
@@ -141,6 +144,8 @@ export interface RuntimeNotificationAdapter {
 export type RuntimeConfirmAdapter = (config: any) => void;
 
 export interface RuntimeRouterAdapter {
+  getLocation?: () => { pathname: string; search: string; hash: string };
+  replaceQuery?: (search: string) => void;
   push?: (to: any) => void | Promise<void>;
   replace?: (to: any) => void | Promise<void>;
   back?: (result?: any) => void | Promise<void>;

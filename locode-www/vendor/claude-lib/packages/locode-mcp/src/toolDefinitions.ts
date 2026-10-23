@@ -310,7 +310,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read a compact application/module index, full artifact counts, default module IDs and available skills. No draft bodies. Follow modulePage.nextOffset; use file_search then file_read for artifacts. Request includeDescriptions:true only for requirements, optionally one moduleId. Context discovery does not prove runtime permissions or publication.',
+      'Read a compact application/module index, normalized optional application.workspace settings, full artifact counts, default module IDs and available skills. No draft bodies. Follow modulePage.nextOffset; use file_search then file_read for artifacts. Request includeDescriptions:true only for requirements, optionally one moduleId. Context discovery does not prove runtime permissions or publication.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1043,7 +1043,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
     description:
-      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
+      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. PageSchema reads also return a workspace summary of navigation, refresh handlers, titles and dirty declarations; cross-tab behavior requires application-workspace integration tests. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
     inputSchema: {
       type: 'object',
       properties: {

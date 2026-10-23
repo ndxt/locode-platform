@@ -100,3 +100,5 @@ The host prepares expected content from authored workspace source through the sa
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
 The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+
+For workspace tab navigation or refreshTabs notifications, read [navigation usage](references/usage/nav/navigate.md) and [refresh-tabs usage](references/usage/nav/refreshtabs.md). These are optional host capabilities, not workflow approval operations.

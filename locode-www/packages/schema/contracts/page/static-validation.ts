@@ -4,6 +4,7 @@ import { getContractPropEntries, type ContractProp } from '../../types/contract'
 import type { ActionChain } from '../../types/action';
 import type { SchemaNode } from '../../types/node';
 import { isExpressionString } from '../../types/expression';
+import { isWorkspaceNavigation, isWorkspaceRefreshTarget } from '../../types/workspace';
 
 export type PageStaticCheckCategory =
   | 'schema'
@@ -609,8 +610,68 @@ function validateActionParameters(
   issues: PageStaticIssue[],
   document: Record<string, unknown>,
 ): void {
+  if (document.workspace !== undefined) {
+    if (!isRecord(document.workspace)) {
+      addIssue(issues, {
+        ruleId: 'workspace-page-invalid',
+        category: 'schema',
+        message: '页面 workspace 必须是包含可选 title/dirty 的对象',
+        target: 'workspace',
+      });
+    } else {
+      const dirty = document.workspace.dirty;
+      if (
+        dirty !== undefined &&
+        typeof dirty !== 'boolean' &&
+        !isExpressionString(dirty) &&
+        !(isRecord(dirty) && (dirty.type === 'JSExpression' || dirty.__type === 'JSExpression'))
+      ) {
+        addIssue(issues, {
+          ruleId: 'workspace-dirty-invalid',
+          category: 'schema',
+          message: 'workspace.dirty 使用布尔值或完整表达式',
+          target: 'workspace.dirty',
+        });
+      }
+    }
+  }
   for (const { path, actions } of collectActionChains(document)) {
     walkActions(actions, path, (action, actionPath) => {
+      const target = action.type === 'navigate' && isRecord(action.to) ? action.to : undefined;
+      if (target?.workspace !== undefined && !isWorkspaceNavigation(target.workspace)) {
+        addIssue(issues, {
+          ruleId: 'workspace-navigation-invalid',
+          category: 'schema',
+          message:
+            'navigate.to.workspace 使用 target current/tab、reuse match/never、key/title 字符串和 refresh 布尔值',
+          target: `${actionPath}.to.workspace`,
+        });
+      }
+      if (action.type === 'navigate' && action.back && target?.workspace !== undefined) {
+        addIssue(issues, {
+          ruleId: 'workspace-back-invalid',
+          category: 'schema',
+          message: 'back 不能同时指定工作区打开选项',
+          target: actionPath,
+        });
+      }
+      if (
+        action.type === 'refreshTabs' &&
+        action.target !== undefined &&
+        !isWorkspaceRefreshTarget(action.target) &&
+        !isExpressionString(action.target) &&
+        !(
+          isRecord(action.target) &&
+          (action.target.type === 'JSExpression' || action.target.__type === 'JSExpression')
+        )
+      ) {
+        addIssue(issues, {
+          ruleId: 'workspace-refresh-target-invalid',
+          category: 'schema',
+          message: 'refreshTabs.target 使用 opener、{key} 或 {pageId}',
+          target: `${actionPath}.target`,
+        });
+      }
       const contract = typeof action.type === 'string' ? getActionContract(action.type) : undefined;
       if (!contract) {
         if (

@@ -156,3 +156,5 @@ primary key is actually named `id`.
 - Embedded form pages should expose `submitFromDialog`; the parent Modal footer calls it with `callModuleMethod`.
 - In embedded submit flows, validation/save failure branches must use `throw` after any message so the parent `Modal.onOk` chain stops before refresh/close.
 - `emit` remains optional for notification-style parent reactions; it is not awaited and should not control Modal close.
+
+For optional workspace titles, dirty declarations and save-to-list data refresh, read [workspace tabs](skill://locode-page/references/workspace-tabs.md). Existing routes and embedded Model callbacks remain valid.

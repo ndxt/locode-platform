@@ -1,5 +1,22 @@
 import type { LocodeArtifactService } from './artifactService.js';
+import { readApplicationWorkspaceConfiguration } from '@shenbi/schema';
 import type { LocodeArtifactRef, LocodeArtifactSummary } from './types.js';
+
+function workspaceSummary(appSetUp: unknown) {
+  let setup = appSetUp;
+  if (typeof setup === 'string') {
+    try {
+      setup = JSON.parse(setup);
+    } catch {
+      setup = undefined;
+    }
+  }
+  return readApplicationWorkspaceConfiguration(
+    setup && typeof setup === 'object' && !Array.isArray(setup)
+      ? (setup as Record<string, unknown>).workspace
+      : undefined,
+  );
+}
 
 export function contextPage(input: { offset?: unknown; limit?: unknown }) {
   const offset = input.offset ?? 0;
@@ -56,6 +73,7 @@ export function projectApplicationContext(
       appName: application.appName,
       topUnit: application.topUnit,
       tenantName: application.tenantName,
+      workspace: workspaceSummary(application.raw.appSetUp),
       ...description(application.raw, 'applicationDesc', options.includeDescriptions),
     },
     modules: page.map((module) => ({

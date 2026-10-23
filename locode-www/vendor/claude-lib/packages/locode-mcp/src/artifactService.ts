@@ -22,6 +22,7 @@ import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertai
 import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
+import type { LocodePageWorkspaceSummary } from './types.js';
 import {
   publishSavedArtifact,
   type LocodeArtifactPublicationInput,
@@ -1093,6 +1094,7 @@ export class LocodeArtifactService {
     content?: Record<string, unknown>;
     source?: string;
     modules?: Record<string, string>;
+    workspace?: LocodePageWorkspaceSummary;
   }> {
     const ref = await this.resolveArtifactRef(input);
     return this.readResolvedArtifact(ref);
@@ -1133,12 +1135,11 @@ export class LocodeArtifactService {
     }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
       const draft = await this.readNativeArtifactDraft('/page/info/draft/', ref);
+      const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
       return {
         ref,
-        content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
-          string,
-          unknown
-        >,
+        content: document as unknown as Record<string, unknown>,
+        workspace: summarizePageWorkspace(document),
       };
     }
     if (ref.fileType === 'api') {
@@ -4867,6 +4868,107 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return isRecord(value) && typeof value.component === 'string';
 }
 
+function collectPageActionChains(document: PageSchema): Array<[string, unknown[]]> {
+  const chains: Array<[string, unknown[]]> = [];
+  const add = (path: string, value: unknown) => {
+    if (Array.isArray(value)) chains.push([path, value]);
+  };
+  if (isRecord(document.methods)) {
+    for (const [name, method] of Object.entries(document.methods)) {
+      if (!isRecord(method)) continue;
+      add(`methods.${name}.actions`, method.actions);
+      add(`methods.${name}.body`, method.body);
+    }
+  }
+  if (isRecord(document.lifecycle)) {
+    for (const [name, actions] of Object.entries(document.lifecycle))
+      add(`lifecycle.${name}`, actions);
+  }
+  if (Array.isArray(document.watchers)) {
+    document.watchers.forEach((watcher, index) => {
+      if (isRecord(watcher)) add(`watchers[${index}].handler`, watcher.handler);
+    });
+  }
+  for (const node of walkPageNodes(document)) {
+    for (const [eventName, event] of Object.entries(node.events ?? {})) {
+      const eventPath = `node.${node.id ?? node.component}.events.${eventName}`;
+      add(eventPath, event);
+      if (isRecord(event)) {
+        add(`${eventPath}.actions`, event.actions);
+        add(`${eventPath}.body`, event.body);
+      }
+    }
+  }
+  return chains;
+}
+
+function walkPageActionChain(
+  actions: unknown[],
+  path: string,
+  visit: (action: Record<string, unknown>, path: string) => void,
+): void {
+  actions.forEach((action, index) => {
+    if (!isRecord(action)) return;
+    const actionPath = `${path}[${index}]`;
+    visit(action, actionPath);
+    for (const key of [
+      'then',
+      'else',
+      'body',
+      'actions',
+      'onSuccess',
+      'onError',
+      'onFinally',
+      'finally',
+      'catch',
+      'onOk',
+      'onCancel',
+    ]) {
+      const nested = action[key];
+      if (Array.isArray(nested)) {
+        walkPageActionChain(nested, `${actionPath}.${key}`, visit);
+      } else if (isRecord(nested)) {
+        if (Array.isArray(nested.actions)) {
+          walkPageActionChain(nested.actions, `${actionPath}.${key}.actions`, visit);
+        }
+        if (Array.isArray(nested.body)) {
+          walkPageActionChain(nested.body, `${actionPath}.${key}.body`, visit);
+        }
+      }
+    }
+  });
+}
+
+function summarizePageWorkspace(document: PageSchema): LocodePageWorkspaceSummary {
+  const actions: LocodePageWorkspaceSummary['actions'] = [];
+  for (const [chainPath, chain] of collectPageActionChains(document)) {
+    walkPageActionChain(chain, chainPath, (action, path) => {
+      if (action.type !== 'navigate' && action.type !== 'refreshTabs') return;
+      const to = isRecord(action.to) ? action.to : {};
+      actions.push({
+        path,
+        type: String(action.type),
+        ...(typeof to.pageId === 'string' ? { pageId: to.pageId } : {}),
+        ...(to.workspace !== undefined ? { workspace: to.workspace } : {}),
+        ...(action.type === 'refreshTabs' ? { target: action.target ?? 'opener' } : {}),
+      });
+    });
+  }
+  const workspace = isRecord(document.workspace) ? document.workspace : {};
+  const lifecycle = isRecord(document.lifecycle) ? document.lifecycle : {};
+  return {
+    hasRefreshHandler: Array.isArray(lifecycle.onRefresh),
+    hasDirtyDeclaration: workspace.dirty !== undefined,
+    hasDynamicTitle: workspace.title !== undefined,
+    actions,
+    requiresApplicationWorkspaceTest: Boolean(
+      actions.some((action) => action.workspace || action.type === 'refreshTabs') ||
+      lifecycle.onRefresh ||
+      Object.keys(workspace).length,
+    ),
+  };
+}
+
 function describeGatewayApi(
   ref: LocodeArtifactRef,
   document: LocodeGatewayDocument,
@@ -4957,15 +5059,6 @@ function extractGatewayRequestParams(document: LocodeGatewayDocument): Record<st
 
 function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function parseJsonValue(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return value;
-  }
 }
 
 function isTransientArtifactReferenceError(error: unknown): boolean {

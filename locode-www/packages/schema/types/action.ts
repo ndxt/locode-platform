@@ -1,5 +1,10 @@
 import type { PropValue } from './expression';
 
+export interface RefreshTabsAction {
+  type: 'refreshTabs';
+  target?: PropValue;
+}
+
 export type GatewayHttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export type FetchHttpMethod = GatewayHttpMethod | 'PATCH';
 
@@ -252,6 +257,7 @@ export type Action =
   | CallModuleMethodAction
   | FetchAction
   | NavigateAction
+  | RefreshTabsAction
   | MessageAction
   | NotificationAction
   | ConfirmAction

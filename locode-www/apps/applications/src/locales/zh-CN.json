@@ -314,5 +314,19 @@
   "applicationImSlotRequired": "顶部即时通讯需要框架挂载 ApplicationImEntry",
   "applicationEmptyEntry": "尚未配置业务入口，或没有可访问页面",
   "applicationLoginDependencyUnauthorized": "登录页面的依赖要求认证，请修正该页面的匿名访问配置",
-  "applicationFrameworkRecursiveTarget": "框架页面不能同时作为自己的业务入口或嵌套业务页面"
+  "applicationFrameworkRecursiveTarget": "框架页面不能同时作为自己的业务入口或嵌套业务页面",
+  "workspaceTabs": "已打开页面",
+  "workspaceActions": "页签操作",
+  "workspaceUnsavedTitle": "有未保存的内容",
+  "workspaceUnsavedContent": "继续操作将丢失相关页面的未保存内容，是否继续？",
+  "workspaceDiscard": "放弃修改并继续",
+  "workspaceLimit": "最多打开 20 个页签，请先关闭部分页面",
+  "workspaceRefreshFailed": "页面数据刷新失败，请在目标页重试",
+  "workspaceRefreshData": "刷新数据",
+  "workspaceReload": "重新加载页面",
+  "workspaceClose": "关闭当前",
+  "workspaceCloseOthers": "关闭其他",
+  "workspaceCloseRight": "关闭右侧",
+  "workspaceCloseAll": "关闭全部",
+  "workspaceEmpty": "从菜单打开页面开始工作"
 }

@@ -12,7 +12,7 @@ Before generating with this contract, read [Usage rules](skill://locode-flow/ref
 
 ## Params
 
-- `to`: PropValue; expression - 跳转目标
+- `to`: PropValue; expression - 跳转目标；对象可附加 workspace: {target: current/tab, reuse: match/never, key?, title?, refresh?}，不进入业务参数
 - `replace`: boolean; default=false - 替换当前历史
 - `back`: boolean; default=false - 返回上一页
 - `result`: PropValue; expression - 返回结果，仅 back 时传给上一个移动端缓存页

@@ -872,7 +872,10 @@
     "onMount": "onMount",
     "onUnmount": "onUnmount",
     "warningSelfLoop": "监听器 #{{index}} 可能自循环：{{methodName}}() 回写了 {{sourcePath}}。",
-    "warningDuplicate": "监听器 #{{index}} 与其他配置重复：{{sourcePath}} -> {{methodName}}()."
+    "warningDuplicate": "监听器 #{{index}} 与其他配置重复：{{sourcePath}} -> {{methodName}}().",
+    "onRefreshDescription": "收到工作区数据刷新通知时触发，保留筛选与分页",
+    "workspaceTitle": "页签标题（文本或表达式）",
+    "workspaceDirty": "未保存状态表达式"
   },
   "eventAssists": {
     "quickAdd": "添加",

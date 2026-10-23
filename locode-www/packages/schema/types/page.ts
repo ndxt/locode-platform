@@ -3,6 +3,7 @@ import type { ContextValueSchema } from './context';
 import type { DataSourceDef } from './datasource';
 import type { JSExpression } from './expression';
 import type { SchemaNode } from './node';
+import type { PageWorkspaceDefinition } from './workspace';
 
 export interface StateFieldDef {
   type?: string;
@@ -39,6 +40,7 @@ export interface LifecycleDef {
   onLoad?: ActionChain;
   onMount?: ActionChain;
   onShow?: ActionChain;
+  onRefresh?: ActionChain;
   onUnmount?: ActionChain;
 }
 
@@ -50,6 +52,7 @@ export interface LifecycleMetaDef {
   onLoad?: LifecycleMetaItem;
   onMount?: LifecycleMetaItem;
   onShow?: LifecycleMetaItem;
+  onRefresh?: LifecycleMetaItem;
   onUnmount?: LifecycleMetaItem;
 }
 
@@ -78,6 +81,7 @@ export interface PageDebugDef {
 }
 
 export interface PageSchema {
+  workspace?: PageWorkspaceDefinition;
   id?: string;
   name?: string;
   /** Authored module ownership metadata; native workspace staging reads this root field. */

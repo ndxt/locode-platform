@@ -1,3 +1,4 @@
+import { isRuntimeNavigationCancelled } from './navigation-cancelled';
 import { captureDebugValue } from './debug-capture';
 import {
   isRuntimeAccessHandledError,
@@ -76,6 +77,7 @@ interface ConfirmAdapter {
 }
 
 export interface ExecutorOptions {
+  workspace?: import('@shenbi/schema').RuntimeWorkspaceAdapter | undefined;
   methods: Record<string, MethodDef>;
   dataSources: Record<string, DataSourceDef>;
   refs: Record<string, any>;
@@ -113,12 +115,46 @@ export interface ExecutorOptions {
 }
 
 const expressionCache = new Map<string, ReturnType<typeof compileExpression>>();
-const debounceStateMap = new WeakMap<
-  object,
-  { timer: ReturnType<typeof setTimeout>; resolve: () => void }
->();
-const throttleTimeMap = new WeakMap<object, number>();
-const throttleTimerMap = new WeakMap<object, ReturnType<typeof setTimeout>>();
+interface ActionTimerScope {
+  debounce: Map<object, { timer: ReturnType<typeof setTimeout>; resolve: () => void }>;
+  throttleTime: Map<object, number>;
+  throttleTimer: Map<object, ReturnType<typeof setTimeout>>;
+  pending: Set<() => void>;
+  disposed: boolean;
+}
+const actionTimerScopes = new WeakMap<object, ActionTimerScope>();
+function actionTimerScope(owner: object): ActionTimerScope {
+  let scope = actionTimerScopes.get(owner);
+  if (!scope) {
+    scope = {
+      debounce: new Map(),
+      throttleTime: new Map(),
+      throttleTimer: new Map(),
+      pending: new Set(),
+      disposed: false,
+    };
+    actionTimerScopes.set(owner, scope);
+  }
+  return scope;
+}
+export function disposeActionTimers(owner: object): void {
+  const scope = actionTimerScopes.get(owner);
+  if (!scope) return;
+  scope.disposed = true;
+  scope.debounce.forEach((item) => {
+    clearTimeout(item.timer);
+    item.resolve();
+  });
+  scope.throttleTimer.forEach(clearTimeout);
+  scope.pending.forEach((resolve) => resolve());
+  scope.debounce.clear();
+  scope.throttleTimer.clear();
+  scope.throttleTime.clear();
+  scope.pending.clear();
+}
+export function activateActionTimers(owner: object): void {
+  actionTimerScope(owner).disposed = false;
+}
 const DEFAULT_ACTION_SCOPE: RuntimeActionScope = {
   kind: 'unknown',
   id: 'root',
@@ -819,6 +855,11 @@ export async function executeActions(
   options: ExecutorOptions,
   executionOptions: RuntimeActionExecutionOptions = {},
 ): Promise<void> {
+  const timerScope = actionTimerScope(options.refs ?? options);
+  if (timerScope.disposed || options.workspace?.isCurrent?.() === false) return;
+  const debounceStateMap = timerScope.debounce;
+  const throttleTimeMap = timerScope.throttleTime;
+  const throttleTimerMap = timerScope.throttleTimer;
   const controller = options.actionDebugController;
   if (controller?.getGeneration) {
     const generation = controller.getGeneration();
@@ -834,7 +875,12 @@ export async function executeActions(
   }
   const dispatchCurrent = dispatch;
   dispatch = (action) => {
-    if (!options.actionDebugController?.isCancelled?.()) dispatchCurrent(action);
+    if (
+      !timerScope.disposed &&
+      options.workspace?.isCurrent?.() !== false &&
+      !options.actionDebugController?.isCancelled?.()
+    )
+      dispatchCurrent(action);
   };
   const executionId = executionOptions.executionId ?? createRuntimeActionExecutionId();
   const accessScope = executionOptions.accessScope ?? options.accessScope ?? 'operation';
@@ -855,6 +901,7 @@ export async function executeActions(
   };
 
   for (let index = 0; index < actions.length; index += 1) {
+    if (timerScope.disposed || options.workspace?.isCurrent?.() === false) return;
     if (options.actionDebugController?.isCancelled?.()) return;
     const action = actions[index]!;
     const actionPath = buildActionPath(pathPrefix, index);
@@ -1065,7 +1112,8 @@ export async function executeActions(
             });
           } catch (error) {
             fetchError = error;
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             await executeIfPresent(
               action.onError,
@@ -1181,6 +1229,10 @@ export async function executeActions(
                 },
               }
             : undefined;
+          break;
+        }
+        case 'refreshTabs': {
+          await options.workspace?.refreshTabs(resolveValue(action.target ?? 'opener', ctx));
           break;
         }
         case 'message': {
@@ -1351,7 +1403,8 @@ export async function executeActions(
                 }
               : undefined;
           } catch (error) {
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
             await executeIfPresent(
               action.onError,
@@ -1431,7 +1484,8 @@ export async function executeActions(
           try {
             await scriptRunner(ctx);
           } catch (error) {
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             // 自定义脚本异常不阻塞主流程
           }
           break;
@@ -1444,22 +1498,20 @@ export async function executeActions(
           break;
         }
         case 'debounce': {
-          await new Promise<void>((resolve) => {
+          await new Promise<void>((resolve, reject) => {
             const previous = debounceStateMap.get(action);
             if (previous) {
               clearTimeout(previous.timer);
               previous.resolve();
             }
-
-            const timer = setTimeout(async () => {
+            const timer = setTimeout(() => {
               debounceStateMap.delete(action);
-              await executeActions(action.body, ctx, dispatch, options, {
+              void executeActions(action.body, ctx, dispatch, options, {
                 executionId,
                 scope,
                 pathPrefix: `${actionPath}.body`,
                 depth: depth + 1,
-              });
-              resolve();
+              }).then(resolve, reject);
             }, action.wait);
             debounceStateMap.set(action, { timer, resolve });
           });
@@ -1469,7 +1521,6 @@ export async function executeActions(
           const now = Date.now();
           const lastRun = throttleTimeMap.get(action) ?? 0;
           const remaining = action.wait - (now - lastRun);
-
           if (remaining <= 0) {
             throttleTimeMap.set(action, now);
             await executeActions(action.body, ctx, dispatch, options, {
@@ -1480,24 +1531,25 @@ export async function executeActions(
             });
             break;
           }
-
-          await new Promise<void>((resolve) => {
-            const pending = throttleTimerMap.get(action);
-            if (pending) {
+          await new Promise<void>((resolve, reject) => {
+            if (throttleTimerMap.has(action)) {
               resolve();
               return;
             }
-
-            const timer = setTimeout(async () => {
+            timerScope.pending.add(resolve);
+            const timer = setTimeout(() => {
               throttleTimeMap.set(action, Date.now());
               throttleTimerMap.delete(action);
-              await executeActions(action.body, ctx, dispatch, options, {
+              void executeActions(action.body, ctx, dispatch, options, {
                 executionId,
                 scope,
                 pathPrefix: `${actionPath}.body`,
                 depth: depth + 1,
-              });
-              resolve();
+              })
+                .then(resolve, reject)
+                .finally(() => {
+                  timerScope.pending.delete(resolve);
+                });
             }, remaining);
             throttleTimerMap.set(action, timer);
           });
@@ -1612,7 +1664,8 @@ export async function executeActions(
                 )
               : undefined;
           } catch (error: any) {
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
@@ -1687,7 +1740,8 @@ export async function executeActions(
                 const doc = await options.gatewayLoader(fileId);
                 runtime = createGatewayRuntime(doc as unknown as GatewayDocument);
               } catch (error) {
-                if (isRuntimeAccessHandledError(error)) throw error;
+                if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+                  throw error;
                 if (!options.gatewayExecutor) {
                   throw error;
                 }
@@ -1785,7 +1839,8 @@ export async function executeActions(
               traceLogs: result.logs,
             });
           } catch (error: any) {
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             const errorCtx: ExpressionContext = { ...ctx, error };
             if (action.onError && action.onError.length > 0) {
               await executeActions(action.onError, errorCtx, dispatch, options, {
@@ -1866,7 +1921,8 @@ export async function executeActions(
               }),
             );
           } catch (error: any) {
-            if (isRuntimeAccessHandledError(error)) throw error;
+            if (isRuntimeAccessHandledError(error) || isRuntimeNavigationCancelled(error))
+              throw error;
             const catchCtx: ExpressionContext = { ...ctx, error };
             await executeIfPresent(
               action.catch,
@@ -1919,6 +1975,7 @@ export async function executeActions(
           break;
       }
     } catch (error) {
+      if (isRuntimeNavigationCancelled(error)) throw error;
       if (beforeFrame) {
         if (actionConsoleLogActive) {
           emitActionConsoleLog(

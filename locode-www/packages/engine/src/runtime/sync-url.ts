@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { SyncToUrlDef } from '@shenbi/schema';
-import type { StateAction } from '../types/contracts';
+import type { StateAction, RuntimeRouterAdapter } from '../types/contracts';
 import { setByPathMutable } from '../utils';
 import { getStatePathValue } from './shared';
 
@@ -108,6 +108,7 @@ export function useSyncToUrl(
   defs: SyncToUrlDef[] | undefined,
   state: Record<string, any>,
   dispatch: (action: StateAction) => void,
+  router?: RuntimeRouterAdapter,
 ): void {
   const restoredRef = useRef(false);
   const skipWriteOnceRef = useRef(false);
@@ -118,7 +119,10 @@ export function useSyncToUrl(
       return;
     }
 
-    const restoredState = readUrlSyncedState(defs, window.location.search);
+    const restoredState = readUrlSyncedState(
+      defs,
+      router?.getLocation?.().search ?? window.location.search,
+    );
     if (Object.keys(restoredState).length > 0) {
       skipWriteOnceRef.current = true;
       dispatch({ type: 'MERGE', data: restoredState });
@@ -127,12 +131,7 @@ export function useSyncToUrl(
   }, [defs, dispatch]);
 
   useEffect(() => {
-    if (
-      typeof window === 'undefined'
-      || !defs
-      || defs.length === 0
-      || !restoredRef.current
-    ) {
+    if (typeof window === 'undefined' || !defs || defs.length === 0 || !restoredRef.current) {
       return;
     }
 
@@ -141,6 +140,17 @@ export function useSyncToUrl(
       return;
     }
 
-    writeUrlSyncedState(defs, state, window.location, window.history);
+    if (router?.getLocation && router.replaceQuery) {
+      const location = router.getLocation();
+      writeUrlSyncedState(defs, state, location, {
+        state: null,
+        replaceState: (_data, _unused, url) => {
+          const next = new URL(String(url), 'http://runtime.local');
+          router.replaceQuery?.(next.search);
+        },
+      });
+    } else {
+      writeUrlSyncedState(defs, state, window.location, window.history);
+    }
   }, [defs, state]);
 }

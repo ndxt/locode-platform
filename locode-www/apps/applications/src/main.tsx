@@ -1,7 +1,7 @@
 // 非安全上下文（HTTP + 局域网 IP）crypto.randomUUID 降级，必须先于其他模块执行
 import '../../locode-shell/src/locode/secure-context';
 import { createRoot } from 'react-dom/client';
-import { HashRouter } from 'react-router-dom';
+import { createHashRouter, RouterProvider } from 'react-router-dom';
 import 'antd/dist/reset.css';
 import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
 import 'antd-mobile/es/global';
@@ -26,9 +26,7 @@ void waitForNativeShellSession()
     configureApplicationsAntdStaticMethods();
     createRoot(container).render(
       <ApplicationsLocaleProvider>
-        <HashRouter>
-          <App />
-        </HashRouter>
+        <RouterProvider router={createHashRouter([{ path: '*', element: <App /> }])} />
       </ApplicationsLocaleProvider>,
     );
   });

@@ -30,6 +30,7 @@ const CONTRACTS = {
   fetch: { required: [], subChains: ['onSuccess', 'onError', 'onFinally'] },
   callGateway: { required: ['gatewayFileId'], subChains: ['onSuccess', 'onError', 'onFinally'] },
   navigate: { required: [], subChains: [] },
+  refreshTabs: { required: [], subChains: [] },
   setQuery: { required: ['query'], subChains: [] },
   openUrl: { required: ['url'], subChains: [] },
   message: { required: ['content'], subChains: [] },
@@ -160,6 +161,39 @@ function validateActionChain(filePath, chain, actionPath) {
       errors.push(`${filePath}: ${currentPath}.wait must be a number`);
     }
 
+    if (type === 'navigate' && isObject(action.to) && action.to.workspace !== undefined) {
+      const w = action.to.workspace;
+      if (
+        !isObject(w) ||
+        Object.keys(w).some(
+          (key) => !['target', 'reuse', 'key', 'title', 'refresh'].includes(key),
+        ) ||
+        (w.target !== undefined && !['current', 'tab'].includes(w.target)) ||
+        (w.reuse !== undefined && !['match', 'never'].includes(w.reuse)) ||
+        (w.key !== undefined && (typeof w.key !== 'string' || !w.key.trim())) ||
+        (w.title !== undefined && typeof w.title !== 'string') ||
+        (w.refresh !== undefined && typeof w.refresh !== 'boolean') ||
+        action.back
+      ) {
+        errors.push(`${filePath}: ${currentPath}.to.workspace is invalid`);
+      }
+    }
+    if (type === 'refreshTabs' && action.target !== undefined) {
+      const target = action.target;
+      const expression =
+        (typeof target === 'string' && /^\s*\{\{[\s\S]*\}\}\s*$/.test(target)) ||
+        (isObject(target) && (target.type === 'JSExpression' || target.__type === 'JSExpression'));
+      if (
+        !expression &&
+        target !== 'opener' &&
+        !(
+          isObject(target) &&
+          Object.keys(target).length === 1 &&
+          ['key', 'pageId'].some((key) => typeof target[key] === 'string' && target[key].trim())
+        )
+      )
+        errors.push(`${filePath}: ${currentPath}.target must be opener, {key}, or {pageId}`);
+    }
     if (type === 'callGateway') validateGatewayFileId(filePath, currentPath, action.gatewayFileId);
 
     for (const subChainName of contract.subChains) {
@@ -646,7 +680,7 @@ function collectFlowChains(doc) {
   }
 
   if (isObject(doc.lifecycle)) {
-    for (const key of ['onLoad', 'onMount', 'onUnmount']) {
+    for (const key of ['onLoad', 'onMount', 'onShow', 'onRefresh', 'onUnmount']) {
       if (doc.lifecycle[key] !== undefined) {
         chains.push({ path: `lifecycle.${key}`, chain: doc.lifecycle[key] });
       }

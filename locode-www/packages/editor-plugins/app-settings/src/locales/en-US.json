@@ -263,7 +263,24 @@
     "bottomLeft": "Bottom left",
     "header": "Header",
     "extensionScripts": "Extension scripts",
-    "enableToEdit": "Enable to edit"
+    "enableToEdit": "Enable to edit",
+    "workspaceMode": "Page workspace",
+    "workspaceHelp": "Single page is the default. Tabs preserve page state. Restoring tabs does not restore unsaved forms.",
+    "workspaceSingle": "Single page",
+    "workspaceTabs": "Multiple tabs",
+    "workspaceRestore": "Restore tabs after browser reload",
+    "workspaceMenuPolicies": "Menu opening policies",
+    "workspaceMenuPoliciesOptional": "Menu opening policies (optional)",
+    "workspaceMenuDefaultsHelp": "By default, reuse matching tabs without refreshing data. Configure only exceptions.",
+    "workspaceMenuName": "Menu name",
+    "workspaceOpenPolicy": "Opening behavior",
+    "workspaceRefreshMenus": "Refresh menus",
+    "workspaceNoMenus": "No page menus to configure",
+    "workspaceMenuFailed": "Could not load menus. Select Refresh menus to retry. Your selected policies are preserved.",
+    "workspaceReuse": "Reuse matching tab (default)",
+    "workspaceNew": "Always open a new tab",
+    "workspaceCurrent": "Open in the current tab",
+    "workspaceRefreshOnReuse": "Refresh data when reused"
   },
   "builtinPages": {
     "loginDefault": {

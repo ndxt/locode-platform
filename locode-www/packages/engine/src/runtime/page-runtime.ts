@@ -2,7 +2,13 @@ import dayjs from 'dayjs';
 import type { ActionChain, ExpressionContext, MethodDef, PageSchema } from '@shenbi/schema';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import type { PageRuntime } from '../types/contracts';
-import { executeActions, type ExecutorOptions } from './action-executor';
+import {
+  executeActions,
+  resolveValue,
+  disposeActionTimers,
+  activateActionTimers,
+  type ExecutorOptions,
+} from './action-executor';
 import { useComputed } from './computed';
 import { useDataSources } from './datasource';
 import { isObject, toExpressionDataSources } from './shared';
@@ -28,6 +34,9 @@ type RuntimeAdapters = Omit<
 type RuntimeContextExtras = Pick<ExpressionContext, 'params' | 'computed' | 'refs'>;
 
 export interface UsePageRuntimeOptions extends RuntimeAdapters {
+  /** Only the root page supplies the workspace title and refresh entry point. */
+  workspaceRoot?: boolean;
+  workspaceActive?: boolean;
   params?: Record<string, any>;
   onEmit?: (event: string, data?: any) => void | Promise<void>;
   /**
@@ -41,7 +50,7 @@ export interface UsePageRuntimeOptions extends RuntimeAdapters {
   onLifecycleError?: (error: unknown, lifecycle: RuntimeLifecycleName) => void;
 }
 
-type RuntimeLifecycleName = 'onLoad' | 'onMount' | 'onShow' | 'onUnmount';
+type RuntimeLifecycleName = 'onLoad' | 'onMount' | 'onShow' | 'onRefresh' | 'onUnmount';
 
 function readDialogPayloads(state: Record<string, any>): Record<string, any> {
   const payloads = state.__dialogPayloads;
@@ -116,6 +125,10 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   const computedRef = useRef<Record<string, any>>(computed);
   const refsRef = useRef<Record<string, any>>({});
   const dsStateRef = useRef<Record<string, DataSourceRuntimeState>>({});
+  useEffect(() => {
+    activateActionTimers(refsRef.current);
+    return () => disposeActionTimers(refsRef.current);
+  }, []);
   const invokeMethodRef = useRef<
     (name: string, args: any[], executionOptions?: RuntimeActionExecutionOptions) => Promise<void>
   >(async (name) => {
@@ -317,7 +330,58 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       : {}),
     getContext,
   });
-  useSyncToUrl(page.syncToUrl, state, dispatch);
+  useSyncToUrl(page.syncToUrl, state, dispatch, options.router);
+
+  const workspaceOwner = useRef({});
+  const workspace = options.workspace;
+  useEffect(() => {
+    if (!workspace) return;
+    workspace.setDirty(
+      workspaceOwner.current,
+      Boolean(resolveValue(page.workspace?.dirty, getContext())),
+    );
+    if (options.workspaceRoot && page.workspace?.title !== undefined) {
+      const title = resolveValue(page.workspace.title, getContext());
+      workspace.setTitle(title == null ? undefined : String(title));
+    }
+  }, [
+    workspace,
+    page.workspace,
+    state,
+    computed,
+    getContext,
+    options.workspaceRoot,
+    options.params,
+  ]);
+  useEffect(
+    () => () => {
+      workspace?.setDirty(workspaceOwner.current, false);
+    },
+    [workspace],
+  );
+  useEffect(() => {
+    if (
+      !workspace ||
+      !options.workspaceRoot ||
+      !page.lifecycle?.onRefresh ||
+      page.lifecycleMeta?.onRefresh?.enabled === false
+    )
+      return;
+    return workspace.registerRefresh(() =>
+      runActionChain(
+        pageRef.current.lifecycle?.onRefresh ?? [],
+        { source: 'workspace-refresh' },
+        undefined,
+        { kind: 'lifecycle', id: 'onRefresh' },
+      ),
+    );
+  }, [
+    workspace,
+    options.workspaceRoot,
+    page.lifecycle?.onRefresh,
+    page.lifecycleMeta?.onRefresh?.enabled,
+    runActionChain,
+  ]);
 
   const hasRunLifecycleRef = useRef(false);
   const previousActiveRef = useRef<boolean | undefined>(options.active);
@@ -341,7 +405,8 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
         {
           methods: lifecyclePage.methods ?? {},
           dataSources: lifecyclePage.dataSources ?? {},
-          refs: refsRef.current,
+          // Unmount cleanup is an explicit final execution scope, separate from cancelled work.
+          refs: id === 'onUnmount' ? { ...refsRef.current } : refsRef.current,
           ...adaptersRef.current,
           consoleLogs: lifecyclePage.debug?.consoleLogs,
         },
@@ -435,6 +500,10 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
   return useMemo(
     () => ({
       ...(options.fetcher ? { fetcher: options.fetcher } : {}),
+      ...(options.workspace ? { workspace: options.workspace } : {}),
+      ...(options.workspaceActive !== undefined
+        ? { workspaceActive: options.workspaceActive }
+        : {}),
       state,
       dispatch,
       executeActions: (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) =>
@@ -458,6 +527,8 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       dsState,
       getContext,
       options.fetcher,
+      options.workspace,
+      options.workspaceActive,
       runActionChain,
       state,
     ],

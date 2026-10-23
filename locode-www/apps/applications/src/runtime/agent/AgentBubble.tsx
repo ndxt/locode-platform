@@ -90,7 +90,8 @@ export function AgentBubble({
     [configuredWelcomeMessage],
   );
   const { t } = useTranslation('agentChat');
-  const { fetcher, basePath, applicationId, capabilityStore, navigate } = useAgentRuntimeContext();
+  const { fetcher, basePath, applicationId, capabilityStore, navigate, pageInstanceId } =
+    useAgentRuntimeContext();
   const fileUploadContext = useContext(FileUploadRuntimeContext);
   const accessGuard = useRuntimeAccessGuard();
   const client = useMemo(
@@ -114,6 +115,7 @@ export function AgentBubble({
   const [conversations, setConversations] = useState<AgentRuntimeSession[]>([]);
   const restoreConversationRef = useRef<((id?: string) => Promise<void>) | undefined>(undefined);
   const draftKey = JSON.stringify([
+    ...(pageInstanceId ? [pageInstanceId] : []),
     agentProfileId,
     modelSelection,
     knowledgeBaseId,
