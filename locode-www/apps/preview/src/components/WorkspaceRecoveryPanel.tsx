@@ -22,6 +22,7 @@ import {
 
 const serialize = (value: unknown) =>
   typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+const recoveryVersions = ['working', 'local', 'remote', 'base'] as const;
 function download(name: string, value: unknown) {
   const url = URL.createObjectURL(
     new Blob([serialize(value)], { type: 'application/json;charset=utf-8' }),
@@ -71,6 +72,7 @@ export function WorkspaceRecoveryPanel(props: {
   onRetry(): Promise<void>;
   onClose(): void;
   onChanged(): void;
+  onReload?(): void;
 }) {
   usePreviewLocale();
   const { vfs, projectId, open, applicationId } = props;
@@ -182,6 +184,11 @@ export function WorkspaceRecoveryPanel(props: {
   );
   const reason =
     selectedIssue?.message ?? details?.summary.blocked?.message ?? details?.summary.lastError;
+  const generationRecoveryAvailable =
+    Boolean(vfs.recoverWorkspaceGeneration) &&
+    ['PROJECT_GENERATION_REQUIRED', 'PROJECT_GENERATION_CHANGED'].includes(
+      details?.summary.blocked?.code ?? '',
+    );
   useEffect(() => {
     let active = true;
     if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
@@ -318,6 +325,48 @@ export function WorkspaceRecoveryPanel(props: {
             ),
       true,
     );
+  const recoverGeneration = async () => {
+    const current = epoch.current;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const nodes = await vfs.listTree(projectId);
+      const ids = new Set([
+        ...nodes.filter((node) => node.type === 'file').map((node) => node.id),
+        ...recoveryFileIds(details, retainedFileIds.current),
+      ]);
+      const localContents: Record<string, FileContent> = {};
+      const workingVersions = new Map<string, string | undefined>();
+      for (const id of ids) {
+        const content = props.getWorkingContent(id);
+        const snapshot = content === undefined ? undefined : structuredClone(content);
+        workingVersions.set(id, JSON.stringify(snapshot));
+        if (snapshot !== undefined) localContents[id] = snapshot;
+      }
+      const assertWorkingVersions = () => {
+        if (
+          current !== epoch.current ||
+          [...workingVersions].some(
+            ([id, version]) => JSON.stringify(props.getWorkingContent(id)) !== version,
+          )
+        )
+          throw createDisplayError(() => previewText('workingContentChangedDuringRecovery'));
+      };
+      assertWorkingVersions();
+      await vfs.recoverWorkspaceGeneration!(projectId, {
+        localContents,
+        beforeApply: assertWorkingVersions,
+      });
+      if (current !== epoch.current) return;
+      (props.onReload ?? (() => window.location.reload()))();
+    } catch (cause) {
+      if (current === epoch.current)
+        setError(() => String(cause instanceof Error ? cause.message : cause));
+    } finally {
+      if (current === epoch.current) setBusy(false);
+    }
+  };
   const applyModule = async () => {
     if (!selected || !moduleId) return;
     const node = await vfs.getNode(projectId, selected);
@@ -376,6 +425,20 @@ export function WorkspaceRecoveryPanel(props: {
       )}
       {error && <Alert type="error" showIcon title={error} />}
       {notice && <Alert type="success" showIcon title={notice} />}
+      {generationRecoveryAvailable && (
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginTop: 12 }}
+          title={previewText('reloadWorkspaceWithLocalBackup')}
+          description={previewText('generationRecoveryPreservesLocalWork')}
+          action={
+            <Button type="primary" disabled={busy} onClick={() => void recoverGeneration()}>
+              {previewText('preserveLocalContentAndReload')}
+            </Button>
+          }
+        />
+      )}
       <Space wrap style={{ margin: '16px 0' }}>
         <Button
           disabled={busy}
@@ -677,65 +740,79 @@ export function WorkspaceRecoveryPanel(props: {
       <Collapse
         items={copies.map((copy) => ({
           key: copy.id,
-          label: `${new Date(copy.createdAt).toLocaleString()} · ${copy.files.map((file) => file.node?.name ?? file.fileId).join('、')}`,
+          label: `${new Date(copy.createdAt).toLocaleString()} · ${
+            copy.reason === 'generation-recovery'
+              ? previewText('generationRecoveryBackupLabel', { count: copy.files.length })
+              : copy.files.map((file) => file.node?.name ?? file.fileId).join('、')
+          }`,
           children: (
             <>
               <Button onClick={() => download(`recovery-${copy.id}.json`, copy)}>
                 {previewText('downloadCompleteRecoveryCopy')}
               </Button>
-              {copy.files.map((file) => (
-                <div key={file.fileId} style={{ marginTop: 12 }}>
-                  <strong>{file.node?.name ?? file.fileId}</strong>
-                  {(['local', 'remote', 'base'] as const).map((version) =>
-                    file[version] === undefined ? null : (
-                      <div key={version}>
-                        <details>
-                          <summary>
-                            {version === 'local'
-                              ? previewText('localVersion')
-                              : version === 'remote'
-                                ? previewText('remoteVersion')
-                                : previewText('commonBaseline')}
-                          </summary>
-                          <pre style={{ maxHeight: 240, overflow: 'auto' }}>
-                            {serialize(file[version])}
-                          </pre>
-                        </details>
-                        <Button
-                          disabled={busy}
-                          onClick={() =>
-                            void run(
-                              async () => {
-                                if (!vfs.restoreSyncRecoveryBackup)
-                                  throw createDisplayError(() =>
-                                    previewText('thisWorkspaceDoesNotSupportRecoveryCopies'),
+              {copy.files
+                .filter(
+                  (file) =>
+                    copy.reason !== 'generation-recovery' ||
+                    recoveryVersions.some((version) => file[version] !== undefined),
+                )
+                .map((file) => (
+                  <div key={file.fileId} style={{ marginTop: 12 }}>
+                    <strong>{file.node?.name ?? file.fileId}</strong>
+                    {recoveryVersions.map((version) =>
+                      file[version] === undefined ? null : (
+                        <div key={version}>
+                          <details>
+                            <summary>
+                              {version === 'working'
+                                ? previewText('unsavedWorkingVersion')
+                                : version === 'local'
+                                  ? previewText('localVersion')
+                                  : version === 'remote'
+                                    ? previewText('remoteVersion')
+                                    : previewText('commonBaseline')}
+                            </summary>
+                            <pre style={{ maxHeight: 240, overflow: 'auto' }}>
+                              {serialize(file[version])}
+                            </pre>
+                          </details>
+                          <Button
+                            disabled={busy}
+                            onClick={() =>
+                              void run(
+                                async () => {
+                                  if (!vfs.restoreSyncRecoveryBackup)
+                                    throw createDisplayError(() =>
+                                      previewText('thisWorkspaceDoesNotSupportRecoveryCopies'),
+                                    );
+                                  await vfs.restoreSyncRecoveryBackup(
+                                    projectId,
+                                    copy.id,
+                                    file.fileId,
+                                    version,
                                   );
-                                await vfs.restoreSyncRecoveryBackup(
-                                  projectId,
-                                  copy.id,
-                                  file.fileId,
-                                  version,
-                                );
-                              },
-                              () =>
-                                previewText('restoredAsASeparateWorkingCopyFindItInTheFileTree'),
-                            )
-                          }
-                        >
-                          {previewText('recoveryWorkingCopy', {
-                            version:
-                              version === 'local'
-                                ? previewText('local')
-                                : version === 'remote'
-                                  ? previewText('remote')
-                                  : previewText('baseline'),
-                          })}
-                        </Button>
-                      </div>
-                    ),
-                  )}
-                </div>
-              ))}
+                                },
+                                () =>
+                                  previewText('restoredAsASeparateWorkingCopyFindItInTheFileTree'),
+                              )
+                            }
+                          >
+                            {previewText('recoveryWorkingCopy', {
+                              version:
+                                version === 'working'
+                                  ? previewText('unsavedWorking')
+                                  : version === 'local'
+                                    ? previewText('local')
+                                    : version === 'remote'
+                                      ? previewText('remote')
+                                      : previewText('baseline'),
+                            })}
+                          </Button>
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ))}
             </>
           ),
         }))}

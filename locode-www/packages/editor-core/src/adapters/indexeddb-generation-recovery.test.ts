@@ -1,0 +1,327 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBKeyRange, IDBObjectStore, IDBRequest } from 'fake-indexeddb';
+import type {
+  WorkspaceConflictRecord,
+  WorkspaceOutboxRecord,
+  WorkspaceRecoveryTransaction,
+} from '../workspace-sync';
+import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
+
+const projectId = 'generation-recovery';
+const adapters: IndexedDBFileSystemAdapter[] = [];
+beforeEach(() => {
+  vi.stubGlobal('IDBRequest', IDBRequest);
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  vi.stubGlobal('indexedDB', new IDBFactory());
+});
+afterEach(() => {
+  adapters.splice(0).forEach((adapter) => adapter.dispose());
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function putRaw(store: string, value: unknown) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const open = indexedDB.open(`shenbi-vfs-${projectId}`);
+    open.onsuccess = () => resolve(open.result);
+    open.onerror = () => reject(open.error);
+  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(store, 'readwrite');
+      transaction.objectStore(store).put(value);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function fixture() {
+  const vfs = new IndexedDBFileSystemAdapter();
+  adapters.push(vfs);
+  await vfs.createFile(projectId, null, 'local schema', 'db', { tables: ['local'] }, { id: 'db' });
+  await vfs.putFileSyncState(projectId, {
+    fileId: 'db',
+    fileType: 'db',
+    status: 'recovery',
+    localRevision: 2,
+    remoteContentRevision: 'old-body',
+    updatedAt: 1,
+  });
+  const record: WorkspaceOutboxRecord = {
+    id: 'old-job',
+    projectId,
+    transactionId: 'original',
+    aggregateIds: ['db'],
+    state: 'failed',
+    payload: { original: true },
+    localRevisions: { db: 2 },
+    attempts: 1,
+    nextAttemptAt: 0,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const conflict: WorkspaceConflictRecord = {
+    id: 'old-conflict',
+    projectId,
+    fileId: 'db',
+    operationId: record.id,
+    reason: 'retain original evidence',
+    local: { tables: ['conflict'] },
+    createdAt: 1,
+  };
+  await vfs.putOutboxRecord(projectId, record);
+  await vfs.putWorkspaceConflict(projectId, conflict);
+  for (const [key, value] of [
+    ['workspace-sync:revision', '9'],
+    ['workspace-sync:base:db', { tables: ['base'] }],
+    ['workspace-sync:module:db', 'old-module'],
+    ['workspace-sync:reload-link:db', { pending: true }],
+    ['workspace-reconciliation:unavailable', { remote: '9' }],
+    ['workspace-sync:archived-alias:alias', { fileId: 'alias' }],
+    ['workspace-sync:archived-alias:remote', { fileId: 'remote' }],
+    ['workspace-sync:recovery-backup:previous', { id: 'previous', files: [] }],
+  ] as const)
+    await vfs.putWorkspaceMeta(projectId, { key, value, updatedAt: 1 });
+  const snapshot = await vfs.getWorkspaceSnapshot(projectId);
+  const states = await vfs.listFileSyncStates(projectId);
+  const request: WorkspaceRecoveryTransaction = {
+    expectedNodes: snapshot.nodes,
+    expectedLocalRevisions: { db: 2 },
+    expectedFileStates: states,
+    expectedOutbox: [record],
+    expectedConflicts: [conflict],
+    expectedWorkspaceRevision: '9',
+    workspaceRevision: '2',
+    generationRecovery: { expectedGeneration: undefined, generation: '1', projectRevision: '25' },
+    replacementOutbox: [],
+    backup: {
+      id: 'new-backup',
+      createdAt: 2,
+      resolution: 'accept-remote',
+      reason: 'generation-recovery',
+      outbox: [record],
+      conflicts: [conflict],
+      files: [
+        {
+          fileId: 'db',
+          node: snapshot.nodes[0]!,
+          state: states[0]!,
+          local: { tables: ['local'] },
+          base: { tables: ['base'] },
+          remote: { tables: ['stale remote must not become a base'] },
+          working: { tables: ['unsaved editor'] },
+        },
+      ],
+    },
+    files: [
+      {
+        fileId: 'remote',
+        node: {
+          id: 'remote',
+          name: 'remote schema',
+          type: 'file',
+          fileType: 'db',
+          parentId: null,
+          path: '/remote schema.db',
+          contentCached: false,
+          createdAt: 2,
+          updatedAt: 2,
+        },
+        state: {
+          fileId: 'remote',
+          fileType: 'db',
+          status: 'metadata-only',
+          localRevision: 0,
+          updatedAt: 2,
+        },
+      },
+    ],
+  };
+  return { vfs, request, record, conflict };
+}
+
+it('archives original local/working bodies, orphan records and jobs before replacing the entire epoch', async () => {
+  const { vfs, request, record, conflict } = await fixture();
+  await putRaw('fs_content', { fileId: 'orphan', content: 'orphan local body', updatedAt: 1 });
+  await putRaw('fs_sync_base', { fileId: 'auxiliary-base', body: 'retained raw baseline' });
+  await vfs.putWorkspaceMeta(projectId, {
+    key: 'workspace-sync:base:orphan',
+    value: 'orphan base',
+    updatedAt: 1,
+  });
+  await vfs.applyWorkspaceRecovery(projectId, request);
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:generation')).toBe('1');
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:project-revision')).toBe('25');
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:revision')).toBe('2');
+  expect((await vfs.getWorkspaceSnapshot(projectId)).nodes.map((node) => node.id)).toEqual([
+    'remote',
+  ]);
+  expect(await vfs.listFileSyncStates(projectId)).toEqual([request.files[0]!.state]);
+  expect(await vfs.listOutboxRecords(projectId)).toEqual([]);
+  expect(await vfs.listWorkspaceConflicts(projectId)).toEqual([]);
+  const backups = await vfs.listSyncRecoveryBackups(projectId);
+  expect(backups.map((backup) => backup.id).sort()).toEqual(['new-backup', 'previous']);
+  const backup = backups.find((item) => item.id === 'new-backup')!;
+  expect(backup.files.find((file) => file.fileId === 'db')).toMatchObject({
+    local: { tables: ['local'] },
+    working: { tables: ['unsaved editor'] },
+    base: { tables: ['base'] },
+    state: { status: 'recovery', localRevision: 2 },
+  });
+  expect(backup.files.find((file) => file.fileId === 'orphan')).toEqual({
+    fileId: 'orphan',
+    local: 'orphan local body',
+    base: 'orphan base',
+  });
+  expect(backup.outbox).toEqual([record]);
+  expect(backup.conflicts).toEqual([conflict]);
+  expect(backup.baselineRecords).toEqual([
+    { fileId: 'auxiliary-base', body: 'retained raw baseline' },
+  ]);
+  expect(
+    backup.workspaceMeta?.some((meta) => meta.key.startsWith('workspace-sync:recovery-backup:')),
+  ).toBe(false);
+  expect(backup.workspaceMeta).toContainEqual({
+    key: 'workspace-sync:reload-link:db',
+    value: { pending: true },
+    updatedAt: 1,
+  });
+  for (const key of ['base:db', 'base:orphan', 'module:db', 'reload-link:db'])
+    expect(await vfs.getWorkspaceMeta(projectId, `workspace-sync:${key}`)).toBeUndefined();
+  expect(
+    await vfs.getWorkspaceMeta(projectId, 'workspace-reconciliation:unavailable'),
+  ).toBeUndefined();
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:archived-alias:alias')).toEqual({
+    fileId: 'alias',
+  });
+  expect(
+    await vfs.getWorkspaceMeta(projectId, 'workspace-sync:archived-alias:remote'),
+  ).toBeUndefined();
+  expect(backup.workspaceMeta).toContainEqual({
+    key: 'workspace-sync:archived-alias:remote',
+    value: { fileId: 'remote' },
+    updatedAt: 1,
+  });
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:generation-recovery-links')).toEqual(
+    {
+      generation: '1',
+    },
+  );
+  expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:base:remote')).toBeUndefined();
+  expect((await vfs.searchWorkspace(projectId, { kind: 'text', query: 'local' })).matches).toEqual(
+    [],
+  );
+});
+
+it.each(['generation', 'revision', 'state', 'queue', 'conflict', 'body', 'base'] as const)(
+  'rejects a concurrent %s change without archiving or replacing any record',
+  async (race) => {
+    const { vfs, request, record, conflict } = await fixture();
+    if (race === 'generation' || race === 'revision')
+      await vfs.putWorkspaceMeta(projectId, {
+        key: `workspace-sync:${race}`,
+        value: 'new value',
+        updatedAt: 2,
+      });
+    if (race === 'state')
+      await vfs.putFileSyncState(projectId, {
+        fileId: 'new orphan',
+        status: 'recovery',
+        localRevision: 1,
+        updatedAt: 2,
+      });
+    if (race === 'queue')
+      await vfs.putOutboxRecord(projectId, {
+        ...record,
+        id: 'unrelated job',
+        aggregateIds: ['unrelated'],
+      });
+    if (race === 'conflict')
+      await vfs.putWorkspaceConflict(projectId, {
+        ...conflict,
+        id: 'unrelated conflict',
+        fileId: 'unrelated',
+      });
+    if (race === 'body')
+      await putRaw('fs_content', {
+        fileId: 'db',
+        content: { tables: ['new body at same revision'] },
+        updatedAt: 2,
+      });
+    if (race === 'base')
+      await vfs.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:base:db',
+        value: { changed: true },
+        updatedAt: 2,
+      });
+    const jobs = await vfs.listOutboxRecords(projectId);
+    const conflicts = await vfs.listWorkspaceConflicts(projectId);
+    await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+    });
+    expect(await vfs.getNode(projectId, 'db')).toBeDefined();
+    expect(await vfs.getNode(projectId, 'remote')).toBeUndefined();
+    expect(await vfs.listOutboxRecords(projectId)).toEqual(jobs);
+    expect(await vfs.listWorkspaceConflicts(projectId)).toEqual(conflicts);
+    expect((await vfs.listSyncRecoveryBackups(projectId)).map((backup) => backup.id)).toEqual([
+      'previous',
+    ]);
+  },
+);
+
+it.each(['', '-1', '1.5', '1e3', '9223372036854775808'])(
+  'rejects malformed or overflowing remote counters: %s',
+  async (value) => {
+    const { vfs, request } = await fixture();
+    request.generationRecovery!.projectRevision = value;
+    await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+    });
+    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:revision')).toBe('9');
+  },
+);
+
+it.each(['beforeApply', 'backup', 'generation'] as const)(
+  'rolls back all replacement and archive writes when %s fails',
+  async (stage) => {
+    const { vfs, request, record, conflict } = await fixture();
+    if (stage === 'beforeApply')
+      request.beforeApply = () => {
+        throw new Error('host changed');
+      };
+    else {
+      const original = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+        this: IDBObjectStore,
+        ...args: Parameters<IDBObjectStore['put']>
+      ) {
+        const key = (args[0] as { key?: string }).key;
+        if (
+          key ===
+          (stage === 'backup'
+            ? 'workspace-sync:recovery-backup:new-backup'
+            : 'workspace-sync:generation')
+        )
+          throw new Error('archive write failed');
+        return original.apply(this, args);
+      });
+    }
+    await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toThrow();
+    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.getFileSyncState(projectId, 'db')).toMatchObject({
+      status: 'recovery',
+      localRevision: 2,
+    });
+    expect(await vfs.listOutboxRecords(projectId)).toEqual([record]);
+    expect(await vfs.listWorkspaceConflicts(projectId)).toEqual([conflict]);
+    expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:revision')).toBe('9');
+    expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:generation')).toBeUndefined();
+    expect((await vfs.listSyncRecoveryBackups(projectId)).map((backup) => backup.id)).toEqual([
+      'previous',
+    ]);
+  },
+);

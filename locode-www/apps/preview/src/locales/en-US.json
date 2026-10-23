@@ -384,5 +384,12 @@
   "commandMissing": "Command not found: {{id}}",
   "fileMissing": "File not found: {{id}}",
   "transactionAborted": "Transaction aborted",
-  "deleteDatabaseBlocked": "Delete database blocked: {{name}}"
+  "deleteDatabaseBlocked": "Delete database blocked: {{name}}",
+  "reloadWorkspaceWithLocalBackup": "Restore project loading with a local backup",
+  "generationRecoveryPreservesLocalWork": "Local copies, unsynchronized content and unsaved edits will be retained in a downloadable recovery backup. Existing synchronization requests will be archived without automatic replay. The remote project will reload after the backup is saved.",
+  "preserveLocalContentAndReload": "Keep local content and reload",
+  "workingContentChangedDuringRecovery": "Unsaved edits changed during recovery. Review them and try again.",
+  "unsavedWorkingVersion": "Unsaved working version",
+  "unsavedWorking": "unsaved edits",
+  "generationRecoveryBackupLabel": "Project synchronization recovery ({{count}} records)"
 }

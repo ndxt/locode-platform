@@ -3,6 +3,8 @@ import { DocumentSessionManager } from './document-session';
 import { TabManager } from './tab-manager';
 import {
   assertWorkspaceWritable,
+  EDITOR_UNSAVED_SESSION_REASON,
+  EDITOR_UNSAVED_TAB_REASON,
   readWorkspaceProtection,
   registerWorkspaceProtection,
   withWorkspaceMaintenance,
@@ -192,6 +194,62 @@ describe('workspace maintenance', () => {
       );
       b.win.dispatchEvent(new Event('storage'));
       expect(await result).toEqual({ node: '编辑中' });
+    });
+  });
+  it('excludes only current-context unsaved edits while preserving another tab editing the same file', async () => {
+    const b = browser();
+    const scope = crypto.randomUUID();
+    const prefix = `locode-maintenance:${encodeURIComponent(scope)}:`;
+    const foreignKey = `${prefix}source:another-tab`;
+    b.held.push({ name: foreignKey, mode: 'exclusive' });
+    b.data.set(
+      foreignKey,
+      JSON.stringify({ files: { shared: EDITOR_UNSAVED_SESSION_REASON }, ready: true }),
+    );
+    const source = registerWorkspaceProtection(scope, () => ({
+      shared: EDITOR_UNSAVED_TAB_REASON,
+      localOnly: EDITOR_UNSAVED_SESSION_REASON,
+      saving: '文件正在保存',
+    }));
+    registrations.push(source);
+    await withWorkspaceMaintenance(scope, ['*'], async () => {
+      const marker = JSON.parse(b.data.get(`${prefix}repair`)!);
+      b.data.set(
+        foreignKey,
+        JSON.stringify({
+          files: { shared: EDITOR_UNSAVED_SESSION_REASON },
+          ready: true,
+          repair: marker.id,
+        }),
+      );
+      expect(await readWorkspaceProtection(scope)).toEqual({
+        shared: EDITOR_UNSAVED_TAB_REASON,
+        localOnly: EDITOR_UNSAVED_SESSION_REASON,
+        saving: '文件正在保存',
+      });
+      expect(await readWorkspaceProtection(scope, { excludeLocalUnsaved: true })).toEqual({
+        shared: EDITOR_UNSAVED_SESSION_REASON,
+        saving: '文件正在保存',
+      });
+      b.data.set(foreignKey, JSON.stringify({ files: {}, ready: true, repair: marker.id }));
+      expect(await readWorkspaceProtection(scope, { excludeLocalUnsaved: true })).toEqual({
+        saving: '文件正在保存',
+      });
+    });
+  });
+  it('keeps unacknowledged foreign tabs blocked when excluding current-context unsaved edits', async () => {
+    const b = browser();
+    const scope = crypto.randomUUID();
+    const key = `locode-maintenance:${encodeURIComponent(scope)}:source:frozen`;
+    b.held.push({ name: key, mode: 'exclusive' });
+    b.data.set(
+      key,
+      JSON.stringify({ files: { shared: EDITOR_UNSAVED_SESSION_REASON }, ready: true }),
+    );
+    await withWorkspaceMaintenance(scope, ['*'], async () => {
+      expect(await readWorkspaceProtection(scope, { excludeLocalUnsaved: true })).toHaveProperty(
+        '*',
+      );
     });
   });
   it('keeps editing usable when storage is unavailable while refusing repair', async () => {

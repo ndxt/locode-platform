@@ -319,6 +319,11 @@ export interface VirtualFileSystemAdapter {
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
   retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
   inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
+  /** Archive all local evidence before replacing an unusable project generation baseline. */
+  recoverWorkspaceGeneration?(
+    projectId: string,
+    options?: Pick<WorkspaceSyncRecoveryOptions, 'localContents' | 'beforeApply' | 'signal'>,
+  ): Promise<WorkspaceSyncRecoveryBackup>;
   resolveFileConflict?(
     projectId: string,
     fileId: string,
@@ -332,7 +337,7 @@ export interface VirtualFileSystemAdapter {
     projectId: string,
     backupId: string,
     fileId: string,
-    version: 'local' | 'remote' | 'base',
+    version: 'local' | 'remote' | 'base' | 'working',
   ): Promise<void>;
   /** fresh waits for older pulls; fullSnapshot also repairs missing local directory metadata. */
   requestRemotePull?(

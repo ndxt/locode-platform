@@ -384,5 +384,12 @@
   "commandMissing": "命令不存在：{{id}}",
   "fileMissing": "文件不存在：{{id}}",
   "transactionAborted": "事务已中止",
-  "deleteDatabaseBlocked": "数据库删除被阻止：{{name}}"
+  "deleteDatabaseBlocked": "数据库删除被阻止：{{name}}",
+  "reloadWorkspaceWithLocalBackup": "保留本地副本后恢复项目加载",
+  "generationRecoveryPreservesLocalWork": "本地副本、未同步内容和未保存编辑将保存在可下载的恢复副本中。旧同步请求会归档，不会自动重发；完成备份后重新载入远端项目。",
+  "preserveLocalContentAndReload": "保留本地内容并重新载入",
+  "workingContentChangedDuringRecovery": "恢复期间未保存编辑发生变化，请重新检查后再恢复。",
+  "unsavedWorkingVersion": "未保存编辑版本",
+  "unsavedWorking": "未保存编辑",
+  "generationRecoveryBackupLabel": "项目同步恢复（{{count}} 项记录）"
 }

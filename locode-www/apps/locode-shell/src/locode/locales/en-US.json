@@ -1,5 +1,7 @@
 {
   "messages": {
+    "generationRecoveryNotRequired": "This workspace has no project generation block. Use file synchronization recovery for individual files.",
+    "generationRecoveryRemoteChanged": "The remote project changed during backup. Local content was preserved. Review it again before recovery.",
     "nativeReloadLinkIncomplete": "The local body and version baseline were refreshed, but draft-link metadata could not be saved. Retry this file's refresh to complete it; no statistics were written.",
     "nativeReloadUnavailable": "Native single-file reload is unavailable until workspace initialization completes.",
     "nativeReloadProtected": "Cannot reload this file while local changes or synchronization remain: {{reason}}. Resolve that file first; its content was preserved.",
