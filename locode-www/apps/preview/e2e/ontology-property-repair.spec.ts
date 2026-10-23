@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { watchOntologyRequests, workspaceObservations } from './ontology-workspace';
 
 test.describe.configure({ timeout: 90_000 });
 const preservedTracking = {
@@ -20,10 +21,12 @@ async function seed(page: Page) {
   model.actions[0]['x-business'] = { keep: '保留业务原文' };
   model.actions.push({
     id: 'notify',
+    kind: 'command',
     target: 'outboundRequest',
     displayName: '发送通知',
     implementation: { kind: 'function', functionRef: 'notify' },
   });
+  model.functions = [{ id: 'notify', displayName: '通知内容' }];
   await json.fill(JSON.stringify(model, null, 2));
   await page.getByRole('button', { name: '返回模型画布', exact: true }).click();
   await page.getByRole('button', { name: '验收保存', exact: true }).click();
@@ -35,50 +38,9 @@ test('locate, repair, apply, undo, redo, save, reopen and recheck preserve imple
   page,
 }, testInfo) => {
   const errors: string[] = [];
-  const checked: Array<{ actions: Array<{ implementation: unknown }> }> = [];
+  const requests = watchOntologyRequests(page);
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1600, height: 1100 });
-  await page.route('**/__ontology-fixture__/app/ontology/draft/validate/**', async (route) => {
-    const input = route.request().postDataJSON();
-    const definition = JSON.parse(input.content);
-    checked.push(definition);
-    // Explicit service evidence: retained extension metadata remains a review warning
-    // even after the canonical API identity has been supplied.
-    const tracking = definition.actions[0].implementation;
-    const diagnostics =
-      tracking?.gatewayFileId !== undefined
-        ? [
-            {
-              severity: 'warning',
-              code: 'ONT-IMPL-407',
-              path: '$.actions[0].implementation',
-              localPath: '$.actions[0].implementation',
-              fileId: input.fileId,
-              message:
-                tracking.kind === 'gateway-node'
-                  ? '实现关联待核实：不代表动作尚未实现，已保留原有关联'
-                  : '实现关联待核实：保留的扩展信息尚待核实，不阻断需求确认',
-              source: {
-                details:
-                  tracking.kind === 'gateway-node'
-                    ? ['kind: gateway-node 尚待核对；gatewayFileId 与 nodeId 原值已保留']
-                    : ['gatewayFileId 与 x-requirement 原值仍保留，作为非阻断跟踪信息待核对'],
-              },
-            },
-          ]
-        : [];
-    await route.fulfill({
-      json: {
-        rulesVersion: 'tracking-property-repair-1',
-        inputHash: JSON.stringify(input),
-        generation: '7',
-        draftRevisions: { '': 1 },
-        definition,
-        diagnostics,
-        sources: [{ fileId: input.fileId, name: '库存本体论', group: '', definition }],
-      },
-    });
-  });
   const original = await seed(page);
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
   const panel = page.getByTestId('host-bottom-panel');
@@ -97,9 +59,7 @@ test('locate, repair, apply, undo, redo, save, reopen and recheck preserve imple
     .locator('.ontology-diagnostic-message')
     .getByText('详细原因', { exact: true })
     .click();
-  await expect(inspector.locator('.ontology-diagnostic-message')).toContainText(
-    'gatewayFileId 与 nodeId 原值已保留',
-  );
+  await expect(inspector.locator('.ontology-diagnostic-message')).toContainText('gatewayFileId');
   await input.fill('{ "kind": ');
   await tracking.getByRole('button', { name: '应用修改', exact: true }).click();
   await expect(tracking.getByRole('alert')).toContainText('JSON 格式无效');
@@ -131,14 +91,15 @@ test('locate, repair, apply, undo, redo, save, reopen and recheck preserve imple
   await page.getByRole('button', { name: '返回模型画布', exact: true }).click();
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
   await panel.getByRole('tab', { name: /^校验与发布/ }).click();
-  const checksBeforeRecheck = checked.length;
   await panel.getByRole('button', { name: '技术检查', exact: true }).click();
-  await expect.poll(() => checked.length).toBeGreaterThan(checksBeforeRecheck);
-  expect(checked.at(-1)!.actions[0].implementation).toEqual(updated);
   await expect(panel.getByRole('button', { name: '定位', exact: true })).toHaveCount(1);
-  const warning = panel.locator('li').filter({ hasText: '保留的扩展信息尚待核实，不阻断需求确认' });
+  const warning = panel.locator('li').filter({ hasText: '实现关联待核实' });
   await expect(warning).toContainText('warning · ONT-IMPL-407');
   await expect(panel.locator('li > strong').filter({ hasText: /^error ·/ })).toHaveCount(0);
+  expect(requests).toEqual([]);
+  const observations = await workspaceObservations(page);
+  expect(observations.backendRequests).toEqual([]);
+  expect(observations.reads.api ?? 0).toBe(0);
   expect(errors).toEqual([]);
 });
 

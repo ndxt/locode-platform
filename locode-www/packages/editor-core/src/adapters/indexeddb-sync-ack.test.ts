@@ -38,6 +38,32 @@ function record(id: string, revision: number, attempts = 0): WorkspaceOutboxReco
 }
 
 describe('atomic commit acknowledgments', () => {
+  it.each(['native-sales', ''])(
+    'projects confirmed native module %j without editing the document body',
+    async (moduleId) => {
+      const vfs = new IndexedDBFileSystemAdapter();
+      const content = { 'x-ontology-group': 'sales', objects: [] };
+      await vfs.createFile('ack', null, 'Group', 'ontology', content, { id: 'api' });
+      await vfs.putFileSyncState('ack', {
+        fileId: 'api',
+        status: 'pending',
+        localRevision: 1,
+        updatedAt: 1,
+      });
+      const before = await vfs.getSnapshot('ack');
+      await vfs.acknowledgeWorkspaceCommit(
+        'ack',
+        record('current', 1),
+        [{ fileId: 'api', nodeRevision: '2', contentRevision: '2' }],
+        {},
+        '2',
+        { modules: { api: moduleId } },
+      );
+      expect(await vfs.getNode('ack', 'api')).toMatchObject({ remoteModuleId: moduleId });
+      expect((await vfs.getSnapshot('ack')).version).not.toBe(before.version);
+      expect(await vfs.readFile('ack', 'api')).toEqual(content);
+    },
+  );
   it.each(['snapshot', 'changes'])(
     'clears %s observations of the acknowledged version regardless of record ID',
     async (source) => {

@@ -28,6 +28,14 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
         return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
+    /** 工作区原生归属投影，不读取 DOC_CONTENT。 */
+    public List<ApplicationDocument> listModuleMetadataByApplication(String applicationId) {
+        return listObjectsBySql(
+                "select DOC_ID, MODULE_ID from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? "
+                        + "and DOC_TYPE <> 'workspace' and coalesce(IS_DELETED, 'F') = 'F'",
+                new Object[]{applicationId});
+    }
+
     /**
      * 按应用与类型列出文档元数据（不含正文）
      */

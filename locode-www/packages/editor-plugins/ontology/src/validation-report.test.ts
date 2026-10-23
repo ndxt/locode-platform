@@ -1,165 +1,175 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PluginBackendService } from '@shenbi/editor-plugin-api';
+import type {
+  PluginBackendService,
+  PluginFileSystemService,
+  PluginFSTreeNode,
+} from '@shenbi/editor-plugin-api';
 import { OntologySessionStore } from './session-store';
 import {
   createOntologyValidationProvider,
   diagnosticOwners,
   OntologyValidationController,
-  type OntologyValidationReport,
 } from './validation-report';
 
 const content = {
   $schema: 'locode.business-ontology/v1',
+  ontologyId: 'orders',
+  displayName: 'Orders',
   scope: { applicationId: 'app', moduleId: 'module', topUnit: 'tenant' },
-  objects: [{ id: 'order' }],
+  version: { number: 1, state: 'draft', baseVersion: 0 },
+  objects: [],
 };
 const file = { id: 'file', type: 'ontology', name: '模型' };
-const report = (
-  diagnostics: OntologyValidationReport['diagnostics'] = [],
-): OntologyValidationReport => ({
-  rulesVersion: 'tracking-1',
-  inputHash: 'actual-input',
-  generation: '7',
-  draftRevisions: { '': 1 },
-  definition: content,
-  diagnostics,
-  sources: [{ fileId: file.id, name: file.name, group: '', definition: content }],
-});
-function setup(response: unknown = report()) {
+function setup() {
   const backend: PluginBackendService = {
     applicationId: 'app',
     topUnit: 'tenant',
     userCode: 'user',
     captureProjectGeneration: () => '7',
-    request: vi.fn(async () => response) as PluginBackendService['request'],
+    request: vi.fn(),
+  };
+  const nodes: PluginFSTreeNode[] = [];
+  const filesystem: PluginFileSystemService = {
+    listTree: vi.fn(async () => nodes),
+    readFile: vi.fn(async () => ({})),
+    createFile: vi.fn(),
+    writeFile: vi.fn(),
+    deleteFile: vi.fn(),
   };
   const controller = new OntologyValidationController();
-  controller.configure({ file, content, backend });
-  return { controller, backend };
+  controller.configure({ file, content, backend, filesystem });
+  return { controller, backend, filesystem, nodes };
 }
 
-describe('shared ontology validation report', () => {
-  it('sends the current raw document as a read-only overlay and shares concurrent checks', async () => {
-    const { controller, backend } = setup();
-    const raw = JSON.stringify({ ...content, displayName: '未保存修改' }, null, 2);
-    controller.configure({ file, content: raw, backend });
+describe('local ontology validation report', () => {
+  it('checks the current raw overlay with shared rules and makes no validation/network or save call', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    const raw = JSON.stringify({ ...content, displayName: '未保存修改' });
+    controller.configure({ file, content: raw, backend, filesystem });
     const first = controller.check();
     expect(controller.check()).toBe(first);
-    await first;
-    expect(backend.request).toHaveBeenCalledExactlyOnceWith(
-      '/app/ontology/draft/validate/app/module',
-      {
-        method: 'POST',
-        body: { fileId: 'file', content: raw, expectedGeneration: '7' },
-      },
-    );
+    const report = await first;
+    expect(report?.definition.displayName).toBe('未保存修改');
+    expect(report?.diagnostics).toEqual([]);
+    expect(controller.getSnapshot()).toMatchObject({
+      status: 'complete',
+      artifactStatus: 'unchecked',
+    });
+    await controller.check();
+    expect(filesystem.listTree).toHaveBeenCalledTimes(2);
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+    expect(backend.request).not.toHaveBeenCalled();
+  });
+  it('checks invalid raw JSON directly, without reading an old saved body or initializing the backend', async () => {
+    const { controller, backend, filesystem } = setup();
+    backend.captureProjectGeneration = () => {
+      throw Object.assign(new Error('not ready'), { code: 'PROJECT_GENERATION_REQUIRED' });
+    };
+    controller.configure({ file, content: '{broken', backend, filesystem });
+    await controller.check();
     expect(controller.getSnapshot().status).toBe('complete');
-    await controller.check();
-    expect(backend.request).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().report?.diagnostics).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'ONT-SCH-101', fileId: 'file' })]),
+    );
+    expect(filesystem.listTree).not.toHaveBeenCalled();
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(backend.request).not.toHaveBeenCalled();
   });
-  it('retains the last module route when raw JSON becomes invalid instead of validating saved text', async () => {
-    const { controller, backend } = setup(
-      report([
+  it('checks pure requirements without an implementation association or backend connection', async () => {
+    const { controller, filesystem } = setup();
+    controller.configure({ file, content, filesystem });
+    await controller.check();
+    expect(controller.getSnapshot().report?.diagnostics).toEqual([]);
+    expect(controller.getSnapshot().status).toBe('complete');
+  });
+  it('never reads an API body during an ordinary document check; explicit verification reuses the VFS', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    nodes.push({
+      id: 'api-file',
+      remoteId: 'api-runtime',
+      type: 'file',
+      fileType: 'api',
+      path: '/create.api.json',
+      name: 'Create',
+      remoteContentRevision: '4',
+      syncStatus: 'clean',
+      contentCached: true,
+    });
+    const tracking = {
+      ...content,
+      actions: [
         {
-          severity: 'error',
-          code: 'ONT-SCH-101',
-          path: '$',
-          fileId: 'file',
-          localPath: '$',
-          message: 'JSON 无法解析',
+          id: 'create',
+          displayName: 'Create',
+          kind: 'command',
+          target: 'missing',
+          implementation: { kind: 'dde-api', optApiId: 'api-runtime', nodeId: 'not-there' },
         },
+      ],
+    };
+    controller.configure({ file, content: tracking, backend, filesystem });
+    vi.mocked(filesystem.readFile).mockResolvedValue({ nodes: [{ id: 'start' }], params: [] });
+    await controller.check();
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    await controller.checkArtifacts();
+    expect(filesystem.readFile).toHaveBeenCalledExactlyOnceWith('api-file');
+    expect(controller.getSnapshot().artifactStatus).toBe('complete');
+    expect(controller.getSnapshot().report?.diagnostics).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'ONT-IMPL-408',
+          localPath: '$.actions[0].implementation.nodeId',
+        }),
       ]),
     );
-    controller.configure({ file, content: '{broken', backend });
-    await controller.check();
-    expect(backend.request).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        body: { fileId: 'file', content: '{broken', expectedGeneration: '7' },
-      }),
-    );
-    expect(controller.getSnapshot().report?.diagnostics[0]?.code).toBe('ONT-SCH-101');
+    expect(backend.request).not.toHaveBeenCalled();
+    expect(tracking.actions[0]?.implementation.nodeId).toBe('not-there');
   });
-  it('resolves only the current native file metadata when first opened with invalid raw JSON', async () => {
-    const { controller, backend } = setup();
-    // A fresh controller has never seen a valid local scope.
-    const fresh = new OntologyValidationController();
-    fresh.configure({ file, content: '{broken', backend });
-    vi.mocked(backend.request)
-      .mockResolvedValueOnce({
-        applicationId: 'app',
-        generation: '7',
-        fileTree: { nodes: [{ id: 'file', remoteId: 'native', fileType: 'ontology' }] },
-      })
-      .mockResolvedValueOnce({
-        items: [
-          {
-            status: 'ok',
-            draft: {
-              docId: 'native',
-              docType: 'ontology',
-              applicationId: 'app',
-              moduleId: 'module',
-              docContent: 'never used as the checked body',
-            },
-          },
-        ],
-      })
-      .mockResolvedValueOnce(
-        report([
-          {
-            severity: 'error',
-            code: 'ONT-SCH-101',
-            path: '$',
-            fileId: 'file',
-            message: 'JSON 无法解析',
-          },
-        ]),
-      );
-    await fresh.check();
-    expect(backend.request).toHaveBeenNthCalledWith(2, '/app/workspace/app/contents:batch', {
-      method: 'POST',
-      body: [{ remoteId: 'native', fileType: 'ontology' }],
+  it('preserves pending associations and does not claim a missing visible option proves deletion', async () => {
+    const { controller, backend, filesystem } = setup();
+    controller.configure({
+      file,
+      backend,
+      filesystem,
+      content: { ...content, projections: [{ kind: 'api', optApiId: 'unseen' }] },
     });
-    expect(backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/validate/app/module', {
-      method: 'POST',
-      body: { fileId: 'file', content: '{broken', expectedGeneration: '7' },
+    await controller.checkArtifacts();
+    const diagnostic = controller
+      .getSnapshot()
+      .report?.diagnostics.find((item) => item.code === 'ONT-REF-201');
+    expect(diagnostic).toMatchObject({
+      severity: 'warning',
+      source: { verification: 'unverified' },
     });
-    expect(fresh.getSnapshot().status).toBe('complete');
-    expect(controller.getSnapshot().report).toBeUndefined();
+    expect(diagnostic?.message).toContain('不表示工件不存在');
+    expect(filesystem.readFile).not.toHaveBeenCalled();
   });
-  it('keeps a previous report stale on transport failure without retry loops or false empty success', async () => {
-    const { controller, backend } = setup(
-      report([
-        {
-          severity: 'warning',
-          code: 'ONT-BIND-120',
-          path: 'objects.order',
-          fileId: 'file',
-          message: '需求已变化',
-        },
-      ]),
-    );
+  it('retains the last report on an incomplete workspace read without retry loops or false clean success', async () => {
+    const { controller, backend, filesystem } = setup();
     await controller.check();
-    vi.mocked(backend.request).mockRejectedValueOnce(new Error('网络中断'));
-    controller.configure({ file, content: { ...content, displayName: '修改' }, backend });
+    vi.mocked(filesystem.listTree!).mockRejectedValueOnce(new Error('workspace unavailable'));
+    controller.configure({
+      file,
+      content: { ...content, displayName: '修改' },
+      backend,
+      filesystem,
+    });
     await controller.check();
-    expect(controller.getSnapshot().status).toBe('failed');
-    expect(controller.getSnapshot().report?.diagnostics).toHaveLength(1);
-    expect(controller.getSnapshot().error?.message).toBe('网络中断');
+    expect(controller.getSnapshot()).toMatchObject({
+      status: 'failed',
+      error: { message: 'workspace unavailable' },
+    });
+    expect(controller.getSnapshot().report?.definition.displayName).toBe('Orders');
+    const calls = vi.mocked(filesystem.listTree!).mock.calls.length;
     await controller.check();
-    expect(backend.request).toHaveBeenCalledTimes(2);
+    expect(filesystem.listTree).toHaveBeenCalledTimes(calls);
+    expect(backend.request).not.toHaveBeenCalled();
   });
-  it('does not accept the removed array response format', async () => {
-    const { controller } = setup([]);
-    await controller.check();
-    expect(controller.getSnapshot().status).toBe('failed');
-    expect(controller.getSnapshot().report).toBeUndefined();
-  });
-  it('discards late responses after a newer edit', async () => {
-    const { controller, backend } = setup();
-    let finish!: (value: unknown) => void;
-    vi.mocked(backend.request).mockImplementationOnce(
+  it('discards a slow old source read when the current editor text changes', async () => {
+    const { controller, backend, filesystem } = setup();
+    let finish!: (value: PluginFSTreeNode[]) => void;
+    vi.mocked(filesystem.listTree!).mockImplementationOnce(
       () =>
         new Promise((resolve) => {
           finish = resolve;
@@ -167,143 +177,243 @@ describe('shared ontology validation report', () => {
     );
     const old = controller.check();
     await Promise.resolve();
-    controller.configure({ file, content: { ...content, displayName: '新' }, backend });
+    controller.configure({ file, content: { ...content, displayName: '新' }, backend, filesystem });
     await controller.check();
-    finish(report([{ severity: 'error', code: 'OLD', path: '$', message: '旧响应' }]));
+    finish([]);
     await old;
-    expect(controller.getSnapshot().status).toBe('complete');
-    expect(controller.getSnapshot().report?.diagnostics).toEqual([]);
+    expect(controller.getSnapshot().report?.definition.displayName).toBe('新');
   });
-  it('rejects a generation that changed during a request without replacing the host baseline', async () => {
-    const { controller, backend } = setup({ ...report(), generation: '8' });
-    await controller.check();
-    expect(controller.getSnapshot().status).toBe('failed');
-    expect(controller.getSnapshot().error).toMatchObject({ code: 'PROJECT_GENERATION_CHANGED' });
-    expect(backend.captureProjectGeneration?.()).toBe('7');
-  });
-  it('bootstraps an uninitialized host generation with one native snapshot before capturing the check', async () => {
-    const { controller, backend } = setup();
-    let initialized = false;
-    backend.captureProjectGeneration = () => {
-      if (!initialized)
-        throw Object.assign(new Error('尚未初始化'), { code: 'PROJECT_GENERATION_REQUIRED' });
-      return '7';
+  it('invalidates local reports through existing workspace notifications and disconnects on disposal', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    let changed!: () => void;
+    const unsubscribe = vi.fn();
+    filesystem.subscribe = (listener) => {
+      changed = listener;
+      return unsubscribe;
     };
-    vi.mocked(backend.request).mockImplementation(async (path) => {
-      if (path.endsWith('/snapshot')) {
-        initialized = true;
-        return { applicationId: 'app', generation: '7', fileTree: { nodes: [] } } as never;
-      }
-      return report() as never;
+    controller.configure({ file, content, backend, filesystem: { ...filesystem } });
+    await controller.check();
+    nodes.push({
+      id: 'new-group',
+      type: 'file',
+      fileType: 'ontology',
+      path: '/new',
+      name: 'Group',
+    });
+    changed();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.getSnapshot().status).toBe('stale');
+    controller.dispose();
+    expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+  it('does not reload ontology bodies for unrelated API cache or synchronization events', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    let changed!: () => void;
+    const fs = {
+      ...filesystem,
+      subscribe: (listener: () => void) => {
+        changed = listener;
+        return () => {};
+      },
+    };
+    controller.configure({ file, content, backend, filesystem: fs });
+    await controller.check();
+    const report = controller.getSnapshot().report;
+    nodes.push({
+      id: 'api',
+      type: 'file',
+      fileType: 'api',
+      path: '/api',
+      name: 'API',
+      remoteContentRevision: '2',
+    });
+    changed();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.getSnapshot().report).toBe(report);
+    expect(controller.getSnapshot().status).toBe('complete');
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(backend.request).not.toHaveBeenCalled();
+  });
+  it('drains notifications received while an older workspace inventory read is pending', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    let changed!: () => void;
+    controller.configure({
+      file,
+      content,
+      backend,
+      filesystem: {
+        ...filesystem,
+        subscribe: (listener) => {
+          changed = listener;
+          return () => {};
+        },
+      },
     });
     await controller.check();
-    expect(backend.request).toHaveBeenCalledTimes(2);
-    expect(backend.request).toHaveBeenNthCalledWith(1, '/app/workspace/app/snapshot');
-    expect(controller.getSnapshot().status).toBe('complete');
-    expect(controller.getSnapshot().stamp).toContain('|7|');
-  });
-  it('never refreshes or retries a rejected captured project generation', async () => {
-    const { controller, backend } = setup();
-    backend.captureProjectGeneration = () => {
-      throw Object.assign(new Error('已替换'), { code: 'PROJECT_GENERATION_CHANGED' });
-    };
-    await controller.check();
+    let finish!: (value: PluginFSTreeNode[]) => void;
+    vi.mocked(filesystem.listTree!).mockImplementationOnce(
+      () => new Promise((resolve) => (finish = resolve)),
+    );
+    changed();
+    await Promise.resolve();
+    nodes.push({
+      id: 'group',
+      type: 'file',
+      fileType: 'ontology',
+      remoteModuleId: 'module',
+      path: '/group',
+      name: 'Group',
+    });
+    changed();
+    finish([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.getSnapshot().status).toBe('stale');
+    expect(filesystem.listTree).toHaveBeenCalledTimes(4);
+    expect(filesystem.readFile).not.toHaveBeenCalled();
     expect(backend.request).not.toHaveBeenCalled();
-    expect(controller.getSnapshot().status).toBe('failed');
   });
-  it('invalidates the same body on a known host refresh, without treating report notifications as new input', async () => {
+  it('rechecks notifications arriving after the final inventory snapshot during a body check', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    let changed!: () => void;
+    controller.configure({
+      file,
+      content,
+      backend,
+      filesystem: {
+        ...filesystem,
+        subscribe: (listener) => {
+          changed = listener;
+          return () => {};
+        },
+      },
+    });
+    let finish!: (value: PluginFSTreeNode[]) => void;
+    vi.mocked(filesystem.listTree!)
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const checked = controller.check();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    nodes.push({
+      id: 'group',
+      type: 'file',
+      fileType: 'ontology',
+      remoteModuleId: 'module',
+      path: '/group',
+      name: 'Group',
+    });
+    changed();
+    finish([]);
+    await checked;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.getSnapshot().status).toBe('stale');
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(backend.request).not.toHaveBeenCalled();
+  });
+  it('does not keep an artifact report current when its final inventory read misses a queued change', async () => {
+    const { controller, backend, filesystem, nodes } = setup();
+    nodes.push({
+      id: 'api',
+      remoteId: 'api-runtime',
+      type: 'file',
+      fileType: 'api',
+      path: '/api',
+      name: 'API',
+      remoteContentRevision: '1',
+      syncStatus: 'clean',
+    });
+    let changed!: () => void;
+    controller.configure({
+      file,
+      content: { ...content, projections: [{ kind: 'api', optApiId: 'api-runtime' }] },
+      backend,
+      filesystem: {
+        ...filesystem,
+        subscribe: (listener) => {
+          changed = listener;
+          return () => {};
+        },
+      },
+    });
+    let finish!: (value: PluginFSTreeNode[]) => void;
+    vi.mocked(filesystem.listTree!)
+      .mockResolvedValueOnce([...nodes])
+      .mockResolvedValueOnce([...nodes])
+      .mockResolvedValueOnce([...nodes])
+      .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
+    const checked = controller.checkArtifacts();
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    const oldTree = nodes.map((node) => ({ ...node }));
+    nodes[0] = { ...nodes[0]!, remoteContentRevision: '2' };
+    changed();
+    finish(oldTree);
+    await checked;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(controller.getSnapshot()).toMatchObject({ status: 'complete', artifactStatus: 'stale' });
+    expect(filesystem.readFile).toHaveBeenCalledExactlyOnceWith('api');
+    expect(backend.request).not.toHaveBeenCalled();
+  });
+  it('invalidates the same body on a known host save without remote work', async () => {
     const store = new OntologySessionStore();
-    const { backend } = setup();
+    const { backend, filesystem } = setup();
     const provider = createOntologyValidationProvider(store);
-    const input = { file, content, pluginContext: { backend }, refreshVersion: '0:1' };
+    const input = { file, content, pluginContext: { backend, filesystem }, refreshVersion: '0:1' };
     await provider.provide(input);
     await provider.provide(input);
-    expect(backend.request).toHaveBeenCalledTimes(1);
+    expect(filesystem.listTree).toHaveBeenCalledTimes(2);
     await provider.provide({ ...input, refreshVersion: '1:1' });
-    expect(backend.request).toHaveBeenCalledTimes(2);
+    expect(filesystem.listTree).toHaveBeenCalledTimes(4);
+    expect(backend.request).not.toHaveBeenCalled();
   });
-  it('does not read a foreign body or perform any write', async () => {
-    const { controller, backend } = setup();
+  it('does not read workspace bodies when the document declares a foreign tenant', async () => {
+    const { controller, backend, filesystem } = setup();
     controller.configure({
       file,
       content: { ...content, scope: { ...content.scope, topUnit: 'other' } },
       backend,
+      filesystem,
     });
     await controller.check();
     expect(controller.getSnapshot().status).toBe('failed');
-    expect(backend.request).not.toHaveBeenCalled();
+    expect(filesystem.listTree).not.toHaveBeenCalled();
   });
-  it('clears report ownership on a connection change and disposes closed sessions', async () => {
+  it('clears report ownership on an identity change and disposes closed sessions', async () => {
     const open = new Set(['file']);
     const store = new OntologySessionStore(() => open);
-    const { backend } = setup();
+    const { backend, filesystem } = setup();
     const controller = store.validation('file');
-    controller.configure({ file, content, backend });
+    controller.configure({ file, content, backend, filesystem });
     await controller.check();
-    controller.configure({ file, content, backend: { ...backend, userCode: 'other' } });
+    controller.configure({ file, content, backend: { ...backend, userCode: 'other' }, filesystem });
     expect(controller.getSnapshot().report).toBeUndefined();
     open.clear();
     store.retainOpenFiles();
     expect(store.validation('file')).not.toBe(controller);
   });
-  it('projects the same codes and levels into host badges, retaining stale diagnostics on failure', async () => {
+  it('keeps explicit ownership and levels when projecting local diagnostics into host file badges', async () => {
     const store = new OntologySessionStore();
-    const current = {
-      severity: 'warning' as const,
-      code: 'ONT-REF-201',
-      fileId: 'file',
-      localPath: 'objects[0].source',
-      path: 'objects[2].source',
-      message: '实现已删除',
-    };
-    const external = { ...current, fileId: 'other', message: '其他文件' };
-    const { backend } = setup(report([current, external]));
+    const { backend, filesystem } = setup();
     const provider = createOntologyValidationProvider(store);
-    const input = { file, content, pluginContext: { backend } };
-    const first = await provider.provide(input);
-    expect(first).toHaveLength(1);
-    expect(first[0]).toMatchObject({
-      code: current.code,
-      level: current.severity,
-      message: current.message,
-      schemaPath: current.localPath,
-    });
-    vi.mocked(backend.request).mockRejectedValueOnce(new Error('offline'));
-    const controller = store.validation('file');
-    controller.invalidate();
-    const stale = await provider.provide(input);
-    expect(stale).toEqual(first);
-    expect(controller.getSnapshot().status).toBe('failed');
-  });
-  it('attributes a duplicate diagnostic to every explicitly related file without guessing an owner', async () => {
-    const store = new OntologySessionStore();
-    const duplicate = {
-      severity: 'error' as const,
-      code: 'ONT-SEM-001',
-      path: 'objects.same',
-      message: '重复 ID',
-      fileId: 'other',
-      related: [
-        { kind: 'ontology-file', id: 'file', localPath: '$.objects[0].id' },
-        { kind: 'ontology-file', id: 'other', localPath: '$.objects[3].id' },
-      ],
-    };
-    const duplicateReport = report([duplicate]);
-    duplicateReport.sources.push({
-      fileId: 'other',
-      name: '分组模型',
-      group: 'group',
-      definition: content,
-    });
-    expect(diagnosticOwners(duplicate, duplicateReport.sources)).toBe('分组模型 / 模型');
-    const { backend } = setup(duplicateReport);
-    const provider = createOntologyValidationProvider(store);
-    const diagnostics = await provider.provide({ file, content, pluginContext: { backend } });
-    expect(diagnostics).toHaveLength(1);
-    expect(diagnostics[0]).toMatchObject({
-      code: 'ONT-SEM-001',
-      schemaPath: '$.objects[0].id',
+    const diagnostics = await provider.provide({
       file,
+      content: '{broken',
+      pluginContext: { backend, filesystem },
     });
+    expect(diagnostics[0]).toMatchObject({ code: 'ONT-SCH-101', level: 'error', file });
+    expect(
+      diagnosticOwners(
+        {
+          severity: 'error',
+          code: 'duplicate',
+          path: '$',
+          message: '',
+          fileId: 'other',
+          related: [{ kind: 'ontology-file', id: 'file' }],
+        },
+        [
+          { fileId: 'file', name: '当前', group: '', definition: content },
+          { fileId: 'other', name: '分组', group: 'g', definition: content },
+        ],
+      ),
+    ).toBe('分组 / 当前');
   });
 });

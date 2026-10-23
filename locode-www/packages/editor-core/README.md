@@ -188,6 +188,10 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 
 ## 项目代数与冷启动缓存
 
+文件元数据的 `remoteModuleId` 保留后端原生文档模块归属，完整清单、增量变更与已确认写入回执
+沿同一 IndexedDB 元数据通道更新；树投影不将它写进业务正文。空字符串是已确认的应用级归属，
+缺失代表未知。它用于清单展示和按模块读取本体分组，不作为权限证明，不从目录或 JSON scope 推断。
+
 远端目录检查可提供项目 `generation/projectRevision`；`fs.recoverRemoteFiles` 原样转发检查时冻结的 `expectedGeneration`，不推测服务器当前值。Outbox 元数据保留请求创建时的代数；没有证据的持久队列由宿主阻断，核心不会迁移填值。
 
 `captureReadyProjectGeneration` 等待当前编辑实例首次工作区同步初始化，再通过同步的 `captureProjectGeneration` 捕获已建立的原代数。资源首次读取使用异步入口，避免本地缓存文件先打开、远端代数尚未建立的启动竞争；写入仍使用同步入口，不在发送时刷新或升级代数。等待期间切换项目会使旧适配器的捕获失效。

@@ -84,6 +84,42 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void snapshotAndChangesIncludeNativeDocumentModulesUsingOneMetadataRead() {
+        ApplicationDocument model = new ApplicationDocument();
+        model.setDocId("native-model");
+        model.setModuleId("module-sales");
+        ApplicationDocument applicationLevel = new ApplicationDocument();
+        applicationLevel.setDocId("native-shared");
+        Mockito.when(documents.listDocumentModuleMetadata("app"))
+                .thenReturn(List.of(model, applicationLevel));
+        JSONObject node = JSONObject.of("id", "editor-model", "remoteId", "native-model",
+                "type", "file", "fileType", "ontology", "remoteModuleId", "untrusted-folder");
+        JSONObject shared = JSONObject.of("id", "editor-shared", "remoteId", "native-shared",
+                "type", "file", "fileType", "ontology");
+        JSONObject unknown = JSONObject.of("id", "unseen", "type", "file", "fileType", "ontology",
+                "remoteModuleId", "untrusted-value");
+        JSONObject change = JSONObject.of("revision", "1", "nodes", List.of(node, shared, unknown));
+        JSONObject source = JSONObject.of("fileTree", JSONObject.of("nodes", List.of(node, shared, unknown)),
+                "workspaceSync", JSONObject.of("mode", "v2", "revision", "1", "minRetainedRevision", "0",
+                        "changes", List.of(change)));
+        Mockito.when(documents.getDocumentJson("app", null, "workspace", null)).thenReturn(source);
+
+        var snapshotNodes = manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes");
+        Assertions.assertEquals("module-sales", snapshotNodes.getJSONObject(0).getString("remoteModuleId"));
+        Assertions.assertEquals("", snapshotNodes.getJSONObject(1).getString("remoteModuleId"));
+        Assertions.assertFalse(snapshotNodes.getJSONObject(2).containsKey("remoteModuleId"));
+        Mockito.verify(documents).listDocumentModuleMetadata("app");
+        var changed = manager.getChanges("app", "0").getJSONArray("changes").getJSONObject(0).getJSONArray("nodes");
+        Assertions.assertEquals("module-sales", changed.getJSONObject(0).getString("remoteModuleId"));
+        Assertions.assertEquals("", changed.getJSONObject(1).getString("remoteModuleId"));
+        Assertions.assertFalse(changed.getJSONObject(2).containsKey("remoteModuleId"));
+        Assertions.assertEquals("untrusted-folder", node.getString("remoteModuleId"));
+        Mockito.verify(documents, Mockito.times(2)).listDocumentModuleMetadata("app");
+        Mockito.verify(documents, Mockito.never()).getDocumentById(Mockito.anyString());
+        Mockito.verify(documents, Mockito.never()).getDocumentContent(Mockito.anyString());
+    }
+
+    @Test
     void serverDocumentWritesKeepDirectoryAndRecycleStateTogether() {
         java.util.Map<String, ApplicationDocument> stored = new java.util.HashMap<>();
         Mockito.when(documents.getDocumentById(Mockito.anyString())).thenAnswer(call -> stored.get(call.getArgument(0)));

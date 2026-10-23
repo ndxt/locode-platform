@@ -9,6 +9,9 @@ describe('ontology studio plugin', () => {
     const execute = vi.fn(async () => ({ refreshed: true }));
     const content = {
       $schema: 'locode.business-ontology/v1',
+      ontologyId: 'model',
+      displayName: 'Model',
+      version: { number: 1, state: 'draft', baseVersion: 0 },
       objects: [],
       scope: { applicationId: 'app', moduleId: 'module', topUnit: 'unit' },
     };
@@ -33,6 +36,7 @@ describe('ontology studio plugin', () => {
           surface: {},
           environment: {
             pluginContext: {
+              filesystem: { listTree: async () => [], readFile: async () => ({}) },
               commands: { execute },
               backend: {
                 applicationId: 'app',
@@ -47,15 +51,11 @@ describe('ontology studio plugin', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '技术检查' }));
     await screen.findByText(/此修订没有诊断/);
-    expect(request).toHaveBeenCalledExactlyOnceWith('/app/ontology/draft/validate/app/module', {
-      method: 'POST',
-      body: { fileId: 'model', content: JSON.stringify(content, null, 2), expectedGeneration: '7' },
-    });
+    expect(request).not.toHaveBeenCalled();
     expect(execute).not.toHaveBeenCalled();
   });
-  it('routes version-context recovery through the existing workbench command', async () => {
-    const execute = vi.fn(async () => {});
-    const request = vi.fn(async () => {});
+  it('checks document rules without initializing or fetching a backend generation', async () => {
+    const request = vi.fn();
     const plugin = createOntologyStudioPlugin();
     render(
       <>
@@ -66,19 +66,22 @@ describe('ontology studio plugin', () => {
           file: { id: 'model', isDirty: false },
           content: {
             $schema: 'locode.business-ontology/v1',
+            ontologyId: 'model',
+            displayName: 'Model',
+            version: { number: 1, state: 'draft', baseVersion: 0 },
             objects: [],
             scope: { applicationId: 'app', moduleId: 'module', topUnit: 'unit' },
           },
           surface: {},
           environment: {
             pluginContext: {
-              commands: { execute },
+              filesystem: { listTree: async () => [], readFile: async () => ({}) },
               backend: {
                 applicationId: 'app',
                 topUnit: 'unit',
                 request,
                 captureProjectGeneration: () => {
-                  throw Object.assign(new Error('项目版本上下文尚未加载'), {
+                  throw Object.assign(new Error('尚未加载'), {
                     code: 'PROJECT_GENERATION_REQUIRED',
                   });
                 },
@@ -89,13 +92,9 @@ describe('ontology studio plugin', () => {
       </>,
     );
     fireEvent.click(screen.getByRole('button', { name: '技术检查' }));
-    const versionButton = await screen.findByRole('button', { name: '打开版本与发布' });
-    await act(async () => {
-      fireEvent.click(versionButton);
-    });
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(execute).toHaveBeenCalledWith('workbench.openView', { viewId: 'project-version' });
-    expect(request).toHaveBeenCalledExactlyOnceWith('/app/workspace/app/snapshot');
+    await screen.findByText(/此修订没有诊断/);
+    expect(request).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: '核对工件关联' })).toBeDefined();
   });
   it('edits model files without a separate navigation entry', () => {
     const plugin = createOntologyStudioPlugin();

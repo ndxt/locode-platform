@@ -266,6 +266,37 @@ describe('usePluginContext', () => {
     expect(filesystem.writeFile).not.toHaveBeenCalled();
   });
 
+  it('forwards existing workspace change subscriptions without creating another file cache', () => {
+    const listener = vi.fn();
+    const dispose = vi.fn();
+    const subscribe = vi.fn((handler: () => void) => {
+      handler();
+      return dispose;
+    });
+    const { result } = renderHook(() =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema: vi.fn(),
+        patchSelectedNode: {},
+        executeCommand: vi.fn(),
+        filesystem: {
+          createFile: vi.fn(),
+          readFile: vi.fn(),
+          writeFile: vi.fn(),
+          deleteFile: vi.fn(),
+          subscribe,
+        },
+      }),
+    );
+    const unsubscribe = result.current.filesystem!.subscribe!(listener);
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith(listener);
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
   it('filesystem create/delete options 会透传到宿主实现', async () => {
     const createFile = vi.fn(async () => 'file-1');
     const deleteFile = vi.fn(async () => undefined);

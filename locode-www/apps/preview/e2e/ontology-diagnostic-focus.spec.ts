@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { watchOntologyRequests, workspaceObservations } from './ontology-workspace';
 
 test('validation locate marks the exact inspector field and expands nested controls', async ({
   page,
@@ -7,33 +8,7 @@ test('validation locate marks the exact inspector field and expands nested contr
   const browserErrors: string[] = [];
   page.on('pageerror', (error) => browserErrors.push(error.message));
   await page.setViewportSize({ width: 1600, height: 1000 });
-  await page.route('**/__ontology-fixture__/app/ontology/draft/validate/**', async (route) => {
-    const input = route.request().postDataJSON() as { fileId: string; content: string };
-    const definition = JSON.parse(input.content);
-    const diagnostics = [
-      ['security.risk', '风险等级不是允许的值'],
-      ['parameters[0].type', '参数类型不是允许的值'],
-      ['implementation.kind', '执行实现类型不是允许的值'],
-    ].map(([field, message]) => ({
-      severity: 'error',
-      code: 'ONT-SCH-101',
-      path: `$.actions[0].${field}`,
-      localPath: `$.actions[0].${field}`,
-      fileId: input.fileId,
-      message,
-    }));
-    await route.fulfill({
-      json: {
-        rulesVersion: 'diagnostic-focus-1',
-        inputHash: JSON.stringify(input),
-        generation: '7',
-        draftRevisions: { '': 1 },
-        definition,
-        diagnostics,
-        sources: [{ fileId: input.fileId, name: '库存本体论', group: '', definition }],
-      },
-    });
-  });
+  const requests = watchOntologyRequests(page);
   await page.goto('/ontology-e2e.html?validation=1');
   await expect(page.locator('.react-flow__node-businessObject')).toHaveCount(2, {
     timeout: 30_000,
@@ -55,14 +30,19 @@ test('validation locate marks the exact inspector field and expands nested contr
   await panel.getByRole('button', { name: '技术检查', exact: true }).click();
   const inspector = page.locator('.ontology-inspector');
   const target = inspector.locator('.ontology-diagnostic-target');
-  const locate = (message: string) =>
-    panel.locator('li').filter({ hasText: message }).getByRole('button', { name: '定位' });
+  const locate = (path: string) =>
+    panel.locator('li').filter({ hasText: path }).getByRole('button', { name: '定位' });
 
-  await locate('风险等级不是允许的值').click();
+  await locate('$.actions[0].security').click();
   await expect(target).toHaveCount(1);
-  await expect(target).toHaveAttribute('data-ontology-field', 'security.risk');
-  await expect(target.getByRole('alert')).toContainText('风险等级不是允许的值');
+  await expect(target).toHaveAttribute('data-ontology-field', 'security');
+  await expect(target.getByRole('textbox', { name: 'security 属性 JSON' })).toBeVisible();
   await expect(target).toBeInViewport({ ratio: 1 });
+  await target.getByText('详细原因', { exact: true }).click();
+  await expect(target.getByRole('alert')).toContainText('$.actions[0].security.risk');
+  await expect(target.getByRole('textbox', { name: 'security 属性 JSON' })).toBeInViewport({
+    ratio: 1,
+  });
   const highlight = await target.evaluate((element) => {
     const style = getComputedStyle(element);
     return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor };
@@ -74,7 +54,7 @@ test('validation locate marks the exact inspector field and expands nested contr
   );
   await page.screenshot({ path: testInfo.outputPath('ontology-risk-diagnostic.png') });
 
-  await locate('参数类型不是允许的值').click();
+  await locate('$.actions[0].parameters[0].type').click();
   await expect(target).toHaveCount(1);
   await expect(target).toHaveAttribute('data-ontology-field', 'parameters[0].type');
   await expect(target.getByRole('combobox', { name: '参数 1 类型' })).toBeVisible();
@@ -82,18 +62,24 @@ test('validation locate marks the exact inspector field and expands nested contr
   await expect(parameters).toHaveAttribute('aria-expanded', 'true');
   await parameters.click();
   await expect(parameters).toHaveAttribute('aria-expanded', 'false');
-  await locate('参数类型不是允许的值').click();
+  await locate('$.actions[0].parameters[0].type').click();
   await expect(parameters).toHaveAttribute('aria-expanded', 'true');
   await expect(inspector.locator('.ant-motion-collapse')).toHaveCount(0);
   await expect(target).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath('ontology-parameter-diagnostic.png') });
 
-  await locate('执行实现类型不是允许的值').click();
+  await locate('$.actions[0].implementation').click();
   await expect(target).toHaveCount(1);
   await expect(target).toHaveAttribute('data-ontology-field', 'implementation');
   await expect(target.getByRole('textbox', { name: 'implementation 属性 JSON' })).toBeVisible();
-  await expect(target.getByRole('alert')).toContainText('$.actions[0].implementation.kind');
   await expect(target).toBeInViewport({ ratio: 1 });
+  await target.getByText('详细原因', { exact: true }).click();
+  await expect(target.getByRole('alert')).toContainText('$.actions[0].implementation.kind');
+  await expect(target.getByRole('textbox', { name: 'implementation 属性 JSON' })).toBeInViewport({
+    ratio: 1,
+  });
   await page.screenshot({ path: testInfo.outputPath('ontology-json-diagnostic.png') });
+  expect(requests).toEqual([]);
+  expect((await workspaceObservations(page)).backendRequests).toEqual([]);
   expect(browserErrors).toEqual([]);
 });

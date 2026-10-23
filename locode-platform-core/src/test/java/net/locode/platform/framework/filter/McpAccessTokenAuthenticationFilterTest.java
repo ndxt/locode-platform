@@ -644,11 +644,10 @@ class McpAccessTokenAuthenticationFilterTest {
     }
 
     @Test
-    void allowsMcpOntologyContextDiagnosticsAndTestStatistics() throws Exception {
+    void allowsMcpOntologyContextReads() throws Exception {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
         String[][] requests = {
-                {"GET", "/apis/app/ontology/meta/schema"},
                 {"GET", "/apis/app/ontology/candidates/app-1/module-1"},
                 {"GET", "/apis/app/ontology/candidates/app-1/module-1/candidate-1"},
                 {"GET", "/apis/app/ontology/draft/generation-context/app-1/module-1"},
@@ -656,8 +655,6 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/ontology/context/summary/ontology-1"},
                 {"GET", "/apis/app/ontology/context/full/ontology-1/object-1"},
                 {"GET", "/apis/app/ontology/context/neighborhood/ontology-1/object-1"},
-                {"POST", "/apis/app/ontology/draft/validate/app-1/module-1"},
-                {"POST", "/apis/app/ontology/draft/drift/app-1/module-1"},
         };
         for (String[] item : requests) {
             MockHttpServletRequest request = request(item[0], item[1]);
@@ -681,6 +678,9 @@ class McpAccessTokenAuthenticationFilterTest {
         StubManager manager = new StubManager();
         McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
         String[][] requests = {
+                {"GET", "/apis/app/ontology/meta/schema"},
+                {"POST", "/apis/app/ontology/draft/validate/app-1/module-1"},
+                {"POST", "/apis/app/ontology/draft/drift/app-1/module-1"},
                 {"POST", "/apis/app/ontology/meta/schema"},
                 {"PUT", "/apis/app/ontology/candidates/app-1/module-1/candidate-1"},
                 {"POST", "/apis/app/ontology/candidates/app-1/module-1/candidate-1/decision"},

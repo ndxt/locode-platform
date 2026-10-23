@@ -342,7 +342,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
     description:
-      'Read the canonical Locode business ontology JSON Schema used by server-side validation. Use this for generators and local validation instead of maintaining a copied schema.',
+      'Read the canonical Locode ontology JSON Schema bundled with the shared TypeScript document validator. The IDE, ShenBi and offline checks use this same contract; no backend schema request or copied rules are needed.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -605,7 +605,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
     description:
-      'Read-only check of a module’s saved ontology files using the same backend rules as the IDE: structure, internal references, authorized sources, semantic consistency, implementation differences and requirements drift. Returns one report with rulesVersion, inputHash, generation, draftRevisions, sources and diagnostics. Errors block; warnings track incomplete or changed implementation and require no separate confirmation. Does not save, approve or publish the model.',
+      'Read-only document check using the same shared TypeScript rules as the IDE and offline Skill: structure, stable identities, internal references and semantic consistency. Reuses the existing workspace index and cached ontology bodies; does not load API or workflow bodies. Returns rulesVersion, inputHash, generation, draftRevisions, sources and diagnostics. Missing implementation is valid; existing unrecognized associations remain preserved pending verification. Does not save, approve or publish. Request ontology drift separately for external artifact facts.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -619,7 +619,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
     description:
-      'Detect source drift for a module ontology draft: deleted tables/columns/relations/APIs (broken), column type or API version changes (stale), requirement section content changes (info-level). Diagnostics only; never modifies the ontology.',
+      'Explicitly check ontology associations against available authorized workspace artifacts and requirement sections. Reuses the existing file index and read-through cache; bodies load only when needed. Unavailable, ambiguous or uncached facts remain unverified and are never treated as proof of deletion. Uses the shared TypeScript checker and preserves every association. Does not establish publication, execution authorization or runtime correctness.',
     inputSchema: {
       type: 'object',
       properties: {

@@ -10,7 +10,6 @@ import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.service.OntologyDraftStore;
-import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,7 +29,6 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -87,10 +85,6 @@ class OntologyPersistenceIntegrationTest {
             when(access.requireModule("a", "m", true)).thenReturn(app);
             when(access.currentUser()).thenReturn("u");
             ReflectionTestUtils.setField(manager, "access", access);
-            OntologyValidationService validation = mock(OntologyValidationService.class);
-            when(validation.validateDocuments(anyMap())).thenAnswer(call -> new ArrayList<>());
-            when(validation.hasBlockingError(anyList())).thenCallRealMethod();
-            ReflectionTestUtils.setField(manager, "ontologyValidationService", validation);
             TransactionTemplate tx = new TransactionTemplate(new DataSourceTransactionManager(source));
             JSONObject initial = definition();
             tx.execute(status -> manager.saveDraft("a", "m", null, initial, 0, "u"));
@@ -106,7 +100,7 @@ class OntologyPersistenceIntegrationTest {
                 assertNotEquals(first.get(120, TimeUnit.SECONDS), second.get(120, TimeUnit.SECONDS));
                 assertThrows(com.centit.support.common.ObjectException.class,
                         () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
-                var stage = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m")));
+                var stage = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m"), store.getMergedDraft("a", "m")));
                 tx.execute(status -> manager.approveDraft("a", "m", stage.getString("reviewId"),
                         stage.getString("contentHash"), "Reviewed test fixture"));
                 Callable<Integer> publish = () -> tx.execute(status -> manager.publishOntology("a", "m", "u").getVersion());
@@ -124,6 +118,8 @@ class OntologyPersistenceIntegrationTest {
             assertEquals("published", snapshot.getJSONObject("version").getString("state"));
             assertEquals("inferred", snapshot.getJSONObject("provenance").getJSONObject("objects")
                     .getJSONObject("order").getString("status"));
+            assertEquals(List.of("declared"), jdbc.queryForList(
+                    "select distinct VERIFICATION_STATE from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ?", String.class, id));
             // 依赖索引只保留最新版本：v1 的行随 v2 发布被全量重建清除。
             assertEquals(List.of(2), jdbc.queryForList(
                     "select distinct VERSION from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ? order by VERSION",
@@ -136,7 +132,7 @@ class OntologyPersistenceIntegrationTest {
             assertEquals(2, store.getRevisions("a", "m").getIntValue("group"));
             assertThrows(com.centit.support.common.ObjectException.class,
                     () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
-            var restaged = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m")));
+            var restaged = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m"), store.getMergedDraft("a", "m")));
             tx.execute(status -> manager.approveDraft("a", "m", restaged.getString("reviewId"),
                     restaged.getString("contentHash"), "Reviewed changed group fixture"));
             doThrow(new IllegalStateException("injected index failure")).when(dependencies).saveIndexBatch(anyList());
@@ -147,16 +143,6 @@ class OntologyPersistenceIntegrationTest {
                     "select count(*) from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ?", Integer.class, id));
 
             doCallRealMethod().when(dependencies).saveIndexBatch(anyList());
-            when(validation.validateDocuments(anyMap())).thenReturn(new ArrayList<>(List.of(
-                    new net.locode.platform.ontology.validation.OntologyDiagnostic("error", "ONT-SEC-503", "objects.order",
-                            "source scope cannot be verified", "test"))));
-            assertThrows(com.centit.support.common.ObjectException.class,
-                    () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
-            assertEquals(2, definitions.getLatestPublished(id).getVersion());
-
-            when(validation.validateDocuments(anyMap())).thenReturn(new ArrayList<>(List.of(
-                    new net.locode.platform.ontology.validation.OntologyDiagnostic("warning", "ONT-REF-201", "objects.order",
-                            "authorized source column removed", "test"))));
             OntologyDefine warningPublication = tx.execute(status -> manager.publishOntology("a", "m", "u"));
             assertEquals(3, warningPublication.getVersion());
             assertEquals("inferred", JSONObject.parseObject(warningPublication.getDefinitionJson())
@@ -165,11 +151,9 @@ class OntologyPersistenceIntegrationTest {
             JSONObject emptyModel = definition();
             emptyModel.getJSONArray("objects").clear();
             emptyModel.remove("provenance");
-            assertTrue(net.locode.platform.ontology.validation.OntologyJsonSchema.validate(emptyModel).isEmpty());
             long baseVersion = store.getDefaultDraft("a", "m").getJSONObject("version").getLongValue("number");
             tx.execute(status -> manager.saveDraft("a", "m", null, emptyModel, baseVersion, "u"));
-            when(validation.validateDocuments(anyMap())).thenAnswer(call -> new ArrayList<>());
-            var emptyReview = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m")));
+            var emptyReview = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m"), store.getMergedDraft("a", "m")));
             tx.execute(status -> manager.approveDraft("a", "m", emptyReview.getString("reviewId"),
                     emptyReview.getString("contentHash"), "Reviewed empty design skeleton"));
             OntologyDefine emptyPublication = tx.execute(status -> manager.publishOntology("a", "m", "u"));

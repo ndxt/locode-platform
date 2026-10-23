@@ -49,6 +49,7 @@ function definition() {
         properties: [
           {
             id: 'amount',
+            displayName: 'Amount',
             type: 'integer',
             required: true,
             constraints: [{ rule: 'gt', value: 0 }],
@@ -122,7 +123,22 @@ async function fixture(initial?: ReturnType<typeof definition>) {
           mode: 'v2',
           generation: '7',
           revision: '1',
-          fileTree: { version: 1, applicationId: 'app', nodes: [] },
+          fileTree: {
+            version: 1,
+            applicationId: 'app',
+            nodes: [
+              {
+                id: 'model-node',
+                type: 'file',
+                name: 'model',
+                fileType: 'ontology',
+                remoteId: 'native-fixture-doc',
+                parentId: null,
+                createdAt: 1,
+                updatedAt: 1,
+              },
+            ],
+          },
         };
       else if (route === '/app/workspace/app/contents:batch')
         data = {
@@ -138,18 +154,6 @@ async function fixture(initial?: ReturnType<typeof definition>) {
               },
             },
           ],
-        };
-      else if (route === '/app/ontology/draft/revisions/app/mod') data = { '': 20 };
-      else if (route === '/app/ontology/draft/app/mod') data = await saved();
-      else if (route === '/app/ontology/draft/validate/app/mod')
-        data = {
-          rulesVersion: '2026-10-21',
-          inputHash: 'fixture-hash',
-          generation: '7',
-          draftRevisions: { '': 20 },
-          definition: await saved(),
-          sources: [],
-          diagnostics: [],
         };
       else throw new Error('Unexpected fixture route: ' + route);
       return Response.json({ code: 0, data });
@@ -287,7 +291,10 @@ describe('host-owned ontology write intent', () => {
           contentHash: 'retain-business-hash',
         });
         expect((item.expected as any).definition).not.toHaveProperty('x-design-review');
-        expect(f.requests).toContain('/app/ontology/draft/validate/app/mod');
+        expect(f.requests).toContain('/app/workspace/app/contents:batch');
+        expect(f.requests.every((route) => !route.includes('/ontology/draft/validate/'))).toBe(
+          true,
+        );
       } finally {
         await f.workspace.cleanup();
       }

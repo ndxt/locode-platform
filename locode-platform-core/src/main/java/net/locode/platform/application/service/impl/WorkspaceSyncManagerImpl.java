@@ -369,6 +369,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 selected.add(deepCopy(change));
             }
         }
+        JSONArray changedNodes = new JSONArray();
+        for (int index = 0; index < selected.size(); index++) {
+            JSONArray eventNodes = selected.getJSONObject(index).getJSONArray("nodes");
+            if (eventNodes != null) changedNodes.addAll(eventNodes);
+        }
+        enrichDocumentModules(applicationId, changedNodes);
         result.put("resetRequired", false);
         result.put("changes", selected);
         return result;
@@ -783,11 +789,13 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         JSONArray artifacts = new JSONArray();
         for (WorkspaceSyncOperation operation : command.getOperations()) {
             validateExistingNodeIdentity(manifest, operation);
+            String nativeModuleId = null;
             try {
                 if ("delete".equals(operation.getKind())) {
                     recycleOperationTargets(applicationId, manifest, operation, recycledObjects);
                 } else {
                     String moduleId = applyDraftOperation(applicationId, operation, currentUser, now);
+                    nativeModuleId = moduleId;
                     if (moduleId != null) {
                         artifacts.add(JSONObject.of("nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(),
                             "fileType", operation.getFileType(), "moduleId", moduleId));
@@ -797,6 +805,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 throw artifactFailure(applicationId, command, operation, workspaceSync, error);
             }
             manifest = applyManifestOperation(manifest, operation, revision, currentUser.getUserCode());
+            if (nativeModuleId != null && isDocumentType(operation.getFileType())) {
+                JSONArray persistedNodes = manifest.getJSONArray("nodes");
+                for (int index = 0; index < persistedNodes.size(); index++) {
+                    JSONObject persisted = persistedNodes.getJSONObject(index);
+                    if (operationNodeId(operation).equals(persisted.getString("id")))
+                        persisted.put("remoteModuleId", nativeModuleId);
+                }
+            }
         }
         manifest.put("applicationId", applicationId);
         manifest.put("updatedAt", nowText);
@@ -1044,6 +1060,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         response.putAll(projectWriteGateManager.projectState(applicationId));
         JSONObject manifest = deepCopy(normalizeManifest(workspaceDoc.get("fileTree"), applicationId));
         JSONArray nodes = array(manifest.get("nodes"));
+        enrichDocumentModules(applicationId, nodes);
         if (nodes.stream().anyMatch(value -> "api".equals(object(value).getString("fileType")))) {
             Map<String, String> taskTypes = new HashMap<>();
             for (OptApiDraft draft : optApiDraftDao.listTaskTypesByApplicationId(applicationId)) {
@@ -1075,6 +1092,22 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         response.put("workspaceSync", publicWorkspaceSync);
         return response;
+    }
+
+    /** Native ownership is metadata, not a folder convention or an ontology body requirement. */
+    private void enrichDocumentModules(String applicationId, JSONArray nodes) {
+        if (nodes.stream().noneMatch(value -> isDocumentType(object(value).getString("fileType")))) return;
+        Map<String, String> modules = new HashMap<>();
+        for (ApplicationDocument document : applicationDocumentManager.listDocumentModuleMetadata(applicationId)) {
+            modules.put(document.getDocId(), StringUtils.defaultString(document.getModuleId()));
+        }
+        for (int index = 0; index < nodes.size(); index++) {
+            JSONObject node = nodes.getJSONObject(index);
+            if (!isDocumentType(node.getString("fileType"))) continue;
+            String remoteId = StringUtils.defaultIfBlank(node.getString("remoteId"), node.getString("id"));
+            node.remove("remoteModuleId");
+            if (modules.containsKey(remoteId)) node.put("remoteModuleId", modules.get(remoteId));
+        }
     }
 
     private JSONObject normalizeWorkspaceSync(Object value) {
@@ -1367,7 +1400,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             draft.setDocType(docType);
             draft.setDocName(operation.getNode().getString("name"));
             applicationDocumentManager.saveWorkspaceDocument(draft, currentUser.getUserCode());
-            return null;
+            String moduleId = stored instanceof ApplicationDocument current
+                    ? current.getModuleId() : draft.getModuleId();
+            return StringUtils.defaultString(moduleId);
         }
         if (isPageType(fileType)) {
             PageDraft draft = draftData.toJavaObject(PageDraft.class);

@@ -96,6 +96,8 @@ import {
   type DatabaseVerificationTarget,
 } from './databaseVerification.js';
 import { readOntologyVerification } from './ontologyVerification.js';
+import { ontologySchema, validateOntologySources } from '@shenbi/schema/ontology';
+import { readOntologyWorkspaceReport, type OntologyWorkspaceAccess } from './ontologyWorkspace.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
@@ -252,6 +254,7 @@ interface SharedFileTreeDirectoryNode {
 }
 
 interface SharedFileTreeFileNode {
+  remoteModuleId?: string;
   id: string;
   type: 'file';
   fileType: LocodeArtifactType;
@@ -316,6 +319,8 @@ const MCP_ACTIVITY_RETRY_MAX_MS = 30_000;
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
+  /** Embedded callers reuse their existing synchronized VFS and its read-through cache. */
+  ontologyWorkspace?: OntologyWorkspaceAccess;
   /** Epoch already captured by the embedding host; omitted until the first explicit context read. */
   projectGeneration?: string;
   moduleId?: string;
@@ -782,9 +787,9 @@ export class LocodeArtifactService {
 
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
 
-  /** 服务端结构校验实际使用的唯一 JSON Schema */
+  /** The same browser/Node contract used by the shared document validator. */
   async getOntologySchema(): Promise<unknown> {
-    return await this.client.request('/app/ontology/meta/schema');
+    return structuredClone(ontologySchema);
   }
 
   /** Developer-only reviewed design input. Does not grant runtime action permissions. */
@@ -875,6 +880,25 @@ export class LocodeArtifactService {
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
+    const bodyReport = validateOntologySources([
+      {
+        fileId: 'reviewed-design',
+        name: 'Reviewed design',
+        group: '',
+        definition: selection.input,
+      },
+    ]);
+    const bodyErrors = bodyReport.diagnostics.filter(
+      (diagnostic) => diagnostic.severity === 'error',
+    );
+    if (bodyErrors.length)
+      throw Object.assign(
+        new Error(
+          'The reviewed design has document errors; repair and review it again. ' +
+            bodyErrors.map((d) => `${d.code} ${d.path}: ${d.message}`).join('; '),
+        ),
+        { diagnostics: bodyReport.diagnostics },
+      );
     const fragment = generate(selection.input);
     // These reads are not an atomic snapshot. Reject changes observed during generation;
     // publication must independently revalidate these receipts and storage bindings.
@@ -961,20 +985,71 @@ export class LocodeArtifactService {
     );
   }
 
-  /** 只读检查模块保存内容，返回包含输入指纹、修订、文件归属及诊断的统一报告。 */
+  /** Document-only checks; no API/flow bodies are read and no Java validation is requested. */
   async validateOntologyDraft(applicationId: string, moduleId: string): Promise<unknown> {
-    return await this.client.request(
-      `/app/ontology/draft/validate/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
-      { method: 'POST' },
-    );
+    return await this.readOntologyReport(applicationId, moduleId, false);
   }
 
-  /** 漂移检测：来源工件变更的 stale/broken 诊断（只诊断不修改） */
+  /** Explicit, read-only association checks using the existing workspace index and file reader. */
   async detectOntologyDrift(applicationId: string, moduleId: string): Promise<unknown> {
-    return await this.client.request(
-      `/app/ontology/draft/drift/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
-      { method: 'POST' },
-    );
+    return await this.readOntologyReport(applicationId, moduleId, true);
+  }
+
+  private async readOntologyReport(
+    applicationId: string,
+    moduleId: string,
+    artifacts: boolean,
+    nativeSaved = false,
+  ) {
+    if (applicationId !== this.applicationId || !moduleId.trim())
+      throw new Error('Ontology checking requires the current application and a module identity.');
+    let files: SharedFileTreeFileNode[] = [];
+    const knownRef = (fileId: string): LocodeArtifactRef => {
+      const matches = files.filter((file) => file.remoteId === fileId);
+      if (matches.length !== 1)
+        throw new Error('The artifact is not unique in the authorized workspace.');
+      const file = matches[0]!;
+      return { fileId, fileType: file.fileType, name: file.name, raw: { ...file } };
+    };
+    const workspace: OntologyWorkspaceAccess = (!nativeSaved && this.options.ontologyWorkspace) || {
+      snapshot: async () => {
+        const state = await this.readSharedFileTreeManifest();
+        files = state.manifest.nodes.filter(
+          (node): node is SharedFileTreeFileNode => node.type === 'file',
+        );
+        return {
+          generation: state.projectGeneration,
+          revision: state.workspaceRevision,
+          files: files.map((file) => ({
+            fileId: file.remoteId,
+            fileType: file.fileType,
+            name: file.name,
+            remoteId: file.remoteId,
+            runtimeId: file.remoteId,
+            ...(file.remoteModuleId ? { remoteModuleId: file.remoteModuleId } : {}),
+          })),
+        };
+      },
+      readFile: async (fileId) => {
+        const saved = await this.readResolvedArtifact(knownRef(fileId));
+        return { content: saved.content ?? saved.source, moduleId: saved.ref.moduleId };
+      },
+      readFiles: async (fileIds) => {
+        const refs = fileIds.map(knownRef);
+        const drafts = await this.readDocumentDrafts(refs);
+        return drafts.map((draft, i) => ({
+          fileId: refs[i]!.fileId,
+          content: draft.docContent,
+          moduleId: firstString(draft, ['moduleId']),
+        }));
+      },
+    };
+    const report = await readOntologyWorkspaceReport(workspace, applicationId, moduleId, {
+      artifacts,
+      signal: this.client.requestSignal,
+    });
+    this.projectGeneration.observe(report.generation);
+    return report;
   }
 
   private async loadApplicationContext(): Promise<LocodeApplicationContext> {
@@ -1020,24 +1095,15 @@ export class LocodeArtifactService {
     modules?: Record<string, string>;
   }> {
     const ref = await this.resolveArtifactRef(input);
+    return this.readResolvedArtifact(ref);
+  }
+
+  /** An authorized manifest identity can be reused without fetching the same index per file. */
+  private async readResolvedArtifact(
+    ref: LocodeArtifactRef,
+  ): ReturnType<LocodeArtifactService['readFile']> {
     if (isDocumentArtifact(ref.fileType)) {
-      const result = await this.client.request<{
-        items: Array<{ status: string; draft?: Record<string, unknown> }>;
-      }>(`/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`, {
-        method: 'POST',
-        body: [{ remoteId: ref.fileId, fileType: ref.fileType }],
-      });
-      const draft = result.items[0]?.draft;
-      if (!draft || result.items[0]?.status !== 'ok') throw new Error('Document not found.');
-      const documentType = documentArtifactType(firstString(draft, ['docType']));
-      if (
-        firstString(draft, ['docId']) !== ref.fileId ||
-        firstString(draft, ['applicationId']) !== this.applicationId ||
-        documentType !== ref.fileType
-      )
-        throw new Error(
-          'Document identity, application scope or type differs from the requested artifact.',
-        );
+      const draft = (await this.readDocumentDrafts([ref]))[0]!;
       ref.raw = { ...ref.raw, ...draft };
       ref.name = firstString(draft, ['docName']) ?? ref.name;
       ref.moduleId = firstString(draft, ['moduleId']);
@@ -1097,6 +1163,40 @@ export class LocodeArtifactService {
         typeof raw.flowName === 'string' ? raw.flowName : ref.name,
       ) as unknown as Record<string, unknown>,
     };
+  }
+
+  private async readDocumentDrafts(refs: LocodeArtifactRef[]): Promise<Record<string, unknown>[]> {
+    if (!refs.every((ref) => isDocumentArtifact(ref.fileType)))
+      throw new Error('Document batch contains a non-document artifact.');
+    // The existing workspace API accepts at most 100 identities per batch.
+    if (refs.length > 100) {
+      const batches: LocodeArtifactRef[][] = [];
+      for (let offset = 0; offset < refs.length; offset += 100)
+        batches.push(refs.slice(offset, offset + 100));
+      return (await Promise.all(batches.map((batch) => this.readDocumentDrafts(batch)))).flat();
+    }
+    const result = await this.client.request<{
+      items: Array<{ status: string; draft?: Record<string, unknown> }>;
+    }>(`/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`, {
+      method: 'POST',
+      body: refs.map((ref) => ({ remoteId: ref.fileId, fileType: ref.fileType })),
+    });
+    if (!Array.isArray(result.items) || result.items.length !== refs.length)
+      throw new Error('Document batch identities are incomplete.');
+    return refs.map((ref, index) => {
+      const item = result.items[index];
+      const draft = item?.draft;
+      if (item?.status !== 'ok' || !isRecord(draft)) throw new Error('Document not found.');
+      if (
+        firstString(draft, ['docId']) !== ref.fileId ||
+        firstString(draft, ['applicationId']) !== this.applicationId ||
+        documentArtifactType(firstString(draft, ['docType'])) !== ref.fileType
+      )
+        throw new Error(
+          'Document identity, application scope or type differs from the requested artifact.',
+        );
+      return draft;
+    });
   }
 
   private async readReferencedArtifacts(
@@ -3570,9 +3670,10 @@ export class LocodeArtifactService {
 
   async readOntologyVerification(input: { fileId?: string; path?: string }, signal?: AbortSignal) {
     const evidence = await readOntologyVerification(
-      this.client,
       this.applicationId,
       (value) => this.readFile(value),
+      // Save verification must check native saved module sources; VFS can contain pending edits.
+      (moduleId) => this.readOntologyReport(this.applicationId, moduleId, false, true),
       input,
       signal,
     );
@@ -5472,6 +5573,7 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
   const remoteId = firstString(value, ['remoteId']) ?? id;
   const lastUpdateTime = firstString(value, ['lastUpdateTime']);
   const remoteUpdatedAt = normalizeTimestamp(value.remoteUpdatedAt);
+  const remoteModuleId = firstString(value, ['remoteModuleId']);
   return [
     {
       id,
@@ -5486,6 +5588,7 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
       ...(sortOrder !== undefined ? { sortOrder } : {}),
       ...(lastUpdateTime ? { lastUpdateTime } : {}),
       ...(remoteUpdatedAt !== undefined ? { remoteUpdatedAt } : {}),
+      ...(remoteModuleId ? { remoteModuleId } : {}),
     },
   ];
 }

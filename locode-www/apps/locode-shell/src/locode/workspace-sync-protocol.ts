@@ -35,6 +35,7 @@ export function requireProjectVersion(value: WorkspaceProjectVersion): void {
 }
 
 export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
+  remoteModuleId?: string | undefined;
   id: string;
   type: 'file' | 'directory';
   name: string;
@@ -221,6 +222,7 @@ export function fsNodeToWorkspaceManifestNode(
     parentId: node.parentId,
     ...(node.fileType ? { fileType: node.fileType } : {}),
     ...(node.docType ? { docType: node.docType } : {}),
+    ...(typeof node.remoteModuleId === 'string' ? { remoteModuleId: node.remoteModuleId } : {}),
     ...(node.fileType === 'api' && node.apiTaskType ? { apiTaskType: node.apiTaskType } : {}),
     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
     createdAt: node.createdAt,

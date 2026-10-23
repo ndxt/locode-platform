@@ -6,16 +6,45 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
-import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
-import java.util.List;
 import java.util.Map;
 
 class OntologyDesignReviewTest {
+    @Test
+    void stagingRejectsUncheckedContentEvenWhenTheCallerFetchesNewRevisions() {
+        OntologyManagerImpl manager = new OntologyManagerImpl();
+        OntologyAccess access = Mockito.mock(OntologyAccess.class);
+        OntologyDraftStore store = Mockito.mock(OntologyDraftStore.class);
+        ReflectionTestUtils.setField(manager, "access", access);
+        ReflectionTestUtils.setField(manager, "draftStore", store);
+        Mockito.when(access.requireModule("a", "m", true)).thenReturn(new ApplicationInfo());
+        Mockito.when(access.currentUser()).thenReturn("author");
+        JSONObject current = definition();
+        current.put("displayName", "Saved after the local check");
+        ApplicationDocument root = new ApplicationDocument();
+        root.setDocContent(current.toJSONString());
+        Mockito.when(store.lockDraft("a", "m", null)).thenReturn(root);
+        Mockito.when(store.getDraftDocuments("a", "m")).thenReturn(Map.of("", current));
+        JSONObject newRevisions = JSONObject.of("", 2);
+        Mockito.when(store.getRevisions("a", "m")).thenReturn(newRevisions);
+
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.stageDraft("a", "m", newRevisions, definition()));
+        Assertions.assertThrows(ObjectException.class,
+                () -> manager.stageDraft("a", "m", newRevisions, null));
+        Mockito.verify(store, Mockito.never()).saveLockedDraft(Mockito.any(), Mockito.any(), Mockito.anyString());
+
+        JSONObject checked = JSONObject.parseObject(current.toJSONString());
+        checked.getJSONObject("version").put("state", "approved");
+        checked.put(OntologyDesignReview.FIELD, JSONObject.of("status", "approved"));
+        Assertions.assertEquals("staged", manager.stageDraft("a", "m", newRevisions, checked).getString("status"));
+        Mockito.verify(store).saveLockedDraft(Mockito.eq(root), Mockito.any(), Mockito.eq("author"));
+    }
+
     @Test
     void revisionComparisonSurvivesJsonStorageWithoutCoercingStringsOrIgnoringGroups() {
         Assertions.assertTrue(OntologyDesignReview.sameRevisions(JSONObject.of("", 1L), JSONObject.of("", 1)));
@@ -97,10 +126,8 @@ class OntologyDesignReviewTest {
         OntologyManagerImpl manager = new OntologyManagerImpl();
         OntologyAccess access = Mockito.mock(OntologyAccess.class);
         OntologyDraftStore store = Mockito.mock(OntologyDraftStore.class);
-        OntologyValidationService validator = Mockito.mock(OntologyValidationService.class);
         ReflectionTestUtils.setField(manager, "access", access);
         ReflectionTestUtils.setField(manager, "draftStore", store);
-        ReflectionTestUtils.setField(manager, "ontologyValidationService", validator);
         Mockito.when(access.requireModule("a", "m", true)).thenReturn(new ApplicationInfo());
         Mockito.when(access.currentUser()).thenReturn("session-user");
         ApplicationDocument root = new ApplicationDocument();
@@ -110,10 +137,9 @@ class OntologyDesignReviewTest {
         Mockito.when(store.getDraftDocuments("a", "m"))
                 .thenAnswer(call -> Map.of("", JSONObject.parseObject(root.getDocContent())));
         Mockito.when(store.getRevisions("a", "m")).thenReturn(JSONObject.of("", 1));
-        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(List.of());
         Mockito.doAnswer(call -> { root.setDocContent(((JSONObject) call.getArgument(1)).toJSONString()); return null; })
                 .when(store).saveLockedDraft(Mockito.eq(root), Mockito.any(), Mockito.eq("session-user"));
-        JSONObject stage = manager.stageDraft("a", "m", JSONObject.of("", 1));
+        JSONObject stage = manager.stageDraft("a", "m", JSONObject.of("", 1), store.getMergedDraft("a", "m"));
         JSONObject approval = manager.approveDraft("a", "m", stage.getString("reviewId"), stage.getString("contentHash"), "checked");
         Assertions.assertEquals("session-user", approval.getString("approvedBy"));
         Assertions.assertEquals("approved", JSONObject.parseObject(root.getDocContent()).getJSONObject("version").getString("state"));
@@ -122,26 +148,8 @@ class OntologyDesignReviewTest {
         Assertions.assertEquals(stage.getString("contentHash"), context.getString("contentHash"));
         context.getJSONObject("definition").put("ontologyId", "mutated-copy");
         Assertions.assertEquals("test", JSONObject.parseObject(root.getDocContent()).getString("ontologyId"));
-        List<OntologyDiagnostic> unrelatedImplementation = List.of(new OntologyDiagnostic(
-                "warning", "ONT-IMPL-401", "actions.unrelated.implementation",
-                "Implementation parameters changed", "test"));
-        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(unrelatedImplementation);
-        JSONObject warningContext = manager.getGenerationContext("a", "m");
-        Assertions.assertFalse(warningContext.getBooleanValue("runnable"));
-        Assertions.assertEquals(stage.getString("contentHash"), warningContext.getString("contentHash"));
-        Assertions.assertEquals("inferred", warningContext.getJSONObject("definition")
+        Assertions.assertEquals("inferred", context.getJSONObject("definition")
                 .getJSONObject("provenance").getJSONObject("objects").getJSONObject("request").getString("status"));
-        // A source can disappear without changing the approved model or its revisions.
-        List<OntologyDiagnostic> brokenSources = List.of(new OntologyDiagnostic(
-                "error", "ONT-SEC-502", "$.objects[0].key.source.tableId",
-                "来源不在授权范围内", "OntologySourceScope"));
-        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(brokenSources);
-        Mockito.when(validator.hasBlockingError(brokenSources)).thenReturn(true);
-        Assertions.assertThrows(ObjectException.class, () -> manager.getGenerationContext("a", "m"));
-        Assertions.assertEquals("approved", JSONObject.parseObject(root.getDocContent())
-                .getJSONObject("version").getString("state"));
-        Mockito.when(validator.validateDocuments(Mockito.anyMap())).thenReturn(List.of());
-        Assertions.assertFalse(manager.getGenerationContext("a", "m").getBooleanValue("runnable"));
         JSONObject changed = JSONObject.parseObject(root.getDocContent());
         changed.put("displayName", "edited after review");
         root.setDocContent(changed.toJSONString());
@@ -153,7 +161,7 @@ class OntologyDesignReviewTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.getGenerationContext("a", "m"));
         Mockito.clearInvocations(store);
         Mockito.when(access.requireModule("a", "m", true)).thenThrow(OntologyAccess.denied());
-        Assertions.assertThrows(ObjectException.class, () -> manager.stageDraft("a", "m", JSONObject.of("", 1)));
+        Assertions.assertThrows(ObjectException.class, () -> manager.stageDraft("a", "m", JSONObject.of("", 1), definition()));
         Assertions.assertThrows(ObjectException.class, () -> manager.approveDraft("a", "m", "id", "hash", "checked"));
         Assertions.assertThrows(ObjectException.class, () -> manager.getGenerationContext("a", "m"));
         Mockito.verifyNoInteractions(store);

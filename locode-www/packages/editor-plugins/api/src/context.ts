@@ -143,6 +143,7 @@ export interface PluginFileOption {
 }
 
 export interface PluginFSTreeNode {
+  remoteModuleId?: string | undefined;
   remoteId?: string | undefined;
   id: string;
   name: string;
@@ -150,11 +151,19 @@ export interface PluginFSTreeNode {
   fileType?: string | undefined;
   path: string;
   updatedAt?: number | undefined;
+  docType?: string | undefined;
+  syncStatus?: string | undefined;
+  localRevision?: number | undefined;
+  remoteNodeRevision?: string | undefined;
+  remoteContentRevision?: string | undefined;
+  contentCached?: boolean | undefined;
   children?: PluginFSTreeNode[] | undefined;
 }
 
 export interface PluginFileSystemService {
   listTree?(): Promise<PluginFSTreeNode[]>;
+  /** Observe the existing workspace synchronization lifecycle without polling. */
+  subscribe?: ((listener: () => void) => () => void) | undefined;
   createFile(
     name: string,
     fileType: string,

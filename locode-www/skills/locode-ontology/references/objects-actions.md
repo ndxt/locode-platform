@@ -40,7 +40,7 @@ does not itself grant access or execution permission.
 
 Example: stage5 has flowInfo keyed by FLOW_INST_ID, flowTask keyed by NODE_INST_ID and operationLog keyed by LOG_ID. Tasks and logs reference the flow projection; an operation may have no NODE_INST_ID. These are integration projections, not invented application/leave entities. The three sync/append templates perform writes and do not establish a formal approval lifecycle.
 
-The authoritative machine-readable format is `locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json` in the platform repository, served by the backend as `/ontology/ontology-schema-v1.json`. Retrieve the exact server-side copy with `ontology_schema` before authoring; its HTTP source is `/app/ontology/meta/schema`. Its `x-diagnostic-severity` and `x-diagnostic-code` annotations identify technical tracking checks that require review rather than block requirements design. Do not maintain a second handwritten schema here. If the schema is unavailable, report structural validation pending.
+The authoritative machine-readable format is `locode-www/packages/schema/contracts/ontology/ontology-schema-v1.json`, exported with the shared validator as `@shenbi/schema/ontology`. Retrieve this bundled contract with `ontology_schema` before authoring; it does not request a backend Schema. The IDE, ShenBi tools and standalone Skill CLI execute the same TypeScript document rules. Its `x-diagnostic-severity` and `x-diagnostic-code` annotations identify technical tracking checks that require review rather than block requirements design. Do not maintain a second handwritten schema or validator. If the shared contract is unavailable, report document validation pending.
 
 ## Incremental model editing
 
@@ -53,11 +53,14 @@ For an existing live model in embedded ShenBi:
 3. `Edit` uses automatic workspace synchronization. Pending synchronization is not saved;
    independently `mcp__locode_file__read` the original fileId and compare the intended fields,
    scope and native revision. Matching native content needs no additional artifact commit.
-4. Use `mcp__locode_ontology__validate` and `mcp__locode_ontology__drift` for the saved module
-   with its real applicationId/moduleId; repeated reads are not model changes or approval.
-   Confirm the report's input hash, rules version and revisions describe this native readback.
-   Repair core errors and repeat this loop after edits; retain and describe unresolved tracking
-   warnings without claiming implementation, approval, publication or business execution.
+4. Use `mcp__locode_ontology__validate` for the module's shared TypeScript document checks
+   with its real applicationId/moduleId. Confirm the report's input hash, rules version and
+   revisions describe the same native readback, rather than unsaved or unsynchronized text.
+   Request `mcp__locode_ontology__drift` separately when checking implementations or changed
+   requirement sources; it uses available authorized workspace entries and cached bodies,
+   loading uncached content through the existing file reader. Repair core errors and repeat
+   after edits; retain unresolved associations and their evidence needs. Neither check proves
+   approval, publication or business execution.
 
 The current `artifact_validate`, `artifact_diff` and `artifact_stage` batch schemas do not accept
 ontology. Do not relabel it as another type or stage/commit again after an observed native save.

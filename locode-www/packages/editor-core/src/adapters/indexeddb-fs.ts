@@ -1614,6 +1614,9 @@ export class IndexedDBFileSystemAdapter
       mixVersion(node.name);
       mixVersion(node.type);
       mixVersion(node.fileType);
+      mixVersion(
+        node.remoteModuleId === undefined ? 'unknown-module' : JSON.stringify(node.remoteModuleId),
+      );
       mixVersion(node.sortOrder);
       mixVersion(node.updatedAt);
       mixVersion(contentCached);
@@ -2579,6 +2582,7 @@ export class IndexedDBFileSystemAdapter
     const db = await this.getDB(projectId);
     const transaction = db.transaction(
       [
+        'fs_nodes',
         SYNC_STATE_STORE,
         OUTBOX_STORE,
         OUTBOX_METADATA_STORE,
@@ -2661,6 +2665,13 @@ export class IndexedDBFileSystemAdapter
           });
         }
         const moduleId = options?.modules?.[revision.fileId];
+        if (moduleId !== undefined && !staleReceipt) {
+          const node = await getByKey<FSNodeMetadata>(
+            transaction.objectStore('fs_nodes'),
+            revision.fileId,
+          );
+          if (node) transaction.objectStore('fs_nodes').put({ ...node, remoteModuleId: moduleId });
+        }
         const originalModuleId = String(predecessor.draft?.moduleId ?? '');
         if (moduleId && !staleReceipt && moduleId !== originalModuleId)
           transaction.objectStore(WORKSPACE_META_STORE).put({

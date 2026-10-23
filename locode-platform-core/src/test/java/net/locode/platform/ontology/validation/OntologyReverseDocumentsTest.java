@@ -8,7 +8,6 @@ import net.locode.platform.ontology.binding.MetaTableOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.PageOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.WorkflowOntologyBindingAdapter;
 import net.locode.platform.ontology.reverse.ReverseModelingManager;
-import net.locode.platform.ontology.service.OntologyValidationService;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -27,7 +26,6 @@ class OntologyReverseDocumentsTest {
         ReflectionTestUtils.setField(manager, "workflowAdapter", Mockito.mock(WorkflowOntologyBindingAdapter.class));
         ReflectionTestUtils.setField(manager, "ddeAdapter", Mockito.mock(DdeOntologyBindingAdapter.class));
         ReflectionTestUtils.setField(manager, "pageAdapter", Mockito.mock(PageOntologyBindingAdapter.class));
-        ReflectionTestUtils.setField(manager, "validationService", Mockito.mock(OntologyValidationService.class));
         ApplicationDocument first = new ApplicationDocument();
         first.setDocId("12345678901234567890123456789012");
         first.setDocName("First requirement");
@@ -42,6 +40,7 @@ class OntologyReverseDocumentsTest {
         Assertions.assertEquals(2, choices.size());
         Assertions.assertEquals(first.getDocId(), choices.getJSONObject(0).getString("docId"));
         Assertions.assertFalse(preview.containsKey("requirementBackground"));
+        Assertions.assertFalse(preview.containsKey("diagnostics"), "A fact preview must not claim a document check occurred");
         Assertions.assertFalse(preview.toJSONString().contains(first.getDocContent()));
         Mockito.verify(documents).listDocumentSummaries("app", null, "requirement");
         Mockito.verifyNoMoreInteractions(documents);

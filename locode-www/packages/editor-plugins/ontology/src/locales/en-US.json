@@ -239,7 +239,7 @@
   "modelReview.run.reviewSubmissionIsUnconfirmedRefreshTheBackendStatus": "Review submission is unconfirmed. Refresh the backend status to verify: ",
   "modelReview.run.publicationIsUnconfirmedCheckPublishedVersionsToVerify": "Publication is unconfirmed. Check published versions to verify: ",
   "modelReview.run.requestFailedRetry": "Request failed; retry",
-  "modelReview.unavailable.theBackendDraftIsUndergoingATechnicalCheck": "The backend draft is undergoing a technical check; please wait",
+  "modelReview.unavailable.theBackendDraftIsUndergoingATechnicalCheck": "Checking the document or verifying artifact associations; please wait",
   "modelReview.unavailable.offlineModeConnectToTheBackendBeforeRunning": "Offline mode: connect to the backend before running a technical check",
   "modelReview.unavailable.saveAndSynchronizeTheCurrentFileFirst": "Save and synchronize the current file first",
   "modelReview.unavailable.theModelScopeDiffersFromTheCurrentApplication": "The model scope differs from the current application, or module information is missing",
@@ -281,7 +281,7 @@
   "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "Publishing snapshots the merged backend draft as a new immutable version and rebuilds the dependency index. Agent context and impact analysis switch to that version.",
   "modelReview.view.publishNewVersion": "Publish new version",
   "plugin.readOnlyReason.thisModelIsReadOnly": "This model is read-only",
-  "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "Checking the backend draft; please wait",
+  "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "Submitting the review or publishing; please wait",
   "plugin.onCreate.creationFailed": "Creation failed",
   "plugin.ModelEditor.description.selectAnObjectToEditItsFields": "Select an object to edit its fields",
   "plugin.ModelEditor.title.correctTheJsonFormatFirst": "Correct the JSON format first",
@@ -532,5 +532,14 @@
   "implementationNavigation.unavailable": "The current host cannot resolve or open linked artifacts.",
   "implementationNavigation.notFound": "No authorized workspace API matches this runtime identity. Verify the association; the original value is preserved.",
   "implementationNavigation.ambiguous": "This runtime API identity matches multiple artifacts. Verify the association before navigating.",
-  "implementationNavigation.openFailed": "The linked artifact did not open: {{reason}}. Check its state and access permissions."
+  "implementationNavigation.openFailed": "The linked artifact did not open: {{reason}}. Check its state and access permissions.",
+  "modelsources.nativeScopeUnavailable": "Some ontology groups lack confirmed native module ownership. Complete workspace synchronization and retry; this check has not passed.",
+  "modelsources.nativeScopeMismatch": "The ontology declaration differs from native module ownership. Review it; the original document is preserved.",
+  "validation.checkArtifacts": "Verify artifact associations",
+  "validation.responsibilities": "Technical checks inspect the ontology document. Verify artifact associations separately checks project APIs, workflows and requirement sources. An absent implementation association produces no warning.",
+  "validation.artifacts.unchecked": "Artifact associations have not been checked; this does not mean actions are unimplemented.",
+  "validation.artifacts.checking": "Verifying artifact associations…",
+  "validation.artifacts.complete": "Artifact associations checked against current saved workspace content; unverified associations are retained and reported.",
+  "validation.artifacts.stale": "Artifact association results are stale; verify again when needed.",
+  "validation.artifacts.failed": "Artifact association verification did not complete and must not be treated as passed."
 }

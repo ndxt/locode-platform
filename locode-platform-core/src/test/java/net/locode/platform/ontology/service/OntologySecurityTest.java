@@ -14,6 +14,27 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OntologySecurityTest {
+    @Test void unfinishedOrAmbiguousPolicyMetadataCannotGrantDefinitionDiscovery() {
+        JSONObject definition = JSONObject.parseObject("""
+                {"objects":[null,42,{"id":"open","properties":[null,{"id":"id"}]},
+                  {"id":"restricted","policyRefs":"unfinished"},
+                  {"id":"duplicate","policyRefs":["p"]},
+                  {"id":"badRoles","policyRefs":["bad"]}],
+                 "policies":[false,{"id":"p","object":"duplicate","operations":["discover"],"roles":["reader"]},
+                  {"id":"p","object":"duplicate","operations":["discover"],"roles":[]},
+                  {"id":"bad","object":"badRoles","operations":["discover"],"roles":"unfinished"}],
+                 "actions":[false,{"id":"malformed","target":"open","security":[]},
+                  {"id":"valid","target":"open"}],"links":42,"lifecycles":"unfinished"}
+                """);
+        String original = definition.toJSONString();
+        JSONObject filtered = new OntologyContextPolicy().filter(definition, Set.of("reader"));
+        assertEquals(1, filtered.getJSONArray("objects").size());
+        assertEquals("open", filtered.getJSONArray("objects").getJSONObject(0).getString("id"));
+        assertEquals(1, filtered.getJSONArray("actions").size());
+        assertEquals("valid", filtered.getJSONArray("actions").getJSONObject(0).getString("id"));
+        assertEquals(original, definition.toJSONString());
+    }
+
     @Test void applicationReadScopeAndDeclaredScopeAreChecked() {
         var applications = mock(net.locode.platform.application.service.ApplicationManager.class);
         var modules = mock(net.locode.platform.application.service.ModuleManager.class);

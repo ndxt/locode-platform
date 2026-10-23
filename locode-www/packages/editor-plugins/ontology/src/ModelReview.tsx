@@ -3,7 +3,11 @@ import { ontologyText, OntologyUiError, ontologyErrorText } from './i18n';
 import { Button, Input, Tag } from 'antd';
 import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { projectWriteHeaders, type PluginBackendService } from '@shenbi/editor-plugin-api';
+import {
+  projectWriteHeaders,
+  type PluginBackendService,
+  type PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { localDiagnosticTarget, diagnosticEditState } from './diagnostic-target';
 import type { ModelSource } from './model-sources';
 import { record } from './model-graph';
@@ -126,6 +130,7 @@ export function ModelReview({
   isDirty,
   readOnly,
   backend,
+  filesystem,
   onBusy,
   onReveal,
   onRefresh,
@@ -142,6 +147,7 @@ export function ModelReview({
   isDirty?: boolean | undefined;
   readOnly: boolean;
   backend?: PluginBackendService | undefined;
+  filesystem?: PluginFileSystemService | undefined;
   onBusy: (busy: boolean) => void;
   onReveal?: ((target: string, diagnostic?: OntologyDiagnostic) => void) | undefined;
   onRefresh?: (() => Promise<void>) | undefined;
@@ -155,7 +161,7 @@ export function ModelReview({
   onRemoveTransitions?: ((selectors: LifecycleTransitionSelector[]) => void) | undefined;
   onConfirmInferred?: ((keys: InferredElementKey[]) => void) | undefined;
 }) {
-  useCurrentLocale();
+  const locale = useCurrentLocale();
   const validationState = useSyncExternalStore(validation.subscribe, validation.getSnapshot);
   const [mutationPending, setMutationPending] = useState(false);
   const [expanded, setExpanded] = useState(Boolean(onRender));
@@ -180,8 +186,14 @@ export function ModelReview({
   const currentGeneration = generationStamp(backend);
   useLayoutEffect(() => {
     if (fileId)
-      return validation.bindDocument({ file: { id: fileId, type: 'ontology' }, content, backend });
-  }, [validation, fileId, content, backend, currentGeneration]);
+      return validation.bindDocument({
+        file: { id: fileId, type: 'ontology' },
+        content,
+        backend,
+        filesystem,
+        locale: locale.startsWith('en') ? 'en-US' : 'zh-CN',
+      });
+  }, [validation, fileId, content, backend, filesystem, currentGeneration, locale]);
   const { report, stamp } = validationState;
   const checkedScope =
     report && record(report.definition.scope) ? report.definition.scope : undefined;
@@ -230,9 +242,11 @@ export function ModelReview({
     Boolean(staged.reviewId) &&
     typeof staged.contentHash === 'string' &&
     Boolean(staged.contentHash) &&
-    canonical(staged.draftRevisions) === canonical(checkpoint?.revisions) &&
     !checkpoint?.diagnostics.some((item) => item.severity === 'error');
-  const pending = mutationPending || validationState.status === 'checking';
+  const pending =
+    mutationPending ||
+    validationState.status === 'checking' ||
+    validationState.artifactStatus === 'checking';
   const error = mutationError || validationState.error || '';
   const generationError = projectGenerationErrorCode(error);
   const latest = useRef({ stamp, backendKey, isDirty });
@@ -267,11 +281,16 @@ export function ModelReview({
     onBusy(false);
   }, [stamp]);
 
-  const run = async (action: 'check' | 'submit' | 'publish') => {
+  const run = async (action: 'check' | 'artifacts' | 'submit' | 'publish') => {
     setExpanded(true);
     if (action === 'check') {
       setMutationError('');
       await validation.check(true);
+      return;
+    }
+    if (action === 'artifacts') {
+      setMutationError('');
+      await validation.checkArtifacts();
       return;
     }
     const comment = commentValue();
@@ -329,9 +348,25 @@ export function ModelReview({
     try {
       const headers = projectWriteHeaders(checkpoint.expectedGeneration);
       if (action === 'submit') {
+        // Storage revisions are a submit-time CAS, not a document validation request.
+        const revisions = await backend.request<unknown>(`/app/ontology/draft/revisions/${suffix}`);
+        if (!active()) return;
+        if (
+          !record(revisions) ||
+          !Object.values(revisions).every(
+            (value) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0,
+          )
+        )
+          throw new OntologyUiError('modelReview.run.workspaceRevisionInformationIsIncomplete');
         let reviewId: string;
         let contentHash: string;
-        if (canApprove && record(staged)) {
+        if (
+          record(staged) &&
+          staged.status === 'staged' &&
+          typeof staged.reviewId === 'string' &&
+          typeof staged.contentHash === 'string' &&
+          canonical(staged.draftRevisions) === canonical(revisions)
+        ) {
           reviewId = String(staged.reviewId);
           contentHash = String(staged.contentHash);
         } else {
@@ -340,7 +375,7 @@ export function ModelReview({
             {
               method: 'POST',
               headers,
-              body: { expectedRevisions: checkpoint.revisions },
+              body: { expectedRevisions: revisions, expectedDefinition: checkpoint.definition },
             },
           );
           if (!active()) return;
@@ -351,7 +386,7 @@ export function ModelReview({
             !stagedResult.reviewId ||
             typeof stagedResult.contentHash !== 'string' ||
             !stagedResult.contentHash ||
-            canonical(stagedResult.draftRevisions) !== canonical(checkpoint.revisions)
+            canonical(stagedResult.draftRevisions) !== canonical(revisions)
           )
             throw new OntologyUiError(
               'modelReview.run.theReviewStagingResponseIsIncompleteRefreshThe',
@@ -373,7 +408,7 @@ export function ModelReview({
           approvedResult.status !== 'approved' ||
           approvedResult.reviewId !== reviewId ||
           approvedResult.contentHash !== contentHash ||
-          canonical(approvedResult.draftRevisions) !== canonical(checkpoint.revisions)
+          canonical(approvedResult.draftRevisions) !== canonical(revisions)
         )
           throw new OntologyUiError(
             'modelReview.run.theReviewResponseIsIncompleteRefreshTheBackend',
@@ -488,7 +523,7 @@ export function ModelReview({
   const ownBrokenSources = [
     ...new Set(
       ownDiagnostics.flatMap((item) => {
-        if (item.code !== 'ONT-REF-201') return [];
+        if (item.code !== 'ONT-REF-201' || item.source?.verification === 'unverified') return [];
         const path = brokenSourceContainerPath(item.localPath ?? item.path);
         return path ? [path] : [];
       }),
@@ -499,6 +534,7 @@ export function ModelReview({
     checkpoint?.diagnostics.filter(
       (item) =>
         item.code === 'ONT-REF-201' &&
+        item.source?.verification !== 'unverified' &&
         brokenSourceContainerPath(item.path) &&
         !ownBrokenKeys.has(`${item.code}:${item.path}`),
     ).length ?? 0;
@@ -576,7 +612,7 @@ export function ModelReview({
           {checkpoint ? visibleDiagnostics.length : ontologyText('modelReview.view.unchecked')}
         </Button>
         <ValidationSummary validation={validation} fileId={fileId ?? ''} />
-        <span title={unavailable}>
+        <span title={pending ? unavailable : undefined}>
           <Button
             aria-label={
               pending
@@ -585,7 +621,7 @@ export function ModelReview({
             }
             size="small"
             icon={pending ? <LoaderCircle size={13} className="animate-spin" /> : undefined}
-            disabled={!ready || pending || Boolean(receipt)}
+            disabled={!fileId || pending || Boolean(receipt)}
             onClick={() => {
               void run('check');
             }}
@@ -595,9 +631,20 @@ export function ModelReview({
               : ontologyText('modelReview.view.technicalCheck')}
           </Button>
         </span>
+        <Button
+          size="small"
+          disabled={!fileId || pending || Boolean(receipt)}
+          onClick={() => void run('artifacts')}
+        >
+          {ontologyText('validation.checkArtifacts')}
+        </Button>
       </div>
       {expanded && (
         <div className="ontology-review__details">
+          <p className="ontology-muted">{ontologyText('validation.responsibilities')}</p>
+          <p role="status">
+            {ontologyText(`validation.artifacts.${validationState.artifactStatus}`)}
+          </p>
           {error && <p role="alert">{ontologyErrorText(error)}</p>}
           {error && generationError && (
             <div>

@@ -6,6 +6,12 @@ import { createOntologyStudioPlugin } from './plugin';
 import { inspectorDiagnosticFocus } from './DiagnosticFocus';
 import { OntologySessionStore } from './session-store';
 
+const shared = vi.hoisted(() => ({ result: undefined as unknown }));
+vi.mock('@shenbi/schema/ontology', async (original) => ({
+  ...(await original<object>()),
+  validateOntologySources: vi.fn(() => shared.result),
+}));
+
 describe('diagnostic navigation into the inspector', () => {
   const content = {
     $schema: 'locode.business-ontology/v1',
@@ -34,7 +40,7 @@ describe('diagnostic navigation into the inspector', () => {
       source: { details: ['后台原始详细原因，不重写原值'] },
     }));
     const plugin = createOntologyStudioPlugin();
-    const request = vi.fn(async () => ({
+    shared.result = {
       rulesVersion: 'test',
       inputHash: 'input',
       generation: '7',
@@ -42,7 +48,8 @@ describe('diagnostic navigation into the inspector', () => {
       definition: content,
       diagnostics,
       sources: [{ fileId: 'model', name: 'Model', group: '', definition: content }],
-    }));
+    };
+    const request = vi.fn();
     const { container } = render(
       <>
         {plugin.contributes!.bottomPanelTabs![1]!.render({
@@ -57,6 +64,7 @@ describe('diagnostic navigation into the inspector', () => {
           surface: {},
           environment: {
             pluginContext: {
+              filesystem: { listTree: async () => [], readFile: async () => ({}) },
               backend: {
                 applicationId: 'app',
                 topUnit: 'unit',
@@ -130,9 +138,16 @@ describe('diagnostic navigation into the inspector', () => {
   it('refuses an old cross-file index when the target already has unsaved changes', async () => {
     const store = new OntologySessionStore();
     const origin = store.validation('origin');
+    shared.result = {
+      rulesVersion: 'test',
+      definition: content,
+      diagnostics: [],
+      sources: [{ fileId: 'model', name: 'Model', group: '', definition: content }],
+    };
     origin.configure({
       file: { id: 'origin' },
       content,
+      filesystem: { listTree: async () => [], readFile: async () => ({}) },
       backend: {
         applicationId: 'app',
         topUnit: 'unit',

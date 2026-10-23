@@ -5,6 +5,15 @@ import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { ModelReview } from './ModelReview';
 import { OntologyValidationController, type OntologyValidationReport } from './validation-report';
 
+const shared = vi.hoisted(() => ({ result: undefined as unknown }));
+vi.mock('@shenbi/schema/ontology', async (original) => ({
+  ...(await original<object>()),
+  validateOntologySources: vi.fn(() => {
+    if (shared.result instanceof Error) throw shared.result;
+    return shared.result;
+  }),
+}));
+
 const content = {
   $schema: 'locode.business-ontology/v1',
   ontologyId: 'orders',
@@ -46,8 +55,9 @@ function setup(
     onRemoveTransitions?: (selectors: unknown) => void;
   } = {},
 ) {
+  shared.result = options.response ?? report();
   const values: Record<string, unknown> = {
-    '/app/ontology/draft/validate/app/sales': options.response ?? report(),
+    '/app/ontology/draft/revisions/app/sales': revisions,
     '/app/ontology/draft/stage/app/sales': receipt,
     '/app/ontology/draft/approve/app/sales': { ...receipt, status: 'approved' },
     '/app/ontology/publish/app/sales': { ontologyId: 'orders', version: 3 },
@@ -74,6 +84,7 @@ function setup(
     readOnly: options.readOnly ?? false,
     backend,
     validation,
+    filesystem: { listTree: vi.fn(async () => []), readFile: vi.fn(async () => ({})) } as never,
     onBusy: vi.fn(),
     onRefresh: options.onRefresh,
     onReveal: options.onReveal,
@@ -174,10 +185,8 @@ describe('shared model report and review', () => {
     expect(app.request).not.toHaveBeenCalled();
     check();
     await screen.findByText(/此修订没有诊断/);
-    expect(app.request).toHaveBeenCalledExactlyOnceWith('/app/ontology/draft/validate/app/sales', {
-      method: 'POST',
-      body: { fileId: 'file', content: raw, expectedGeneration: '7' },
-    });
+    expect(app.request).not.toHaveBeenCalled();
+    expect(app.validation.getSnapshot().report?.sources[0]?.definition).toBeDefined();
     expect(submitButton().matches(':disabled')).toBe(true);
     expect(screen.getByText('当前文件编辑内容 + 其他本体文件已保存内容')).toBeTruthy();
   });
@@ -199,7 +208,7 @@ describe('shared model report and review', () => {
     fireEvent.change(screen.getByLabelText('检查范围'), { target: { value: 'module' } });
     expect(screen.getByText(/分组需求已变化/)).toBeTruthy();
     expect(screen.getByText('当前文件 1 条 / 模块 2 条')).toBeTruthy();
-    app.values['/app/ontology/draft/validate/app/sales'] = new Error('网络不可用');
+    shared.result = new Error('工作区正文不可读');
     check();
     await screen.findAllByRole('alert');
     expect(screen.getByText('检查失败，旧结果已过期')).toBeTruthy();
@@ -216,7 +225,7 @@ describe('shared model report and review', () => {
     expect(app.request).toHaveBeenNthCalledWith(2, '/app/ontology/draft/stage/app/sales', {
       method: 'POST',
       headers: { 'X-Project-Generation': '7' },
-      body: { expectedRevisions: revisions },
+      body: { expectedRevisions: revisions, expectedDefinition: content },
     });
     expect(app.request).toHaveBeenLastCalledWith('/app/ontology/draft/approve/app/sales', {
       method: 'POST',
@@ -307,40 +316,30 @@ describe('shared model report and review', () => {
     await screen.findByText(/此修订没有诊断/);
     expect(submitButton().matches(':disabled')).toBe(true);
   });
-  it('rejects an obsolete generation and offers existing version-context recovery', async () => {
-    const app = setup({ response: report({ generation: '8' }) });
+  it('keeps a saved-version conflict actionable through the existing version workbench', async () => {
+    const conflict = Object.assign(new Error('项目已导入或恢复'), {
+      code: 'PROJECT_GENERATION_CHANGED',
+    });
+    const app = setup({ requests: { '/app/ontology/draft/stage/app/sales': conflict } });
     const open = vi.fn(async () => {});
     app.rerender(<ModelReview {...app.props} onOpenVersionWorkbench={open} />);
     check();
+    await fillReview();
+    fireEvent.click(submitButton());
     await screen.findByRole('alert');
-    expect(screen.getByText(/项目已导入或恢复/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '打开版本与发布' }));
     await waitFor(() => expect(open).toHaveBeenCalledTimes(1));
     expect(app.backend.captureProjectGeneration?.()).toBe('7');
-    expect(screen.queryByRole('button', { name: '提交设计评审' })).toBeNull();
+    expect(screen.queryByText(/评审已确认：/)).toBeNull();
   });
-  it('does not create a successful report for malformed responses', async () => {
-    setup({ response: [] });
+  it('does not create a clean report when a workspace source cannot be read', async () => {
+    shared.result = undefined;
+    const app = setup();
+    shared.result = new Error('工作区正文不可读');
     check();
-    expect((await screen.findByRole('alert')).textContent).toContain('诊断响应格式不正确');
+    expect((await screen.findByRole('alert')).textContent).toContain('工作区正文不可读');
     expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
-  });
-  it('keeps later input after a slow earlier response', async () => {
-    let finish!: (value: unknown) => void;
-    const app = setup({
-      response: () =>
-        new Promise((resolve) => {
-          finish = resolve;
-        }),
-    });
-    check();
-    await waitFor(() => expect(app.request).toHaveBeenCalledTimes(1));
-    app.rerender(
-      <ModelReview {...app.props} content={{ ...content, displayName: '新修改' }} isDirty />,
-    );
-    await act(async () => finish(report()));
-    expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
-    expect(app.validation.getSnapshot().report).toBeUndefined();
+    expect(app.request).not.toHaveBeenCalled();
   });
   it('does not change pending inferred facts during design confirmation', async () => {
     const inferred = { ...content, provenance: { objects: { order: { status: 'inferred' } } } };

@@ -34,6 +34,7 @@ export default defineConfig({
         '../editor-plugins/setter/src/test/monaco-tools.mock.tsx',
       ),
       '@shenbi/expression-input': path.resolve(__dirname, '../expression-input/src/index.ts'),
+      '@shenbi/schema/ontology': path.resolve(__dirname, '../schema/contracts/ontology/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../schema/types/index.ts'),
     },
   },

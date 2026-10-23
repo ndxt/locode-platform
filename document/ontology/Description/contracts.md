@@ -23,24 +23,26 @@
 - DOC_ID 为 UUID32，改名和移动不改变文件身份；新建文件同时登记所选 workspace 目录。
 - MODULE_ID 保留模型的业务语义与权限作用域，最大 32 字符。每模块一个顶层逻辑定义；应用通用作用域使用当前应用唯一 MODULE_TYPE='C' 记录的已存真实 moduleId，缺失或多条时阻断，不拼接应用 ID、不按新初始化公式替换已存 C 身份。目录不能授予权限。
 - 顶层模型正文 x-ontology-group 为空，分组模型保存 groupId。DOC_NAME 只是显示文件名，不承担分组身份。
-- OntologyDraftStore 合并当前应用、模块下未删除的 ontology 文档；跨组引用在合并后校验。分组不是候选隔离机制。
+- OntologyDraftStore 为存储/评审合并当前应用、模块下未删除的 ontology 文档；正文规则在共享 TypeScript 模块中先检查各源再合并检查跨组引用。分组不是候选隔离机制。
 - 合并以默认文件为基底，按分组 key 排序追加 objects/links/actions/policies/lifecycles/functions/projections。策略可在当前分组文件创建，重复 ID 报错，不覆盖；groups/valueTypes 仍由默认文件维护。策略没有 group 字段，归属从 workspace 文档索引和 x-ontology-group 读取。
 - 分组 policies 参与合并，已声明的 policies.object 仍校验引用；同一策略可关联不同对象的动作，产生待复核警告，不授予执行权限。
 - ontoCandidate 独立保存 candidateId、revision、内容 hash、来源、评审及历史，只有经确认后才用于模型或生成。列表在数据库限定应用/模块/类型和删除状态，按 DOC_NAME、DOC_ID 稳定分页，只读取当前页正文并返回摘要字段。
 - 文件保存走 workspace 内容修订检查；领域 API 走 OntologyDocumentStore，按 workspace、模块、文档的顺序加锁。正文与 workspace 同一事务更新，修改正文会推进修订并使过期批准失效。内部 workspace 提交继承同事务项目门禁已验证的原 generation（包括 `0`），无有效 scope 时拒绝；不得重新读取当前代数填充旧任务。
 - 来源和需求引用使用真实工件 ID 与版本/hash；正文、workspace、发布快照不代替 Git 实际提交。
 
+workspace snapshot、changes 与写入回执复用原清单元数据，将 `F_APPLICATION_DOCUMENT.MODULE_ID` 投影为 `remoteModuleId`，不为模块归属加载所有正文。字符串（含空串）表示已观察到的原生归属，字段缺省表示尚未取得该信息；分组正文可以不重复声明 scope。编辑器与 ShenBi 据此限定同模块来源，不能根据目录或未知 scope 混入其他模块。该字段不授予权限，后端仍以原生文档身份和 scope 核对权限，忽略客户端伪造的归属值。
+
 ## 3. 发布快照
 
 F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应用、模块、语义 slug 使用 SHA-256 派生，规则见 OntologyIdentity；JSON 内 ontologyId 保留模块内的语义 slug。
 
-发布前检查合并模型、范围、来源、草稿修订与有效评审；快照及依赖写入同一事务。版本通过作用域锁串行分配，失败不留下部分发布结果。最新版本查询在数据库中选取最大 published 版本，历史查询才读取全部指定模型版本。
+发布前界面要求当前共享正文报告无 error；后端独立核对原生存储范围、权限、草稿修订与有效评审/hash，不重复执行正文规则。快照及依赖写入同一事务，版本通过作用域锁串行分配，失败不留下部分结果。最新版本在数据库选取最大 published 版本，历史查询才读取全部指定版本。
 
 准确 DDL 维护在 [p10_create_f_ontology.sql](../../../locode-background-apis/deploy/sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
 
 发布触发与历史版本（2026-09-29 核实，同日接入前端）：
 
-- 发布入口：编辑器设计评审后调用 `POST /app/ontology/publish/{applicationId}/{moduleId}`。门禁链为 stage → approve → publish；评审回执绑定真实内容 hash 与完整分组修订，发布重新使用统一规则，只有 error 阻断。warning 保留供复核，不要求独立确认位，不把 inferred 自动升错。MCP 发布工具仍为下一步待办。
+- 发布入口：编辑器设计评审后调用 `POST /app/ontology/publish/{applicationId}/{moduleId}`。门禁链为 stage → approve → publish；stage 以 expectedDefinition 对比本次检查正文，评审回执绑定真实内容 hash 与完整分组修订。前端 error 阻止设计提交，warning 供复核；后台只负责可信存储、权限和版本一致性，不把 inferred 自动升错。MCP 发布工具仍为下一步待办。
 - 历史版本目前无生产读取者：`listVersions` 仅 REST 暴露，编辑器插件与 MCP 工具均未调用；Agent 上下文、影响分析作用域取最新 published。历史行保存发布人、时间、来源草稿、依赖 hash 与设计回执用于审计；重新发布总是从草稿进行。
 - 若历史版本要服务 AI/Agent（如两次发布间的演进对比上下文），需先设计对应消费端；不为此预建能力。
 
@@ -48,7 +50,7 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；Agent 上下文读取发布 JSON。
 
-依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域。查询必须经过服务端授权，反向查询不能暴露其他租户的引用。来源漂移诊断不会改写不可变发布定义。
+依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域；抽取状态为 declared，表示声明而非已验证实现。查询经过服务端授权，反向查询不能暴露其他租户的引用。按需核对结果不会改写不可变发布定义或删除已有线索。
 
 版本行为与消费现状（2026-09-29 核实）：
 
@@ -56,8 +58,8 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 - 影响分析含义：本体元素（object/property/link/action/lifecycle/policy/projection）与来源工件（table/column/relation/dde-api/workflow/page/check-rule/requirement 等）的双向依赖图。四个 REST 端点：`/app/ontology/impact/source|element|analyze/source|analyze/element`。
   - 反向（来源工件变更 → 受影响本体元素 + 下游实现工件 dde-api/workflow/function + 投影工件 page/api/mcp-tool + broken/stale 分级 + 建议发布顺序 ontology→policy→implementation→projection）。
   - 正向（本体元素 → 依赖资源清单；action 额外返回效果与外部系统）。
-  - 与漂移检测互补：drift 诊断"本体声明 vs 工件当前状态"差异（读草稿）；impact 在发布依赖图上导航（读本表）。
-- 消费现状：无编辑器页面、无 MCP 工具调用 impact 端点；能力已实现（含集成测试）但未接入任何用户或 Agent 界面。Agent 接入形态（方向与修改场景的对应、analyzeElement 返回清单、analyze→validate/drift→发布刷新闭环）见 [影响分析接入方向](architecture.md#影响分析的接入方向尚未实施)。
+  - 与按需工件核对互补：共享 TypeScript 核对“本体声明 vs 当前可观察的工件保存状态”（读草稿与 workspace）；impact 在发布依赖图上导航（读本表）。
+- 消费现状：无编辑器页面、无 MCP 工具调用 impact 端点；能力已实现（含集成测试）但未接入任何用户或 Agent 界面。Agent 接入形态（方向与修改场景的对应、analyzeElement 返回清单、影响查询→共享正文检查/工件核对→发布刷新闭环）见 [影响分析接入方向](architecture.md#影响分析的接入方向尚未实施)。
 
 ## 5. 版本仓库文件布局
 

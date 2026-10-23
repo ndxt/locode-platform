@@ -2,6 +2,7 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import net.locode.platform.ontology.po.OntologyDefine;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -49,44 +50,44 @@ public class OntologyContextService {
         Set<String> matchedObjects = new HashSet<>();
         for (JSONObject object : visibleObjects) {
             if (matchesKeyword(object, search)) {
-                matchedObjects.add(object.getString("id"));
+                matchedObjects.add(OntologyDocumentValues.text(object, "id"));
             }
         }
         JSONObject context = new JSONObject();
         putMetadata(context, ontologyId, snapshot);
-        context.put("displayName", definition.getString("displayName"));
+        context.put("displayName", OntologyDocumentValues.text(definition, "displayName"));
         JSONArray objects = new JSONArray();
         List<JSONObject> objectItems = new ArrayList<>();
         List<JSONObject> actionItems = new ArrayList<>();
         for (JSONObject object : visibleObjects) {
-            if (!matchedObjects.contains(object.getString("id"))) {
+            if (!matchedObjects.contains(OntologyDocumentValues.text(object, "id"))) {
                 continue;
             }
             JSONObject item = new JSONObject();
-            item.put("id", object.getString("id"));
-            item.put("displayName", object.getString("displayName"));
-            item.put("description", object.getString("description"));
-            item.put("aliases", object.getJSONArray("aliases"));
-            item.put("group", object.getString("group"));
-            JSONObject key = object.getJSONObject("key");
-            item.put("key", key == null ? null : key.getJSONArray("properties"));
+            item.put("id", OntologyDocumentValues.text(object, "id"));
+            item.put("displayName", OntologyDocumentValues.text(object, "displayName"));
+            item.put("description", OntologyDocumentValues.text(object, "description"));
+            item.put("aliases", OntologyDocumentValues.array(object, "aliases"));
+            item.put("group", OntologyDocumentValues.text(object, "group"));
+            JSONObject key = OntologyDocumentValues.object(object, "key");
+            item.put("key", key == null ? null : OntologyDocumentValues.array(key, "properties"));
             objectItems.add(item);
         }
         context.put("objects", objects);
         JSONArray actions = new JSONArray();
         for (JSONObject action : array(definition, "actions")) {
             if (!matchesAction(action, search)
-                    && !matchedObjects.contains(action.getString("target"))) {
+                    && !matchedObjects.contains(OntologyDocumentValues.text(action, "target"))) {
                 continue;
             }
             JSONObject item = new JSONObject();
-            item.put("id", action.getString("id"));
-            item.put("displayName", action.getString("displayName"));
-            item.put("description", action.getString("description"));
-            item.put("kind", action.getString("kind"));
-            item.put("target", action.getString("target"));
-            JSONObject security = action.getJSONObject("security");
-            item.put("risk", security == null ? null : security.getString("risk"));
+            item.put("id", OntologyDocumentValues.text(action, "id"));
+            item.put("displayName", OntologyDocumentValues.text(action, "displayName"));
+            item.put("description", OntologyDocumentValues.text(action, "description"));
+            item.put("kind", OntologyDocumentValues.text(action, "kind"));
+            item.put("target", OntologyDocumentValues.text(action, "target"));
+            JSONObject security = OntologyDocumentValues.object(action, "security");
+            item.put("risk", security == null ? null : OntologyDocumentValues.text(security, "risk"));
             actionItems.add(item);
         }
         context.put("actions", actions);
@@ -138,12 +139,12 @@ public class OntologyContextService {
         }
         JSONObject detail = object.clone();
         // hide 属性不进上下文
-        JSONArray properties = detail.getJSONArray("properties");
+        JSONArray properties = OntologyDocumentValues.rows(detail, "properties");
         if (properties != null) {
             JSONArray visible = new JSONArray();
             for (int i = 0; i < properties.size(); i++) {
                 if (visible.size() >= MAX_LIMIT) { break; }
-                JSONObject property = properties.getJSONObject(i);
+                JSONObject property = OntologyDocumentValues.object(properties, i);
                 visible.add(property);
             }
             detail.put("properties", visible);
@@ -181,7 +182,7 @@ public class OntologyContextService {
         putMetadata(result, ontologyId, snapshot);
         JSONObject center = new JSONObject();
         center.put("id", objectId);
-        center.put("displayName", object.getString("displayName"));
+        center.put("displayName", OntologyDocumentValues.text(object, "displayName"));
         result.put("object", center);
         JSONArray neighbors = new JSONArray();
         int boundedDepth = depth <= 1 ? 1 : Math.min(depth, 2);
@@ -204,19 +205,19 @@ public class OntologyContextService {
             if (current.depth() >= maxDepth) {
                 continue;
             }
-            JSONArray links = definition.getJSONArray("links");
+            JSONArray links = OntologyDocumentValues.rows(definition, "links");
             if (links == null) {
                 continue;
             }
             for (int i = 0; i < links.size() && result.size() < limit; i++) {
-                JSONObject link = links.getJSONObject(i);
+                JSONObject link = OntologyDocumentValues.object(links, i);
                 String other = null;
                 String direction = null;
-                if (StringUtils.equals(current.objectId(), link.getString("from"))) {
-                    other = link.getString("to");
+                if (StringUtils.equals(current.objectId(), OntologyDocumentValues.text(link, "from"))) {
+                    other = OntologyDocumentValues.text(link, "to");
                     direction = "out";
-                } else if (StringUtils.equals(current.objectId(), link.getString("to"))) {
-                    other = link.getString("from");
+                } else if (StringUtils.equals(current.objectId(), OntologyDocumentValues.text(link, "to"))) {
+                    other = OntologyDocumentValues.text(link, "from");
                     direction = "in";
                 }
                 if (StringUtils.isBlank(other)) {
@@ -228,14 +229,14 @@ public class OntologyContextService {
                 }
                 int nextDepth = current.depth() + 1;
                 result.add(new JSONObject()
-                        .fluentPut("linkId", link.getString("id"))
-                        .fluentPut("linkName", link.getString("displayName"))
+                        .fluentPut("linkId", OntologyDocumentValues.text(link, "id"))
+                        .fluentPut("linkName", OntologyDocumentValues.text(link, "displayName"))
                         .fluentPut("direction", direction)
                         .fluentPut("depth", nextDepth)
-                        .fluentPut("cardinality", link.getString("cardinality"))
+                        .fluentPut("cardinality", OntologyDocumentValues.text(link, "cardinality"))
                         .fluentPut("object", new JSONObject()
                                 .fluentPut("id", other)
-                                .fluentPut("displayName", neighborObject.getString("displayName"))));
+                                .fluentPut("displayName", OntologyDocumentValues.text(neighborObject, "displayName"))));
                 queue.add(new NeighborStep(other, nextDepth));
             }
         }
@@ -263,7 +264,7 @@ public class OntologyContextService {
         }
         result.put("truncated", true);
         for (String field : new String[]{"neighbors", "actions", "links", "objects", "valueTypes"}) {
-            JSONArray items = result.getJSONArray(field);
+            JSONArray items = OntologyDocumentValues.array(result, field);
             while (items != null && !items.isEmpty()) {
                 items.remove(items.size() - 1);
                 if (result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= budget) {
@@ -271,8 +272,8 @@ public class OntologyContextService {
                 }
             }
         }
-        JSONObject object = result.getJSONObject("object");
-        JSONArray properties = object == null ? null : object.getJSONArray("properties");
+        JSONObject object = OntologyDocumentValues.object(result, "object");
+        JSONArray properties = object == null ? null : OntologyDocumentValues.rows(object, "properties");
         while (properties != null && !properties.isEmpty()) {
             properties.remove(properties.size() - 1);
             if (result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= budget) {
@@ -324,16 +325,16 @@ public class OntologyContextService {
         if (StringUtils.isBlank(keyword)) {
             return true;
         }
-        if (StringUtils.containsIgnoreCase(object.getString("id"), keyword)
-                || StringUtils.containsIgnoreCase(object.getString("displayName"), keyword)
-                || StringUtils.containsIgnoreCase(object.getString("group"), keyword)
-                || StringUtils.containsIgnoreCase(object.getString("description"), keyword)) {
+        if (StringUtils.containsIgnoreCase(OntologyDocumentValues.text(object, "id"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(object, "displayName"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(object, "group"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(object, "description"), keyword)) {
             return true;
         }
-        JSONArray aliases = object.getJSONArray("aliases");
+        JSONArray aliases = OntologyDocumentValues.array(object, "aliases");
         if (aliases != null) {
             for (int i = 0; i < aliases.size(); i++) {
-                if (StringUtils.containsIgnoreCase(aliases.getString(i), keyword)) {
+                if (StringUtils.containsIgnoreCase(OntologyDocumentValues.text(aliases, i), keyword)) {
                     return true;
                 }
             }
@@ -343,10 +344,10 @@ public class OntologyContextService {
 
     private boolean matchesAction(JSONObject action, String keyword) {
         return StringUtils.isBlank(keyword)
-                || StringUtils.containsIgnoreCase(action.getString("id"), keyword)
-                || StringUtils.containsIgnoreCase(action.getString("displayName"), keyword)
-                || StringUtils.containsIgnoreCase(action.getString("target"), keyword)
-                || StringUtils.containsIgnoreCase(action.getString("description"), keyword);
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(action, "id"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(action, "displayName"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(action, "target"), keyword)
+                || StringUtils.containsIgnoreCase(OntologyDocumentValues.text(action, "description"), keyword);
     }
 
     private record DefinitionSnapshot(JSONObject definition, int version, String dependencyHash) {
@@ -356,29 +357,29 @@ public class OntologyContextService {
     }
 
     private List<JSONObject> array(JSONObject definition, String field) {
-        JSONArray values = definition.getJSONArray(field);
-        return values == null ? List.of() : values.toJavaList(JSONObject.class);
+        JSONArray values = OntologyDocumentValues.array(definition, field);
+        return values == null ? List.of() : values.stream().filter(JSONObject.class::isInstance).map(JSONObject.class::cast).toList();
     }
 
     private boolean isInferred(JSONObject definition, String category, String elementId) {
-        JSONObject provenance = definition.getJSONObject("provenance");
+        JSONObject provenance = OntologyDocumentValues.object(definition, "provenance");
         if (provenance == null) {
             return false;
         }
-        JSONObject categoryMap = provenance.getJSONObject(category);
+        JSONObject categoryMap = OntologyDocumentValues.object(provenance, category);
         if (categoryMap == null) {
             return false;
         }
-        JSONObject entry = categoryMap.getJSONObject(elementId);
-        return entry != null && "inferred".equals(entry.getString("status"));
+        JSONObject entry = OntologyDocumentValues.object(categoryMap, elementId);
+        return entry != null && "inferred".equals(OntologyDocumentValues.text(entry, "status"));
     }
 
     private JSONObject findObject(JSONObject definition, String objectId) {
-        JSONArray objects = definition.getJSONArray("objects");
+        JSONArray objects = OntologyDocumentValues.rows(definition, "objects");
         if (objects != null) {
             for (int i = 0; i < objects.size(); i++) {
-                JSONObject object = objects.getJSONObject(i);
-                if (StringUtils.equals(objectId, object.getString("id"))) {
+                JSONObject object = OntologyDocumentValues.object(objects, i);
+                if (StringUtils.equals(objectId, OntologyDocumentValues.text(object, "id"))) {
                     return object;
                 }
             }
@@ -388,12 +389,12 @@ public class OntologyContextService {
 
     private JSONArray linksOf(JSONObject definition, String objectId) {
         JSONArray result = new JSONArray();
-        JSONArray links = definition.getJSONArray("links");
+        JSONArray links = OntologyDocumentValues.rows(definition, "links");
         if (links != null) {
             for (int i = 0; i < links.size(); i++) {
-                JSONObject link = links.getJSONObject(i);
-                if (StringUtils.equals(objectId, link.getString("from"))
-                        || StringUtils.equals(objectId, link.getString("to"))) {
+                JSONObject link = OntologyDocumentValues.object(links, i);
+                if (StringUtils.equals(objectId, OntologyDocumentValues.text(link, "from"))
+                        || StringUtils.equals(objectId, OntologyDocumentValues.text(link, "to"))) {
                     result.add(link);
                 }
             }
@@ -403,19 +404,19 @@ public class OntologyContextService {
 
     private JSONArray valueTypesOf(JSONObject definition, JSONObject object) {
         Set<String> refs = new HashSet<>();
-        JSONArray properties = object.getJSONArray("properties");
+        JSONArray properties = OntologyDocumentValues.rows(object, "properties");
         if (properties != null) {
             for (JSONObject property : properties.toJavaList(JSONObject.class)) {
-                if (StringUtils.isNotBlank(property.getString("enumRef"))) {
-                    refs.add(property.getString("enumRef"));
+                if (StringUtils.isNotBlank(OntologyDocumentValues.text(property, "enumRef"))) {
+                    refs.add(OntologyDocumentValues.text(property, "enumRef"));
                 }
             }
         }
         JSONArray result = new JSONArray();
-        JSONArray types = definition.getJSONArray("valueTypes");
+        JSONArray types = OntologyDocumentValues.rows(definition, "valueTypes");
         if (types != null) {
             for (JSONObject type : types.toJavaList(JSONObject.class)) {
-                if (refs.contains(type.getString("id")) && !isInferred(definition, "valueTypes", type.getString("id"))) {
+                if (refs.contains(OntologyDocumentValues.text(type, "id")) && !isInferred(definition, "valueTypes", OntologyDocumentValues.text(type, "id"))) {
                     JSONObject item = new JSONObject();
                     for (String field : List.of("id", "type", "values", "format", "unit", "pattern")) {
                         if (type.containsKey(field)) { item.put(field, type.get(field)); }
@@ -430,7 +431,7 @@ public class OntologyContextService {
     private JSONArray actionsOf(JSONObject definition, String objectId) {
         JSONArray result = new JSONArray();
         for (JSONObject action : array(definition, "actions")) {
-            if (StringUtils.equals(objectId, action.getString("target"))) {
+            if (StringUtils.equals(objectId, OntologyDocumentValues.text(action, "target"))) {
                 result.add(action);
             }
         }
@@ -438,11 +439,11 @@ public class OntologyContextService {
     }
 
     private JSONObject lifecycleOf(JSONObject definition, String objectId) {
-        JSONArray lifecycles = definition.getJSONArray("lifecycles");
+        JSONArray lifecycles = OntologyDocumentValues.rows(definition, "lifecycles");
         if (lifecycles != null) {
             for (int i = 0; i < lifecycles.size(); i++) {
-                JSONObject lifecycle = lifecycles.getJSONObject(i);
-                if (StringUtils.equals(objectId, lifecycle.getString("object"))) {
+                JSONObject lifecycle = OntologyDocumentValues.object(lifecycles, i);
+                if (StringUtils.equals(objectId, OntologyDocumentValues.text(lifecycle, "object"))) {
                     return lifecycle;
                 }
             }

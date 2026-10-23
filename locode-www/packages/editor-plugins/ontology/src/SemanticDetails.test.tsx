@@ -12,7 +12,7 @@ const model = JSON.parse(
   readFileSync(
     resolve(
       import.meta.dirname,
-      '../../../../../locode-platform-core/src/test/resources/ontology/fixtures/ontology-typical.json',
+      '../../../schema/contracts/ontology/fixtures/ontology-typical.json',
     ),
     'utf8',
   ),

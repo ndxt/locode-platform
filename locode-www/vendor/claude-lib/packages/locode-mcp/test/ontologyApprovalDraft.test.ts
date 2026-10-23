@@ -9,17 +9,26 @@ import {
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
 
-const source = { serviceId: 'db', tableId: 'table' };
+const source = { kind: 'table', serviceId: 'db', tableId: 'table' };
 function model() {
   return {
+    ...{
+      $schema: 'locode.business-ontology/v1',
+      displayName: 'Fixture',
+      scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+      version: { number: 1, baseVersion: 0, state: 'draft' },
+    },
     ontologyId: 'expense',
     objects: [
       {
         id: 'expense',
+        displayName: 'Expense',
         key: { properties: ['id'], source },
         properties: ['id', 'owner', 'status'].map((id) => ({
           id,
-          source: { ...source, column: id },
+          displayName: id,
+          type: 'string',
+          source: { ...source, kind: 'column', column: id },
         })),
       },
     ],
@@ -35,6 +44,7 @@ function model() {
     actions: [
       {
         id: 'accept',
+        displayName: 'Accept',
         target: 'expense',
         kind: 'command',
         effects: [{ kind: 'state', property: 'status', to: 'accepted' }],

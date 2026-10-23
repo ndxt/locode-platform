@@ -16,6 +16,7 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
+      "@shenbi/schema/ontology": ["packages/schema/contracts/ontology/index.ts"],
       "@shenbi/schema": ["packages/schema/types/index.ts"],
       "@shenbi/engine": ["packages/engine/src/index.ts"],
       "@shenbi/editor-core": ["packages/editor-core/src/index.ts"],

@@ -7,7 +7,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
-import net.locode.platform.ontology.validation.OntologyJsonSchema;
+import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -388,7 +388,7 @@ final class ProjectSnapshotReferences {
                 JSONObject reference = object(entry.get(field), path + "." + field, collector);
                 if ("actions".equals(collection)) {
                     // Pending metadata is preserved during import/export, never remapped as a verified reference.
-                    if (OntologyJsonSchema.hasCanonicalActionBinding(reference)) {
+                    if (OntologyDocumentValues.hasImplementationReference(reference)) {
                         String kind = reference.getString("kind");
                         if ("dde-api".equals(kind)) collector.add("api", reference.get("optApiId"), path + ".implementation.optApiId", null);
                         if ("workflow".equals(kind)) {

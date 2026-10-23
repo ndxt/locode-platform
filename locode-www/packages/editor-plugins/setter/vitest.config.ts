@@ -18,6 +18,10 @@ export default defineConfig({
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
       '@shenbi/expression-input': path.resolve(__dirname, '../../expression-input/src/index.ts'),
       '@shenbi/monaco-tools': path.resolve(__dirname, 'src/test/monaco-tools.mock.tsx'),
+      '@shenbi/schema/ontology': path.resolve(
+        __dirname,
+        '../../schema/contracts/ontology/index.ts',
+      ),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
     },
   },

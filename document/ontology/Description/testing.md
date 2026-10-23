@@ -4,7 +4,7 @@
 
 ## 自动化资源
 
-共享真源：[三份定义夹具](../../../locode-platform-core/src/test/resources/ontology/fixtures/)、[隔离业务统计oracle](../../../locode-platform-core/src/test/resources/ontology/acceptance/scenario.fixture.json)、[需求及回执](../../../locode-platform-core/src/test/resources/ontology/acceptance/)、[需求DOCX](../../../locode-platform-core/src/test/resources/ontology/source/oil-warehouse-mag.docx)。OntologyCloseoutTest/ManualTest及前端SemanticDetails读取同一真源。
+共享正文契约与测试：[共享 TypeScript 与定义夹具](../../../locode-www/packages/schema/contracts/ontology/)。后端存储/事务的业务验收资源仍为 [隔离统计 oracle](../../../locode-platform-core/src/test/resources/ontology/acceptance/scenario.fixture.json)、[需求及回执](../../../locode-platform-core/src/test/resources/ontology/acceptance/)、[需求DOCX](../../../locode-platform-core/src/test/resources/ontology/source/oil-warehouse-mag.docx)。资源各保留一份，正文规则不再由 Java 测试副本执行。
 
 工具：[core test/scripts/ontology](../../../locode-platform-core/src/test/scripts/ontology/)。离线node validate-ontology-acceptance-fixture.mjs及对应node --test覆盖金额/ID/孤儿明细/合法旅程/时区/异常/聚合去重，只证明oracle一致性，不调用业务。
 
@@ -12,30 +12,30 @@ Run-OntologyTests.ps1默认既有本体回归；-MySql要求ONTOLOGY*TEST_MYSQL_
 
 ## 统一检查回归
 
-- 后端 `OntologyAnalysisValidationTest`、`CrossArtifactValidatorTest`：可选建模字段、保留的结构/内部引用错误、警告级语义提示、结构隔离与原文不变。`OntologyValidationReportServiceTest` 覆盖当前文件替换、跨分组引用/重复 ID、来源归属、非法原文、快照过期、稳定指纹和零写入。
-- `OntologyImplementationTrackingTest`：未知实现和不完整技术属性按 Schema 注解合并 warning、原值不变、缺省零问题、容器类型错误仍阻断、正式 API 节点存在/失效、节点绑定不套用整 API 入参，以及附带备注的已识别绑定仍保留父 API 依赖。导入引用回归区分原样保留的未知线索和需要真实映射的正式关联。
-- `OntologySourceScopeTest`：已知授权来源变化产生 warning；未知或越权拒绝，且不读取实现/需求详情。需求内容变化进入同一报告，不只在发布时发现。
+- `packages/schema/contracts/ontology/validation.test.ts`：正文 Schema、分组先检后合并、内部引用/重复 ID、语义及凭据检查、109/407 双语及文件归属、未绑定零告警、坏容器隔离和输入不变。原 Java 纯规则类与专属测试移除，不保留双规则。
+- `artifact-validation.test.ts`：主动核对才加载 API/flow/page/需求正文，节点与接口参数边界、需求锚点/hash、指定正式版本待核实、清单缺失/不可见/失败不当删除，未知关联原样保留。
+- 后端 `OntologyDocumentStorageBoundaryTest`、导入引用和上下文权限回归：畸形草稿安全读取、已有未知关联保留、declared 索引、原生 scope 与权限、评审内容一致性；不再通过 Java 返回正文诊断。
 - `OntologyDesignReviewTest`、持久化/控制器/导入及 generation 测试保留真实回执、hash、并发和作用域保护；没有 warning 二次确认或 inferred 自动确认。
-- 前端 `validation-report.test.ts`、`ModelReview.test.tsx`、宿主 `AppShell.test.tsx`：单请求、校验发布诊断与文件徽标共用报告、文件/模块过滤、未保存/非法 JSON、首开代数初始化、失败/过期、旧响应丢弃、已保存版本评审保护及诊断通知。`Console.bottom-panel.test.tsx`、`useBottomPanel.test.tsx` 覆盖本体仅保留设计及校验发布领域标签，并拒绝旧问题标签请求。图投影/创建/表单测试不维护第二份业务校验。
+- 前端 `validation-report.test.ts`、`model-sources.test.ts`、`ModelReview.test.tsx` 和宿主测试：正文检查零后端校验请求、warm VFS 缓存复用、按需工件读取、首次缓存水合不误判改稿、连续通知及检查结束窗口不丢失来源变化、无关工件事件不重读正文、未保存/非法 JSON、迟到响应拒收和 expectedDefinition 评审 CAS。同步回归覆盖旧快照缺少模块字段、曾误标升级完成的缓存、相同修订下的重启/增量恢复及读取失败；复用原快照通道，不新增轮询。控制台与定位仍共用同一报告，不在表单复制语义规则。
 - `diagnostic-navigation.test.tsx`、`SemanticRuleForm.diagnostic.test.tsx`：从诊断列表到检查器的精确字段标记、高级 JSON 原值、重复定位重开分组、输入保持、编辑/报告过期后清除，以及跨文件已有未保存修改时拒绝旧索引。隔离 Preview `ontology-diagnostic-focus.spec.ts` 实际浏览器覆盖普通属性、参数折叠区与高级 JSON，等待动画结束后检查完整问题区域可见；`ontology.spec.ts` 覆盖新控制台标签顺序与原有诊断筛选/失败流程。
 - `ModelInspector.repair.test.tsx`、`DiagnosticDetails.test.tsx`、`implementation-navigation.test.ts`：原关联及扩展保留、局部无效 JSON 不污染正文、应用/取消/原生保存、owner 聚合警告可直接修复、具体原因安全展示和双语切换、运行身份唯一映射到工件及节点。`ontology-property-repair.spec.ts` 在隔离内存环境完成定位→编辑→应用→单次撤销/重做→保存→真正关闭并重开→全文核对→重检；取消后再次编辑与切换元素保留未应用输入也必须实际浏览器通过。
-- MCP `ontologyVerification.test.ts` 与 Max/Mini 的 ontology-intent 回归：新报告、输入/修订/代数核对，warning 允许跟踪，旧数组响应和陈旧证据拒绝；无本体工件路径不新增门禁。
+- MCP `ontologyDocumentChecks.test.ts`、`ontologyVerification.test.ts`、Browser 桥接及 Max/Mini ontology-intent 回归：同源规则、缓存读与按需资源核对、保存后原生身份/全文/修订验证、warning 与原关联保留、明确拒绝陈旧或不完整证据；无本体工件路径不新增门禁。Skill CLI 独立安装测试证明无需 workspace/node_modules/外部 Schema 也执行同一规则。
 
 从仓库根使用 JDK 17 运行 `Run-OntologyTests.ps1`。额外按改动运行导入及 workspace generation 类；不要把 `-DskipTests` 打包当测试。前端运行 ontology 插件测试、editor-ui 宿主定向测试和 shell 类型检查；MCP 使用其 package 的 Node 测试，Max 的 batch 测试使用 Vitest，Mini 使用 Node 测试。
 
 实施取舍：集中复用现有 Schema、合并、会话与评审合同；删除过严规则、旧发布确认链、前端副本和旧过程产物。没有建设全工作区未保存快照、依赖闭包/局部批准、新追踪数据库、规则 DSL、兼容解析或自动业务修复。浏览器检查只读当前用户模型；不为展示通过修改需求、批准或重放业务。
 
-2026-10-21 本轮回归：JDK 17 联合后端 182 项中 176 项通过，6 项依赖外部 MySQL 环境而跳过；H2 持久化、工作区 generation、导入、来源授权与报告测试实际执行。本体插件 118 项、宿主报告订阅定向测试、隔离浏览器 2 例与双语资源检查通过。MCP 包 1105 项中 1104 项通过、1 项依赖外部配置而跳过；新报告定向 24 项、Max/Mini 各 11 项通过。跳过项不代表真实外部数据库或业务流程已经验收。
+## 当前职责划分的验收
 
-shell 类型检查及生产构建、MCP 构建、插件边界和 Skills 检查通过；后台重新打包并启动。真实 TestOnt03 页面只读检查中，“问题”和“校验与发布”同为当前文件/模块 21 条：20 条既有绑定结构错误、1 条跨对象策略警告；强制重检后仍一致。未保存、修复、批准或发布该业务模型。
+以共享 TypeScript 正文规则、按需工件核对与后端存储边界为当前验收对象。旧 Java 规则及报告测试已退休，历史运行次数保留于 Git，不作为当前实现的测试证据。
 
-2026-10-23 实现追踪与属性修复复验：标准 JDK 17 扩大后端回归 193 项中 187 项通过，6 项外部环境测试跳过，零失败；本体前端 141 项通过，隔离浏览器原有 12 例和新增 3 例通过（含四主题、两种尺寸及保存后关闭重开核对），新增离线 Schema 注解校验 5 项、MCP 验证消费 25 项、Max/Mini 各 11 项通过。定向类型检查、插件边界、Skills 检查与 Preview 生产构建通过。全 Skills 包 125 项中 124 项通过，剩余失败是已有 Gateway collection 示例测试期待 assign、实际示例为 define-data，与本体改动无关。
+2026-10-23 定向回归已覆盖：共享正文与工件规则、Skill 独立安装执行、MCP 与 Browser 桥接、插件报告与属性修复、工作区缓存/同步及后端权限/存储/并发边界。外部 MySQL 环境测试仍需独立配置，跳过项不代表真实业务已验收。生产构建不替代自动化测试。
 
-2026-10-23 提示语义复验（规则版本 `2026-10-23.1`）：后端 5 类定向测试 74 项通过，统一英文标题后新提示测试 8 项再次通过；本体前端 142 项、离线校验 5 项、MCP 验证消费 24 项、属性编辑保存重开浏览器 2 项通过，定向类型检查与 Skills 检查通过。新增覆盖 109 双对象名称与稳定 ID、缺名称回退、同名不同 ID、合理跨对象关联保留说明、407 不等于动作未实现、原关联不变，以及纯需求动作和函数未绑定实现不告警。
+最终共享规则 37 项、Skill CLI/打包 13 项、本体插件 147 项、同步 v2 回归 38 项通过；MCP 本体集成 167 项、Browser 桥接 25 项及 Max 本体意图 11 项通过。后端职责迁移回归 101 项中 95 项通过、6 项外部环境测试跳过；模块元数据与 MCP 权限过滤另有 58 项通过。相关类型检查、Skills 检查、Schema 和 Preview 生产构建通过，后台已重建安装并以原配置重启。
 
-重新构建并启动本地后台后，已登录的 TestOnt03 编辑器重新技术检查仍为零错误、九条非阻断警告；109 在列表及定位后的属性栏显示审批记录（approvalRecord）与请假申请（leaveApplication），407 显示“实现关联待核实”及“不代表动作尚未实现”。只读比对重启前后的完整正文和八个动作的实现、策略关联完全一致；未保存、批准或发布真实业务模型。
+浏览器验收使用隔离内存工作区验证定位、编辑、应用、撤销/重做、保存与真正关闭重开，并核对完整正文。普通技术检查不请求后端正文校验或读取 API 正文；只有主动“核对工件关联”才按需读取相关工件。真实 TestOnt03 页面只读复核完整正文和八个动作的原关联，不保存、批准或发布业务模型。
 
-同日已重建安装 core、重打包后台、执行冻结锁文件的前端依赖安装并以原配置重启。按现有 token 刷新恢复登录后，真实 TestOnt03 模型强制技术检查为 0 error、9 warning（8 条原实现线索待核对、1 条原跨对象策略关联提示）。重启前后逐字段比较整份模型与 8 个动作的 implementation，全部一致；未通过删关联、替换类型或改写 ID 消除错误。真实页面只读复验，不提交设计评审或发布。
+隔离浏览器 16 项均有通过证据，含四主题、两种尺寸的 64 张矩阵截图。新增读取计数使用独立订阅组件，避免验收观测触发宿主重渲染与对话框重复加载。真实 TestOnt03 刷新恢复登录后，技术检查为零错误、九条非阻断提示；主动核对工件后仍保留九条提示。重启前后及核对后的完整正文、八个动作的 implementation/security 按值比对一致。
 
 ## 人工复核与不可重放条件
 

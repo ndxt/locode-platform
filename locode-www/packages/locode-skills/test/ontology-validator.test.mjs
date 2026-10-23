@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,31 +10,18 @@ const repositoryRoot = new URL('../../../../', import.meta.url);
 const validator = fileURLToPath(
   new URL('locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs', repositoryRoot),
 );
-const canonicalSchema = fileURLToPath(
-  new URL(
-    'locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json',
-    repositoryRoot,
-  ),
-);
 const sourcePath = new URL(
   'locode-platform-core/src/test/resources/ontology/pilot/approval-pilot.ontology.json',
   repositoryRoot,
 );
 
-async function validateCase(model, schema = canonicalSchema) {
+async function validateCase(model) {
   const tempRoot = await mkdtemp(join(tmpdir(), 'ontology-tracking-schema-'));
   try {
     const documentPath = join(tempRoot, 'model.ontology.json');
     const body = JSON.stringify(model);
     await writeFile(documentPath, body);
-    let schemaPath = schema;
-    if (typeof schema !== 'string') {
-      schemaPath = join(tempRoot, 'schema.json');
-      await writeFile(schemaPath, JSON.stringify(schema));
-    }
-    const result = spawnSync(process.execPath, [validator, documentPath, '--schema', schemaPath], {
-      encoding: 'utf8',
-    });
+    const result = spawnSync(process.execPath, [validator, documentPath], { encoding: 'utf8' });
     assert.equal(await readFile(documentPath, 'utf8'), body, 'validation must never rewrite clues');
     return result;
   } finally {
@@ -51,15 +38,15 @@ test('canonical tracking clues are preserved as one review warning without block
   };
   const result = await validateCase(model);
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stderr, /1 schema warning\(s\), requires review/);
+  assert.match(result.stderr, /1 warning\(s\), requires review/);
   assert.equal(result.stderr.match(/warning · ONT-IMPL-407/g)?.length, 1);
-  assert.match(result.stderr, /实现关联待核实 \/ Implementation association needs verification/);
+  assert.match(result.stderr, /Implementation association needs verification/);
   assert.match(result.stderr, /does not mean the action is unimplemented/);
   assert.match(result.stderr, /Original content is preserved/);
   assert.match(result.stderr, /\$\.actions\[0\]\.implementation/);
   assert.match(result.stderr, /gatewayFileId/);
   assert.match(result.stderr, /kind: must be one of/);
-  assert.match(result.stdout, /semantic and implementation checks pending/);
+  assert.match(result.stdout, /document checks completed with shared rules/);
 });
 
 test('requirements design without an implementation association produces no warning, as does supported API node tracking', async () => {
@@ -95,43 +82,35 @@ test('technical tracking containers retain core type errors', async () => {
     const result = await validateCase(model);
     assert.equal(result.status, 1, result.stderr);
     assert.match(result.stderr, /implementation: expected object/);
-    assert.doesNotMatch(result.stderr, /schema warning/);
+    assert.doesNotMatch(result.stderr, /warning\(s\)/);
   }
 });
 
-test('diagnostic severity and grouping follow supplied schema annotations rather than ontology paths', async () => {
-  const schema = {
-    type: 'object',
-    properties: {
-      evidence: {
-        $ref: '#/$defs/clue',
-        'x-diagnostic-severity': 'warning',
-        'x-diagnostic-code': 'FIXTURE-TRACKING',
-      },
-    },
-    $defs: {
-      clue: {
-        type: 'object',
-        required: ['identity'],
-        properties: {
-          kind: { enum: ['known'] },
-          core: {
-            type: 'integer',
-            'x-diagnostic-severity': 'error',
-            'x-diagnostic-code': 'FIXTURE-CORE',
-          },
-        },
-        additionalProperties: false,
-      },
-    },
-  };
-  const result = await validateCase(
-    { evidence: { kind: 'unknown', extra: true, core: 'broken' } },
-    schema,
-  );
-  assert.equal(result.status, 1);
-  assert.equal(result.stderr.match(/warning · FIXTURE-TRACKING/g)?.length, 1);
-  assert.match(result.stderr, /identity: required property is missing/);
-  assert.match(result.stderr, /extra: additional property is not allowed/);
-  assert.match(result.stderr, /error · FIXTURE-CORE · \$\.evidence\.core/);
+test('portable installed Skill runs the shared body rules without workspace dependencies or schema fetches', async () => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'ontology-installed-skill-'));
+  try {
+    const scripts = join(tempRoot, 'installed', 'locode-ontology', 'scripts');
+    await mkdir(scripts, { recursive: true });
+    for (const file of ['validate-ontology-json.mjs', 'ontology-validation.mjs'])
+      await copyFile(
+        new URL(file, new URL('.', `file:///${validator.replaceAll('\\', '/')}`)),
+        join(scripts, file),
+      );
+    const model = JSON.parse(await readFile(sourcePath, 'utf8'));
+    model.objects.push(structuredClone(model.objects[0]));
+    const target = join(tempRoot, 'model.ontology.json');
+    const before = JSON.stringify(model);
+    await writeFile(target, before);
+    const result = spawnSync(
+      process.execPath,
+      [join(scripts, 'validate-ontology-json.mjs'), target],
+      { cwd: tempRoot, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /ONT-SEM-001/);
+    assert.match(result.stdout, /shared rules 2026-10-23.2/);
+    assert.equal(await readFile(target, 'utf8'), before);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 });

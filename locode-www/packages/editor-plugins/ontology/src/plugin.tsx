@@ -511,6 +511,7 @@ export function ModelEditor({
         isDirty={file.isDirty}
         readOnly={Boolean(surface.readOnly)}
         backend={backend}
+        filesystem={environment?.pluginContext?.filesystem}
         onBusy={setBusy}
         onReveal={onReveal}
         onRefresh={commands?.execute ? refresh : undefined}

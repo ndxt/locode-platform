@@ -81,6 +81,10 @@ export default defineConfig({
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n/core': path.resolve(__dirname, '../../packages/i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
+      '@shenbi/schema/ontology': path.resolve(
+        __dirname,
+        '../../packages/schema/contracts/ontology/index.ts',
+      ),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
       '@shenbi/editor-ui/context-schema-editor': path.resolve(
         __dirname,

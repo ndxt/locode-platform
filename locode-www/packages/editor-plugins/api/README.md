@@ -200,3 +200,10 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 `workbenchViews.getTabLabel(tab)` explicitly projects fixed platform text alongside user-provided names (for example, a test target name followed by the localized “Tests” suffix). The host reads this only for tab display. The stored `fileName`, parameters, document, dirty state, and history remain unchanged. Use `useViewLabelForTab` for a fully fixed title; omit both when the stored business title should be displayed as written.
 
 `DiagnosticProviderContribution.subscribe(listener)` 可通知宿主领域共享报告已经更新，宿主复用现有诊断刷新流程读取新结果；返回取消订阅函数。该通知不承载规则或正文，不增加另一套诊断存储。
+
+`filesystem.listTree()` 与 `readFile()` 复用宿主现有文件清单和按版本失效的正文缓存；
+`filesystem.subscribe(listener)` 仅转发现有 VFS/文件树变更通知，不新增轮询或缓存。
+树节点可携带 `syncStatus/localRevision/remoteContentRevision/contentCached`，读取正文时的
+`metadata-only → clean` 水合不代表正文变更。`remoteModuleId` 来自原生文档所属模块；
+空字符串明确表示应用级归属，缺失表示归属尚未确认。该字段仅用于展示、分组筛选和结果失效，
+不授予权限，也不能用文件夹名或正文中的声明猜测原生归属。

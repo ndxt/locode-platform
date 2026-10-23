@@ -26,16 +26,31 @@ function model(
   actionId = 'approve',
   to = 'approved',
 ): OntologyTransitionInput {
-  const source = { tableId: 'table-1', serviceId: 'resource-1' };
+  const source = { kind: 'table', tableId: 'table-1', serviceId: 'resource-1' };
   return {
+    ...{
+      $schema: 'locode.business-ontology/v1',
+      displayName: 'Fixture',
+      scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+      version: { number: 1, baseVersion: 0, state: 'draft' },
+    },
     ontologyId: 'test-model',
     objects: [
       {
         id: objectId,
+        displayName: objectId,
         key: { properties: ['id'], source },
         properties: [
-          { id: 'id', source: { ...source, column: 'record_id' } },
-          { id: 'status', source: { ...source, column: 'record_status' } },
+          {
+            id: 'id',
+            ...{ displayName: 'ID', type: 'string' },
+            source: { ...source, kind: 'column', column: 'record_id' },
+          },
+          {
+            id: 'status',
+            ...{ displayName: 'Status', type: 'string' },
+            source: { ...source, kind: 'column', column: 'record_status' },
+          },
         ],
       },
     ],
@@ -51,6 +66,7 @@ function model(
     actions: [
       {
         id: actionId,
+        displayName: actionId,
         target: objectId,
         kind: 'command',
         effects: [{ kind: 'state', property: 'status', to }],

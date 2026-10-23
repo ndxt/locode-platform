@@ -935,6 +935,8 @@ export function LocodeAgentPanel({
                 locodeContext,
                 stageRepository,
                 researchSourceFactory,
+                undefined,
+                { projectId, vfs: optionsRef.current.vfs },
               )
           : undefined,
         refreshWorkspace: async () => {

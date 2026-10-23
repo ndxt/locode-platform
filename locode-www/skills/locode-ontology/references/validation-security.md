@@ -1,6 +1,6 @@
 # Validation and acceptance
 
-Ontology is an optional structured requirements-analysis and requirements/implementation-tracking model. The IDE **校验与发布** / **Validation and publication** panel and Agent tools use the same backend rules and report; a tool returning successfully does not mean the report is current, diagnostics are empty, implementation is complete or publication is allowed. Use backend `ontology_validate` and `ontology_drift` for live diagnostics.
+Ontology is an optional structured requirements-analysis and requirements/implementation-tracking model. The IDE **校验与发布** / **Validation and publication** panel, Agent tools and standalone Skill CLI use the same TypeScript document rules exported by `@shenbi/schema/ontology`. The backend stores and scopes documents and checks permissions, versions and design-review consistency; it does not run a duplicate ontology document validator. A successful tool call does not prove that its report is current, diagnostics are empty, an implementation is complete or publication is allowed. `ontology_validate` checks document content; request `ontology_drift` separately for external association facts.
 
 Errors concern uninterpretable structure, missing/ambiguous stable identities, explicit internal references and authorization. Warnings describe requirements or implementation differences, changed/missing authorized sources and cross-object policy associations. Missing implementations, missing business keys, unused objects, valid terminal states or lifecycle cycles are not publication errors. Pending inferred elements retain their original provenance; do not bulk-confirm them to make a check pass.
 
@@ -21,11 +21,18 @@ relationship justifies it and which object's permission the real implementation 
 do not remove the association or rewrite a shared policy solely to silence this warning.
 The model association itself grants neither access nor execution permission.
 
+On-demand association checks follow only source positions declared by the canonical Schema;
+extension fields and unknown provenance categories remain clues and are never guessed into resource
+reads. Workspace drafts do not verify referenced API/workflow/page versions. Missing parameter
+contracts or a missing/unsupported requirement-section hash remain pending rather than proving
+compatibility or freshness. Keep opaque resource and node IDs exact; do not trim or rename them into
+another resource identity.
+
 ## Complete a saved draft change
 
 Read the current canonical Schema before generation, save the intended edits, then independently
-read the same native file identity and compare its body and revisions. Obtain the shared backend
-validation/drift report for that exact saved input. Repair blocking core errors and repeat after
+read the same native file identity and compare its body and revisions. Obtain the shared document
+report for that exact saved input, and check external associations only when needed. Repair core errors and repeat after
 every correction. Include unresolved tracking warnings with their codes/paths and the evidence
 still needed in the delivery. Saving, a schema read or an empty stale report cannot complete this
 loop. Do not discard existing associations to obtain an empty report.
@@ -41,11 +48,12 @@ no verified replacement is available.
 
 In embedded ShenBi, specialized tool discovery starts again for each new user run. A name in
 conversation history, a Skill or model prose is not evidence that its definition is available now.
-When live diagnostics are needed and their tools are absent, request the exact names together:
+When document checks are needed and their tools are absent, discover the exact document tool;
+include the association tool when external facts are part of the task:
 
 ```json
 {
-  "query": "Validate the saved ontology draft and detect implementation drift",
+  "query": "Check ontology document content and, when requested, external artifact associations",
   "names": ["mcp__locode_ontology__validate", "mcp__locode_ontology__drift"]
 }
 ```
@@ -53,22 +61,25 @@ When live diagnostics are needed and their tools are absent, request the exact n
 Use `ToolSearch` for that request, confirm the returned activated/available names, then call those
 tools with the real applicationId and moduleId. A broad query may activate only part of the catalog;
 refine it or supply exact names when the needed operation is missing. `mcp__locode_ontology__schema`
-only reads JSON Schema and cannot substitute for live draft validation, drift checks or publication.
+only reads JSON Schema and cannot substitute for document checks, association checks or publication.
 Do not repeat schema reads while claiming to validate the document. If exact discovery reports a
 required tool unavailable, report that capability boundary instead of inventing or retrying a
 different operation.
 
-Local repository verification uses `locode-platform-core/src/test/scripts/ontology/Run-OntologyTests.ps1` for service-level regression. For an arbitrary `.ontology.json` file, run `scripts/validate-ontology-json.mjs` with the canonical schema returned by `ontology_schema`. This offline check covers the JSON Schema contract only and preserves annotated review warnings without a failing exit code; backend `ontology_validate` additionally checks internal identities/references, authorized source boundaries and declared implementation contracts. Read its report metadata and `diagnostics` together; do not parse it as an old bare diagnostic array. Compare results only for the same actual input hash, rules version and file/module scope. The IDE checks the current file's editing content plus other ontology files' saved content; saved-module tools check their reported saved input. A failed or stale report is not an empty successful check.
+For an arbitrary `.ontology.json` file or directory, run `node scripts/validate-ontology-json.mjs <target>`. It bundles the same canonical Schema, identity/reference and semantic document checks as the IDE; it does not fetch APIs, flows or requirements. Annotated review warnings do not fail the process. Do not create a separate Schema walker or require Java to validate a local document. Read report metadata and diagnostics together and compare only the same actual input, rules version and module scope. The IDE overlays the current editor text on the other saved VFS sources. Saved verification must separately read the native file identity and reject unsynchronized or changed content. A failed, partial or stale report is not an empty successful check.
 
-Publication requires current saved draft revisions and authorized design review. Only error diagnostics block publication; warnings do not require a second confirmation receipt. Do not reuse stale receipts after source/draft changes, invent reviewer identities, or bulk-change inferred to verified. Automated isolated fixtures may simulate review only in their test data.
+Reuse the existing workspace inventory, read-through content cache, revision invalidation and synchronization events. Do not fetch a second project snapshot, keep a parallel artifact cache or poll on every edit. The index can contain metadata-only files: load their bodies through the existing reader when an explicit association check needs them. Cached data reflects observed workspace synchronization, not an atomic lock on all resources. Missing, hidden, ambiguous, unsynchronized or failed reads remain unverified; never report them as deleted, and never delete preserved bindings to silence those diagnostics. A workflow draft cannot prove a specified published version or runtime execution.
+
+The IDE requires a fresh document report with no errors before design review or publication; warnings need no separate confirmation receipt. The backend independently checks storage permissions, the submitted checked definition, current saved revisions, project generation and the authorized design-review hash. It does not accept a client report as execution authorization or re-run document rules in Java. Do not reuse stale receipts, invent reviewer identities or bulk-change inferred to verified. Automated isolated fixtures may simulate review only in their test data.
 
 The current publication route is the ontology editor's Model Review panel in the **bottom panel**.
 Keep the ontology file active, use the top layout button **切换控制台** / **Toggle Console**
 (or `Ctrl+J` with focus outside an input), then select **校验与发布** / **Validation and publication**.
 The canvas **更多操作** / **More actions** menu only offers canvas operations and advanced JSON;
 the generic artifact publication center is not this model review route.
-Save and verify native synchronization first; run **技术检查** / **Technical check**, resolve blocking
-errors, acknowledge the complete draft and enter review comments, then submit the current design
+Save and verify native synchronization first; run **技术检查** / **Technical check** for the shared
+document rules. Use **核对工件关联** / **Check artifact associations** when needed; this is a separate
+explicit action. Resolve document errors, acknowledge the complete draft and enter review comments, then submit the current design
 review. After approval, use **发布新版本** / **Publish new version**. Review relevant warnings as
 analysis/tracking information; warnings require no separate confirmation request.
 Edits invalidate the current check/review evidence; check the saved content again.

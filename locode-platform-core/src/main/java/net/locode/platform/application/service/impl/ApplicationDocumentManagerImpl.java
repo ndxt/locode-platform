@@ -47,6 +47,12 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     @Transactional(readOnly = true)
+    public List<ApplicationDocument> listDocumentModuleMetadata(String applicationId) {
+        return applicationDocumentDao.listModuleMetadataByApplication(applicationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType) {
         Map<String, JSONObject> result = new HashMap<>();
         for (ApplicationDocument doc : applicationDocumentDao.listDocumentsWithContent(applicationId, docType)) {

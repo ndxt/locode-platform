@@ -3,11 +3,20 @@ import type {
   EditorDiagnostic,
   EditorDiagnosticFileContext,
   PluginBackendService,
+  PluginFileSystemService,
 } from '@shenbi/editor-plugin-api';
-import { projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import { getFileOptionRuntimeId, projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import { i18n } from '@shenbi/i18n/core';
+import { validateOntologyArtifacts, validateOntologySources } from '@shenbi/schema/ontology';
 import { ontologyText, OntologyUiError } from './i18n';
 import { record } from './model-graph';
-import type { ModelSource } from './model-sources';
+import {
+  flattenModelFiles,
+  loadModelSources,
+  modelFileStamp,
+  modelScopeFiles,
+  type ModelSource,
+} from './model-sources';
 
 export interface OntologyDiagnostic {
   severity: 'error' | 'warning' | 'info';
@@ -21,6 +30,7 @@ export interface OntologyDiagnostic {
 }
 export interface OntologyValidationReport {
   rulesVersion: string;
+  /** Canonical input fingerprint for this local report, never an authorization token. */
   inputHash: string;
   generation: string;
   draftRevisions: Record<string, number>;
@@ -32,9 +42,12 @@ export interface OntologyValidationInput {
   file: EditorDiagnosticFileContext;
   content?: object | string | undefined;
   backend?: PluginBackendService | undefined;
+  filesystem?: PluginFileSystemService | undefined;
+  locale?: 'zh-CN' | 'en-US' | undefined;
 }
 export interface OntologyValidationState {
   status: 'unchecked' | 'checking' | 'complete' | 'stale' | 'failed';
+  artifactStatus: 'unchecked' | 'checking' | 'complete' | 'stale' | 'failed';
   stamp: string;
   checkedStamp?: string | undefined;
   report?: OntologyValidationReport | undefined;
@@ -67,44 +80,20 @@ export function generationStamp(backend: PluginBackendService | undefined): stri
     return record(cause) && typeof cause.code === 'string' ? cause.code : 'unavailable';
   }
 }
-function inputStamp(input: OntologyValidationInput, generation = generationStamp(input.backend)) {
+const localeOf = (input: OntologyValidationInput) =>
+  input.locale ?? ((i18n.resolvedLanguage ?? i18n.language).startsWith('en') ? 'en-US' : 'zh-CN');
+function inputStamp(input: OntologyValidationInput) {
   const backend = input.backend;
-  return `${[backend?.applicationId, backend?.topUnit, backend?.userCode].join('|')}|${generation}|${input.file.id}|${canonical(input.content)}`;
+  return `${[backend?.applicationId, backend?.topUnit, backend?.userCode].join('|')}|${generationStamp(backend)}|${localeOf(input)}|${input.file.id}|${canonical(input.content)}`;
 }
-function parseReport(value: unknown): OntologyValidationReport {
-  if (
-    !record(value) ||
-    !['rulesVersion', 'inputHash', 'generation'].every(
-      (key) => typeof value[key] === 'string' && Boolean(value[key]),
-    ) ||
-    !record(value.draftRevisions) ||
-    !Object.values(value.draftRevisions).every(
-      (revision) => typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0,
-    ) ||
-    !record(value.definition) ||
-    !Array.isArray(value.sources) ||
-    !value.sources.every(
-      (source) =>
-        record(source) &&
-        ['fileId', 'name', 'group'].every((key) => typeof source[key] === 'string') &&
-        record(source.definition),
-    ) ||
-    !Array.isArray(value.diagnostics) ||
-    !value.diagnostics.every(
-      (item) =>
-        record(item) &&
-        ['error', 'warning', 'info'].includes(String(item.severity)) &&
-        ['code', 'path', 'message'].every((key) => typeof item[key] === 'string') &&
-        ['fileId', 'localPath'].every(
-          (key) => item[key] === undefined || typeof item[key] === 'string',
-        ),
-    )
-  )
-    throw new OntologyUiError('modelReview.run.invalidDiagnosticResponseFormat');
-  return value as unknown as OntologyValidationReport;
-}
+const initialState = (): OntologyValidationState => ({
+  status: 'unchecked',
+  artifactStatus: 'unchecked',
+  stamp: '',
+  filter: 'file',
+});
 
-/** One workspace-owned report for the current file overlay; never persists or saves documents. */
+/** One report of current editor text plus saved VFS sources. No save, refresh or validation HTTP call. */
 export class OntologyValidationController {
   private input: OntologyValidationInput | undefined;
   private moduleId: string | undefined;
@@ -112,10 +101,18 @@ export class OntologyValidationController {
   private inFlight:
     | { stamp: string; promise: Promise<OntologyValidationReport | undefined> }
     | undefined;
+  private artifactInFlight: Promise<OntologyValidationReport | undefined> | undefined;
+  private bodyDiagnostics: OntologyDiagnostic[] = [];
   private listeners = new Set<() => void>();
   private documentToken: symbol | undefined;
   private refreshVersion: string | undefined;
-  private state: OntologyValidationState = { status: 'unchecked', stamp: '', filter: 'file' };
+  private filesystem: PluginFileSystemService | undefined;
+  private unsubscribeFilesystem: (() => void) | undefined;
+  private sourceStamp: string | undefined;
+  private artifactStamp: string | undefined;
+  private observingFilesystem: Promise<void> | undefined;
+  private filesystemNotificationPending = false;
+  private state = initialState();
   getSnapshot = () => this.state;
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -128,17 +125,26 @@ export class OntologyValidationController {
     this.listeners.forEach((listener) => listener());
   }
   configure(input: OntologyValidationInput) {
-    const backend = input.backend;
-    const identity = [backend?.applicationId, backend?.topUnit, backend?.userCode].join('|');
-    const previous = this.input;
-    const previousIdentity = [
-      previous?.backend?.applicationId,
-      previous?.backend?.topUnit,
-      previous?.backend?.userCode,
-    ].join('|');
-    if (previous && (previous.file.id !== input.file.id || identity !== previousIdentity)) {
+    const identity = (value: OntologyValidationInput | undefined) =>
+      [value?.backend?.applicationId, value?.backend?.topUnit, value?.backend?.userCode].join('|');
+    if (
+      this.input &&
+      (this.input.file.id !== input.file.id || identity(input) !== identity(this.input))
+    ) {
       this.moduleId = undefined;
-      this.state = { status: 'unchecked', stamp: '', filter: 'file' };
+      this.bodyDiagnostics = [];
+      this.sourceStamp = undefined;
+      this.artifactStamp = undefined;
+      this.state = initialState();
+    }
+    if (this.filesystem !== input.filesystem) {
+      this.unsubscribeFilesystem?.();
+      this.filesystem = input.filesystem;
+      this.unsubscribeFilesystem = input.filesystem?.subscribe?.(() => {
+        // Own read-through hydration also emits a workspace event. The before/after
+        // revision checks protect the read; drain notifications after it completes.
+        this.observeFilesystem();
+      });
     }
     const stamp = inputStamp(input);
     this.input = input;
@@ -148,9 +154,11 @@ export class OntologyValidationController {
     if (stamp === this.state.stamp) return;
     this.sequence++;
     this.inFlight = undefined;
+    this.artifactInFlight = undefined;
     this.update({
       stamp,
       status: this.state.report ? 'stale' : 'unchecked',
+      artifactStatus: this.state.report ? 'stale' : 'unchecked',
       error: undefined,
     });
   }
@@ -165,6 +173,55 @@ export class OntologyValidationController {
     };
   }
   getModuleId = () => this.moduleId;
+  private observeFilesystem() {
+    this.filesystemNotificationPending = true;
+    if (
+      this.observingFilesystem ||
+      this.inFlight ||
+      this.artifactInFlight ||
+      !this.input ||
+      !this.filesystem?.listTree ||
+      !this.state.report
+    )
+      return;
+    const promise = Promise.resolve()
+      .then(async () => {
+        while (
+          this.filesystemNotificationPending &&
+          !this.inFlight &&
+          !this.artifactInFlight &&
+          this.input &&
+          this.filesystem?.listTree &&
+          this.state.report
+        ) {
+          this.filesystemNotificationPending = false;
+          const fs = this.filesystem;
+          const input = this.input;
+          const sequence = this.sequence;
+          try {
+            const files = flattenModelFiles(await fs.listTree!());
+            if (this.sequence !== sequence) continue;
+            const sources = modelFileStamp(
+              modelScopeFiles(files, this.moduleId).filter((file) => file.id !== input.file.id),
+              'ontology',
+            );
+            if (this.sourceStamp !== undefined && sources !== this.sourceStamp) this.invalidate();
+            else if (
+              this.artifactStamp !== undefined &&
+              modelFileStamp(files) !== this.artifactStamp
+            )
+              this.update({ artifactStatus: 'stale' });
+          } catch {
+            if (this.sequence === sequence) this.invalidate();
+          }
+        }
+      })
+      .finally(() => {
+        if (this.observingFilesystem === promise) this.observingFilesystem = undefined;
+        if (this.filesystemNotificationPending) this.observeFilesystem();
+      });
+    this.observingFilesystem = promise;
+  }
   noteRefresh(version: string | undefined) {
     if (version === undefined || version === this.refreshVersion) return;
     const previous = this.refreshVersion;
@@ -177,18 +234,26 @@ export class OntologyValidationController {
   invalidate() {
     this.sequence++;
     this.inFlight = undefined;
-    this.update({ status: this.state.report ? 'stale' : 'unchecked', checkedStamp: undefined });
+    this.artifactInFlight = undefined;
+    this.update({
+      status: this.state.report ? 'stale' : 'unchecked',
+      artifactStatus: this.state.report ? 'stale' : 'unchecked',
+      checkedStamp: undefined,
+    });
   }
   dispose() {
     this.sequence++;
+    this.unsubscribeFilesystem?.();
     this.listeners.clear();
     this.input = undefined;
     this.inFlight = undefined;
+    this.artifactInFlight = undefined;
     this.documentToken = undefined;
+    this.filesystemNotificationPending = false;
   }
   check(force = false): Promise<OntologyValidationReport | undefined> {
     if (this.input) this.configure(this.input);
-    let { stamp } = this.state;
+    const { stamp } = this.state;
     if (this.inFlight?.stamp === stamp) return this.inFlight.promise;
     if (!force && this.state.checkedStamp === stamp) return Promise.resolve(this.state.report);
     const input = this.input;
@@ -197,116 +262,46 @@ export class OntologyValidationController {
     const active = () => sequence === this.sequence && stamp === this.state.stamp;
     const run = async () => {
       if (!active()) return undefined;
-      this.update({ status: 'checking', error: undefined });
+      this.artifactStamp = undefined;
+      this.update({ status: 'checking', artifactStatus: 'unchecked', error: undefined });
       try {
-        const backend = input.backend;
-        if (!backend)
-          throw new OntologyUiError(
-            'modelReview.unavailable.offlineModeConnectToTheBackendBeforeRunning',
-          );
         const definition = definitionOf(input.content);
-        const scope = record(definition?.scope) ? definition.scope : undefined;
-        if (
-          !backend.applicationId ||
-          !backend.topUnit ||
-          (scope &&
-            (scope.applicationId !== backend.applicationId || scope.topUnit !== backend.topUnit))
-        )
-          throw new OntologyUiError(
-            'modelReview.unavailable.theModelScopeDiffersFromTheCurrentApplication',
-          );
-        let workspace: unknown;
-        let generation: string;
-        try {
-          generation = projectWriteHeaders(backend.captureProjectGeneration?.())[
-            'X-Project-Generation'
-          ]!;
-        } catch (cause) {
-          if (
-            !backend.captureProjectGeneration ||
-            !record(cause) ||
-            cause.code !== 'PROJECT_GENERATION_REQUIRED'
-          )
-            throw cause;
-          // The existing host initializes its generation by observing a native snapshot read.
-          // This bootstrap is permitted only before a generation has ever been captured.
-          workspace = await backend.request<unknown>(
-            `/app/workspace/${encodeURIComponent(backend.applicationId)}/snapshot`,
-          );
-          if (!active()) return undefined;
-          generation = projectWriteHeaders(backend.captureProjectGeneration())[
-            'X-Project-Generation'
-          ]!;
-          if (
-            !record(workspace) ||
-            workspace.applicationId !== backend.applicationId ||
-            workspace.generation !== generation
-          )
-            throw new OntologyUiError('modelReview.run.workspaceRevisionInformationIsIncomplete');
-          stamp = inputStamp(input, generation);
-          if (this.inFlight) this.inFlight.stamp = stamp;
-          this.update({ stamp });
-        }
-        if (!this.moduleId) {
-          const app = encodeURIComponent(backend.applicationId);
-          workspace ??= await backend.request<unknown>(`/app/workspace/${app}/snapshot`);
-          if (!active()) return undefined;
-          if (
-            !record(workspace) ||
-            workspace.applicationId !== backend.applicationId ||
-            workspace.generation !== generation ||
-            !record(workspace.fileTree) ||
-            !Array.isArray(workspace.fileTree.nodes)
-          )
-            throw new OntologyUiError('modelReview.run.workspaceRevisionInformationIsIncomplete');
-          const matches = workspace.fileTree.nodes.filter(
-            (node) =>
-              record(node) &&
-              node.id === input.file.id &&
-              node.fileType === 'ontology' &&
-              !node.deletedAt,
-          );
-          const node = matches.length === 1 ? matches[0] : undefined;
-          if (!record(node) || typeof node.remoteId !== 'string' || !node.remoteId)
-            throw new OntologyUiError('modelReview.run.theModelIsNotRegisteredInTheBackend');
-          const batch = await backend.request<unknown>(`/app/workspace/${app}/contents:batch`, {
-            method: 'POST',
-            body: [{ remoteId: node.remoteId, fileType: 'ontology' }],
-          });
-          if (!active()) return undefined;
-          const item =
-            record(batch) && Array.isArray(batch.items) && batch.items.length === 1
-              ? batch.items[0]
-              : undefined;
-          const draft =
-            record(item) && item.status === 'ok' && record(item.draft) ? item.draft : undefined;
-          if (
-            !draft ||
-            draft.docId !== node.remoteId ||
-            draft.docType !== 'ontology' ||
-            draft.applicationId !== backend.applicationId ||
-            typeof draft.moduleId !== 'string' ||
-            !draft.moduleId
-          )
-            throw new OntologyUiError('modelReview.run.theBackendDraftScopeOrModelIdentityDiffers');
-          this.moduleId = draft.moduleId;
-        }
-        const suffix = `${encodeURIComponent(backend.applicationId)}/${encodeURIComponent(this.moduleId)}`;
-        const response = await backend.request<unknown>(`/app/ontology/draft/validate/${suffix}`, {
-          method: 'POST',
-          body: { fileId: input.file.id, content: input.content, expectedGeneration: generation },
-        });
+        const sources = definition
+          ? await loadModelSources(
+              {
+                ...(input.backend ? { backend: input.backend } : {}),
+                ...(input.filesystem ? { filesystem: input.filesystem } : {}),
+              },
+              input.file.id,
+              definition,
+              (stamp, moduleId) => {
+                if (active()) {
+                  this.sourceStamp = stamp;
+                  this.moduleId = moduleId;
+                }
+              },
+            )
+          : [
+              {
+                fileId: input.file.id,
+                name: input.file.name ?? input.file.id,
+                group: '',
+                definition: input.content,
+              },
+            ];
         if (!active()) return undefined;
-        const report = parseReport(response);
-        if (report.generation !== generation || backend.captureProjectGeneration?.() !== generation)
-          throw Object.assign(
-            new OntologyUiError(
-              'modelReview.run.theProjectVersionChangedDuringValidationReopenThe',
-            ),
-            {
-              code: 'PROJECT_GENERATION_CHANGED',
-            },
-          );
+        const result = validateOntologySources(sources, { locale: localeOf(input) });
+        const report: OntologyValidationReport = {
+          ...result,
+          inputHash: canonical(sources),
+          generation: generationStamp(input.backend),
+          draftRevisions: {},
+          sources: result.sources.map((source) => ({
+            ...source,
+            definition: definitionOf(source.definition as object | string) ?? {},
+          })),
+        };
+        this.bodyDiagnostics = report.diagnostics;
         this.update({
           status: 'complete',
           checkedStamp: stamp,
@@ -328,11 +323,75 @@ export class OntologyValidationController {
         return undefined;
       } finally {
         if (active()) this.inFlight = undefined;
+        if (this.filesystemNotificationPending) this.observeFilesystem();
       }
     };
-    // Start on a microtask so every subscriber observes the same in-flight promise.
     const promise = Promise.resolve().then(run);
     this.inFlight = { stamp, promise };
+    return promise;
+  }
+  /** This is the only entry that reads implementation/requirement artifact bodies. */
+  checkArtifacts(): Promise<OntologyValidationReport | undefined> {
+    if (this.artifactInFlight) return this.artifactInFlight;
+    const run = async () => {
+      const report = await this.check(true);
+      const input = this.input;
+      if (!report || !input) return undefined;
+      const sequence = this.sequence;
+      const active = () => sequence === this.sequence && this.state.report === report;
+      this.update({ artifactStatus: 'checking', error: undefined });
+      try {
+        const fs = input.filesystem;
+        if (!fs?.listTree)
+          throw new OntologyUiError(
+            'modelsources.loadModelSources.theCompleteModuleFilesCannotBeReadRestore',
+          );
+        const before = flattenModelFiles(await fs.listTree());
+        const runtimeIds = new Map<string, string>();
+        for (const type of ['api', 'flow', 'page', 'mobile', 'react-page'] as const)
+          for (const option of fs.queryFileOptions?.(type) ?? []) {
+            const runtimeId = getFileOptionRuntimeId(option);
+            if (runtimeId) runtimeIds.set(option.rawValue, runtimeId);
+          }
+        const result = await validateOntologyArtifacts(report.sources, {
+          files: before
+            .filter((file) => file.type === 'file')
+            .map((file) => ({
+              ...file,
+              fileId: file.id,
+              fileType: file.fileType ?? '',
+              runtimeId: runtimeIds.get(file.id),
+            })),
+          readFile: (fileId) => fs.readFile(fileId),
+          locale: localeOf(input),
+        });
+        const after = flattenModelFiles(await fs.listTree());
+        if (modelFileStamp(before) !== modelFileStamp(after))
+          throw new OntologyUiError(
+            'modelsources.loadModelSources.moduleFilesChangedWhileLoadingReviewAgain',
+          );
+        if (!active()) return undefined;
+        const next = { ...report, diagnostics: [...this.bodyDiagnostics, ...result.diagnostics] };
+        this.artifactStamp = modelFileStamp(after);
+        this.update({ report: next, artifactStatus: 'complete', error: undefined });
+        return next;
+      } catch (cause) {
+        if (active())
+          this.update({
+            artifactStatus: 'failed',
+            error:
+              cause instanceof Error
+                ? cause
+                : new OntologyUiError('modelReview.run.requestFailedRetry'),
+          });
+        return undefined;
+      }
+    };
+    const promise = run().finally(() => {
+      if (this.artifactInFlight === promise) this.artifactInFlight = undefined;
+      if (this.filesystemNotificationPending) this.observeFilesystem();
+    });
+    this.artifactInFlight = promise;
     return promise;
   }
 }
@@ -372,11 +431,14 @@ export function createOntologyValidationProvider(store: {
     provide: async ({ file, content, pluginContext, refreshVersion }) => {
       const controller = store.validation(file.id);
       if (!controller.hasDocument() && (content !== undefined || !controller.isConfigured()))
-        controller.configure({ file, content, backend: pluginContext?.backend });
+        controller.configure({
+          file,
+          content,
+          backend: pluginContext?.backend,
+          filesystem: pluginContext?.filesystem,
+        });
       controller.noteRefresh(refreshVersion);
       await controller.check();
-      // Validation and Publication displays failed/stale status and keeps the old list.
-      // A transport failure is never represented as a fresh, empty successful report.
       return fileDiagnostics(controller.getSnapshot().report, file.id).map(
         (item, index): EditorDiagnostic => ({
           id: `${file.id}:${item.code}:${item.localPath ?? item.path}:${index}`,

@@ -4,9 +4,9 @@
 
 ## 检查与输入
 
-“校验与发布”中的技术检查使用后端统一报告，诊断列表集中在该标签，合同见 [诊断](diagnostics.md)。当前文件可在未保存、甚至 JSON 无法解析时检查；输入是当前文件原文加同模块其他文件保存内容。检查不自动保存、不用保存正文替代当前编辑，也不修改工作区或评审记录。
+“校验与发布”中的技术检查使用共享 TypeScript 正文规则，诊断列表集中在该标签，合同见 [诊断](diagnostics.md)。输入是当前文件原文加同模块其他文件的 VFS 保存内容，未保存或非法 JSON 仍检查实际原文。检查不自动保存、刷新覆盖或修改评审记录。
 
-编辑会话使用同一份报告，提供当前文件/整个模块筛选。正常部分的结构、内部引用、语义与来源检查都由后台产生，图投影只负责安全显示。检查失败、输入变化和过期报告都有明确状态；保留旧列表不等于已通过。技术检查按钮强制刷新相同入口。
+编辑会话使用同一份报告，提供当前文件/整个模块筛选。结构、内部引用和语义在本地共享模块执行，不向 Java 请求诊断。“核对工件关联”通过既有 workspace reader 优先读取缓存，冷缓存按需加载相关工件；正文检查不读取 API/流程正文。失败、不完整或过期报告不能显示成通过。
 
 ## 设计评审
 
@@ -14,10 +14,10 @@
 
 1. 当前文件可写，后台已连接，真实文件已登记 workspace，作用域匹配。
 2. 当前编辑已保存，报告为当前输入的成功结果，模块内无 error。
-3. 使用检查时的完整 draftRevisions 暂存，并核对 reviewId、contentHash 后确认。
+3. 使用完整 draftRevisions 和本轮检查的 expectedDefinition 暂存，后台比较当前保存内容；核对 reviewId、contentHash 后确认。
 4. 用户勾选完整设计确认并填写评审说明；确认仅针对当前版本的设计。
 
-提交内部调用 `POST /draft/stage/{app}/{module}`，body `{expectedRevisions}`；随后调用 `POST /draft/approve/{app}/{module}`，body `{reviewId,contentHash,comment}`。后台重新检查保存版本，真实回执写入 x-design-review。暂存已成功而确认失败时，回读并重新检查，再确认现有 staged 回执，避免重复暂存。
+提交内部调用 `POST /draft/stage/{app}/{module}`，body `{expectedRevisions,expectedDefinition}`；随后调用 `POST /draft/approve/{app}/{module}`，body `{reviewId,contentHash,comment}`。后台核对权限、保存内容、修订与 hash，一致后将真实回执写入 x-design-review，不再运行正文规则。暂存已成功而确认失败时，回读并重新检查，再确认现有 staged 回执，避免重复暂存。
 
 警告不阻断设计确认，不需要独立的 warning 确认位。inferred 事实不会因设计批准自动变成 verified。模型确认也不授予动作执行或业务审批权限。
 
@@ -25,7 +25,7 @@
 
 ## 发布
 
-`POST /app/ontology/publish/{applicationId}/{moduleId}` 无 warning 确认参数。后台核对当前保存模型、来源权限、完整分组修订和有效设计回执，重新运行同一规则链；error 阻断，warning 保持 warning。发布不添加另一套 inferred 升错或执行完整度检查。
+`POST /app/ontology/publish/{applicationId}/{moduleId}` 无 warning 确认参数。界面要求当前共享正文报告无 error；后台核对原生存储权限、完整分组修订和当前设计回执/hash，不再运行 Java 正文规则。发布不添加另一套 inferred 升错或执行完整度检查，不将客户端报告作为业务执行授权。
 
 发布在事务内追加不可变 F_ONTOLOGY_DEFINE 版本并重建最新依赖，成功后同步后台正文。Agent 上下文与影响分析使用最新 published；来源未实现/漂移不等于可执行，具体工件仍走平台已有生成、校验、评审、发布与权限链。
 

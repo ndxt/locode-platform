@@ -239,7 +239,7 @@
   "modelReview.run.reviewSubmissionIsUnconfirmedRefreshTheBackendStatus": "评审提交未确认，请先刷新后台状态核实：",
   "modelReview.run.publicationIsUnconfirmedCheckPublishedVersionsToVerify": "发布未确认，请先查询已发布版本核实：",
   "modelReview.run.requestFailedRetry": "请求失败，请重试",
-  "modelReview.unavailable.theBackendDraftIsUndergoingATechnicalCheck": "正在技术检查后台草稿，请稍候",
+  "modelReview.unavailable.theBackendDraftIsUndergoingATechnicalCheck": "正在检查文档或核对工件关联，请稍候",
   "modelReview.unavailable.offlineModeConnectToTheBackendBeforeRunning": "离线模式：请连接后台后技术检查",
   "modelReview.unavailable.saveAndSynchronizeTheCurrentFileFirst": "请先保存并同步当前文件",
   "modelReview.unavailable.theModelScopeDiffersFromTheCurrentApplication": "模型作用域与当前应用不匹配，或缺少模块信息",
@@ -281,7 +281,7 @@
   "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "发布把后台合并草稿快照为不可变新版本并重建依赖索引；Agent 上下文与影响分析随即切换到新版本。",
   "modelReview.view.publishNewVersion": "发布新版本",
   "plugin.readOnlyReason.thisModelIsReadOnly": "当前模型只读",
-  "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "正在核对后台草稿，请稍候",
+  "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "正在提交评审或发布，请稍候",
   "plugin.onCreate.creationFailed": "创建失败",
   "plugin.ModelEditor.description.selectAnObjectToEditItsFields": "选择对象后编辑字段",
   "plugin.ModelEditor.title.correctTheJsonFormatFirst": "请先修正 JSON 格式",
@@ -532,5 +532,14 @@
   "implementationNavigation.unavailable": "当前宿主不支持查询或打开关联工件。",
   "implementationNavigation.notFound": "当前有权查看的工作区中未找到此接口运行标识，请核对关联；原值已保留。",
   "implementationNavigation.ambiguous": "此接口运行标识对应多个工件，无法安全定位。请先核对关联。",
-  "implementationNavigation.openFailed": "关联工件未打开：{{reason}}。请核对文件状态与访问权限。"
+  "implementationNavigation.openFailed": "关联工件未打开：{{reason}}。请核对文件状态与访问权限。",
+  "modelsources.nativeScopeUnavailable": "部分本体分组缺少可确认的原生模块归属，请先完成工作区同步后重试；本次未报告为检查通过。",
+  "modelsources.nativeScopeMismatch": "本体正文声明与原生模块归属不一致，请复核；原始文档已保留。",
+  "validation.checkArtifacts": "核对工件关联",
+  "validation.responsibilities": "技术检查核对本体文档正文；“核对工件关联”另外核对项目中的接口、流程和需求来源。未绑定实现不告警。",
+  "validation.artifacts.unchecked": "工件关联尚未核对；这不表示动作未实现。",
+  "validation.artifacts.checking": "正在核对工件关联…",
+  "validation.artifacts.complete": "已按当前工作区保存内容核对工件关联；未能确认的关联会保留并提示。",
+  "validation.artifacts.stale": "工件关联核对已过期，请按需重新核对。",
+  "validation.artifacts.failed": "工件关联未完成核对，不能视为通过。"
 }

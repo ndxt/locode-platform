@@ -24,60 +24,6 @@ public class WorkflowOntologyBindingAdapter {
     @Autowired
     private FlowInfoDao flowInfoDao;
 
-    @Transactional(readOnly = true)
-    public boolean isImplementationAvailable(String flowCode) {
-        return isUsableFlow(StringUtils.isBlank(flowCode)
-                ? null : flowInfoDao.getLastVersionFlowByCode(flowCode));
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isVersionAvailable(String flowCode, String version) {
-        if (StringUtils.isBlank(flowCode) || StringUtils.isBlank(version)) {
-            return false;
-        }
-        try {
-            return isUsableFlow(flowInfoDao.getFlowDefineById(
-                    flowCode, Integer.valueOf(version)));
-        } catch (NumberFormatException ignored) {
-            return false;
-        }
-    }
-
-    @Transactional(readOnly = true)
-    public String getLatestVersionText(String flowCode) {
-        if (StringUtils.isBlank(flowCode)) {
-            return null;
-        }
-        FlowInfo flow = flowInfoDao.getLastVersionFlowByCode(flowCode);
-        return isUsableFlow(flow) ? String.valueOf(flow.getFlowVersion()) : null;
-    }
-
-    /**
-     * 检查流程节点引用的子流程是否存在；返回缺失的 flowCode 列表。
-     */
-    @Transactional(readOnly = true)
-    public JSONArray listMissingSubflows(String flowCode, String version) {
-        JSONArray missing = new JSONArray();
-        FlowInfo flow = resolveFlow(flowCode, version);
-        if (flow == null || flow.getFlowJsonDesc() == null) {
-            return missing;
-        }
-        JSONArray nodes = flow.getFlowJsonDesc().getJSONArray("nodeList");
-        if (nodes == null) {
-            return missing;
-        }
-        Set<String> checked = new HashSet<>();
-        for (int i = 0; i < nodes.size(); i++) {
-            String subFlowCode = nodes.getJSONObject(i).getString("subFlowCode");
-            if (StringUtils.isNotBlank(subFlowCode)
-                    && checked.add(subFlowCode)
-                    && !isImplementationAvailable(subFlowCode)) {
-                missing.add(subFlowCode);
-            }
-        }
-        return missing;
-    }
-
     /**
      * 生成模块的生命周期候选片段（lifecycles + provenance）；无已发布流程返回 null。
      */
@@ -211,27 +157,4 @@ public class WorkflowOntologyBindingAdapter {
         return lifecycle;
     }
 
-    private boolean isUsableFlow(FlowInfo flow) {
-        if (flow == null || flow.isDeleted() || flow.getFlowVersion() == null
-                || flow.getFlowVersion() <= 0) {
-            return false;
-        }
-        String state = flow.getFlowState();
-        return FlowInfo.FLOW_STATE_NORMAL.equals(state)
-                || FlowInfo.FLOW_STATE_PUBLISHED.equals(state);
-    }
-
-    private FlowInfo resolveFlow(String flowCode, String version) {
-        if (StringUtils.isBlank(flowCode)) {
-            return null;
-        }
-        if (StringUtils.isBlank(version)) {
-            return flowInfoDao.getLastVersionFlowByCode(flowCode);
-        }
-        try {
-            return flowInfoDao.getFlowDefineById(flowCode, Integer.valueOf(version));
-        } catch (NumberFormatException ignored) {
-            return null;
-        }
-    }
 }

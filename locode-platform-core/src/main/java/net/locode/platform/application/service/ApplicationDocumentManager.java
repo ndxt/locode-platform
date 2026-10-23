@@ -70,6 +70,9 @@ public interface ApplicationDocumentManager {
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId);
 
+    /** 工作区文件原生模块归属（仅 DOC_ID、MODULE_ID，不含正文）。 */
+    List<ApplicationDocument> listDocumentModuleMetadata(String applicationId);
+
     /**
      * 应用下文档摘要列表（不含 DOC_CONTENT），可按类型过滤；moduleId 不参与文件组织或筛选
      */
