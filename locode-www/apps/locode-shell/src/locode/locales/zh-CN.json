@@ -477,6 +477,8 @@
     "theCurrentDocumentContentMustBeStoredAsJsonText": "当前文档正文必须使用数据库 JSON 文本合同",
     "recoveryRemoteUnavailable": "远端目录或正文尚未核验，请查看本地副本，或使用下方恢复入口重新载入。",
     "recoveryRemoteReady": "远端目录和受影响正文已核验。先备份本地内容和原同步任务，再采用远端版本。",
-    "recoveryGenerationRequired": "本地项目版本基线不可用。请在同步恢复中选择本地副本或当前远端恢复。"
+    "recoveryGenerationRequired": "本地项目版本基线不可用。请在同步恢复中选择本地副本或当前远端恢复。",
+    "recoveryLocalUnavailable": "没有可用本地正文，文件可能尚未下载；本地版本暂不可用于恢复。",
+    "recoveryRemoteAbsent": "远端目录中已无此文件，无法从远端恢复正文；可查看本地副本或清理残留记录。"
   }
 }

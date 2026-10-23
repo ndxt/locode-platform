@@ -477,6 +477,8 @@
     "theCurrentDocumentContentMustBeStoredAsJsonText": "The current document body must use the database JSON text contract.",
     "recoveryRemoteUnavailable": "The remote directory or body could not be verified. Review the local copy or rebuild below.",
     "recoveryRemoteReady": "The remote directory and affected bodies are verified. Back up local contents and original jobs before accepting the remote version.",
-    "recoveryGenerationRequired": "The local project baseline is unavailable. Choose a local copy or the current remote workspace in synchronization recovery."
+    "recoveryGenerationRequired": "The local project baseline is unavailable. Choose a local copy or the current remote workspace in synchronization recovery.",
+    "recoveryLocalUnavailable": "No local body is available. The file may not have been downloaded; the local version cannot currently be used for recovery.",
+    "recoveryRemoteAbsent": "The remote directory no longer contains this file. Its body cannot be restored from remote; review the local copy or clean up leftover records."
   }
 }

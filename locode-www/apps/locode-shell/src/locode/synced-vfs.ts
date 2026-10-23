@@ -3852,13 +3852,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         local = { ...collectReactPageRecoveryProject({ nodes, owner, contents }) };
         localUpdatedAt = Math.max(...bundle.map((member) => member.updatedAt));
       }
-      if (local === undefined)
-        localReason = shellText(
-          'messages.localContentIsMissingTheLocalVersionCannotBeKeptParameter',
-          {
-            value1: localNode?.name ?? localId,
-          },
-        );
+      if (local === undefined) localReason = shellText('messages.recoveryLocalUnavailable');
     } catch (error) {
       local = undefined;
       localReason = String(error instanceof Error ? error.message : error);
@@ -3925,6 +3919,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       // Read-only validation never adopts a generation or waits for the write queue.
       for (const id of targets) {
         const entry = remoteRevisions[id];
+        if (entry?.exists === false)
+          throw shellError(() => shellText('messages.recoveryRemoteAbsent'));
         if (!entry?.exists || !entry.nodeRevision || !entry.contentRevision)
           throw shellError(() => shellText('messages.recoveryRemoteUnavailable'));
         const content = await this.readRemoteFile(projectId, id, {
