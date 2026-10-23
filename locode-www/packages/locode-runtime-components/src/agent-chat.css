@@ -3,7 +3,8 @@
   max-width: 100%;
 }
 .locode-agent-chat .ant-bubble,
-.locode-agent-chat .ant-bubble-content-wrapper,
+.locode-agent-chat .ant-bubble-list,
+.locode-agent-chat .ant-bubble-body,
 .locode-agent-chat .ant-bubble-content,
 .locode-agent-chat .ant-sender,
 .locode-agent-chat .ant-sender-content,

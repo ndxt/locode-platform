@@ -1,5 +1,12 @@
 # Applications
 
+## 页面运行宽度
+
+运行页按应用 Outlet 或直接入口的实际可用宽度布局，允许父容器收缩，溢出内容由运行页或
+组件自己的滚动区承载。`viewport.width` 是设计画布的模拟宽度，不转换为运行页的
+`min-width`；设计画布的固定尺寸与运行布局相互独立。需要固定宽度的内容通过容器的
+`style.width`／`style.minWidth` 或表格的 `scroll.x` 明确设置。
+
 ## Ant Design 全局默认配置
 
 入口通过 `ApplicationsLocaleProvider` 为桌面端 Modal 设置 `mask.closable: false`，
