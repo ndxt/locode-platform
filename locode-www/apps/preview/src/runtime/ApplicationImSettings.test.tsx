@@ -235,7 +235,7 @@ describe('IM settings form', () => {
     },
   );
 
-  it('groups runtime pages by source, saves real resource references and orders the seven fields', async () => {
+  it('groups runtime pages by source, saves real resource references and orders workspace and runtime fields', async () => {
     let detail = {
       applicationId: 'runtime-pages-form',
       appName: '运行页面设置',
@@ -333,6 +333,7 @@ describe('IM settings form', () => {
         (label) => label.textContent,
       ),
     ).toEqual([
+      '页面工作区',
       '登录页',
       '首页面',
       '默认业务入口页',

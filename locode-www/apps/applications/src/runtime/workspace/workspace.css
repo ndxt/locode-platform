@@ -9,8 +9,8 @@
   display: flex;
   align-items: center;
   flex: none;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: 8px;
+  padding: 6px 12px;
   border-bottom: 1px solid var(--ant-color-border-secondary, #e5e7eb);
   background: var(--ant-color-bg-container, #fff);
 }
@@ -19,39 +19,73 @@
   flex: 1;
   overflow-x: auto;
   min-width: 0;
-  gap: 4px;
+  gap: 8px;
+  padding: 2px;
   scrollbar-width: thin;
 }
 .application-workspace-tab {
   display: flex;
   align-items: center;
   flex: none;
-  border: 1px solid transparent;
-  border-radius: 6px;
+  height: 32px;
+  min-width: 0;
   max-width: 260px;
+  border: 1px solid var(--ant-color-border-secondary, #e5e7eb);
+  border-radius: 999px;
+  background: var(--ant-color-fill-tertiary, #f5f6f8);
+  color: var(--ant-color-text-secondary, #4b5563);
+  font-size: 14px;
 }
-.application-workspace-tab.is-active {
+.application-workspace-tab:hover {
+  background: var(--ant-color-fill-secondary, #edf0f4);
+}
+.application-workspace-tab.is-active,
+.application-workspace-tab.is-active:hover {
   background: var(--ant-color-primary-bg, #e6f4ff);
   border-color: var(--ant-color-primary-border, #91caff);
+  color: var(--ant-color-primary, #1677ff);
 }
 .application-workspace-tab button {
   border: 0;
   background: transparent;
   color: inherit;
   cursor: pointer;
-  padding: 7px 9px;
   font: inherit;
+}
+.application-workspace-tab > button:first-child {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 6px 0 14px;
+  border-radius: 999px;
+  line-height: 20px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.application-workspace-tab.is-active > button:first-child {
-  color: var(--ant-color-primary, #1677ff);
+.application-workspace-tab button:focus-visible {
+  outline: 2px solid var(--ant-color-primary, #1677ff);
+  outline-offset: -2px;
 }
 .application-workspace-tab .application-workspace-close {
-  padding: 6px;
-  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
+  width: 22px;
+  height: 22px;
+  margin-right: 4px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 10px;
+}
+.application-workspace-tab .application-workspace-close:hover {
+  background: var(--ant-color-fill-secondary, #e5e7eb);
+  color: var(--ant-color-text, #1f2937);
+}
+.application-workspace-tab.is-active .application-workspace-close:hover {
+  background: var(--ant-color-primary-bg-hover, #bae0ff);
+  color: var(--ant-color-primary-text-active, #0958d9);
 }
 .application-workspace-content {
   flex: 1;

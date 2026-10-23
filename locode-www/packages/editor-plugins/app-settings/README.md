@@ -30,7 +30,7 @@ Locode 应用设置工作台插件。
 
 ## 访问与运行
 
-表单顺序为登录页、首页面（应用框架）、默认业务入口页、限制登录权限、禁用心跳、启用即时通讯、日志级别。
+表单顺序为页面工作区、登录页、首页面（应用框架）、默认业务入口页、限制登录权限、禁用心跳、启用即时通讯、日志级别；多页签模式下还显示页签恢复开关和默认折叠的可选菜单策略。
 `appSetUp.loginPage` 和 `frameworkPage` 都保存 `{ source: 'builtin' | 'platform', id: string }`。
 内置选项及稳定 ID 由 schema 的 `types/application-runtime.ts` 提供，默认是 `login-default` 和
 `framework-default`；平台选项只使用已同步的真实页面资源 ID，包含 PageSchema 和 React 页面，显示资源路径。
@@ -128,3 +128,4 @@ Git 比较固定两个完整提交，只读文件变化清单和两侧原始正�
 和 locode-shell 的 application-im-settings/admin-command-bindings；本包没有独立 test script。
 
 页面工作区设置保存在 appSetUp.workspace，使用原 projectRevision/generation 保存链。菜单打开与复用刷新策略按原生 moduleId 保存到该配置中；菜单列表只读，不把这些策略提交为 ModuleInfo 字段。
+菜单策略是可选配置，默认折叠，未设置时复用已有页签且不自动刷新数据。展开后按菜单名称、打开方式、复用时刷新数据三列对齐，列表限高滚动；展开或点击“刷新菜单”时读取菜单，刷新失败保留原列表和已编辑策略，折叠不清空表单值。
