@@ -164,11 +164,17 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 提交回执按文件版本清理同一节点、同一远端版本的 snapshot/changes 观察记录，不依赖冲突 ID 的编码或拉取时的工作区 revision。兼容旧的工作区版本 ID；路径冲突、真实写入冲突、携带正文的记录、其他版本和身份不在自动清理范围。迟到回执不得清理新基线上的观察证据；冲突记录与元数据索引在确认事务内一并处理。
 
-VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+VFS 可选提供 `inspectSyncRecovery`、`recoverWorkspace`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+
+`WorkspaceSyncRecoveryPreview.localVersion/remoteVersion` 分别给出正文可用性、可核实的更新时间、UTF-8 展示/下载序列化字节数和不可用原因；未知值不填，空字符串的大小为 0。React 版本以 owner 与全部模块组成的包为单位，本地更新时间取包中最新持久化时间；有未保存编辑时由宿主明确显示时间未知。`restore.allowed` 仅在全部关联远端节点和正文可读取时成立；`deletion.allowed` 单独核验完整目录中的节点及同资源别名均不存在。网络或单件正文不可用仍保留可读本地预览；底层存储错误保留原原因，不伪装为正文缺失。
+
+`recoverWorkspace` 接受 `WorkspaceRebuildOptions`，明确选择 `source: local | remote`。在原子备份全部旧目录、正文、基线、状态、原 Outbox/冲突及独立 working 版本后重建已核验远端目录；代数、原目录/状态/正文和队列 CAS、会话检查及备份失败均使事务回滚。`local` 仅复制所选可用正文，使用全新节点和无旧远端身份的独立草稿，React owner/sidecar 整包写入，派生目录和模块沿用无独立同步状态的缓存合同；冷启动后仅 owner 创建新代数的整包同步任务，原请求不重放。`remote` 直接采用当前远端元数据。旧编辑器继续冻结，两种选择成功后都冷重载。普通恢复按钮受门禁时仍可显式选择该兜底路径；无法核验远端目录时保留本地查看与下载，不自动补代数。
 
 `WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
 
 `WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
+
+远端正文缓存和恢复事务同时核对持久化项目代数；旧编辑器或迟到网络回调不能向已重建缓存写入旧正文。React 的 owner/模块正文、基线和同步保护必须同事务应用，不能先确认 owner 后通过普通本地写入覆盖受保护模块。仅剩干净、无正文且无任务/冲突的元数据记录是可替换缓存，不应制造 `recoveryRequired`；真实本地工作继续保留。读取或恢复的局部失败分别报告，不将可读另一版本隐藏或把部分批次成功说成全部成功。
 
 结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。
 

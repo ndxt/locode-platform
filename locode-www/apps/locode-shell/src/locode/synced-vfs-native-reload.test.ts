@@ -182,6 +182,7 @@ describe('single-file clean native reload', () => {
         targetId,
         cachedBody,
         (await base.getFileSyncState(projectId, targetId))!,
+        '0',
       );
     }
     const unrelatedBody = { ...cachedBody, id: unrelatedNode.remoteId, marker: 'untouched' };
@@ -190,6 +191,7 @@ describe('single-file clean native reload', () => {
       unrelatedId,
       unrelatedBody,
       (await base.getFileSyncState(projectId, unrelatedId))!,
+      '0',
     );
     const makeQueue = async (
       fileId: string,

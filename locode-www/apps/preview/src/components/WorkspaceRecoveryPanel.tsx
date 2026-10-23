@@ -59,6 +59,7 @@ export function WorkspaceRecoveryPanel(props: {
   fileId?: string | undefined;
   vfs: ComparisonVfs;
   getWorkingContent(fileId: string): FileContent | undefined;
+  getWorkingFileIds?(): string[];
   onResolve(
     fileId: string,
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
@@ -82,14 +83,11 @@ export function WorkspaceRecoveryPanel(props: {
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [batchResult, setBatchResult] = useState<BatchResult>();
   const [copies, setCopies] = useState<WorkspaceSyncRecoveryBackup[]>([]);
-  const [comparison, setComparison] = useState<{
-    local?: FileContent | undefined;
-    remote?: FileContent | undefined;
-    affected: string[];
-    unknownCount: number;
-    remoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
-    deletion?: WorkspaceSyncRecoveryPreview['deletion'];
-  }>();
+  const [comparison, setComparison] =
+    useState<Awaited<ReturnType<typeof readWorkspaceConflictComparison>>>();
+  const [batchPreviews, setBatchPreviews] = useState<
+    Record<string, { preview?: WorkspaceSyncRecoveryPreview; error?: string }>
+  >({});
   const [modules, setModules] = useState<LocodeModuleInfo[]>([]);
   const [moduleId, setModuleId] = useState<string>();
   const [error, setError] = useDisplayMessageState();
@@ -162,6 +160,7 @@ export function WorkspaceRecoveryPanel(props: {
         projectId,
         fileId: selected,
         getWorkingContent: props.getWorkingContent,
+        allowUnavailableVersions: true,
         getLocalContentAvailability: (id) =>
           details?.fileIssues?.find((issue) => issue.fileId === id)?.localContentAvailable,
         assertScope: () => {
@@ -176,19 +175,78 @@ export function WorkspaceRecoveryPanel(props: {
       active = false;
     };
   }, [open, selected, projectId, vfs, revision, details]);
+  useEffect(() => {
+    let active = true;
+    setBatchPreviews({});
+    if (!open || !checkedIds.length || !vfs.inspectSyncRecovery) return;
+    void Promise.all(
+      checkedIds.map(async (id) => {
+        try {
+          const preview = await vfs.inspectSyncRecovery!(projectId, id);
+          return [id, { preview }] as const;
+        } catch (cause) {
+          return [id, { error: String(cause instanceof Error ? cause.message : cause) }] as const;
+        }
+      }),
+    ).then((items) => {
+      if (active) setBatchPreviews(Object.fromEntries(items));
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, checkedIds, projectId, vfs, revision, details]);
   const selectedIssue = details?.fileIssues?.find((issue) => issue.fileId === selected);
   const checkedMayHaveLocal = checkedIds.some(
     (id) =>
       props.getWorkingContent(id) !== undefined ||
       details?.fileIssues?.find((issue) => issue.fileId === id)?.localContentAvailable !== false,
   );
+  const batchBlockers = (action: 'restore' | 'deletion') =>
+    checkedIds.flatMap((id) => {
+      const checked = batchPreviews[id];
+      const preview = checked?.preview;
+      const reason =
+        checked?.error ??
+        (!preview
+          ? previewText('checkingRecoveryAvailability')
+          : preview.unknownOperationIds.length
+            ? previewText('resolveUnconfirmedSubmissionBeforeRecovery')
+            : preview.affectedFileIds.some(
+                  (fileId) => props.getWorkingContent(fileId) !== undefined,
+                )
+              ? previewText('compareUnsavedFileIndividually')
+              : preview[action]?.allowed === true
+                ? undefined
+                : (preview[action]?.reason ?? previewText('recoveryAvailabilityUnknown')));
+      return reason ? [{ fileId: id, reason }] : [];
+    });
+  const restoreBlockers = batchBlockers('restore');
+  const deletionBlockers = batchBlockers('deletion');
+  const describeBlockers = (items: Array<{ fileId: string; reason: string }>) =>
+    items
+      .map(
+        ({ fileId, reason }) =>
+          `${files.find((file) => file.value === fileId)?.label ?? fileId}：${reason}`,
+      )
+      .join(previewText('listSeparator'));
   const reason =
     selectedIssue?.message ?? details?.summary.blocked?.message ?? details?.summary.lastError;
-  const generationRecoveryAvailable =
-    Boolean(vfs.recoverWorkspaceGeneration) &&
-    ['PROJECT_GENERATION_REQUIRED', 'PROJECT_GENERATION_CHANGED'].includes(
-      details?.summary.blocked?.code ?? '',
-    );
+  const workspaceRecoveryAvailable = Boolean(
+    vfs.recoverWorkspace &&
+    (details?.summary.blocked ||
+      details?.summary.failed ||
+      details?.summary.conflicts ||
+      details?.summary.recoveryRequired ||
+      details?.fileIssues?.length ||
+      files.length),
+  );
+  const localFallbackFileIds = (checkedIds.length ? checkedIds : selected ? [selected] : []).filter(
+    (id) =>
+      props.getWorkingContent(id) !== undefined ||
+      (id === selected
+        ? comparison?.local !== undefined
+        : batchPreviews[id]?.preview?.localVersion?.available === true),
+  );
   useEffect(() => {
     let active = true;
     if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
@@ -325,7 +383,7 @@ export function WorkspaceRecoveryPanel(props: {
             ),
       true,
     );
-  const recoverGeneration = async () => {
+  const recoverWorkspace = async (source: 'local' | 'remote') => {
     const current = epoch.current;
     setBusy(true);
     setError('');
@@ -335,6 +393,7 @@ export function WorkspaceRecoveryPanel(props: {
       const ids = new Set([
         ...nodes.filter((node) => node.type === 'file').map((node) => node.id),
         ...recoveryFileIds(details, retainedFileIds.current),
+        ...(props.getWorkingFileIds?.() ?? []),
       ]);
       const localContents: Record<string, FileContent> = {};
       const workingVersions = new Map<string, string | undefined>();
@@ -347,6 +406,7 @@ export function WorkspaceRecoveryPanel(props: {
       const assertWorkingVersions = () => {
         if (
           current !== epoch.current ||
+          props.getWorkingFileIds?.().some((id) => !workingVersions.has(id)) ||
           [...workingVersions].some(
             ([id, version]) => JSON.stringify(props.getWorkingContent(id)) !== version,
           )
@@ -354,7 +414,9 @@ export function WorkspaceRecoveryPanel(props: {
           throw createDisplayError(() => previewText('workingContentChangedDuringRecovery'));
       };
       assertWorkingVersions();
-      await vfs.recoverWorkspaceGeneration!(projectId, {
+      await vfs.recoverWorkspace!(projectId, {
+        source,
+        ...(source === 'local' ? { fileIds: localFallbackFileIds } : {}),
         localContents,
         beforeApply: assertWorkingVersions,
       });
@@ -425,17 +487,38 @@ export function WorkspaceRecoveryPanel(props: {
       )}
       {error && <Alert type="error" showIcon title={error} />}
       {notice && <Alert type="success" showIcon title={notice} />}
-      {generationRecoveryAvailable && (
+      {workspaceRecoveryAvailable && (
         <Alert
           type="info"
           showIcon
           style={{ marginTop: 12 }}
-          title={previewText('reloadWorkspaceWithLocalBackup')}
-          description={previewText('generationRecoveryPreservesLocalWork')}
-          action={
-            <Button type="primary" disabled={busy} onClick={() => void recoverGeneration()}>
-              {previewText('preserveLocalContentAndReload')}
-            </Button>
+          title={previewText('rebuildWorkspaceFromChosenSource')}
+          description={
+            <>
+              <Typography.Paragraph style={{ marginBottom: 8 }}>
+                {previewText('workspaceRecoveryPreservesLocalWork')}
+              </Typography.Paragraph>
+              <Space wrap>
+                <Button
+                  disabled={busy || localFallbackFileIds.length === 0}
+                  onClick={() => void recoverWorkspace('local')}
+                >
+                  {previewText('continueWithLocalCopies', { count: localFallbackFileIds.length })}
+                </Button>
+                <Button
+                  type="primary"
+                  disabled={busy}
+                  onClick={() => void recoverWorkspace('remote')}
+                >
+                  {previewText('reloadFromCurrentRemote')}
+                </Button>
+              </Space>
+              {localFallbackFileIds.length === 0 && (
+                <Typography.Paragraph type="secondary" style={{ margin: '8px 0 0' }}>
+                  {previewText('compareAvailableLocalContentBeforeFallback')}
+                </Typography.Paragraph>
+              )}
+            </>
           }
         />
       )}
@@ -529,19 +612,37 @@ export function WorkspaceRecoveryPanel(props: {
               {previewText('keepSelectedLocalVersionsAndSynchronize')}
             </Button>
             <Button
-              disabled={busy || !checkedIds.length}
+              disabled={busy || !checkedIds.length || restoreBlockers.length > 0}
               onClick={() => void runBatch('accept-remote')}
             >
               {previewText('recoverSelectedFilesFromRemote')}
             </Button>
             <Button
               danger
-              disabled={busy || !checkedIds.length}
+              disabled={busy || !checkedIds.length || deletionBlockers.length > 0}
               onClick={() => void runBatch('accept-deletion')}
             >
               {previewText('cleanUpSelectedLeftoverRecords')}
             </Button>
           </Space>
+          {checkedIds.length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 4 }}>
+                {previewText('remoteRecoveryEligibility', {
+                  available: checkedIds.length - restoreBlockers.length,
+                  count: checkedIds.length,
+                })}
+                {restoreBlockers.length > 0 && `：${describeBlockers(restoreBlockers)}`}
+              </Typography.Paragraph>
+              <Typography.Paragraph type="secondary" style={{ marginBottom: 0 }}>
+                {previewText('residueCleanupEligibility', {
+                  available: checkedIds.length - deletionBlockers.length,
+                  count: checkedIds.length,
+                })}
+                {deletionBlockers.length > 0 && `：${describeBlockers(deletionBlockers)}`}
+              </Typography.Paragraph>
+            </div>
+          )}
         </div>
       )}
       {batchResult && !batchResult.cancelled && (
@@ -565,26 +666,6 @@ export function WorkspaceRecoveryPanel(props: {
       )}
       {comparison && (
         <>
-          {comparison.local === undefined && (
-            <Alert
-              type="warning"
-              showIcon
-              title={previewText(
-                'noLocalContentIsAvailableToKeepOrExportRecoverFromRemoteWhenARemoteDraftExistsExistingMetadataAndAnyAvailableBaselineAreStillBackedUpBeforeRecovery',
-              )}
-            />
-          )}
-          {comparison.remote === undefined && (
-            <Alert
-              type="warning"
-              showIcon
-              title={
-                comparison.deletion?.allowed
-                  ? comparison.deletion.reason
-                  : (comparison.deletion?.reason ?? previewText('remoteDraftAbsent'))
-              }
-            />
-          )}
           {comparison.unknownCount > 0 && (
             <Alert
               type="info"
@@ -605,6 +686,41 @@ export function WorkspaceRecoveryPanel(props: {
                     ? previewText('currentLocalContentIncludingUnsavedEdits')
                     : previewText('remoteDraft')}
                 </strong>
+                <Typography.Paragraph type="secondary" style={{ margin: '8px 0' }}>
+                  <span>
+                    {comparison[version] === undefined
+                      ? previewText('versionBodyUnavailable')
+                      : comparison[`${version}Version`].byteSize === 0
+                        ? previewText('versionBodyEmpty')
+                        : previewText('versionBodyAvailable')}
+                  </span>
+                  <br />
+                  <span>
+                    {previewText('recoveryVersionLastUpdated', {
+                      value:
+                        version === 'local' && comparison.localVersion.working
+                          ? previewText('unsavedUpdateTimeUnknown')
+                          : comparison[`${version}Version`].updatedAt === undefined
+                            ? previewText('unknownUpdateTime')
+                            : new Date(comparison[`${version}Version`].updatedAt!).toLocaleString(),
+                    })}
+                  </span>
+                  <br />
+                  <span>
+                    {previewText('recoveryVersionByteSize', {
+                      value:
+                        comparison[`${version}Version`].byteSize === undefined
+                          ? previewText('unknownByteSize')
+                          : `${comparison[`${version}Version`].byteSize} B`,
+                    })}
+                  </span>
+                  {comparison[`${version}Version`].reason && (
+                    <>
+                      <br />
+                      <span>{comparison[`${version}Version`].reason}</span>
+                    </>
+                  )}
+                </Typography.Paragraph>
                 <pre
                   style={{ maxHeight: 240, overflow: 'auto', padding: 12, background: '#f5f5f5' }}
                 >
@@ -613,6 +729,16 @@ export function WorkspaceRecoveryPanel(props: {
               </div>
             ))}
           </div>
+          {comparison.restore?.allowed !== true && (
+            <Typography.Paragraph type="secondary">
+              {previewText('remoteRecoveryUnavailable', {
+                reason: comparison.restore?.reason ?? previewText('recoveryAvailabilityUnknown'),
+              })}
+            </Typography.Paragraph>
+          )}
+          <Typography.Paragraph type="secondary">
+            {comparison.deletion?.reason ?? previewText('cleanupAvailabilityUnknown')}
+          </Typography.Paragraph>
         </>
       )}
       <Space wrap style={{ margin: '12px 0' }}>
@@ -641,6 +767,7 @@ export function WorkspaceRecoveryPanel(props: {
             !selected ||
             !comparison ||
             comparison.remote === undefined ||
+            comparison.restore?.allowed !== true ||
             comparison.unknownCount > 0
           }
           onClick={() =>

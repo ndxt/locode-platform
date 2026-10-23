@@ -184,12 +184,14 @@ async function fixture() {
     'requirement-node',
     source,
     (await base.getFileSyncState(projectId, 'requirement-node'))!,
+    '7',
   );
   await base.writeRemoteFileAtomic(
     projectId,
     'api-node',
     oldApi,
     (await base.getFileSyncState(projectId, 'api-node'))!,
+    '7',
   );
   await base.writeFileAtomic(projectId, 'api-node', oldApi);
   const workspace = createLocodeWorkspaceAdapter({ projectId, vfs });
@@ -224,6 +226,8 @@ async function fixture() {
         abortSignal: new AbortController().signal,
         appState: { get: () => ({}) },
         permissionChannel: {
+          // The permission protocol returns its decision as the generator's completion value.
+          // eslint-disable-next-line require-yield
           async *request() {
             return { behavior: 'allow' };
           },

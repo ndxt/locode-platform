@@ -1,6 +1,5 @@
 {
   "messages": {
-    "generationRecoveryNotRequired": "This workspace has no project generation block. Use file synchronization recovery for individual files.",
     "generationRecoveryRemoteChanged": "The remote project changed during backup. Local content was preserved. Review it again before recovery.",
     "nativeReloadLinkIncomplete": "The local body and version baseline were refreshed, but draft-link metadata could not be saved. Retry this file's refresh to complete it; no statistics were written.",
     "nativeReloadUnavailable": "Native single-file reload is unavailable until workspace initialization completes.",
@@ -475,6 +474,9 @@
     "fileVersionCommitInProgress": "A document version is being created. Wait for completion.",
     "fileVersionCommitContentChanged": "New edits made during version creation were kept. Review them and create a version again.",
     "fileVersionCommitCannotDismiss": "Only a failed original operation verified by the server to have no local commit can stop tracking.",
-    "theCurrentDocumentContentMustBeStoredAsJsonText": "The current document body must use the database JSON text contract."
+    "theCurrentDocumentContentMustBeStoredAsJsonText": "The current document body must use the database JSON text contract.",
+    "recoveryRemoteUnavailable": "The remote directory or body could not be verified. Review the local copy or rebuild below.",
+    "recoveryRemoteReady": "The remote directory and affected bodies are verified. Back up local contents and original jobs before accepting the remote version.",
+    "recoveryGenerationRequired": "The local project baseline is unavailable. Choose a local copy or the current remote workspace in synchronization recovery."
   }
 }

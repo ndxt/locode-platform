@@ -165,7 +165,7 @@ async function createFixture(projectId: string, cached = false, allowContentRead
   for (const id of fileIds) {
     if (cached) {
       const state = (await baseVfs.getFileSyncState(projectId, id))!;
-      await baseVfs.writeRemoteFileAtomic(projectId, id, { id, marker: 'original' }, state);
+      await baseVfs.writeRemoteFileAtomic(projectId, id, { id, marker: 'original' }, state, '0');
     }
     await saveLocodeDraftLink(
       {

@@ -1,6 +1,6 @@
 # 宿主与插件合同
 
-所属领域：frontend。状态：当前合同。更新日期与代码核验：2026-10-14。
+所属领域：frontend。状态：当前合同。更新日期与代码核验：2026-10-23。
 代码真源：[插件 API](../../../locode-www/packages/editor-plugins/api/README.md)、[contributions](../../../locode-www/packages/editor-plugins/api/src/contributions.ts)、[context](../../../locode-www/packages/editor-plugins/api/src/context.ts)、[宿主兑现](../../../locode-www/packages/editor-ui/README.md)。
 
 ## 生命周期与依赖
@@ -26,6 +26,10 @@ CanvasRendererDocumentContext 承担 get/replace/save/undo/redo/dirty；可选�
 异步保存只确认开始写入时的 session revision。保存期间继续编辑保留新工作副本及 dirty；关闭/切换后迟到回执不能替换当前文档。版本化 VFS 保存检查 persistedContent 与 localRevision，CAS 冲突保留本地正文和历史。
 
 workspace.refreshRemote 成功必须返回 `{ refreshed: true }`，不能把空返回、刷新本地树或旧缓存当作原生远端同步成功。干净单件重载和项目替换都检查身份、应用代数、正文版本及 dirty/队列/冲突，不强制覆盖用户修改。X-Project-Generation 从当前已初始化编辑实例捕获为十进制 BIGINT 字符串，不能为旧任务补取新代数。
+
+恢复区先比较再由开发者选择本地或远端。比较只读，正文可用性、最后更新时间及 UTF-8 展示/下载序列化大小独立显示；缺失、未知与空正文的 0 字节分开处理，React 按整包计算，未保存编辑的时间明确为未知。普通远端恢复要求关联节点及正文均已按版本核验；本地残留清理要求完整目录确认所有相关节点与同资源别名不存在，不删除后台业务对象。批量遇到脏会话、保存、加载或未知提交结果时保留保护，局部成功与跳过/失败分别报告。
+
+`recoverWorkspace` 是普通同步动作受阻时仍可显式选择的统一兜底：先归档全部 local/base/working、目录、状态、原 Outbox 与冲突，再原子重建核验过的当前远端基线并冷重载。`source: remote` 采用已有远端；`source: local` 将当前或勾选的可用本地正文恢复为全新身份的独立副本，React owner/模块同事务保存，冷启动后同步为新草稿，不覆盖原远端、不发布。代数、正文/目录 CAS 与全部脏会话（含隐藏会话）均在事务前复核，其他标签的未保存内容不能被当前标签的同名文件掩盖。旧会话保持冻结，原请求不重新贴代数重放。远端不可达时仍可查看和下载本地，不能以兜底名义绕过真实身份或伪造代数。
 
 ## UI 与语言投影
 

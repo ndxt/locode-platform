@@ -1,6 +1,5 @@
 {
   "messages": {
-    "generationRecoveryNotRequired": "当前工作区没有项目代数阻断，请使用文件同步恢复处理具体文件。",
     "generationRecoveryRemoteChanged": "备份期间远端项目发生变化，本地内容仍保留，请重新核对后恢复。",
     "nativeReloadLinkIncomplete": "本地正文和版本基线已刷新，但关联元数据未保存。请重试此文件的刷新以完成恢复；此次未写入统计。",
     "nativeReloadUnavailable": "工作区初始化完成前，无法单件重载原生正文。",
@@ -475,6 +474,9 @@
     "fileVersionCommitInProgress": "文档版本正在创建，请等待完成",
     "fileVersionCommitContentChanged": "创建版本期间出现的新编辑已保留，请核对后重新创建版本",
     "fileVersionCommitCannotDismiss": "只有经服务器核对已失败且未创建本地提交的原操作才能结束跟踪",
-    "theCurrentDocumentContentMustBeStoredAsJsonText": "当前文档正文必须使用数据库 JSON 文本合同"
+    "theCurrentDocumentContentMustBeStoredAsJsonText": "当前文档正文必须使用数据库 JSON 文本合同",
+    "recoveryRemoteUnavailable": "远端目录或正文尚未核验，请查看本地副本，或使用下方恢复入口重新载入。",
+    "recoveryRemoteReady": "远端目录和受影响正文已核验。先备份本地内容和原同步任务，再采用远端版本。",
+    "recoveryGenerationRequired": "本地项目版本基线不可用。请在同步恢复中选择本地副本或当前远端恢复。"
   }
 }

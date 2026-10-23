@@ -8,6 +8,7 @@ import {
   loadLocodeDraftLink,
 } from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
+import type { WorkspaceSyncCommitCommand } from './workspace-sync-protocol';
 
 describe('project generation recovery', () => {
   const disposables: Array<{ dispose(): void }> = [];
@@ -26,7 +27,9 @@ describe('project generation recovery', () => {
     vi.restoreAllMocks();
   });
 
-  async function fixture() {
+  async function fixture(
+    fixtureOptions: { ordinaryBlock?: boolean; allowFreshCommit?: boolean } = {},
+  ) {
     const projectId = 'generation-recovery';
     const base = new IndexedDBFileSystemAdapter();
     disposables.push(base);
@@ -62,6 +65,14 @@ describe('project generation recovery', () => {
       payload: { operationId: 'original-job', baseRevision: '4', operations: [] },
     } as unknown as WorkspaceOutboxRecord;
     await base.putOutboxRecord(projectId, record);
+    if (fixtureOptions.ordinaryBlock) {
+      await base.deleteOutboxRecord(projectId, record.id);
+      await base.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:generation',
+        value: '1',
+        updatedAt: 1,
+      });
+    }
     await saveLocodeDraftLink({
       projectId,
       fileId: 'remote-node',
@@ -141,6 +152,24 @@ describe('project generation recovery', () => {
             },
           ],
         };
+      if (path.endsWith('/commit') && fixtureOptions.allowFreshCommit) {
+        const command = options!.body as WorkspaceSyncCommitCommand;
+        return {
+          applicationId: projectId,
+          generation,
+          projectRevision: '9',
+          status: 'committed',
+          operationId: command.operationId,
+          transactionId: command.transactionId,
+          revision: '9',
+          nodes: command.operations.map((operation) => ({
+            ...operation.node,
+            nodeRevision: '9',
+            contentRevision: '9',
+          })),
+          deletedNodeIds: [],
+        };
+      }
       throw new Error(`Unexpected request: ${path} ${options?.method ?? 'GET'}`);
     });
     const create = () => {
@@ -173,7 +202,8 @@ describe('project generation recovery', () => {
     await expect(f.adapter.captureReadyProjectGeneration(f.projectId)).rejects.toThrow(
       '原项目代数',
     );
-    const backup = await f.adapter.recoverWorkspaceGeneration(f.projectId, {
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'remote',
       localContents: { 'local-copy': 'new unsaved source' },
     });
     expect(backup.outbox).toEqual([f.record]);
@@ -214,7 +244,8 @@ describe('project generation recovery', () => {
   it('does not change the cache when the host detects a changed working copy', async () => {
     const f = await fixture();
     await expect(
-      f.adapter.recoverWorkspaceGeneration(f.projectId, {
+      f.adapter.recoverWorkspace(f.projectId, {
+        source: 'remote',
         beforeApply: () => {
           throw new Error('Working copy changed');
         },
@@ -229,7 +260,9 @@ describe('project generation recovery', () => {
   it('rejects recovery for another project before reading or replacing its cache', async () => {
     const f = await fixture();
     f.request.mockClear();
-    await expect(f.adapter.recoverWorkspaceGeneration('other-project')).rejects.toThrow();
+    await expect(
+      f.adapter.recoverWorkspace('other-project', { source: 'remote' }),
+    ).rejects.toThrow();
     expect(f.request).not.toHaveBeenCalled();
     expect(await f.base.readFile(f.projectId, 'local-copy')).toBe('unsynchronized source');
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
@@ -243,9 +276,181 @@ describe('project generation recovery', () => {
       if (path.endsWith('/snapshot') && ++snapshots === 2) f.changeGeneration();
       return original(path, options);
     });
-    await expect(f.adapter.recoverWorkspaceGeneration(f.projectId)).rejects.toThrow('远端项目');
+    await expect(f.adapter.recoverWorkspace(f.projectId, { source: 'remote' })).rejects.toThrow(
+      '远端项目',
+    );
     expect(await f.base.readFile(f.projectId, 'local-copy')).toBe('unsynchronized source');
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
     expect(await f.base.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBeUndefined();
+  });
+
+  it.each(['latest unsaved source', ''])(
+    'rebuilds from the working local version with a fresh editable identity, including empty text: %s',
+    async (working) => {
+      const f = await fixture();
+      const backup = await f.adapter.recoverWorkspace(f.projectId, {
+        source: 'local',
+        fileIds: ['local-copy'],
+        localContents: { 'local-copy': working },
+      });
+      const nodes = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
+      const copy = nodes.find((node) => node.type === 'file' && node.id !== 'remote-node')!;
+      expect(copy).toBeDefined();
+      expect(copy.id).not.toBe('local-copy');
+      expect(copy.remoteId).toBeUndefined();
+      expect(await f.base.readFile(f.projectId, copy.id)).toBe(working);
+      expect(await f.base.getFileSyncState(f.projectId, copy.id)).toMatchObject({
+        status: 'local-only',
+        localRevision: 1,
+      });
+      expect(await f.base.getNode(f.projectId, 'local-copy')).toBeUndefined();
+      expect(await f.base.getFileSyncState(f.projectId, 'remote-node')).toMatchObject({
+        status: 'metadata-only',
+        remoteId: 'remote-document',
+        remoteContentRevision: '8',
+      });
+      await expect(f.base.readFile(f.projectId, 'remote-node')).rejects.toMatchObject({
+        code: 'FILE_CONTENT_MISSING',
+      });
+      expect(backup.resolution).toBe('keep-local');
+      expect(backup.files.find((file) => file.fileId === 'local-copy')).toMatchObject({
+        local: 'unsynchronized source',
+        working,
+      });
+      expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+      expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+      expect(() => f.adapter.captureProjectGeneration(f.projectId)).toThrow();
+    },
+  );
+
+  it('allows an ordinary file recovery block to use the explicit rebuild path without a generation error', async () => {
+    const f = await fixture({ ordinaryBlock: true });
+    const summary = await f.adapter.getSyncSummary(f.projectId);
+    expect(summary.blocked?.code).toBe('WORKSPACE_FILE_RECOVERY_REQUIRED');
+    expect(f.adapter.captureProjectGeneration(f.projectId)).toBe('1');
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: ['local-copy'],
+    });
+    expect(backup.generation).toBe('1');
+    expect(backup.resolution).toBe('keep-local');
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.id !== 'remote-node')!;
+    expect(await f.base.readFile(f.projectId, copy.id)).toBe('unsynchronized source');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    expect(() => f.adapter.captureProjectGeneration(f.projectId)).toThrow();
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+  });
+
+  it('after reopening synchronizes only the fresh copy identity while retaining the original job in its backup', async () => {
+    const f = await fixture({ allowFreshCommit: true });
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: ['local-copy'],
+      localContents: { 'local-copy': '' },
+    });
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.id !== 'remote-node')!;
+    f.adapter.dispose();
+    f.request.mockClear();
+    const reopened = f.create();
+    await reopened.captureReadyProjectGeneration(f.projectId);
+    await reopened.flushPendingChanges(f.projectId);
+    const commits = f.request.mock.calls
+      .filter(([path]) => path.endsWith('/commit'))
+      .map(([, options]) => options!.body as WorkspaceSyncCommitCommand);
+    expect(commits).toHaveLength(1);
+    expect(commits[0]!.operationId).not.toBe(f.record.id);
+    expect(commits[0]!.operations).toHaveLength(1);
+    expect(commits[0]!.operations[0]).toMatchObject({
+      kind: 'upsert',
+      nodeId: copy.id,
+      remoteId: copy.id,
+      publish: false,
+      draft: { docId: copy.id, docContent: '' },
+    });
+    expect(commits[0]!.operations[0]!.nodeId).not.toBe('local-copy');
+    expect(backup.outbox).toEqual([f.record]);
+    expect(await f.base.readFile(f.projectId, copy.id)).toBe('');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+  });
+
+  it('reopens a copied React bundle with its derived directories intact and synchronizes only its new owner', async () => {
+    const f = await fixture({ allowFreshCommit: true });
+    const ownerId = 'original-react-owner';
+    const rootId = `react-page-module-dir:${ownerId}:root`;
+    const moduleId = `react-page-module:${ownerId}:${encodeURIComponent('./Card.tsx')}`;
+    await f.base.createFile(
+      f.projectId,
+      null,
+      'OriginalReact',
+      'react-page',
+      'persisted owner source',
+      { id: ownerId },
+    );
+    await f.base.putFileSyncState(f.projectId, {
+      fileId: ownerId,
+      fileType: 'react-page',
+      status: 'recovery',
+      localRevision: 3,
+      updatedAt: 1,
+    });
+    await f.base.createDirectory(f.projectId, null, 'OriginalReact.modules', { id: rootId });
+    await f.base.createFile(
+      f.projectId,
+      rootId,
+      'Card',
+      'react-page-module',
+      'persisted module source',
+      { id: moduleId },
+    );
+    const workingSource = 'import Card from "./Card"; export default Card;';
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: [moduleId],
+      localContents: { [ownerId]: workingSource, [moduleId]: '' },
+    });
+    const copiedNodes = await f.base.listTree(f.projectId);
+    const copiedOwner = copiedNodes.find((node) => node.fileType === 'react-page')!;
+    const copiedModule = copiedNodes.find((node) => node.fileType === 'react-page-module')!;
+    const copiedDirectory = copiedNodes.find((node) => node.id === copiedModule.parentId)!;
+    expect(copiedOwner.id).not.toBe(ownerId);
+    expect(copiedModule.id).not.toBe(moduleId);
+    expect(copiedDirectory).toBeDefined();
+    expect(await f.base.getFileSyncState(f.projectId, copiedDirectory.id)).toBeUndefined();
+    expect(await f.base.getFileSyncState(f.projectId, copiedModule.id)).toBeUndefined();
+    expect(backup.files.find((file) => file.fileId === moduleId)).toMatchObject({
+      local: 'persisted module source',
+      working: '',
+    });
+    f.adapter.dispose();
+    f.request.mockClear();
+    const reopened = f.create();
+    await reopened.captureReadyProjectGeneration(f.projectId);
+    await reopened.flushPendingChanges(f.projectId);
+    expect(await f.base.getNode(f.projectId, copiedDirectory.id)).toBeDefined();
+    expect(await reopened.readFile(f.projectId, copiedOwner.id)).toBe(workingSource);
+    expect(await reopened.readFile(f.projectId, copiedModule.id)).toBe('');
+    const issues = (await reopened.getSyncDetails(f.projectId)).fileIssues ?? [];
+    expect(
+      issues.some((issue) =>
+        [copiedDirectory.id, copiedOwner.id, copiedModule.id].includes(issue.fileId),
+      ),
+    ).toBe(false);
+    const commits = f.request.mock.calls
+      .filter(([path]) => path.endsWith('/commit'))
+      .map(([, options]) => options!.body as WorkspaceSyncCommitCommand);
+    expect(commits).toHaveLength(1);
+    expect(commits[0]!.operations).toHaveLength(1);
+    expect(commits[0]!.operations[0]).toMatchObject({
+      kind: 'upsert',
+      nodeId: copiedOwner.id,
+      remoteId: copiedOwner.id,
+      fileType: 'react-page',
+      publish: false,
+      draft: {
+        pageId: copiedOwner.id,
+        pageDefinition: { config: { source: workingSource, modules: { './Card.tsx': '' } } },
+      },
+    });
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
   });
 });

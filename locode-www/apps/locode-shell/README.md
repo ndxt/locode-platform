@@ -33,8 +33,8 @@ Shell 入口在 Vite `hot.data` 中保留公开 React root，热更新只废弃�
 
 ## 草稿同步与恢复
 
-- Workspace snapshot/changes/commit/reconcile 使用真实 `generation`、`projectRevision` 十进制字符串；目录的 `revision/baseRevision` 独立计数。新任务创建时冻结 `expectedGeneration` 到 payload 和 Outbox 元数据，重试及回执核对保留原代数。项目写门禁拒绝属于永久业务阻断。
-- 已打开编辑实例看到 generation 改变即停止写入，保留本地正文、队列及请求身份。冷启动发现旧队列/待同步内容缺少代数证据或与服务器不同，也不得补填当前代数。仅没有待同步和冲突内容的新实例可接受新代数；完整目录、降低后的目录 revision、全部正文缓存失效及 generation 锚点由同一 IndexedDB 事务提交，并在事务内再次核对队列、冲突和文件状态。
+- Workspace snapshot/changes/commit/reconcile 使用真实 `generation`、`projectRevision` 十进制字符串；目录的 `revision/baseRevision` 独立计数。新任务创建时冻结 `expectedGeneration` 到 payload 和 Outbox 元数据，重试及回执核对保留原代数。项目写门禁拒绝不自动退避重发，用户仍可比较版本并显式选择恢复来源。
+- 已打开编辑实例看到 generation 改变即停止写入，保留本地正文、队列及请求身份。冷启动发现旧队列/待同步内容缺少代数证据或与服务器不同，也不得补填当前代数。仅没有待同步和冲突内容的新实例可自动接受新代数；有本地工作时使用下述显式重建。完整目录、允许降低的目录 revision、正文缓存失效及 generation 锚点由同一 IndexedDB 事务提交，并在事务内再次核对队列、冲突和文件状态。
 - 目录修复检查回传 generation，确认及原批次重试使用该检查的 `expectedGeneration`，跨代检查结果不能重新贴当前值执行。
 - VFS/Manifest 目录差异检查包含文件的 `docType`，即使 `fileType=md` 未变也报告计划/需求类型差异；检查只读，不重分类文档、不补发正文，pending/冲突草稿继续列为保护项。
 
@@ -45,6 +45,9 @@ Shell 入口在 Vite `hot.data` 中保留公开 React root，热更新只废弃�
 - 后端明确回滚的 `WORKSPACE_ARTIFACT_VALIDATION_FAILED` 草稿请求，只有被最新本地版本的完整、同身份、同远端基线且未发送的草稿请求覆盖时才能退出活动队列。替换在同一事务备份完整旧队列，并复核文件状态、关联队列和冲突；不改正文、身份或发布状态。授权失败、结果不明、混合/不完整事务、并发修改和版本冲突继续阻断。
 - 明确历史模块由后台优先使用现有合法归属，或仅对本应用 `_files` / `_flow` 修复到有效通用模块。跨应用及普通缺失模块仍拒绝，新流程须选模块。
 - `resolveFileConflict` 在 editor-core IndexedDB 恢复事务内保存两版及可用基线，执行版本检查、替换任务和清理确认范围内的冲突。正常拉取不享有覆盖 pending/dirty 内容的特权。
+- 普通“从远端恢复”要求关联范围内的远端节点及正文均已按版本核验；“清理残留记录”要求完整目录确认节点及同资源别名均不存在，且无结果未知的请求。清理只删除本地残留，不删除后台业务对象。恢复预览展示正文是否可用、最后更新时间和 UTF-8 展示/下载序列化字节数；缺失、未知和空字符串的 0 字节分开显示。React 以完整源码与模块包比较，未保存模块的更新时间显示未知。批量选择逐项显示适用条件，脏会话、生成、加载、保存或未确认提交继续受到保护；部分范围成功不等于全部完成。
+- `recoverWorkspace(projectId, { source, fileIds, localContents, beforeApply })` 是统一的显式兜底入口，适用于同步初始化、代数或其他同步阻塞，不依赖普通恢复动作的写门禁。两种 source 都先保存全部目录、已存正文、基线、状态、冲突、原请求及独立 working 版本，再在同一事务重建已核验远端基线。`remote` 采用现有远端；`local` 将所选可用正文（working 优先、React 整包）写成全新 ID 的独立本地副本，刷新后按新代数同步为新草稿，不覆盖原远端、不发布。旧编辑器保持冻结，成功后冷重载；旧请求仅归档，不重新贴代数或重放。远端不可达时仍可预览、导出本地正文，不能伪造代数继续同步。
+- 正文缓存写入与项目代数在同一 IndexedDB 事务内核对，旧实例迟到结果不能在重建后覆盖新基线。React 源码及 sidecar 的更新与保护检查同事务完成；仅目录删除的干净元数据缓存不会被当成本地未同步正文。存储、身份或某个远端正文读取失败须保留具体原因和原内容，不能把读取失败解释成空正文或远端删除。
 - `flushPendingChanges` 在离线、暂停、初始化失败或队列阻塞时明确失败。发布中心使用真实阻塞文件和原因定位恢复入口；恢复之后仍须用户重试发布，期间的新编辑保持未保存状态。
 - `preview/src/components/WorkspaceRecoveryPanel.tsx` 提供重试、版本比较、选择模块、重新登录、下载和恢复副本；各处入口共用 `editor-ui` 的恢复桥。备份存在浏览器的原用户/租户/应用作用域，升级不得清空 IndexedDB 或删除草稿。
 

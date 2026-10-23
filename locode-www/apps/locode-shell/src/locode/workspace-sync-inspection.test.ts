@@ -191,18 +191,26 @@ describe('read-only inspection of a generation-blocked workspace', () => {
     ['project revision', { projectRevision: 'invalid' }],
     ['workspace revision', { revision: 'invalid' }],
     ['mode', { mode: 'v1' }],
-  ])('rejects invalid remote %s without altering local evidence', async (_label, patch) => {
-    const f = await fixture();
-    const before = await f.readLocalEvidence();
-    f.setSnapshot(patch);
-    await expect(f.adapter.inspectSyncRecovery(f.projectId, 'local-page')).rejects.toThrow();
-    await expect(
-      f.adapter.readRemoteFile(f.projectId, 'remote-page', {
-        expectedNodeRevision: '2',
-        expectedContentRevision: '2',
-      }),
-    ).rejects.toThrow();
-    expect(await f.readLocalEvidence()).toEqual(before);
-    expect(f.request.mock.calls.every(([path]) => path.endsWith('/snapshot'))).toBe(true);
-  });
+  ])(
+    'retains local inspection but refuses recovery from invalid remote %s',
+    async (_label, patch) => {
+      const f = await fixture();
+      const before = await f.readLocalEvidence();
+      f.setSnapshot(patch);
+      const preview = await f.adapter.inspectSyncRecovery(f.projectId, 'local-page');
+      expect(preview.localVersion?.available).toBe(true);
+      expect(preview.remoteVersion?.available).toBe(false);
+      expect(preview.restore?.allowed).toBe(false);
+      expect(preview.deletion?.allowed).toBe(false);
+      await expect(f.adapter.recoverWorkspace(f.projectId, { source: 'remote' })).rejects.toThrow();
+      await expect(
+        f.adapter.readRemoteFile(f.projectId, 'remote-page', {
+          expectedNodeRevision: '2',
+          expectedContentRevision: '2',
+        }),
+      ).rejects.toThrow();
+      expect(await f.readLocalEvidence()).toEqual(before);
+      expect(f.request.mock.calls.every(([path]) => path.endsWith('/snapshot'))).toBe(true);
+    },
+  );
 });

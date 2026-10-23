@@ -3997,6 +3997,7 @@ function PreviewShellAppContent({
           const session = fileEditor.sessions?.getSession(fileId);
           return session?.dirty ? session.workingContent : undefined;
         }}
+        getWorkingFileIds={() => fileEditor.sessions?.getDirtyFileIds() ?? []}
         onResolve={handleResolveFileConflict}
         onResolveBatch={handleResolveFileConflicts}
         onRetry={workspaceState.handleRetryWorkspaceSync}

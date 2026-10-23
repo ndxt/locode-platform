@@ -20,6 +20,7 @@ describe('IndexedDBFileSystemAdapter', () => {
     orders: number[],
     status: WorkspaceFileSyncState['status'] = 'clean',
   ) {
+    await establishGeneration(adapter, projectId);
     await adapter.applyRemoteMetadataSnapshot(
       projectId,
       orders.map((sortOrder, index) => ({
@@ -48,6 +49,14 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
       })),
     );
+  }
+
+  async function establishGeneration(adapter: IndexedDBFileSystemAdapter, projectId: string) {
+    await adapter.putWorkspaceMeta(projectId, {
+      key: 'workspace-sync:generation',
+      value: '1',
+      updatedAt: 1,
+    });
   }
 
   it('tracks uncached file reordering as metadata without changing draft or publication baselines', async () => {
@@ -259,6 +268,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       'file-2',
       { id: 'draft-2', name: 'Server name', nodes: [] },
       beforeRequest,
+      '1',
     );
     expect(downloaded.localRevision).toBe(4);
     expect(downloaded.node).toMatchObject({
@@ -299,6 +309,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         'file-1',
         { id: 'draft-1' },
         state,
+        '1',
       );
       expect(await adapter.getFileSyncState('sort-hydrate-status', 'file-1')).toMatchObject({
         status,
@@ -320,7 +331,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       };
       await adapter.putFileSyncState('sort-hydrate-protected', state);
       await expect(
-        adapter.writeRemoteFileAtomic('sort-hydrate-protected', 'file-1', { id: 'draft-1' }, state),
+        adapter.writeRemoteFileAtomic(
+          'sort-hydrate-protected',
+          'file-1',
+          { id: 'draft-1' },
+          state,
+          '1',
+        ),
       ).rejects.toThrow('Local file changed while remote content was loading');
       expect(await adapter.getFileSyncState('sort-hydrate-protected', 'file-1')).toMatchObject({
         status,
@@ -339,7 +356,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       remoteContentRevision: '8',
     });
     await expect(
-      adapter.writeRemoteFileAtomic('sort-hydrate-version', 'file-1', { id: 'draft-1' }, state),
+      adapter.writeRemoteFileAtomic(
+        'sort-hydrate-version',
+        'file-1',
+        { id: 'draft-1' },
+        state,
+        '1',
+      ),
     ).rejects.toThrow('Local file changed while remote content was loading');
     expect(
       (await adapter.getWorkspaceSnapshot('sort-hydrate-version')).nodes.find(
@@ -516,6 +539,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         },
       ]);
       const sourceState = (await adapter.getFileSyncState(projectId, 'source-node'))!;
+      await establishGeneration(adapter, projectId);
       await adapter.writeRemoteFileAtomic(
         projectId,
         'source-node',
@@ -526,6 +550,7 @@ describe('IndexedDBFileSystemAdapter', () => {
           nodes: [],
         },
         sourceState,
+        '1',
       );
       const copiedProjectId = kind === 'project' ? 'copied-project' : projectId;
       let copiedRoot;
@@ -605,6 +630,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       'File content not found',
     );
 
+    await establishGeneration(adapter, 'project-remote');
     await adapter.writeRemoteFileAtomic(
       'project-remote',
       'remote-page',
@@ -619,6 +645,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         remoteContentRevision: '7',
         updatedAt: now,
       },
+      '1',
     );
     await expect(
       adapter.searchWorkspace('project-remote', { kind: 'text', query: '可搜索内容' }),
@@ -749,11 +776,13 @@ describe('IndexedDBFileSystemAdapter', () => {
       [],
       { revision: '1' },
     );
+    await establishGeneration(adapter, 'project-parent-rename');
     await adapter.writeRemoteFileAtomic(
       'project-parent-rename',
       'pending-child',
       { id: 'pending-child', title: '远端初始内容' },
       childState,
+      '1',
     );
     await adapter.writeFileAtomic('project-parent-rename', 'pending-child', {
       id: 'pending-child',
@@ -1094,6 +1123,7 @@ describe('IndexedDBFileSystemAdapter', () => {
       id: 'race-page',
       title: '本地编辑',
     });
+    await establishGeneration(adapter, 'project-content-race');
 
     await expect(
       adapter.writeRemoteFileAtomic(
@@ -1101,6 +1131,7 @@ describe('IndexedDBFileSystemAdapter', () => {
         'race-page',
         { id: 'race-page', title: '延迟到达的远端内容' },
         remoteState,
+        '1',
       ),
     ).rejects.toThrow('Local file changed while remote content was loading');
     await expect(adapter.readFile('project-content-race', 'race-page')).resolves.toEqual({

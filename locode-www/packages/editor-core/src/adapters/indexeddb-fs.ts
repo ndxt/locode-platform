@@ -9,6 +9,8 @@ import type {
   WorkspaceConflictRecord,
   WorkspaceFileSyncState,
   WorkspaceCleanRemoteFileReplacement,
+  WorkspaceDerivedFilesCacheRequest,
+  WorkspaceDerivedFilesCacheResult,
   WorkspaceMetaRecord,
   WorkspaceMetadataAliasArchiveRequest,
   WorkspaceOutboxRecord,
@@ -236,6 +238,14 @@ function compareRevision(left: string, right: string): number {
   } catch {
     return left.localeCompare(right, undefined, { numeric: true });
   }
+}
+
+function isWorkspaceCounter(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^(0|[1-9]\d*)$/.test(value) &&
+    BigInt(value) <= 9223372036854775807n
+  );
 }
 
 async function withMigrationLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
@@ -1721,8 +1731,24 @@ export class IndexedDBFileSystemAdapter
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    expectedGeneration: string,
     baseContent?: FileContent,
   ): Promise<VersionedFileContent> {
+    const generationError = (storedGeneration?: unknown) =>
+      Object.assign(
+        createEditorCoreDisplayError(
+          'Project generation changed or local work prevents cache replacement',
+          'fs.cacheReplacementBlocked',
+          {},
+        ),
+        {
+          code:
+            !isWorkspaceCounter(expectedGeneration) || !isWorkspaceCounter(storedGeneration)
+              ? 'PROJECT_GENERATION_REQUIRED'
+              : 'PROJECT_GENERATION_CHANGED',
+        },
+      );
+    if (!isWorkspaceCounter(expectedGeneration)) throw generationError();
     const db = await this.getDB(projectId);
     const now = Date.now();
     const transaction = db.transaction(
@@ -1736,12 +1762,20 @@ export class IndexedDBFileSystemAdapter
     let updatedNode: FSNodeMetadata | undefined;
     let currentNode: FSNodeMetadata | undefined;
     let currentState: WorkspaceFileSyncState | undefined;
+    let currentGeneration: unknown;
     let nodeLoaded = false;
     let stateLoaded = false;
+    let generationLoaded = false;
+    let generationBlocked = false;
     let writeBlocked = false;
     let applied = false;
     const applyWhenReady = () => {
-      if (!nodeLoaded || !stateLoaded || applied) return;
+      if (!nodeLoaded || !stateLoaded || !generationLoaded || applied) return;
+      if (currentGeneration !== expectedGeneration) {
+        generationBlocked = true;
+        transaction.abort();
+        return;
+      }
       if (!currentNode || currentNode.type !== 'file' || !currentState) {
         transaction.abort();
         return;
@@ -1809,9 +1843,18 @@ export class IndexedDBFileSystemAdapter
       stateLoaded = true;
       applyWhenReady();
     };
+    const generationRequest = transaction
+      .objectStore(WORKSPACE_META_STORE)
+      .get('workspace-sync:generation');
+    generationRequest.onsuccess = () => {
+      currentGeneration = (generationRequest.result as WorkspaceMetaRecord | undefined)?.value;
+      generationLoaded = true;
+      applyWhenReady();
+    };
     try {
       await waitForTransaction(transaction, `IndexedDB remote content write failed: ${fileId}`);
     } catch (error) {
+      if (generationBlocked) throw generationError(currentGeneration);
       if (writeBlocked) {
         throw createEditorCoreDisplayError(
           `Local file changed while remote content was loading: ${fileId}`,
@@ -1834,6 +1877,154 @@ export class IndexedDBFileSystemAdapter
       content,
       localRevision: currentState!.localRevision,
     };
+  }
+
+  async cacheDerivedFilesAtomic(
+    projectId: string,
+    request: WorkspaceDerivedFilesCacheRequest,
+  ): Promise<WorkspaceDerivedFilesCacheResult> {
+    const reject = (code: string): never => {
+      throw Object.assign(
+        createEditorCoreDisplayError(
+          'Local file changed while remote content was loading: ' + request.ownerId,
+          'fs.remoteLoadingLocalChanged',
+          { fileId: request.ownerId },
+        ),
+        { code },
+      );
+    };
+    if (!isWorkspaceCounter(request.expectedGeneration)) reject('PROJECT_GENERATION_REQUIRED');
+    if (
+      request.expectedOwnerState.fileId !== request.ownerId ||
+      request.expectedOwnerNode.id !== request.ownerId ||
+      !request.expectedOwnerState.remoteId ||
+      !request.expectedOwnerState.fileType ||
+      request.entries.some(
+        ({ node, content }) =>
+          node.id === request.ownerId ||
+          !node.id ||
+          !node.path.startsWith('/') ||
+          (node.type === 'directory' && content !== undefined) ||
+          (node.type === 'file' && !node.fileType),
+      ) ||
+      new Set(request.entries.map(({ node }) => node.id)).size !== request.entries.length
+    )
+      reject('WORKSPACE_DERIVED_CACHE_CHANGED');
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE, WORKSPACE_META_STORE],
+      'readwrite',
+    );
+    const completed = waitForTransaction(transaction, 'IndexedDB derived file cache failed');
+    void completed.catch(() => undefined);
+    try {
+      const [nodes, contentKeys, states, generation] = await Promise.all([
+        getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+        getAllKeys(transaction.objectStore('fs_content')),
+        getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+        getByKey<WorkspaceMetaRecord>(
+          transaction.objectStore(WORKSPACE_META_STORE),
+          'workspace-sync:generation',
+        ),
+      ]);
+      const currentGeneration = generation?.value;
+      if (!isWorkspaceCounter(currentGeneration)) reject('PROJECT_GENERATION_REQUIRED');
+      if (currentGeneration !== request.expectedGeneration) reject('PROJECT_GENERATION_CHANGED');
+      const nodesById = new Map(nodes.map((node) => [node.id, node]));
+      const statesById = new Map(states.map((state) => [state.fileId, state]));
+      const owner = nodesById.get(request.ownerId);
+      const ownerState = statesById.get(request.ownerId);
+      const ownerFields = (state: WorkspaceFileSyncState) => [
+        state.fileId,
+        state.fileType,
+        state.remoteId,
+        state.localRevision,
+        state.remoteNodeRevision,
+        state.remoteContentRevision,
+      ];
+      const ownerMetadataPending =
+        ownerState?.pendingChange === 'metadata' &&
+        ['pending', 'syncing', 'error'].includes(ownerState.status);
+      if (
+        owner?.type !== 'file' ||
+        owner.type !== request.expectedOwnerNode.type ||
+        owner.fileType !== request.expectedOwnerNode.fileType ||
+        owner.path !== request.expectedOwnerNode.path ||
+        owner.parentId !== request.expectedOwnerNode.parentId ||
+        owner.name !== request.expectedOwnerNode.name ||
+        !ownerState ||
+        owner.fileType !== request.expectedOwnerState.fileType ||
+        JSON.stringify(ownerFields(ownerState)) !==
+          JSON.stringify(ownerFields(request.expectedOwnerState)) ||
+        (!ownerMetadataPending && !['clean', 'metadata-only'].includes(ownerState.status))
+      )
+        reject('WORKSPACE_DERIVED_CACHE_CHANGED');
+      const occupiedPaths = new Map(nodes.map((node) => [node.path.toLocaleLowerCase(), node.id]));
+      const cachedIds = new Set(contentKeys.map(String));
+      const result: WorkspaceDerivedFilesCacheResult = { hydratedFileIds: [], skippedFileIds: [] };
+      const skippedIds = new Set<string>();
+      const nodeStore = transaction.objectStore('fs_nodes');
+      for (const { node, content } of [...request.entries].sort(
+        (left, right) => left.node.path.split('/').length - right.node.path.split('/').length,
+      )) {
+        const existing = nodesById.get(node.id);
+        const state = statesById.get(node.id);
+        const parent = node.parentId ? nodesById.get(node.parentId) : undefined;
+        const parentPath = parent?.path ?? '';
+        const occupied = occupiedPaths.get(node.path.toLocaleLowerCase());
+        if (
+          (node.parentId && (skippedIds.has(node.parentId) || parent?.type !== 'directory')) ||
+          node.path !== `${parentPath}/${getNodePathSegment(node, node.name)}` ||
+          (occupied !== undefined && occupied !== node.id) ||
+          (existing &&
+            (existing.type !== node.type ||
+              existing.fileType !== node.fileType ||
+              existing.path !== node.path ||
+              existing.parentId !== node.parentId ||
+              existing.name !== node.name)) ||
+          (state && !['clean', 'metadata-only'].includes(state.status)) ||
+          (node.type === 'file' && cachedIds.has(node.id))
+        ) {
+          result.skippedFileIds.push(node.id);
+          skippedIds.add(node.id);
+          continue;
+        }
+        if (!existing) {
+          nodeStore.put(node);
+          nodesById.set(node.id, node);
+          occupiedPaths.set(node.path.toLocaleLowerCase(), node.id);
+        }
+        if (node.type !== 'file' || content === undefined) continue;
+        const now = Date.now();
+        const cachedNode = {
+          ...(existing ?? node),
+          contentCached: true,
+          size: JSON.stringify(content).length,
+          updatedAt: Math.max((existing ?? node).updatedAt, now),
+          ...contentDerivedMetadata(node.fileType, content),
+        };
+        nodeStore.put(cachedNode);
+        transaction.objectStore('fs_content').put({ fileId: node.id, content, updatedAt: now });
+        transaction.objectStore(SEARCH_INDEX_STORE).put({
+          fileId: node.id,
+          text: fileContentToSearchText(content),
+          updatedAt: now,
+        });
+        nodesById.set(node.id, cachedNode);
+        cachedIds.add(node.id);
+        result.hydratedFileIds.push(node.id);
+      }
+      await completed;
+      return result;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* already aborted */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
   }
 
   async replaceCleanRemoteFileAtomic(
@@ -1970,6 +2161,7 @@ export class IndexedDBFileSystemAdapter
         CONFLICT_STORE,
         CONFLICT_METADATA_STORE,
         OUTBOX_METADATA_STORE,
+        OUTBOX_STORE,
       ],
       'readwrite',
     );
@@ -2294,6 +2486,51 @@ export class IndexedDBFileSystemAdapter
     for (const fileId of [...removedFileIds, ...invalidatedContentFileIds]) {
       contentStore.delete(fileId);
       searchStore.delete(fileId);
+    }
+    if (
+      mode === 'replace' &&
+      options.projectVersion &&
+      isWorkspaceCounter(options.projectVersion.generation) &&
+      (generationReplacement || currentGeneration === options.projectVersion.generation)
+    ) {
+      let fullQueued: WorkspaceOutboxRecord[] | undefined;
+      for (const fileId of appliedRemoteIds) {
+        const state = currentStateById.get(fileId);
+        if (
+          tombstones.has(fileId) ||
+          cachedContentIds.has(fileId) ||
+          (state && (protectedStatuses.has(state.status) || state.pendingChange !== undefined)) ||
+          conflicts.some(
+            (conflict) => conflict.fileId === fileId || conflict.remoteFileId === fileId,
+          ) ||
+          !(await getByKey<WorkspaceMetaRecord>(metaStore, workspaceArchivedAliasKey(fileId)))
+        )
+          continue;
+        // Legacy payload references are checked only when retiring a real marker, not on ordinary pulls.
+        fullQueued ??= queued.length
+          ? await getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE))
+          : [];
+        if (
+          fullQueued.some((record) => {
+            const operations = isPlainRecord(record.payload)
+              ? record.payload.operations
+              : undefined;
+            return (
+              (Array.isArray(record.aggregateIds) && record.aggregateIds.includes(fileId)) ||
+              Object.hasOwn(record.localRevisions ?? {}, fileId) ||
+              (Array.isArray(operations) &&
+                operations.some(
+                  (operation: unknown) =>
+                    isPlainRecord(operation) &&
+                    (operation.nodeId === fileId ||
+                      (isPlainRecord(operation.node) && operation.node.id === fileId)),
+                ))
+            );
+          })
+        )
+          continue;
+        metaStore.delete(workspaceArchivedAliasKey(fileId));
+      }
     }
     metaStore.put({
       key: 'workspace-sync:revision',
@@ -2804,8 +3041,6 @@ export class IndexedDBFileSystemAdapter
     request: WorkspaceRecoveryTransaction,
   ): Promise<void> {
     const generation = request.generationRecovery!;
-    const isCounter = (value: unknown): value is string =>
-      typeof value === 'string' && /^\d+$/.test(value) && BigInt(value) <= 9223372036854775807n;
     const rejectChanged = (): never => {
       throw Object.assign(
         createEditorCoreDisplayError(
@@ -2824,22 +3059,64 @@ export class IndexedDBFileSystemAdapter
       !request.expectedConflicts ||
       request.expectedWorkspaceRevision === undefined ||
       request.workspaceRevision === undefined ||
-      !isCounter(generation.generation) ||
-      !isCounter(generation.projectRevision) ||
-      !isCounter(request.workspaceRevision) ||
+      !isWorkspaceCounter(generation.generation) ||
+      !isWorkspaceCounter(generation.projectRevision) ||
+      !isWorkspaceCounter(request.workspaceRevision) ||
       request.replacementOutbox.length !== 0 ||
-      request.files.some(
-        (file) =>
+      request.files.some((file) => {
+        if (
           !file.node ||
           file.node.id !== file.fileId ||
-          file.content !== undefined ||
           file.remove ||
-          !file.state ||
-          file.state.fileId !== file.fileId ||
-          file.state.localRevision !== 0 ||
-          file.state.status !== (file.node.type === 'file' ? 'metadata-only' : 'clean') ||
-          (file.node.type === 'file' && file.node.contentCached !== false),
-      ) ||
+          (file.state && file.state.fileId !== file.fileId)
+        )
+          return true;
+        if (!file.localCopy)
+          return (
+            !file.state ||
+            file.derivedFrom !== undefined ||
+            file.content !== undefined ||
+            file.state.localRevision !== 0 ||
+            file.state.status !== (file.node.type === 'file' ? 'metadata-only' : 'clean') ||
+            (file.node.type === 'file' && file.node.contentCached !== false)
+          );
+        if (
+          file.node.remoteId !== undefined ||
+          file.state?.remoteId !== undefined ||
+          file.node.remoteNodeRevision !== undefined ||
+          file.node.remoteContentRevision !== undefined ||
+          file.state?.remoteNodeRevision !== undefined ||
+          file.state?.remoteContentRevision !== undefined
+        )
+          return true;
+        if (file.derivedFrom === undefined)
+          return (
+            !file.state ||
+            file.node.type !== 'file' ||
+            file.content === undefined ||
+            file.state.status !== 'local-only' ||
+            file.state.localRevision !== 1 ||
+            file.node.contentCached !== true ||
+            !file.node.fileType ||
+            file.state.fileType !== file.node.fileType
+          );
+        const owner = request.files.find((entry) => entry.fileId === file.derivedFrom);
+        return (
+          file.state !== undefined ||
+          !owner?.localCopy ||
+          owner.derivedFrom !== undefined ||
+          owner.node?.type !== 'file' ||
+          owner.node.fileType !== 'react-page' ||
+          owner.content === undefined ||
+          owner.state?.status !== 'local-only' ||
+          owner.state.localRevision !== 1 ||
+          (file.node.type === 'directory'
+            ? file.content !== undefined || file.node.fileType !== undefined
+            : file.node.fileType !== 'react-page-module' ||
+              typeof file.content !== 'string' ||
+              file.node.contentCached !== true)
+        );
+      }) ||
       new Set(request.files.map((file) => file.fileId)).size !== request.files.length
     )
       rejectChanged();
@@ -2873,6 +3150,21 @@ export class IndexedDBFileSystemAdapter
       };
       const statesById = new Map(states.map((state) => [state.fileId, state]));
       const contentsById = new Map(contents.map((record) => [record.fileId, record.content]));
+      const originalIds = new Set([
+        ...nodes.map((node) => node.id),
+        ...states.map((state) => state.fileId),
+        ...contents.map((record) => record.fileId),
+        ...queued.flatMap((record) => [
+          ...(record.aggregateIds ?? []),
+          ...Object.keys(record.localRevisions ?? {}),
+        ]),
+        ...conflicts.flatMap((conflict) => [
+          conflict.fileId,
+          ...(conflict.remoteFileId ? [conflict.remoteFileId] : []),
+        ]),
+      ]);
+      if (request.files.some((file) => file.localCopy && originalIds.has(file.fileId)))
+        rejectChanged();
       // Snapshot callers see state/cache projections rather than raw node-store records.
       const projectedNodes = nodes.map((node) => {
         const state = statesById.get(node.id);
@@ -2971,7 +3263,19 @@ export class IndexedDBFileSystemAdapter
       for (const file of request.files) {
         metaStore.delete(workspaceArchivedAliasKey(file.fileId));
         transaction.objectStore('fs_nodes').put(file.node!);
-        transaction.objectStore(SYNC_STATE_STORE).put(file.state!);
+        if (file.state) transaction.objectStore(SYNC_STATE_STORE).put(file.state);
+        if (file.localCopy && file.content !== undefined) {
+          transaction.objectStore('fs_content').put({
+            fileId: file.fileId,
+            content: file.content,
+            updatedAt: Date.now(),
+          });
+          transaction.objectStore(SEARCH_INDEX_STORE).put({
+            fileId: file.fileId,
+            text: fileContentToSearchText(file.content),
+            updatedAt: Date.now(),
+          });
+        }
       }
       metaStore.put({
         key: 'workspace-sync:generation-recovery-links',

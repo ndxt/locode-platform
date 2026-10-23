@@ -39,12 +39,16 @@ function remote(revision = '1', id = 'api'): WorkspaceRemoteMetadataEntry {
 
 async function fixture() {
   const vfs = new IndexedDBFileSystemAdapter();
-  await vfs.applyRemoteMetadataSnapshot(projectId, [remote()], [], { revision: '1' });
+  await vfs.applyRemoteMetadataSnapshot(projectId, [remote()], [], {
+    revision: '1',
+    projectVersion: { generation: '1', projectRevision: '1' },
+  });
   await vfs.writeRemoteFileAtomic(
     projectId,
     'api',
     { value: 'base' },
     (await vfs.getFileSyncState(projectId, 'api'))!,
+    '1',
   );
   await vfs.writeFileAtomic(projectId, 'api', { value: 'local' });
   return vfs;

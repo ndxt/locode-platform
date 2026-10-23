@@ -258,6 +258,57 @@ export default function Page() {
     });
   });
 
+  it('retains readable modules and unsaved source when another module fails, then retries it', async () => {
+    const document = createDocumentContext();
+    let failing = true;
+    const readFile = vi.fn(async (id: string) => {
+      if (id.endsWith('broken.tsx')) {
+        if (failing) throw new Error('Broken module body is unavailable');
+        return 'export const fixed = true;';
+      }
+      return 'export default function Good() { return <strong>保留的可用模块</strong>; }';
+    });
+    render(
+      <ReactPageEditor
+        file={{ id: 'module-errors', name: 'Demo', type: 'react-page', path: '/Demo.page.tsx' }}
+        content={"import Good from './good'; export default Good;"}
+        surface={{ readOnly: false }}
+        environment={{}}
+        canvasHost={{ selection: {}, editing: {}, overlay: {}, interaction: {} }}
+        filesystem={{
+          listTree: vi.fn(async () => [
+            {
+              id: 'react-page-module-dir:module-errors:root',
+              name: 'Demo.modules',
+              type: 'directory',
+              path: '/Demo.modules',
+            },
+            ...['good', 'broken'].map((name) => ({
+              id: `react-page-module:module-errors:./${name}.tsx`,
+              name,
+              type: 'file' as const,
+              fileType: 'react-page-module',
+              path: `/Demo.modules/${name}.tsx`,
+            })),
+          ]),
+          readFile,
+        }}
+        document={document}
+      />,
+    );
+    await waitFor(() => expect(screen.getByText('保留的可用模块')).toBeTruthy());
+    expect(screen.getByRole('alert').textContent).toContain('Broken module body is unavailable');
+    const edited = "import Good from './good'; export default Good; // unsaved";
+    fireEvent.change(screen.getByLabelText('React page source'), { target: { value: edited } });
+    failing = false;
+    fireEvent.click(screen.getByRole('button', { name: '重试读取模块' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect((screen.getByLabelText('React page source') as HTMLTextAreaElement).value).toBe(edited);
+    await waitFor(() => expect(screen.getByText('保留的可用模块')).toBeTruthy());
+    expect(readFile.mock.calls.filter(([id]) => id.endsWith('broken.tsx'))).toHaveLength(2);
+    expect(document.markDirty).toHaveBeenLastCalledWith(true);
+  });
+
   it('collects sidecar module files when the active file path is unavailable', async () => {
     const source = `import Demo from './demo';
 

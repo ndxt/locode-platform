@@ -174,6 +174,7 @@ describe('read-only workspace pull', () => {
         oldApiId,
         oldApiContent,
         (await baseVfs.getFileSyncState(projectId, oldApiId))!,
+        '0',
       );
       await baseVfs.writeFileAtomic(projectId, oldApiId, oldApiContent);
       const oldApiState = {

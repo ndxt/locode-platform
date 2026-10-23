@@ -14,34 +14,40 @@ afterEach(() => vi.unstubAllGlobals());
 
 async function fixture() {
   const base = new IndexedDBFileSystemAdapter();
-  await base.applyRemoteMetadataSnapshot(projectId, [
-    {
-      node: {
-        id: 'node',
-        type: 'file',
-        fileType: 'page',
-        name: 'Page',
-        path: '/Page.page.json',
-        parentId: null,
-        createdAt: 1,
-        updatedAt: 1,
+  await base.applyRemoteMetadataSnapshot(
+    projectId,
+    [
+      {
+        node: {
+          id: 'node',
+          type: 'file',
+          fileType: 'page',
+          name: 'Page',
+          path: '/Page.page.json',
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        state: {
+          fileId: 'node',
+          remoteId: 'real-resource',
+          status: 'clean',
+          localRevision: 1,
+          remoteNodeRevision: '4',
+          remoteContentRevision: '3',
+          updatedAt: 1,
+        },
       },
-      state: {
-        fileId: 'node',
-        remoteId: 'real-resource',
-        status: 'clean',
-        localRevision: 1,
-        remoteNodeRevision: '4',
-        remoteContentRevision: '3',
-        updatedAt: 1,
-      },
-    },
-  ]);
+    ],
+    [],
+    { projectVersion: { generation: '0', projectRevision: '0' } },
+  );
   await base.writeRemoteFileAtomic(
     projectId,
     'node',
     { id: 'stale-body-id', value: 'original' },
     (await base.getFileSyncState(projectId, 'node'))!,
+    '0',
   );
   const flush = vi.fn(async () => ({ pending: 0, syncing: 0, failed: 0, conflicts: 0 }));
   const pull = vi.fn(async () => ({}));
@@ -267,6 +273,7 @@ describe('embedded artifact staging over the durable VFS', () => {
       'node',
       { id: 'stale-body-id', value: 'other client' },
       state,
+      '0',
     );
     const after = await workspace.readTextWithMetadata(path);
     expect(after.version).toBe(source.version);

@@ -13,6 +13,7 @@ import type {
   WorkspaceSyncRecoveryPreview,
   WorkspaceSyncRecoveryBackup,
   WorkspaceSyncRecoveryOptions,
+  WorkspaceRebuildOptions,
 } from '../workspace-sync';
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 
@@ -319,10 +320,10 @@ export interface VirtualFileSystemAdapter {
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
   retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
   inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
-  /** Archive all local evidence before replacing an unusable project generation baseline. */
-  recoverWorkspaceGeneration?(
+  /** Archive local evidence and rebuild from a verified directory, with optional new local copies. */
+  recoverWorkspace?(
     projectId: string,
-    options?: Pick<WorkspaceSyncRecoveryOptions, 'localContents' | 'beforeApply' | 'signal'>,
+    options: WorkspaceRebuildOptions,
   ): Promise<WorkspaceSyncRecoveryBackup>;
   resolveFileConflict?(
     projectId: string,

@@ -63,6 +63,20 @@ export interface WorkspaceCleanRemoteFileReplacement {
   repairMarker?: WorkspaceMetaRecord;
 }
 
+/** Cache files derived from a remotely loaded owner without replacing local bodies. */
+export interface WorkspaceDerivedFilesCacheRequest {
+  expectedGeneration: string;
+  ownerId: string;
+  expectedOwnerNode: FSNodeMetadata;
+  expectedOwnerState: WorkspaceFileSyncState;
+  entries: Array<{ node: FSNodeMetadata; content?: FileContent }>;
+}
+
+export interface WorkspaceDerivedFilesCacheResult {
+  hydratedFileIds: string[];
+  skippedFileIds: string[];
+}
+
 export interface WorkspaceSyncSummary {
   mode: 'v2';
   revision: string;
@@ -97,6 +111,22 @@ export interface WorkspaceSyncRecoveryPreview {
   conflicts: WorkspaceConflictRecord[];
   unknownOperationIds: string[];
   fileNames?: Record<string, string>;
+  /** Selected local version; absent fields remain unknown rather than implying empty content. */
+  localVersion?: {
+    available: boolean;
+    updatedAt?: number;
+    byteSize?: number;
+    reason?: string;
+  };
+  /** Canonical remote version, verified against remoteRevisions when available is true. */
+  remoteVersion?: {
+    available: boolean;
+    updatedAt?: number;
+    byteSize?: number;
+    reason?: string;
+  };
+  /** All affected remote entries and bodies were verified for explicit remote recovery. */
+  restore?: { allowed: boolean; reason: string };
   /** Explicit local cleanup is separate from restoring a remote draft. */
   deletion?: { allowed: boolean; reason: string };
   remoteRevisions?: Record<
@@ -145,6 +175,14 @@ export interface WorkspaceSyncRecoveryOptions {
   beforeApply?: () => void;
 }
 
+export type WorkspaceRebuildOptions = Pick<
+  WorkspaceSyncRecoveryOptions,
+  'localContents' | 'beforeApply' | 'signal'
+> & {
+  source: 'local' | 'remote';
+  fileIds?: string[];
+};
+
 /** One durable decision: backup, replace content/queue and clear covered conflicts together. */
 export interface WorkspaceRecoveryTransaction {
   beforeApply?: () => void;
@@ -168,6 +206,10 @@ export interface WorkspaceRecoveryTransaction {
   backup: WorkspaceSyncRecoveryBackup;
   files: Array<{
     fileId: string;
+    /** Independent editable copy with a fresh identity; never a new-generation remote baseline. */
+    localCopy?: true;
+    /** Plan-only owner of a fresh derived directory/module; derived cache nodes have no sync state. */
+    derivedFrom?: string;
     node?: FSNodeMetadata;
     content?: FileContent;
     state?: WorkspaceFileSyncState;
@@ -407,8 +449,14 @@ export interface WorkspaceSyncPersistenceCapability {
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    /** Frozen before fetching the remote body; never adopt a newer epoch at cache-write time. */
+    expectedGeneration: string,
     baseContent?: FileContent,
   ): Promise<VersionedFileContent>;
+  cacheDerivedFilesAtomic?(
+    projectId: string,
+    request: WorkspaceDerivedFilesCacheRequest,
+  ): Promise<WorkspaceDerivedFilesCacheResult>;
   replaceCleanRemoteFileAtomic?(
     projectId: string,
     fileId: string,

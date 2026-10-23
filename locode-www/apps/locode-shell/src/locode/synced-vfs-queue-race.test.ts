@@ -108,6 +108,7 @@ describe('workspace recovery enqueue races', () => {
       fileId,
       { marker: 'original' },
       (await baseVfs.getFileSyncState(projectId, fileId))!,
+      '0',
     );
     // Simulate a process stopping after durable content persistence but before enqueueing.
     await baseVfs.writeFileAtomic(projectId, fileId, { marker: 'interrupted older save' });
