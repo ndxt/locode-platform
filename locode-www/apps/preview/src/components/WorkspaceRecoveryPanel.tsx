@@ -222,13 +222,16 @@ export function WorkspaceRecoveryPanel(props: {
     });
   const restoreBlockers = batchBlockers('restore');
   const deletionBlockers = batchBlockers('deletion');
-  const describeBlockers = (items: Array<{ fileId: string; reason: string }>) =>
-    items
+  const describeBlockers = (items: Array<{ fileId: string; reason: string }>) => {
+    const sharedReason = items[0]?.reason;
+    if (sharedReason && items.every((item) => item.reason === sharedReason)) return sharedReason;
+    return items
       .map(
         ({ fileId, reason }) =>
           `${files.find((file) => file.value === fileId)?.label ?? fileId}：${reason}`,
       )
       .join(previewText('listSeparator'));
+  };
   const reason =
     selectedIssue?.message ?? details?.summary.blocked?.message ?? details?.summary.lastError;
   const workspaceRecoveryAvailable = Boolean(
