@@ -141,6 +141,7 @@ function workspaceRebuildFixture() {
         fileIds?: string[];
         localContents?: Record<string, FileContent>;
         beforeApply?: () => void;
+        signal?: AbortSignal;
       },
     ) => {
       options.beforeApply?.();
@@ -318,6 +319,21 @@ it('backs up all unsaved working copies including empty text before reloading a 
   expect(f.props.onRetry).not.toHaveBeenCalled();
 });
 
+it('awaits the committed backup reload handoff and displays a host cleanup failure', async () => {
+  const f = workspaceRebuildFixture();
+  const onReload = vi.fn(async (backup: WorkspaceSyncRecoveryBackup) => {
+    expect(backup.id).toBe('generation-backup');
+    await Promise.resolve();
+    throw new Error('working changed after backup');
+  });
+  render(<WorkspaceRecoveryPanel {...f.props} onReload={onReload} />);
+  fireEvent.click(await screen.findByRole('button', { name: '采用当前远端重新载入' }));
+  await screen.findByText('working changed after backup');
+  expect(onReload).toHaveBeenCalledOnce();
+  expect(f.vfs.recoverWorkspace).toHaveBeenCalledOnce();
+  expect(f.working).toEqual({ api: { text: 'unsaved-editor' }, page: '' });
+});
+
 it('includes hidden dirty sessions in the complete fallback backup', async () => {
   const f = workspaceRebuildFixture();
   f.working.hidden = { text: 'inactive-session-without-a-tree-node' };
@@ -416,6 +432,32 @@ it('keeps displayed local content exportable if remote fallback verification fai
   expect(screen.getByRole('button', { name: '导出本地副本' })).toBeEnabled();
   expect(f.onReload).not.toHaveBeenCalled();
 });
+
+it.each(['close', 'project-change', 'unmount'] as const)(
+  'aborts the active workspace fallback on %s without reloading or losing working content',
+  async (action) => {
+    const f = workspaceRebuildFixture();
+    let signal: AbortSignal | undefined;
+    f.vfs.recoverWorkspace.mockImplementation(async (_projectId, options) => {
+      signal = options.signal;
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(signal!.reason), { once: true });
+      });
+    });
+    const view = render(<WorkspaceRecoveryPanel {...f.props} />);
+    fireEvent.click(await screen.findByRole('button', { name: '采用当前远端重新载入' }));
+    await waitFor(() => expect(f.vfs.recoverWorkspace).toHaveBeenCalledOnce());
+    if (action === 'close') {
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      expect(f.props.onClose).toHaveBeenCalledOnce();
+    } else if (action === 'project-change') {
+      view.rerender(<WorkspaceRecoveryPanel {...f.props} projectId="another-project" />);
+    } else view.unmount();
+    await waitFor(() => expect(signal?.aborted).toBe(true));
+    expect(f.onReload).not.toHaveBeenCalled();
+    expect(f.working).toEqual({ api: { text: 'unsaved-editor' }, page: '' });
+  },
+);
 
 it.each(['existing', 'previously-clean'] as const)(
   'preserves the editor and prevents reload when %s working content changes during recovery',

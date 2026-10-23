@@ -185,7 +185,7 @@ export function WorkspaceRecoveryPanel(props: {
   onRetry(): Promise<void>;
   onClose(): void;
   onChanged(): void;
-  onReload?(): void;
+  onReload?(backup: WorkspaceSyncRecoveryBackup): void | Promise<void>;
 }) {
   usePreviewLocale();
   const { vfs, projectId, open, applicationId } = props;
@@ -210,7 +210,19 @@ export function WorkspaceRecoveryPanel(props: {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
+  const recoveryController = useRef<AbortController | undefined>(undefined);
   const backupSectionRef = useRef<HTMLDivElement>(null);
+  useEffect(
+    () => () => {
+      recoveryController.current?.abort();
+      recoveryController.current = undefined;
+    },
+    [open, projectId, vfs],
+  );
+  const close = () => {
+    recoveryController.current?.abort();
+    props.onClose();
+  };
   // In-memory editing conflicts need not have a durable outbox/conflict entry.
   const retainedFileIds = useRef(new Set<string>());
   useEffect(() => {
@@ -617,11 +629,14 @@ export function WorkspaceRecoveryPanel(props: {
     );
   const recoverWorkspace = async (source: 'local' | 'remote') => {
     const current = epoch.current;
+    const controller = new AbortController();
+    recoveryController.current = controller;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const nodes = await vfs.listTree(projectId);
+      controller.signal.throwIfAborted();
       const ids = new Set([
         ...nodes.filter((node) => node.type === 'file').map((node) => node.id),
         ...recoveryFileIds(details, retainedFileIds.current),
@@ -636,6 +651,7 @@ export function WorkspaceRecoveryPanel(props: {
         if (snapshot !== undefined) localContents[id] = snapshot;
       }
       const assertWorkingVersions = () => {
+        controller.signal.throwIfAborted();
         if (
           current !== epoch.current ||
           props.getWorkingFileIds?.().some((id) => !workingVersions.has(id)) ||
@@ -646,18 +662,22 @@ export function WorkspaceRecoveryPanel(props: {
           throw createDisplayError(() => previewText('workingContentChangedDuringRecovery'));
       };
       assertWorkingVersions();
-      await vfs.recoverWorkspace!(projectId, {
+      const backup = await vfs.recoverWorkspace!(projectId, {
         source,
         ...(source === 'local' ? { fileIds: localFallbackFileIds } : {}),
         localContents,
         beforeApply: assertWorkingVersions,
+        signal: controller.signal,
       });
+      controller.signal.throwIfAborted();
       if (current !== epoch.current) return;
-      (props.onReload ?? (() => window.location.reload()))();
+      if (props.onReload) await props.onReload(backup);
+      else window.location.reload();
     } catch (cause) {
-      if (current === epoch.current)
+      if (current === epoch.current && !controller.signal.aborted)
         setError(() => String(cause instanceof Error ? cause.message : cause));
     } finally {
+      if (recoveryController.current === controller) recoveryController.current = undefined;
       if (current === epoch.current) setBusy(false);
     }
   };
@@ -701,9 +721,9 @@ export function WorkspaceRecoveryPanel(props: {
       width={960}
       style={{ top: 32, maxWidth: 'calc(100vw - 32px)' }}
       styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' } }}
-      onCancel={props.onClose}
+      onCancel={close}
       zIndex={1200}
-      footer={<Button onClick={props.onClose}>{previewText('common.close')}</Button>}
+      footer={<Button onClick={close}>{previewText('common.close')}</Button>}
     >
       <Typography.Paragraph>
         {previewText(
@@ -820,6 +840,7 @@ export function WorkspaceRecoveryPanel(props: {
       <Select
         aria-label={previewText('fileToResolve')}
         placeholder={previewText('selectAFileToResolve')}
+        showSearch={{ optionFilterProp: 'label' }}
         value={selected}
         options={files}
         disabled={busy}

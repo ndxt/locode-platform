@@ -77,6 +77,63 @@ function committed(
   };
 }
 
+function createQueuedWebLocks() {
+  const queue: Array<{
+    run: () => Promise<void>;
+    abort: () => void;
+  }> = [];
+  let held = false;
+  const next = () => {
+    if (held) return;
+    const request = queue.shift();
+    if (!request) return;
+    held = true;
+    void request.run().finally(() => {
+      held = false;
+      next();
+    });
+  };
+  return {
+    get pending() {
+      return queue.length;
+    },
+    request<T>(
+      _name: string,
+      optionsOrTask: { signal?: AbortSignal } | (() => Promise<T>),
+      callback?: () => Promise<T>,
+    ): Promise<T> {
+      const task = typeof optionsOrTask === 'function' ? optionsOrTask : callback!;
+      const signal = typeof optionsOrTask === 'function' ? undefined : optionsOrTask.signal;
+      return new Promise<T>((resolve, reject) => {
+        const request = {
+          run: async () => {
+            signal?.removeEventListener('abort', request.abort);
+            try {
+              signal?.throwIfAborted();
+              resolve(await task());
+            } catch (error) {
+              reject(error);
+            }
+          },
+          abort: () => {
+            const index = queue.indexOf(request);
+            if (index !== -1) queue.splice(index, 1);
+            signal?.removeEventListener('abort', request.abort);
+            reject(signal?.reason);
+          },
+        };
+        if (signal?.aborted) {
+          reject(signal.reason);
+          return;
+        }
+        signal?.addEventListener('abort', request.abort, { once: true });
+        queue.push(request);
+        next();
+      });
+    },
+  };
+}
+
 describe('WorkspaceSyncOutbox', () => {
   it.each(['pending', 'sending', 'retry'] as const)(
     'blocks an unproven %s queue without relabeling the original payload',
@@ -295,6 +352,123 @@ describe('WorkspaceSyncOutbox', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it.each([false, true])(
+    'cancels recovery behind another tab without changing queues (own flush queued: %s)',
+    async (queueOwnFlush) => {
+      const locks = createQueuedWebLocks();
+      vi.stubGlobal('navigator', { locks, onLine: true });
+      const { persistence, records, states } = createPersistence();
+      const record = createRecord('other-tab-send', 'file-1', 1);
+      records.set(record.id, record);
+      let finishSend!: (response: WorkspaceSyncCommitResponse) => void;
+      const commit = vi.fn(
+        () => new Promise<WorkspaceSyncCommitResponse>((resolve) => (finishSend = resolve)),
+      );
+      const other = new WorkspaceSyncOutbox('project-1', persistence, {
+        commit,
+      } as unknown as LocodeWorkspaceSyncClient);
+      const localCommit = vi.fn(async (command: WorkspaceSyncCommitCommand) =>
+        committed(command, '7'),
+      );
+      const local = new WorkspaceSyncOutbox('project-1', persistence, {
+        commit: localCommit,
+      } as unknown as LocodeWorkspaceSyncClient);
+      for (const outbox of [other, local]) {
+        outbox.configureGeneration('0');
+        outbox.configure('5', Date.now(), false, false);
+      }
+      const sending = other.flush();
+      let localFlush: Promise<void> | undefined;
+      const controller = new AbortController();
+      const recoveryTask = vi.fn(async () => 'recovered');
+      let outcome: unknown;
+      try {
+        await vi.waitFor(() => expect(commit).toHaveBeenCalledOnce());
+        const originalRecords = structuredClone([...records.values()]);
+        const originalStates = structuredClone([...states.values()]);
+        if (queueOwnFlush) localFlush = local.flush();
+        const recovery = local.recover(recoveryTask, {
+          interrupt: true,
+          resumeSchedule: false,
+          signal: controller.signal,
+        });
+        void recovery.then(
+          (result) => (outcome = result),
+          (error) => (outcome = error),
+        );
+        await vi.waitFor(() => expect(locks.pending).toBeGreaterThan(0));
+        controller.abort();
+        await vi.waitFor(() => expect(outcome).toMatchObject({ name: 'AbortError' }), {
+          timeout: 100,
+          interval: 5,
+        });
+        expect(recoveryTask).not.toHaveBeenCalled();
+        expect([...records.values()]).toEqual(originalRecords);
+        expect([...states.values()]).toEqual(originalStates);
+        expect(localCommit).not.toHaveBeenCalled();
+        finishSend(committed(record.payload as WorkspaceSyncCommitCommand, '6'));
+        await sending;
+        await localFlush;
+        await expect(
+          local.recover(recoveryTask, { interrupt: true, resumeSchedule: false }),
+        ).resolves.toBe('recovered');
+        const retry = createRecord('after-cancel', 'file-2', 2);
+        records.set(retry.id, retry);
+        await local.flush();
+        expect(localCommit).toHaveBeenCalledOnce();
+        expect(records.size).toBe(0);
+      } finally {
+        finishSend?.(committed(record.payload as WorkspaceSyncCommitCommand, '6'));
+        await sending;
+        await localFlush;
+        other.dispose();
+        local.dispose();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('keeps later fallback lock users behind the holder after a queued recovery is cancelled', async () => {
+    vi.stubGlobal('navigator', { onLine: true });
+    const { persistence } = createPersistence();
+    const outboxes = Array.from(
+      { length: 3 },
+      () =>
+        new WorkspaceSyncOutbox('module-lock-cancel', persistence, {} as LocodeWorkspaceSyncClient),
+    );
+    let release!: () => void;
+    let holding = false;
+    const first = outboxes[0]!.recover(
+      () =>
+        new Promise<void>((resolve) => {
+          holding = true;
+          release = resolve;
+        }),
+    );
+    let last: Promise<unknown> | undefined;
+    try {
+      await vi.waitFor(() => expect(holding).toBe(true));
+      const controller = new AbortController();
+      const middle = outboxes[1]!.recover(vi.fn(), { signal: controller.signal });
+      await vi.advanceTimersByTimeAsync(0);
+      controller.abort();
+      await expect(middle).rejects.toMatchObject({ name: 'AbortError' });
+      const task = vi.fn(async () => 'last');
+      last = outboxes[2]!.recover(task);
+      await vi.advanceTimersByTimeAsync(10);
+      expect(task).not.toHaveBeenCalled();
+      release();
+      await first;
+      await expect(last).resolves.toBe('last');
+    } finally {
+      release?.();
+      await first;
+      await last;
+      for (const outbox of outboxes) outbox.dispose();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('interrupts an active HTTP request for recovery without rewriting its uncertain sending record', async () => {

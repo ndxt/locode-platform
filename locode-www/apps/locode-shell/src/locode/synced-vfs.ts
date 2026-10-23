@@ -4384,7 +4384,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                   )
                     throw createLocalContentMissingError(fileId);
                   const now = Date.now();
-                  const id = this.createWorkspaceOperationId();
+                  const id = this.createWorkspaceArtifactId(original.fileType);
                   const name = `${original.name} (恢复副本-${id.slice(0, 8)})`;
                   const copy: FSNodeMetadata = {
                     id,
@@ -4463,12 +4463,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             }),
           );
         },
-        { resumeSchedule: false, interrupt: true },
+        {
+          resumeSchedule: false,
+          interrupt: true,
+          ...(options.signal ? { signal: options.signal } : {}),
+        },
       );
     } finally {
       if (!applied) {
         this.workspaceSyncRetryAfterByProject.delete(projectId);
-        void this.ensureWorkspaceSyncReady(projectId).catch(() => undefined);
+        void this.ensureWorkspaceSyncReady(projectId)
+          .then(async () => {
+            // A ready editor does not bootstrap again, so resume its interrupted
+            // durable request explicitly after a failed rebuild.
+            if (this.workspaceSyncReadyProjects.has(projectId)) await outbox.flush();
+          })
+          .catch(() => undefined);
       }
     }
   }
@@ -4500,7 +4510,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.syncPersistence.applyWorkspaceRecovery)
       throw shellError(() => shellText('messages.theCurrentCacheDoesNotSupportSafeRecovery'));
     await this.ensureWorkspaceSyncReady(projectId);
-    const id = this.createWorkspaceOperationId();
+    const id = this.createWorkspaceArtifactId(file.node.fileType);
     const now = Date.now();
     const node: FSNodeMetadata = {
       id,
@@ -5358,7 +5368,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             );
           let operationFileId = id;
           if (knownRemoteDeleted) {
-            operationFileId = this.createWorkspaceOperationId();
+            operationFileId = this.createWorkspaceArtifactId(local.fileType);
             const name = local.name + ' (恢复副本-' + operationFileId.slice(0, 8) + ')';
             const parentId =
               local.parentId && manifestNodes.get(local.parentId)?.type === 'directory'
@@ -5896,7 +5906,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...options,
       ...(isDocumentFileType(fileType)
         ? {
-            id: options?.id ?? crypto.randomUUID().replace(/-/g, ''),
+            id: options?.id ?? this.createWorkspaceArtifactId(fileType),
             docType: options?.docType ?? documentTypeForFile(fileType),
           }
         : {}),
@@ -9287,6 +9297,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       updatedAt: Date.now(),
     });
     return clientId;
+  }
+  private createWorkspaceArtifactId(fileType: FileType | undefined): string {
+    return isDocumentFileType(fileType)
+      ? crypto.randomUUID().replace(/-/g, '')
+      : this.createWorkspaceOperationId();
   }
   private createWorkspaceOperationId(): string {
     return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

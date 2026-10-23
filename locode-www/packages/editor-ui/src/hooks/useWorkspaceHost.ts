@@ -31,6 +31,7 @@ import {
   type WorkspaceSyncDetails,
   type WorkspaceSyncRecoveryOptions,
   type WorkspaceSyncRecoveryPreview,
+  type WorkspaceSyncRecoveryBackup,
   type WorkspaceConflictResolutionOptions,
 } from '@shenbi/editor-core';
 import type {
@@ -51,6 +52,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { useTabManager } from './useTabManager';
 import {
   recoverWorkspaceFile,
@@ -428,6 +430,10 @@ export interface WorkspaceHostState {
   notifyGenerationLock: () => boolean;
   withProjectReplacement: (generation: string, action: () => Promise<unknown>) => Promise<unknown>;
   reloadWorkspace: (reload: () => void, beforeReload?: () => void) => Promise<void>;
+  reloadRecoveredWorkspace: (
+    backup: WorkspaceSyncRecoveryBackup,
+    reload: () => void,
+  ) => Promise<void>;
   filesystemService?: PluginFileSystemService | undefined;
   handleSaveGuarded: () => Promise<void>;
   handleUndoGuarded: () => void;
@@ -2808,6 +2814,91 @@ export function useWorkspaceHost({
     ],
   );
 
+  const reloadRecoveredWorkspace = useCallback(
+    async (backup: WorkspaceSyncRecoveryBackup, reload: () => void): Promise<void> => {
+      const scope = recoveryScopeRef.current;
+      const changed = () =>
+        createDisplayError(() => i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }));
+      if (scope.projectId !== activeProjectId || scope.vfs !== vfs) throw changed();
+      if (projectReplacementBusyRef.current)
+        throw createDisplayError(() => i18n.t('workspaceHost.workspaceBusy', { ns: 'editorUi' }));
+      const archived = new Map(backup.files.map((file) => [file.fileId, file.working]));
+      const expected = new Map<string, number>();
+      const assertArchived = (capture = false) => {
+        if (
+          scope !== recoveryScopeRef.current ||
+          savingFileIdsRef.current.size ||
+          scope.recoveringFileIds.size
+        )
+          throw changed();
+        const tabs = tabManager.getTabs();
+        const dirty = new Set([
+          ...tabs.filter((tab) => tab.isDirty).map((tab) => tab.fileId),
+          ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []),
+        ]);
+        const current = workspaceReloadStateRef.current;
+        for (const [isDirty, fileId] of [
+          [current.shellDirty, current.currentFileId],
+          [current.documentDirty, current.documentFileId],
+        ] as const) {
+          if (!isDirty) continue;
+          if (!fileId) throw changed();
+          if (
+            capture ||
+            !expected.has(fileId) ||
+            fileEditor.sessions?.getSession(fileId) ||
+            tabManager.getTab(fileId)
+          )
+            dirty.add(fileId);
+        }
+        for (const id of dirty) {
+          const session = fileEditor.sessions?.getSession(id);
+          if (
+            !session ||
+            archived.get(id) === undefined ||
+            JSON.stringify(session.workingContent) !== JSON.stringify(archived.get(id)) ||
+            (!capture && expected.get(id) !== session.revision)
+          )
+            throw changed();
+          if (capture) expected.set(id, session.revision);
+        }
+      };
+      // Never clear an editor buffer just because rebuilding the persisted cache succeeded.
+      assertArchived(true);
+      projectReplacementBusyRef.current = true;
+      setProjectReplacementBusy(true);
+      try {
+        const activeId = tabManager.getActiveTabId();
+        const ids = [...expected.keys()].sort(
+          (left, right) => Number(left === activeId) - Number(right === activeId),
+        );
+        for (const fileId of ids) {
+          assertArchived();
+          const closed = await fileEditor.commands.execute('tab.close', {
+            fileId,
+            expectedSessionRevision: expected.get(fileId),
+            expectedSessionDirty: true,
+          });
+          if (isRecord(closed) && closed.closed === false) throw changed();
+        }
+        assertArchived();
+        if (tabManager.getActiveTab()?.kind !== 'file')
+          await fileEditor.commands.execute('editor.restoreSnapshot', {
+            snapshot: { schema: createEmptySchema(), isDirty: false },
+          });
+        // Commit the clean source state and its effect cleanup before navigation.
+        // Independent unload guards (for example unsaved table data) remain installed.
+        flushSync(() => setProjectReplacementBusy(false));
+        assertArchived();
+        reload();
+      } finally {
+        projectReplacementBusyRef.current = false;
+        setProjectReplacementBusy(false);
+      }
+    },
+    [activeProjectId, createEmptySchema, fileEditor.commands, fileEditor.sessions, tabManager, vfs],
+  );
+
   const withProjectReplacement = useCallback(
     async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
       if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
@@ -2909,6 +3000,7 @@ export function useWorkspaceHost({
     notifyGenerationLock,
     withProjectReplacement,
     reloadWorkspace,
+    reloadRecoveredWorkspace,
     filesystemService,
     handleSaveGuarded,
     handleUndoGuarded,

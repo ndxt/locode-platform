@@ -59,21 +59,50 @@ function compareRevision(left: string, right: string): number {
   }
 }
 
-async function withCrossTabOutboxLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
+function waitWithSignal<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  signal.throwIfAborted();
+  return new Promise<T>((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', abort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', abort);
+        reject(error);
+      },
+    );
+  });
+}
+
+async function withCrossTabOutboxLock<T>(
+  projectId: string,
+  task: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   const lockManager =
     typeof navigator !== 'undefined'
       ? (
           navigator as Navigator & {
-            locks?: { request: <R>(name: string, callback: () => Promise<R>) => Promise<R> };
+            locks?: LockManager;
           }
         ).locks
       : undefined;
-  return lockManager
-    ? await lockManager.request(`locode-workspace-outbox:${projectId}`, task)
-    : await withModuleOutboxLock(projectId, task);
+  if (lockManager)
+    return signal
+      ? await lockManager.request(`locode-workspace-outbox:${projectId}`, { signal }, task)
+      : await lockManager.request(`locode-workspace-outbox:${projectId}`, task);
+  return await withModuleOutboxLock(projectId, task, signal);
 }
 
-async function withModuleOutboxLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
+async function withModuleOutboxLock<T>(
+  projectId: string,
+  task: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   const previous = fallbackOutboxLocks.get(projectId) ?? Promise.resolve();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
@@ -81,14 +110,18 @@ async function withModuleOutboxLock<T>(projectId: string, task: () => Promise<T>
   });
   const tail = previous.catch(() => undefined).then(() => gate);
   fallbackOutboxLocks.set(projectId, tail);
-  await previous.catch(() => undefined);
   try {
+    await waitWithSignal(
+      previous.catch(() => undefined),
+      signal,
+    );
+    signal?.throwIfAborted();
     return await task();
   } finally {
     release();
-    if (fallbackOutboxLocks.get(projectId) === tail) {
-      fallbackOutboxLocks.delete(projectId);
-    }
+    void tail.then(() => {
+      if (fallbackOutboxLocks.get(projectId) === tail) fallbackOutboxLocks.delete(projectId);
+    });
   }
 }
 
@@ -255,17 +288,21 @@ export class WorkspaceSyncOutbox {
   /** Serialize recovery with sends in every tab; original request IDs settle uncertain sends. */
   async recover<T>(
     task: () => Promise<T>,
-    options: { resumeSchedule?: boolean; interrupt?: boolean } = {},
+    options: { resumeSchedule?: boolean; interrupt?: boolean; signal?: AbortSignal } = {},
   ): Promise<T> {
+    options.signal?.throwIfAborted();
     if (this.recoveryDepth++ === 0) this.pausedBeforeRecovery = this.paused;
     this.paused = true;
+    const interrupted = options.interrupt ? this.abortController : undefined;
     try {
       // Whole-workspace recovery archives uncertain requests instead of waiting for HTTP.
-      if (options.interrupt) this.abortController.abort();
-      await this.flushPromise;
+      interrupted?.abort();
+      await waitWithSignal(this.flushPromise ?? Promise.resolve(), options.signal);
       if (options.interrupt) this.abortController = new AbortController();
-      return await withCrossTabOutboxLock(this.projectId, task);
+      return await withCrossTabOutboxLock(this.projectId, task, options.signal);
     } finally {
+      if (interrupted && this.abortController === interrupted)
+        this.abortController = new AbortController();
       if (--this.recoveryDepth === 0) {
         this.paused = this.pausedBeforeRecovery;
         if (!this.paused && options.resumeSchedule !== false) this.schedule(0);
@@ -624,9 +661,10 @@ export class WorkspaceSyncOutbox {
     await this.persistence.putOutboxRecord(this.projectId, sending);
     await this.markAggregateStates(sending, 'syncing');
     this.callbacks.onChanged?.();
+    const signal = this.abortController.signal;
     try {
       const command = sending.payload as WorkspaceSyncCommitCommand;
-      const response = await this.client.commit(command, this.abortController.signal);
+      const response = await this.client.commit(command, signal);
       requireProjectVersion(response);
       if (response.generation !== command.expectedGeneration)
         throw Object.assign(new Error(this.blockGeneration('PROJECT_GENERATION_CHANGED').message), {
@@ -642,7 +680,7 @@ export class WorkspaceSyncOutbox {
       this.callbacks.onChanged?.();
       return true;
     } catch (error) {
-      if (this.disposed || this.abortController.signal.aborted) return false;
+      if (this.disposed || signal.aborted) return false;
       const kind = getLocodeSyncErrorKind(error);
       const projectDetails = getLocodeErrorDetails(error);
       const projectCode =

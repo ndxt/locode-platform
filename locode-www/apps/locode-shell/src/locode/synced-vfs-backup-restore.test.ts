@@ -1,7 +1,7 @@
 import { IndexedDBFileSystemAdapter, type WorkspaceSyncRecoveryBackup } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { LocodeApiClient, LocodeRequestOptions } from './client';
+import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
 import { disposeLocodeDraftLinkStore } from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type {
@@ -78,6 +78,16 @@ async function fixture() {
     if (path.endsWith('/commit')) {
       const command = structuredClone(options!.body) as WorkspaceSyncCommitCommand;
       commits.push(command);
+      for (const operation of command.operations) {
+        // ApplicationDocumentManagerImpl.saveWorkspaceDocument rejects new DOC_IDs
+        // outside this exact contract before saving the workspace transaction.
+        if (
+          ['md', 'db', 'ontology', 'document'].includes(operation.fileType ?? '') &&
+          !remote.has(operation.remoteId!) &&
+          !/^[0-9a-fA-F]{32}$/.test(String(operation.draft?.docId ?? ''))
+        )
+          throw new LocodeApiError('新文档 DOC_ID 必须为 UUID32', 611);
+      }
       revision++;
       const nodes = command.operations.map((operation) => {
         const node = {
@@ -116,7 +126,7 @@ async function fixture() {
   };
   const adapter = create();
   await adapter.initialize(projectId);
-  await adapter.getSyncSummary(projectId);
+  await adapter.captureReadyProjectGeneration(projectId);
   const ownerId = 'original-owner';
   const rootId = `react-page-module-dir:${ownerId}:root`;
   const moduleId = `react-page-module:${ownerId}:${encodeURIComponent('./View.tsx')}`;
@@ -262,30 +272,102 @@ it('does not fake a remote bundle from a raw remote source and locally available
   expect(f.commits).toEqual([]);
 });
 
-it('restores an ordinary empty string as a fresh document draft', async () => {
-  const f = await fixture();
-  f.backup.files.push({
-    fileId: 'old-markdown',
-    node: {
-      id: 'old-markdown',
-      name: 'Empty',
-      type: 'file',
-      fileType: 'md',
-      docType: 'requirement',
-      parentId: null,
-      path: '/Empty.md',
-      createdAt: 1,
+it.each([
+  { fileType: 'md' as const, docType: 'requirement', content: '' },
+  { fileType: 'md' as const, docType: 'plan', content: '# Recovery plan' },
+  { fileType: 'db' as const, docType: 'tableDesign', content: { tables: [], relations: [] } },
+  { fileType: 'ontology' as const, docType: 'ontology', content: { entities: [], version: {} } },
+])(
+  'restores $docType under the backend UUID32 document contract',
+  async ({ fileType, docType, content }) => {
+    const f = await fixture();
+    f.backup.files.push({
+      fileId: 'old-markdown',
+      node: {
+        id: 'old-markdown',
+        name: 'Empty',
+        type: 'file',
+        fileType,
+        docType,
+        parentId: null,
+        path: '/Empty.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      local: content,
+    });
+    await f.saveBackup();
+    await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, 'old-markdown', 'local');
+    const operation = f.commits[0]!.operations[0]!;
+    expect(operation.nodeId).not.toBe('old-markdown');
+    expect(operation).toMatchObject({
+      remoteId: operation.nodeId,
+      draft: {
+        docId: operation.nodeId,
+        docType,
+        docContent: typeof content === 'string' ? content : JSON.stringify(content),
+      },
+      publish: false,
+    });
+    expect(await f.base.getFileSyncState(projectId, operation.nodeId)).toMatchObject({
+      status: 'clean',
+    });
+    expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(content);
+    expect(
+      (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+    ).toEqual(f.backup);
+  },
+);
+
+it.each([
+  { fileType: 'md' as const, docType: 'requirement', content: '' },
+  { fileType: 'md' as const, docType: 'plan', content: '# Kept plan' },
+  { fileType: 'db' as const, docType: 'tableDesign', content: { tables: [], relations: [] } },
+  { fileType: 'ontology' as const, docType: 'ontology', content: { entities: [], version: {} } },
+])(
+  'keeps a remotely deleted $docType in a new backend-valid document identity',
+  async ({ fileType, docType, content }) => {
+    const f = await fixture();
+    const oldId = 'retired-document';
+    await f.base.createFile(projectId, null, 'Deleted remotely', fileType, content, {
+      id: oldId,
+      docType,
+    });
+    await f.base.putFileSyncState(projectId, {
+      fileId: oldId,
+      fileType,
+      remoteId: oldId,
+      remoteNodeRevision: '1',
+      remoteContentRevision: '1',
+      localRevision: 2,
+      status: 'recovery',
       updatedAt: 1,
-    },
-    local: '',
-  });
-  await f.saveBackup();
-  await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, 'old-markdown', 'local');
-  const operation = f.commits[0]!.operations[0]!;
-  expect(operation.nodeId).not.toBe('old-markdown');
-  expect(operation).toMatchObject({
-    remoteId: operation.nodeId,
-    draft: { docId: operation.nodeId, docContent: '' },
-    publish: false,
-  });
-});
+    });
+    await f.adapter.resolveFileConflict(projectId, oldId, 'keep-local');
+    const operation = f.commits[0]!.operations[0]!;
+    expect(operation.nodeId).not.toBe(oldId);
+    expect(operation).toMatchObject({
+      kind: 'upsert',
+      remoteId: operation.nodeId,
+      draft: {
+        docId: operation.nodeId,
+        docType,
+        docContent: typeof content === 'string' ? content : JSON.stringify(content),
+      },
+      publish: false,
+    });
+    expect(await f.base.getFileSyncState(projectId, operation.nodeId)).toMatchObject({
+      status: 'clean',
+    });
+    expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(content);
+    expect(await f.base.getNode(projectId, oldId)).toBeUndefined();
+    expect(await f.base.listOutboxRecords(projectId)).toEqual([]);
+    expect(
+      (await f.base.listSyncRecoveryBackups(projectId)).some((backup) =>
+        backup.files.some(
+          (file) => file.fileId === oldId && JSON.stringify(file.local) === JSON.stringify(content),
+        ),
+      ),
+    ).toBe(true);
+  },
+);

@@ -3998,6 +3998,9 @@ function PreviewShellAppContent({
           return session?.dirty ? session.workingContent : undefined;
         }}
         getWorkingFileIds={() => fileEditor.sessions?.getDirtyFileIds() ?? []}
+        onReload={(backup) =>
+          workspaceState.reloadRecoveredWorkspace(backup, () => window.location.reload())
+        }
         onResolve={handleResolveFileConflict}
         onResolveBatch={handleResolveFileConflicts}
         onRetry={workspaceState.handleRetryWorkspaceSync}
