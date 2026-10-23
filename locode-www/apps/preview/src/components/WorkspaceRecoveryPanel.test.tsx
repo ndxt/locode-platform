@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import type { FileContent, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { WorkspaceRecoveryPanel } from './WorkspaceRecoveryPanel';
 
 beforeEach(() => {
@@ -80,6 +80,138 @@ function fixture() {
   };
   return { vfs, props, remoteRevisions };
 }
+
+function generationFixture() {
+  const f = fixture();
+  f.vfs.getSyncDetails.mockResolvedValue({
+    summary: {
+      mode: 'v2',
+      revision: '1',
+      failed: 0,
+      pending: 0,
+      syncing: 0,
+      conflicts: 1,
+      online: true,
+      blocked: {
+        code: 'PROJECT_GENERATION_REQUIRED',
+        message: '本地项目代数缺失，需保留本地内容后重新载入。',
+      },
+    },
+    operations: [],
+    conflicts: [],
+  } as never);
+  const recoverWorkspaceGeneration = vi.fn(
+    async (
+      _projectId: string,
+      options: {
+        localContents?: Record<string, FileContent>;
+        beforeApply?: () => void;
+      },
+    ) => {
+      options.beforeApply?.();
+      return { id: 'generation-backup', createdAt: 1, resolution: 'accept-remote', files: [] };
+    },
+  );
+  const listTree = vi.fn(async () => [
+    { id: 'api', type: 'file', name: '阻塞接口', fileType: 'api' },
+    { id: 'page', type: 'file', name: '未显示的页面', fileType: 'page' },
+    { id: 'clean', type: 'file', name: '已保存页面', fileType: 'page' },
+  ]);
+  const vfs = { ...f.vfs, listTree, recoverWorkspaceGeneration };
+  const working: Record<string, FileContent> = {
+    api: { text: 'unsaved-editor' },
+    page: '',
+  };
+  const onReload = vi.fn();
+  return {
+    ...f,
+    vfs,
+    working,
+    onReload,
+    props: {
+      ...f.props,
+      vfs: vfs as unknown as VirtualFileSystemAdapter,
+      getWorkingContent: (id: string) => working[id],
+      onReload,
+    },
+  };
+}
+
+it('backs up all unsaved working copies including empty text before reloading a generation-blocked project', async () => {
+  const f = generationFixture();
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '保留本地内容并重新载入' }));
+  await waitFor(() => expect(f.onReload).toHaveBeenCalledOnce());
+  expect(f.vfs.recoverWorkspaceGeneration).toHaveBeenCalledOnce();
+  const [projectId, options] = f.vfs.recoverWorkspaceGeneration.mock.calls[0]!;
+  expect(projectId).toBe('project');
+  expect(options.localContents).toEqual({ api: { text: 'unsaved-editor' }, page: '' });
+  expect(options.localContents!.api).not.toBe(f.working.api);
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+  expect(f.props.onRetry).not.toHaveBeenCalled();
+});
+
+it.each(['existing', 'previously-clean'] as const)(
+  'preserves the editor and prevents reload when %s working content changes during recovery',
+  async (changed) => {
+    const f = generationFixture();
+    f.vfs.recoverWorkspaceGeneration.mockImplementation(async (_projectId, options) => {
+      if (changed === 'existing') f.working.api = { text: 'newer-unsaved-edit' };
+      else f.working.clean = { text: 'new-dirty-editor' };
+      options.beforeApply?.();
+      return { id: 'unused', createdAt: 1, resolution: 'accept-remote', files: [] };
+    });
+    render(<WorkspaceRecoveryPanel {...f.props} />);
+    fireEvent.click(await screen.findByRole('button', { name: '保留本地内容并重新载入' }));
+    await screen.findByText('恢复期间未保存编辑发生变化，请重新检查后再恢复。');
+    expect(f.onReload).not.toHaveBeenCalled();
+    expect(f.working[changed === 'existing' ? 'api' : 'clean']).toEqual({
+      text: changed === 'existing' ? 'newer-unsaved-edit' : 'new-dirty-editor',
+    });
+  },
+);
+
+it('keeps the project open when the generation recovery backup fails', async () => {
+  const f = generationFixture();
+  f.vfs.recoverWorkspaceGeneration.mockRejectedValue(new Error('备份写入失败'));
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByRole('button', { name: '保留本地内容并重新载入' }));
+  await screen.findByText('备份写入失败');
+  expect(f.onReload).not.toHaveBeenCalled();
+  expect(f.working.api).toEqual({ text: 'unsaved-editor' });
+});
+
+it('offers separate recovery of unsaved and persisted versions from a generation backup', async () => {
+  const f = fixture();
+  f.vfs.listSyncRecoveryBackups.mockResolvedValue([
+    {
+      id: 'backup',
+      createdAt: 1,
+      resolution: 'accept-remote',
+      reason: 'generation-recovery',
+      files: [
+        {
+          fileId: 'api',
+          local: { text: 'persisted-before-recovery' },
+          working: { text: 'unsaved-before-recovery' },
+        },
+      ],
+    },
+  ] as never);
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByText(/1970.*项目同步恢复/));
+  expect(await screen.findByText(/unsaved-before-recovery/)).toBeInTheDocument();
+  expect(screen.getByText(/persisted-before-recovery/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '恢复未保存编辑为工作副本' }));
+  await waitFor(() =>
+    expect(f.vfs.restoreSyncRecoveryBackup).toHaveBeenCalledWith(
+      'project',
+      'backup',
+      'api',
+      'working',
+    ),
+  );
+});
 
 it('offers explicit cleanup for deleted hidden database records and removes the resolved entry', async () => {
   const f = fixture();

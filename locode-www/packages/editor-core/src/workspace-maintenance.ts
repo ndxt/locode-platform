@@ -150,7 +150,13 @@ export function assertWorkspaceWritable(scope: string, fileId: string): void {
   }
 }
 
-export async function readWorkspaceProtection(scope: string): Promise<WorkspaceProtectedFiles> {
+export async function readWorkspaceProtection(
+  scope: string,
+  options: {
+    /** Exclude only this JavaScript context's unsaved edits when their contents are backed up. */
+    excludeLocalUnsaved?: boolean;
+  } = {},
+): Promise<WorkspaceProtectedFiles> {
   try {
     const store = storage();
     const marker = repair(scope);
@@ -196,7 +202,15 @@ export async function readWorkspaceProtection(scope: string): Promise<WorkspaceP
         if (!source) return { '*': unknown };
         if (source.disposed) continue;
         if (marker && source.repair !== marker.id) return undefined;
-        Object.assign(result, source.files);
+        for (const [fileId, reason] of Object.entries(source.files)) {
+          if (
+            options.excludeLocalUnsaved &&
+            sources.get(scope)?.has(key) &&
+            isEditorUnsavedReason(reason)
+          )
+            continue;
+          result[fileId] = reason;
+        }
       }
       return result;
     };

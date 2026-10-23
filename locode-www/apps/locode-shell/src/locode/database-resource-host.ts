@@ -2390,6 +2390,26 @@ export async function openLocodeDatabaseResourceDraft(
   return result;
 }
 
+async function readDesignTables<TInput, TOutput>(
+  context: LocodeDatabaseCommandContext,
+  items: readonly TInput[],
+  read: (item: TInput) => Promise<TOutput>,
+): Promise<TOutput[]> {
+  const results = new Array<TOutput>(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(8, items.length) }, async () => {
+      while (next < items.length) {
+        assertDatabaseContextActive(context);
+        const index = next++;
+        results[index] = await read(items[index]!);
+        assertDatabaseContextActive(context);
+      }
+    }),
+  );
+  return results;
+}
+
 async function openWorkspaceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -2420,47 +2440,56 @@ async function openWorkspaceTableDesign(
   const warnings: string[] = [];
   const relocatedDrafts = new Map<string, { resourceId: string; tableName: string }>();
   if (api.readDraftTableById) {
+    const readDraftTableById = api.readDraftTableById.bind(api);
+    const identities = await readDesignTables(context, document.nodes, async (node) => {
+      try {
+        return {
+          node,
+          identity: node.data.draftTableId
+            ? await readDraftTableById({ tableId: node.data.draftTableId })
+            : undefined,
+          warning: undefined,
+        };
+      } catch (error) {
+        return { node, identity: undefined, warning: `${node.data.tableName}: ${String(error)}` };
+      }
+    });
     const nodes = [];
-    for (const node of document.nodes) {
+    for (const { node, identity, warning } of identities) {
       let current = node;
-      if (node.data.draftTableId) {
-        try {
-          const identity = await api.readDraftTableById({ tableId: node.data.draftTableId });
-          assertDatabaseContextActive(context);
-          if (!identity) {
-            warnings.push(`${node.data.tableName}: 表结构草稿读取结果为空，保留当前设计引用`);
-          } else if (
-            identity.resourceId !== node.data.resourceId ||
-            identity.draft.tableName !== node.data.tableName
-          ) {
-            const owner = available.find((resource) => resource.serviceId === identity.resourceId);
-            if (!owner) {
-              warnings.push(`${node.data.tableName}: 表结构所属数据库已解绑，保留当前设计引用`);
-            } else {
-              current = {
-                ...node,
-                data: {
-                  ...node.data,
-                  resourceId: owner.serviceId,
-                  tableName: identity.draft.tableName,
-                },
-              };
-              relocatedDrafts.set(node.data.draftTableId, {
+      if (warning) {
+        warnings.push(warning);
+      } else if (node.data.draftTableId) {
+        if (!identity) {
+          warnings.push(`${node.data.tableName}: 表结构草稿读取结果为空，保留当前设计引用`);
+        } else if (
+          identity.resourceId !== node.data.resourceId ||
+          identity.draft.tableName !== node.data.tableName
+        ) {
+          const owner = available.find((resource) => resource.serviceId === identity.resourceId);
+          if (!owner) {
+            warnings.push(`${node.data.tableName}: 表结构所属数据库已解绑，保留当前设计引用`);
+          } else {
+            current = {
+              ...node,
+              data: {
+                ...node.data,
                 resourceId: owner.serviceId,
                 tableName: identity.draft.tableName,
+              },
+            };
+            relocatedDrafts.set(node.data.draftTableId, {
+              resourceId: owner.serviceId,
+              tableName: identity.draft.tableName,
+            });
+            if (!resources.some((ref) => ref.resourceId === owner.serviceId))
+              resources.push({
+                resourceId: owner.serviceId,
+                resourceName: owner.serviceName,
+                ...(owner.dbtype ? { databaseType: owner.dbtype } : {}),
+                available: true,
               });
-              if (!resources.some((ref) => ref.resourceId === owner.serviceId))
-                resources.push({
-                  resourceId: owner.serviceId,
-                  resourceName: owner.serviceName,
-                  ...(owner.dbtype ? { databaseType: owner.dbtype } : {}),
-                  available: true,
-                });
-            }
           }
-        } catch (error) {
-          assertDatabaseContextActive(context);
-          warnings.push(`${node.data.tableName}: ${String(error)}`);
         }
       }
       nodes.push(current);
@@ -2505,15 +2534,24 @@ async function openWorkspaceTableDesign(
       },
     };
     // Shared table drafts are authoritative, but only included table bodies are read on open.
-    for (const node of members) {
+    const tableReads = await readDesignTables(context, members, async (node) => {
       try {
         const table = await api.readSingleTableSchema(resource, { tableName: node.data.tableName });
-        part = applySingleTableSchemaToBundle(resource, part, node.data.tableName, table);
+        return { node, table, warning: undefined };
       } catch (error) {
-        warnings.push(`${resource.serviceName}/${node.data.tableName}: ${String(error)}`);
+        return {
+          node,
+          table: undefined,
+          warning: `${resource.serviceName}/${node.data.tableName}: ${String(error)}`,
+        };
       }
-    }
+    });
     assertSchemaVersion(context, resource.serviceId, version);
+    for (const { node, table, warning } of tableReads) {
+      if (warning) warnings.push(warning);
+      else if (table)
+        part = applySingleTableSchemaToBundle(resource, part, node.data.tableName, table);
+    }
     byResource[resource.serviceId] = part;
     cacheSchemaBundle(context, resource, part);
   }

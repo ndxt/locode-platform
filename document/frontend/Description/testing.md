@@ -5,14 +5,20 @@
 
 从 locode-www 执行针对变更所属包的 test/type-check；插件协议变更同时执行 lint:plugin-context-boundaries 与 test:plugin-context-boundaries。页面执行变更查 engine + preview；保存/会话变更查 core + UI + 具体 renderer；后端同步变更查 shell adapter。历史报告不替代当前测试。
 
+## 工作区代数恢复与 ER 加载（2026-10-23）
+
+本机定向 Vitest 验证了代数受阻时只读比较、全工作区备份与基线替换的原子性、目录/正文/队列/冲突及代数变化时拒绝恢复、备份失败回滚、未保存版本独立保留、跨标签同文件脏会话保护，以及恢复后的关联重建。覆盖位于 Shell 的 `workspace-sync-inspection`、`synced-vfs-generation-recovery`、`workspace-sync-recovery`、`workspace-project-generation`，Core 的 `indexeddb-generation-recovery`、`indexeddb-recovery-cleanup`、`indexeddb-generation`、`workspace-maintenance`，以及 Preview 的 `WorkspaceRecoveryPanel` 测试。
+
+`database-resource-host` 测试验证最多 8 张表并发、逆序完成后保持原顺序、切换工作区后停止新读取并拒绝迟到结果。Core、Shell、Preview 类型检查及相关文件格式检查通过。真实本机浏览器完成恢复后，231 表设计文件成功显示表和字段，加载状态结束；恢复前 422 个节点、394 份正文、190 条同步状态及 2 条冲突逐项核对保留于恢复副本。此次验证没有执行结构发布或业务数据写入；快照先绘制与后台增量核验尚未实现。
+
 本轮机器资产迁移：
 
-| 检查 | 2026-10-14 结果 | 范围 |
-| --- | --- | --- |
-| dde:operators:check | 通过；91具体算子、7控制类型、98运行时类型；99 Gateway合同记录、98 fixture、98 prompt，drift为空 | 当前四源与生成清单 |
-| schema Vitest | 32文件/3,576项通过 | 当前 schema 全包，含 manifest alignment |
-| stdio-built-pdf | 1项通过 | 实际已构建 CLI，在临时目录读取完整真实 PDF、坏PDF恢复；本地Mock后端 |
-| built-attachment-extraction | 2项通过 | 实际已构建 Web API 两公共提取入口，无外部 fetch；坏PDF恢复 |
+| 检查                        | 2026-10-14 结果                                                                                 | 范围                                                                |
+| --------------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| dde:operators:check         | 通过；91具体算子、7控制类型、98运行时类型；99 Gateway合同记录、98 fixture、98 prompt，drift为空 | 当前四源与生成清单                                                  |
+| schema Vitest               | 32文件/3,576项通过                                                                              | 当前 schema 全包，含 manifest alignment                             |
+| stdio-built-pdf             | 1项通过                                                                                         | 实际已构建 CLI，在临时目录读取完整真实 PDF、坏PDF恢复；本地Mock后端 |
+| built-attachment-extraction | 2项通过                                                                                         | 实际已构建 Web API 两公共提取入口，无外部 fetch；坏PDF恢复          |
 
 PDF 内容 SHA256 保持 `15e2e9da04b165e952ab9eaec8f431d684d1ecfe8133be187812bb4fa18a5990`。两个测试共用唯一 [输入](../../../locode-www/test/fixtures/documents/low-code-engine-whitepaper.pdf)，不从 document 加载。
 

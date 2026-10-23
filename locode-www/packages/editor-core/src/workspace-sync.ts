@@ -111,13 +111,26 @@ export interface WorkspaceSyncRecoveryBackup {
   resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged';
   /** Equivalent remote saves retire stale local jobs without replay; retain their full evidence. */
   outbox?: WorkspaceOutboxRecord[];
-  reason?: 'matching-remote' | 'rejected-replaced';
+  reason?: 'matching-remote' | 'rejected-replaced' | 'generation-recovery';
+  /** Original durable project generation; absent when the old workspace had no baseline. */
+  generation?: string | undefined;
+  /** Full conflict evidence retained when replacing an entire project generation. */
+  conflicts?: WorkspaceConflictRecord[];
+  /** Original non-history metadata, including any retired repair journals. */
+  workspaceMeta?: WorkspaceMetaRecord[];
+  /** Raw auxiliary baseline-store records retained before clearing the active cache. */
+  baselineRecords?: unknown[];
+  /** Original independently stored draft links retained before rebuilding their projection. */
+  draftLinks?: unknown[];
   files: Array<{
     fileId: string;
     node?: FSNodeMetadata;
     local?: FileContent;
     remote?: FileContent;
     base?: FileContent;
+    state?: WorkspaceFileSyncState;
+    /** Unsaved editor contents are separate from the original persisted local body. */
+    working?: FileContent;
   }>;
 }
 
@@ -138,6 +151,12 @@ export interface WorkspaceRecoveryTransaction {
   /** A confirmed recovery may adopt a restored server baseline; reject another tab's advance. */
   expectedWorkspaceRevision?: string;
   workspaceRevision?: string;
+  /** Explicit whole-workspace replacement after archiving the previous generation. */
+  generationRecovery?: {
+    expectedGeneration: string | undefined;
+    generation: string;
+    projectRevision: string;
+  };
   /** A directory identity migration must reject newly created/moved children as well. */
   expectedNodes?: FSNodeMetadata[];
   expectedLocalRevisions: Record<string, number>;

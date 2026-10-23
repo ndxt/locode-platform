@@ -6163,6 +6163,128 @@ it('does not overwrite a created draft with a late resource read before opening 
   expect(filesystem.files.get('empty-file')!.content).toBe(content);
 });
 
+describe('bounded table reads when opening a design', () => {
+  function fixture() {
+    const resource = { serviceId: crypto.randomUUID(), serviceName: 'Concurrent design' };
+    const tables = Array.from({ length: 20 }, (_, index) => ({
+      id: `draft-${index}`,
+      tableName: `TABLE_${index}`,
+      position: { x: index * 100, y: 0 },
+      columns: [{ name: 'ID', type: 'long' }],
+    }));
+    const document = normalizeDatabaseDocument({
+      id: 'bounded-design',
+      name: 'Bounded design',
+      resources: [{ resourceId: resource.serviceId, resourceName: resource.serviceName }],
+      nodes: tables.map((table, index) => ({
+        id: `node-${index}`,
+        type: 'table',
+        position: table.position,
+        data: {
+          tableName: table.tableName,
+          resourceId: resource.serviceId,
+          draftTableId: table.id,
+          columns: table.columns,
+        },
+      })),
+      edges: [],
+      groups: [],
+    });
+    const content = createLocodeDatabaseModuleTableDesignContent(
+      resource,
+      createSchemaBundle(resource, { draftTables: tables }),
+      document,
+    );
+    const filesystem = createMemoryFilesystem();
+    filesystem.files.set('bounded-file', { name: 'Bounded.db.json', content: { ...content } });
+    const context = {
+      applicationId: resource.serviceId,
+      filesystem,
+      persistence: createMemoryPersistence(),
+    };
+    return { resource, tables, document, filesystem, context };
+  }
+
+  it('caps both read phases at eight and applies out-of-order responses in document order', async () => {
+    const f = fixture();
+    const identityGates = f.tables.map(() => createDeferred());
+    const schemaGates = f.tables.map(() => createDeferred());
+    let identityActive = 0,
+      identityMax = 0,
+      schemaActive = 0,
+      schemaMax = 0;
+    const api = createApi({
+      listResources: vi.fn(async () => [f.resource]),
+      readDraftTableById: vi.fn(async ({ tableId }) => {
+        const index = f.tables.findIndex((table) => table.id === tableId);
+        identityMax = Math.max(identityMax, ++identityActive);
+        await identityGates[index]!.promise;
+        identityActive--;
+        return { resourceId: f.resource.serviceId, draft: f.tables[index]! };
+      }),
+      readSingleTableSchema: vi.fn(async (_resource, { tableName }) => {
+        const index = f.tables.findIndex((table) => table.tableName === tableName);
+        schemaMax = Math.max(schemaMax, ++schemaActive);
+        await schemaGates[index]!.promise;
+        schemaActive--;
+        return {
+          draft: { ...f.tables[index]!, draftFingerprint: `live-${index}` },
+        };
+      }),
+    });
+    const opening = openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    await vi.waitFor(() => expect(api.readDraftTableById).toHaveBeenCalledTimes(8));
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+    [...identityGates].reverse().forEach((gate) => gate.resolve());
+    await vi.waitFor(() => expect(api.readSingleTableSchema).toHaveBeenCalledTimes(8));
+    [...schemaGates].reverse().forEach((gate) => gate.resolve());
+    const result = await opening;
+    expect(identityMax).toBe(8);
+    expect(schemaMax).toBe(8);
+    expect(api.readDraftTableById).toHaveBeenCalledTimes(20);
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    expect(result?.document.nodes.map((node) => node.id)).toEqual(
+      f.document.nodes.map((node) => node.id),
+    );
+    expect(result?.schemaBundle?.draft.tables.map((table) => table.draftFingerprint)).toEqual(
+      f.tables.map((_table, index) => `live-${index}`),
+    );
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('rejects late responses and stops scheduling members after switching workspaces', async () => {
+    const f = fixture();
+    const pending = createDeferred();
+    let active = true;
+    const api = createApi({
+      listResources: vi.fn(async () => [f.resource]),
+      readSingleTableSchema: vi.fn(async () => {
+        await pending.promise;
+        return { draft: f.tables[0]! };
+      }),
+    });
+    const before = JSON.stringify(f.filesystem.files.get('bounded-file'));
+    const opening = openLocodeTableDesignDocumentDraft(
+      { ...f.context, isActive: () => active },
+      api,
+      { docId: 'bounded-file', openTab: false },
+    );
+    const rejected = expect(opening).rejects.toThrow('工作区');
+    await vi.waitFor(() => expect(api.readSingleTableSchema).toHaveBeenCalledTimes(8));
+    active = false;
+    pending.resolve();
+    await rejected;
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(8);
+    expect(JSON.stringify(f.filesystem.files.get('bounded-file'))).toBe(before);
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+});
+
 it('acknowledges a persisted V2 after interrupted migration without rewriting either document', async () => {
   const filesystem = createMemoryFilesystem(),
     persistence = createMemoryPersistence();

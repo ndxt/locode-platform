@@ -2799,10 +2799,209 @@ export class IndexedDBFileSystemAdapter
     }
   }
 
+  private async applyWorkspaceGenerationRecovery(
+    projectId: string,
+    request: WorkspaceRecoveryTransaction,
+  ): Promise<void> {
+    const generation = request.generationRecovery!;
+    const isCounter = (value: unknown): value is string =>
+      typeof value === 'string' && /^\d+$/.test(value) && BigInt(value) <= 9223372036854775807n;
+    const rejectChanged = (): never => {
+      throw Object.assign(
+        createEditorCoreDisplayError(
+          '恢复期间本地修改或同步任务发生变化，请重新核对版本',
+          'recovery.localWorkChanged',
+          {},
+        ),
+        { code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED' },
+      );
+    };
+    if (
+      request.backup.reason !== 'generation-recovery' ||
+      request.backup.generation !== generation.expectedGeneration ||
+      !request.expectedNodes ||
+      !request.expectedFileStates ||
+      !request.expectedConflicts ||
+      request.expectedWorkspaceRevision === undefined ||
+      request.workspaceRevision === undefined ||
+      !isCounter(generation.generation) ||
+      !isCounter(generation.projectRevision) ||
+      !isCounter(request.workspaceRevision) ||
+      request.replacementOutbox.length !== 0 ||
+      request.files.some(
+        (file) =>
+          !file.node ||
+          file.node.id !== file.fileId ||
+          file.content !== undefined ||
+          file.remove ||
+          !file.state ||
+          file.state.fileId !== file.fileId ||
+          file.state.localRevision !== 0 ||
+          file.state.status !== (file.node.type === 'file' ? 'metadata-only' : 'clean') ||
+          (file.node.type === 'file' && file.node.contentCached !== false),
+      ) ||
+      new Set(request.files.map((file) => file.fileId)).size !== request.files.length
+    )
+      rejectChanged();
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction([...ALL_STORE_NAMES], 'readwrite');
+    const completed = waitForTransaction(transaction, '工作区恢复事务失败');
+    void completed.catch(() => undefined);
+    try {
+      const [nodes, contents, states, queued, conflicts, metadata, baselineRecords] =
+        await Promise.all([
+          getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes')),
+          getAll<{ fileId: string; content: FileContent }>(transaction.objectStore('fs_content')),
+          getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+          getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+          getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+          getAll<WorkspaceMetaRecord>(transaction.objectStore(WORKSPACE_META_STORE)),
+          getAll<unknown>(transaction.objectStore(SYNC_BASE_STORE)),
+        ]);
+      const currentMetadata = new Map(metadata.map((record) => [record.key, record]));
+      const sameRecords = <T>(
+        current: T[],
+        expected: T[] | undefined,
+        key: (record: T) => string,
+      ): boolean => {
+        if (!expected || current.length !== expected.length) return false;
+        const byId = new Map(expected.map((record) => [key(record), JSON.stringify(record)]));
+        return (
+          byId.size === current.length &&
+          current.every((record) => byId.get(key(record)) === JSON.stringify(record))
+        );
+      };
+      const statesById = new Map(states.map((state) => [state.fileId, state]));
+      const contentsById = new Map(contents.map((record) => [record.fileId, record.content]));
+      // Snapshot callers see state/cache projections rather than raw node-store records.
+      const projectedNodes = nodes.map((node) => {
+        const state = statesById.get(node.id);
+        if (!state)
+          return node.type === 'file'
+            ? { ...node, contentCached: contentsById.has(node.id) }
+            : node;
+        return {
+          ...node,
+          syncStatus: state.status,
+          localRevision: state.localRevision,
+          ...(state.remoteNodeRevision ? { remoteNodeRevision: state.remoteNodeRevision } : {}),
+          ...(state.remoteContentRevision
+            ? { remoteContentRevision: state.remoteContentRevision }
+            : {}),
+          ...(node.type === 'file' ? { contentCached: contentsById.has(node.id) } : {}),
+        };
+      });
+      if (
+        currentMetadata.get('workspace-sync:generation')?.value !== generation.expectedGeneration ||
+        (currentMetadata.get('workspace-sync:revision')?.value ?? '0') !==
+          request.expectedWorkspaceRevision ||
+        currentMetadata.has(`workspace-sync:recovery-backup:${request.backup.id}`) ||
+        !sameRecords(projectedNodes, request.expectedNodes, (node) => node.id) ||
+        !sameRecords(states, request.expectedFileStates, (state) => state.fileId) ||
+        !sameRecords(queued, request.expectedOutbox, (record) => record.id) ||
+        !sameRecords(conflicts, request.expectedConflicts, (conflict) => conflict.id) ||
+        !sameRecords(queued, request.backup.outbox, (record) => record.id) ||
+        !sameRecords(conflicts, request.backup.conflicts, (conflict) => conflict.id) ||
+        Object.entries(request.expectedLocalRevisions).some(
+          ([id, revision]) => (statesById.get(id)?.localRevision ?? -1) !== revision,
+        )
+      )
+        rejectChanged();
+
+      const backup = cloneJsonValue(request.backup);
+      const filesById = new Map(backup.files.map((file) => [file.fileId, file]));
+      if (filesById.size !== backup.files.length) rejectChanged();
+      const nodesById = new Map(nodes.map((node) => [node.id, node]));
+      for (const file of backup.files) {
+        // Revisions also guard normal writes; compare bodies to catch untracked cache writes.
+        if (
+          (nodesById.has(file.fileId) || file.local !== undefined) &&
+          JSON.stringify(file.local) !== JSON.stringify(contentsById.get(file.fileId))
+        )
+          rejectChanged();
+        if (
+          JSON.stringify(file.base) !==
+          JSON.stringify(currentMetadata.get(`workspace-sync:base:${file.fileId}`)?.value)
+        )
+          rejectChanged();
+      }
+      const archiveFile = (fileId: string) => {
+        let file = filesById.get(fileId);
+        if (!file) {
+          file = { fileId };
+          filesById.set(fileId, file);
+          backup.files.push(file);
+        }
+        return file;
+      };
+      // Archive authoritative records, including orphan bodies/bases invisible to the file tree.
+      for (const node of nodes) archiveFile(node.id).node = node;
+      for (const state of states) archiveFile(state.fileId).state = state;
+      for (const content of contents) archiveFile(content.fileId).local = content.content;
+      for (const record of metadata) {
+        if (record.key.startsWith('workspace-sync:base:'))
+          archiveFile(record.key.slice('workspace-sync:base:'.length)).base =
+            record.value as FileContent;
+      }
+      backup.workspaceMeta = metadata.filter(
+        (record) => !record.key.startsWith('workspace-sync:recovery-backup:'),
+      );
+      if (baselineRecords.length) backup.baselineRecords = baselineRecords;
+      request.beforeApply?.();
+      const metaStore = transaction.objectStore(WORKSPACE_META_STORE);
+      metaStore.put({
+        key: `workspace-sync:recovery-backup:${backup.id}`,
+        value: backup,
+        updatedAt: Date.now(),
+      });
+      for (const name of ALL_STORE_NAMES) {
+        if (name !== WORKSPACE_META_STORE) transaction.objectStore(name).clear();
+      }
+      for (const record of metadata) {
+        if (
+          record.key.startsWith('workspace-sync:base:') ||
+          record.key.startsWith('workspace-sync:module:') ||
+          record.key.startsWith('workspace-sync:reload-link:') ||
+          record.key.startsWith('workspace-reconciliation:') ||
+          record.key === 'workspace-sync:copy-confirmation' ||
+          record.key === 'workspace-sync:last-error'
+        )
+          metaStore.delete(record.key);
+      }
+      for (const file of request.files) {
+        metaStore.delete(workspaceArchivedAliasKey(file.fileId));
+        transaction.objectStore('fs_nodes').put(file.node!);
+        transaction.objectStore(SYNC_STATE_STORE).put(file.state!);
+      }
+      metaStore.put({
+        key: 'workspace-sync:generation-recovery-links',
+        value: { generation: generation.generation },
+        updatedAt: Date.now(),
+      });
+      for (const [key, value] of [
+        ['workspace-sync:generation', generation.generation],
+        ['workspace-sync:project-revision', generation.projectRevision],
+        ['workspace-sync:revision', request.workspaceRevision!],
+      ])
+        metaStore.put({ key, value, updatedAt: Date.now() });
+      await completed;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* already aborted */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
+  }
+
   async applyWorkspaceRecovery(
     projectId: string,
     request: WorkspaceRecoveryTransaction,
   ): Promise<void> {
+    if (request.generationRecovery)
+      return this.applyWorkspaceGenerationRecovery(projectId, request);
     const db = await this.getDB(projectId);
     const transaction = db.transaction(
       [
