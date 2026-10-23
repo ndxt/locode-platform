@@ -19,6 +19,10 @@ import {
   listLocodeModules,
   type LocodeModuleInfo,
 } from '../../../locode-shell/src/locode/application';
+import {
+  getReactPageRecoveryNodes,
+  readWorkspaceRecoveryBackupVersion,
+} from '../../../locode-shell/src/locode/workspace-react-recovery';
 
 const serialize = (value: unknown) =>
   typeof value === 'string' ? value : JSON.stringify(value, null, 2);
@@ -32,6 +36,111 @@ function download(name: string, value: unknown) {
   anchor.download = name;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function RecoveryBackupContents(props: {
+  copy: WorkspaceSyncRecoveryBackup;
+  busy: boolean;
+  onRestore(fileId: string, version: (typeof recoveryVersions)[number]): void;
+}) {
+  const { copy, busy, onRestore } = props;
+  const nodes = copy.files.flatMap((file) => (file.node ? [file.node] : []));
+  const ownedFiles = new Set(
+    copy.files.flatMap((file) =>
+      file.node?.fileType === 'react-page'
+        ? getReactPageRecoveryNodes(nodes, file.node)
+            .filter((node) => node.id !== file.fileId)
+            .map((node) => node.id)
+        : [],
+    ),
+  );
+  return (
+    <>
+      <Button onClick={() => download(`recovery-${copy.id}.json`, copy)}>
+        {previewText('downloadCompleteRecoveryCopy')}
+      </Button>
+      {copy.files
+        .filter((file) => !ownedFiles.has(file.fileId))
+        .map((file) => {
+          const versions = recoveryVersions.flatMap<{
+            version: (typeof recoveryVersions)[number];
+            file: WorkspaceSyncRecoveryBackup['files'][number];
+            content: FileContent | undefined;
+            error: string | undefined;
+          }>((version) => {
+            try {
+              const resolved = readWorkspaceRecoveryBackupVersion(copy, file.fileId, version);
+              if (resolved) return [{ version, ...resolved, error: undefined }];
+              return file[version] === undefined
+                ? []
+                : [
+                    {
+                      version,
+                      file,
+                      content: file[version],
+                      error: previewText('backupVersionIncomplete'),
+                    },
+                  ];
+            } catch (cause) {
+              return [
+                {
+                  version,
+                  file,
+                  content: undefined,
+                  error: String(cause instanceof Error ? cause.message : cause),
+                },
+              ];
+            }
+          });
+          if (!versions.length) return null;
+          return (
+            <div key={file.fileId} style={{ marginTop: 12 }}>
+              <strong>{file.node?.name ?? file.fileId}</strong>
+              {versions.map(({ version, file: resolvedFile, content, error }) => {
+                const versionLabel =
+                  version === 'working'
+                    ? previewText('unsavedWorkingVersion')
+                    : version === 'local'
+                      ? previewText('localVersion')
+                      : version === 'remote'
+                        ? previewText('remoteVersion')
+                        : previewText('commonBaseline');
+                const restorable =
+                  !error &&
+                  resolvedFile.node?.type === 'file' &&
+                  Boolean(resolvedFile.node.fileType) &&
+                  resolvedFile.node.fileType !== 'react-page-module';
+                return (
+                  <div key={version}>
+                    <details>
+                      <summary>{versionLabel}</summary>
+                      {content !== undefined && (
+                        <pre style={{ maxHeight: 240, overflow: 'auto' }}>{serialize(content)}</pre>
+                      )}
+                    </details>
+                    {error && <Typography.Paragraph type="warning">{error}</Typography.Paragraph>}
+                    {restorable ? (
+                      <Button
+                        disabled={busy}
+                        onClick={() => onRestore(resolvedFile.fileId, version)}
+                      >
+                        {previewText('recoveryWorkingCopy', { version: versionLabel })}
+                      </Button>
+                    ) : (
+                      !error && (
+                        <Typography.Paragraph type="secondary">
+                          {previewText('backupMetadataOnlyDownload')}
+                        </Typography.Paragraph>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+    </>
+  );
 }
 
 interface BatchResult {
@@ -95,6 +204,7 @@ export function WorkspaceRecoveryPanel(props: {
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
+  const backupSectionRef = useRef<HTMLDivElement>(null);
   // In-memory editing conflicts need not have a durable outbox/conflict entry.
   const retainedFileIds = useRef(new Set<string>());
   useEffect(() => {
@@ -115,9 +225,17 @@ export function WorkspaceRecoveryPanel(props: {
     setModules([]);
     setModuleId(undefined);
     if (!open) return;
+    void Promise.resolve()
+      .then(() => vfs.listSyncRecoveryBackups?.(projectId))
+      .then((backups) => {
+        if (current === epoch.current) setCopies(backups ?? []);
+      })
+      .catch((cause) => {
+        if (current === epoch.current)
+          setError(() => String(cause instanceof Error ? cause.message : cause));
+      });
     void (async () => {
       const next = await vfs.getSyncDetails?.(projectId);
-      const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
       const retained = await Promise.all(
         [...retainedFileIds.current].map(async (id) =>
           (await vfs.getNode(projectId, id)) ? id : undefined,
@@ -139,7 +257,6 @@ export function WorkspaceRecoveryPanel(props: {
       if (current !== epoch.current) return;
       setDetails(next);
       setFiles(names);
-      setCopies(backups);
       setSelected(props.fileId && ids.includes(props.fileId) ? props.fileId : ids[0]);
     })().catch((cause) => {
       if (current === epoch.current)
@@ -480,6 +597,16 @@ export function WorkspaceRecoveryPanel(props: {
           'afterResolvingDraftSynchronizationRetryYourOriginalSelectionInPublicationCenterExistingContentAndMetadataAreBackedUpBeforeRecoveryNoLocalContentCopyIsCreatedWhenLocalContentIsUnavailable',
         )}
       </Typography.Paragraph>
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Button
+          onClick={() =>
+            backupSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          }
+        >
+          {previewText('viewLocalBackupCount', { count: copies.length })}
+        </Button>
+        <Typography.Text type="secondary">{previewText('issuesAreNotBackupCount')}</Typography.Text>
+      </Space>
       {reason && (
         <Alert
           type="warning"
@@ -864,89 +991,42 @@ export function WorkspaceRecoveryPanel(props: {
           </Button>
         </Space>
       )}
-      <Typography.Title level={5}>
-        {previewText('recoveryCopyCount', { count: copies.length })}
-      </Typography.Title>
-      <Collapse
-        items={copies.map((copy) => ({
-          key: copy.id,
-          label: `${new Date(copy.createdAt).toLocaleString()} · ${
-            copy.reason === 'generation-recovery'
-              ? previewText('generationRecoveryBackupLabel', { count: copy.files.length })
-              : copy.files.map((file) => file.node?.name ?? file.fileId).join('、')
-          }`,
-          children: (
-            <>
-              <Button onClick={() => download(`recovery-${copy.id}.json`, copy)}>
-                {previewText('downloadCompleteRecoveryCopy')}
-              </Button>
-              {copy.files
-                .filter(
-                  (file) =>
-                    copy.reason !== 'generation-recovery' ||
-                    recoveryVersions.some((version) => file[version] !== undefined),
-                )
-                .map((file) => (
-                  <div key={file.fileId} style={{ marginTop: 12 }}>
-                    <strong>{file.node?.name ?? file.fileId}</strong>
-                    {recoveryVersions.map((version) =>
-                      file[version] === undefined ? null : (
-                        <div key={version}>
-                          <details>
-                            <summary>
-                              {version === 'working'
-                                ? previewText('unsavedWorkingVersion')
-                                : version === 'local'
-                                  ? previewText('localVersion')
-                                  : version === 'remote'
-                                    ? previewText('remoteVersion')
-                                    : previewText('commonBaseline')}
-                            </summary>
-                            <pre style={{ maxHeight: 240, overflow: 'auto' }}>
-                              {serialize(file[version])}
-                            </pre>
-                          </details>
-                          <Button
-                            disabled={busy}
-                            onClick={() =>
-                              void run(
-                                async () => {
-                                  if (!vfs.restoreSyncRecoveryBackup)
-                                    throw createDisplayError(() =>
-                                      previewText('thisWorkspaceDoesNotSupportRecoveryCopies'),
-                                    );
-                                  await vfs.restoreSyncRecoveryBackup(
-                                    projectId,
-                                    copy.id,
-                                    file.fileId,
-                                    version,
-                                  );
-                                },
-                                () =>
-                                  previewText('restoredAsASeparateWorkingCopyFindItInTheFileTree'),
-                              )
-                            }
-                          >
-                            {previewText('recoveryWorkingCopy', {
-                              version:
-                                version === 'working'
-                                  ? previewText('unsavedWorking')
-                                  : version === 'local'
-                                    ? previewText('local')
-                                    : version === 'remote'
-                                      ? previewText('remote')
-                                      : previewText('baseline'),
-                            })}
-                          </Button>
-                        </div>
-                      ),
-                    )}
-                  </div>
-                ))}
-            </>
-          ),
-        }))}
-      />
+      <div ref={backupSectionRef}>
+        <Typography.Title level={5}>
+          {previewText('recoveryCopyCount', { count: copies.length })}
+        </Typography.Title>
+        <Typography.Paragraph type="secondary">
+          {previewText('localBackupStorageScope')}
+        </Typography.Paragraph>
+        <Collapse
+          items={copies.map((copy) => ({
+            key: copy.id,
+            label: `${new Date(copy.createdAt).toLocaleString()} · ${
+              copy.reason === 'generation-recovery'
+                ? previewText('generationRecoveryBackupLabel', { count: copy.files.length })
+                : copy.files.map((file) => file.node?.name ?? file.fileId).join('、')
+            }`,
+            children: (
+              <RecoveryBackupContents
+                copy={copy}
+                busy={busy}
+                onRestore={(fileId, version) =>
+                  void run(
+                    async () => {
+                      if (!vfs.restoreSyncRecoveryBackup)
+                        throw createDisplayError(() =>
+                          previewText('thisWorkspaceDoesNotSupportRecoveryCopies'),
+                        );
+                      await vfs.restoreSyncRecoveryBackup(projectId, copy.id, fileId, version);
+                    },
+                    () => previewText('restoredAsASeparateWorkingCopyFindItInTheFileTree'),
+                  )
+                }
+              />
+            ),
+          }))}
+        />
+      </div>
     </Modal>
   );
 }

@@ -7,6 +7,10 @@
 
 ## 工作区同步恢复与 ER 加载（2026-10-23）
 
+同步与备份的统一说明见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。本机备份入口本轮定向验证：Preview 面板及比较 helper 43 项、FileExplorer 97 项通过；React 备份聚合及真实适配器恢复的隔离测试 22 项通过，覆盖模块 working 为空、完整包新身份恢复、旧任务不回放、冷重开与全量拉取后派生目录/模块保留、不完整版本拒绝、空 Markdown 正文恢复。React 缺失模块补读及现有同步回归 3 文件 84 项通过，异常写门禁不再阻止干净缓存补读，迟到写入仍检查代数和 owner。Shell、Preview 类型检查通过。
+
+后续真实浏览器验收按用户要求切换到 `P78treq7`：合同测试库表结构正常显示；同步异常为 0 时仍可进入“同步问题与本机备份”，顶部跳转、独立数量及本机存储说明可见。该项目当前备份数为 0，未为验证而覆盖业务文件；历史恢复的写入验证使用隔离 IndexedDB 与模拟后台，不宣称在此业务项目完成过备份恢复。
+
 本机定向 Vitest 验证了代数受阻时只读比较、全工作区备份与基线替换的原子性、目录/正文/队列/冲突及代数变化时拒绝恢复、备份失败回滚、未保存版本独立保留、跨标签同文件脏会话保护，以及恢复后的关联重建。覆盖位于 Shell 的 `workspace-sync-inspection`、`synced-vfs-generation-recovery`、`workspace-sync-recovery`、`workspace-project-generation`，Core 的 `indexeddb-generation-recovery`、`indexeddb-recovery-cleanup`、`indexeddb-generation`、`workspace-maintenance`，以及 Preview 的 `WorkspaceRecoveryPanel` 测试。
 
 统一入口为 `recoverWorkspace`，明确选择 `source: local | remote` 后备份、原子重建并冷重载。普通同步按钮受门禁时仍有这两个兜底入口；local 以全新 ID/无旧远端身份保留所选正文与完整 React 包，刷新后同步为新草稿，不覆盖已有远端或发布。Preview 测试覆盖普通动作均受阻时仍可选择源、远端失败后保留本地导出、隐藏 working 会话归档与新增隐藏编辑的竞态拒绝，以及批量普通远端恢复/残留清理的已核验条件和未知条件禁用。

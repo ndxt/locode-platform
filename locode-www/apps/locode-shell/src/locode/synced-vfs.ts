@@ -123,6 +123,7 @@ import {
   buildReactPageRecoveryPlan,
   collectReactPageRecoveryProject,
   getReactPageRecoveryNodes,
+  readWorkspaceRecoveryBackupVersion,
   type ReactPageRecoveryProject,
 } from './workspace-react-recovery';
 import {
@@ -4322,8 +4323,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const backup = (await this.listSyncRecoveryBackups(projectId)).find(
       (item) => item.id === backupId,
     );
-    const file = backup?.files.find((item) => item.fileId === fileId);
-    const content = file?.[version];
+    const selected = backup && readWorkspaceRecoveryBackupVersion(backup, fileId, version);
+    const file = selected?.file;
+    const content = selected?.content;
     if (content === undefined || !file?.node?.fileType)
       throw shellError(() => shellText('messages.theBackupHasNoRecoverableFileContent'));
     const nodes = await this.baseVfs.listTree(projectId);
@@ -4375,7 +4377,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       undefined,
       project,
     );
-    const localRevisions = Object.fromEntries(plan.affectedFileIds.map((id) => [id, 1]));
+    const localRevisions = { [id]: 1 };
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     const operationId = this.createWorkspaceOperationId();
     const transactionId = this.createWorkspaceOperationId();
@@ -4383,7 +4385,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       id: operationId,
       projectId,
       transactionId,
-      aggregateIds: plan.affectedFileIds,
+      aggregateIds: [id],
       state: 'pending',
       expectedGeneration: this.writableWorkspaceGeneration(projectId, outbox),
       payload: {
@@ -4413,14 +4415,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         fileId: entry.node.id,
         node: entry.node,
         ...(entry.content !== undefined ? { content: entry.content } : {}),
-        state: {
-          fileId: entry.node.id,
-          ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
-          ...(entry.node.id === id ? { remoteId: operation.remoteId } : {}),
-          status: 'pending',
-          localRevision: 1,
-          updatedAt: now,
-        },
+        ...(entry.node.id === id
+          ? {
+              state: {
+                fileId: id,
+                ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
+                remoteId: operation.remoteId,
+                status: 'pending' as const,
+                localRevision: 1,
+                updatedAt: now,
+              },
+            }
+          : {}),
       })),
       replacementOutbox: [record],
     });
@@ -5837,17 +5843,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.loadDraftLink(projectId, fileId).catch(() => undefined),
     ]);
     // Freeze the durable epoch before issuing HTTP. A later recovery must reject this response.
-    const expectedGeneration = await this.syncPersistence.getWorkspaceMeta<string>(
-      projectId,
-      'workspace-sync:generation',
-    );
-    if (!expectedGeneration || !/^(0|[1-9]\d*)$/.test(expectedGeneration))
-      throw Object.assign(
-        shellError(() => shellText('messages.recoveryGenerationRequired')),
-        {
-          code: 'PROJECT_GENERATION_REQUIRED',
-        },
-      );
+    const expectedGeneration = await this.readDurableProjectGeneration(projectId);
     const pendingMetadata =
       state?.pendingChange === 'metadata' && ['pending', 'syncing', 'error'].includes(state.status);
     const canReadRemote =
@@ -8259,7 +8255,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     let repair = this.reactPageModuleRepairs.get(key);
     if (!repair) {
       repair = (async () => {
-        const expectedGeneration = await this.captureReadyProjectGeneration(projectId);
+        const expectedGeneration = await this.readDurableProjectGeneration(projectId);
         const state = await this.syncPersistence.getFileSyncState(projectId, owner.id);
         if (
           !state?.remoteId ||
@@ -8646,6 +8642,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         },
       );
     return outbox.getGeneration();
+  }
+
+  /** Read-side caching uses the durable epoch independently of pending write recovery. */
+  private async readDurableProjectGeneration(projectId: string): Promise<string> {
+    const generation = await this.syncPersistence.getWorkspaceMeta<unknown>(
+      projectId,
+      'workspace-sync:generation',
+    );
+    if (!isProjectCounter(generation))
+      throw Object.assign(
+        shellError(() => shellText('messages.recoveryGenerationRequired')),
+        { code: 'PROJECT_GENERATION_REQUIRED' },
+      );
+    return generation;
   }
 
   async captureReadyProjectGeneration(projectId: string): Promise<string> {

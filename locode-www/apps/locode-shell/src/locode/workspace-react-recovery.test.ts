@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { FSNodeMetadata } from '@shenbi/editor-core';
+import type { FSNodeMetadata, WorkspaceSyncRecoveryBackup } from '@shenbi/editor-core';
 import {
   buildReactPageRecoveryPlan,
   collectReactPageRecoveryProject,
   getReactPageRecoveryNodes,
+  readWorkspaceRecoveryBackupVersion,
 } from './workspace-react-recovery';
 
 const owner: FSNodeMetadata = {
@@ -35,6 +36,137 @@ const moduleNode = (key: string, overrides: Partial<FSNodeMetadata> = {}): FSNod
   createdAt: 1,
   updatedAt: 1,
   ...overrides,
+});
+
+describe('historical workspace backup versions', () => {
+  const fixture = (): WorkspaceSyncRecoveryBackup => ({
+    id: 'isolated-backup',
+    createdAt: 1,
+    resolution: 'accept-remote',
+    reason: 'generation-recovery',
+    outbox: [],
+    files: [
+      { fileId: owner.id, node: owner, local: 'persisted entry' },
+      { fileId: root.id, node: root },
+      {
+        fileId: moduleNode('./View.tsx').id,
+        node: moduleNode('./View.tsx'),
+        local: 'persisted view',
+      },
+      { fileId: moduleNode('./Empty.ts').id, node: moduleNode('./Empty.ts'), local: '' },
+    ],
+  });
+
+  it('maps a module selection to its owner and groups every persisted member, including empty bodies', () => {
+    const backup = fixture();
+    const original = structuredClone(backup);
+    const selected = readWorkspaceRecoveryBackupVersion(
+      backup,
+      moduleNode('./View.tsx').id,
+      'local',
+    );
+    expect(selected?.file.fileId).toBe(owner.id);
+    expect(selected?.content).toEqual({
+      source: 'persisted entry',
+      entry: 'Page.page.tsx',
+      modules: { './View.tsx': 'persisted view', './Empty.ts': '' },
+    });
+    expect(backup).toEqual(original);
+  });
+
+  it('combines module-only unsaved buffers with the persisted owner without fabricating a working version', () => {
+    const backup = fixture();
+    expect(readWorkspaceRecoveryBackupVersion(backup, owner.id, 'working')).toBeUndefined();
+    backup.files[2]!.working = '';
+    expect(readWorkspaceRecoveryBackupVersion(backup, owner.id, 'working')?.content).toEqual({
+      source: 'persisted entry',
+      entry: 'Page.page.tsx',
+      modules: { './View.tsx': '', './Empty.ts': '' },
+    });
+    backup.files[0]!.working = '';
+    expect(readWorkspaceRecoveryBackupVersion(backup, owner.id, 'working')?.content).toMatchObject({
+      source: '',
+    });
+  });
+
+  it('keeps an already complete React project representation without dropping modules absent from node metadata', () => {
+    const backup = fixture();
+    backup.files[0]!.local = {
+      source: '',
+      entry: 'Original.page.tsx',
+      modules: {
+        './View.tsx': 'persisted view',
+        './Empty.ts': '',
+        './MetadataMissing.tsx': 'preserved extra module',
+      },
+    };
+    delete backup.files[2]!.local;
+    expect(readWorkspaceRecoveryBackupVersion(backup, owner.id, 'local')?.content).toEqual({
+      source: '',
+      entry: 'Original.page.tsx',
+      modules: {
+        './View.tsx': 'persisted view',
+        './Empty.ts': '',
+        './MetadataMissing.tsx': 'preserved extra module',
+      },
+    });
+  });
+
+  it('refuses a partial local bundle instead of silently dropping a module', () => {
+    const backup = fixture();
+    delete backup.files[2]!.local;
+    expect(() => readWorkspaceRecoveryBackupVersion(backup, owner.id, 'local')).toThrow('View');
+    backup.files[0]!.working = 'unsaved entry';
+    expect(() => readWorkspaceRecoveryBackupVersion(backup, owner.id, 'working')).toThrow('View');
+  });
+
+  it('refuses an owned orphan module with missing identity metadata', () => {
+    const backup = fixture();
+    delete backup.files[2]!.node;
+    expect(() => readWorkspaceRecoveryBackupVersion(backup, owner.id, 'local')).toThrow(
+      backup.files[2]!.fileId,
+    );
+  });
+
+  it.each(['remote', 'base'] as const)(
+    'uses only an explicit complete %s project and never fills gaps with local bodies',
+    (version) => {
+      const backup = fixture();
+      backup.files[0]![version] = 'remote source without its module snapshot';
+      expect(readWorkspaceRecoveryBackupVersion(backup, owner.id, version)).toBeUndefined();
+      backup.files[0]![version] = {
+        source: 'remote entry',
+        entry: 'Remote.page.tsx',
+        modules: { './RemoteOnly.tsx': '' },
+      };
+      expect(
+        readWorkspaceRecoveryBackupVersion(backup, moduleNode('./View.tsx').id, version)?.content,
+      ).toEqual({
+        source: 'remote entry',
+        entry: 'Remote.page.tsx',
+        modules: { './RemoteOnly.tsx': '' },
+      });
+    },
+  );
+
+  it('preserves ordinary empty local and working bodies and leaves absent versions unavailable', () => {
+    const backup: WorkspaceSyncRecoveryBackup = {
+      id: 'ordinary',
+      createdAt: 1,
+      resolution: 'keep-local',
+      files: [
+        {
+          fileId: 'markdown',
+          node: { ...owner, id: 'markdown', fileType: 'md' },
+          local: '',
+          working: '',
+        },
+      ],
+    };
+    expect(readWorkspaceRecoveryBackupVersion(backup, 'markdown', 'local')?.content).toBe('');
+    expect(readWorkspaceRecoveryBackupVersion(backup, 'markdown', 'working')?.content).toBe('');
+    expect(readWorkspaceRecoveryBackupVersion(backup, 'markdown', 'base')).toBeUndefined();
+  });
 });
 
 describe('React workspace recovery bundle', () => {

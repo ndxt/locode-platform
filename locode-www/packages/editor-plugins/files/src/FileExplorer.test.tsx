@@ -832,13 +832,39 @@ describe('FileExplorer', () => {
       },
     });
     fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
-    expect(await screen.findByText('待恢复 10')).toBeInTheDocument();
+    expect(await screen.findByText('需处理文件 10')).toBeInTheDocument();
     expect(screen.getByText('本地没有可用正文，请从远端恢复')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '处理 home 的同步问题' }));
     expect(openRecovery).toHaveBeenLastCalledWith('file-1');
     fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
-    fireEvent.click(await screen.findByRole('button', { name: '批量处理同步问题 / 查看恢复副本' }));
+    fireEvent.click(await screen.findByRole('button', { name: '同步问题与本机备份' }));
     expect(openRecovery).toHaveBeenLastCalledWith();
+  });
+
+  it('keeps local backup history reachable when there are no synchronization issues', async () => {
+    const openRecovery = vi.fn();
+    renderExplorer({
+      onSyncSharedFileTree: vi.fn(),
+      onOpenSyncRecovery: openRecovery,
+      workspaceSyncDetails: {
+        summary: {
+          mode: 'v2',
+          revision: '7',
+          pending: 0,
+          syncing: 0,
+          failed: 0,
+          conflicts: 0,
+          recoveryRequired: 0,
+          online: true,
+        },
+        operations: [],
+        conflicts: [],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByText('需处理文件 0')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '同步问题与本机备份' }));
+    expect(openRecovery).toHaveBeenCalledWith();
   });
 
   it('alias冲突仅允许查看只读副本，不能通过保留本地或接受远端覆盖版本', async () => {

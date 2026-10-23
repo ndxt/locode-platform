@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { FileContent, VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import type {
+  FileContent,
+  FSNodeMetadata,
+  VirtualFileSystemAdapter,
+  WorkspaceSyncRecoveryBackup,
+} from '@shenbi/editor-core';
 import { WorkspaceRecoveryPanel } from './WorkspaceRecoveryPanel';
 
 beforeEach(() => {
@@ -24,6 +29,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+const backupNode: FSNodeMetadata = {
+  id: 'api',
+  name: 'api',
+  type: 'file',
+  fileType: 'api',
+  path: '/api.api.json',
+  parentId: null,
+  createdAt: 1,
+  updatedAt: 1,
+};
 function fixture() {
   const remoteRevisions = {
     api: { exists: true, nodeRevision: 'n1', contentRevision: 'r1' },
@@ -68,7 +83,12 @@ function fixture() {
         createdAt: 1,
         resolution: 'accept-remote',
         files: [
-          { fileId: 'api', local: { text: 'backup-local' }, remote: { text: 'backup-remote' } },
+          {
+            fileId: 'api',
+            node: backupNode,
+            local: { text: 'backup-local' },
+            remote: { text: 'backup-remote' },
+          },
         ],
       },
     ]),
@@ -393,6 +413,7 @@ it('offers separate recovery of unsaved and persisted versions from a generation
       files: [
         {
           fileId: 'api',
+          node: backupNode,
           local: { text: 'persisted-before-recovery' },
           working: { text: 'unsaved-before-recovery' },
         },
@@ -403,7 +424,7 @@ it('offers separate recovery of unsaved and persisted versions from a generation
   fireEvent.click(await screen.findByText(/1970.*项目同步恢复/));
   expect(await screen.findByText(/unsaved-before-recovery/)).toBeInTheDocument();
   expect(screen.getByText(/persisted-before-recovery/)).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: '恢复未保存编辑为工作副本' }));
+  fireEvent.click(screen.getByRole('button', { name: '作为新草稿恢复并同步（未保存编辑版本）' }));
   await waitFor(() =>
     expect(f.vfs.restoreSyncRecoveryBackup).toHaveBeenCalledWith(
       'project',
@@ -655,7 +676,7 @@ it('keeps durable copies visible and restores into a new working copy', async ()
   const f = fixture();
   render(<WorkspaceRecoveryPanel {...f.props} />);
   fireEvent.click(await screen.findByText(/1970.*api/));
-  fireEvent.click(await screen.findByRole('button', { name: '恢复本地为工作副本' }));
+  fireEvent.click(await screen.findByRole('button', { name: '作为新草稿恢复并同步（本地版本）' }));
   await waitFor(() =>
     expect(f.vfs.restoreSyncRecoveryBackup).toHaveBeenCalledWith(
       'project',
@@ -666,6 +687,142 @@ it('keeps durable copies visible and restores into a new working copy', async ()
   );
   expect(f.props.onResolve).not.toHaveBeenCalled();
 });
+it('keeps local backups downloadable when synchronization status cannot be read', async () => {
+  const f = fixture();
+  f.vfs.getSyncDetails.mockRejectedValue(new Error('同步状态读取失败'));
+  const createObjectURL = vi.fn(() => 'blob:isolated-backup');
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = createObjectURL;
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  await screen.findByText('同步状态读取失败');
+  await screen.findByRole('heading', { name: '本机备份（1）' });
+  expect(f.vfs.listSyncRecoveryBackups).toHaveBeenCalledWith('project');
+  fireEvent.click(await screen.findByText(/1970.*api/));
+  fireEvent.click(await screen.findByRole('button', { name: '下载完整恢复副本' }));
+  expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+  expect(click).toHaveBeenCalledOnce();
+  expect(screen.getByRole('button', { name: '作为新草稿恢复并同步（本地版本）' })).toBeEnabled();
+});
+
+it('links the independent backup count to its storage explanation and history section', async () => {
+  const f = fixture();
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  const heading = await screen.findByRole('heading', { name: '本机备份（1）' });
+  const scrollIntoView = vi.fn();
+  heading.parentElement!.scrollIntoView = scrollIntoView;
+  fireEvent.click(screen.getByRole('button', { name: '查看本机备份（1）' }));
+  expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  expect(screen.getByText('需处理文件是同步异常，不是备份数量。')).toBeInTheDocument();
+  expect(screen.getByText(/清除本站点数据会删除这些备份/)).toHaveTextContent(
+    '备份不会自动保存到服务器或磁盘',
+  );
+});
+
+it('shows untyped orphan content for download without a restore action that cannot succeed', async () => {
+  const f = fixture();
+  f.vfs.listSyncRecoveryBackups.mockResolvedValue([
+    {
+      id: 'orphan',
+      createdAt: 1,
+      resolution: 'accept-remote',
+      files: [{ fileId: 'orphan-file', local: 'preserved orphan body' }],
+    },
+  ] as never);
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByText(/1970.*orphan-file/));
+  expect(await screen.findByText('preserved orphan body')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '下载完整恢复副本' })).toBeEnabled();
+  expect(screen.getByText('备份缺少可恢复的文件类型，仅供查看和下载。')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /作为新草稿恢复并同步/ })).not.toBeInTheDocument();
+});
+
+function reactHistoryBackup(): WorkspaceSyncRecoveryBackup {
+  const owner: FSNodeMetadata = {
+    ...backupNode,
+    id: 'react-page',
+    name: 'ReactPage',
+    fileType: 'react-page',
+    path: '/ReactPage.page.tsx',
+  };
+  const directory: FSNodeMetadata = {
+    ...backupNode,
+    id: 'react-page-module-dir:react-page:root',
+    name: 'ReactPage.modules',
+    type: 'directory',
+    path: '/ReactPage.modules',
+  };
+  delete directory.fileType;
+  const module: FSNodeMetadata = {
+    ...backupNode,
+    id: 'react-page-module:react-page:./View.tsx',
+    name: 'View',
+    fileType: 'react-page-module',
+    parentId: directory.id,
+    path: '/ReactPage.modules/View.tsx',
+  };
+  return {
+    id: 'react-history',
+    createdAt: 1,
+    resolution: 'accept-remote',
+    files: [
+      {
+        fileId: owner.id,
+        node: owner,
+        local: 'persisted entry',
+        remote: {
+          source: 'remote entry',
+          entry: 'ReactPage.page.tsx',
+          modules: { './View.tsx': 'remote module' },
+        },
+      },
+      { fileId: directory.id, node: directory },
+      { fileId: module.id, node: module, local: 'persisted module', working: 'unsaved module' },
+    ],
+  };
+}
+
+it('presents React owner bundles and restores a module-only working version through its owner', async () => {
+  const f = fixture();
+  f.vfs.listSyncRecoveryBackups.mockResolvedValue([reactHistoryBackup()] as never);
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByText(/1970.*ReactPage/));
+  expect(await screen.findByText(/unsaved module/)).toHaveTextContent('persisted entry');
+  expect(screen.getByText(/persisted module/)).toHaveTextContent('persisted entry');
+  expect(screen.getByText(/remote module/)).toHaveTextContent('remote entry');
+  expect(screen.getAllByRole('button', { name: /作为新草稿恢复并同步/ })).toHaveLength(3);
+  fireEvent.click(screen.getByRole('button', { name: '作为新草稿恢复并同步（未保存编辑版本）' }));
+  await waitFor(() =>
+    expect(f.vfs.restoreSyncRecoveryBackup).toHaveBeenCalledWith(
+      'project',
+      'react-history',
+      'react-page',
+      'working',
+    ),
+  );
+});
+
+it('explains incomplete React backup versions while retaining complete remote recovery and JSON export', async () => {
+  const f = fixture();
+  const backup = reactHistoryBackup();
+  delete backup.files[2]!.local;
+  delete backup.files[2]!.working;
+  f.vfs.listSyncRecoveryBackups.mockResolvedValue([backup] as never);
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByText(/1970.*ReactPage/));
+  expect(await screen.findByText(/React 模块本地源码缺失/)).toHaveTextContent('View');
+  expect(
+    screen.queryByRole('button', { name: '作为新草稿恢复并同步（本地版本）' }),
+  ).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: '作为新草稿恢复并同步（远端版本）' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '下载完整恢复副本' })).toBeEnabled();
+});
+
 it('compares a pending local deletion and still allows accepting the existing remote draft', async () => {
   const f = fixture();
   f.vfs.getNode.mockResolvedValue(undefined as never);
@@ -723,7 +880,7 @@ it('lists all orphan states with an empty outbox and disables nonexistent local 
     />,
   );
   await screen.findByText(/server-version/);
-  expect(screen.getByText(/待恢复 10/)).toBeInTheDocument();
+  expect(screen.getByText(/需处理文件 10/)).toBeInTheDocument();
   expect(screen.getAllByRole('checkbox')).toHaveLength(11);
   expect(f.vfs.readFile).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '保留本地并同步' })).toBeDisabled();
@@ -796,10 +953,10 @@ it('refreshes remaining orphan files after a partially successful retry rejects 
       onResolveBatch={onResolveBatch}
     />,
   );
-  await screen.findByText(/待恢复 2/);
+  await screen.findByText(/需处理文件 2/);
   fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
   await screen.findByText('仍有 1 个文件需要恢复');
-  await screen.findByText(/待恢复 1/);
+  await screen.findByText(/需处理文件 1/);
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   expect(screen.queryByRole('checkbox', { name: '阻塞接口' })).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: '业务页面' })).toBeInTheDocument();
@@ -817,6 +974,6 @@ it('refreshes durable copies when recovery was applied but remote confirmation i
   await screen.findByText('本次涉及：阻塞接口、业务页面');
   fireEvent.click(screen.getByRole('button', { name: '保留本地并同步' }));
   await screen.findByText('本地已恢复，接口仍阻塞后台同步');
-  await screen.findByRole('heading', { name: '恢复副本（1）' });
+  await screen.findByRole('heading', { name: '本机备份（1）' });
   expect(screen.queryByText('已保留本地并确认后台草稿')).not.toBeInTheDocument();
 });

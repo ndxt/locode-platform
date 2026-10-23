@@ -905,7 +905,7 @@ function SharedFileTreeSyncDropdown({
         ),
       }}
     >
-      {onRefreshWorkspaceSync ? (
+      {onRefreshWorkspaceSync || onOpenSyncRecovery ? (
         <div
           style={{
             padding: '7px 10px 8px',
@@ -918,18 +918,20 @@ function SharedFileTreeSyncDropdown({
             <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-primary)' }}>
               {t('sync.centerTitle', '后台同步状态')}
             </span>
-            <button
-              type="button"
-              disabled={workspaceSyncLoading || conflictsBusy}
-              onClick={() => void onRefreshWorkspaceSync().catch(() => undefined)}
-              style={{ border: 0, background: 'transparent', color: 'var(--color-primary)' }}
-            >
-              {workspaceSyncLoading ? (
-                <Loader2 size={12} className="animate-spin" />
-              ) : (
-                <RefreshCw size={12} />
-              )}
-            </button>
+            {onRefreshWorkspaceSync && (
+              <button
+                type="button"
+                disabled={workspaceSyncLoading || conflictsBusy}
+                onClick={() => void onRefreshWorkspaceSync().catch(() => undefined)}
+                style={{ border: 0, background: 'transparent', color: 'var(--color-primary)' }}
+              >
+                {workspaceSyncLoading ? (
+                  <Loader2 size={12} className="animate-spin" />
+                ) : (
+                  <RefreshCw size={12} />
+                )}
+              </button>
+            )}
           </div>
           {workspaceSyncError ? (
             <div style={{ fontSize: 12, color: 'var(--color-danger)' }}>{workspaceSyncError}</div>
@@ -950,7 +952,7 @@ function SharedFileTreeSyncDropdown({
               <span
                 style={{ color: syncSummary.recoveryRequired ? 'var(--color-danger)' : undefined }}
               >
-                {t('sync.recoveryRequired', '待恢复')} {syncSummary.recoveryRequired ?? 0}
+                {t('sync.recoveryRequired', '需处理文件')} {syncSummary.recoveryRequired ?? 0}
               </span>
               <span>
                 {syncSummary.online ? t('sync.online', '在线') : t('sync.offline', '离线')}
@@ -969,7 +971,7 @@ function SharedFileTreeSyncDropdown({
                 onClose();
               }}
             >
-              {t('sync.openRecovery', '批量处理同步问题 / 查看恢复副本')}
+              {t('sync.openRecovery', '同步问题与本机备份')}
             </button>
           ) : null}
           {syncSummary?.blocked ? (

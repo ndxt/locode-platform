@@ -37,6 +37,17 @@ async function fixture() {
   };
   let beforeContents: (() => Promise<void>) | undefined;
   const request = vi.fn(async (path: string) => {
+    if (path.endsWith('/changes'))
+      return {
+        applicationId: projectId,
+        generation: '0',
+        projectRevision: '1',
+        mode: 'v2',
+        revision: '1',
+        minRetainedRevision: '0',
+        resetRequired: true,
+        changes: [],
+      };
     if (path.endsWith('/snapshot'))
       return {
         applicationId: projectId,
@@ -180,6 +191,62 @@ it('repairs a missing sidecar opened directly through its owner without replacin
   await f.evict(f.moduleId);
   expect(await f.adapter.readFile(f.projectId, f.moduleId)).toBe(f.modules['./A.tsx']);
   expect(await f.base.readFile(f.projectId, f.node.id)).toBe(f.source);
+});
+
+it('repairs a clean missing module despite an unrelated unproven queue while retaining the write barrier', async () => {
+  const f = await fixture();
+  f.adapter.dispose();
+  await f.base.createFile(f.projectId, null, 'Unrelated', 'md', '# unsent local work', {
+    id: 'unrelated-local',
+  });
+  await f.base.putFileSyncState(f.projectId, {
+    fileId: 'unrelated-local',
+    fileType: 'md',
+    status: 'pending',
+    localRevision: 1,
+    updatedAt: 1,
+  });
+  const queued = {
+    id: 'unproven-unrelated-job',
+    projectId: f.projectId,
+    transactionId: 'original',
+    aggregateIds: ['unrelated-local'],
+    localRevisions: { 'unrelated-local': 1 },
+    state: 'failed' as const,
+    payload: { operations: [] },
+    attempts: 0,
+    createdAt: 1,
+    updatedAt: 1,
+    nextAttemptAt: Number.MAX_SAFE_INTEGER,
+  };
+  await f.base.putOutboxRecord(f.projectId, queued);
+  await f.evict(f.moduleId);
+  const adapter = new LocodeSyncedVfsAdapter({
+    applicationId: f.projectId,
+    baseVfs: f.base,
+    client: { request: f.request } as unknown as LocodeApiClient,
+  });
+  disposables.push(adapter);
+  await adapter.initialize(f.projectId);
+  expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
+    'PROJECT_GENERATION_REQUIRED',
+  );
+  const parent = await f.base.readFileVersioned(f.projectId, f.node.id);
+  const states = await f.base.listFileSyncStates(f.projectId);
+  f.request.mockClear();
+
+  expect(await adapter.readFile(f.projectId, f.moduleId)).toBe(f.modules['./A.tsx']);
+
+  expect(await f.base.readFileVersioned(f.projectId, f.node.id)).toEqual(parent);
+  expect(await f.base.listFileSyncStates(f.projectId)).toEqual(states);
+  expect(await f.base.readFile(f.projectId, 'unrelated-local')).toBe('# unsent local work');
+  expect(await f.base.listOutboxRecords(f.projectId)).toEqual([queued]);
+  expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow();
+  expect(
+    f.request.mock.calls.every(
+      ([path]) => path.endsWith('/snapshot') || path.endsWith('/contents:batch'),
+    ),
+  ).toBe(true);
 });
 
 it('keeps cached parent and other module bodies readable when repairing a missing module fails', async () => {
