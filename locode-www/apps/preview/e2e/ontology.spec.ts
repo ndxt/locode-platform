@@ -134,7 +134,7 @@ test('model issues follow unsaved content in the console and leave the canvas cl
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
   const panel = page.getByTestId('host-bottom-panel');
   await expect(panel.getByRole('tab', { name: /^校验与发布/ })).toBeVisible();
-  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
   await expect(page.locator('.ontology-graph-issues')).toHaveCount(0);
   const original = await source(page);
   const current = structuredClone(original);
@@ -149,12 +149,11 @@ test('model issues follow unsaved content in the console and leave the canvas cl
     (await panel.getByRole('tab').allTextContents()).map((label) =>
       label.replace(/\s*\d+$/, '').trim(),
     ),
-  ).toEqual(['问题', '设计', '校验与发布', '文件资源', '版本管理']);
-  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
+  ).toEqual(['设计', '校验与发布', '文件资源', '版本管理']);
+  await expect(panel.getByRole('tab', { name: /^问题/ })).toHaveCount(0);
   await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toBeVisible();
   await expect(panel.getByText('ONT-REF-202', { exact: false })).toBeVisible();
-  await panel.getByRole('tab', { name: /^问题/ }).click();
-  await page.screenshot({ path: testInfo.outputPath('ontology-console-problems.png') });
+  await page.screenshot({ path: testInfo.outputPath('ontology-console-validation.png') });
   await page.getByText('第二个模型', { exact: true }).click();
   await expect(panel.getByText('统一服务：关联目标不存在', { exact: false })).toHaveCount(0);
   await page.getByText('库存本体论', { exact: true }).click();
@@ -170,7 +169,7 @@ test('model issues follow unsaved content in the console and leave the canvas cl
   expect(backend.requests.length).toBeLessThan(15);
 });
 
-test('unified report shares module filtering, raw parse errors and stale failure state', async ({
+test('validation report retains module filtering, raw parse errors and stale failure state', async ({
   page,
 }, testInfo) => {
   const errors: string[] = [];
@@ -180,20 +179,22 @@ test('unified report shares module filtering, raw parse errors and stale failure
   await open(page, true);
   await page.getByTitle('申请数量 · quantity · 点击编辑').click();
   const panel = page.getByTestId('host-bottom-panel');
-  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
   await expect(panel.getByText('当前文件 0 条 / 模块 1 条')).toBeVisible();
   await panel.getByLabel('检查范围').selectOption('module');
   await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
+  await panel.getByRole('tab', { name: '设计', exact: true }).click();
   await panel.getByRole('tab', { name: /^校验与发布/ }).click();
   await expect(panel.getByLabel('检查范围')).toHaveValue('module');
   await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
   backend.fail = true;
   await panel.getByRole('button', { name: '技术检查', exact: true }).click();
   await expect(panel.getByText('检查失败，旧结果已过期')).toBeVisible();
-  await panel.getByRole('tab', { name: /^问题/ }).click();
+  await panel.getByRole('tab', { name: '设计', exact: true }).click();
+  await panel.getByRole('tab', { name: /^校验与发布/ }).click();
   await expect(panel.getByText('检查失败，旧结果已过期')).toBeVisible();
   await expect(panel.getByText('其他分组的需求内容已变化', { exact: false })).toBeVisible();
-  await expect(panel.getByText('此范围没有问题。')).toHaveCount(0);
+  await expect(panel.getByText(/此修订没有诊断/)).toHaveCount(0);
   backend.fail = false;
   await source(page);
   const json = page.getByRole('textbox', { name: '文档 JSON' });
@@ -436,7 +437,10 @@ test('shared bottom panel maximizes, restores and keeps cell edits when switchin
   const input = panel.getByRole('grid').locator('input:not([type=checkbox])');
   await input.fill('未按回车的名称');
   await page.getByText('第二个模型', { exact: true }).click();
-  await expect(panel.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(panel.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await page.getByText('库存本体论', { exact: true }).click();
   await expect(panel.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
     'aria-selected',
@@ -483,7 +487,7 @@ test('drag creates a relationship draft and empty-space continuation creates an 
   await page.getByRole('button', { name: '验收撤销' }).click();
   await page.getByRole('button', { name: '验收撤销' }).click();
   await page.getByRole('button', { name: '返回模型画布' }).click();
-  await page.getByRole('button', { name: 'Fit View (Shift+1)', exact: true }).click();
+  await page.getByRole('button', { name: '适应画布（Shift+1）', exact: true }).click();
   const handle = (await sourceHandle.boundingBox())!;
   const flow = (await page.locator('.ontology-flow').boundingBox())!;
   await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
@@ -525,8 +529,8 @@ test('multi-selection clipboard maps explicit semantic references and keeps unkn
   await dialog.getByLabel('对象 1 新 ID').fill('requestCopy');
   await dialog.getByLabel('对象 2 新 ID').fill('lineCopy');
   await dialog.getByLabel('已核对新 ID、关系端点和扩展原文').check();
-  await expect(dialog.getByRole('button', { name: '确认', exact: true })).toBeEnabled();
-  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog.getByRole('button', { name: '确定', exact: true })).toBeEnabled();
+  await dialog.getByRole('button', { name: '确定', exact: true }).click();
   await expect(dialog).toBeHidden();
   const model = await source(page);
   expect(model.links[1]).toMatchObject({ from: 'requestCopy', to: 'lineCopy' });
@@ -551,11 +555,19 @@ test('visual matrix covers shared panel, semantic forms, errors, read-only and E
         });
       await page.getByLabel('本体论画布', { exact: true }).focus();
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Fit View (Shift+1)', exact: true }).click();
+      await page.getByRole('button', { name: '适应画布（Shift+1）', exact: true }).click();
       await shot('overview');
       await page.getByTitle('申请数量 · quantity · 点击编辑').click();
-      await expect(page.getByRole('grid', { name: '对象字段' })).toBeVisible();
+      const fields = page.getByRole('grid', { name: '对象字段' });
+      await expect(fields).toBeVisible();
+      await fields.evaluate((element) => {
+        element.scrollLeft = 0;
+      });
       await shot('fields');
+      // The settings column is virtualized outside a narrow console viewport.
+      await fields.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth;
+      });
       await page.getByRole('button', { name: '配置字段 quantity' }).click();
       await expect(page.getByRole('dialog', { name: '字段配置' })).toBeVisible();
       await expect(page.locator('.ontology-dialog.ant-modal')).toHaveCSS('opacity', '1');

@@ -1,8 +1,43 @@
 # Validation and acceptance
 
-Ontology is an optional structured requirements-analysis and requirements/implementation-tracking model. The IDE Problems and Technical check views use the same backend rules and report; a tool returning successfully does not mean the report is current, diagnostics are empty, implementation is complete or publication is allowed. Use backend `ontology_validate` and `ontology_drift` for live diagnostics.
+Ontology is an optional structured requirements-analysis and requirements/implementation-tracking model. The IDE **校验与发布** / **Validation and publication** panel and Agent tools use the same backend rules and report; a tool returning successfully does not mean the report is current, diagnostics are empty, implementation is complete or publication is allowed. Use backend `ontology_validate` and `ontology_drift` for live diagnostics.
 
 Errors concern uninterpretable structure, missing/ambiguous stable identities, explicit internal references and authorization. Warnings describe requirements or implementation differences, changed/missing authorized sources and cross-object policy associations. Missing implementations, missing business keys, unused objects, valid terminal states or lifecycle cycles are not publication errors. Pending inferred elements retain their original provenance; do not bulk-confirm them to make a check pass.
+
+Implementation, risk/confirmation/security, audit and idempotency are optional tracking details.
+Unknown implementation kinds, extra clues or incomplete declared bindings produce a consolidated
+non-blocking `ONT-IMPL-407` **实现关联待核实 / Implementation association needs verification**
+warning at the affected property. It means existing association information needs verification,
+not that the action is unimplemented. Pure requirements design with no implementation association
+does not produce this warning. Keep the original content;
+warnings do not establish a supported binding, runnable operation or authorization. The canonical
+Schema's diagnostic annotations govern structural severity, including the offline checker;
+do not invent a second list of relaxed paths or suppress all errors. Core structure, stable
+identities, explicit internal references and authorized source access retain their protections.
+
+`ONT-SEM-109` identifies the action's target object and the policy's object with business names
+and stable IDs. A reasonable cross-object relationship may remain. Explain which business
+relationship justifies it and which object's permission the real implementation must check;
+do not remove the association or rewrite a shared policy solely to silence this warning.
+The model association itself grants neither access nor execution permission.
+
+## Complete a saved draft change
+
+Read the current canonical Schema before generation, save the intended edits, then independently
+read the same native file identity and compare its body and revisions. Obtain the shared backend
+validation/drift report for that exact saved input. Repair blocking core errors and repeat after
+every correction. Include unresolved tracking warnings with their codes/paths and the evidence
+still needed in the delivery. Saving, a schema read or an empty stale report cannot complete this
+loop. Do not discard existing associations to obtain an empty report.
+
+For an IDE repair, use a diagnostic's **定位** / **Locate** to open the corresponding inspector
+property. The **实现追踪（可选）** section provides **implementation 属性 JSON** for direct
+editing; other complex diagnostic properties also have a local JSON editor. Choose **应用修改**
+or **取消**, then **保存当前文件** to persist an applied edit. Preserve unrelated fields and
+associations, reopen/read back the saved content and rerun the check. **移除实现追踪** is only
+for an explicitly intended removal, never a way to silence a warning. A red highlight or an
+unapplied edit is not a repair receipt; a tracking warning can remain legitimately pending when
+no verified replacement is available.
 
 In embedded ShenBi, specialized tool discovery starts again for each new user run. A name in
 conversation history, a Skill or model prose is not evidence that its definition is available now.
@@ -23,7 +58,7 @@ Do not repeat schema reads while claiming to validate the document. If exact dis
 required tool unavailable, report that capability boundary instead of inventing or retrying a
 different operation.
 
-Local repository verification uses `locode-platform-core/src/test/scripts/ontology/Run-OntologyTests.ps1` for service-level regression. For an arbitrary `.ontology.json` file, run `scripts/validate-ontology-json.mjs` with the canonical schema returned by `ontology_schema`. This offline check covers the JSON Schema contract only; backend `ontology_validate` additionally checks internal identities/references, authorized source boundaries and declared implementation contracts. Read its report metadata and `diagnostics` together; do not parse it as an old bare diagnostic array. Compare results only for the same actual input hash, rules version and file/module scope. The IDE checks the current file's editing content plus other ontology files' saved content; saved-module tools check their reported saved input. A failed or stale report is not an empty successful check.
+Local repository verification uses `locode-platform-core/src/test/scripts/ontology/Run-OntologyTests.ps1` for service-level regression. For an arbitrary `.ontology.json` file, run `scripts/validate-ontology-json.mjs` with the canonical schema returned by `ontology_schema`. This offline check covers the JSON Schema contract only and preserves annotated review warnings without a failing exit code; backend `ontology_validate` additionally checks internal identities/references, authorized source boundaries and declared implementation contracts. Read its report metadata and `diagnostics` together; do not parse it as an old bare diagnostic array. Compare results only for the same actual input hash, rules version and file/module scope. The IDE checks the current file's editing content plus other ontology files' saved content; saved-module tools check their reported saved input. A failed or stale report is not an empty successful check.
 
 Publication requires current saved draft revisions and authorized design review. Only error diagnostics block publication; warnings do not require a second confirmation receipt. Do not reuse stale receipts after source/draft changes, invent reviewer identities, or bulk-change inferred to verified. Automated isolated fixtures may simulate review only in their test data.
 

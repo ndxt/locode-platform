@@ -21,7 +21,7 @@ import java.util.*;
 /** One read-only report for saved modules and the current editor document. */
 @Service
 public class OntologyValidationReportService {
-    public static final String RULES_VERSION = "2026-10-21";
+    public static final String RULES_VERSION = "2026-10-23.1";
     private static final Set<String> ARRAYS = Set.of("objects", "links", "actions", "policies", "lifecycles", "functions", "projections");
     @Autowired private OntologyAccess access;
     @Autowired private OntologyDocumentStore documents;

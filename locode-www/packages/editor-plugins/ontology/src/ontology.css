@@ -205,6 +205,31 @@
 .ontology-inspector p {
   margin: 8px 0;
 }
+.ontology-ui .ontology-diagnostic-target {
+  outline: 1px solid var(--color-error, #ff4d4f);
+  outline-offset: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--color-error, #ff4d4f) 6%, transparent);
+  scroll-margin: 12px;
+}
+.ontology-diagnostic-target > span:first-child,
+.ontology-diagnostic-target > legend,
+.ontology-diagnostic-target > .ant-btn-link,
+.ontology-diagnostic-message {
+  color: var(--color-error, #ff4d4f);
+}
+.ontology-diagnostic-message {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin-top: 6px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ontology-diagnostic-target.ontology-inspector__heading {
+  flex-wrap: wrap;
+}
 .ontology-inspector pre,
 .ontology-dialog pre {
   overflow: auto;
@@ -215,6 +240,41 @@
   background: var(--bg-canvas);
   padding: 8px;
   border-radius: 4px;
+}
+.ontology-property-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+.ontology-property-editor__json {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 140px;
+  max-height: 360px;
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--border-color, var(--ant-color-border, #d9d9d9));
+  border-radius: 6px;
+  color: var(--text-primary);
+  background: var(--bg-input, var(--ant-color-bg-container));
+  font-family: var(--font-family-mono, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.ontology-property-editor__json:focus {
+  border-color: var(--color-primary, #1677ff);
+  outline: 1px solid var(--color-primary, #1677ff);
+}
+.ontology-property-editor__json:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.ontology-property-editor__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 .ontology-field-grid {
   flex: 1;
@@ -325,19 +385,14 @@
   padding: 0 12px 12px;
   font-size: 12px;
 }
-.ontology-review__details li,
-.ontology-problems li {
+.ontology-review__details li {
   padding: 8px;
   margin: 6px 0;
   border: 1px solid var(--border-ide);
   border-radius: 4px;
 }
-.ontology-review__details code,
-.ontology-problems code {
+.ontology-review__details code {
   overflow-wrap: anywhere;
-}
-.ontology-problems {
-  padding: 12px;
 }
 .ontology-dialog .ant-modal-body {
   max-height: calc(100vh - 240px);

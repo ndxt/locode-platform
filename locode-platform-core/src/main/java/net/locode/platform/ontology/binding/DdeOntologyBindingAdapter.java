@@ -84,6 +84,21 @@ public class DdeOntologyBindingAdapter {
         return contractMapper.toContract(optApiInfoDao.getObjectById(optApiId));
     }
 
+    /** Node identity only: this does not turn a node into an independently callable API. */
+    @Transactional(readOnly = true)
+    public boolean isNodeAvailable(String optApiId, String nodeId) {
+        if (StringUtils.isAnyBlank(optApiId, nodeId)) { return false; }
+        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
+        if (api == null || api.isDeleted() || "F".equalsIgnoreCase(api.getOptStatus())
+                || api.getPublishTime() == null || api.getDataOptDescJson() == null) { return false; }
+        Object rawNodes = api.getDataOptDescJson().get("nodes");
+        if (!(rawNodes instanceof JSONArray nodes)) { return false; }
+        for (Object rawNode : nodes) {
+            if (rawNode instanceof JSONObject node && nodeId.equals(node.getString("id"))) { return true; }
+        }
+        return false;
+    }
+
     /**
      * 绑定版本快照文本：API 最近发布时间的字符串形式（漂移对比用），API 不存在返回 null
      */

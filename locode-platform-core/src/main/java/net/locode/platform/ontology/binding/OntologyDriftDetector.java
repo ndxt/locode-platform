@@ -63,14 +63,21 @@ public class OntologyDriftDetector {
         if (documents.isEmpty()) { return new ArrayList<>(); }
         List<OntologyDiagnostic> structural = new net.locode.platform.ontology.validation.DefinitionSchemaValidator()
                 .validateSources(documents);
-        if (!structural.isEmpty()) { return structural; }
+        if (structural.stream().anyMatch(d -> OntologyDiagnostic.SEVERITY_ERROR.equals(d.getSeverity()))) {
+            return structural;
+        }
         for (JSONObject source : documents.values()) {
             if (source.get("scope") instanceof JSONObject) { access.requireScope(source, app, moduleId); }
         }
         JSONObject draft = OntologyDraftStore.mergeDocuments(documents);
         List<OntologyDiagnostic> scopeDiagnostics = sourceScope.validate(draft);
-        if (!scopeDiagnostics.isEmpty()) { return scopeDiagnostics; }
-        return detectSnapshot(applicationId, moduleId, draft);
+        List<OntologyDiagnostic> diagnostics = new ArrayList<>(structural);
+        diagnostics.addAll(scopeDiagnostics);
+        if (!scopeDiagnostics.isEmpty()) { return diagnostics; }
+        JSONObject readable = new net.locode.platform.ontology.validation.DefinitionSchemaValidator()
+                .readableDefinition(draft);
+        diagnostics.addAll(detectSnapshot(applicationId, moduleId, readable));
+        return diagnostics;
     }
 
     @Autowired

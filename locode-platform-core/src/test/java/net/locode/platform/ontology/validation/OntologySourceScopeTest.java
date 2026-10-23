@@ -206,7 +206,7 @@ class OntologySourceScopeTest {
         ReflectionTestUtils.setField(validation, "implementationValidator", implementations);
         JSONObject model = definition();
         model.getJSONArray("actions").getJSONObject(0).put("implementation",
-                JSONObject.of("kind", "dde-api", "optApiId", "api"));
+                JSONObject.of("kind", "dde-api", "optApiId", "api", "nodeId", "tracked-node"));
         OptApiInfo api = new OptApiInfo();
         api.setApplicationId("app");
         api.setOptStatus("F");

@@ -27,8 +27,9 @@ describe('Console plugin tabs', () => {
     expect(screen.getByTestId('host-bottom-panel')).toHaveStyle({ zIndex: '100' });
     fireEvent.click(screen.getByRole('button', { name: '还原控制台' }));
     expect(maximize).toHaveBeenCalledWith(false);
-    fireEvent.click(screen.getByRole('tab', { name: /^问题/ }));
-    expect(select).toHaveBeenCalledWith('problems');
+    expect(screen.queryByRole('tab', { name: /^问题/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '文件资源' }));
+    expect(select).toHaveBeenCalledWith('resources');
     fireEvent.click(screen.getByRole('button', { name: '关闭底部面板' }));
     expect(close).toHaveBeenCalledOnce();
     rerender(<Console {...props} maximized={false} />);
@@ -41,7 +42,7 @@ describe('Console plugin tabs', () => {
     ['react-page', ['问题', '调试', '文件资源', '版本管理']],
     ['api', ['问题', '日志与状态', '调试', '文件资源', '版本管理']],
     ['flow', ['问题', '文件资源', '版本管理']],
-    ['ontology', ['问题', '设计', '校验与发布', '文件资源', '版本管理']],
+    ['ontology', ['设计', '校验与发布', '文件资源', '版本管理']],
     ['db', ['问题', '设计', '文件资源', '版本管理']],
     ['md', ['文件资源', '版本管理']],
     ['document', ['文件资源', '版本管理']],
@@ -101,6 +102,29 @@ describe('Console plugin tabs', () => {
     expect(screen.queryByRole('tab', { name: '调试' })).not.toBeInTheDocument();
     expect(select).not.toHaveBeenCalled();
     act(() => useExecutionStore.setState({ isRunning: false }));
+  });
+
+  it('falls back from an obsolete ontology Problems selection and ignores problem focus', () => {
+    const select = vi.fn();
+    render(
+      <Console
+        activeFile={{ fileId: 'a', fileType: 'ontology' }}
+        selectedTab="problems"
+        problemFocusTick={1}
+        onSelectTab={select}
+        tabs={[
+          {
+            id: 'ontology-fields',
+            label: '设计',
+            fileTypes: ['ontology'],
+            render: () => <div>对象字段内容</div>,
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: '设计' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('tab', { name: /^问题/ })).not.toBeInTheDocument();
+    expect(select).not.toHaveBeenCalled();
   });
 
   it.each(['file-version', 'ontology-fields', 'debug', 'problems'])(

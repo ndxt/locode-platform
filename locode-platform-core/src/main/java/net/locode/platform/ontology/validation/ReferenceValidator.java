@@ -160,7 +160,7 @@ public class ReferenceValidator {
                         "actions." + actionId + ".security.policy", "policy");
             }
             JSONObject implementation = action.getJSONObject("implementation");
-            if (implementation != null) {
+            if (implementation != null && "function".equals(implementation.getString("kind"))) {
                 checkRef(diagnostics, functionIds, implementation.getString("functionRef"),
                         "actions." + actionId + ".implementation.functionRef", "function");
             }

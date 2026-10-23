@@ -31,7 +31,7 @@ public class CrossArtifactValidator {
         Map<String, JSONObject> lifecycles = lifecycleByObject(definition.getJSONArray("lifecycles"));
         validateLifecycles(definition, diagnostics);
         validateActionEffects(definition, objects, links, lifecycles, diagnostics);
-        validatePolicyTargets(definition, diagnostics);
+        validatePolicyTargets(definition, objects, diagnostics);
         return diagnostics;
     }
 
@@ -189,7 +189,8 @@ public class CrossArtifactValidator {
         }
     }
 
-    private void validatePolicyTargets(JSONObject definition, List<OntologyDiagnostic> diagnostics) {
+    private void validatePolicyTargets(JSONObject definition, Map<String, JSONObject> objects,
+                                       List<OntologyDiagnostic> diagnostics) {
         Map<String, JSONObject> policies = mapById(definition.getJSONArray("policies"));
         JSONArray actions = definition.getJSONArray("actions");
         if (actions == null) { return; }
@@ -202,10 +203,19 @@ public class CrossArtifactValidator {
                     && !StringUtils.equals(action.getString("target"), policy.getString("object"))) {
                 diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                         CODE_POLICY_TARGET_MISMATCH, "actions." + action.getString("id") + ".security.policy",
-                        I18nSupport.getMessage("warning.ontology.policy_target"),
+                        I18nSupport.getMessage("warning.ontology.policy_target",
+                                displayReference(objects.get(action.getString("target")), action.getString("target")),
+                                displayReference(policy, policy.getString("id")),
+                                displayReference(objects.get(policy.getString("object")), policy.getString("object"))),
                         "CrossArtifactValidator").addRelated("policy", policy.getString("id")));
             }
         }
+    }
+
+    private String displayReference(JSONObject entry, String id) {
+        String displayName = entry == null ? null : entry.getString("displayName");
+        return StringUtils.isBlank(displayName) || StringUtils.equals(displayName, id)
+                ? id : displayName + " (" + id + ")";
     }
 
     private void checkState(List<OntologyDiagnostic> diagnostics, Set<String> states,

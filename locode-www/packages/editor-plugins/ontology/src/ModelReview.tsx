@@ -16,7 +16,8 @@ import {
   type OntologyDiagnostic,
   type OntologyValidationController,
 } from './validation-report';
-import { ValidationSummary } from './ValidationProblems';
+import { ValidationSummary } from './ValidationSummary';
+import { DiagnosticDetails } from './DiagnosticDetails';
 import {
   brokenSourceContainerPath,
   hasLifecycleTransition,
@@ -142,11 +143,13 @@ export function ModelReview({
   readOnly: boolean;
   backend?: PluginBackendService | undefined;
   onBusy: (busy: boolean) => void;
-  onReveal?: ((target: string) => void) | undefined;
+  onReveal?: ((target: string, diagnostic?: OntologyDiagnostic) => void) | undefined;
   onRefresh?: (() => Promise<void>) | undefined;
   onOpenVersionWorkbench?: (() => void | Promise<void>) | undefined;
   validation: OntologyValidationController;
-  onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
+  onRevealExternal?:
+    | ((fileId: string, target?: string, diagnostic?: OntologyDiagnostic) => void)
+    | undefined;
   onRender?: (view: React.ReactNode, count?: number) => void;
   onClearSources?: ((containerPaths: string[]) => void) | undefined;
   onRemoveTransitions?: ((selectors: LifecycleTransitionSelector[]) => void) | undefined;
@@ -716,6 +719,7 @@ export function ModelReview({
                               {item.severity} · {item.code}
                             </strong>{' '}
                             <code>{item.localPath ?? item.path}</code>：{item.message}
+                            <DiagnosticDetails source={item.source} />
                             {editState === 'changed' && (
                               <Tag color="orange">
                                 {ontologyText('modelReview.view.changedCheckAgain')}
@@ -741,12 +745,12 @@ export function ModelReview({
                                       )
                                     : undefined;
                                   if (source && source.fileId !== fileId && onRevealExternal) {
-                                    onRevealExternal(source.fileId, target);
+                                    onRevealExternal(source.fileId, target, item);
                                     return;
                                   }
                                   if (target) {
                                     setMessage('');
-                                    onReveal(target);
+                                    onReveal(target, item);
                                   } else
                                     setMessage(
                                       new OntologyUiError('review.unresolvedPath', {

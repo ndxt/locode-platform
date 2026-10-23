@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://locode.dev/schemas/business-ontology/v1.json",
   "title": "Locode Business Ontology",
-  "description": "locode.business-ontology/v1：业务本体定义契约（草稿/发布共用一个结构；存储拆分规则见 ADR-6——默认文档存顶层定义，组文档存该组 objects/links/actions/policies/lifecycles）。开放扩展的结构仅接受 x- 前缀扩展字段，其余未知字段按 Schema 错误处理。",
+  "description": "locode.business-ontology/v1：结构化需求分析与实现追踪契约，草稿和发布共用一个结构。默认文档存顶层定义，分组文档存该组 objects/links/actions/policies/lifecycles。核心结构按 Schema 校验；可选技术追踪属性通过 x-diagnostic-severity/x-diagnostic-code 标注非阻断诊断，原始未知线索保留待核对，不代表有效工件引用或可执行能力。",
   "type": "object",
   "required": ["$schema", "ontologyId", "displayName", "scope", "version", "objects"],
   "properties": {
@@ -129,7 +129,7 @@
     },
     "expression": {
       "type": "object",
-      "description": "受限表达式：只允许登记函数与受限变量域（对象属性/actor/参数/上下文）；禁止原始 SQL、任意脚本、未登记函数（ONT-M1-002）",
+      "description": "业务规则表达式或待确认的规则描述；表达式中的凭据字面量仍禁止。需求模型不提供脚本执行授权",
       "required": ["expression"],
       "properties": {
         "expression": { "type": "string", "minLength": 1 },
@@ -252,14 +252,14 @@
     },
     "linkType": {
       "type": "object",
-      "required": ["id", "displayName", "from", "to", "cardinality"],
+      "required": ["id", "displayName", "from", "to"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "displayName": { "type": "string", "minLength": 1 },
         "description": { "type": "string" },
         "from": { "type": "string", "description": "引用 objects[].id" },
         "to": { "type": "string", "description": "引用 objects[].id" },
-        "cardinality": { "enum": ["one-to-one", "one-to-many", "many-to-one", "many-to-many"] },
+        "cardinality": { "enum": ["one-to-one", "one-to-many", "many-to-one", "many-to-many"], "description": "关系基数；省略表示需求尚未确定，不推断默认值" },
         "temporal": {
           "type": "boolean",
           "default": false,
@@ -284,6 +284,9 @@
         "version": { "type": "string", "description": "函数版本，函数版本治理要求显式声明" },
         "implementation": {
           "type": "object",
+          "description": "可选实现关联，省略不产生问题。已填写但未识别或不完整时提示实现关联待核实，不代表函数尚未实现；原值保留，不作为已验证实现或执行依据",
+          "x-diagnostic-severity": "warning",
+          "x-diagnostic-code": "ONT-IMPL-407",
           "required": ["kind"],
           "properties": {
             "kind": { "enum": ["expression", "dde-api", "builtin"] },
@@ -382,26 +385,33 @@
         },
         "implementation": {
           "type": "object",
-          "description": "可省略，表示待生成实现，不阻止业务模型设计、确认或发布；填写时必须绑定真实工件。模型发布不表示业务可执行",
+          "description": "可选实现关联，可未完成。未识别类型或元数据原样保留并提示实现关联待核实，不代表动作尚未实现，不作为已验证实现或执行依据。纯需求设计省略实现关联不产生问题；模型发布不表示业务可执行",
+          "x-diagnostic-severity": "warning",
+          "x-diagnostic-code": "ONT-IMPL-407",
           "required": ["kind"],
           "properties": {
             "kind": { "enum": ["dde-api", "workflow", "metaobject", "function"] },
             "optApiId": { "type": "string", "minLength": 1, "pattern": "\\S" },
+            "nodeId": { "type": "string", "minLength": 1, "pattern": "\\S", "description": "dde-api 中的可选节点定位，用于实现追踪；不表示该动作调用整个接口，不对账整 API 入参" },
             "flowCode": { "type": "string", "minLength": 1, "pattern": "\\S" },
             "startApiId": { "type": "string", "minLength": 1, "pattern": "\\S" },
             "functionRef": { "type": "string", "minLength": 1, "pattern": "\\S" },
             "version": { "type": "string" }
           },
           "allOf": [
-            { "if": { "properties": { "kind": { "const": "dde-api" } }, "required": ["kind"] }, "then": { "required": ["optApiId"] } },
-            { "if": { "properties": { "kind": { "const": "workflow" } }, "required": ["kind"] }, "then": { "required": ["flowCode"] } },
-            { "if": { "properties": { "kind": { "const": "function" } }, "required": ["kind"] }, "then": { "required": ["functionRef"] } }
+            { "if": { "properties": { "kind": { "const": "dde-api" } }, "required": ["kind"] }, "then": { "required": ["optApiId"], "properties": { "flowCode": false, "startApiId": false, "functionRef": false } } },
+            { "if": { "properties": { "kind": { "const": "workflow" } }, "required": ["kind"] }, "then": { "required": ["flowCode"], "properties": { "optApiId": false, "nodeId": false, "functionRef": false } } },
+            { "if": { "properties": { "kind": { "const": "function" } }, "required": ["kind"] }, "then": { "required": ["functionRef"], "properties": { "optApiId": false, "nodeId": false, "flowCode": false, "startApiId": false } } },
+            { "if": { "properties": { "kind": { "const": "metaobject" } }, "required": ["kind"] }, "then": { "properties": { "optApiId": false, "nodeId": false, "flowCode": false, "startApiId": false, "functionRef": false } } },
+            { "if": { "required": ["nodeId"] }, "then": { "properties": { "kind": { "const": "dde-api" } }, "required": ["kind"] } }
           ],
           "additionalProperties": false
         },
         "security": {
           "type": "object",
-          "required": ["risk"],
+          "description": "可选运行设计线索，不是需求确认必填项，也不授予运行权限",
+          "x-diagnostic-severity": "warning",
+          "x-diagnostic-code": "ONT-IMPL-407",
           "properties": {
             "policy": { "type": "string", "description": "引用 policies[].id" },
             "risk": {
@@ -417,6 +427,8 @@
         },
         "idempotency": {
           "type": "object",
+          "x-diagnostic-severity": "warning",
+          "x-diagnostic-code": "ONT-IMPL-407",
           "properties": {
             "key": { "type": "string", "description": "幂等键表达式" },
             "duplicate": { "enum": ["reject", "return-existing-result"] }
@@ -425,6 +437,8 @@
         },
         "audit": {
           "type": "object",
+          "x-diagnostic-severity": "warning",
+          "x-diagnostic-code": "ONT-IMPL-407",
           "properties": {
             "required": { "type": "boolean", "default": true },
             "eventType": { "type": "string" }

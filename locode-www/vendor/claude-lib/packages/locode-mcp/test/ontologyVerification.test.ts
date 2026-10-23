@@ -289,14 +289,32 @@ for (const [label, diagnostics] of Object.entries({
   });
 }
 
-test('warnings remain visible and never constitute review or publication approval', async () => {
+test('pending implementation clues survive native verification and warnings do not grant execution or publication', async () => {
   const f = fixture();
+  const implementation = {
+    kind: 'gateway-node',
+    gatewayFileId: 'native-gateway-file',
+    nodeId: 'node_record',
+  };
+  f.definition = { ...f.definition, actions: [{ id: 'record', implementation }] };
   f.diagnostics = [
-    { severity: 'warning', code: 'ONT-W', path: 'actions', message: 'unimplemented' },
+    {
+      severity: 'warning',
+      code: 'ONT-IMPL-407',
+      path: '$.actions[0].implementation',
+      message:
+        'Implementation association needs verification; this does not mean the action is unimplemented',
+    },
   ];
   const result = await f.verifier.read('/workspace/model.ontology.json', f.services);
   assert.equal(result.valid, true);
-  assert.match(result.details.join(' '), /ONT-W/);
+  assert.deepEqual((result.actual as any).definition.actions[0].implementation, implementation);
+  assert.deepEqual(
+    (ontologyIntentNormalizer.normalize(f.definition) as any).definition.actions[0].implementation,
+    implementation,
+  );
+  assert.equal((result.actual as any).diagnostics[0].code, 'ONT-IMPL-407');
+  assert.match(result.details.join(' '), /ONT-IMPL-407/);
   assert.match(result.details.join(' '), /publication|approval|runtime/i);
 });
 

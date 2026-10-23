@@ -89,8 +89,8 @@ public class DefinitionSchemaValidator {
                 JSONObject function = functions.getJSONObject(i);
                 JSONObject implementation = function.getJSONObject("implementation");
                 if (implementation != null) {
-                    scanExpression(diagnostics, implementation.getString("expression"),
-                            "functions." + function.getString("id") + ".implementation.expression");
+                    scanTrackingLiterals(implementation, "functions." + function.getString("id")
+                            + ".implementation", diagnostics);
                 }
             }
         }
@@ -106,10 +106,8 @@ public class DefinitionSchemaValidator {
                                 base + ".preconditions[" + j + "].expression");
                     }
                 }
-                JSONObject idempotency = action.getJSONObject("idempotency");
-                if (idempotency != null) {
-                    scanExpression(diagnostics, idempotency.getString("key"),
-                            base + ".idempotency.key");
+                for (String field : List.of("implementation", "security", "idempotency", "audit")) {
+                    scanTrackingLiterals(action.get(field), base + "." + field, diagnostics);
                 }
             }
         }
@@ -119,6 +117,20 @@ public class DefinitionSchemaValidator {
                 JSONObject policy = policies.getJSONObject(i);
                 scanExpression(diagnostics, policy.getString("condition"),
                         "policies." + policy.getString("id") + ".condition");
+            }
+        }
+    }
+
+    private void scanTrackingLiterals(Object value, String path, List<OntologyDiagnostic> diagnostics) {
+        if (value instanceof String text) {
+            scanExpression(diagnostics, text, path);
+        } else if (value instanceof JSONObject object) {
+            for (String field : object.keySet()) {
+                scanTrackingLiterals(object.get(field), path + "." + field, diagnostics);
+            }
+        } else if (value instanceof JSONArray array) {
+            for (int i = 0; i < array.size(); i++) {
+                scanTrackingLiterals(array.get(i), path + "[" + i + "]", diagnostics);
             }
         }
     }

@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { ModelReview } from './ModelReview';
-import { ValidationProblems } from './ValidationProblems';
 import { OntologyValidationController, type OntologyValidationReport } from './validation-report';
 
 const content = {
@@ -93,6 +92,82 @@ async function fillReview(comment = '已核对需求') {
 }
 
 describe('shared model report and review', () => {
+  it('preserves schema source metadata and exposes grouped reasons for direct repair', async () => {
+    const source = {
+      type: 'OntologyJsonSchema',
+      group: '',
+      details: [
+        '$.actions[0].implementation.kind: unsupported original kind',
+        '$.actions[0].implementation.gatewayFileId: additional tracking clue',
+      ],
+    };
+    const app = setup({
+      response: report({
+        diagnostics: [
+          {
+            severity: 'warning',
+            code: 'ONT-IMPL-407',
+            path: '$.actions[0].implementation',
+            fileId: 'file',
+            message: '实现关联待核实；不表示动作未实现，原始内容已保留。',
+            source,
+          },
+        ],
+      }),
+    });
+    check();
+    const reason = await screen.findByText(source.details[0]!);
+    const details = reason.closest('details')!;
+    expect(details.open).toBe(false);
+    expect(app.validation.getSnapshot().report?.diagnostics[0]?.source).toEqual(source);
+    fireEvent.click(screen.getByText('详细原因'));
+    expect(details.open).toBe(true);
+    expect(screen.getByText(source.details[1]!)).toBeDefined();
+    expect(screen.getAllByText(/实现关联待核实/)).toHaveLength(1);
+  });
+
+  it('keeps both cross-object identities and preservation guidance visible and passes the full diagnostic to Locate', async () => {
+    const definition = {
+      ...content,
+      objects: [
+        { id: 'approvalRecord', displayName: '审批记录' },
+        { id: 'leaveApplication', displayName: '请假申请' },
+      ],
+      actions: [
+        {
+          id: 'recordApproval',
+          target: 'approvalRecord',
+          security: { policy: 'approverExecute' },
+        },
+      ],
+      policies: [{ id: 'approverExecute', object: 'leaveApplication' }],
+    };
+    const diagnostic = {
+      severity: 'warning' as const,
+      code: 'ONT-SEM-109',
+      path: 'actions[0].security.policy',
+      fileId: 'file',
+      message:
+        '动作“记录审批留痕（recordApproval）”关联对象“审批记录（approvalRecord）”；权限策略“approverExecute”关联对象“请假申请（leaveApplication）”。合理的跨对象关联可以保留；请核对实际权限检查所依据的对象。模型声明不授予访问或执行权限。',
+      source: { details: ['通过所属申请核验审批权限，再写入审批记录。'] },
+    };
+    const onReveal = vi.fn();
+    setup({
+      content: definition,
+      response: report({
+        definition,
+        diagnostics: [diagnostic],
+        sources: [{ fileId: 'file', name: '审批模型', group: '', definition }],
+      }),
+      onReveal,
+    });
+    check();
+    const identity = await screen.findByText(/审批记录（approvalRecord）/);
+    expect(identity.textContent).toContain(diagnostic.message);
+    fireEvent.click(screen.getByRole('button', { name: '定位' }));
+    expect(onReveal).toHaveBeenCalledExactlyOnceWith('actions:0', diagnostic);
+  });
+
   it('checks unsaved raw edits without saving, syncing or making extra reads', async () => {
     const raw = JSON.stringify({ ...content, displayName: '未保存' }, null, 2);
     const app = setup({ content: raw, isDirty: true });
@@ -106,7 +181,7 @@ describe('shared model report and review', () => {
     expect(submitButton().matches(':disabled')).toBe(true);
     expect(screen.getByText('当前文件编辑内容 + 其他本体文件已保存内容')).toBeTruthy();
   });
-  it('shares report, failure state and scope filter with Problems', async () => {
+  it('filters the validation report and retains diagnostics when a later check fails', async () => {
     const own = {
       severity: 'warning' as const,
       code: 'ONT-BIND-120',
@@ -120,22 +195,16 @@ describe('shared model report and review', () => {
     check();
     await screen.findByText(/需求内容已变化/);
     expect(screen.queryByText(/分组需求已变化/)).toBeNull();
-    app.rerender(
-      <>
-        <ModelReview {...app.props} />
-        <ValidationProblems validation={app.validation} fileId="file" />
-      </>,
-    );
-    expect(screen.getAllByText(/ONT-BIND-120/)).toHaveLength(2);
-    fireEvent.change(screen.getAllByLabelText('检查范围')[0]!, { target: { value: 'module' } });
-    expect(screen.getAllByText(/分组需求已变化/)).toHaveLength(2);
-    expect(screen.getAllByText('当前文件 1 条 / 模块 2 条')).toHaveLength(2);
+    expect(screen.getAllByText(/ONT-BIND-120/)).toHaveLength(1);
+    fireEvent.change(screen.getByLabelText('检查范围'), { target: { value: 'module' } });
+    expect(screen.getByText(/分组需求已变化/)).toBeTruthy();
+    expect(screen.getByText('当前文件 1 条 / 模块 2 条')).toBeTruthy();
     app.values['/app/ontology/draft/validate/app/sales'] = new Error('网络不可用');
     check();
     await screen.findAllByRole('alert');
-    expect(screen.getAllByText('检查失败，旧结果已过期')).toHaveLength(2);
-    expect(screen.queryByText('此范围没有问题。')).toBeNull();
-    expect(screen.getAllByText(/分组需求已变化/)).toHaveLength(2);
+    expect(screen.getByText('检查失败，旧结果已过期')).toBeTruthy();
+    expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
+    expect(screen.getByText(/分组需求已变化/)).toBeTruthy();
     expect(submitButton().matches(':disabled')).toBe(true);
   });
   it('stages and confirms a real saved review using its checked generation', async () => {
@@ -363,12 +432,19 @@ describe('shared model report and review', () => {
     });
     check();
     fireEvent.click(await screen.findByRole('button', { name: '定位' }));
-    expect(onReveal).toHaveBeenCalledWith('objects:1');
+    expect(onReveal).toHaveBeenCalledWith(
+      'objects:1',
+      expect.objectContaining({ localPath: '$.objects[1].id', code: 'ONT-SEM-001' }),
+    );
     fireEvent.change(screen.getByLabelText('检查范围'), { target: { value: 'module' } });
     const locate = screen.getAllByRole('button', { name: '定位' });
     expect(locate[0]?.matches(':disabled')).toBe(true);
     fireEvent.click(locate[1]!);
-    expect(onRevealExternal).toHaveBeenCalledWith('other', 'objects:0');
+    expect(onRevealExternal).toHaveBeenCalledWith(
+      'other',
+      'objects:0',
+      expect.objectContaining({ localPath: '$.objects[0]', code: 'ONT-BIND-120' }),
+    );
   });
   it('publishes after design approval without a warning acknowledgement field or request', async () => {
     const refresh = vi.fn(async () => {});

@@ -190,6 +190,7 @@ function Fixture() {
     database: er,
     api,
   });
+  const savedDocuments = useRef(structuredClone(documents.current));
   const histories = useRef(
     new Map<string, { current: string; undoStack: string[]; redoStack: string[] }>(),
   );
@@ -242,6 +243,12 @@ function Fixture() {
       ),
     [],
   );
+  const saveCurrentFile = useCallback(async () => {
+    await dispatch.current?.save();
+    savedDocuments.current[active] = structuredClone(documents.current[active]!);
+    dirty(active, false);
+    setStatus('已保存隔离模型');
+  }, [active, dirty]);
   const theme = useWorkbenchAntdTheme();
   return (
     <ConfigProvider locale={zhCN} theme={theme} button={{ autoInsertSpace: false }}>
@@ -281,18 +288,28 @@ function Fixture() {
         <Button
           size="small"
           onClick={() => {
-            void dispatch.current
-              ?.save()
-              .then(() => {
-                dirty(active, false);
-                setStatus('已保存隔离模型');
-              })
-              .catch((error) => setStatus(String(error)));
+            void saveCurrentFile().catch((error) => setStatus(String(error)));
           }}
         >
           验收保存
         </Button>
         <span role="status">{status}</span>
+        <Button
+          size="small"
+          onClick={() => {
+            documents.current.ontology = structuredClone(savedDocuments.current.ontology!);
+            histories.current.delete('ontology');
+            setTabs((previous) =>
+              previous.some((item) => item.fileId === 'ontology')
+                ? previous
+                : [...previous, tab('ontology', 'ontology', '库存本体论')],
+            );
+            setActive('ontology');
+            setVersion((previous) => previous + 1);
+          }}
+        >
+          验收重开已保存模型
+        </Button>
       </div>
       <AppShell
         pluginContext={{
@@ -301,6 +318,7 @@ function Fixture() {
             : {}),
           commands: {
             execute: async (id, payload) => {
+              if (id === 'file.saveSchema') return saveCurrentFile();
               if (id === 'locode.admin.authorization.list')
                 return [{ roleCode: 'applicant', roleName: '申请人' }];
               if (

@@ -14,6 +14,7 @@ export interface OntologyDiagnostic {
   code: string;
   path: string;
   message: string;
+  source?: { details?: string[]; [key: string]: unknown };
   fileId?: string;
   localPath?: string;
   related?: { kind: string; id: string; localPath?: string }[];
@@ -112,7 +113,6 @@ export class OntologyValidationController {
     | { stamp: string; promise: Promise<OntologyValidationReport | undefined> }
     | undefined;
   private listeners = new Set<() => void>();
-  private navigator: ((item: OntologyDiagnostic) => void) | undefined;
   private documentToken: symbol | undefined;
   private refreshVersion: string | undefined;
   private state: OntologyValidationState = { status: 'unchecked', stamp: '', filter: 'file' };
@@ -171,13 +171,6 @@ export class OntologyValidationController {
     this.refreshVersion = version;
     if (previous !== undefined) this.invalidate();
   }
-  setNavigator(navigator: (item: OntologyDiagnostic) => void) {
-    this.navigator = navigator;
-    return () => {
-      if (this.navigator === navigator) this.navigator = undefined;
-    };
-  }
-  reveal = (item: OntologyDiagnostic) => this.navigator?.(item);
   setFilter = (filter: OntologyValidationState['filter']) => {
     if (filter !== this.state.filter) this.update({ filter });
   };
@@ -191,7 +184,6 @@ export class OntologyValidationController {
     this.listeners.clear();
     this.input = undefined;
     this.inFlight = undefined;
-    this.navigator = undefined;
     this.documentToken = undefined;
   }
   check(force = false): Promise<OntologyValidationReport | undefined> {
@@ -383,7 +375,7 @@ export function createOntologyValidationProvider(store: {
         controller.configure({ file, content, backend: pluginContext?.backend });
       controller.noteRefresh(refreshVersion);
       await controller.check();
-      // The ontology Problems contribution displays failed/stale status and keeps the old list.
+      // Validation and Publication displays failed/stale status and keeps the old list.
       // A transport failure is never represented as a fresh, empty successful report.
       return fileDiagnostics(controller.getSnapshot().report, file.id).map(
         (item, index): EditorDiagnostic => ({

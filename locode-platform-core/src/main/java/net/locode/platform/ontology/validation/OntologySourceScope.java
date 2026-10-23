@@ -48,7 +48,19 @@ public class OntologySourceScope {
     private void visit(Object value, String path, String app, String module, Set<String> tables,
                        Set<String> relations, Map<String, SourceAccess> decisions, List<OntologyDiagnostic> result) {
         if (value instanceof JSONObject object) {
+            // Unrecognized tracking metadata is preserved, not interpreted as authorized references.
+            Set<String> trackingFields = null;
+            if (path.matches("\\$\\.actions\\[\\d+]\\.implementation")) {
+                trackingFields = switch (StringUtils.defaultString(object.getString("kind"))) {
+                    case "dde-api" -> Set.of("optApiId");
+                    case "workflow" -> Set.of("flowCode", "startApiId");
+                    default -> Set.of();
+                };
+            } else if (path.matches("\\$\\.functions\\[\\d+]\\.implementation")) {
+                trackingFields = "dde-api".equals(object.getString("kind")) ? Set.of("optApiId") : Set.of();
+            }
             for (String field : object.keySet()) {
+                if (trackingFields != null && !trackingFields.contains(field)) { continue; }
                 Object item = object.get(field);
                 if (item instanceof String id && StringUtils.isNotBlank(id)) {
                     if (!SOURCE_FIELDS.contains(field)) continue;
@@ -88,7 +100,9 @@ public class OntologySourceScope {
                                 "OntologySourceScope"));
                     }
                 }
-                visit(item, path + "." + field, app, module, tables, relations, decisions, result);
+                if (trackingFields == null) {
+                    visit(item, path + "." + field, app, module, tables, relations, decisions, result);
+                }
             }
         } else if (value instanceof List<?> list) {
             for (int i = 0; i < list.size(); i++) {

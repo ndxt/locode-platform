@@ -6,7 +6,6 @@ const contextualTabs: Record<string, readonly string[]> = {
   'react-page': ['problems', 'debug'],
   api: ['problems', 'output', 'debug'],
   flow: ['problems'],
-  ontology: ['problems'],
   db: ['problems'],
 };
 const builtinIds = new Set(['problems', 'output', 'debug', 'resources']);

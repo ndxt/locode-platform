@@ -8,6 +8,7 @@ import { label, record, rows, type ModelEntry } from './model-graph';
 import { patchEntry, propertyTypes } from './model-edit';
 import { uniqueDraftId } from './model-creation';
 import { FreeInput, FreeTextArea } from './free-text';
+import { DiagnosticField, useDiagnosticFocus } from './DiagnosticFocus';
 
 const getRisks = () => [
   ['read', ontologyText('semanticRuleForm.risks.readOnly')],
@@ -38,6 +39,7 @@ export function SemanticRuleForm({
   readOnly,
   onChange,
   commands,
+  renderPropertyRepair,
 }: {
   model: ModelEntry;
   collection: 'actions' | 'policies';
@@ -45,6 +47,7 @@ export function SemanticRuleForm({
   readOnly: boolean;
   onChange: (value: object) => void;
   commands?: PluginContext['commands'] | undefined;
+  renderPropertyRepair?: ((property: string) => React.ReactNode) | undefined;
 }) {
   useCurrentLocale();
   const [roleOptions, setRoleOptions] = useState<{ value: string; label: string }[]>([]);
@@ -53,7 +56,21 @@ export function SemanticRuleForm({
   const [roleRetry, setRoleRetry] = useState(0);
   const [choosingRoles, setChoosingRoles] = useState(false);
   const [bindingAction, setBindingAction] = useState<string>();
+  const [expandedSections, setExpandedSections] = useState<string[]>([]);
+  const diagnosticFocus = useDiagnosticFocus();
   const request = useRef(0);
+  useEffect(() => {
+    const path = diagnosticFocus.path;
+    if (!path) return;
+    const section =
+      path.match(/^(parameters|rowFilter|propertyRules)(?:\[|\.|$)/)?.[1] ??
+      (path.match(/^preconditions(?:\[|\.|$)/) ? 'conditions' : undefined) ??
+      (path.match(/^(audit|idempotency)(?:\.|$)/) ? 'audit' : undefined);
+    if (section)
+      setExpandedSections((current) =>
+        current.includes(section) ? current : [...current, section],
+      );
+  }, [collection, index, diagnosticFocus.path, diagnosticFocus.sequence]);
   useEffect(() => {
     if (collection !== 'policies') return;
     const version = ++request.current;
@@ -122,12 +139,21 @@ export function SemanticRuleForm({
   const nested = (key: string, patch: ModelEntry) =>
     update({ [key]: { ...(record(entry[key]) ? entry[key] : {}), ...patch } });
   const nestedInvalid = (key: string) => entry[key] !== undefined && !record(entry[key]);
-  const control = (name: string, child: React.ReactNode) => (
-    <label className="ontology-control">
-      <span>{name}</span>
-      {child}
-    </label>
-  );
+  const control = (name: string, child: React.ReactNode, path?: string) => {
+    const content = (
+      <>
+        <span>{name}</span>
+        {child}
+      </>
+    );
+    return path ? (
+      <DiagnosticField as="label" path={path} className="ontology-control">
+        {content}
+      </DiagnosticField>
+    ) : (
+      <label className="ontology-control">{content}</label>
+    );
+  };
   // Uncontrolled inputs (free-text.tsx): this form lives inside the host-tree
   // inspector panel, so controlled values would abort Chinese IME.
   const text = (name: string, key: string, multiline = false) =>
@@ -150,9 +176,11 @@ export function SemanticRuleForm({
           onChange={(value) => update({ [key]: value })}
         />
       ),
+      key,
     );
   const select = (
     name: string,
+    path: string | undefined,
     value: unknown,
     choices: { value: string; label: string }[],
     change: (value: string | undefined) => void,
@@ -172,6 +200,7 @@ export function SemanticRuleForm({
         options={choices}
         onChange={change}
       />,
+      path,
     );
   const list = (
     key: string,
@@ -182,7 +211,7 @@ export function SemanticRuleForm({
     const valid =
       entry[key] === undefined || (Array.isArray(entry[key]) && entry[key].every(record));
     return (
-      <section className="ontology-rule-list" aria-label={title}>
+      <DiagnosticField as="section" path={key} className="ontology-rule-list" aria-label={title}>
         <div className="ontology-section-heading">
           <strong>
             {title} · {rows(entry[key]).length}
@@ -201,7 +230,7 @@ export function SemanticRuleForm({
           <Alert type="error" title={ontologyText('rules.invalidCollection', { title: title })} />
         ) : (
           rows(entry[key]).map((item, i) => (
-            <div className="ontology-rule-item" key={i}>
+            <DiagnosticField as="div" path={`${key}[${i}]`} className="ontology-rule-item" key={i}>
               {render(item, i, (patch) =>
                 update({
                   [key]: rows(entry[key]).map((old, n) => (n === i ? { ...old, ...patch } : old)),
@@ -218,10 +247,11 @@ export function SemanticRuleForm({
               >
                 {ontologyText('delete')}
               </Button>
-            </div>
+            </DiagnosticField>
           ))
         )}
-      </section>
+        {renderPropertyRepair?.(key)}
+      </DiagnosticField>
     );
   };
   const security = record(entry.security) ? entry.security : {};
@@ -254,6 +284,7 @@ export function SemanticRuleForm({
           )}
           {select(
             ontologyText('semanticRuleForm.SemanticRuleForm.actionType'),
+            'kind',
             entry.kind,
             [
               ['query', ontologyText('semanticRuleForm.SemanticRuleForm.query')],
@@ -267,56 +298,65 @@ export function SemanticRuleForm({
           )}
           {select(
             ontologyText('semanticRuleForm.SemanticRuleForm.targetObject'),
+            'target',
             entry.target,
             options(rows(model.objects)),
             (target) => update({ target }),
           )}
-          {nestedInvalid('security') ? (
-            <Alert
-              type="error"
-              title={ontologyText(
-                'semanticRuleForm.SemanticRuleForm.title.invalidSecurityConfigurationFormatCorrectItInJson',
-              )}
-            />
-          ) : (
-            <>
-              {select(
-                ontologyText('semanticRuleForm.SemanticRuleForm.riskLevel'),
-                security.risk,
-                getRisks().map(([value, name]) => ({ value: value!, label: name! })),
-                (risk) => nested('security', { risk }),
-              )}
-              {select(
-                ontologyText('semanticRuleForm.SemanticRuleForm.bindPermissionPolicy'),
-                security.policy,
-                options(rows(model.policies)),
-                (policy) => nested('security', { policy }),
-                true,
-              )}
-              {select(
-                ontologyText('semanticRuleForm.SemanticRuleForm.confirmationMode'),
-                security.confirmation,
-                [
-                  ['none', ontologyText('semanticRuleForm.SemanticRuleForm.noConfirmation')],
+          <DiagnosticField as="div" path="security">
+            {nestedInvalid('security') ? (
+              <Alert
+                type="error"
+                title={ontologyText(
+                  'semanticRuleForm.SemanticRuleForm.title.invalidSecurityConfigurationFormatCorrectItInJson',
+                )}
+              />
+            ) : (
+              <>
+                {select(
+                  ontologyText('semanticRuleForm.SemanticRuleForm.riskLevel'),
+                  'security.risk',
+                  security.risk,
+                  getRisks().map(([value, name]) => ({ value: value!, label: name! })),
+                  (risk) => nested('security', { risk }),
+                )}
+                {select(
+                  ontologyText('semanticRuleForm.SemanticRuleForm.bindPermissionPolicy'),
+                  'security.policy',
+                  security.policy,
+                  options(rows(model.policies)),
+                  (policy) => nested('security', { policy }),
+                  true,
+                )}
+                {select(
+                  ontologyText('semanticRuleForm.SemanticRuleForm.confirmationMode'),
+                  'security.confirmation',
+                  security.confirmation,
                   [
-                    'required',
-                    ontologyText('semanticRuleForm.SemanticRuleForm.confirmationRequired'),
-                  ],
-                  [
-                    'human-approval',
-                    ontologyText('semanticRuleForm.SemanticRuleForm.manualApproval'),
-                  ],
-                  [
-                    'explicit-authorization',
-                    ontologyText('semanticRuleForm.SemanticRuleForm.explicitAuthorization'),
-                  ],
-                ].map(([value, name]) => ({ value: value!, label: name! })),
-                (confirmation) => nested('security', { confirmation }),
-              )}
-            </>
-          )}
+                    ['none', ontologyText('semanticRuleForm.SemanticRuleForm.noConfirmation')],
+                    [
+                      'required',
+                      ontologyText('semanticRuleForm.SemanticRuleForm.confirmationRequired'),
+                    ],
+                    [
+                      'human-approval',
+                      ontologyText('semanticRuleForm.SemanticRuleForm.manualApproval'),
+                    ],
+                    [
+                      'explicit-authorization',
+                      ontologyText('semanticRuleForm.SemanticRuleForm.explicitAuthorization'),
+                    ],
+                  ].map(([value, name]) => ({ value: value!, label: name! })),
+                  (confirmation) => nested('security', { confirmation }),
+                )}
+              </>
+            )}
+            {renderPropertyRepair?.('security')}
+          </DiagnosticField>
           <Collapse
             ghost
+            activeKey={expandedSections}
+            onChange={(keys) => setExpandedSections(Array.isArray(keys) ? keys : [keys])}
             items={[
               {
                 key: 'parameters',
@@ -337,9 +377,11 @@ export function SemanticRuleForm({
                           value={label(item.id)}
                           onChange={(value) => change({ id: value })}
                         />,
+                        `parameters[${i}].id`,
                       )}
                       {select(
                         ontologyText('rules.parameterType', { number: i + 1 }),
+                        `parameters[${i}].type`,
                         item.type,
                         propertyTypes.map((value) => ({ value, label: value })),
                         (type) => change({ type }),
@@ -351,14 +393,19 @@ export function SemanticRuleForm({
                           value={label(item.description)}
                           onChange={(value) => change({ description: value })}
                         />,
+                        `parameters[${i}].description`,
                       )}
-                      <Checkbox
-                        disabled={readOnly}
-                        checked={item.required === true}
-                        onChange={(e) => change({ required: e.target.checked })}
-                      >
-                        {ontologyText('semanticRuleForm.SemanticRuleForm.items.children.required')}
-                      </Checkbox>
+                      <DiagnosticField as="div" path={`parameters[${i}].required`}>
+                        <Checkbox
+                          disabled={readOnly}
+                          checked={item.required === true}
+                          onChange={(e) => change({ required: e.target.checked })}
+                        >
+                          {ontologyText(
+                            'semanticRuleForm.SemanticRuleForm.items.children.required',
+                          )}
+                        </Checkbox>
+                      </DiagnosticField>
                     </>
                   ),
                 ),
@@ -380,6 +427,7 @@ export function SemanticRuleForm({
                         value={label(item.expression)}
                         onChange={(value) => change({ expression: value })}
                       />,
+                      `preconditions[${i}].expression`,
                     ),
                 ),
               },
@@ -392,82 +440,93 @@ export function SemanticRuleForm({
                 },
                 children: (
                   <>
-                    {nestedInvalid('audit') ? (
-                      <Alert
-                        type="error"
-                        title={ontologyText(
-                          'semanticRuleForm.SemanticRuleForm.items.children.title.invalidAuditFormatCorrectItInJson',
-                        )}
-                      />
-                    ) : (
-                      <>
-                        <Checkbox
-                          disabled={readOnly}
-                          checked={record(entry.audit) && entry.audit.required === true}
-                          onChange={(e) => nested('audit', { required: e.target.checked })}
-                        >
-                          {ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.auditRequired',
+                    <DiagnosticField as="div" path="audit">
+                      {nestedInvalid('audit') ? (
+                        <Alert
+                          type="error"
+                          title={ontologyText(
+                            'semanticRuleForm.SemanticRuleForm.items.children.title.invalidAuditFormatCorrectItInJson',
                           )}
-                        </Checkbox>
-                        {control(
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.auditEventType',
-                          ),
-                          <FreeInput
-                            disabled={readOnly}
-                            value={record(entry.audit) ? label(entry.audit.eventType) : ''}
-                            onChange={(value) => nested('audit', { eventType: value })}
-                          />,
-                        )}
-                      </>
-                    )}
-                    {nestedInvalid('idempotency') ? (
-                      <Alert
-                        type="error"
-                        title={ontologyText(
-                          'semanticRuleForm.SemanticRuleForm.items.children.title.invalidIdempotencyConfigurationFormatCorrectItInJson',
-                        )}
-                      />
-                    ) : (
-                      <>
-                        {control(
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.idempotencyKeyExpression',
-                          ),
-                          <FreeInput
-                            disabled={readOnly}
-                            value={record(entry.idempotency) ? label(entry.idempotency.key) : ''}
-                            onChange={(value) => nested('idempotency', { key: value })}
-                          />,
-                        )}
-                        {select(
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.duplicateRequestHandling',
-                          ),
-                          record(entry.idempotency) ? entry.idempotency.duplicate : undefined,
-                          [
-                            {
-                              value: 'reject',
-                              get label() {
-                                return ontologyText(
-                                  'semanticRuleForm.SemanticRuleForm.items.children.label.reject',
-                                );
+                        />
+                      ) : (
+                        <>
+                          <DiagnosticField as="div" path="audit.required">
+                            <Checkbox
+                              disabled={readOnly}
+                              checked={record(entry.audit) && entry.audit.required === true}
+                              onChange={(e) => nested('audit', { required: e.target.checked })}
+                            >
+                              {ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.auditRequired',
+                              )}
+                            </Checkbox>
+                          </DiagnosticField>
+                          {control(
+                            ontologyText(
+                              'semanticRuleForm.SemanticRuleForm.items.children.auditEventType',
+                            ),
+                            <FreeInput
+                              disabled={readOnly}
+                              value={record(entry.audit) ? label(entry.audit.eventType) : ''}
+                              onChange={(value) => nested('audit', { eventType: value })}
+                            />,
+                            'audit.eventType',
+                          )}
+                        </>
+                      )}
+                      {renderPropertyRepair?.('audit')}
+                    </DiagnosticField>
+                    <DiagnosticField as="div" path="idempotency">
+                      {nestedInvalid('idempotency') ? (
+                        <Alert
+                          type="error"
+                          title={ontologyText(
+                            'semanticRuleForm.SemanticRuleForm.items.children.title.invalidIdempotencyConfigurationFormatCorrectItInJson',
+                          )}
+                        />
+                      ) : (
+                        <>
+                          {control(
+                            ontologyText(
+                              'semanticRuleForm.SemanticRuleForm.items.children.idempotencyKeyExpression',
+                            ),
+                            <FreeInput
+                              disabled={readOnly}
+                              value={record(entry.idempotency) ? label(entry.idempotency.key) : ''}
+                              onChange={(value) => nested('idempotency', { key: value })}
+                            />,
+                            'idempotency.key',
+                          )}
+                          {select(
+                            ontologyText(
+                              'semanticRuleForm.SemanticRuleForm.items.children.duplicateRequestHandling',
+                            ),
+                            'idempotency.duplicate',
+                            record(entry.idempotency) ? entry.idempotency.duplicate : undefined,
+                            [
+                              {
+                                value: 'reject',
+                                get label() {
+                                  return ontologyText(
+                                    'semanticRuleForm.SemanticRuleForm.items.children.label.reject',
+                                  );
+                                },
                               },
-                            },
-                            {
-                              value: 'return-existing-result',
-                              get label() {
-                                return ontologyText(
-                                  'semanticRuleForm.SemanticRuleForm.items.children.label.returnExistingResult',
-                                );
+                              {
+                                value: 'return-existing-result',
+                                get label() {
+                                  return ontologyText(
+                                    'semanticRuleForm.SemanticRuleForm.items.children.label.returnExistingResult',
+                                  );
+                                },
                               },
-                            },
-                          ],
-                          (duplicate) => nested('idempotency', { duplicate }),
-                        )}
-                      </>
-                    )}
+                            ],
+                            (duplicate) => nested('idempotency', { duplicate }),
+                          )}
+                        </>
+                      )}
+                      {renderPropertyRepair?.('idempotency')}
+                    </DiagnosticField>
                   </>
                 ),
               },
@@ -485,11 +544,12 @@ export function SemanticRuleForm({
         <>
           {select(
             ontologyText('semanticRuleForm.SemanticRuleForm.scopeObject'),
+            'object',
             entry.object,
             options(rows(model.objects)),
             (value) => update({ object: value }),
           )}
-          <fieldset className="ontology-control">
+          <DiagnosticField as="fieldset" path="operations" className="ontology-control">
             <legend>{ontologyText('semanticRuleForm.SemanticRuleForm.operationScope')}</legend>
             <Checkbox.Group
               disabled={readOnly}
@@ -497,9 +557,10 @@ export function SemanticRuleForm({
               options={getOperations().map(([value, name]) => ({ value: value!, label: name! }))}
               onChange={(value) => update({ operations: value })}
             />
-          </fieldset>
+          </DiagnosticField>
           {select(
             ontologyText('semanticRuleForm.SemanticRuleForm.roleScope'),
+            roles.length || choosingRoles ? undefined : 'roles',
             roles.length || choosingRoles ? 'specified' : 'unrestricted',
             [
               {
@@ -528,6 +589,7 @@ export function SemanticRuleForm({
                 (value) => update({ roles: value }),
                 ontologyText('semanticRuleForm.SemanticRuleForm.permissionRoles'),
               ),
+              'roles',
             )}
           <p className="ontology-muted">
             {ontologyText(
@@ -575,6 +637,7 @@ export function SemanticRuleForm({
             </Button>
             {select(
               ontologyText('semanticRuleForm.SemanticRuleForm.bindToAction'),
+              undefined,
               bindingAction,
               options(rows(model.actions)),
               setBindingAction,
@@ -604,70 +667,79 @@ export function SemanticRuleForm({
           </div>
           <Collapse
             ghost
+            activeKey={expandedSections}
+            onChange={(keys) => setExpandedSections(Array.isArray(keys) ? keys : [keys])}
             items={[
               {
                 key: 'rowFilter',
                 get label() {
                   return ontologyText('semanticRuleForm.SemanticRuleForm.items.label.rowFiltering');
                 },
-                children: nestedInvalid('rowFilter') ? (
-                  <Alert
-                    type="error"
-                    title={ontologyText(
-                      'semanticRuleForm.SemanticRuleForm.items.children.title.invalidRowFilterFormatCorrectItInJson',
+                children: (
+                  <DiagnosticField as="div" path="rowFilter">
+                    {nestedInvalid('rowFilter') ? (
+                      <Alert
+                        type="error"
+                        title={ontologyText(
+                          'semanticRuleForm.SemanticRuleForm.items.children.title.invalidRowFilterFormatCorrectItInJson',
+                        )}
+                      />
+                    ) : (
+                      <>
+                        {select(
+                          ontologyText(
+                            'semanticRuleForm.SemanticRuleForm.items.children.rowFilterType',
+                          ),
+                          'rowFilter.kind',
+                          record(entry.rowFilter) ? entry.rowFilter.kind : undefined,
+                          [
+                            [
+                              'role-formula',
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.roleFormula',
+                              ),
+                            ],
+                            [
+                              'data-scope',
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.dataScope',
+                              ),
+                            ],
+                            [
+                              'expression',
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.restrictedExpression',
+                              ),
+                            ],
+                          ].map(([value, name]) => ({ value: value!, label: name! })),
+                          (kind) => nested('rowFilter', { kind }),
+                          true,
+                        )}
+                        {['formulaCode', 'scopeCode', 'expression'].map((key, i) =>
+                          control(
+                            [
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.roleFormulaCode',
+                              ),
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.dataScopeCode',
+                              ),
+                              ontologyText(
+                                'semanticRuleForm.SemanticRuleForm.items.children.rowFilterExpression',
+                              ),
+                            ][i]!,
+                            <FreeTextArea
+                              disabled={readOnly}
+                              value={record(entry.rowFilter) ? label(entry.rowFilter[key]) : ''}
+                              onChange={(value) => nested('rowFilter', { [key]: value })}
+                            />,
+                            `rowFilter.${key}`,
+                          ),
+                        )}
+                      </>
                     )}
-                  />
-                ) : (
-                  <>
-                    {select(
-                      ontologyText(
-                        'semanticRuleForm.SemanticRuleForm.items.children.rowFilterType',
-                      ),
-                      record(entry.rowFilter) ? entry.rowFilter.kind : undefined,
-                      [
-                        [
-                          'role-formula',
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.roleFormula',
-                          ),
-                        ],
-                        [
-                          'data-scope',
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.dataScope',
-                          ),
-                        ],
-                        [
-                          'expression',
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.restrictedExpression',
-                          ),
-                        ],
-                      ].map(([value, name]) => ({ value: value!, label: name! })),
-                      (kind) => nested('rowFilter', { kind }),
-                      true,
-                    )}
-                    {['formulaCode', 'scopeCode', 'expression'].map((key, i) =>
-                      control(
-                        [
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.roleFormulaCode',
-                          ),
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.dataScopeCode',
-                          ),
-                          ontologyText(
-                            'semanticRuleForm.SemanticRuleForm.items.children.rowFilterExpression',
-                          ),
-                        ][i]!,
-                        <FreeTextArea
-                          disabled={readOnly}
-                          value={record(entry.rowFilter) ? label(entry.rowFilter[key]) : ''}
-                          onChange={(value) => nested('rowFilter', { [key]: value })}
-                        />,
-                      ),
-                    )}
-                  </>
+                    {renderPropertyRepair?.('rowFilter')}
+                  </DiagnosticField>
                 ),
               },
               {
@@ -683,6 +755,7 @@ export function SemanticRuleForm({
                     <>
                       {select(
                         ontologyText('rules.fieldRuleField', { number: i + 1 }),
+                        `propertyRules[${i}].property`,
                         item.property,
                         options(rows(object?.properties)),
                         (property) => change({ property }),
@@ -694,6 +767,7 @@ export function SemanticRuleForm({
                           (roles) => change({ roles }),
                           ontologyText('rules.fieldRuleRoles', { number: i + 1 }),
                         ),
+                        `propertyRules[${i}].roles`,
                       )}
                     </>
                   ),

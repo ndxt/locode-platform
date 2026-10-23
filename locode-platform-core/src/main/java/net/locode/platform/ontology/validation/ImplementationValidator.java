@@ -22,6 +22,8 @@ public class ImplementationValidator {
     public static final String CODE_WORKFLOW_VERSION = "ONT-IMPL-406";
     public static final String CODE_READ_ACTION_EFFECT = "ONT-IMPL-403";
     public static final String CODE_FUNCTION_IMPLEMENTATION = "ONT-IMPL-405";
+    public static final String CODE_TRACKING_REVIEW = "ONT-IMPL-407";
+    public static final String CODE_DDE_NODE = "ONT-IMPL-408";
 
     @Autowired
     private DdeOntologyBindingAdapter ddeOntologyBindingAdapter;
@@ -66,6 +68,15 @@ public class ImplementationValidator {
                     if (StringUtils.isBlank(optApiId)) { continue; }
                     if (!ddeOntologyBindingAdapter.isImplementationAvailable(optApiId)) {
                         broken(diagnostics, path, "DDE API", optApiId);
+                    } else if (implementation.containsKey("nodeId")) {
+                        String nodeId = implementation.getString("nodeId");
+                        if (StringUtils.isNotBlank(nodeId)
+                                && !ddeOntologyBindingAdapter.isNodeAvailable(optApiId, nodeId)) {
+                            diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                                    CODE_DDE_NODE, path + ".nodeId",
+                                    I18nSupport.getMessage("warning.ontology.tracking.node", optApiId, nodeId),
+                                    "ImplementationValidator").addRelated("dde-api", optApiId));
+                        }
                     } else {
                         validateDdeParameters(action,
                                 ddeOntologyBindingAdapter.getApiContract(optApiId),
@@ -98,7 +109,7 @@ public class ImplementationValidator {
                 case "function", "metaobject" -> {
                     // Internal function references are checked by ReferenceValidator.
                 }
-                default -> { /* Invalid kinds already have a canonical Schema error. */ }
+                default -> { /* Preserved unknown kinds already have one canonical tracking warning. */ }
             }
         }
     }

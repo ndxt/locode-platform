@@ -129,13 +129,17 @@ class OntologyAnalysisValidationTest {
     }
 
     @Test
-    void schemaRejectsUnknownBindingsWithoutCompatibilityOrSemanticDuplicate() {
+    void schemaPreservesUnknownTrackingAsOneWarningWithoutSemanticDuplicate() {
         JSONObject model = model();
         model.getJSONArray("actions").getJSONObject(0).put("implementation",
                 JSONObject.of("kind", "gateway-node", "gatewayFileId", "old", "nodeId", "old"));
         List<OntologyDiagnostic> diagnostics = service(Mockito.mock(OntologySourceScope.class),
                 new ImplementationValidator()).validate(model);
-        Assertions.assertTrue(diagnostics.stream().anyMatch(d -> "ONT-SCH-101".equals(d.getCode())));
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("ONT-IMPL-407", diagnostics.get(0).getCode());
+        Assertions.assertEquals("warning", diagnostics.get(0).getSeverity());
+        Assertions.assertEquals("$.actions[0].implementation", diagnostics.get(0).getPath());
+        Assertions.assertEquals(3, diagnostics.get(0).getSource().getJSONArray("details").size());
         Assertions.assertFalse(diagnostics.stream().anyMatch(d -> "ONT-REF-201".equals(d.getCode())));
     }
 
@@ -199,7 +203,7 @@ class OntologyAnalysisValidationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"dde-api:optApiId", "workflow:flowCode", "workflow:startApiId", "function:functionRef"})
-    void explicitImplementationRejectsWhitespaceIdentity(String pair) {
+    void explicitImplementationKeepsWhitespaceIdentityAsPendingTracking(String pair) {
         JSONObject model = model();
         String[] parts = pair.split(":");
         JSONObject implementation = JSONObject.of("kind", parts[0]);
@@ -207,8 +211,8 @@ class OntologyAnalysisValidationTest {
         implementation.put(parts[1], " \t ");
         model.getJSONArray("actions").getJSONObject(0).put("implementation", implementation);
         Assertions.assertTrue(new DefinitionSchemaValidator().validate(model).stream().anyMatch(d ->
-                "ONT-SCH-101".equals(d.getCode())
-                        && ("$.actions[0].implementation." + parts[1]).equals(d.getPath())));
+                "ONT-IMPL-407".equals(d.getCode()) && "warning".equals(d.getSeverity())
+                        && "$.actions[0].implementation".equals(d.getPath())));
     }
 
     private OntologyValidationService service(OntologySourceScope scope, ImplementationValidator implementation) {

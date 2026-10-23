@@ -7,6 +7,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.ontology.validation.OntologyJsonSchema;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -385,9 +386,19 @@ final class ProjectSnapshotReferences {
                 if (entry == null) continue;
                 String field = "links".equals(collection) ? "source" : "implementation";
                 JSONObject reference = object(entry.get(field), path + "." + field, collector);
-                source(reference, path + "." + field, collector);
-                if ("actions".equals(collection) && reference != null)
-                    collector.add("api", reference.get("startApiId"), path + ".implementation.startApiId", null);
+                if ("actions".equals(collection)) {
+                    // Pending metadata is preserved during import/export, never remapped as a verified reference.
+                    if (OntologyJsonSchema.hasCanonicalActionBinding(reference)) {
+                        String kind = reference.getString("kind");
+                        if ("dde-api".equals(kind)) collector.add("api", reference.get("optApiId"), path + ".implementation.optApiId", null);
+                        if ("workflow".equals(kind)) {
+                            collector.add("flow", reference.get("flowCode"), path + ".implementation.flowCode", reference.getString("version"));
+                            collector.add("api", reference.get("startApiId"), path + ".implementation.startApiId", null);
+                        }
+                    }
+                } else {
+                    source(reference, path + "." + field, collector);
+                }
                 if ("projections".equals(collection)) source(entry, path, collector);
             }
         }
@@ -402,7 +413,7 @@ final class ProjectSnapshotReferences {
             String path = prefix + ".functions[" + i + "]";
             JSONObject function = object(functions.get(i), path, collector);
             JSONObject implementation = function == null ? null : object(function.get("implementation"), path + ".implementation", collector);
-            if (implementation != null) collector.add("api", implementation.get("optApiId"), prefix + ".functions[" + i + "].implementation.optApiId", null);
+            if (implementation != null && "dde-api".equals(implementation.getString("kind"))) collector.add("api", implementation.get("optApiId"), prefix + ".functions[" + i + "].implementation.optApiId", null);
         }
         JSONArray policies = array(content.get("policies"), prefix + ".policies", collector);
         for (int i = 0; policies != null && i < policies.size(); i++) {

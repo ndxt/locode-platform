@@ -17,6 +17,7 @@ import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
+import net.locode.platform.ontology.validation.OntologyJsonSchema;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -350,7 +351,10 @@ public class OntologyManagerImpl implements OntologyManager {
         JSONArray actions = merged.getJSONArray("actions");
         if (actions != null) {
             for (int i = 0; i < actions.size(); i++) {
-                addSourceSnapshot(snapshots, actions.getJSONObject(i).getJSONObject("implementation"));
+                JSONObject implementation = actions.getJSONObject(i).getJSONObject("implementation");
+                if (OntologyJsonSchema.hasCanonicalActionBinding(implementation)) {
+                    addSourceSnapshot(snapshots, implementation);
+                }
             }
         }
         collectRequirementSnapshots(merged.getJSONObject("provenance"), snapshots);
@@ -400,13 +404,15 @@ public class OntologyManagerImpl implements OntologyManager {
         if (source == null) {
             return null;
         }
-        for (String field : new String[]{"tableId", "relationId", "optApiId", "flowCode", "pageId"}) {
-            String value = source.getString(field);
-            if (StringUtils.isNotBlank(value)) {
-                return value;
-            }
-        }
-        return null;
+        String field = switch (StringUtils.defaultString(source.getString("kind"))) {
+            case "table", "column" -> "tableId";
+            case "relation" -> "relationId";
+            case "dde-api" -> "optApiId";
+            case "workflow" -> "flowCode";
+            case "page" -> "pageId";
+            default -> null;
+        };
+        return field == null ? null : source.getString(field);
     }
 
     private void addDependency(List<OntologyDependency> rows, String ontologyId, int version,
@@ -538,26 +544,28 @@ public class OntologyManagerImpl implements OntologyManager {
             JSONObject implementation = action.getJSONObject("implementation");
             JSONObject security = action.getJSONObject("security");
 
-            if (implementation != null) {
-                if (StringUtils.isNotBlank(implementation.getString("optApiId"))) {
+            if (OntologyJsonSchema.hasCanonicalActionBinding(implementation)) {
+                String kind = implementation.getString("kind");
+                if ("dde-api".equals(kind)) {
                     addDependency(dependencyRows, ontologyId, version, "action", actionId,
                             "dde-api", implementation.getString("optApiId"),
                             "implementation", implementation.getString("version"));
                 }
-                if (StringUtils.isNotBlank(implementation.getString("flowCode"))) {
+                if ("workflow".equals(kind)) {
                     addDependency(dependencyRows, ontologyId, version, "action", actionId,
                             "workflow", implementation.getString("flowCode"),
                             "implementation", implementation.getString("version"));
                 }
-                if (StringUtils.isNotBlank(implementation.getString("functionRef"))) {
+                if ("function".equals(kind)) {
                     addDependency(dependencyRows, ontologyId, version, "action", actionId,
                             "function", implementation.getString("functionRef"),
                             "implementation", null);
                 }
             }
-            if (security != null && StringUtils.isNotBlank(security.getString("policy"))) {
+            if (security != null && security.get("policy") instanceof String policyId
+                    && StringUtils.isNotBlank(policyId)) {
                 addDependency(dependencyRows, ontologyId, version, "action", actionId,
-                        "policy", security.getString("policy"), "policy", null);
+                        "policy", policyId, "policy", null);
             }
             if (StringUtils.isNotBlank(action.getString("target"))) {
                 addDependency(dependencyRows, ontologyId, version, "action", actionId,

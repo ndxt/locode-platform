@@ -106,7 +106,6 @@ describe('ontology studio plugin', () => {
     expect(plugin.contributes?.bottomPanelTabs?.map((tab) => tab.label)).toEqual([
       '设计',
       '校验与发布',
-      '问题',
     ]);
     expect(plugin.contributes?.bottomPanelTabs?.[1]?.statusText).toBeUndefined();
     expect(plugin.contributes?.diagnosticProviders?.[0]?.fileTypes).toEqual(['ontology']);

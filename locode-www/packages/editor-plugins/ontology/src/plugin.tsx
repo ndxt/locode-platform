@@ -39,9 +39,8 @@ import {
   removeLifecycleTransitions,
 } from './model-edit';
 import { loadModelSources } from './model-sources';
-import { createOntologyValidationProvider, fileDiagnostics } from './validation-report';
-import { ValidationProblems } from './ValidationProblems';
-import { localDiagnosticTarget } from './diagnostic-target';
+import { canonical, createOntologyValidationProvider } from './validation-report';
+import type { OntologyDiagnostic } from './validation-report';
 import './ontology.css';
 
 export function ModelEditor({
@@ -86,7 +85,7 @@ export function ModelEditor({
     [requestInspector],
   );
   const onReveal = useCallback(
-    (target: string) => {
+    (target: string, diagnostic?: OntologyDiagnostic) => {
       doc.commitEdit();
       const [collection, index, child, property] = target.split(':');
       // Lifecycles have no graph node of their own; `lifecycles:{index}` targets
@@ -111,16 +110,34 @@ export function ModelEditor({
             }
           : {}),
         reveal: { target, sequence: (previous.reveal?.sequence ?? 0) + 1 },
+        diagnostic: diagnostic
+          ? {
+              target,
+              path: diagnostic.localPath ?? diagnostic.path,
+              code: diagnostic.code,
+              message: diagnostic.message,
+              source: diagnostic.source,
+              sequence: (previous.diagnostic?.sequence ?? 0) + 1,
+              validationFileId: fileId,
+            }
+          : undefined,
       }));
       onInspector();
       if (child === 'properties') requestBottomPanel?.('ontology-fields');
     },
-    [doc.commitEdit, session, onInspector, requestBottomPanel],
+    [doc.commitEdit, session, onInspector, requestBottomPanel, fileId],
   );
   const onJSON = useCallback(() => {
     doc.commitEdit();
     session.update({ view: 'json' });
   }, [doc.commitEdit, session]);
+  const diagnosticContent = useRef(doc.source);
+  useEffect(() => {
+    if (diagnosticContent.current !== doc.source) {
+      diagnosticContent.current = doc.source;
+      session.update({ diagnostic: undefined });
+    }
+  }, [doc.source, session]);
   const onChange = useCallback(
     (value: object) => doc.change(JSON.stringify(value, null, 2)),
     [doc.change],
@@ -283,20 +300,39 @@ export function ModelEditor({
     onInspector();
   }, [onInspector]);
   useLayoutEffect(() => {
+    const checkedSource = state.diagnostic?.validationFileId
+      ? store
+          .validation(state.diagnostic.validationFileId)
+          .getSnapshot()
+          .report?.sources.find((source) => source.fileId === fileId)
+      : undefined;
+    const diagnosticStale = Boolean(
+      state.diagnostic &&
+      (!checkedSource || canonical(checkedSource.definition) !== canonical(model)),
+    );
     store.setInspector(
       fileId,
       model ? (
         <ModelInspector
+          fileId={fileId}
           model={model}
           selected={state.selected[0]}
+          diagnostic={diagnosticStale ? undefined : state.diagnostic}
+          diagnosticStale={diagnosticStale}
           readOnly={doc.readOnly}
           onChange={onChange}
           onCreate={onCreate}
           commands={environment?.pluginContext?.commands}
+          pluginContext={environment?.pluginContext}
           onEditFields={editFields}
           onDialog={openDialog}
           onReveal={onReveal}
           onJSON={onJSON}
+          onSave={
+            environment?.pluginContext?.commands
+              ? () => environment.pluginContext!.commands!.execute('file.saveSchema')
+              : undefined
+          }
           beginEdit={doc.beginEdit}
           commitEdit={doc.commitEdit}
         />
@@ -312,13 +348,14 @@ export function ModelEditor({
     fileId,
     model,
     state.selected,
+    state.diagnostic,
     doc.readOnly,
     doc.beginEdit,
     doc.commitEdit,
     onChange,
     editFields,
     onCreate,
-    environment?.pluginContext?.commands,
+    environment?.pluginContext,
     openDialog,
     onReveal,
     onJSON,
@@ -330,7 +367,7 @@ export function ModelEditor({
     return loadModelSources(environment?.pluginContext, fileId, model);
   }, [environment?.pluginContext, fileId, model]);
   const onRevealExternal = useCallback(
-    async (targetFile: string, target?: string) => {
+    async (targetFile: string, target?: string, diagnostic?: OntologyDiagnostic) => {
       if (!environment?.pluginContext?.commands?.execute) {
         setCreationError(new OntologyUiError('plugin.fileOpenUnsupported', { file: targetFile }));
         return;
@@ -350,6 +387,17 @@ export function ModelEditor({
       const graphTarget = target && !target.startsWith('json') && !target.startsWith('lifecycles');
       next.update({
         view: graphTarget ? 'graph' : 'json',
+        diagnostic:
+          graphTarget && diagnostic
+            ? {
+                target: target!,
+                path: diagnostic.localPath ?? diagnostic.path,
+                code: diagnostic.code,
+                message: diagnostic.message,
+                sequence: (next.get().diagnostic?.sequence ?? 0) + 1,
+                validationFileId: fileId,
+              }
+            : undefined,
         ...(graphTarget
           ? {
               selected: [target!.split(':').slice(0, 2).join(':')],
@@ -365,24 +413,11 @@ export function ModelEditor({
             }
           : {}),
       });
+      if (diagnostic && graphTarget) onInspector();
     },
-    [environment?.pluginContext, store],
+    [environment?.pluginContext, store, onInspector, fileId],
   );
   const commands = environment?.pluginContext?.commands;
-  useEffect(
-    () =>
-      store.validation(fileId).setNavigator((item) => {
-        const report = store.validation(fileId).getSnapshot().report;
-        const source = report?.sources.find((candidate) => candidate.fileId === item.fileId);
-        if (!source) return;
-        const target = localDiagnosticTarget(item.localPath ?? item.path, source.definition);
-        if (source.fileId === fileId) {
-          if (target) onReveal(target);
-          else onJSON();
-        } else void onRevealExternal(source.fileId, target);
-      }),
-    [store, fileId, onReveal, onJSON, onRevealExternal],
-  );
   const refresh = useCallback(async () => {
     doc.commitEdit();
     const result = await commands?.execute?.('workspace.refreshRemote');
@@ -465,8 +500,8 @@ export function ModelEditor({
       <ModelReview
         onRender={renderReview}
         validation={store.validation(fileId)}
-        onRevealExternal={(targetFile, target) => {
-          void onRevealExternal(targetFile, target);
+        onRevealExternal={(targetFile, target, diagnostic) => {
+          void onRevealExternal(targetFile, target, diagnostic);
         }}
         onClearSources={onClearSources}
         onRemoveTransitions={onRemoveTransitions}
@@ -578,28 +613,6 @@ export function createOntologyStudioPlugin(
           render: ({ file }: BottomPanelTabRenderContext) =>
             file ? <OntologyBottom store={store} fileId={file.id ?? 'untitled'} tab={tab} /> : null,
         })),
-        {
-          id: 'problems',
-          get label() {
-            return ontologyText('validation.problems');
-          },
-          order: 0,
-          fileTypes: ['ontology'],
-          subscribe: store.subscribeValidation,
-          badgeCount: ({ file }: BottomPanelTabRenderContext) => {
-            if (!file?.id) return undefined;
-            const state = store.validation(file.id).getSnapshot();
-            return state.report
-              ? state.filter === 'module'
-                ? state.report.diagnostics.length
-                : fileDiagnostics(state.report, file.id).length
-              : undefined;
-          },
-          render: ({ file }: BottomPanelTabRenderContext) =>
-            file?.id ? (
-              <ValidationProblems validation={store.validation(file.id)} fileId={file.id} />
-            ) : null,
-        },
       ],
       inspectorTabs: [
         {
