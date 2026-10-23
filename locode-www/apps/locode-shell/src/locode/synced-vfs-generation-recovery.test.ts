@@ -28,7 +28,13 @@ describe('project generation recovery', () => {
   });
 
   async function fixture(
-    fixtureOptions: { ordinaryBlock?: boolean; allowFreshCommit?: boolean } = {},
+    fixtureOptions: {
+      ordinaryBlock?: boolean;
+      allowFreshCommit?: boolean;
+      stalledBootstrap?: boolean;
+      sendingCommit?: boolean;
+      preparingDelete?: boolean;
+    } = {},
   ) {
     const projectId = 'generation-recovery';
     const base = new IndexedDBFileSystemAdapter();
@@ -41,7 +47,7 @@ describe('project generation recovery', () => {
     await base.putFileSyncState(projectId, {
       fileId: 'local-copy',
       fileType: 'md',
-      status: 'recovery',
+      status: fixtureOptions.sendingCommit ? 'pending' : 'recovery',
       localRevision: 3,
       updatedAt: 1,
     });
@@ -64,6 +70,23 @@ describe('project generation recovery', () => {
       nextAttemptAt: 0,
       payload: { operationId: 'original-job', baseRevision: '4', operations: [] },
     } as unknown as WorkspaceOutboxRecord;
+    if (fixtureOptions.sendingCommit || fixtureOptions.preparingDelete) {
+      record.expectedGeneration = '1';
+      Object.assign(record.payload as Record<string, unknown>, { expectedGeneration: '1' });
+      await base.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:generation',
+        value: '1',
+        updatedAt: 1,
+      });
+    }
+    if (fixtureOptions.preparingDelete) {
+      record.state = 'preparing';
+      record.aggregateIds = ['deleted-file'];
+      record.localRevisions = { 'deleted-file': 0 };
+      Object.assign(record.payload as Record<string, unknown>, {
+        operations: [{ kind: 'delete', nodeId: 'deleted-file' }],
+      });
+    }
     await base.putOutboxRecord(projectId, record);
     if (fixtureOptions.ordinaryBlock) {
       await base.deleteOutboxRecord(projectId, record.id);
@@ -83,9 +106,29 @@ describe('project generation recovery', () => {
       orphanReason: 'old-recovery',
     });
     let generation = '1';
+    let bootstrapSignal: AbortSignal | undefined;
+    let releaseBootstrap: (() => void) | undefined;
+    let markBootstrapStarted!: () => void;
+    const bootstrapStarted = new Promise<void>((resolve) => {
+      markBootstrapStarted = resolve;
+    });
+    let markCommitStarted!: () => void;
+    const commitStarted = new Promise<void>((resolve) => {
+      markCommitStarted = resolve;
+    });
+    let markPreparingRead!: () => void;
+    const preparingReadStarted = new Promise<void>((resolve) => {
+      markPreparingRead = resolve;
+    });
+    let releasePreparingRead!: () => void;
+    const preparingReadGate = new Promise<void>((resolve) => {
+      releasePreparingRead = resolve;
+    });
+    let commitSignal: AbortSignal | undefined;
     const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
-      if (path.endsWith('/snapshot'))
-        return {
+      if (path.endsWith('/snapshot')) {
+        if (fixtureOptions.preparingDelete && !bootstrapSignal) bootstrapSignal = options?.signal;
+        const response = {
           applicationId: projectId,
           mode: 'v2',
           generation,
@@ -120,6 +163,16 @@ describe('project generation recovery', () => {
             minRetainedRevision: '1',
           },
         };
+        if (fixtureOptions.stalledBootstrap && !releaseBootstrap) {
+          bootstrapSignal = options?.signal;
+          // Deliberately ignore AbortSignal to model a stalled ordinary client request.
+          return new Promise<unknown>((resolve) => {
+            releaseBootstrap = () => resolve(response);
+            markBootstrapStarted();
+          });
+        }
+        return response;
+      }
       if (path.endsWith('/changes'))
         return {
           applicationId: projectId,
@@ -152,6 +205,19 @@ describe('project generation recovery', () => {
             },
           ],
         };
+      if (
+        path.endsWith('/commit') &&
+        fixtureOptions.sendingCommit &&
+        (options!.body as WorkspaceSyncCommitCommand).operationId === record.id
+      ) {
+        commitSignal = options?.signal;
+        return new Promise<never>((_resolve, reject) => {
+          commitSignal!.addEventListener('abort', () => reject(commitSignal!.reason), {
+            once: true,
+          });
+          markCommitStarted();
+        });
+      }
       if (path.endsWith('/commit') && fixtureOptions.allowFreshCommit) {
         const command = options!.body as WorkspaceSyncCommitCommand;
         return {
@@ -172,6 +238,18 @@ describe('project generation recovery', () => {
       }
       throw new Error(`Unexpected request: ${path} ${options?.method ?? 'GET'}`);
     });
+    if (fixtureOptions.preparingDelete) {
+      const getNode = base.getNode.bind(base);
+      let paused = false;
+      vi.spyOn(base, 'getNode').mockImplementation(async (...args) => {
+        if (args[1] === 'deleted-file' && !paused) {
+          paused = true;
+          markPreparingRead();
+          await preparingReadGate;
+        }
+        return getNode(...args);
+      });
+    }
     const create = () => {
       const adapter = new LocodeSyncedVfsAdapter({
         applicationId: projectId,
@@ -183,7 +261,10 @@ describe('project generation recovery', () => {
     };
     const adapter = create();
     await adapter.initialize(projectId);
-    await adapter.getSyncSummary(projectId);
+    if (fixtureOptions.preparingDelete) await preparingReadStarted;
+    else if (fixtureOptions.stalledBootstrap) await bootstrapStarted;
+    else await adapter.captureReadyProjectGeneration(projectId).catch(() => undefined);
+    if (fixtureOptions.sendingCommit) await commitStarted;
     return {
       projectId,
       base,
@@ -191,6 +272,10 @@ describe('project generation recovery', () => {
       create,
       request,
       record,
+      bootstrapSignal: () => bootstrapSignal,
+      releaseBootstrap: () => releaseBootstrap?.(),
+      releasePreparingRead,
+      commitSignal: () => commitSignal,
       changeGeneration: () => {
         generation = '2';
       },
@@ -268,20 +353,179 @@ describe('project generation recovery', () => {
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
   });
 
-  it('rejects a remote generation race without adopting its new generation', async () => {
+  it('rejects a final local state race without replacing the cache or archiving stale evidence', async () => {
     const f = await fixture();
-    const original = f.request.getMockImplementation()!;
-    let snapshots = 0;
-    f.request.mockImplementation(async (path, options) => {
-      if (path.endsWith('/snapshot') && ++snapshots === 2) f.changeGeneration();
-      return original(path, options);
-    });
-    await expect(f.adapter.recoverWorkspace(f.projectId, { source: 'remote' })).rejects.toThrow(
-      '远端项目',
+    const apply = f.base.applyWorkspaceRecovery.bind(f.base);
+    vi.spyOn(f.base, 'applyWorkspaceRecovery').mockImplementationOnce(
+      async (projectId, request) => {
+        await f.base.putFileSyncState(projectId, {
+          fileId: 'new-dirty-file',
+          status: 'recovery',
+          localRevision: 1,
+          updatedAt: 2,
+        });
+        return apply(projectId, request);
+      },
     );
+    await expect(
+      f.adapter.recoverWorkspace(f.projectId, { source: 'remote' }),
+    ).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+    });
     expect(await f.base.readFile(f.projectId, 'local-copy')).toBe('unsynchronized source');
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
     expect(await f.base.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBeUndefined();
+    expect(await f.base.getFileSyncState(f.projectId, 'new-dirty-file')).toMatchObject({
+      localRevision: 1,
+    });
+    expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+  });
+
+  it.each(['local', 'remote'] as const)(
+    'recovers from %s independently of a stalled ordinary bootstrap and ignores its late response',
+    async (source) => {
+      const f = await fixture({ stalledBootstrap: true });
+      f.request.mockClear();
+      const backup = await f.adapter.recoverWorkspace(f.projectId, {
+        source,
+        fileIds: ['local-copy'],
+        localContents: { 'local-copy': '' },
+      });
+      expect(f.bootstrapSignal()?.aborted).toBe(true);
+      expect(f.request.mock.calls.map(([path]) => path.split('/').at(-1))).toEqual(['snapshot']);
+      expect(backup.outbox).toEqual([f.record]);
+      expect(backup.files.find((file) => file.fileId === 'local-copy')).toMatchObject({
+        local: 'unsynchronized source',
+        working: '',
+      });
+      const beforeLateResponse = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
+      if (source === 'local') {
+        const copy = beforeLateResponse.find((node) => node.id !== 'remote-node')!;
+        expect(copy.id).not.toBe('local-copy');
+        expect(await f.base.readFile(f.projectId, copy.id)).toBe('');
+      } else expect(beforeLateResponse.map((node) => node.id)).toEqual(['remote-node']);
+      f.releaseBootstrap();
+      await f.adapter.getSyncSummary(f.projectId);
+      expect((await f.base.getWorkspaceSnapshot(f.projectId)).nodes).toEqual(beforeLateResponse);
+      expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+      expect(await f.base.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('1');
+      expect(() => f.adapter.captureProjectGeneration(f.projectId)).toThrow();
+    },
+  );
+
+  it('interrupts an active HTTP send and archives its exact sending record with the working copy', async () => {
+    const f = await fixture({ sendingCommit: true });
+    const sending = (await f.base.listOutboxRecords(f.projectId)).find(
+      (record) => record.id === f.record.id,
+    )!;
+    expect(sending.state).toBe('sending');
+    expect(f.commitSignal()?.aborted).toBe(false);
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: ['local-copy'],
+      localContents: { 'local-copy': 'working during send' },
+    });
+    expect(f.commitSignal()?.aborted).toBe(true);
+    expect(backup.outbox).toEqual([sending]);
+    expect(backup.files.find((file) => file.fileId === 'local-copy')).toMatchObject({
+      local: 'unsynchronized source',
+      working: 'working during send',
+      state: { status: 'syncing' },
+    });
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.id !== 'remote-node')!;
+    expect(await f.base.readFile(f.projectId, copy.id)).toBe('working during send');
+    expect(f.request.mock.calls.filter(([path]) => path.endsWith('/commit'))).toHaveLength(1);
+  });
+
+  it('cancels a paused bootstrap preparing check before it can requeue an archived original job', async () => {
+    const f = await fixture({ preparingDelete: true });
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
+    const queued = vi.spyOn(f.base, 'putOutboxRecord');
+    const signal = f.bootstrapSignal()!;
+    const cancelled = new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    const recovery = f.adapter.recoverWorkspace(f.projectId, {
+      source: 'remote',
+      localContents: { 'local-copy': 'working before bootstrap cancellation' },
+    });
+    try {
+      await cancelled;
+    } finally {
+      f.releasePreparingRead();
+    }
+    const backup = await recovery;
+    expect(signal.aborted).toBe(true);
+    expect(backup.outbox).toEqual([f.record]);
+    expect(backup.files.find((file) => file.fileId === 'local-copy')).toMatchObject({
+      local: 'unsynchronized source',
+      working: 'working before bootstrap cancellation',
+    });
+    expect(backup.files).toContainEqual({ fileId: 'deleted-file' });
+    expect(
+      queued.mock.calls.some(
+        ([, record]) => record.id === f.record.id && record.state === 'pending',
+      ),
+    ).toBe(false);
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    f.adapter.dispose();
+    f.request.mockClear();
+    const reopened = f.create();
+    await reopened.captureReadyProjectGeneration(f.projectId);
+    await reopened.flushPendingChanges(f.projectId);
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+    expect(
+      (await reopened.listSyncRecoveryBackups(f.projectId)).find((item) => item.id === backup.id),
+    ).toEqual(backup);
+  });
+
+  it('restarts ordinary bootstrap after recovery fails without waiting for its cancelled old request', async () => {
+    const f = await fixture({ stalledBootstrap: true });
+    f.request.mockClear();
+    f.request.mockRejectedValueOnce(new Error('recovery snapshot unavailable'));
+    await expect(f.adapter.recoverWorkspace(f.projectId, { source: 'remote' })).rejects.toThrow(
+      'recovery snapshot unavailable',
+    );
+    try {
+      await vi.waitFor(
+        () => {
+          expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(
+            2,
+          );
+        },
+        { timeout: 100, interval: 5 },
+      );
+      expect(f.bootstrapSignal()?.aborted).toBe(true);
+      expect(await f.base.readFile(f.projectId, 'local-copy')).toBe('unsynchronized source');
+      expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
+      expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+    } finally {
+      f.releaseBootstrap();
+    }
+  });
+
+  it('retains a recovered fresh copy when the server changes generation before cold reopening', async () => {
+    const f = await fixture({ allowFreshCommit: true });
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: ['local-copy'],
+      localContents: { 'local-copy': 'saved working copy' },
+    });
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.id !== 'remote-node')!;
+    f.adapter.dispose();
+    f.changeGeneration();
+    f.request.mockClear();
+    const reopened = f.create();
+    await expect(reopened.captureReadyProjectGeneration(f.projectId)).rejects.toMatchObject({
+      code: 'PROJECT_GENERATION_CHANGED',
+    });
+    expect(await f.base.readFile(f.projectId, copy.id)).toBe('saved working copy');
+    expect(await f.base.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('1');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    expect(backup.outbox).toEqual([f.record]);
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
   });
 
   it.each(['latest unsaved source', ''])(

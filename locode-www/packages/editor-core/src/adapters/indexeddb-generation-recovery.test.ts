@@ -456,7 +456,45 @@ it('archives original local/working bodies, orphan records and jobs before repla
   );
 });
 
-it.each(['generation', 'revision', 'state', 'queue', 'conflict', 'body', 'base'] as const)(
+it.each(['missing', 'stale'] as const)(
+  'archives verified raw queue and conflicts when caller backup evidence is %s',
+  async (evidence) => {
+    const { vfs, request, record, conflict } = await fixture();
+    // The full state snapshot is authoritative, not a second revision projection.
+    request.expectedLocalRevisions = { db: -1 };
+    if (evidence === 'missing') {
+      delete request.backup.outbox;
+      delete request.backup.conflicts;
+    } else {
+      request.backup.outbox = [{ ...record, payload: { stale: true } }];
+      request.backup.conflicts = [{ ...conflict, local: 'stale evidence' }];
+    }
+    await vfs.applyWorkspaceRecovery(projectId, request);
+    const backup = (await vfs.listSyncRecoveryBackups(projectId)).find(
+      (item) => item.id === request.backup.id,
+    )!;
+    expect(backup.outbox).toEqual([record]);
+    expect(backup.conflicts).toEqual([conflict]);
+    expect(backup.files.find((file) => file.fileId === 'db')).toMatchObject({
+      local: { tables: ['local'] },
+      working: { tables: ['unsaved editor'] },
+      state: { status: 'recovery', localRevision: 2 },
+    });
+    expect(await vfs.listOutboxRecords(projectId)).toEqual([]);
+    expect(await vfs.listWorkspaceConflicts(projectId)).toEqual([]);
+  },
+);
+
+it.each([
+  'generation',
+  'revision',
+  'state',
+  'local-revision',
+  'queue',
+  'conflict',
+  'body',
+  'base',
+] as const)(
   'rejects a concurrent %s change without archiving or replacing any record',
   async (race) => {
     const { vfs, request, record, conflict } = await fixture();
@@ -473,6 +511,15 @@ it.each(['generation', 'revision', 'state', 'queue', 'conflict', 'body', 'base']
         localRevision: 1,
         updatedAt: 2,
       });
+    if (race === 'local-revision') {
+      request.expectedLocalRevisions = {};
+      await vfs.putFileSyncState(projectId, {
+        ...request.expectedFileStates![0]!,
+        localRevision: 3,
+      });
+      // Isolate the complete-state guard from the projected-node guard.
+      request.expectedNodes = (await vfs.getWorkspaceSnapshot(projectId)).nodes;
+    }
     if (race === 'queue')
       await vfs.putOutboxRecord(projectId, {
         ...record,

@@ -7,23 +7,23 @@
 
 ## 工作区同步恢复与 ER 加载（2026-10-23）
 
-同步与备份的统一说明见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。本机备份入口本轮定向验证：Preview 面板及比较 helper 43 项、FileExplorer 97 项通过；React 备份聚合及真实适配器恢复的隔离测试 22 项通过，覆盖模块 working 为空、完整包新身份恢复、旧任务不回放、冷重开与全量拉取后派生目录/模块保留、不完整版本拒绝、空 Markdown 正文恢复。React 缺失模块补读及现有同步回归 3 文件 84 项通过，异常写门禁不再阻止干净缓存补读，迟到写入仍检查代数和 owner。Shell、Preview 类型检查通过。
+策略与实现入口统一见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。本次最终验证：
 
-后续真实浏览器验收按用户要求切换到 `P78treq7`：合同测试库表结构正常显示；同步异常为 0 时仍可进入“同步问题与本机备份”，顶部跳转、独立数量及本机存储说明可见。该项目当前备份数为 0，未为验证而覆盖业务文件；历史恢复的写入验证使用隔离 IndexedDB 与模拟后台，不宣称在此业务项目完成过备份恢复。
+| 范围                   | 结果                           |
+| ---------------------- | ------------------------------ |
+| Shell 全包             | 64 文件、1112 项通过           |
+| Core 全包              | 29 文件、427 项通过            |
+| Preview 恢复面板与比较 | 52 项通过                      |
+| editor-ui 恢复与 host  | 109 项通过                     |
+| 类型检查               | Shell、Preview、editor-ui 通过 |
 
-本机定向 Vitest 验证了代数受阻时只读比较、全工作区备份与基线替换的原子性、目录/正文/队列/冲突及代数变化时拒绝恢复、备份失败回滚、未保存版本独立保留、跨标签同文件脏会话保护，以及恢复后的关联重建。覆盖位于 Shell 的 `workspace-sync-inspection`、`synced-vfs-generation-recovery`、`workspace-sync-recovery`、`workspace-project-generation`，Core 的 `indexeddb-generation-recovery`、`indexeddb-recovery-cleanup`、`indexeddb-generation`、`workspace-maintenance`，以及 Preview 的 `WorkspaceRecoveryPanel` 测试。
+覆盖 8 类写入口的 shared/exclusive 锁顺序、陈旧 revision 拒写、同代数恢复后旧实例落盘前冻结、普通门禁下保留本地保存、卡住的 bootstrap 独立恢复、发送中止后原请求与 working 归档、取消 preparing 恢复不重新入队、失败恢复重新初始化、备份失败原子回滚及冷重开后完整 React 包保留。锁环测试先在旧实现上复现，再验证新实现完成。原先把状态查询当作初始化等待的测试改为显式 ready 等待，原业务断言保留；`getSyncDetails` 只读本地。
 
-统一入口为 `recoverWorkspace`，明确选择 `source: local | remote` 后备份、原子重建并冷重载。普通同步按钮受门禁时仍有这两个兜底入口；local 以全新 ID/无旧远端身份保留所选正文与完整 React 包，刷新后同步为新草稿，不覆盖已有远端或发布。Preview 测试覆盖普通动作均受阻时仍可选择源、远端失败后保留本地导出、隐藏 working 会话归档与新增隐藏编辑的竞态拒绝，以及批量普通远端恢复/残留清理的已核验条件和未知条件禁用。
+检查与比较覆盖普通文档及 React 整包的更新时间、UTF-8 大小、空正文与缺失正文、模块 working 补齐、网络失败保留本地、101 项按 100/1 分批与局部失败保留、关联远端缺失时拒绝隐式删除、React 畸形正文不可恢复，以及同步状态失败或远端检查未返回时本地选择仍可用。检查结果不写缓存、队列或冲突，不增加持久恢复状态。
 
-`synced-vfs-recovery-inspection` 与 `workspace-sync-inspection` 定向共 20 项通过：8 类普通文档及 React 整包的本地/远端更新时间、UTF-8 序列化字节数、空正文 0 字节、缺失模块不冒充完整包；网络不可达仍返回本地信息，正文存储失败保留具体原因，非法远端身份仅供失败预览且重建拒绝执行，所有检查不改变原正文/队列/冲突/代数。`WorkspaceRecoveryPanel` 与 `workspace-conflict-comparison` 定向共 38 项通过，其中比较 helper 10 项覆盖 UI 保留可用另一版、默认 MCP 继续抛出读取错误、React 模块 working 补齐缺失磁盘正文、无法组包时保留远端及具体原因，以及仅模块未保存时更新时间为未知。运行入口分别为 Shell 的 `test src/locode/synced-vfs-recovery-inspection.test.ts src/locode/workspace-sync-inspection.test.ts` 与 Preview 的 `test src/components/WorkspaceRecoveryPanel.test.tsx src/workspace-conflict-comparison.test.ts`。
+指定浏览器项目 `P78treq7` 已验证合同测试库画布、API 远端比较和数据库设计双端比较。数据库设计两端正文均可用，显示各自更新时间及 1,066,401 B 大小；顶部本地/远端兜底可用，157 文件批量区默认折叠，备份数为 0。真实项目仅查看与比较，没有执行项目重建、发布或清理；异常与写入恢复由隔离 IndexedDB/模拟后台测试验证。
 
-项目代数 CAS 与 React 缓存保护另由 `indexeddb-hydration-generation`、`indexeddb-generation-recovery`、`synced-vfs-react-module-hydration` 覆盖：重建后拒绝旧实例迟到写入、原子安装源码/模块与基线、不覆盖新的本地模块编辑。部分读取或批次失败保留实际错误及可用另一版，不能用跳过项减少证明全部恢复成功。
-
-本轮最终 Core 全包 29 文件、424 项通过；统一重建 9 项回归包含 React 冷重开后派生目录及空模块正文保留、仅 owner 新身份整包同步且无残留模块恢复提示。纯 metadata 镜像另有 10 项回归，覆盖远端缺席时移除镜像、存在正文/修改/任务/冲突/working 时保留，以及旧恢复条目须由开发人员明确选择处理。
-
-浏览器使用独立项目与 IndexedDB 作用域执行了真实恢复面板和真实原子事务，后台为内存接口夹具：本地选择保留空 Markdown working 和不同于落盘版本的页面 working；重开后只发送新身份、`publish=false` 的草稿请求。远端选择归档原正文、working 和旧请求，未发送写入。实际 `P5r46zx8` 已验证普通 Markdown 正文加载及新恢复入口；没有在该项目代替开发人员选择版本或清理旧条目。
-
-`database-resource-host` 测试验证最多 8 张表并发、逆序完成后保持原顺序、切换工作区后停止新读取并拒绝迟到结果。Core、Shell、Preview 类型检查及相关文件格式检查通过。真实本机浏览器完成恢复后，231 表设计文件成功显示表和字段，加载状态结束；恢复前 422 个节点、394 份正文、190 条同步状态及 2 条冲突逐项核对保留于恢复副本。此次验证没有执行结构发布或业务数据写入；快照先绘制与后台增量核验尚未实现。
+ER 的 `database-resource-host` 测试验证最多 8 张表并发、逆序完成后保持原顺序、切换工作区停止新读取并拒绝迟到结果。设计文件先绘制快照再后台增量核验尚未实现，不将并发加载视为该功能已完成。
 
 本轮机器资产迁移：
 

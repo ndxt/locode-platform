@@ -15,6 +15,7 @@ import type {
   WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import { isWorkspaceSyncedFileType } from '@shenbi/editor-core';
 import {
   listLocodeModules,
   type LocodeModuleInfo,
@@ -174,10 +175,12 @@ export function WorkspaceRecoveryPanel(props: {
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
     content?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+    preview?: WorkspaceSyncRecoveryPreview,
   ): Promise<boolean>;
   onResolveBatch?(
     fileIds: string[],
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
+    previews?: WorkspaceSyncRecoveryPreview[],
   ): Promise<BatchResult>;
   onRetry(): Promise<void>;
   onClose(): void;
@@ -192,8 +195,11 @@ export function WorkspaceRecoveryPanel(props: {
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [batchResult, setBatchResult] = useState<BatchResult>();
   const [copies, setCopies] = useState<WorkspaceSyncRecoveryBackup[]>([]);
-  const [comparison, setComparison] =
+  const [remoteComparison, setComparison] =
     useState<Awaited<ReturnType<typeof readWorkspaceConflictComparison>>>();
+  const [localVersions, setLocalVersions] = useState<
+    Record<string, Awaited<ReturnType<typeof readWorkspaceConflictComparison>>>
+  >({});
   const [batchPreviews, setBatchPreviews] = useState<
     Record<string, { preview?: WorkspaceSyncRecoveryPreview; error?: string }>
   >({});
@@ -216,6 +222,7 @@ export function WorkspaceRecoveryPanel(props: {
     setCheckedIds([]);
     setBatchResult(undefined);
     setComparison(undefined);
+    setLocalVersions({});
     setError('');
     setNotice('');
     setDetails(undefined);
@@ -225,6 +232,40 @@ export function WorkspaceRecoveryPanel(props: {
     setModules([]);
     setModuleId(undefined);
     if (!open) return;
+    if (vfs.recoverWorkspace) {
+      void vfs
+        .listTree(projectId)
+        .then(async (nodes) => {
+          const localFiles = nodes.filter(
+            (node) => node.type === 'file' && isWorkspaceSyncedFileType(node.fileType),
+          );
+          const names = new Map(localFiles.map((node) => [node.id, node.name]));
+          for (const id of props.getWorkingFileIds?.() ?? []) {
+            const owner = nodes.find(
+              (node) =>
+                node.fileType === 'react-page' &&
+                getReactPageRecoveryNodes(nodes, node).some((member) => member.id === id),
+            );
+            const selectedId = owner?.id ?? id;
+            if (!names.has(selectedId)) {
+              const candidate = owner ?? (await vfs.getNode(projectId, selectedId));
+              if (candidate?.type === 'file' && isWorkspaceSyncedFileType(candidate.fileType))
+                names.set(selectedId, candidate.name);
+            }
+          }
+          if (current !== epoch.current) return;
+          const available = [...names].map(([value, label]) => ({ value, label }));
+          setFiles((previous) => [
+            ...previous,
+            ...available.filter((file) => !previous.some((item) => item.value === file.value)),
+          ]);
+          setSelected((previous) => previous ?? props.fileId ?? available[0]?.value);
+        })
+        .catch((cause) => {
+          if (current === epoch.current)
+            setError(() => String(cause instanceof Error ? cause.message : cause));
+        });
+    }
     void Promise.resolve()
       .then(() => vfs.listSyncRecoveryBackups?.(projectId))
       .then((backups) => {
@@ -256,8 +297,14 @@ export function WorkspaceRecoveryPanel(props: {
       );
       if (current !== epoch.current) return;
       setDetails(next);
-      setFiles(names);
-      setSelected(props.fileId && ids.includes(props.fileId) ? props.fileId : ids[0]);
+      setFiles((previous) => [...names, ...previous.filter((file) => !ids.includes(file.value))]);
+      setSelected((previous) =>
+        props.fileId && ids.includes(props.fileId)
+          ? props.fileId
+          : previous && ids.includes(previous)
+            ? previous
+            : (ids[0] ?? previous),
+      );
     })().catch((cause) => {
       if (current === epoch.current)
         setError(() => String(cause instanceof Error ? cause.message : cause));
@@ -270,16 +317,16 @@ export function WorkspaceRecoveryPanel(props: {
     let active = true;
     setComparison(undefined);
     setModuleId(undefined);
-    if (!open || !selected) return;
+    const preview = selected ? batchPreviews[selected]?.preview : undefined;
+    if (!open || !selected || !preview) return;
     void (async () => {
       const compared = await readWorkspaceConflictComparison({
         vfs,
         projectId,
         fileId: selected,
+        preview,
         getWorkingContent: props.getWorkingContent,
         allowUnavailableVersions: true,
-        getLocalContentAvailability: (id) =>
-          details?.fileIssues?.find((issue) => issue.fileId === id)?.localContentAvailable,
         assertScope: () => {
           if (!active) throw createDisplayError(() => previewText('comparisonCanceled'));
         },
@@ -291,27 +338,86 @@ export function WorkspaceRecoveryPanel(props: {
     return () => {
       active = false;
     };
-  }, [open, selected, projectId, vfs, revision, details]);
+  }, [open, selected, projectId, vfs, batchPreviews]);
   useEffect(() => {
     let active = true;
     setBatchPreviews({});
-    if (!open || !checkedIds.length || !vfs.inspectSyncRecovery) return;
-    void Promise.all(
-      checkedIds.map(async (id) => {
-        try {
-          const preview = await vfs.inspectSyncRecovery!(projectId, id);
-          return [id, { preview }] as const;
-        } catch (cause) {
-          return [id, { error: String(cause instanceof Error ? cause.message : cause) }] as const;
+    const ids = [...new Set([...(selected ? [selected] : []), ...checkedIds])];
+    if (!open || !ids.length || !vfs.inspectSyncRecovery) return;
+    void (async () => {
+      if (vfs.inspectSyncRecoveries) {
+        const previews = await vfs.inspectSyncRecoveries(projectId, ids);
+        return previews.map((preview) => [preview.fileId, { preview }] as const);
+      }
+      return Promise.all(
+        ids.map(async (id) => {
+          try {
+            const preview = await vfs.inspectSyncRecovery!(projectId, id);
+            return [id, { preview }] as const;
+          } catch (cause) {
+            return [id, { error: String(cause instanceof Error ? cause.message : cause) }] as const;
+          }
+        }),
+      );
+    })().then(
+      (items) => {
+        if (active) setBatchPreviews(Object.fromEntries(items));
+      },
+      (cause) => {
+        if (active) {
+          const error = String(cause instanceof Error ? cause.message : cause);
+          setBatchPreviews(Object.fromEntries(ids.map((id) => [id, { error }])));
+          setError(() => error);
         }
-      }),
-    ).then((items) => {
-      if (active) setBatchPreviews(Object.fromEntries(items));
-    });
+      },
+    );
     return () => {
       active = false;
     };
-  }, [open, checkedIds, projectId, vfs, revision, details]);
+  }, [open, selected, checkedIds, projectId, vfs, revision, details]);
+  useEffect(() => {
+    let active = true;
+    setLocalVersions({});
+    const ids = [...new Set([...(selected ? [selected] : []), ...checkedIds])];
+    if (!open || !vfs.recoverWorkspace || !ids.length || !vfs.inspectSyncRecovery) return;
+    void (async () => {
+      const previews = vfs.inspectSyncRecoveries
+        ? await vfs.inspectSyncRecoveries(projectId, ids, { localOnly: true })
+        : await Promise.all(
+            ids.map((id) => vfs.inspectSyncRecovery!(projectId, id, { localOnly: true })),
+          );
+      return Promise.all(
+        previews.map(
+          async (preview) =>
+            [
+              preview.fileId,
+              await readWorkspaceConflictComparison({
+                vfs,
+                projectId,
+                fileId: preview.fileId,
+                preview,
+                getWorkingContent: props.getWorkingContent,
+                allowUnavailableVersions: true,
+                assertScope: () => {
+                  if (!active) throw createDisplayError(() => previewText('comparisonCanceled'));
+                },
+              }),
+            ] as const,
+        ),
+      );
+    })().then(
+      (versions) => {
+        if (active) setLocalVersions(Object.fromEntries(versions));
+      },
+      (cause) => {
+        if (active) setError(() => String(cause instanceof Error ? cause.message : cause));
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [open, selected, checkedIds, projectId, vfs, revision]);
+  const comparison = remoteComparison ?? (selected ? localVersions[selected] : undefined);
   const selectedIssue = details?.fileIssues?.find((issue) => issue.fileId === selected);
   const checkedMayHaveLocal = checkedIds.some(
     (id) =>
@@ -351,21 +457,12 @@ export function WorkspaceRecoveryPanel(props: {
   };
   const reason =
     selectedIssue?.message ?? details?.summary.blocked?.message ?? details?.summary.lastError;
-  const workspaceRecoveryAvailable = Boolean(
-    vfs.recoverWorkspace &&
-    (details?.summary.blocked ||
-      details?.summary.failed ||
-      details?.summary.conflicts ||
-      details?.summary.recoveryRequired ||
-      details?.fileIssues?.length ||
-      files.length),
-  );
+  const workspaceRecoveryAvailable = Boolean(vfs.recoverWorkspace);
   const localFallbackFileIds = (checkedIds.length ? checkedIds : selected ? [selected] : []).filter(
     (id) =>
-      props.getWorkingContent(id) !== undefined ||
-      (id === selected
-        ? comparison?.local !== undefined
-        : batchPreviews[id]?.preview?.localVersion?.available === true),
+      localVersions[id]?.local !== undefined &&
+      localVersions[id]?.node?.type === 'file' &&
+      isWorkspaceSyncedFileType(localVersions[id]?.node?.fileType),
   );
   useEffect(() => {
     let active = true;
@@ -449,7 +546,11 @@ export function WorkspaceRecoveryPanel(props: {
       if (current === epoch.current) {
         setDetails(next);
         setCopies(backups);
-        setFiles(names);
+        setFiles((previous) =>
+          vfs.recoverWorkspace
+            ? [...names, ...previous.filter((file) => !ids.includes(file.value))]
+            : names,
+        );
         setCheckedIds((previous) => previous.filter((id) => ids.includes(id)));
         setSelected((previous) => (previous && ids.includes(previous) ? previous : ids[0]));
       }
@@ -481,7 +582,11 @@ export function WorkspaceRecoveryPanel(props: {
           );
           if (current !== epoch.current) return;
           setDetails(next.value);
-          setFiles(names);
+          setFiles((previous) =>
+            vfs.recoverWorkspace
+              ? [...names, ...previous.filter((file) => !ids.includes(file.value))]
+              : names,
+          );
           setCheckedIds((previous) => previous.filter((id) => ids.includes(id)));
           setSelected((previous) => (previous && ids.includes(previous) ? previous : ids[0]));
         }
@@ -492,7 +597,14 @@ export function WorkspaceRecoveryPanel(props: {
   };
   const runBatch = (resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') =>
     run(
-      () => props.onResolveBatch!(checkedIds, resolution),
+      () =>
+        props.onResolveBatch!(
+          checkedIds,
+          resolution,
+          checkedIds.flatMap((id) =>
+            batchPreviews[id]?.preview ? [batchPreviews[id]!.preview!] : [],
+          ),
+        ),
       () =>
         resolution === 'accept-deletion'
           ? previewText(
@@ -579,6 +691,7 @@ export function WorkspaceRecoveryPanel(props: {
         };
       },
       comparison?.remoteRevisions,
+      comparison?.preview,
     );
   };
   return (
@@ -714,7 +827,10 @@ export function WorkspaceRecoveryPanel(props: {
         style={{ width: '100%', marginBottom: 12 }}
       />
       {props.onResolveBatch && files.length > 0 && (
-        <div style={{ marginBottom: 12 }}>
+        <details style={{ marginBottom: 12 }}>
+          <summary style={{ cursor: 'pointer', marginBottom: 8 }}>
+            {previewText('batchFileSelectionCount', { count: files.length })}
+          </summary>
           <Checkbox
             disabled={busy}
             checked={checkedIds.length === files.length}
@@ -773,7 +889,7 @@ export function WorkspaceRecoveryPanel(props: {
               </Typography.Paragraph>
             </div>
           )}
-        </div>
+        </details>
       )}
       {batchResult && !batchResult.cancelled && (
         <Alert
@@ -883,7 +999,13 @@ export function WorkspaceRecoveryPanel(props: {
           onClick={() =>
             void run(
               () =>
-                props.onResolve(selected!, 'keep-local', undefined, comparison?.remoteRevisions),
+                props.onResolve(
+                  selected!,
+                  'keep-local',
+                  undefined,
+                  comparison?.remoteRevisions,
+                  comparison?.preview,
+                ),
               () => previewText('localContentWasKeptAndTheBackendDraftWasConfirmed'),
               true,
             )
@@ -903,7 +1025,13 @@ export function WorkspaceRecoveryPanel(props: {
           onClick={() =>
             void run(
               () =>
-                props.onResolve(selected!, 'accept-remote', undefined, comparison?.remoteRevisions),
+                props.onResolve(
+                  selected!,
+                  'accept-remote',
+                  undefined,
+                  comparison?.remoteRevisions,
+                  comparison?.preview,
+                ),
               () =>
                 comparison?.local === undefined
                   ? previewText(
@@ -932,6 +1060,7 @@ export function WorkspaceRecoveryPanel(props: {
                     'accept-deletion',
                     undefined,
                     comparison.remoteRevisions,
+                    comparison.preview,
                   ),
                 () =>
                   previewText(
@@ -956,9 +1085,11 @@ export function WorkspaceRecoveryPanel(props: {
           {previewText('exportLocalCopy')}
         </Button>
       </Space>
-      {details && files.length === 0 && !details.summary.blocked && (
-        <Alert type="success" showIcon title={previewText('noSynchronizationIssuesToResolve')} />
-      )}
+      {details &&
+        recoveryFileIds(details, retainedFileIds.current).length === 0 &&
+        !details.summary.blocked && (
+          <Alert type="success" showIcon title={previewText('noSynchronizationIssuesToResolve')} />
+        )}
       {modules.length > 0 && (
         <Space wrap style={{ marginBottom: 16 }}>
           <Select

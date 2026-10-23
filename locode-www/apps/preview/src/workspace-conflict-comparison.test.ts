@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FileContent, FSNodeMetadata } from '@shenbi/editor-core';
+import type {
+  FileContent,
+  FSNodeMetadata,
+  WorkspaceSyncRecoveryPreview,
+} from '@shenbi/editor-core';
 import {
   readWorkspaceConflictComparison,
+  readWorkspaceRecoveryLocalVersion,
   type ComparisonVfs,
 } from './workspace-conflict-comparison';
 
@@ -19,7 +24,7 @@ function node(id: string, extra: Partial<FSNodeMetadata> = {}): FSNodeMetadata {
   };
 }
 function fixture() {
-  const preview = {
+  const preview: WorkspaceSyncRecoveryPreview = {
     fileId: 'local',
     affectedFileIds: ['local', 'canonical'],
     expectedLocalRevisions: { local: 2, canonical: 1 },
@@ -27,8 +32,15 @@ function fixture() {
       local: { exists: false },
       canonical: { exists: true, nodeRevision: 'n1', contentRevision: 'r1' },
     },
-    conflicts: [{ id: 'metadata-alias:local', fileId: 'local', remoteFileId: 'canonical' }],
+    conflicts: [
+      { id: 'metadata-alias:local', fileId: 'local', remoteFileId: 'canonical' },
+    ] as never,
     unknownOperationIds: [],
+    localContent: { text: 'saved' },
+    localContents: { local: { text: 'saved' } },
+    remoteContent: { text: 'remote' },
+    localVersion: { available: true },
+    remoteVersion: { available: true },
   };
   const vfs = {
     inspectSyncRecovery: vi.fn(async () => preview),
@@ -55,11 +67,11 @@ describe('shared panel and MCP conflict comparison', () => {
   it('reports UTF-8 serialized bytes and keeps empty content distinct from unavailable content', async () => {
     const f = fixture();
     f.options.getWorkingContent.mockReturnValue('中文');
-    f.vfs.readRemoteFile.mockResolvedValue('' as never);
     f.vfs.inspectSyncRecovery.mockResolvedValue({
       ...f.preview,
       localVersion: { available: true, updatedAt: 123 },
       remoteVersion: { available: true, updatedAt: 456 },
+      remoteContent: '',
       restore: { allowed: true, reason: 'verified' },
     } as never);
     const result = await readWorkspaceConflictComparison(f.options);
@@ -68,16 +80,20 @@ describe('shared panel and MCP conflict comparison', () => {
     expect(result.remoteVersion).toMatchObject({ available: true, byteSize: 0, updatedAt: 456 });
     expect(result.remote).toBe('');
     f.options.getWorkingContent.mockReturnValue(undefined);
+    f.vfs.inspectSyncRecovery.mockResolvedValue({ ...f.preview, localContent: undefined } as never);
     const unavailable = await readWorkspaceConflictComparison({
       ...f.options,
-      getLocalContentAvailability: () => false,
     });
     expect(unavailable.localVersion.available).toBe(false);
     expect(unavailable.localVersion.byteSize).toBeUndefined();
   });
   it('keeps local comparison available when the remote body cannot be read', async () => {
     const f = fixture();
-    f.vfs.readRemoteFile.mockRejectedValue(new Error('HTTP 503'));
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      ...f.preview,
+      remoteContent: undefined,
+      remoteVersion: { available: false, reason: 'HTTP 503' },
+    } as never);
     const result = await readWorkspaceConflictComparison({
       ...f.options,
       allowUnavailableVersions: true,
@@ -92,6 +108,7 @@ describe('shared panel and MCP conflict comparison', () => {
     const f = fixture();
     f.vfs.inspectSyncRecovery.mockResolvedValue({
       ...f.preview,
+      remoteContent: undefined,
       remoteVersion: { available: false, reason: 'remote snapshot unavailable' },
     } as never);
     await expect(readWorkspaceConflictComparison(f.options)).rejects.toThrow(
@@ -107,9 +124,13 @@ describe('shared panel and MCP conflict comparison', () => {
   });
   it('uses durable content availability even when stale metadata claims the body is cached', async () => {
     const f = fixture();
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      ...f.preview,
+      localContent: undefined,
+      localVersion: { available: false, reason: 'cached metadata has no body' },
+    } as never);
     const result = await readWorkspaceConflictComparison({
       ...f.options,
-      getLocalContentAvailability: () => false,
     });
     expect(result.local).toBeUndefined();
     expect(result.remote).toEqual({ text: 'remote' });
@@ -118,19 +139,21 @@ describe('shared panel and MCP conflict comparison', () => {
   it('resolves a local identity alias to the unique canonical remote version', async () => {
     const f = fixture();
     const result = await readWorkspaceConflictComparison(f.options);
-    expect(f.vfs.readRemoteFile).toHaveBeenCalledWith('project', 'canonical', {
-      expectedNodeRevision: 'n1',
-      expectedContentRevision: 'r1',
-      includeProject: true,
-    });
+    expect(f.vfs.inspectSyncRecovery).toHaveBeenCalledOnce();
+    expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+    expect(f.vfs.readFile).not.toHaveBeenCalled();
     expect(result.remote).toEqual({ text: 'remote' });
   });
-  it('does not hide storage errors as an absent local draft', async () => {
+  it('does not hide storage errors returned by local inspection', async () => {
     const f = fixture();
-    f.vfs.readFile.mockRejectedValue(new Error('IndexedDB unavailable'));
-    await expect(readWorkspaceConflictComparison(f.options)).rejects.toThrow(
-      'IndexedDB unavailable',
-    );
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      ...f.preview,
+      localContent: undefined,
+      localVersion: { available: false, reason: 'IndexedDB unavailable' },
+    } as never);
+    const result = await readWorkspaceConflictComparison(f.options);
+    expect(result.localVersion.reason).toBe('IndexedDB unavailable');
+    expect(result.remote).toEqual({ text: 'remote' });
     expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
   });
   it('rejects an old callback after switching workspaces', async () => {
@@ -156,6 +179,12 @@ describe('shared panel and MCP conflict comparison', () => {
       fileId: child.id,
       ownerFileId: owner.id,
       affectedFileIds: [owner.id, child.id],
+      localContent: {
+        source: 'export default () => null',
+        entry: 'Page.page.tsx',
+        modules: { './Button.tsx': 'persisted module' },
+      },
+      localContents: { [owner.id]: 'export default () => null', [child.id]: 'persisted module' },
       conflicts: [],
     } as never);
     f.vfs.getNode.mockImplementation(async (_p, id) => (id === owner.id ? owner : child));
@@ -171,9 +200,8 @@ describe('shared panel and MCP conflict comparison', () => {
     });
     expect(result.localVersion.working).toBe(true);
     expect(result.localVersion.updatedAt).toBeUndefined();
-    expect(f.vfs.readRemoteFile).toHaveBeenCalledWith('project', owner.id, {
-      includeProject: true,
-    });
+    expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+    expect(f.vfs.readFile).not.toHaveBeenCalled();
   });
   it.each([true, false])(
     'keeps remote visible when a React module body is missing (working copy: %s)',
@@ -194,18 +222,16 @@ describe('shared panel and MCP conflict comparison', () => {
         fileId: owner.id,
         ownerFileId: owner.id,
         affectedFileIds: [owner.id, child.id],
+        localContent: undefined,
+        localContents: { [owner.id]: 'export default () => null' },
         localVersion: {
-          available: !working,
-          reason: working ? 'persisted Child.tsx body missing' : undefined,
+          available: false,
+          reason: 'Child.tsx: persisted module body missing',
         },
         conflicts: [],
       } as never);
       f.vfs.getNode.mockImplementation(async (_p, id) => (id === owner.id ? owner : child));
       f.vfs.listTree.mockResolvedValue([owner, child]);
-      f.vfs.readFile.mockImplementation(async (_projectId, id) => {
-        if (id === owner.id) return 'export default () => null';
-        throw new Error('Child.tsx: persisted module body missing');
-      });
       f.options.getWorkingContent.mockImplementation((id) =>
         working && id === child.id ? 'export const edited = true' : undefined,
       );
@@ -233,4 +259,21 @@ describe('shared panel and MCP conflict comparison', () => {
       }
     },
   );
+  it('reuses a supplied preview without re-reading either endpoint', async () => {
+    const f = fixture();
+    const result = await readWorkspaceConflictComparison({ ...f.options, preview: f.preview });
+    expect(result.local).toEqual({ text: 'saved' });
+    expect(result.remote).toEqual({ text: 'remote' });
+    expect(f.vfs.inspectSyncRecovery).not.toHaveBeenCalled();
+    expect(f.vfs.readFile).not.toHaveBeenCalled();
+    expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+  });
+  it('reads local recovery contents without waiting for a remote comparison', async () => {
+    const f = fixture();
+    const result = await readWorkspaceRecoveryLocalVersion(f.options);
+    expect(result.local).toEqual({ text: 'saved' });
+    expect(f.vfs.inspectSyncRecovery).toHaveBeenCalledWith('project', 'local', { localOnly: true });
+    expect(f.vfs.readFile).not.toHaveBeenCalled();
+    expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+  });
 });

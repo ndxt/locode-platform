@@ -30,6 +30,7 @@ import {
   type VirtualFileSystemAdapter,
   type WorkspaceSyncDetails,
   type WorkspaceSyncRecoveryOptions,
+  type WorkspaceSyncRecoveryPreview,
   type WorkspaceConflictResolutionOptions,
 } from '@shenbi/editor-core';
 import type {
@@ -496,10 +497,12 @@ export interface WorkspaceHostState {
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
     localContent?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+    preview?: WorkspaceSyncRecoveryPreview,
   ) => Promise<boolean>;
   handleResolveFileConflicts: (
     fileIds: string[],
     resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
+    previews?: WorkspaceSyncRecoveryPreview[],
   ) => Promise<WorkspaceRecoveryBatchResult>;
   handleDiscardSyncOperation: (operationId: string) => Promise<void>;
   handleResolveWorkspaceConflict: (
@@ -2330,6 +2333,7 @@ export function useWorkspaceHost({
       resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
       localContent?: FileContent | ((content: FileContent) => FileContent),
       expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+      preview?: WorkspaceSyncRecoveryPreview,
     ): Promise<boolean> => {
       const scope = recoveryScopeRef.current;
       if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
@@ -2343,6 +2347,7 @@ export function useWorkspaceHost({
         editor: fileEditor,
         localContent,
         expectedRemoteRevisions,
+        ...(preview ? { preview } : {}),
         assertSafe: (ids) => {
           if (
             ids.some((id) => savingFileIdsRef.current.has(id)) ||
@@ -2389,7 +2394,11 @@ export function useWorkspaceHost({
   );
 
   const handleResolveFileConflicts = useCallback(
-    async (fileIds: string[], resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') => {
+    async (
+      fileIds: string[],
+      resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
+      previews?: WorkspaceSyncRecoveryPreview[],
+    ) => {
       const scope = recoveryScopeRef.current;
       const assertScope = () => {
         if (
@@ -2408,6 +2417,7 @@ export function useWorkspaceHost({
           projectId: activeProjectId,
           fileIds,
           resolution,
+          ...(previews ? { previews } : {}),
           editor: fileEditor,
           assertScope,
           confirm: async (message) =>

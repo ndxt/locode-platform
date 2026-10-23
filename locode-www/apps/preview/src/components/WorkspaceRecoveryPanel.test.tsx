@@ -60,21 +60,27 @@ function fixture() {
       conflicts: [],
     })),
     getNode: vi.fn(async (_p: string, id: string) => ({
+      ...backupNode,
       id,
       name: id === 'api' ? '阻塞接口' : '业务页面',
     })),
-    inspectSyncRecovery: vi.fn(async (_projectId: string, _fileId: string) => ({
-      fileId: 'api',
-      affectedFileIds: ['api', 'page'],
-      expectedLocalRevisions: { api: 1, page: 2 },
-      remoteRevisions,
-      restore: { allowed: true, reason: '远端目录和正文已核验' },
-      deletion: { allowed: false, reason: '文件仍在远端目录中，不能清理' },
-      localVersion: { available: true, updatedAt: 1000 },
-      remoteVersion: { available: true, updatedAt: 2000 },
-      conflicts: [],
-      unknownOperationIds: [],
-    })),
+    inspectSyncRecovery: vi.fn(
+      async (_projectId: string, fileId: string, _options?: { localOnly?: boolean }) => ({
+        fileId,
+        affectedFileIds: ['api', 'page'],
+        expectedLocalRevisions: { api: 1, page: 2 },
+        remoteRevisions,
+        restore: { allowed: true, reason: '远端目录和正文已核验' },
+        deletion: { allowed: false, reason: '文件仍在远端目录中，不能清理' },
+        localVersion: { available: true, updatedAt: 1000 },
+        remoteVersion: { available: true, updatedAt: 2000 },
+        localContent: { text: 'persisted-local' },
+        localContents: { api: { text: 'persisted-local' }, page: { text: 'persisted-local' } },
+        remoteContent: { text: 'server-version' },
+        conflicts: [],
+        unknownOperationIds: [],
+      }),
+    ),
     readFile: vi.fn(async () => ({ text: 'persisted-local' })),
     readRemoteFile: vi.fn(async () => ({ text: 'server-version' })),
     listSyncRecoveryBackups: vi.fn(async () => [
@@ -166,14 +172,22 @@ function workspaceRebuildFixture() {
   };
 }
 
+async function expandBatchSelection() {
+  const summary = await screen.findByText(/^批量选择文件（\d+）$/);
+  const disclosure = summary.closest('details')!;
+  if (!disclosure.open) fireEvent.click(summary);
+  return disclosure;
+}
+
 it('shows missing and empty versions with honest update times and byte sizes', async () => {
   const f = fixture();
   f.vfs.inspectSyncRecovery.mockResolvedValue({
     ...(await f.vfs.inspectSyncRecovery('project', 'api')),
     localVersion: { available: false, updatedAt: 1000, reason: '本地没有缓存正文' },
+    localContent: undefined,
     remoteVersion: { available: true, updatedAt: 2000 },
+    remoteContent: '',
   } as never);
-  f.vfs.readRemoteFile.mockResolvedValue('' as never);
   render(<WorkspaceRecoveryPanel {...f.props} getWorkingContent={() => undefined} />);
   await screen.findByText('正文为空（0 字节）');
   expect(screen.getByText('UTF-8 序列化大小：0 B')).toBeInTheDocument();
@@ -187,12 +201,39 @@ it('shows missing and empty versions with honest update times and byte sizes', a
 
 it('retains the local choice and explains unreadable remote content', async () => {
   const f = fixture();
-  f.vfs.readRemoteFile.mockRejectedValue(new Error('远端正文读取失败：HTTP 503'));
+  f.vfs.inspectSyncRecovery.mockResolvedValue({
+    ...(await f.vfs.inspectSyncRecovery('project', 'api')),
+    remoteContent: undefined,
+    remoteVersion: { available: false, reason: '远端正文读取失败：HTTP 503' },
+  } as never);
   render(<WorkspaceRecoveryPanel {...f.props} />);
   await screen.findByText('远端正文读取失败：HTTP 503');
   expect(screen.getByText('最后更新：未保存编辑，时间未知')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '接受远端' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '保留本地并同步' })).toBeEnabled();
+});
+
+it('keeps batch file selection collapsed while individual selection and rebuild choices remain visible', async () => {
+  const f = workspaceRebuildFixture();
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      onResolveBatch={vi.fn(async () => ({
+        resolvedFileIds: [],
+        skipped: [],
+        failed: [],
+      }))}
+    />,
+  );
+  const summary = await screen.findByText('批量选择文件（3）');
+  expect(summary.closest('details')).not.toHaveAttribute('open');
+  await waitFor(() => expect(screen.getByRole('combobox').closest('.ant-select')).toBeVisible());
+  expect(screen.getByRole('combobox').closest('details')).toBeNull();
+  expect(screen.getByRole('button', { name: '采用当前远端重新载入' })).toBeVisible();
+  expect(await screen.findByRole('button', { name: '以本地副本继续（1 项）' })).toBeVisible();
+  const disclosure = await expandBatchSelection();
+  expect(disclosure).toHaveAttribute('open');
+  expect(screen.getByText('全选文件')).toBeVisible();
 });
 
 it('disables both batch choices for a mixed selection and explains each verified eligibility', async () => {
@@ -228,7 +269,8 @@ it('disables both batch choices for a mixed selection and explains each verified
       onResolveBatch={onResolveBatch}
     />,
   );
-  fireEvent.click(await screen.findByRole('checkbox', { name: '全选待处理文件' }));
+  await expandBatchSelection();
+  fireEvent.click(await screen.findByRole('checkbox', { name: '全选文件' }));
   await screen.findByText(/可从远端恢复 1\/2 项/);
   expect(screen.getByText(/可清理残留 1\/2 项/)).toBeInTheDocument();
   expect(screen.getByRole('button', { name: '从远端恢复所选' })).toBeDisabled();
@@ -254,7 +296,8 @@ it('refuses remote recovery and cleanup while their eligibility is unknown', asy
   );
   await screen.findByText(/尚未确认远端文件和正文可用/);
   expect(screen.getByRole('button', { name: '接受远端' })).toBeDisabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: '全选待处理文件' }));
+  await expandBatchSelection();
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选文件' }));
   expect(screen.getByRole('button', { name: '从远端恢复所选' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '清理所选残留记录' })).toBeDisabled();
 });
@@ -344,6 +387,8 @@ it('keeps the remote fallback available without a readable local body or ordinar
     ...(await f.vfs.inspectSyncRecovery('project', 'api')),
     localVersion: { available: false, reason: '没有本地正文' },
     remoteVersion: { available: false, reason: '远端正文尚未核验' },
+    localContent: undefined,
+    remoteContent: undefined,
     restore: { allowed: false, reason: '普通同步入口受门禁保护' },
   } as never);
   render(<WorkspaceRecoveryPanel {...f.props} getWorkingContent={() => undefined} />);
@@ -400,6 +445,186 @@ it('keeps the project open when the generation recovery backup fails', async () 
   await screen.findByText('备份写入失败');
   expect(f.onReload).not.toHaveBeenCalled();
   expect(f.working.api).toEqual({ text: 'unsaved-editor' });
+});
+
+it('offers both rebuild choices from a hidden working file when status fails and remote inspection is pending', async () => {
+  const f = workspaceRebuildFixture();
+  f.vfs.getSyncDetails.mockRejectedValue(new Error('同步状态读取失败'));
+  f.vfs.listTree.mockResolvedValue([]);
+  const preview = await f.vfs.inspectSyncRecovery('project', 'hidden');
+  f.vfs.inspectSyncRecovery.mockImplementation(async (_project, id, options) => {
+    if (!options?.localOnly) return new Promise<never>(() => {});
+    return {
+      ...preview,
+      fileId: id,
+      localContent: undefined,
+      remoteContent: undefined,
+      remoteVersion: undefined,
+      restore: undefined,
+      deletion: undefined,
+    } as never;
+  });
+  const working = { text: 'hidden unsaved body' };
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      fileId={undefined}
+      getWorkingFileIds={() => ['hidden']}
+      getWorkingContent={(id) => (id === 'hidden' ? working : undefined)}
+    />,
+  );
+  await screen.findByText('同步状态读取失败');
+  const keepLocal = await screen.findByRole('button', { name: '以本地副本继续（1 项）' });
+  expect(keepLocal).toBeEnabled();
+  expect(screen.getByRole('button', { name: '采用当前远端重新载入' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: '接受远端' })).toBeDisabled();
+  expect(screen.getByText(/hidden unsaved body/)).toBeInTheDocument();
+  fireEvent.click(keepLocal);
+  await waitFor(() => expect(f.onReload).toHaveBeenCalledOnce());
+  expect(f.vfs.recoverWorkspace).toHaveBeenCalledWith(
+    'project',
+    expect.objectContaining({
+      source: 'local',
+      fileIds: ['hidden'],
+      localContents: { hidden: working },
+    }),
+  );
+});
+
+it('excludes local dictionary files from workspace rebuild candidates using the shared file contract', async () => {
+  const f = workspaceRebuildFixture();
+  f.vfs.getSyncDetails.mockRejectedValue(new Error('同步状态读取失败'));
+  f.vfs.listTree.mockResolvedValue([
+    { id: 'dict', type: 'file', name: '仅本机字典', fileType: 'dict' },
+    { id: 'api', type: 'file', name: '阻塞接口', fileType: 'api' },
+  ]);
+  render(<WorkspaceRecoveryPanel {...f.props} fileId={undefined} />);
+  await screen.findByRole('button', { name: '以本地副本继续（1 项）' });
+  expect(f.vfs.inspectSyncRecovery).toHaveBeenCalledWith('project', 'api', { localOnly: true });
+  expect(f.vfs.inspectSyncRecovery.mock.calls.some(([, id]) => id === 'dict')).toBe(false);
+});
+
+it('excludes a hidden dirty dictionary from new draft candidates while archiving its working contents', async () => {
+  const f = workspaceRebuildFixture();
+  f.vfs.getSyncDetails.mockRejectedValue(new Error('同步状态读取失败'));
+  f.vfs.listTree.mockResolvedValue([]);
+  f.vfs.getNode.mockImplementation(
+    async (_project, id) =>
+      ({
+        ...backupNode,
+        id,
+        name: id,
+        fileType: id === 'dict' ? 'dict' : 'api',
+      }) as never,
+  );
+  const working: Record<string, FileContent> = { dict: '', hidden: { text: 'unsaved API' } };
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      fileId={undefined}
+      getWorkingFileIds={() => Object.keys(working)}
+      getWorkingContent={(id) => working[id]}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '以本地副本继续（1 项）' }));
+  await waitFor(() => expect(f.onReload).toHaveBeenCalledOnce());
+  expect(f.vfs.inspectSyncRecovery.mock.calls.some(([, id]) => id === 'dict')).toBe(false);
+  expect(f.vfs.recoverWorkspace).toHaveBeenCalledWith(
+    'project',
+    expect.objectContaining({
+      source: 'local',
+      fileIds: ['hidden'],
+      localContents: working,
+    }),
+  );
+});
+
+it.each([true, false])(
+  'allows a React local rebuild only when current buffers complete its bundle (module present: %s)',
+  async (modulePresent) => {
+    const f = workspaceRebuildFixture();
+    const backup = reactHistoryBackup();
+    const nodes = backup.files.flatMap((file) => (file.node ? [file.node] : []));
+    const owner = nodes[0]!;
+    const module = nodes[2]!;
+    f.vfs.listTree.mockResolvedValue(nodes as never);
+    f.vfs.getNode.mockImplementation(
+      async (_project, id) => nodes.find((node) => node.id === id) as never,
+    );
+    const original = await f.vfs.inspectSyncRecovery('project', owner.id);
+    f.vfs.inspectSyncRecovery.mockImplementation(async (_project, id, options) => {
+      if (!options?.localOnly) return new Promise<never>(() => {});
+      return {
+        ...original,
+        fileId: id,
+        ownerFileId: owner.id,
+        affectedFileIds: nodes.map((node) => node.id),
+        localContent: undefined,
+        localContents: { [owner.id]: 'persisted entry' },
+        localVersion: { available: false, reason: 'View body missing' },
+        remoteContent: undefined,
+        remoteVersion: undefined,
+        restore: undefined,
+        deletion: undefined,
+      } as never;
+    });
+    const working: Record<string, FileContent> = { [owner.id]: 'unsaved entry' };
+    if (modulePresent) working[module.id] = 'unsaved module';
+    render(
+      <WorkspaceRecoveryPanel
+        {...f.props}
+        fileId={owner.id}
+        getWorkingFileIds={() => Object.keys(working)}
+        getWorkingContent={(id) => working[id]}
+      />,
+    );
+    if (modulePresent) {
+      expect(await screen.findByRole('button', { name: '以本地副本继续（1 项）' })).toBeEnabled();
+      expect(screen.getByText(/unsaved module/)).toHaveTextContent('unsaved entry');
+    } else {
+      await screen.findByText(/React 模块本地源码缺失/);
+      expect(screen.getByRole('button', { name: '以本地副本继续（0 项）' })).toBeDisabled();
+    }
+    expect(screen.getByRole('button', { name: '采用当前远端重新载入' })).toBeEnabled();
+    expect(f.vfs.recoverWorkspace).not.toHaveBeenCalled();
+  },
+);
+
+it('shares the selected and checked inspections and passes their previews to batch recovery', async () => {
+  const f = fixture();
+  f.vfs.getSyncDetails.mockResolvedValue({
+    ...(await f.vfs.getSyncDetails()),
+    fileIssues: ['api', 'page'].map((fileId) => ({ fileId })),
+  } as never);
+  const preview = await f.vfs.inspectSyncRecovery('project', 'api');
+  f.vfs.inspectSyncRecovery.mockClear();
+  const inspectSyncRecoveries = vi.fn(async (_project: string, ids: string[]) =>
+    ids.map((fileId) => ({ ...preview, fileId })),
+  );
+  const onResolveBatch = vi.fn(async () => ({ resolvedFileIds: [], skipped: [], failed: [] }));
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      vfs={{ ...f.vfs, inspectSyncRecoveries } as unknown as VirtualFileSystemAdapter}
+      getWorkingContent={() => undefined}
+      onResolveBatch={onResolveBatch}
+    />,
+  );
+  await screen.findByText(/server-version/);
+  await expandBatchSelection();
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选文件' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '从远端恢复所选' })).toBeEnabled());
+  expect(inspectSyncRecoveries).toHaveBeenCalledWith('project', ['api', 'page']);
+  expect(f.vfs.inspectSyncRecovery).not.toHaveBeenCalled();
+  expect(f.vfs.readFile).not.toHaveBeenCalled();
+  expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '从远端恢复所选' }));
+  await waitFor(() =>
+    expect(onResolveBatch).toHaveBeenCalledWith(['api', 'page'], 'accept-remote', [
+      expect.objectContaining({ fileId: 'api' }),
+      expect.objectContaining({ fileId: 'page' }),
+    ]),
+  );
 });
 
 it('offers separate recovery of unsaved and persisted versions from a generation backup', async () => {
@@ -501,6 +726,7 @@ it('offers explicit cleanup for deleted hidden database records and removes the 
       'accept-deletion',
       undefined,
       remoteRevisions,
+      expect.objectContaining({ fileId: 'api' }),
     ),
   );
   await screen.findByText('没有待处理的同步问题');
@@ -528,12 +754,17 @@ it('batch cleanup sends the selected files through the same guarded recovery cal
       onResolveBatch={onResolveBatch}
     />,
   );
-  fireEvent.click(await screen.findByRole('checkbox', { name: '全选待处理文件' }));
+  await expandBatchSelection();
+  fireEvent.click(await screen.findByRole('checkbox', { name: '全选文件' }));
   await waitFor(() =>
     expect(screen.getByRole('button', { name: '清理所选残留记录' })).toBeEnabled(),
   );
   fireEvent.click(screen.getByRole('button', { name: '清理所选残留记录' }));
-  await waitFor(() => expect(onResolveBatch).toHaveBeenCalledWith(['api'], 'accept-deletion'));
+  await waitFor(() =>
+    expect(onResolveBatch).toHaveBeenCalledWith(['api'], 'accept-deletion', [
+      expect.objectContaining({ fileId: 'api' }),
+    ]),
+  );
   await screen.findByText('已处理 1 · 跳过 0 · 失败 0');
 });
 it('keeps skipped unsaved files available for individual recovery even with an empty outbox', async () => {
@@ -564,7 +795,8 @@ it('keeps skipped unsaved files available for individual recovery even with an e
     />,
   );
   await screen.findByText('本次涉及：阻塞接口、业务页面');
-  fireEvent.click(screen.getByRole('checkbox', { name: '全选待处理文件' }));
+  await expandBatchSelection();
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选文件' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '从远端恢复所选' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '从远端恢复所选' }));
   await screen.findByText('已处理 0 · 跳过 1 · 失败 0');
@@ -582,6 +814,7 @@ it('keeps skipped unsaved files available for individual recovery even with an e
     'accept-remote',
     undefined,
     f.remoteRevisions,
+    expect.objectContaining({ fileId: 'api' }),
   );
   await screen.findByText('没有待处理的同步问题');
 });
@@ -612,7 +845,7 @@ it.each(['cancelled', 'failed'])(
     await waitFor(() => expect(f.props.onResolve).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByRole('button', { name: '接受远端' })).toBeEnabled());
     expect(screen.queryByText('没有待处理的同步问题')).not.toBeInTheDocument();
-    expect(screen.getByText('本次涉及：阻塞接口、业务页面')).toBeInTheDocument();
+    expect(await screen.findByText('本次涉及：阻塞接口、业务页面')).toBeInTheDocument();
   },
 );
 it('uses the displayed revision of the requested API for either resolution', async () => {
@@ -620,11 +853,8 @@ it('uses the displayed revision of the requested API for either resolution', asy
   render(<WorkspaceRecoveryPanel {...f.props} />);
   await screen.findByText('本次涉及：阻塞接口、业务页面');
   expect(screen.getByText(/unsaved-editor/)).toBeInTheDocument();
-  expect(f.vfs.readRemoteFile).toHaveBeenCalledWith('project', 'api', {
-    expectedNodeRevision: 'n1',
-    expectedContentRevision: 'r1',
-    includeProject: true,
-  });
+  expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+  expect(f.vfs.readFile).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '保留本地并同步' }));
   await waitFor(() =>
     expect(f.props.onResolve).toHaveBeenCalledWith(
@@ -632,6 +862,7 @@ it('uses the displayed revision of the requested API for either resolution', asy
       'keep-local',
       undefined,
       f.remoteRevisions,
+      expect.objectContaining({ fileId: 'api' }),
     ),
   );
   await screen.findByText('已保留本地并确认后台草稿');
@@ -644,6 +875,7 @@ it('uses the displayed revision of the requested API for either resolution', asy
       'accept-remote',
       undefined,
       f.remoteRevisions,
+      expect.objectContaining({ fileId: 'api' }),
     ),
   );
 });
@@ -652,7 +884,8 @@ it('opens the file requested by publication details instead of the first unrelat
   const f = fixture();
   render(<WorkspaceRecoveryPanel {...f.props} fileId="page" />);
   await screen.findByText(/server-version/);
-  expect(f.vfs.readRemoteFile).toHaveBeenCalledWith('project', 'page', { includeProject: true });
+  expect(f.vfs.inspectSyncRecovery).toHaveBeenCalledWith('project', 'page');
+  expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
   await waitFor(() =>
     expect(f.props.onResolve).toHaveBeenCalledWith(
@@ -660,6 +893,7 @@ it('opens the file requested by publication details instead of the first unrelat
       'accept-remote',
       undefined,
       f.remoteRevisions,
+      expect.objectContaining({ fileId: 'page' }),
     ),
   );
 });
@@ -826,7 +1060,11 @@ it('explains incomplete React backup versions while retaining complete remote re
 it('compares a pending local deletion and still allows accepting the existing remote draft', async () => {
   const f = fixture();
   f.vfs.getNode.mockResolvedValue(undefined as never);
-  f.vfs.readFile.mockRejectedValue(new Error('File content not found'));
+  f.vfs.inspectSyncRecovery.mockResolvedValue({
+    ...(await f.vfs.inspectSyncRecovery('project', 'api')),
+    localContent: undefined,
+    localVersion: { available: false },
+  } as never);
   render(<WorkspaceRecoveryPanel {...f.props} getWorkingContent={() => undefined} />);
   await screen.findByText(/server-version/);
   expect(f.vfs.readFile).not.toHaveBeenCalled();
@@ -837,6 +1075,7 @@ it('compares a pending local deletion and still allows accepting the existing re
       'accept-remote',
       undefined,
       f.remoteRevisions,
+      expect.objectContaining({ fileId: 'api' }),
     ),
   );
 });
@@ -865,7 +1104,22 @@ it('lists all orphan states with an empty outbox and disables nonexistent local 
     operations: [],
     conflicts: [],
   } as never);
-  f.vfs.getNode.mockImplementation(async (_p, id) => ({ id, name: id }));
+  f.vfs.getNode.mockImplementation(async (_p, id) => ({ id, name: id }) as never);
+  f.vfs.inspectSyncRecovery.mockImplementation(
+    async (_project, fileId) =>
+      ({
+        fileId,
+        affectedFileIds: [fileId],
+        expectedLocalRevisions: { [fileId]: 1 },
+        remoteRevisions: { [fileId]: { exists: true } },
+        conflicts: [],
+        unknownOperationIds: [],
+        localVersion: { available: false },
+        remoteContent: { text: 'server-version' },
+        remoteVersion: { available: true },
+        restore: { allowed: true, reason: 'verified' },
+      }) as never,
+  );
   const onResolveBatch = vi.fn(async () => ({
     resolvedFileIds: fileIssues.slice(0, 9).map((issue) => issue.fileId),
     skipped: [{ fileId: 'api-9', reason: '文件正在编辑，请单独处理' }],
@@ -881,18 +1135,22 @@ it('lists all orphan states with an empty outbox and disables nonexistent local 
   );
   await screen.findByText(/server-version/);
   expect(screen.getByText(/需处理文件 10/)).toBeInTheDocument();
+  await expandBatchSelection();
   expect(screen.getAllByRole('checkbox')).toHaveLength(11);
   expect(f.vfs.readFile).not.toHaveBeenCalled();
   expect(screen.getByRole('button', { name: '保留本地并同步' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '导出本地副本' })).toBeDisabled();
   expect(screen.getByRole('button', { name: '从远端恢复' })).toBeEnabled();
-  fireEvent.click(screen.getByRole('checkbox', { name: '全选待处理文件' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选文件' }));
   await waitFor(() => expect(screen.getByRole('button', { name: '从远端恢复所选' })).toBeEnabled());
   fireEvent.click(screen.getByRole('button', { name: '从远端恢复所选' }));
   await waitFor(() =>
     expect(onResolveBatch).toHaveBeenCalledWith(
       fileIssues.map((issue) => issue.fileId),
       'accept-remote',
+      expect.arrayContaining(
+        fileIssues.map((issue) => expect.objectContaining({ fileId: issue.fileId })),
+      ),
     ),
   );
   await screen.findByText('已处理 9 · 跳过 1 · 失败 0');
@@ -957,6 +1215,7 @@ it('refreshes remaining orphan files after a partially successful retry rejects 
   fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
   await screen.findByText('仍有 1 个文件需要恢复');
   await screen.findByText(/需处理文件 1/);
+  await expandBatchSelection();
   expect(screen.getAllByRole('checkbox')).toHaveLength(2);
   expect(screen.queryByRole('checkbox', { name: '阻塞接口' })).not.toBeInTheDocument();
   expect(screen.getByRole('checkbox', { name: '业务页面' })).toBeInTheDocument();

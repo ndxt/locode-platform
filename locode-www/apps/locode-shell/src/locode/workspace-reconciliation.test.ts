@@ -266,7 +266,7 @@ describe('workspace directory reconciliation', () => {
     vi.spyOn(WorkspaceSyncOutbox.prototype, 'recover').mockImplementation(async function <T>(
       this: WorkspaceSyncOutbox,
       task: () => Promise<T>,
-      resumeSchedule = true,
+      options: Parameters<WorkspaceSyncOutbox['recover']>[1] = {},
     ): Promise<T> {
       if (depth > 0) {
         attemptedNestedLock = true;
@@ -275,7 +275,7 @@ describe('workspace directory reconciliation', () => {
       }
       depth++;
       try {
-        return (await originalRecover.call(this, task, resumeSchedule)) as T;
+        return (await originalRecover.call(this, task, options)) as T;
       } finally {
         depth--;
       }

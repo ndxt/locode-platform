@@ -11,6 +11,7 @@ import type {
   WorkspaceSyncDetails,
   WorkspaceSyncSummary,
   WorkspaceSyncRecoveryPreview,
+  WorkspaceSyncRecoveryInspectionOptions,
   WorkspaceSyncRecoveryBackup,
   WorkspaceSyncRecoveryOptions,
   WorkspaceRebuildOptions,
@@ -319,7 +320,16 @@ export interface VirtualFileSystemAdapter {
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
   retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
-  inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
+  inspectSyncRecovery?(
+    projectId: string,
+    fileId: string,
+    options?: WorkspaceSyncRecoveryInspectionOptions,
+  ): Promise<WorkspaceSyncRecoveryPreview>;
+  inspectSyncRecoveries?(
+    projectId: string,
+    fileIds: string[],
+    options?: WorkspaceSyncRecoveryInspectionOptions,
+  ): Promise<WorkspaceSyncRecoveryPreview[]>;
   /** Archive local evidence and rebuild from a verified directory, with optional new local copies. */
   recoverWorkspace?(
     projectId: string,

@@ -1,5 +1,24 @@
 import type { FileContent, FileType, FSNodeMetadata } from './adapters/file-storage';
 
+const workspaceSyncedFileTypes = [
+  'page',
+  'mobile',
+  'api',
+  'flow',
+  'react-page',
+  'md',
+  'db',
+  'ontology',
+  'document',
+] as const satisfies readonly FileType[];
+
+export type WorkspaceSyncedFileType = (typeof workspaceSyncedFileTypes)[number];
+
+/** One capability definition for synchronization, comparison and recoverable draft copies. */
+export function isWorkspaceSyncedFileType(fileType: unknown): fileType is WorkspaceSyncedFileType {
+  return workspaceSyncedFileTypes.some((type) => type === fileType);
+}
+
 export type WorkspaceFileSyncStatus =
   | 'local-only'
   | 'metadata-only'
@@ -103,6 +122,11 @@ export interface WorkspaceSyncFileIssue {
   remoteIdentityKnown: boolean;
 }
 
+export interface WorkspaceSyncRecoveryInspectionOptions {
+  /** Read persisted local bodies only; never wait for synchronization or the network. */
+  localOnly?: boolean;
+}
+
 export interface WorkspaceSyncRecoveryPreview {
   fileId: string;
   ownerFileId?: string;
@@ -111,6 +135,11 @@ export interface WorkspaceSyncRecoveryPreview {
   conflicts: WorkspaceConflictRecord[];
   unknownOperationIds: string[];
   fileNames?: Record<string, string>;
+  /** Ephemeral inspection bodies shared with comparison; never persisted as another sync state. */
+  localContent?: FileContent;
+  remoteContent?: FileContent;
+  /** Available local bundle members, so working copies can complete a partial React cache. */
+  localContents?: Record<string, FileContent>;
   /** Selected local version; absent fields remain unknown rather than implying empty content. */
   localVersion?: {
     available: boolean;

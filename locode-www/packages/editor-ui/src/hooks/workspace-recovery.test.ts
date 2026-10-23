@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { DocumentSession, WorkspaceSyncRecoveryOptions } from '@shenbi/editor-core';
+import type {
+  DocumentSession,
+  WorkspaceSyncRecoveryOptions,
+  WorkspaceSyncRecoveryPreview,
+} from '@shenbi/editor-core';
 import { recoverWorkspaceFile, recoverWorkspaceFiles } from './workspace-recovery';
 
 function fixture() {
@@ -11,12 +15,15 @@ function fixture() {
   const vfs = {
     readFile: vi.fn(async () => ({ text: 'persisted' })),
     getNode: vi.fn(async () => ({ id: 'file', name: '草稿' }) as never),
-    inspectSyncRecovery: vi.fn(async () => ({
+    inspectSyncRecovery: vi.fn<
+      (projectId?: string, fileId?: string) => Promise<WorkspaceSyncRecoveryPreview>
+    >(async () => ({
       fileId: 'file',
       affectedFileIds: ['file'],
       expectedLocalRevisions: { file: 3 },
       conflicts: [],
       unknownOperationIds: [],
+      restore: { allowed: true, reason: 'verified' },
     })),
     resolveFileConflict: vi.fn(
       async (
@@ -45,6 +52,24 @@ function fixture() {
   };
 }
 describe('recoverWorkspaceFile', () => {
+  it('reuses the shown preview while retaining editor protection and final adapter checks', async () => {
+    const f = fixture();
+    const preview = await f.vfs.inspectSyncRecovery();
+    f.vfs.inspectSyncRecovery.mockClear();
+    await expect(recoverWorkspaceFile({ ...f.options, preview })).resolves.toBe(true);
+    expect(f.vfs.inspectSyncRecovery).not.toHaveBeenCalled();
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledWith(
+      'project',
+      'file',
+      'keep-local',
+      expect.objectContaining({
+        expectedLocalRevisions: { file: 3 },
+        localContents: { file: { text: 'unsaved' } },
+        beforeApply: expect.any(Function),
+      }),
+    );
+  });
+
   it('releases recovery ownership after failure and retains new edits made during the transaction', async () => {
     const f = fixture();
     const release = vi.fn();
@@ -315,6 +340,26 @@ describe('recoverWorkspaceFile', () => {
 });
 
 describe('recoverWorkspaceFiles', () => {
+  it('reuses the batch previews for consent and execution without repeated complete inspections', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    const preview = await f.vfs.inspectSyncRecovery();
+    f.vfs.inspectSyncRecovery.mockClear();
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      resolution: 'accept-remote',
+      fileIds: ['file'],
+      previews: [preview],
+      assertSafe: vi.fn(),
+    });
+    expect(result.resolvedFileIds).toEqual(['file']);
+    expect(f.vfs.inspectSyncRecovery).not.toHaveBeenCalled();
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledOnce();
+    expect(f.vfs.resolveFileConflict.mock.calls[0]?.[3]?.expectedLocalRevisions).toEqual({
+      file: 3,
+    });
+  });
+
   it.each(['file', 'related'])(
     'does not treat absent remote %s as an instruction to delete the local atomic scope',
     async (missingId) => {
@@ -357,6 +402,7 @@ describe('recoverWorkspaceFiles', () => {
       conflicts: [],
       unknownOperationIds: [],
       remoteRevisions: { file: { exists: true }, sidecar: { exists: false } },
+      restore: { allowed: true, reason: 'complete remote React owner bundle verified' },
     }));
     const result = await recoverWorkspaceFiles({
       ...f.options,
@@ -378,6 +424,7 @@ describe('recoverWorkspaceFiles', () => {
       conflicts: [{ fileId: 'file', remoteFileId: 'canonical' }],
       unknownOperationIds: [],
       remoteRevisions: { file: { exists: false }, canonical: { exists: true } },
+      restore: { allowed: true, reason: 'canonical remote body verified' },
     } as never);
     const result = await recoverWorkspaceFiles({
       ...f.options,
@@ -412,19 +459,14 @@ describe('recoverWorkspaceFiles', () => {
     });
   });
 
-  it('skips changed local versions after confirmation without overwriting or re-reading a newer decision', async () => {
+  it('reports the final adapter CAS rejection without re-reading a newer decision', async () => {
     const f = fixture();
     f.session.dirty = false;
-    f.options.confirm.mockImplementation(async () => {
-      f.vfs.inspectSyncRecovery.mockResolvedValue({
-        fileId: 'file',
-        affectedFileIds: ['file'],
-        expectedLocalRevisions: { file: 4 },
-        conflicts: [],
-        unknownOperationIds: [],
-      });
-      return true;
-    });
+    f.vfs.resolveFileConflict.mockRejectedValue(
+      Object.assign(new Error('本地版本已变化'), {
+        code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+      }),
+    );
     const result = await recoverWorkspaceFiles({
       ...f.options,
       fileIds: ['file'],
@@ -433,7 +475,8 @@ describe('recoverWorkspaceFiles', () => {
     expect(result.skipped).toEqual([
       { fileId: 'file', reason: expect.stringContaining('版本已变化') },
     ]);
-    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledOnce();
+    expect(f.vfs.inspectSyncRecovery).toHaveBeenCalledOnce();
   });
 
   it('protects edits made while the impact confirmation is open', async () => {

@@ -139,6 +139,11 @@ export class WorkspaceSyncOutbox {
     return this.revision;
   }
 
+  /** Session identity remains readable when sending is blocked; it is never re-adopted. */
+  getEstablishedGeneration(): string | undefined {
+    return this.generation;
+  }
+
   /** Establish once per editor lifetime. A remote reset never relabels its queued requests. */
   configureGeneration(generation: string): void {
     if (!isProjectCounter(generation)) {
@@ -248,16 +253,22 @@ export class WorkspaceSyncOutbox {
   }
 
   /** Serialize recovery with sends in every tab; original request IDs settle uncertain sends. */
-  async recover<T>(task: () => Promise<T>, resumeSchedule = true): Promise<T> {
+  async recover<T>(
+    task: () => Promise<T>,
+    options: { resumeSchedule?: boolean; interrupt?: boolean } = {},
+  ): Promise<T> {
     if (this.recoveryDepth++ === 0) this.pausedBeforeRecovery = this.paused;
     this.paused = true;
     try {
+      // Whole-workspace recovery archives uncertain requests instead of waiting for HTTP.
+      if (options.interrupt) this.abortController.abort();
       await this.flushPromise;
+      if (options.interrupt) this.abortController = new AbortController();
       return await withCrossTabOutboxLock(this.projectId, task);
     } finally {
       if (--this.recoveryDepth === 0) {
         this.paused = this.pausedBeforeRecovery;
-        if (!this.paused && resumeSchedule) this.schedule(0);
+        if (!this.paused && options.resumeSchedule !== false) this.schedule(0);
       }
     }
   }

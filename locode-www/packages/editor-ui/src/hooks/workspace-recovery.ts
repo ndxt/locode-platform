@@ -25,6 +25,7 @@ export async function recoverWorkspaceFile(options: {
     getNode: VirtualFileSystemAdapter['getNode'];
     readFile: VirtualFileSystemAdapter['readFile'];
     inspectSyncRecovery?: VirtualFileSystemAdapter['inspectSyncRecovery'];
+    inspectSyncRecoveries?: VirtualFileSystemAdapter['inspectSyncRecoveries'];
     resolveFileConflict?: VirtualFileSystemAdapter['resolveFileConflict'];
   };
   projectId: string;
@@ -38,6 +39,8 @@ export async function recoverWorkspaceFile(options: {
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
+  /** The host reuses the user's inspection; the adapter performs the final atomic checks. */
+  preview?: WorkspaceSyncRecoveryPreview;
   batch?: {
     confirmedFileIds: readonly string[];
     expectedLocalRevisions?: WorkspaceSyncRecoveryOptions['expectedLocalRevisions'];
@@ -51,7 +54,9 @@ export async function recoverWorkspaceFile(options: {
     );
   }
   options.assertScope();
-  const preview = await vfs.inspectSyncRecovery(projectId, fileId);
+  const preview = options.preview ?? (await vfs.inspectSyncRecovery(projectId, fileId));
+  if (preview.fileId !== fileId)
+    throw createDisplayError(() => i18n.t('workspaceHost.reopenRecovery', { ns: 'editorUi' }));
   options.assertScope();
   if (resolution === 'accept-deletion') {
     if (!preview.deletion?.allowed || preview.unknownOperationIds.length)
@@ -68,31 +73,17 @@ export async function recoverWorkspaceFile(options: {
       );
   }
   if (options.batch && resolution === 'accept-remote') {
-    const canonicalRemoteId = (id: string) =>
-      preview.conflicts.find((conflict) => conflict.fileId === id && conflict.remoteFileId)
-        ?.remoteFileId ?? id;
-    for (const id of preview.affectedFileIds) {
-      if (preview.remoteRevisions?.[canonicalRemoteId(id)]?.exists !== false) continue;
-      // React sidecars live inside the owner's remote bundle, not as independent remote nodes.
-      const member = id === fileId ? preview : await vfs.inspectSyncRecovery(projectId, id);
-      options.assertScope();
-      const owner = member.ownerFileId;
-      if (
-        owner &&
-        owner !== id &&
-        preview.affectedFileIds.includes(owner) &&
-        preview.remoteRevisions?.[canonicalRemoteId(owner)]?.exists === true
-      )
-        continue;
+    if (preview.restore?.allowed !== true)
       throw Object.assign(
-        createDisplayError(() =>
-          i18n.t('workspace.recovery.errors.remoteMissing', { ns: 'editorUi', id: id }),
+        createDisplayError(
+          () =>
+            preview.restore?.reason ??
+            i18n.t('workspace.recovery.errors.remoteMissing', { ns: 'editorUi', id: fileId }),
         ),
         {
           code: 'WORKSPACE_BATCH_SKIPPED',
         },
       );
-    }
   }
   const checkBatch = () => {
     if (resolution === 'accept-deletion') {
@@ -287,8 +278,12 @@ export interface WorkspaceRecoveryBatchResult {
 
 /** Freeze the complete impact before one confirmation; never split an atomic recovery scope. */
 export async function recoverWorkspaceFiles(
-  options: Omit<Parameters<typeof recoverWorkspaceFile>[0], 'fileId' | 'localContent' | 'batch'> & {
+  options: Omit<
+    Parameters<typeof recoverWorkspaceFile>[0],
+    'fileId' | 'localContent' | 'batch' | 'preview'
+  > & {
     fileIds: readonly string[];
+    previews?: readonly WorkspaceSyncRecoveryPreview[];
     assertSafe(fileIds: string[]): void;
   },
 ): Promise<WorkspaceRecoveryBatchResult> {
@@ -299,10 +294,17 @@ export async function recoverWorkspaceFiles(
     );
   const previews = new Map<string, WorkspaceSyncRecoveryPreview>();
   const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  const inspected =
+    options.previews ??
+    (options.vfs.inspectSyncRecoveries
+      ? await options.vfs.inspectSyncRecoveries(options.projectId, [...new Set(options.fileIds)])
+      : undefined);
   for (const fileId of new Set(options.fileIds)) {
     options.assertScope();
     try {
-      const preview = await options.vfs.inspectSyncRecovery(options.projectId, fileId);
+      const preview =
+        inspected?.find((item) => item.fileId === fileId) ??
+        (await options.vfs.inspectSyncRecovery(options.projectId, fileId));
       options.assertScope();
       previews.set(fileId, preview);
     } catch (error) {
@@ -377,6 +379,7 @@ export async function recoverWorkspaceFiles(
       await recoverWorkspaceFile({
         ...options,
         fileId,
+        preview,
         expectedRemoteRevisions: preview.remoteRevisions,
         batch: {
           confirmedFileIds: preview.affectedFileIds,

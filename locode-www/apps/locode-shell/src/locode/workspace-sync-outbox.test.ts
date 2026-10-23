@@ -188,10 +188,18 @@ describe('WorkspaceSyncOutbox', () => {
     const original = structuredClone(record);
     records.set(record.id, record);
     const getOperationReceipt = vi.fn(async () => ({ status: 'committed', result: receiptResult }));
-    const commit = vi.fn(), onCommitted = vi.fn();
-    const outbox = new WorkspaceSyncOutbox('project-1', persistence, { getOperationReceipt, commit } as unknown as LocodeWorkspaceSyncClient, { onCommitted });
+    const commit = vi.fn(),
+      onCommitted = vi.fn();
+    const outbox = new WorkspaceSyncOutbox(
+      'project-1',
+      persistence,
+      { getOperationReceipt, commit } as unknown as LocodeWorkspaceSyncClient,
+      { onCommitted },
+    );
     outbox.configureGeneration('7');
-    await expect(outbox.settleUncertain(['page-1'])).rejects.toMatchObject({ code: 'PROJECT_GENERATION_REQUIRED' });
+    await expect(outbox.settleUncertain(['page-1'])).rejects.toMatchObject({
+      code: 'PROJECT_GENERATION_REQUIRED',
+    });
     expect(getOperationReceipt).toHaveBeenCalledWith(record.id);
     expect(commit).not.toHaveBeenCalled();
     expect(onCommitted).not.toHaveBeenCalled();
@@ -287,6 +295,147 @@ describe('WorkspaceSyncOutbox', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
+  });
+
+  it('interrupts an active HTTP request for recovery without rewriting its uncertain sending record', async () => {
+    const { persistence, records, states } = createPersistence();
+    const record = createRecord('interrupted-operation', 'file-1', 1);
+    records.set(record.id, record);
+    states.set('file-1', { fileId: 'file-1', status: 'pending', localRevision: 1, updatedAt: 1 });
+    let started!: () => void;
+    const sendingStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let sendSignal: AbortSignal | undefined;
+    const commit = vi
+      .fn<LocodeWorkspaceSyncClient['commit']>()
+      .mockImplementation((_command, signal) => {
+        sendSignal = signal;
+        return new Promise<never>((_resolve, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+          started();
+        });
+      });
+    const onCommitted = vi.fn();
+    const outbox = new WorkspaceSyncOutbox(
+      'project-1',
+      persistence,
+      { commit } as unknown as LocodeWorkspaceSyncClient,
+      { onCommitted },
+    );
+    outbox.configureGeneration('0');
+    outbox.configure('5', Date.now(), false, false);
+    const sending = outbox.flush();
+    await sendingStarted;
+    const originalSending = structuredClone(records.get(record.id)!);
+    const archived = await outbox.recover(
+      async () => {
+        expect(sendSignal?.aborted).toBe(true);
+        expect(records.get(record.id)).toEqual(originalSending);
+        records.clear();
+        return originalSending;
+      },
+      { interrupt: true, resumeSchedule: false },
+    );
+    await sending;
+    expect(archived).toMatchObject({
+      id: record.id,
+      transactionId: record.transactionId,
+      state: 'sending',
+      attempts: 0,
+      payload: { operationId: record.id, expectedGeneration: '0', baseRevision: '5' },
+    });
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(onCommitted).not.toHaveBeenCalled();
+    expect(persistence.deleteOutboxRecord).not.toHaveBeenCalled();
+    expect(persistence.putOutboxRecord).toHaveBeenCalledTimes(1);
+    expect(states.get('file-1')?.status).toBe('syncing');
+    expect(vi.getTimerCount()).toBe(0);
+    outbox.dispose();
+  });
+
+  it('keeps the exact uncertain request after recovery fails and uses a fresh signal for an explicit retry', async () => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('unchanged-operation', 'file-1', 1);
+    records.set(record.id, record);
+    let started!: () => void;
+    const sendingStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const signals: AbortSignal[] = [];
+    const commit = vi
+      .fn<LocodeWorkspaceSyncClient['commit']>()
+      .mockImplementation((command, signal) => {
+        signals.push(signal!);
+        if (signals.length > 1) return Promise.resolve(committed(command, '6'));
+        return new Promise<never>((_resolve, reject) => {
+          signal!.addEventListener('abort', () => reject(signal!.reason), { once: true });
+          started();
+        });
+      });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
+    outbox.configure('5', Date.now(), false, false);
+    const sending = outbox.flush();
+    await sendingStarted;
+    const originalSending = structuredClone(records.get(record.id)!);
+    await expect(
+      outbox.recover(
+        async () => {
+          throw new Error('recovery decision rejected');
+        },
+        { interrupt: true, resumeSchedule: false },
+      ),
+    ).rejects.toThrow('recovery decision rejected');
+    await sending;
+    expect(records.get(record.id)).toEqual(originalSending);
+    expect(signals[0]!.aborted).toBe(true);
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    await outbox.flush();
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(commit.mock.calls[1]![0]).toEqual(originalSending.payload);
+    expect(signals[1]).not.toBe(signals[0]);
+    expect(signals[1]!.aborted).toBe(false);
+    expect(records.size).toBe(0);
+    outbox.dispose();
+  });
+
+  it('waits for an active send in ordinary recovery without interrupting it', async () => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('ordinary-operation', 'file-1', 1);
+    records.set(record.id, record);
+    let started!: () => void;
+    const sendingStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    let finish!: (response: WorkspaceSyncCommitResponse) => void;
+    const commit = vi.fn<LocodeWorkspaceSyncClient['commit']>().mockImplementation(() => {
+      started();
+      return new Promise((resolve) => {
+        finish = resolve;
+      });
+    });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configureGeneration('0');
+    outbox.configure('5', Date.now(), false, false);
+    const sending = outbox.flush();
+    await sendingStarted;
+    const decision = vi.fn(async () => {
+      expect(records.size).toBe(0);
+    });
+    const recovering = outbox.recover(decision, { resumeSchedule: false });
+    expect(decision).not.toHaveBeenCalled();
+    expect(commit.mock.calls[0]![1]!.aborted).toBe(false);
+    finish(committed(commit.mock.calls[0]![0], '6'));
+    await Promise.all([sending, recovering]);
+    expect(decision).toHaveBeenCalledTimes(1);
+    expect(persistence.deleteOutboxRecord).toHaveBeenCalledWith('project-1', record.id);
+    outbox.dispose();
   });
 
   it.each([100, 1000])(

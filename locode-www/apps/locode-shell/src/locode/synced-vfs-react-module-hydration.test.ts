@@ -94,7 +94,7 @@ async function fixture() {
   });
   disposables.push(adapter, base);
   await adapter.initialize(projectId);
-  await adapter.getSyncSummary(projectId);
+  await adapter.captureReadyProjectGeneration(projectId);
   expect(await adapter.readFile(projectId, node.id)).toBe(source);
   const moduleId = `react-page-module:${node.id}:${encodeURIComponent('./A.tsx')}`;
   const otherModuleId = `react-page-module:${node.id}:${encodeURIComponent('./B.ts')}`;
@@ -228,6 +228,7 @@ it('repairs a clean missing module despite an unrelated unproven queue while ret
   });
   disposables.push(adapter);
   await adapter.initialize(f.projectId);
+  await adapter.captureReadyProjectGeneration(f.projectId).catch(() => undefined);
   expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
     'PROJECT_GENERATION_REQUIRED',
   );

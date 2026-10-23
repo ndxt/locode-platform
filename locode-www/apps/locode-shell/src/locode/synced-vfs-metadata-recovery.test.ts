@@ -69,6 +69,7 @@ async function fixture() {
   });
   disposables.push(adapter, base);
   await adapter.initialize(projectId);
+  await adapter.captureReadyProjectGeneration(projectId);
   await adapter.getSyncSummary(projectId);
   expect(await base.getNode(projectId, fileId)).toMatchObject({ contentCached: false });
   expect(await base.getFileSyncState(projectId, fileId)).toMatchObject({

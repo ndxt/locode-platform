@@ -167,6 +167,7 @@ async function fixture(count = 1, fileType: 'page' | 'db' | 'md' = 'page', docTy
     });
     adapters.push(adapter);
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     return adapter;
   };

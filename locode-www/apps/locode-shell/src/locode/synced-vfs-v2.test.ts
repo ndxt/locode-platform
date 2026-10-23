@@ -95,6 +95,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
     try {
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
       expect((await adapter.listTree(projectId))[0]).toMatchObject({
         remoteModuleId: 'sales',
@@ -185,6 +186,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       let adapter = create();
       try {
         await adapter.initialize(projectId);
+        await adapter.captureReadyProjectGeneration(projectId);
         await adapter.getSyncSummary(projectId);
         expect(
           await baseVfs.getWorkspaceMeta(projectId, 'workspace-sync:api-metadata-version'),
@@ -202,6 +204,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           adapter.dispose();
           adapter = create();
           await adapter.initialize(projectId);
+          await adapter.captureReadyProjectGeneration(projectId);
           await adapter.getSyncSummary(projectId);
         } else await adapter.requestRemotePull(projectId);
         expect((await adapter.listTree(projectId))[0]).toMatchObject({
@@ -224,6 +227,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         request.mockClear();
         adapter = create();
         await adapter.initialize(projectId);
+        await adapter.captureReadyProjectGeneration(projectId);
         await adapter.getSyncSummary(projectId);
         expect(request.mock.calls.some(([path]) => path.endsWith('/snapshot'))).toBe(false);
         expect((await adapter.listTree(projectId))[0]?.remoteModuleId).toBe('');
@@ -547,6 +551,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         });
       const legacy = create();
       await legacy.initialize(projectId);
+      await legacy.captureReadyProjectGeneration(projectId);
       await legacy.getSyncSummary(projectId);
       await baseVfs.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:api-metadata-version',
@@ -558,6 +563,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request.mockClear();
       const upgraded = create();
       await upgraded.initialize(projectId);
+      await upgraded.captureReadyProjectGeneration(projectId);
       await upgraded.getSyncSummary(projectId);
       expect(
         (await upgraded.listTree(projectId)).find((item) => item.id === node.id)?.apiTaskType,
@@ -568,6 +574,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request.mockClear();
       const restarted = create();
       await restarted.initialize(projectId);
+      await restarted.captureReadyProjectGeneration(projectId);
       await restarted.getSyncSummary(projectId);
       expect(request.mock.calls.some(([path]) => path.endsWith('/snapshot'))).toBe(false);
       expect(
@@ -661,6 +668,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         scopeKey: projectId,
       });
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
       updated = true;
       request.mockClear();
@@ -913,6 +921,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
     try {
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
       expect(await baseVfs.listOutboxRecords(projectId)).toEqual([]);
       expect(await adapter.readFile(projectId, legacyId)).toEqual({ tables: ['legacy'] });
@@ -1204,6 +1213,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
     try {
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
       await baseVfs.putWorkspaceMeta(projectId, {
         key: 'workspace-reconciliation:unavailable',
@@ -1294,6 +1304,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
     try {
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
       const state = await adapter.getFileSyncState(projectId, 'local-db-node');
       expect(state?.remoteId).toBe('tabledesign-doc-1');
@@ -1364,6 +1375,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
 
     await adapter.initialize('project-bootstrap-error');
+    await adapter.captureReadyProjectGeneration('project-bootstrap-error').catch(() => undefined);
     const details = await adapter.getSyncDetails('project-bootstrap-error');
 
     expect(details.summary).toEqual(
@@ -1372,7 +1384,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         lastError: '后台工作区暂时不可用',
       }),
     );
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await vi.waitFor(() => expect(snapshotAttempts).toBe(2));
+    await adapter.captureReadyProjectGeneration('project-bootstrap-error');
     const recovered = await adapter.getSyncDetails('project-bootstrap-error');
     expect(snapshotAttempts).toBe(2);
     expect(recovered.summary.lastError).toBeUndefined();
@@ -1478,6 +1491,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       });
 
       await adapter.initialize('project-v2');
+      await adapter.captureReadyProjectGeneration('project-v2');
       await adapter.getSyncSummary('project-v2');
 
       const snapshot = await adapter.getSnapshot('project-v2');
@@ -1543,6 +1557,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       });
 
       await restarted.initialize('project-v2');
+      await restarted.captureReadyProjectGeneration('project-v2');
       await restarted.getSyncSummary('project-v2');
 
       expect(restartCalls).toContain('/app/workspace/app-v2/changes');
@@ -1712,6 +1727,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         scopeKey: 'atomic-write-test',
       });
       await adapter.initialize(projectId);
+      await adapter.captureReadyProjectGeneration(projectId);
       await adapter.getSyncSummary(projectId);
 
       await adapter.writeFile(
@@ -1896,9 +1912,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           return {
             applicationId,
             items: items.map((item) => ({
+              nodeId: remoteNode.id,
               remoteId: item.remoteId,
               fileType: 'page',
               status: 'ok',
+              nodeRevision: remoteNode.nodeRevision,
+              contentRevision: remoteNode.contentRevision,
               draft: {
                 pageId: item.remoteId,
                 pageName: '远端页面',
@@ -1925,6 +1944,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     });
 
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     await baseVfs.putFileSyncState(projectId, {
       fileId: remoteNode.id,
@@ -2044,9 +2064,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             applicationId,
             items: [
               {
+                nodeId: remoteNode.id,
                 remoteId: remoteNode.remoteId,
                 fileType: 'page',
                 status: 'ok',
+                nodeRevision: remoteNode.nodeRevision,
                 contentRevision: remoteNode.contentRevision,
                 draft: {
                   pageId: remoteNode.remoteId,
@@ -2092,6 +2114,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       scopeKey: 'path-conflict-test',
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await expect(adapter.getSyncSummary(projectId)).resolves.toEqual(
       expect.objectContaining({ conflicts: 1 }),
     );
@@ -2246,6 +2269,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       scopeKey: 'large-delete-test',
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     const workspaceNotifications: Array<{ recycleChanged?: boolean | undefined } | undefined> = [];
     const unsubscribe = adapter.subscribeWorkspace(projectId, (notification) => {
@@ -2357,6 +2381,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       scopeKey: 'search-short-circuit-test',
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
 
     const result = await adapter.searchWorkspace(projectId, {
@@ -2469,9 +2494,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           return {
             applicationId,
             items: nodesForRevision(snapshotRevision).map((node) => ({
+              nodeId: node.id,
               remoteId: node.remoteId,
               fileType: 'page',
               status: 'ok',
+              nodeRevision: node.nodeRevision,
               contentRevision: node.contentRevision,
               draft: {
                 pageId: node.remoteId,
@@ -2512,6 +2539,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       scopeKey: 'delete-conflict-test',
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     await adapter.deleteNodes(
       projectId,

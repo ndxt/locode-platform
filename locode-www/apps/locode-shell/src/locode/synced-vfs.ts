@@ -21,6 +21,8 @@ import {
 import { matchFileReference, type FileReference, type FileIdentity } from '@shenbi/editor-core';
 import {
   FILE_TYPE_EXTENSIONS,
+  isWorkspaceSyncedFileType,
+  type WorkspaceSyncedFileType,
   IndexedDBFileSystemAdapter,
   hasWorkspaceSyncPersistence,
   isPageSchemaFileType,
@@ -63,6 +65,7 @@ import {
   type WorkspaceSyncPersistenceCapability,
   type WorkspaceSyncSummary,
   type WorkspaceSyncRecoveryOptions,
+  type WorkspaceSyncRecoveryInspectionOptions,
   type WorkspaceSyncRecoveryPreview,
   type WorkspaceSyncRecoveryBackup,
   type WorkspaceRecoveryTransaction,
@@ -202,10 +205,6 @@ interface FlowDraftPayload {
   lastUpdator?: string;
   lastUpdateTime?: string;
 }
-type SharedFileTreeFileType = Extract<
-  FileType,
-  'page' | 'mobile' | 'api' | 'flow' | 'react-page' | 'md' | 'db' | 'ontology' | 'document'
->;
 interface SharedFileTreeDirectoryNode {
   id: string;
   type: 'directory';
@@ -220,7 +219,7 @@ interface SharedFileTreeFileNode {
   apiTaskType?: string | undefined;
   id: string;
   type: 'file';
-  fileType: SharedFileTreeFileType;
+  fileType: WorkspaceSyncedFileType;
   docType?: string | undefined;
   name: string;
   parentId: string | null;
@@ -235,7 +234,7 @@ type SharedFileTreeNode = SharedFileTreeDirectoryNode | SharedFileTreeFileNode;
 interface SharedFileTreeTombstone {
   id: string;
   remoteId?: string | undefined;
-  fileType?: SharedFileTreeFileType | undefined;
+  fileType?: WorkspaceSyncedFileType | undefined;
   deletedAt: string;
   deletedBy?: string | undefined;
 }
@@ -250,7 +249,7 @@ interface SharedFileTreeManifest {
 interface RemoteDraftRef {
   id: string;
   name: string;
-  fileType: SharedFileTreeFileType;
+  fileType: WorkspaceSyncedFileType;
   docType?: string | undefined;
   createdAt?: number | undefined;
   lastUpdateTime?: string | undefined;
@@ -264,7 +263,7 @@ export interface LocodeRemoteFileTreeRefreshResult {
   workspaceRevision?: string | undefined;
 }
 interface LoadedSharedFileContent {
-  fileType: SharedFileTreeFileType;
+  fileType: WorkspaceSyncedFileType;
   docType?: string | undefined;
   content: FileContent;
   lastUpdateTime?: string | undefined;
@@ -293,7 +292,6 @@ interface RemoteDraftVersion {
   remoteUpdatedAt?: number | undefined;
 }
 const LOCAL_CONTENT_MISSING_ERROR_CODE = 'LOCAL_CONTENT_MISSING';
-const AGENT_WRITE_CONFLICT_ERROR_CODE = 'AGENT_WRITE_CONFLICT';
 function createLocalContentMissingError(fileId: string): Error & {
   code: string;
 } {
@@ -321,25 +319,6 @@ function hasWorkspaceRecoveryBaseline(
     (node.type === 'directory' ||
       ((state.remoteId || node.remoteId) && state.remoteContentRevision)),
   );
-}
-function workspaceRevisionConflict(
-  fileId: string,
-  expectedRevision: number,
-  currentRevision: number,
-): Error & {
-  code: string;
-} {
-  const error = shellError(() =>
-    shellText('messages.theFileWasChangedByAnotherOperationAndCannotBeOverwrittenParameter', {
-      value1: fileId,
-      value2: expectedRevision,
-      value3: currentRevision,
-    }),
-  ) as Error & {
-    code: string;
-  };
-  error.code = AGENT_WRITE_CONFLICT_ERROR_CODE;
-  return error;
 }
 const RECYCLE_PAGE_SIZE = 500;
 // Native ownership joins the existing metadata-only snapshot; refresh cached indexes once.
@@ -712,21 +691,6 @@ function documentTypeForFile(fileType: FileType | undefined): string | undefined
         ? 'tableDesign'
         : undefined;
 }
-function isSharedFileType(
-  fileType: FileType | string | undefined,
-): fileType is SharedFileTreeFileType {
-  return (
-    fileType === 'page' ||
-    fileType === 'mobile' ||
-    fileType === 'api' ||
-    fileType === 'flow' ||
-    fileType === 'md' ||
-    fileType === 'db' ||
-    fileType === 'ontology' ||
-    fileType === 'document' ||
-    fileType === REACT_PAGE_FILE_TYPE
-  );
-}
 function normalizeParentId(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
@@ -916,7 +880,7 @@ function normalizeSharedFileTreeManifest(
           ];
         }
         const fileType = firstString(item, ['fileType']);
-        if (item.type !== 'file' || !isSharedFileType(fileType)) {
+        if (item.type !== 'file' || !isWorkspaceSyncedFileType(fileType)) {
           throw shellError(() =>
             shellText('messages.sharedFileTreeNodeParameterHasAnInvalidTypeOrFiletype', {
               value1: index,
@@ -985,7 +949,7 @@ function normalizeSharedFileTreeManifest(
           {
             id,
             ...(remoteId ? { remoteId } : {}),
-            ...(isSharedFileType(fileType) ? { fileType } : {}),
+            ...(isWorkspaceSyncedFileType(fileType) ? { fileType } : {}),
             deletedAt,
             ...(deletedBy ? { deletedBy } : {}),
           },
@@ -1342,10 +1306,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private readonly syncPersistence: WorkspaceSyncPersistenceCapability;
   private readonly workspaceSyncClient: LocodeWorkspaceSyncClient;
   private readonly workspaceSyncOutboxByProject = new Map<string, WorkspaceSyncOutbox>();
-  private readonly workspaceSyncBootstrapByProject = new Map<string, Promise<void>>();
+  private readonly workspaceSyncBootstrapByProject = new Map<
+    string,
+    { promise: Promise<void>; controller: AbortController }
+  >();
   private readonly workspaceSyncInitializedProjects = new Set<string>();
   private readonly workspaceSyncReadyProjects = new Set<string>();
-  private readonly workspaceProjectGenerationByProject = new Map<string, string>();
   private readonly workspaceGenerationSnapshotRequiredProjects = new Set<string>();
   private readonly workspaceStoredGenerationByProject = new Map<string, string | undefined>();
   private readonly workspaceSyncRetryAfterByProject = new Map<string, number>();
@@ -1590,7 +1556,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<boolean> {
     requireProjectVersion(version);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const established = this.workspaceProjectGenerationByProject.get(projectId);
+    const established = outbox.getEstablishedGeneration();
     if (established !== undefined) {
       outbox.configureGeneration(version.generation);
       outbox.getGeneration(); // Different generations freeze this editor, including newly created jobs.
@@ -1618,7 +1584,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
       }
       outbox.configureGeneration(version.generation);
-      this.workspaceProjectGenerationByProject.set(projectId, version.generation);
       if (stored !== version.generation) {
         this.workspaceGenerationSnapshotRequiredProjects.add(projectId);
         this.workspaceStoredGenerationByProject.set(projectId, stored);
@@ -1643,6 +1608,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     signal?: AbortSignal,
   ): Promise<WorkspaceSyncSnapshotResponse> {
     const snapshot = await this.workspaceSyncClient.getSnapshot(signal);
+    signal?.throwIfAborted();
     await this.observeWorkspaceProjectVersion(projectId, snapshot);
     return snapshot;
   }
@@ -1674,6 +1640,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     signal?: AbortSignal,
   ) {
     const changes = await this.workspaceSyncClient.getChanges(sinceRevision, signal);
+    signal?.throwIfAborted();
     const fullSnapshotRequired = await this.observeWorkspaceProjectVersion(projectId, changes);
     return fullSnapshotRequired ? { ...changes, resetRequired: true } : changes;
   }
@@ -1682,26 +1649,29 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (this.workspaceSyncReadyProjects.has(projectId)) return;
     const inflight = this.workspaceSyncBootstrapByProject.get(projectId);
     if (inflight) {
-      return await inflight;
+      return await inflight.promise;
     }
     if ((this.workspaceSyncRetryAfterByProject.get(projectId) ?? 0) > Date.now()) return;
-    const bootstrap = this.bootstrapWorkspaceSync(projectId)
+    const controller = new AbortController();
+    const bootstrap = this.bootstrapWorkspaceSync(projectId, controller.signal)
       .then(() => {
+        controller.signal.throwIfAborted();
         this.workspaceSyncReadyProjects.add(projectId);
         this.workspaceSyncRetryAfterByProject.delete(projectId);
         this.clearWorkspaceSyncBootstrapRetry(projectId);
         this.workspaceSyncBootstrapErrorByProject.delete(projectId);
       })
       .catch(async (error) => {
+        if (controller.signal.aborted) return;
         const storedGeneration = await this.syncPersistence.getWorkspaceMeta<string>(
           projectId,
           'workspace-sync:generation',
         );
+        if (controller.signal.aborted) return;
         if (
           isProjectCounter(storedGeneration) &&
-          !this.workspaceProjectGenerationByProject.has(projectId)
+          !(await this.ensureWorkspaceSyncOutbox(projectId)).getEstablishedGeneration()
         ) {
-          this.workspaceProjectGenerationByProject.set(projectId, storedGeneration);
           (await this.ensureWorkspaceSyncOutbox(projectId)).configureGeneration(storedGeneration);
         }
         this.workspaceSyncBootstrapErrorByProject.set(projectId, errorMessage(error));
@@ -1710,6 +1680,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             projectId,
             'workspace-sync:revision',
           )) ?? '0';
+        if (controller.signal.aborted) return;
         this.workspaceSyncInitializedProjects.add(projectId);
         (await this.ensureWorkspaceSyncOutbox(projectId)).configure(
           storedRevision,
@@ -1732,11 +1703,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         this.notifyWorkspace(projectId);
       })
       .finally(() => {
-        if (this.workspaceSyncBootstrapByProject.get(projectId) === bootstrap) {
+        if (this.workspaceSyncBootstrapByProject.get(projectId)?.promise === bootstrap) {
           this.workspaceSyncBootstrapByProject.delete(projectId);
         }
       });
-    this.workspaceSyncBootstrapByProject.set(projectId, bootstrap);
+    this.workspaceSyncBootstrapByProject.set(projectId, { promise: bootstrap, controller });
     return await bootstrap;
   }
   private scheduleWorkspaceSyncBootstrapRetry(projectId: string, retryAt: number): void {
@@ -1764,9 +1735,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (timer !== undefined) clearTimeout(timer);
     this.workspaceSyncBootstrapRetryTimerByProject.delete(projectId);
   }
-  private async bootstrapWorkspaceSync(projectId: string): Promise<void> {
+  private async bootstrapWorkspaceSync(projectId: string, signal: AbortSignal): Promise<void> {
     const persistence = this.syncPersistence!;
-    await this.repairGenerationRecoveryLinks(projectId);
+    await this.repairGenerationRecoveryLinks(projectId, signal);
+    signal.throwIfAborted();
     const [storedMode, storedRevision, cacheVersion, apiMetadataVersion] = await Promise.all([
       persistence.getWorkspaceMeta<'v2'>(projectId, 'workspace-sync:mode'),
       persistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision'),
@@ -1784,29 +1756,34 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       apiMetadataVersion === WORKSPACE_API_METADATA_VERSION &&
       (await this.hasCachedOntologyModuleMetadata(projectId)) &&
       storedRevision !== undefined &&
-      (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox))
+      (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox, signal))
     ) {
       await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
       void outbox.flush();
       return;
     }
-    const snapshot = await this.getWorkspaceSyncSnapshot(projectId);
+    const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
     if (snapshot.mode !== 'v2')
       throw shellError(() =>
         shellText(
           'messages.theWorkspaceSupportsOnlyTheCurrentSynchronizationProtocolRepairTheDevelopmentDatabase',
         ),
       );
-    await this.recoverPreparingWorkspaceOperations(projectId, outbox);
+    await this.recoverPreparingWorkspaceOperations(projectId, outbox, signal);
+    signal.throwIfAborted();
     this.workspaceSyncInitializedProjects.add(projectId);
-    await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
+    await this.applyWorkspaceSyncSnapshot(projectId, snapshot, { signal });
+    signal.throwIfAborted();
     outbox.configure(snapshot.revision, Date.now());
     if (snapshot.mode === 'v2') {
       await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
       void outbox.flush();
     }
   }
-  private async repairGenerationRecoveryLinks(projectId: string): Promise<void> {
+  private async repairGenerationRecoveryLinks(
+    projectId: string,
+    signal: AbortSignal,
+  ): Promise<void> {
     const key = 'workspace-sync:generation-recovery-links';
     const marker = await this.syncPersistence.getWorkspaceMeta<{ generation: string } | null>(
       projectId,
@@ -1814,6 +1791,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     if (!marker) return;
     await withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], async () => {
+      signal.throwIfAborted();
       const [current, storedGeneration, snapshot] = await Promise.all([
         this.syncPersistence.getWorkspaceMeta<{ generation: string } | null>(projectId, key),
         this.syncPersistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:generation'),
@@ -1862,15 +1840,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async bootstrapWorkspaceSyncFromChanges(
     projectId: string,
     outbox: WorkspaceSyncOutbox,
+    signal: AbortSignal,
   ): Promise<boolean> {
     const persistence = this.syncPersistence!;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const sinceRevision =
         (await persistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision')) ??
         outbox.getRevision();
-      const changes = await this.getWorkspaceSyncChanges(projectId, sinceRevision);
+      const changes = await this.getWorkspaceSyncChanges(projectId, sinceRevision, signal);
       if (changes.mode !== 'v2' || changes.resetRequired) return false;
-      await this.recoverPreparingWorkspaceOperations(projectId, outbox);
+      await this.recoverPreparingWorkspaceOperations(projectId, outbox, signal);
+      signal.throwIfAborted();
       if (
         changes.changes.some(
           (change) =>
@@ -1888,8 +1868,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               changes.changes,
               sinceRevision,
               changes.revision,
+              signal,
             )
-          : (await persistence.advanceWorkspaceRevision(projectId, changes.revision)) ===
+          : (await this.advanceWorkspaceRevision(projectId, changes.revision, signal)) ===
             changes.revision;
       if (applied) {
         this.workspaceSyncInitializedProjects.add(projectId);
@@ -1938,6 +1919,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       expectedRevision?: string | undefined;
       replaceGeneration?: { expectedGeneration: string } | undefined;
       notify?: boolean | undefined;
+      signal?: AbortSignal;
     } = {},
   ): Promise<boolean> {
     return await runSharedFileTreeExclusive(this.options.applicationId, () =>
@@ -1951,9 +1933,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       expectedRevision?: string | undefined;
       replaceGeneration?: { expectedGeneration: string } | undefined;
       notify?: boolean | undefined;
+      signal?: AbortSignal;
     },
   ): Promise<boolean> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    options.signal?.throwIfAborted();
     const persistence = this.syncPersistence!;
     if (
       options.expectedRevision !== undefined &&
@@ -2210,7 +2194,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const operation of command.operations) {
       if (operation.kind !== 'upsert' || !operation.draft || !operation.fileType) continue;
       const localNode = await this.baseVfs.getNode(projectId, operation.nodeId);
-      if (localNode?.type !== 'file' || !isSharedFileType(localNode.fileType)) continue;
+      if (localNode?.type !== 'file' || !isWorkspaceSyncedFileType(localNode.fileType)) continue;
       const decoded = this.decodeSharedFileContent(
         {
           ...localNode,
@@ -2289,7 +2273,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       if (!persistence.acknowledgeWorkspaceCommit)
         await persistence.putFileSyncState(projectId, nextState);
-      if (node?.type === 'file' && isSharedFileType(node.fileType)) {
+      if (node?.type === 'file' && isWorkspaceSyncedFileType(node.fileType)) {
         const operation = command.operations.find((item) => item.nodeId === fileId);
         const reactProject =
           node.fileType === REACT_PAGE_FILE_TYPE
@@ -2424,7 +2408,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           node.type !== 'file' ||
           !allowedIds.has(node.id) ||
           Object.prototype.hasOwnProperty.call(query.workingContents ?? {}, node.id) ||
-          !isSharedFileType(node.fileType) ||
+          !isWorkspaceSyncedFileType(node.fileType) ||
           (allowedTypes && !allowedTypes.has(node.fileType)) ||
           state?.status !== 'metadata-only' ||
           !state.remoteId
@@ -2443,7 +2427,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const response = await this.workspaceSyncClient.getContents(
         batch.map(({ node, state }) => ({
           remoteId: state.remoteId!,
-          fileType: node.fileType as SharedFileTreeFileType,
+          fileType: node.fileType as WorkspaceSyncedFileType,
           ...(state.remoteContentRevision ? { contentRevision: state.remoteContentRevision } : {}),
         })),
         signal,
@@ -2457,7 +2441,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const sharedNode: SharedFileTreeFileNode = {
           id: node.id,
           type: 'file',
-          fileType: node.fileType as SharedFileTreeFileType,
+          fileType: node.fileType as WorkspaceSyncedFileType,
           name: node.name,
           parentId: node.parentId,
           ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
@@ -2531,7 +2515,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         coveredFileIds.has(node.id) ||
         isLocalOnlyNode(node) ||
         (node.type === 'file' &&
-          !isSharedFileType(node.fileType) &&
+          !isWorkspaceSyncedFileType(node.fileType) &&
           node.fileType !== REACT_PAGE_MODULE_FILE_TYPE)
       )
         continue;
@@ -2643,7 +2627,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return (await this.getSyncDetails(projectId)).summary;
   }
   async getSyncDetails(projectId: string): Promise<WorkspaceSyncDetails> {
-    await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     const [records, rawConflicts] = await Promise.all([
       readOutboxMetadata(this.syncPersistence, projectId),
@@ -3058,11 +3041,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         .filter((item) => request.targets.some((target) => target.identity === item.identity))
         .flatMap((item) => [item.nodeId ?? '', item.remoteId]);
       const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-      return withWorkspaceMaintenance(this.maintenanceScope(projectId), ids, () =>
-        outbox.recover(
-          () => this.runRemoteFileRecovery(projectId, request, signature, options?.signal),
-          false,
-        ),
+      return outbox.recover(
+        () =>
+          withWorkspaceMaintenance(this.maintenanceScope(projectId), ids, () =>
+            this.runRemoteFileRecovery(projectId, request, signature, options?.signal),
+          ),
+        { resumeSchedule: false },
       );
     };
     const promise = run().finally(() => {
@@ -3399,6 +3383,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
         const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
           expectedRevision: sinceRevision,
+          signal,
         });
         if (!applied) continue;
         outbox.configure(snapshot.revision, Date.now(), false, false);
@@ -3431,6 +3416,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
         applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
           expectedRevision: sinceRevision,
+          signal,
         });
         if (applied) outbox.configure(snapshot.revision, Date.now(), false, !readOnly);
       } else if (changes.changes.length > 0) {
@@ -3439,6 +3425,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           changes.changes,
           sinceRevision,
           changes.revision,
+          signal,
         );
         if (applied) {
           outbox.configure(changes.revision, Date.now(), false, !readOnly);
@@ -3446,11 +3433,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const snapshot = await this.getWorkspaceSyncSnapshot(projectId, signal);
           applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
             expectedRevision: sinceRevision,
+            signal,
           });
           if (applied) outbox.configure(snapshot.revision, Date.now(), false, !readOnly);
         }
       } else {
-        const revision = await persistence.advanceWorkspaceRevision(projectId, changes.revision);
+        const revision = await this.advanceWorkspaceRevision(projectId, changes.revision, signal);
         outbox.configure(revision, Date.now(), false, !readOnly);
       }
       if (applied) break;
@@ -3464,15 +3452,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.workspaceSyncBootstrapErrorByProject.delete(projectId);
     return await this.getSyncSummary(projectId);
   }
+  private async advanceWorkspaceRevision(
+    projectId: string,
+    revision: string,
+    signal: AbortSignal,
+  ): Promise<string> {
+    return runSharedFileTreeExclusive(this.options.applicationId, () => {
+      signal.throwIfAborted();
+      return this.syncPersistence.advanceWorkspaceRevision(projectId, revision);
+    });
+  }
+
   private async applyWorkspaceSyncChanges(
     projectId: string,
     changes: WorkspaceSyncChange[],
     expectedRevision: string,
     revision: string,
+    signal?: AbortSignal,
   ): Promise<boolean> {
-    return await runSharedFileTreeExclusive(this.options.applicationId, () =>
-      this.applyWorkspaceSyncChangesUnlocked(projectId, changes, expectedRevision, revision),
-    );
+    return await runSharedFileTreeExclusive(this.options.applicationId, () => {
+      signal?.throwIfAborted();
+      return this.applyWorkspaceSyncChangesUnlocked(projectId, changes, expectedRevision, revision);
+    });
   }
   private async applyWorkspaceSyncChangesUnlocked(
     projectId: string,
@@ -3492,7 +3493,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const node of localSnapshot.nodes) {
       const state = stateById.get(node.id);
       if (!state) continue;
-      if (node.type === 'file' && (!isSharedFileType(node.fileType) || !state.remoteId)) continue;
+      if (node.type === 'file' && (!isWorkspaceSyncedFileType(node.fileType) || !state.remoteId))
+        continue;
       rawNodeById.set(
         node.id,
         fsNodeToWorkspaceManifestNode(node, {
@@ -3789,168 +3791,291 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async inspectSyncRecovery(
     projectId: string,
     fileId: string,
+    options?: WorkspaceSyncRecoveryInspectionOptions,
   ): Promise<WorkspaceSyncRecoveryPreview> {
-    const conflicts = await this.syncPersistence.listWorkspaceConflicts(projectId);
-    const records = await this.syncPersistence.listOutboxRecords(projectId);
-    const nodes = await this.baseVfs.listTree(projectId);
-    const reactOwners = nodes.filter(
+    return (await this.inspectSyncRecoveries(projectId, [fileId], options))[0]!;
+  }
+
+  /** One local read set and one remote batch per inspection, independent of write readiness. */
+  async inspectSyncRecoveries(
+    projectId: string,
+    fileIds: string[],
+    options: WorkspaceSyncRecoveryInspectionOptions = {},
+  ): Promise<WorkspaceSyncRecoveryPreview[]> {
+    const [conflicts, records, nodes, states] = await Promise.all([
+      this.syncPersistence.listWorkspaceConflicts(projectId),
+      this.syncPersistence.listOutboxRecords(projectId),
+      this.baseVfs.listTree(projectId),
+      this.syncPersistence.listFileSyncStates(projectId),
+    ]);
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    const stateById = new Map(states.map((state) => [state.fileId, state]));
+    const owners = nodes.filter(
       (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
     );
-    const affected = new Set([fileId]);
-    let expanded = true;
-    while (expanded) {
-      expanded = false;
-      for (const owner of reactOwners) {
-        const bundle = getReactPageRecoveryNodes(nodes, owner);
-        if (!bundle.some((node) => affected.has(node.id))) continue;
-        for (const node of bundle)
-          if (!affected.has(node.id)) {
-            affected.add(node.id);
-            expanded = true;
-          }
-      }
-      for (const conflict of conflicts) {
-        if (
-          affected.has(conflict.fileId) &&
-          conflict.remoteFileId &&
-          !affected.has(conflict.remoteFileId)
-        ) {
-          affected.add(conflict.remoteFileId);
-          expanded = true;
-        }
-      }
-      for (const record of records) {
-        if (!record.aggregateIds.some((id) => affected.has(id))) continue;
-        for (const id of record.aggregateIds)
-          if (!affected.has(id)) {
-            affected.add(id);
-            expanded = true;
-          }
-      }
-    }
-    const expectedLocalRevisions: Record<string, number> = {};
-    for (const id of affected)
-      expectedLocalRevisions[id] =
-        (await this.syncPersistence.getFileSyncState(projectId, id))?.localRevision ?? -1;
-    const owner = reactOwners.find((owner) =>
-      getReactPageRecoveryNodes(nodes, owner).some((node) => node.id === fileId),
+    const bundles = new Map(
+      owners.map((owner) => [owner.id, getReactPageRecoveryNodes(nodes, owner)]),
     );
-    const localId = owner?.id ?? fileId;
-    const localNode = nodes.find((node) => node.id === localId);
-    let local: FileContent | undefined;
-    let localReason: string | undefined;
-    let localUpdatedAt = localNode?.updatedAt;
-    try {
-      local = await this.readRecoveryLocalContent(projectId, localId);
-      if (owner && local !== undefined) {
-        const bundle = getReactPageRecoveryNodes(nodes, owner);
-        const contents: Record<string, FileContent> = { [owner.id]: local };
-        for (const member of bundle) {
-          if (member.type !== 'file' || member.id === owner.id) continue;
-          const content = await this.readRecoveryLocalContent(projectId, member.id);
-          if (content !== undefined) contents[member.id] = content;
-        }
-        local = { ...collectReactPageRecoveryProject({ nodes, owner, contents }) };
-        localUpdatedAt = Math.max(...bundle.map((member) => member.updatedAt));
+    const ownerById = new Map(
+      [...bundles].flatMap(([id, bundle]) => bundle.map((node) => [node.id, id] as const)),
+    );
+    const reads = new Map<string, Promise<FileContent | undefined>>();
+    const readLocal = (id: string) => {
+      let read = reads.get(id);
+      if (!read) {
+        read = this.readRecoveryLocalContent(projectId, id);
+        reads.set(id, read);
       }
-      if (local === undefined) localReason = shellText('messages.recoveryLocalUnavailable');
-    } catch (error) {
-      local = undefined;
-      localReason = String(error instanceof Error ? error.message : error);
-    }
+      return read;
+    };
     const byteSize = (content: FileContent) =>
       new TextEncoder().encode(
         typeof content === 'string' ? content : JSON.stringify(content, null, 2),
       ).byteLength;
-    const preview: WorkspaceSyncRecoveryPreview = {
-      fileId,
-      ...(owner ? { ownerFileId: owner.id } : {}),
-      affectedFileIds: [...affected],
-      expectedLocalRevisions,
-      fileNames: Object.fromEntries(
-        nodes
-          .filter((node) => affected.has(node.id))
-          .map((node) => [node.id, node.displayName || node.name]),
-      ),
-      localVersion: {
-        available: local !== undefined,
-        ...(local !== undefined ? { byteSize: byteSize(local) } : {}),
-        ...(localUpdatedAt !== undefined ? { updatedAt: localUpdatedAt } : {}),
-        ...(localReason ? { reason: localReason } : {}),
-      },
-      conflicts: conflicts.filter((conflict) => affected.has(conflict.fileId)),
-      unknownOperationIds: records
-        .filter(
-          (record) =>
-            record.aggregateIds.some((id) => affected.has(id)) &&
-            (record.state === 'sending' || (record.state === 'retry' && record.attempts > 0)),
-        )
-        .map((record) => record.id),
-    };
+    const previews = await Promise.all(
+      [...new Set(fileIds)].map(async (fileId): Promise<WorkspaceSyncRecoveryPreview> => {
+        const affected = new Set([fileId]);
+        let expanded = true;
+        while (expanded) {
+          expanded = false;
+          const add = (id: string) => {
+            if (!affected.has(id)) {
+              affected.add(id);
+              expanded = true;
+            }
+          };
+          for (const id of affected) {
+            const owner = ownerById.get(id);
+            if (owner) for (const node of bundles.get(owner)!) add(node.id);
+          }
+          for (const conflict of conflicts)
+            if (affected.has(conflict.fileId) && conflict.remoteFileId) add(conflict.remoteFileId);
+          for (const record of records)
+            if (record.aggregateIds.some((id) => affected.has(id)))
+              for (const id of record.aggregateIds) add(id);
+        }
+        const ownerFileId = ownerById.get(fileId);
+        const localId = ownerFileId ?? fileId;
+        const owner = byId.get(localId);
+        const members = bundles.get(localId) ?? (owner ? [owner] : []);
+        const localContents: Record<string, FileContent> = {};
+        let localContent: FileContent | undefined;
+        let reason: string | undefined;
+        for (const member of members) {
+          if (member.type !== 'file') continue;
+          try {
+            const content = await readLocal(member.id);
+            if (content !== undefined) localContents[member.id] = content;
+          } catch (cause) {
+            reason ??= String(cause instanceof Error ? cause.message : cause);
+          }
+        }
+        try {
+          localContent =
+            ownerFileId && owner
+              ? { ...collectReactPageRecoveryProject({ nodes, owner, contents: localContents }) }
+              : localContents[localId];
+          if (localContent === undefined) reason ??= shellText('messages.recoveryLocalUnavailable');
+        } catch (cause) {
+          reason ??= String(cause instanceof Error ? cause.message : cause);
+        }
+        return {
+          fileId,
+          ...(ownerFileId ? { ownerFileId } : {}),
+          affectedFileIds: [...affected],
+          expectedLocalRevisions: Object.fromEntries(
+            [...affected].map((id) => [id, stateById.get(id)?.localRevision ?? -1]),
+          ),
+          fileNames: Object.fromEntries(
+            nodes
+              .filter((node) => affected.has(node.id))
+              .map((node) => [node.id, node.displayName || node.name]),
+          ),
+          localContents,
+          ...(localContent !== undefined ? { localContent } : {}),
+          localVersion: {
+            available: localContent !== undefined,
+            ...(localContent !== undefined ? { byteSize: byteSize(localContent) } : {}),
+            ...(members.length
+              ? { updatedAt: Math.max(...members.map((node) => node.updatedAt)) }
+              : {}),
+            ...(reason ? { reason } : {}),
+          },
+          conflicts: conflicts.filter((conflict) => affected.has(conflict.fileId)),
+          unknownOperationIds: records
+            .filter(
+              (record) =>
+                record.aggregateIds.some((id) => affected.has(id)) &&
+                (record.state === 'sending' || (record.state === 'retry' && record.attempts > 0)),
+            )
+            .map((record) => record.id),
+        };
+      }),
+    );
+    if (options.localOnly || !previews.length) return previews;
     try {
-      const remote = await this.readWorkspaceSyncSnapshotForInspection();
-      const remoteRevisions: NonNullable<WorkspaceSyncRecoveryPreview['remoteRevisions']> = {};
-      for (const id of affected) {
-        const node = remote.fileTree.nodes.find((node) => node.id === id);
-        remoteRevisions[id] = {
-          exists: Boolean(node),
-          ...(node?.nodeRevision ? { nodeRevision: node.nodeRevision } : {}),
-          ...(node?.contentRevision ? { contentRevision: node.contentRevision } : {}),
+      const snapshot = await this.readWorkspaceSyncSnapshotForInspection();
+      const remoteNodes = new Map(snapshot.fileTree.nodes.map((node) => [node.id, node]));
+      const remoteId = (preview: WorkspaceSyncRecoveryPreview, id: string) => {
+        const owner = ownerById.get(id) ?? id;
+        return (
+          preview.conflicts.find((conflict) => conflict.fileId === owner && conflict.remoteFileId)
+            ?.remoteFileId ?? owner
+        );
+      };
+      const targets = new Map(
+        previews.map((preview) => [
+          preview.fileId,
+          [
+            ...new Set(
+              preview.affectedFileIds
+                .filter((id) => byId.get(id)?.type !== 'directory' || ownerById.has(id))
+                .map((id) => remoteId(preview, id)),
+            ),
+          ],
+        ]),
+      );
+      const contents = await this.readRecoveryRemoteContents(snapshot, [
+        ...new Set([...targets.values()].flat()),
+      ]);
+      for (const preview of previews) {
+        const ids = targets.get(preview.fileId)!;
+        preview.remoteRevisions = Object.fromEntries(
+          [...new Set([...preview.affectedFileIds, ...ids])].map((id) => {
+            const node = remoteNodes.get(id);
+            return [
+              id,
+              {
+                exists: Boolean(node),
+                ...(node?.nodeRevision ? { nodeRevision: node.nodeRevision } : {}),
+                ...(node?.contentRevision ? { contentRevision: node.contentRevision } : {}),
+              },
+            ];
+          }),
+        );
+        try {
+          preview.deletion = await this.inspectRecoveryDeletion(
+            projectId,
+            preview.affectedFileIds,
+            snapshot,
+            nodes,
+          );
+        } catch (cause) {
+          preview.deletion = {
+            allowed: false,
+            reason: String(cause instanceof Error ? cause.message : cause),
+          };
+        }
+        const selectedId = remoteId(preview, preview.ownerFileId ?? preview.fileId);
+        const selected = contents.get(selectedId);
+        const content = selected?.content;
+        const updatedAt = remoteNodes.get(selectedId)?.updatedAt;
+        if (content !== undefined) preview.remoteContent = content;
+        preview.remoteVersion = {
+          available: content !== undefined,
+          ...(content !== undefined ? { byteSize: byteSize(content) } : {}),
+          ...(typeof updatedAt === 'number' ? { updatedAt } : {}),
+          ...(selected?.reason ? { reason: selected.reason } : {}),
+        };
+        const unavailable = ids
+          .map((id) => contents.get(id))
+          .find((item) => item?.content === undefined);
+        preview.restore = {
+          allowed: ids.length > 0 && !unavailable,
+          reason: unavailable?.reason ?? shellText('messages.recoveryRemoteReady'),
         };
       }
-      preview.remoteRevisions = remoteRevisions;
-      preview.deletion = await this.inspectRecoveryDeletion(projectId, [...affected], remote);
-      const remoteId =
-        preview.conflicts.find((item) => item.fileId === localId && item.remoteFileId)
-          ?.remoteFileId ?? localId;
-      const remoteNode = remote.fileTree.nodes.find((node) => node.id === remoteId);
-      const targets = new Set<string>();
-      for (const id of affected) {
-        const node = nodes.find((node) => node.id === id);
-        if (owner && getReactPageRecoveryNodes(nodes, owner).some((node) => node.id === id)) {
-          targets.add(owner.id);
-        } else if (node?.type !== 'directory') {
-          targets.add(
-            preview.conflicts.find((item) => item.fileId === id && item.remoteFileId)
-              ?.remoteFileId ?? id,
-          );
-        }
+    } catch (cause) {
+      const reason = String(cause instanceof Error ? cause.message : cause);
+      for (const preview of previews) {
+        preview.remoteVersion ??= { available: false, reason };
+        preview.restore = { allowed: false, reason };
+        preview.deletion ??= { allowed: false, reason };
       }
-      let remoteContent: FileContent | undefined;
-      // Read-only validation never adopts a generation or waits for the write queue.
-      for (const id of targets) {
-        const entry = remoteRevisions[id];
-        if (entry?.exists === false)
-          throw shellError(() => shellText('messages.recoveryRemoteAbsent'));
-        if (!entry?.exists || !entry.nodeRevision || !entry.contentRevision)
-          throw shellError(() => shellText('messages.recoveryRemoteUnavailable'));
-        const content = await this.readRemoteFile(projectId, id, {
-          expectedNodeRevision: entry.nodeRevision,
-          expectedContentRevision: entry.contentRevision,
-          includeProject: true,
-        });
-        if (id === remoteId) remoteContent = content;
-      }
-      preview.remoteVersion = {
-        available: remoteContent !== undefined,
-        ...(remoteContent !== undefined
-          ? {
-              byteSize: byteSize(remoteContent),
-            }
-          : {}),
-        ...(typeof remoteNode?.updatedAt === 'number' ? { updatedAt: remoteNode.updatedAt } : {}),
-      };
-      preview.restore = {
-        allowed: targets.size > 0,
-        reason: shellText('messages.recoveryRemoteReady'),
-      };
-    } catch (error) {
-      const reason = String(error instanceof Error ? error.message : error);
-      preview.remoteVersion = { available: false, reason };
-      preview.restore = { allowed: false, reason };
-      preview.deletion ??= { allowed: false, reason };
     }
-    return preview;
+    return previews;
+  }
+
+  private async readRecoveryRemoteContents(
+    snapshot: WorkspaceSyncSnapshotResponse,
+    fileIds: string[],
+    signal?: AbortSignal,
+  ): Promise<Map<string, { content?: FileContent; reason?: string }>> {
+    const results = new Map<string, { content?: FileContent; reason?: string }>();
+    const nodes = fileIds.flatMap((id) => {
+      const node = snapshot.fileTree.nodes.find((node) => node.id === id);
+      if (
+        node?.type === 'file' &&
+        isWorkspaceSyncedFileType(node.fileType) &&
+        node.remoteId &&
+        node.nodeRevision &&
+        node.contentRevision
+      )
+        return [node];
+      results.set(id, {
+        reason: shellText(
+          node ? 'messages.recoveryRemoteUnavailable' : 'messages.recoveryRemoteAbsent',
+        ),
+      });
+      return [];
+    });
+    for (let offset = 0; offset < nodes.length; offset += WORKSPACE_RECOVERY_BATCH_SIZE) {
+      const batch = nodes.slice(offset, offset + WORKSPACE_RECOVERY_BATCH_SIZE);
+      try {
+        const response = await this.workspaceSyncClient.getContents(
+          batch.map((node) => ({
+            remoteId: node.remoteId!,
+            fileType: node.fileType!,
+            contentRevision: node.contentRevision,
+          })),
+          signal,
+        );
+        for (const node of batch) {
+          const item = response.items.find(
+            (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
+          );
+          if (
+            response.applicationId !== this.options.applicationId ||
+            item?.status !== 'ok' ||
+            !item.draft ||
+            item.nodeId !== node.id ||
+            item.nodeRevision !== node.nodeRevision ||
+            item.contentRevision !== node.contentRevision
+          ) {
+            results.set(node.id, {
+              reason: shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
+            });
+            continue;
+          }
+          try {
+            const loaded = this.decodeSharedFileContent(
+              {
+                ...node,
+                type: 'file',
+                fileType: node.fileType as SharedFileTreeFileNode['fileType'],
+                remoteId: node.remoteId!,
+                createdAt: Number(node.createdAt) || 0,
+                updatedAt: Number(node.updatedAt) || 0,
+              },
+              item.draft,
+            );
+            if (!loaded || (node.fileType === REACT_PAGE_FILE_TYPE && !loaded.reactPageProject))
+              throw shellError(() => shellText('messages.unableToLoadRemoteContent') + node.name);
+            results.set(node.id, {
+              content: (loaded.reactPageProject ?? loaded.content) as FileContent,
+            });
+          } catch (cause) {
+            results.set(node.id, {
+              reason: String(cause instanceof Error ? cause.message : cause),
+            });
+          }
+        }
+      } catch (cause) {
+        const reason = String(cause instanceof Error ? cause.message : cause);
+        for (const node of batch) results.set(node.id, { reason });
+      }
+    }
+    return results;
   }
 
   /** Absence in the full workspace snapshot permits explicit local cleanup, never a remote delete. */
@@ -3958,6 +4083,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     fileIds: string[],
     snapshot: WorkspaceSyncSnapshotResponse,
+    localNodes?: FSNodeMetadata[],
   ): Promise<{ allowed: boolean; reason: string }> {
     if (
       snapshot.mode !== 'v2' ||
@@ -3970,7 +4096,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           return shellText('messages.theCompleteRemoteTreeCouldNotBeVerifiedLocalRecordsWereKept');
         },
       };
+    const nodes = localNodes ?? (await this.baseVfs.listTree(projectId));
+    const derivedIds = new Set(
+      nodes.flatMap((owner) =>
+        owner.fileType === REACT_PAGE_FILE_TYPE && fileIds.includes(owner.id)
+          ? getReactPageRecoveryNodes(nodes, owner)
+              .filter((node) => node.id !== owner.id)
+              .map((node) => node.id)
+          : [],
+      ),
+    );
     for (const id of fileIds) {
+      if (derivedIds.has(id)) continue;
       if (snapshot.fileTree.nodes.some((node) => node.id === id))
         return {
           allowed: false,
@@ -3988,7 +4125,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const identities = new Set([node?.remoteId, state?.remoteId, link?.remoteId].filter(Boolean));
       if (
         node?.type === 'directory' ||
-        !isSharedFileType(fileType) ||
+        !isWorkspaceSyncedFileType(fileType) ||
         fileTypes.size !== 1 ||
         identities.size !== 1
       )
@@ -4064,254 +4201,276 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     if (!this.syncPersistence.applyWorkspaceRecovery)
       throw shellError(() => shellText('messages.theCurrentCacheDoesNotSupportSafeRecovery'));
-    await this.initialize(projectId);
-    await this.ensureWorkspaceSyncReady(projectId);
-    await this.workspacePullByProject.get(projectId)?.catch(() => undefined);
+    await this.baseVfs.initialize(projectId);
+    const bootstrap = this.workspaceSyncBootstrapByProject.get(projectId);
+    bootstrap?.controller.abort();
+    this.workspaceSyncBootstrapByProject.delete(projectId);
+    this.workspacePullAbortByProject.get(projectId)?.abort();
+    for (const load of this.workspaceContentLoads.values()) load.controller.abort();
+    this.clearWorkspaceSyncBootstrapRetry(projectId);
+    this.workspaceSyncRetryAfterByProject.set(projectId, Number.POSITIVE_INFINITY);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    return outbox.recover(() =>
-      withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], async () => {
-        const check = () => {
-          if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
-          options.signal?.throwIfAborted();
-          options.beforeApply?.();
-        };
-        check();
-        const assertRecoverableProtection = async () => {
-          const scope = this.maintenanceScope(projectId);
-          const [protection, external] = await Promise.all([
-            readWorkspaceProtection(scope),
-            readWorkspaceProtection(scope, { excludeLocalUnsaved: true }),
-          ]);
-          for (const [id, reason] of Object.entries(protection)) {
-            if (!isEditorUnsavedReason(reason) || options.localContents?.[id] === undefined)
-              throw shellError(() =>
-                shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
-              );
-          }
-          const reason = Object.values(external)[0];
-          if (reason)
-            throw shellError(() =>
-              shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
-            );
-        };
-        await assertRecoverableProtection();
-        const [local, states, records, conflicts, storedGeneration, revision, draftLinks] =
-          await Promise.all([
-            this.syncPersistence.getWorkspaceSnapshot(projectId),
-            this.syncPersistence.listFileSyncStates(projectId),
-            this.syncPersistence.listOutboxRecords(projectId),
-            this.syncPersistence.listWorkspaceConflicts(projectId),
-            this.syncPersistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:generation'),
-            this.syncPersistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision'),
-            this.listDraftLinks(projectId),
-          ]);
-        const remote = await this.readWorkspaceSyncSnapshotForInspection(options.signal);
-        check();
-        const manifest = normalizeSharedFileTreeManifest(
-          remote.fileTree,
-          this.options.applicationId,
-          this.options.getUserCode?.(),
-        );
-        const paths = buildSharedFileTreeManifestPathMap(manifest);
-        const rawNodes = new Map(remote.fileTree.nodes.map((node) => [node.id, node]));
-        const ids = new Set([
-          ...local.nodes.map((node) => node.id),
-          ...states.map((state) => state.fileId),
-          ...records.flatMap((record) => record.aggregateIds),
-          ...conflicts.flatMap((conflict) => [
-            conflict.fileId,
-            ...(conflict.remoteFileId ? [conflict.remoteFileId] : []),
-          ]),
-          ...Object.keys(options.localContents ?? {}),
-        ]);
-        const nodes = new Map(local.nodes.map((node) => [node.id, node]));
-        const stateById = new Map(states.map((state) => [state.fileId, state]));
-        const backup: WorkspaceSyncRecoveryBackup = {
-          id: this.createWorkspaceOperationId(),
-          createdAt: Date.now(),
-          resolution: options.source === 'local' ? 'keep-local' : 'accept-remote',
-          reason: 'generation-recovery',
-          ...(storedGeneration !== undefined ? { generation: storedGeneration } : {}),
-          outbox: records,
-          conflicts,
-          draftLinks,
-          files: await Promise.all(
-            [...ids].map(async (fileId) => {
-              const [content, base] = await Promise.all([
-                this.readRecoveryLocalContent(projectId, fileId),
-                this.syncPersistence.getWorkspaceMeta<FileContent>(
-                  projectId,
-                  `workspace-sync:base:${fileId}`,
-                ),
-              ]);
-              return {
-                fileId,
-                ...(nodes.has(fileId) ? { node: nodes.get(fileId)! } : {}),
-                ...(stateById.has(fileId) ? { state: stateById.get(fileId)! } : {}),
-                ...(content !== undefined ? { local: content } : {}),
-                ...(base !== undefined ? { base } : {}),
-                ...(options.localContents?.[fileId] !== undefined
-                  ? { working: structuredClone(options.localContents[fileId]) }
-                  : {}),
+    let applied = false;
+    try {
+      return await outbox.recover(
+        async () => {
+          const remote = await this.readWorkspaceSyncSnapshotForInspection(options.signal);
+          return withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], () =>
+            runSharedFileTreeExclusive(this.options.applicationId, async () => {
+              const check = () => {
+                if (this.disposed)
+                  throw new DOMException('Workspace adapter disposed', 'AbortError');
+                options.signal?.throwIfAborted();
+                options.beforeApply?.();
               };
-            }),
-          ),
-        };
-        const files: WorkspaceRecoveryTransaction['files'] = manifest.nodes.map((node) => {
-          const raw = rawNodes.get(node.id);
-          return {
-            fileId: node.id,
-            node: {
-              id: node.id,
-              name: node.name,
-              type: node.type,
-              parentId: node.parentId,
-              path: paths.get(node.id)!,
-              createdAt: node.createdAt,
-              updatedAt: node.updatedAt,
-              ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
-              ...(node.type === 'file'
-                ? {
-                    fileType: node.fileType,
-                    remoteId: node.remoteId,
-                    contentCached: false,
-                    ...(node.docType ? { docType: node.docType } : {}),
-                    ...(node.remoteModuleId ? { remoteModuleId: node.remoteModuleId } : {}),
-                    ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
-                  }
-                : {}),
-              ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
-              ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
-            },
-            state: {
-              fileId: node.id,
-              localRevision: 0,
-              updatedAt: Date.now(),
-              status: node.type === 'file' ? 'metadata-only' : 'clean',
-              ...(node.type === 'file' ? { fileType: node.fileType, remoteId: node.remoteId } : {}),
-              ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
-              ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
-            },
-          };
-        });
-        if (options.source === 'local') {
-          const requested = new Set(options.fileIds ?? []);
-          const owners = local.nodes.filter(
-            (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
-          );
-          for (const owner of owners) {
-            if (
-              getReactPageRecoveryNodes(local.nodes, owner).some((node) => requested.has(node.id))
-            ) {
-              for (const member of getReactPageRecoveryNodes(local.nodes, owner))
-                requested.delete(member.id);
-              requested.add(owner.id);
-            }
-          }
-          if (!requested.size) throw createLocalContentMissingError('selection');
-          const contents = Object.fromEntries(
-            backup.files.flatMap((file) => {
-              const content = file.working ?? file.local;
-              return content === undefined ? [] : [[file.fileId, content]];
-            }),
-          );
-          for (const fileId of requested) {
-            const original = nodes.get(fileId);
-            const content = contents[fileId];
-            if (
-              !original ||
-              original.type !== 'file' ||
-              !isSharedFileType(original.fileType) ||
-              content === undefined
-            )
-              throw createLocalContentMissingError(fileId);
-            const now = Date.now();
-            const id = this.createWorkspaceOperationId();
-            const name = `${original.name} (恢复副本-${id.slice(0, 8)})`;
-            const copy: FSNodeMetadata = {
-              id,
-              name,
-              type: 'file',
-              fileType: original.fileType,
-              ...(original.docType ? { docType: original.docType } : {}),
-              parentId: null,
-              path: '/' + name + (FILE_TYPE_EXTENSIONS[original.fileType] ?? ''),
-              createdAt: now,
-              updatedAt: now,
-              contentCached: true,
-            };
-            const entries =
-              original.fileType === REACT_PAGE_FILE_TYPE
-                ? buildReactPageRecoveryPlan({
-                    nodes: files.map((file) => file.node!),
-                    owner: copy,
-                    project: collectReactPageRecoveryProject({
-                      nodes: local.nodes,
-                      owner: original,
-                      contents,
-                    }),
-                  }).upserts
-                : [{ node: copy, content }];
-            for (const entry of entries)
-              files.push({
-                fileId: entry.node.id,
-                node: entry.node,
-                localCopy: true,
-                ...(entry.content !== undefined ? { content: entry.content } : {}),
-                ...(entry.node.id !== id
-                  ? { derivedFrom: id }
-                  : {
-                      state: {
-                        fileId: id,
-                        fileType: original.fileType,
-                        // Only the owner queues a new draft; sidecars remain derived local files.
-                        status: 'local-only' as const,
-                        localRevision: 1,
-                        updatedAt: now,
-                      },
-                    }),
+              check();
+              const assertRecoverableProtection = async () => {
+                const scope = this.maintenanceScope(projectId);
+                const [protection, external] = await Promise.all([
+                  readWorkspaceProtection(scope),
+                  readWorkspaceProtection(scope, { excludeLocalUnsaved: true }),
+                ]);
+                for (const [id, reason] of Object.entries(protection)) {
+                  if (!isEditorUnsavedReason(reason) || options.localContents?.[id] === undefined)
+                    throw shellError(() =>
+                      shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
+                    );
+                }
+                const reason = Object.values(external)[0];
+                if (reason)
+                  throw shellError(() =>
+                    shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
+                  );
+              };
+              const [local, states, records, conflicts, storedGeneration, revision, draftLinks] =
+                await Promise.all([
+                  this.syncPersistence.getWorkspaceSnapshot(projectId),
+                  this.syncPersistence.listFileSyncStates(projectId),
+                  this.syncPersistence.listOutboxRecords(projectId),
+                  this.syncPersistence.listWorkspaceConflicts(projectId),
+                  this.syncPersistence.getWorkspaceMeta<string>(
+                    projectId,
+                    'workspace-sync:generation',
+                  ),
+                  this.syncPersistence.getWorkspaceMeta<string>(
+                    projectId,
+                    'workspace-sync:revision',
+                  ),
+                  this.listDraftLinks(projectId).catch(() => []),
+                ]);
+              check();
+              const manifest = normalizeSharedFileTreeManifest(
+                remote.fileTree,
+                this.options.applicationId,
+                this.options.getUserCode?.(),
+              );
+              const paths = buildSharedFileTreeManifestPathMap(manifest);
+              const rawNodes = new Map(remote.fileTree.nodes.map((node) => [node.id, node]));
+              const ids = new Set([
+                ...local.nodes.map((node) => node.id),
+                ...states.map((state) => state.fileId),
+                ...records.flatMap((record) =>
+                  Array.isArray(record.aggregateIds) ? record.aggregateIds : [],
+                ),
+                ...conflicts.flatMap((conflict) => [
+                  conflict.fileId,
+                  ...(conflict.remoteFileId ? [conflict.remoteFileId] : []),
+                ]),
+                ...Object.keys(options.localContents ?? {}),
+              ]);
+              const nodes = new Map(local.nodes.map((node) => [node.id, node]));
+              const stateById = new Map(states.map((state) => [state.fileId, state]));
+              const backup: WorkspaceSyncRecoveryBackup = {
+                id: this.createWorkspaceOperationId(),
+                createdAt: Date.now(),
+                resolution: options.source === 'local' ? 'keep-local' : 'accept-remote',
+                reason: 'generation-recovery',
+                ...(storedGeneration !== undefined ? { generation: storedGeneration } : {}),
+                outbox: records,
+                conflicts,
+                draftLinks,
+                files: await Promise.all(
+                  [...ids].map(async (fileId) => {
+                    const [content, base] = await Promise.all([
+                      this.readRecoveryLocalContent(projectId, fileId),
+                      this.syncPersistence.getWorkspaceMeta<FileContent>(
+                        projectId,
+                        `workspace-sync:base:${fileId}`,
+                      ),
+                    ]);
+                    return {
+                      fileId,
+                      ...(nodes.has(fileId) ? { node: nodes.get(fileId)! } : {}),
+                      ...(stateById.has(fileId) ? { state: stateById.get(fileId)! } : {}),
+                      ...(content !== undefined ? { local: content } : {}),
+                      ...(base !== undefined ? { base } : {}),
+                      ...(options.localContents?.[fileId] !== undefined
+                        ? { working: structuredClone(options.localContents[fileId]) }
+                        : {}),
+                    };
+                  }),
+                ),
+              };
+              const files: WorkspaceRecoveryTransaction['files'] = manifest.nodes.map((node) => {
+                const raw = rawNodes.get(node.id);
+                return {
+                  fileId: node.id,
+                  node: {
+                    id: node.id,
+                    name: node.name,
+                    type: node.type,
+                    parentId: node.parentId,
+                    path: paths.get(node.id)!,
+                    createdAt: node.createdAt,
+                    updatedAt: node.updatedAt,
+                    ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
+                    ...(node.type === 'file'
+                      ? {
+                          fileType: node.fileType,
+                          remoteId: node.remoteId,
+                          contentCached: false,
+                          ...(node.docType ? { docType: node.docType } : {}),
+                          ...(node.remoteModuleId ? { remoteModuleId: node.remoteModuleId } : {}),
+                          ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+                        }
+                      : {}),
+                    ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
+                    ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
+                  },
+                  state: {
+                    fileId: node.id,
+                    localRevision: 0,
+                    updatedAt: Date.now(),
+                    status: node.type === 'file' ? 'metadata-only' : 'clean',
+                    ...(node.type === 'file'
+                      ? { fileType: node.fileType, remoteId: node.remoteId }
+                      : {}),
+                    ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
+                    ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
+                  },
+                };
               });
-          }
-        }
-        const verified = await this.readWorkspaceSyncSnapshotForInspection(options.signal);
-        if (
-          verified.generation !== remote.generation ||
-          verified.revision !== remote.revision ||
-          verified.projectRevision !== remote.projectRevision
-        )
-          throw shellError(() => shellText('messages.generationRecoveryRemoteChanged'));
-        await assertRecoverableProtection();
-        check();
-        await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
-          expectedNodes: local.nodes,
-          expectedLocalRevisions: Object.fromEntries(
-            [...ids].map((id) => [id, stateById.get(id)?.localRevision ?? -1]),
-          ),
-          expectedFileStates: states,
-          expectedOutbox: records,
-          expectedConflicts: conflicts,
-          expectedWorkspaceRevision: revision ?? '0',
-          workspaceRevision: remote.revision,
-          generationRecovery: {
-            expectedGeneration: storedGeneration,
-            generation: remote.generation,
-            projectRevision: remote.projectRevision,
-          },
-          backup,
-          files,
-          replacementOutbox: [],
-          beforeApply: check,
-        });
-        // This editor remains frozen. A cold reload creates sessions for the new baseline.
-        this.workspaceGenerationSnapshotRequiredProjects.add(projectId);
-        this.clearWorkspaceSyncBootstrapRetry(projectId);
-        this.workspaceSyncRetryAfterByProject.set(projectId, Number.POSITIVE_INFINITY);
-        this.broadcastWorkspaceChange(projectId, 'local', undefined, false, [...ids]);
-        return (await this.listSyncRecoveryBackups(projectId)).find(
-          (item) => item.id === backup.id,
-        )!;
-      }),
-    );
+              if (options.source === 'local') {
+                const requested = new Set(options.fileIds ?? []);
+                const owners = local.nodes.filter(
+                  (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
+                );
+                for (const owner of owners) {
+                  if (
+                    getReactPageRecoveryNodes(local.nodes, owner).some((node) =>
+                      requested.has(node.id),
+                    )
+                  ) {
+                    for (const member of getReactPageRecoveryNodes(local.nodes, owner))
+                      requested.delete(member.id);
+                    requested.add(owner.id);
+                  }
+                }
+                if (!requested.size) throw createLocalContentMissingError('selection');
+                const contents = Object.fromEntries(
+                  backup.files.flatMap((file) => {
+                    const content = file.working ?? file.local;
+                    return content === undefined ? [] : [[file.fileId, content]];
+                  }),
+                );
+                for (const fileId of requested) {
+                  const original = nodes.get(fileId);
+                  const content = contents[fileId];
+                  if (
+                    !original ||
+                    original.type !== 'file' ||
+                    !isWorkspaceSyncedFileType(original.fileType) ||
+                    content === undefined
+                  )
+                    throw createLocalContentMissingError(fileId);
+                  const now = Date.now();
+                  const id = this.createWorkspaceOperationId();
+                  const name = `${original.name} (恢复副本-${id.slice(0, 8)})`;
+                  const copy: FSNodeMetadata = {
+                    id,
+                    name,
+                    type: 'file',
+                    fileType: original.fileType,
+                    ...(original.docType ? { docType: original.docType } : {}),
+                    parentId: null,
+                    path: '/' + name + (FILE_TYPE_EXTENSIONS[original.fileType] ?? ''),
+                    createdAt: now,
+                    updatedAt: now,
+                    contentCached: true,
+                  };
+                  const entries =
+                    original.fileType === REACT_PAGE_FILE_TYPE
+                      ? buildReactPageRecoveryPlan({
+                          nodes: files.map((file) => file.node!),
+                          owner: copy,
+                          project: collectReactPageRecoveryProject({
+                            nodes: local.nodes,
+                            owner: original,
+                            contents,
+                          }),
+                        }).upserts
+                      : [{ node: copy, content }];
+                  for (const entry of entries)
+                    files.push({
+                      fileId: entry.node.id,
+                      node: entry.node,
+                      localCopy: true,
+                      ...(entry.content !== undefined ? { content: entry.content } : {}),
+                      ...(entry.node.id !== id
+                        ? { derivedFrom: id }
+                        : {
+                            state: {
+                              fileId: id,
+                              fileType: original.fileType,
+                              // Only the owner queues a new draft; sidecars remain derived local files.
+                              status: 'local-only' as const,
+                              localRevision: 1,
+                              updatedAt: now,
+                            },
+                          }),
+                    });
+                }
+              }
+              await assertRecoverableProtection();
+              check();
+              await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
+                expectedNodes: local.nodes,
+                expectedLocalRevisions: {}, // Whole-workspace CAS uses the complete expectedFileStates.
+                expectedFileStates: states,
+                expectedOutbox: records,
+                expectedConflicts: conflicts,
+                expectedWorkspaceRevision: revision ?? '0',
+                workspaceRevision: remote.revision,
+                generationRecovery: {
+                  expectedGeneration: storedGeneration,
+                  generation: remote.generation,
+                  projectRevision: remote.projectRevision,
+                },
+                backup,
+                files,
+                replacementOutbox: [],
+                beforeApply: check,
+              });
+              applied = true;
+              // This editor remains frozen. A cold reload creates sessions for the new baseline.
+              this.workspaceGenerationSnapshotRequiredProjects.add(projectId);
+              this.clearWorkspaceSyncBootstrapRetry(projectId);
+              this.workspaceSyncRetryAfterByProject.set(projectId, Number.POSITIVE_INFINITY);
+              this.broadcastWorkspaceChange(projectId, 'local', undefined, false, [...ids]);
+              return (await this.listSyncRecoveryBackups(projectId)).find(
+                (item) => item.id === backup.id,
+              )!;
+            }),
+          );
+        },
+        { resumeSchedule: false, interrupt: true },
+      );
+    } finally {
+      if (!applied) {
+        this.workspaceSyncRetryAfterByProject.delete(projectId);
+        void this.ensureWorkspaceSyncReady(projectId).catch(() => undefined);
+      }
+    }
   }
 
   async restoreSyncRecoveryBackup(
@@ -4454,327 +4613,333 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!persistence.applyWorkspaceRecovery) return [];
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     // The cross-tab send lock prevents a retired old job from being sent during comparison.
-    return outbox.recover(async () => {
-      const request = this.beginRecoveryRequest();
-      try {
-        const [local, states, records, conflicts, snapshot] = await Promise.all([
-          this.baseVfs.listTree(projectId),
-          persistence.listFileSyncStates(projectId),
-          persistence.listOutboxRecords(projectId),
-          persistence.listWorkspaceConflicts(projectId),
-          this.getWorkspaceSyncSnapshot(projectId, request.signal),
-        ]);
-        const manifest = normalizeSharedFileTreeManifest(
-          snapshot.fileTree,
-          this.options.applicationId,
-          this.options.getUserCode?.(),
-        );
-        const paths = buildSharedFileTreeManifestPathMap(manifest);
-        const raw = new Map(snapshot.fileTree.nodes.map((node) => [node.id, node]));
-        const remote: FSNodeMetadata[] = manifest.nodes.map(
-          (node) => ({ ...node, path: paths.get(node.id)! }) as FSNodeMetadata,
-        );
-        const localById = new Map(local.map((node) => [node.id, node]));
-        const stateById = new Map(states.map((state) => [state.fileId, state]));
-        const scopedLocalIds = requestedIds
-          ? (() => {
-              const ids = new Set<string>();
-              for (const fileId of requestedIds) {
-                let node = localById.get(fileId);
-                while (node && !ids.has(node.id)) {
-                  ids.add(node.id);
-                  node = node.parentId ? localById.get(node.parentId) : undefined;
+    return outbox.recover(
+      async () => {
+        const request = this.beginRecoveryRequest();
+        try {
+          const [local, states, records, conflicts, snapshot] = await Promise.all([
+            this.baseVfs.listTree(projectId),
+            persistence.listFileSyncStates(projectId),
+            persistence.listOutboxRecords(projectId),
+            persistence.listWorkspaceConflicts(projectId),
+            this.getWorkspaceSyncSnapshot(projectId, request.signal),
+          ]);
+          const manifest = normalizeSharedFileTreeManifest(
+            snapshot.fileTree,
+            this.options.applicationId,
+            this.options.getUserCode?.(),
+          );
+          const paths = buildSharedFileTreeManifestPathMap(manifest);
+          const raw = new Map(snapshot.fileTree.nodes.map((node) => [node.id, node]));
+          const remote: FSNodeMetadata[] = manifest.nodes.map(
+            (node) => ({ ...node, path: paths.get(node.id)! }) as FSNodeMetadata,
+          );
+          const localById = new Map(local.map((node) => [node.id, node]));
+          const stateById = new Map(states.map((state) => [state.fileId, state]));
+          const scopedLocalIds = requestedIds
+            ? (() => {
+                const ids = new Set<string>();
+                for (const fileId of requestedIds) {
+                  let node = localById.get(fileId);
+                  while (node && !ids.has(node.id)) {
+                    ids.add(node.id);
+                    node = node.parentId ? localById.get(node.parentId) : undefined;
+                  }
+                }
+                return ids;
+              })()
+            : undefined;
+          const candidates = manifest.nodes.filter(
+            (node) =>
+              node.type === 'file' &&
+              node.fileType !== REACT_PAGE_FILE_TYPE &&
+              (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
+              localById.has(node.id) &&
+              (stateById.get(node.id)?.status !== 'clean' ||
+                records.some((r) => r.aggregateIds.includes(node.id)) ||
+                conflicts.some((c) => c.fileId === node.id) ||
+                localById.get(node.id)?.parentId !== node.parentId),
+          );
+          const equalContents = new Map<string, { local: FileContent; remote: FileContent }>();
+          // Bound response sizes; each body is requested at its snapshot revision.
+          for (let offset = 0; offset < candidates.length; offset += 20) {
+            const batch = candidates
+              .slice(offset, offset + 20)
+              .filter((node) => node.type === 'file');
+            const response = await this.workspaceSyncClient.getContents(
+              batch.map((node) => ({
+                remoteId: node.remoteId,
+                fileType: node.fileType,
+                contentRevision: raw.get(node.id)?.contentRevision,
+              })),
+              request.signal,
+            );
+            for (const node of batch) {
+              const item = response.items.find(
+                (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
+              );
+              if (
+                item?.status !== 'ok' ||
+                !item.draft ||
+                !item.contentRevision ||
+                item.contentRevision !== raw.get(node.id)?.contentRevision ||
+                (item.nodeId && item.nodeId !== node.id)
+              )
+                continue;
+              const content = await this.readRecoveryLocalContent(projectId, node.id);
+              const decoded = this.decodeSharedFileContent(node, item.draft);
+              if (content === undefined || !decoded) continue;
+              let equal =
+                node.fileType === 'api'
+                  ? equivalentGatewayDocuments(content, decoded.content)
+                  : equivalentJson(content, decoded.content);
+              if (!equal && node.fileType === 'api') {
+                // Compare all fields this adapter writes, using the established codec.
+                // Keep the original local representation, including editor-only data.
+                const operation = await this.buildWorkspaceUpsertOperation(
+                  projectId,
+                  localById.get(node.id)!,
+                  content,
+                  {
+                    projectId,
+                    fileId: node.id,
+                    fileType: node.fileType,
+                    remoteId: node.remoteId,
+                    remoteExists: true,
+                    syncStatus: 'synced',
+                    updatedAt: new Date().toISOString(),
+                  },
+                );
+                const audit = new Set([
+                  'creator',
+                  'createTime',
+                  'lastUpdator',
+                  'lastUpdateTime',
+                  'topUnit',
+                ]);
+                equal = Object.entries(operation.draft ?? {}).every(
+                  ([key, value]) => audit.has(key) || equivalentJson(value, item.draft![key]),
+                );
+                if (!equal && isGatewayDocument(content)) {
+                  // MCP and the visual editor have different wire defaults. Verify against
+                  // the actual MCP encoder as well, including its complete stored document.
+                  const mcpFields = {
+                    optApiId: node.remoteId,
+                    optName: getNodeName(localById.get(node.id)!, content),
+                    applicationId: this.options.applicationId,
+                    ...(content.meta?.moduleId ? { moduleId: content.meta.moduleId } : {}),
+                    ...gatewayDocumentToDraftFields(
+                      content as unknown as LocodeGatewayDocument,
+                      item.draft.dataOptDescJson,
+                    ),
+                  };
+                  equal = Object.entries(mcpFields).every(([key, value]) =>
+                    equivalentJson(value, item.draft![key]),
+                  );
                 }
               }
-              return ids;
-            })()
-          : undefined;
-        const candidates = manifest.nodes.filter(
-          (node) =>
-            node.type === 'file' &&
-            node.fileType !== REACT_PAGE_FILE_TYPE &&
-            (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
-            localById.has(node.id) &&
-            (stateById.get(node.id)?.status !== 'clean' ||
-              records.some((r) => r.aggregateIds.includes(node.id)) ||
-              conflicts.some((c) => c.fileId === node.id) ||
-              localById.get(node.id)?.parentId !== node.parentId),
-        );
-        const equalContents = new Map<string, { local: FileContent; remote: FileContent }>();
-        // Bound response sizes; each body is requested at its snapshot revision.
-        for (let offset = 0; offset < candidates.length; offset += 20) {
-          const batch = candidates
-            .slice(offset, offset + 20)
-            .filter((node) => node.type === 'file');
-          const response = await this.workspaceSyncClient.getContents(
-            batch.map((node) => ({
-              remoteId: node.remoteId,
-              fileType: node.fileType,
-              contentRevision: raw.get(node.id)?.contentRevision,
-            })),
-            request.signal,
-          );
-          for (const node of batch) {
-            const item = response.items.find(
-              (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
-            );
-            if (
-              item?.status !== 'ok' ||
-              !item.draft ||
-              !item.contentRevision ||
-              item.contentRevision !== raw.get(node.id)?.contentRevision ||
-              (item.nodeId && item.nodeId !== node.id)
-            )
-              continue;
-            const content = await this.readRecoveryLocalContent(projectId, node.id);
-            const decoded = this.decodeSharedFileContent(node, item.draft);
-            if (content === undefined || !decoded) continue;
-            let equal =
-              node.fileType === 'api'
-                ? equivalentGatewayDocuments(content, decoded.content)
-                : equivalentJson(content, decoded.content);
-            if (!equal && node.fileType === 'api') {
-              // Compare all fields this adapter writes, using the established codec.
-              // Keep the original local representation, including editor-only data.
-              const operation = await this.buildWorkspaceUpsertOperation(
-                projectId,
-                localById.get(node.id)!,
-                content,
-                {
-                  projectId,
-                  fileId: node.id,
-                  fileType: node.fileType,
-                  remoteId: node.remoteId,
-                  remoteExists: true,
-                  syncStatus: 'synced',
-                  updatedAt: new Date().toISOString(),
-                },
-              );
-              const audit = new Set([
-                'creator',
-                'createTime',
-                'lastUpdator',
-                'lastUpdateTime',
-                'topUnit',
-              ]);
-              equal = Object.entries(operation.draft ?? {}).every(
-                ([key, value]) => audit.has(key) || equivalentJson(value, item.draft![key]),
-              );
-              if (!equal && isGatewayDocument(content)) {
-                // MCP and the visual editor have different wire defaults. Verify against
-                // the actual MCP encoder as well, including its complete stored document.
-                const mcpFields = {
-                  optApiId: node.remoteId,
-                  optName: getNodeName(localById.get(node.id)!, content),
-                  applicationId: this.options.applicationId,
-                  ...(content.meta?.moduleId ? { moduleId: content.meta.moduleId } : {}),
-                  ...gatewayDocumentToDraftFields(
-                    content as unknown as LocodeGatewayDocument,
-                    item.draft.dataOptDescJson,
-                  ),
-                };
-                equal = Object.entries(mcpFields).every(([key, value]) =>
-                  equivalentJson(value, item.draft![key]),
-                );
-              }
+              if (equal) equalContents.set(node.id, { local: content, remote: decoded.content });
             }
-            if (equal) equalContents.set(node.id, { local: content, remote: decoded.content });
           }
-        }
-        const protection = await readWorkspaceProtection(this.maintenanceScope(projectId));
-        const { eligible, aliases, reasons } = planEquivalentCopies({
-          local: scopedLocalIds ? local.filter((node) => scopedLocalIds.has(node.id)) : local,
-          remote: scopedLocalIds ? remote.filter((node) => scopedLocalIds.has(node.id)) : remote,
-          states: scopedLocalIds
-            ? states.filter((state) => scopedLocalIds.has(state.fileId))
-            : states,
-          records,
-          conflicts: scopedLocalIds
-            ? conflicts.filter((conflict) => scopedLocalIds.has(conflict.fileId))
-            : conflicts,
-          equalContents,
-          protectedIds: local
-            .filter((node) => !scopedLocalIds || scopedLocalIds.has(node.id))
-            .filter(
-              (node) => protection['*'] || protection[node.id] || protection[node.remoteId ?? ''],
-            )
-            .map((node) => node.id),
-        });
-        const confirmation = {
-          checkedAt: Date.now(),
-          applied: false,
-          items: local
-            .filter(
-              (node) =>
-                (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
-                (node.type === 'directory' || candidates.some((c) => c.id === node.id)),
-            )
-            .map((node) => ({
-              fileId: node.id,
-              path: node.path,
-              reason:
-                protection['*'] ??
-                (eligible.has(node.id)
-                  ? '已匹配，等待确认事务'
-                  : (reasons.get(node.id) ?? '无需更新')),
-            })),
-        };
-        const saveConfirmation = () =>
-          persistence.putWorkspaceMeta(projectId, {
-            key: 'workspace-sync:copy-confirmation',
-            value: confirmation,
-            updatedAt: Date.now(),
-          });
-        await saveConfirmation();
-        if (!eligible.size) return [];
-        const remoteById = new Map(remote.map((node) => [node.id, node]));
-        const expectedLocalRevisions: Record<string, number> = {};
-        const files: WorkspaceRecoveryTransaction['files'] = [];
-        const backup: WorkspaceSyncRecoveryBackup = {
-          id: this.createWorkspaceOperationId(),
-          createdAt: Date.now(),
-          resolution: 'merged',
-          reason: 'matching-remote',
-          files: [],
-          outbox: records.filter((r) => r.aggregateIds.some((id) => eligible.has(id))),
-        };
-        const acknowledgedBases: Record<string, FileContent> = {};
-        for (const id of eligible) {
-          const original = localById.get(id)!;
-          const targetId = aliases.get(id) ?? id;
-          const target = remoteById.get(targetId)!;
-          const revision = raw.get(targetId)!;
-          expectedLocalRevisions[id] = stateById.get(id)?.localRevision ?? -1;
-          const content = equalContents.get(id);
-          const base = await persistence.getWorkspaceMeta<FileContent>(
-            projectId,
-            'workspace-sync:base:' + id,
-          );
-          backup.files.push({
-            fileId: id,
-            node: original,
-            ...(content ? { local: content.local, remote: content.remote } : {}),
-            ...(base !== undefined ? { base } : {}),
-          });
-          if (targetId !== id) {
-            expectedLocalRevisions[targetId] = stateById.get(targetId)?.localRevision ?? -1;
-            files.push({ fileId: id, remove: true });
-          }
-          if (content) acknowledgedBases[targetId] = content.local;
-          files.push({
-            fileId: targetId,
-            node: {
-              ...original,
-              ...target,
-              contentCached: original.contentCached,
-              remoteNodeRevision: revision.nodeRevision,
-              remoteContentRevision: revision.contentRevision,
-            },
-            ...(content ? { content: content.local } : {}),
-            state: {
-              fileId: targetId,
-              ...(target.type === 'file'
-                ? { fileType: target.fileType, remoteId: target.remoteId }
-                : {}),
-              status: 'clean',
-              localRevision:
-                Math.max(
-                  stateById.get(id)?.localRevision ?? 0,
-                  stateById.get(targetId)?.localRevision ?? 0,
-                ) + 1,
-              remoteNodeRevision: revision.nodeRevision,
-              remoteContentRevision: revision.contentRevision,
-              ...(content ? { lastSyncedDigest: getDraftDigest(target, content.local) } : {}),
-              updatedAt: Date.now(),
-            },
-          });
-        }
-        // An existing canonical directory and its historical alias may both be eligible.
-        // Write the target only once, with a revision newer than both identities.
-        const uniqueFiles = new Map<string, WorkspaceRecoveryTransaction['files'][number]>();
-        for (const file of files) {
-          const previous = uniqueFiles.get(file.fileId);
-          if (file.state && previous?.state)
-            file.state.localRevision = Math.max(
-              file.state.localRevision,
-              previous.state.localRevision,
-            );
-          uniqueFiles.set(file.fileId, file);
-        }
-        files.splice(0, files.length, ...uniqueFiles.values());
-        // Reject remote changes during the readback, and local/queue changes in the atomic transaction.
-        const latest = await this.getWorkspaceSyncSnapshot(projectId, request.signal);
-        if (
-          files.some(
-            (file) =>
-              !file.remove &&
-              !equivalentJson(
-                raw.get(file.fileId),
-                latest.fileTree.nodes.find((n) => n.id === file.fileId),
-              ),
-          )
-        )
-          throw shellError(() =>
-            shellText(
-              'messages.theRemoteVersionChangedDuringVerificationLocalContentAndTheQueueWere',
-            ),
-          );
-        request.check();
-        const applied = await withWorkspaceMaintenance(
-          this.maintenanceScope(projectId),
-          files.map((file) => file.fileId),
-          async () => {
-            const protectedFiles = await readWorkspaceProtection(this.maintenanceScope(projectId));
-            if (
-              protectedFiles['*'] ||
-              files.some(
-                (file) => protectedFiles[file.fileId] || protectedFiles[file.node?.remoteId ?? ''],
+          const protection = await readWorkspaceProtection(this.maintenanceScope(projectId));
+          const { eligible, aliases, reasons } = planEquivalentCopies({
+            local: scopedLocalIds ? local.filter((node) => scopedLocalIds.has(node.id)) : local,
+            remote: scopedLocalIds ? remote.filter((node) => scopedLocalIds.has(node.id)) : remote,
+            states: scopedLocalIds
+              ? states.filter((state) => scopedLocalIds.has(state.fileId))
+              : states,
+            records,
+            conflicts: scopedLocalIds
+              ? conflicts.filter((conflict) => scopedLocalIds.has(conflict.fileId))
+              : conflicts,
+            equalContents,
+            protectedIds: local
+              .filter((node) => !scopedLocalIds || scopedLocalIds.has(node.id))
+              .filter(
+                (node) => protection['*'] || protection[node.id] || protection[node.remoteId ?? ''],
               )
-            )
-              return false;
-            await persistence.applyWorkspaceRecovery!(projectId, {
-              expectedLocalRevisions,
-              expectedNodes: local,
-              expectedOutbox: backup.outbox!,
-              backup,
-              files,
-              replacementOutbox: [],
-              acknowledgedBases,
-              removedAtRevision: snapshot.revision,
-              beforeApply: request.check,
+              .map((node) => node.id),
+          });
+          const confirmation = {
+            checkedAt: Date.now(),
+            applied: false,
+            items: local
+              .filter(
+                (node) =>
+                  (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
+                  (node.type === 'directory' || candidates.some((c) => c.id === node.id)),
+              )
+              .map((node) => ({
+                fileId: node.id,
+                path: node.path,
+                reason:
+                  protection['*'] ??
+                  (eligible.has(node.id)
+                    ? '已匹配，等待确认事务'
+                    : (reasons.get(node.id) ?? '无需更新')),
+              })),
+          };
+          const saveConfirmation = () =>
+            persistence.putWorkspaceMeta(projectId, {
+              key: 'workspace-sync:copy-confirmation',
+              value: confirmation,
+              updatedAt: Date.now(),
             });
-            return true;
-          },
-        );
-        if (!applied) return [];
-        confirmation.applied = true;
-        for (const item of confirmation.items)
-          if (eligible.has(item.fileId)) item.reason = '已确认一致并保存恢复副本';
-        await saveConfirmation();
-        for (const file of files) {
-          if (file.remove)
-            await this.removeDraftLink(projectId, file.fileId).catch(() => undefined);
-          else if (file.node?.type === 'file' && isSharedFileType(file.node.fileType))
-            await this.saveDraftLink({
+          await saveConfirmation();
+          if (!eligible.size) return [];
+          const remoteById = new Map(remote.map((node) => [node.id, node]));
+          const expectedLocalRevisions: Record<string, number> = {};
+          const files: WorkspaceRecoveryTransaction['files'] = [];
+          const backup: WorkspaceSyncRecoveryBackup = {
+            id: this.createWorkspaceOperationId(),
+            createdAt: Date.now(),
+            resolution: 'merged',
+            reason: 'matching-remote',
+            files: [],
+            outbox: records.filter((r) => r.aggregateIds.some((id) => eligible.has(id))),
+          };
+          const acknowledgedBases: Record<string, FileContent> = {};
+          for (const id of eligible) {
+            const original = localById.get(id)!;
+            const targetId = aliases.get(id) ?? id;
+            const target = remoteById.get(targetId)!;
+            const revision = raw.get(targetId)!;
+            expectedLocalRevisions[id] = stateById.get(id)?.localRevision ?? -1;
+            const content = equalContents.get(id);
+            const base = await persistence.getWorkspaceMeta<FileContent>(
               projectId,
-              fileId: file.fileId,
-              fileType: file.node.fileType,
-              remoteId: file.node.remoteId ?? file.fileId,
-              remoteExists: true,
-              syncStatus: 'synced',
-              visibility: 'workspace',
-              lastSyncedDigest: file.state?.lastSyncedDigest,
-              updatedAt: new Date().toISOString(),
+              'workspace-sync:base:' + id,
+            );
+            backup.files.push({
+              fileId: id,
+              node: original,
+              ...(content ? { local: content.local, remote: content.remote } : {}),
+              ...(base !== undefined ? { base } : {}),
             });
+            if (targetId !== id) {
+              expectedLocalRevisions[targetId] = stateById.get(targetId)?.localRevision ?? -1;
+              files.push({ fileId: id, remove: true });
+            }
+            if (content) acknowledgedBases[targetId] = content.local;
+            files.push({
+              fileId: targetId,
+              node: {
+                ...original,
+                ...target,
+                contentCached: original.contentCached,
+                remoteNodeRevision: revision.nodeRevision,
+                remoteContentRevision: revision.contentRevision,
+              },
+              ...(content ? { content: content.local } : {}),
+              state: {
+                fileId: targetId,
+                ...(target.type === 'file'
+                  ? { fileType: target.fileType, remoteId: target.remoteId }
+                  : {}),
+                status: 'clean',
+                localRevision:
+                  Math.max(
+                    stateById.get(id)?.localRevision ?? 0,
+                    stateById.get(targetId)?.localRevision ?? 0,
+                  ) + 1,
+                remoteNodeRevision: revision.nodeRevision,
+                remoteContentRevision: revision.contentRevision,
+                ...(content ? { lastSyncedDigest: getDraftDigest(target, content.local) } : {}),
+                updatedAt: Date.now(),
+              },
+            });
+          }
+          // An existing canonical directory and its historical alias may both be eligible.
+          // Write the target only once, with a revision newer than both identities.
+          const uniqueFiles = new Map<string, WorkspaceRecoveryTransaction['files'][number]>();
+          for (const file of files) {
+            const previous = uniqueFiles.get(file.fileId);
+            if (file.state && previous?.state)
+              file.state.localRevision = Math.max(
+                file.state.localRevision,
+                previous.state.localRevision,
+              );
+            uniqueFiles.set(file.fileId, file);
+          }
+          files.splice(0, files.length, ...uniqueFiles.values());
+          // Reject remote changes during the readback, and local/queue changes in the atomic transaction.
+          const latest = await this.getWorkspaceSyncSnapshot(projectId, request.signal);
+          if (
+            files.some(
+              (file) =>
+                !file.remove &&
+                !equivalentJson(
+                  raw.get(file.fileId),
+                  latest.fileTree.nodes.find((n) => n.id === file.fileId),
+                ),
+            )
+          )
+            throw shellError(() =>
+              shellText(
+                'messages.theRemoteVersionChangedDuringVerificationLocalContentAndTheQueueWere',
+              ),
+            );
+          request.check();
+          const applied = await withWorkspaceMaintenance(
+            this.maintenanceScope(projectId),
+            files.map((file) => file.fileId),
+            async () => {
+              const protectedFiles = await readWorkspaceProtection(
+                this.maintenanceScope(projectId),
+              );
+              if (
+                protectedFiles['*'] ||
+                files.some(
+                  (file) =>
+                    protectedFiles[file.fileId] || protectedFiles[file.node?.remoteId ?? ''],
+                )
+              )
+                return false;
+              await persistence.applyWorkspaceRecovery!(projectId, {
+                expectedLocalRevisions,
+                expectedNodes: local,
+                expectedOutbox: backup.outbox!,
+                backup,
+                files,
+                replacementOutbox: [],
+                acknowledgedBases,
+                removedAtRevision: snapshot.revision,
+                beforeApply: request.check,
+              });
+              return true;
+            },
+          );
+          if (!applied) return [];
+          confirmation.applied = true;
+          for (const item of confirmation.items)
+            if (eligible.has(item.fileId)) item.reason = '已确认一致并保存恢复副本';
+          await saveConfirmation();
+          for (const file of files) {
+            if (file.remove)
+              await this.removeDraftLink(projectId, file.fileId).catch(() => undefined);
+            else if (file.node?.type === 'file' && isWorkspaceSyncedFileType(file.node.fileType))
+              await this.saveDraftLink({
+                projectId,
+                fileId: file.fileId,
+                fileType: file.node.fileType,
+                remoteId: file.node.remoteId ?? file.fileId,
+                remoteExists: true,
+                syncStatus: 'synced',
+                visibility: 'workspace',
+                lastSyncedDigest: file.state?.lastSyncedDigest,
+                updatedAt: new Date().toISOString(),
+              });
+          }
+          const changedFileIds = files.map((file) => file.fileId);
+          this.broadcastWorkspaceChange(projectId, 'local', undefined, false, changedFileIds);
+          this.notifyWorkspace(projectId, { changedFileIds });
+          return changedFileIds;
+        } finally {
+          request.cleanup();
         }
-        const changedFileIds = files.map((file) => file.fileId);
-        this.broadcastWorkspaceChange(projectId, 'local', undefined, false, changedFileIds);
-        this.notifyWorkspace(projectId, { changedFileIds });
-        return changedFileIds;
-      } finally {
-        request.cleanup();
-      }
-    }, false);
+      },
+      { resumeSchedule: false },
+    );
   }
 
   async resolveConflict(
@@ -4811,11 +4976,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       throw shellError(() =>
         shellText('messages.theCurrentCacheDoesNotSupportSafeRecoveryUpgradeTheEditor'),
       );
-    const initial = await this.inspectSyncRecovery(projectId, fileId);
-    if (!initial.remoteRevisions)
-      throw new Error(
-        initial.remoteVersion?.reason ?? shellText('messages.recoveryRemoteUnavailable'),
-      );
+    const initial = await this.inspectSyncRecovery(projectId, fileId, { localOnly: true });
     if (resolution === 'accept-deletion' && initial.unknownOperationIds.length)
       throw shellError(() =>
         shellText(
@@ -4831,619 +4992,613 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     let appliedBackupId: string | undefined;
     let appliedFileIds: string[] = [];
-    await outbox.recover(async () => {
-      options.signal?.throwIfAborted();
-      if (resolution !== 'accept-deletion') await outbox.settleUncertain(initial.affectedFileIds);
-      const preview = await this.inspectSyncRecovery(projectId, fileId);
-      if (resolution === 'accept-deletion' && preview.unknownOperationIds.length)
-        throw shellError(() =>
-          shellText(
-            'messages.aCommitResultIsUnconfirmedRetrySynchronizationToCheckTheOriginalRequest',
-          ),
-        );
-      if (
-        preview.affectedFileIds.some(
-          (id) => expected[id] === undefined || preview.expectedLocalRevisions[id] !== expected[id],
-        )
-      )
-        throw Object.assign(
-          shellError(() =>
-            shellText('messages.theLocalVersionOrAffectedScopeChangedDuringRecoveryCheckItAgain'),
-          ),
-          {
-            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-          },
-        );
-      const records = (await this.syncPersistence.listOutboxRecords(projectId)).filter((record) =>
-        record.aggregateIds.some((id) => preview.affectedFileIds.includes(id)),
-      );
-      if (!acceptRemote) {
-        const localNode = await this.baseVfs.getNode(projectId, fileId);
-        if (
-          localNode?.type === 'file' &&
-          options.localContent === undefined &&
-          options.localContents?.[fileId] === undefined &&
-          (await this.readRecoveryLocalContent(projectId, fileId)) === undefined
-        )
-          throw createLocalContentMissingError(fileId);
-      }
-      const expectedWorkspaceRevision =
-        (await this.syncPersistence.getWorkspaceMeta<string>(
-          projectId,
-          'workspace-sync:revision',
-        )) ?? '0';
-      const snapshot = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
-      if (resolution === 'accept-deletion') {
-        const deletion = await this.inspectRecoveryDeletion(
-          projectId,
-          preview.affectedFileIds,
-          snapshot,
-        );
-        if (!deletion.allowed)
-          throw Object.assign(new Error(deletion.reason), {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-          });
-      }
-      const expectedRemote = options.expectedRemoteRevisions ?? preview.remoteRevisions;
-      if (
-        expectedRemote &&
-        Object.entries(expectedRemote).some(([id, version]) => {
-          const node = snapshot.fileTree.nodes.find((node) => node.id === id);
-          return (
-            Boolean(node) !== version.exists ||
-            node?.nodeRevision !== version.nodeRevision ||
-            node?.contentRevision !== version.contentRevision
+    await outbox.recover(
+      async () => {
+        options.signal?.throwIfAborted();
+        if (resolution !== 'accept-deletion') await outbox.settleUncertain(initial.affectedFileIds);
+        const preview = await this.inspectSyncRecovery(projectId, fileId, { localOnly: true });
+        if (resolution === 'accept-deletion' && preview.unknownOperationIds.length)
+          throw shellError(() =>
+            shellText(
+              'messages.aCommitResultIsUnconfirmedRetrySynchronizationToCheckTheOriginalRequest',
+            ),
           );
-        })
-      )
-        throw Object.assign(
-          shellError(() =>
-            shellText('messages.theRemoteVersionChangedCompareTheVersionsAgainBeforeChoosing'),
-          ),
-          {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-          },
-        );
-      const manifest = normalizeSharedFileTreeManifest(
-        snapshot.fileTree,
-        this.options.applicationId,
-        this.options.getUserCode?.(),
-      );
-      const paths = buildSharedFileTreeManifestPathMap(manifest);
-      const remoteNodes = new Map(snapshot.fileTree.nodes.map((node) => [node.id, node]));
-      const manifestNodes = new Map(manifest.nodes.map((node) => [node.id, node]));
-      const remoteFiles = preview.affectedFileIds.flatMap((id) => {
-        const node = manifestNodes.get(id);
-        const raw = remoteNodes.get(id);
-        return node?.type === 'file'
-          ? [
-              {
-                remoteId: node.remoteId,
-                fileType: node.fileType,
-                ...(raw?.contentRevision ? { contentRevision: raw.contentRevision } : {}),
-              },
-            ]
-          : [];
-      });
-      const contents = remoteFiles.length
-        ? await this.workspaceSyncClient.getContents(remoteFiles, options.signal)
-        : { items: [] };
-      const remoteContent = new Map<string, FileContent>();
-      const remoteReactProjects = new Map<string, ReactPageRecoveryProject>();
-      for (const id of preview.affectedFileIds) {
-        const node = manifestNodes.get(id);
-        if (node?.type !== 'file') continue;
-        const raw = remoteNodes.get(id);
-        const item = contents.items.find(
-          (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
-        );
         if (
-          item?.status !== 'ok' ||
-          !item.draft ||
-          (item.contentRevision && item.contentRevision !== raw?.contentRevision) ||
-          (item.nodeId && item.nodeId !== id)
+          preview.affectedFileIds.some(
+            (id) =>
+              expected[id] === undefined || preview.expectedLocalRevisions[id] !== expected[id],
+          )
         )
           throw Object.assign(
             shellError(() =>
-              shellText(
-                'messages.theRemoteVersionChangedOrItsContentIsUnavailableReloadBeforeContinuing',
-              ),
+              shellText('messages.theLocalVersionOrAffectedScopeChangedDuringRecoveryCheckItAgain'),
             ),
-            { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
+            {
+              code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+            },
           );
-        const decoded = this.decodeSharedFileContent(node, item.draft);
-        if (!decoded)
-          throw shellError(() => shellText('messages.unableToLoadRemoteContent') + node.name);
-        remoteContent.set(id, decoded.content);
-        if (decoded.reactPageProject) remoteReactProjects.set(id, decoded.reactPageProject);
-      }
-      // Compatibility with older servers: confirm the requested versions did not move
-      // while loading bodies. New servers bind body and revisions under one lock.
-      if (contents.items.some((item) => !item.contentRevision)) {
-        const verified = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
+        const records = (await this.syncPersistence.listOutboxRecords(projectId)).filter((record) =>
+          record.aggregateIds.some((id) => preview.affectedFileIds.includes(id)),
+        );
+        if (!acceptRemote) {
+          const localNode = await this.baseVfs.getNode(projectId, fileId);
+          if (
+            localNode?.type === 'file' &&
+            options.localContent === undefined &&
+            options.localContents?.[fileId] === undefined &&
+            (await this.readRecoveryLocalContent(projectId, fileId)) === undefined
+          )
+            throw createLocalContentMissingError(fileId);
+        }
+        const expectedWorkspaceRevision =
+          (await this.syncPersistence.getWorkspaceMeta<string>(
+            projectId,
+            'workspace-sync:revision',
+          )) ?? '0';
+        const snapshot = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
+        if (resolution === 'accept-deletion') {
+          const deletion = await this.inspectRecoveryDeletion(
+            projectId,
+            preview.affectedFileIds,
+            snapshot,
+          );
+          if (!deletion.allowed)
+            throw Object.assign(new Error(deletion.reason), {
+              code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+            });
+        }
+        const expectedRemote = options.expectedRemoteRevisions;
         if (
-          preview.affectedFileIds.some((id) => {
-            const before = remoteNodes.get(id);
-            const after = verified.fileTree.nodes.find((node) => node.id === id);
+          expectedRemote &&
+          Object.entries(expectedRemote).some(([id, version]) => {
+            const node = snapshot.fileTree.nodes.find((node) => node.id === id);
             return (
-              before?.nodeRevision !== after?.nodeRevision ||
-              before?.contentRevision !== after?.contentRevision
+              Boolean(node) !== version.exists ||
+              node?.nodeRevision !== version.nodeRevision ||
+              node?.contentRevision !== version.contentRevision
             );
           })
         )
           throw Object.assign(
-            shellError(() => shellText('messages.theRemoteVersionIsChangingCheckItAgain')),
+            shellError(() =>
+              shellText('messages.theRemoteVersionChangedCompareTheVersionsAgainBeforeChoosing'),
+            ),
             {
               code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
             },
           );
-      }
-      const backup: WorkspaceSyncRecoveryBackup = {
-        id: this.createWorkspaceOperationId(),
-        createdAt: Date.now(),
-        resolution,
-        files: [],
-      };
-      const files: WorkspaceRecoveryTransaction['files'] = [];
-      const operations: WorkspaceSyncOperation[] = [];
-      const localRevisions: Record<string, number> = {};
-      const aliases =
-        resolution === 'accept-deletion'
-          ? []
-          : preview.conflicts.filter((conflict) => conflict.id.startsWith('metadata-alias:'));
-      if (
-        !acceptRemote &&
-        new Set(aliases.map((alias) => alias.remoteFileId)).size !== aliases.length
-      )
-        throw shellError(() =>
-          shellText('messages.severalLocalCopiesReferToTheSameServerFileCompareEachAnd'),
+        const manifest = normalizeSharedFileTreeManifest(
+          snapshot.fileTree,
+          this.options.applicationId,
+          this.options.getUserCode?.(),
         );
-      const aliasById = new Map(aliases.map((conflict) => [conflict.fileId, conflict]));
-      const contentById = new Map<string, FileContent>();
-      const localNodes = new Map<string, FSNodeMetadata>();
-      for (const id of preview.affectedFileIds) {
-        const node = await this.baseVfs.getNode(projectId, id);
-        if (node) localNodes.set(id, node);
-        const content =
-          options.localContents?.[id] ??
-          (id === fileId ? options.localContent : undefined) ??
-          (await this.readRecoveryLocalContent(projectId, id));
-        if (content !== undefined) contentById.set(id, content);
-        const base = await this.syncPersistence.getWorkspaceMeta<FileContent>(
-          projectId,
-          'workspace-sync:base:' + id,
+        const paths = buildSharedFileTreeManifestPathMap(manifest);
+        const remoteNodes = new Map(snapshot.fileTree.nodes.map((node) => [node.id, node]));
+        const manifestNodes = new Map(manifest.nodes.map((node) => [node.id, node]));
+        const treeNodes = await this.baseVfs.listTree(projectId);
+        if (resolution === 'accept-remote') {
+          const derivedIds = new Set(
+            treeNodes.flatMap((owner) =>
+              owner.fileType === REACT_PAGE_FILE_TYPE && preview.affectedFileIds.includes(owner.id)
+                ? getReactPageRecoveryNodes(treeNodes, owner)
+                    .filter((node) => node.id !== owner.id)
+                    .map((node) => node.id)
+                : [],
+            ),
+          );
+          for (const id of preview.affectedFileIds) {
+            if (derivedIds.has(id)) continue;
+            const canonicalId =
+              preview.conflicts.find((conflict) => conflict.fileId === id && conflict.remoteFileId)
+                ?.remoteFileId ?? id;
+            if (!manifestNodes.has(canonicalId))
+              throw Object.assign(
+                shellError(() => shellText('messages.recoveryRemoteAbsent')),
+                { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
+              );
+          }
+        }
+        const remoteFileIds = preview.affectedFileIds.filter(
+          (id) => manifestNodes.get(id)?.type === 'file',
         );
-        const remoteNode = manifestNodes.get(id);
-        const backupNode =
-          node ??
-          (remoteNode ? ({ ...remoteNode, path: paths.get(id)! } as FSNodeMetadata) : undefined);
-        backup.files.push({
-          fileId: id,
-          ...(backupNode ? { node: backupNode } : {}),
-          ...(content !== undefined ? { local: content } : {}),
-          ...(remoteContent.has(id) ? { remote: remoteContent.get(id)! } : {}),
-          ...(base !== undefined ? { base } : {}),
-        });
-      }
-      const treeNodes = await this.baseVfs.listTree(projectId);
-      const reactOwners = [...localNodes.values()].filter(
-        (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
-      );
-      const localReactProjects = new Map<string, ReactPageRecoveryProject>();
-      const reactSidecarIds = new Set<string>();
-      for (const owner of reactOwners) {
-        const bundle = getReactPageRecoveryNodes(treeNodes, owner);
-        for (const node of bundle) if (node.id !== owner.id) reactSidecarIds.add(node.id);
+        const contents = await this.readRecoveryRemoteContents(
+          snapshot,
+          remoteFileIds,
+          options.signal,
+        );
+        const remoteContent = new Map<string, FileContent>();
+        const remoteReactProjects = new Map<string, ReactPageRecoveryProject>();
+        for (const id of remoteFileIds) {
+          const result = contents.get(id);
+          if (result?.content === undefined)
+            throw Object.assign(
+              new Error(result?.reason ?? shellText('messages.recoveryRemoteUnavailable')),
+              { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
+            );
+          const remoteNode = manifestNodes.get(id);
+          if (
+            remoteNode?.type === 'file' &&
+            remoteNode.fileType === REACT_PAGE_FILE_TYPE &&
+            typeof result.content === 'object'
+          ) {
+            const project = result.content as unknown as ReactPageRecoveryProject;
+            remoteReactProjects.set(id, project);
+            remoteContent.set(id, project.source);
+          } else remoteContent.set(id, result.content);
+        }
+        const backup: WorkspaceSyncRecoveryBackup = {
+          id: this.createWorkspaceOperationId(),
+          createdAt: Date.now(),
+          resolution,
+          files: [],
+        };
+        const files: WorkspaceRecoveryTransaction['files'] = [];
+        const operations: WorkspaceSyncOperation[] = [];
+        const localRevisions: Record<string, number> = {};
+        const aliases =
+          resolution === 'accept-deletion'
+            ? []
+            : preview.conflicts.filter((conflict) => conflict.id.startsWith('metadata-alias:'));
         if (
-          bundle
-            .filter((node) => node.type === 'file')
-            .every((node) => typeof contentById.get(node.id) === 'string')
-        ) {
-          const project = collectReactPageRecoveryProject({
-            nodes: treeNodes,
-            owner,
-            contents: Object.fromEntries(contentById),
-          });
-          localReactProjects.set(owner.id, project);
-          const entry = backup.files.find((file) => file.fileId === owner.id);
-          if (entry) entry.local = project as unknown as FileContent;
-        } else if (!acceptRemote) throw createLocalContentMissingError(owner.id);
-      }
-      for (const [id, project] of remoteReactProjects) {
-        const entry = backup.files.find((file) => file.fileId === id);
-        if (entry) entry.remote = project as unknown as FileContent;
-      }
-      const reactBundleMutations: Array<{
-        owner: FSNodeMetadata;
-        previousOwner?: FSNodeMetadata;
-        project: ReactPageRecoveryProject;
-      }> = [];
-      let renamedConflictPath = false;
-      const archiveAliases: WorkspaceArchivedAliasMarker[] = [];
-      for (const alias of aliases) {
-        const canonical = manifestNodes.get(alias.remoteFileId!);
-        const state = await this.syncPersistence.getFileSyncState(projectId, alias.fileId);
-        const local = localNodes.get(alias.fileId);
-        const link = await this.loadDraftLink(projectId, alias.fileId);
-        if (
-          canonical?.type !== 'file' ||
-          local?.type !== 'file' ||
-          canonical.fileType !== local.fileType ||
-          (state?.fileType !== undefined && canonical.fileType !== state.fileType) ||
-          (link !== undefined &&
-            (canonical.fileType !== link.fileType || canonical.remoteId !== link.remoteId)) ||
-          canonical.remoteId !== state?.remoteId ||
-          manifest.nodes.filter(
-            (node) =>
-              node.type === 'file' &&
-              node.fileType === canonical.fileType &&
-              node.remoteId === canonical.remoteId,
-          ).length !== 1
+          !acceptRemote &&
+          new Set(aliases.map((alias) => alias.remoteFileId)).size !== aliases.length
         )
           throw shellError(() =>
-            shellText('messages.theServerFileIdentityIsAmbiguousOrChangedLocalCopiesWereKept'),
+            shellText('messages.severalLocalCopiesReferToTheSameServerFileCompareEachAnd'),
           );
-        if (!acceptRemote) {
-          const content = contentById.get(alias.fileId);
-          if (content === undefined) throw createLocalContentMissingError(alias.fileId);
-          contentById.set(canonical.id, content);
-          const project = localReactProjects.get(alias.fileId);
-          if (project) localReactProjects.set(canonical.id, project);
+        const aliasById = new Map(aliases.map((conflict) => [conflict.fileId, conflict]));
+        const contentById = new Map<string, FileContent>();
+        const localNodes = new Map<string, FSNodeMetadata>();
+        for (const id of preview.affectedFileIds) {
+          const node = await this.baseVfs.getNode(projectId, id);
+          if (node) localNodes.set(id, node);
+          const content =
+            options.localContents?.[id] ??
+            (id === fileId ? options.localContent : undefined) ??
+            (await this.readRecoveryLocalContent(projectId, id));
+          if (content !== undefined) contentById.set(id, content);
+          const base = await this.syncPersistence.getWorkspaceMeta<FileContent>(
+            projectId,
+            'workspace-sync:base:' + id,
+          );
+          const remoteNode = manifestNodes.get(id);
+          const backupNode =
+            node ??
+            (remoteNode ? ({ ...remoteNode, path: paths.get(id)! } as FSNodeMetadata) : undefined);
+          backup.files.push({
+            fileId: id,
+            ...(backupNode ? { node: backupNode } : {}),
+            ...(content !== undefined ? { local: content } : {}),
+            ...(remoteContent.has(id) ? { remote: remoteContent.get(id)! } : {}),
+            ...(base !== undefined ? { base } : {}),
+          });
         }
-        archiveAliases.push({
-          conflictId: alias.id,
-          fileId: alias.fileId,
-          remoteFileId: canonical.id,
-          remoteId: canonical.remoteId,
-          fileType: canonical.fileType,
-          archivedAt: Date.now(),
-        });
-      }
-      for (const id of preview.affectedFileIds) {
-        if (reactSidecarIds.has(id)) continue;
-        if (aliasById.has(id)) {
-          files.push({ fileId: id, remove: true });
-          const owner = localNodes.get(id);
-          if (owner?.fileType === REACT_PAGE_FILE_TYPE)
-            for (const nodeId of buildReactPageRecoveryPlan({
+        const reactOwners = [...localNodes.values()].filter(
+          (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
+        );
+        const localReactProjects = new Map<string, ReactPageRecoveryProject>();
+        const reactSidecarIds = new Set<string>();
+        for (const owner of reactOwners) {
+          const bundle = getReactPageRecoveryNodes(treeNodes, owner);
+          for (const node of bundle) if (node.id !== owner.id) reactSidecarIds.add(node.id);
+          if (
+            bundle
+              .filter((node) => node.type === 'file')
+              .every((node) => typeof contentById.get(node.id) === 'string')
+          ) {
+            const project = collectReactPageRecoveryProject({
               nodes: treeNodes,
               owner,
-              project: { source: '', entry: '', modules: {} },
-            }).removeFileIds)
-              files.push({ fileId: nodeId, remove: true });
-          continue;
+              contents: Object.fromEntries(contentById),
+            });
+            localReactProjects.set(owner.id, project);
+            const entry = backup.files.find((file) => file.fileId === owner.id);
+            if (entry) entry.local = project as unknown as FileContent;
+          } else if (!acceptRemote) throw createLocalContentMissingError(owner.id);
         }
-        let local = localNodes.get(id);
-        const remote = manifestNodes.get(id);
-        const raw = remoteNodes.get(id);
-        const currentState = await this.syncPersistence.getFileSyncState(projectId, id);
-        const remoteMetadata = remote
-          ? ({
-              ...remote,
-              path: paths.get(id)!,
-              ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
-              ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
-            } as FSNodeMetadata)
-          : undefined;
-        if (
-          !local &&
-          remoteMetadata &&
-          preview.conflicts.some((conflict) => conflict.remoteFileId === id)
-        ) {
-          local = remoteMetadata;
-          if (!contentById.has(id) && remoteContent.has(id))
-            contentById.set(id, remoteContent.get(id)!);
+        for (const [id, project] of remoteReactProjects) {
+          const entry = backup.files.find((file) => file.fileId === id);
+          if (entry) entry.remote = project as unknown as FileContent;
         }
-        if (acceptRemote) {
-          if (!remoteMetadata) {
+        const reactBundleMutations: Array<{
+          owner: FSNodeMetadata;
+          previousOwner?: FSNodeMetadata;
+          project: ReactPageRecoveryProject;
+        }> = [];
+        let renamedConflictPath = false;
+        const archiveAliases: WorkspaceArchivedAliasMarker[] = [];
+        for (const alias of aliases) {
+          const canonical = manifestNodes.get(alias.remoteFileId!);
+          const state = await this.syncPersistence.getFileSyncState(projectId, alias.fileId);
+          const local = localNodes.get(alias.fileId);
+          const link = await this.loadDraftLink(projectId, alias.fileId);
+          if (
+            canonical?.type !== 'file' ||
+            local?.type !== 'file' ||
+            canonical.fileType !== local.fileType ||
+            (state?.fileType !== undefined && canonical.fileType !== state.fileType) ||
+            (link !== undefined &&
+              (canonical.fileType !== link.fileType || canonical.remoteId !== link.remoteId)) ||
+            canonical.remoteId !== state?.remoteId ||
+            manifest.nodes.filter(
+              (node) =>
+                node.type === 'file' &&
+                node.fileType === canonical.fileType &&
+                node.remoteId === canonical.remoteId,
+            ).length !== 1
+          )
+            throw shellError(() =>
+              shellText('messages.theServerFileIdentityIsAmbiguousOrChangedLocalCopiesWereKept'),
+            );
+          if (!acceptRemote) {
+            const content = contentById.get(alias.fileId);
+            if (content === undefined) throw createLocalContentMissingError(alias.fileId);
+            contentById.set(canonical.id, content);
+            const project = localReactProjects.get(alias.fileId);
+            if (project) localReactProjects.set(canonical.id, project);
+          }
+          archiveAliases.push({
+            conflictId: alias.id,
+            fileId: alias.fileId,
+            remoteFileId: canonical.id,
+            remoteId: canonical.remoteId,
+            fileType: canonical.fileType,
+            archivedAt: Date.now(),
+          });
+        }
+        for (const id of preview.affectedFileIds) {
+          if (reactSidecarIds.has(id)) continue;
+          if (aliasById.has(id)) {
             files.push({ fileId: id, remove: true });
-            if (local?.fileType === REACT_PAGE_FILE_TYPE)
+            const owner = localNodes.get(id);
+            if (owner?.fileType === REACT_PAGE_FILE_TYPE)
               for (const nodeId of buildReactPageRecoveryPlan({
                 nodes: treeNodes,
-                owner: local,
+                owner,
                 project: { source: '', entry: '', modules: {} },
               }).removeFileIds)
                 files.push({ fileId: nodeId, remove: true });
             continue;
           }
-          files.push({
-            fileId: id,
-            node: remoteMetadata,
-            ...(remoteContent.has(id) ? { content: remoteContent.get(id)! } : {}),
-            state: {
+          let local = localNodes.get(id);
+          const remote = manifestNodes.get(id);
+          const raw = remoteNodes.get(id);
+          const currentState = await this.syncPersistence.getFileSyncState(projectId, id);
+          const remoteMetadata = remote
+            ? ({
+                ...remote,
+                path: paths.get(id)!,
+                ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
+                ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
+              } as FSNodeMetadata)
+            : undefined;
+          if (
+            !local &&
+            remoteMetadata &&
+            preview.conflicts.some((conflict) => conflict.remoteFileId === id)
+          ) {
+            local = remoteMetadata;
+            if (!contentById.has(id) && remoteContent.has(id))
+              contentById.set(id, remoteContent.get(id)!);
+          }
+          if (acceptRemote) {
+            if (!remoteMetadata) {
+              files.push({ fileId: id, remove: true });
+              if (local?.fileType === REACT_PAGE_FILE_TYPE)
+                for (const nodeId of buildReactPageRecoveryPlan({
+                  nodes: treeNodes,
+                  owner: local,
+                  project: { source: '', entry: '', modules: {} },
+                }).removeFileIds)
+                  files.push({ fileId: nodeId, remove: true });
+              continue;
+            }
+            files.push({
               fileId: id,
-              ...(remote?.type === 'file'
-                ? { fileType: remote.fileType, remoteId: remote.remoteId }
-                : {}),
-              status: 'clean',
-              localRevision: (currentState?.localRevision ?? 0) + 1,
-              ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
-              ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
-              updatedAt: Date.now(),
-            },
-          });
-          const remoteProject = remoteReactProjects.get(id);
-          if (remoteProject)
-            reactBundleMutations.push({
-              owner: remoteMetadata,
-              ...(local ? { previousOwner: local } : {}),
-              project: remoteProject,
+              node: remoteMetadata,
+              ...(remoteContent.has(id) ? { content: remoteContent.get(id)! } : {}),
+              state: {
+                fileId: id,
+                ...(remote?.type === 'file'
+                  ? { fileType: remote.fileType, remoteId: remote.remoteId }
+                  : {}),
+                status: 'clean',
+                localRevision: (currentState?.localRevision ?? 0) + 1,
+                ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
+                ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
+                updatedAt: Date.now(),
+              },
             });
-          continue;
-        }
-        const localRevision = (currentState?.localRevision ?? 0) + 1;
-        localRevisions[id] = localRevision;
-        if (!local) {
-          const deletion = records
-            .flatMap((record) => (record.payload as WorkspaceSyncCommitCommand).operations)
-            .find((operation) => operation.nodeId === id && operation.kind === 'delete');
-          if (!deletion)
-            throw shellError(
-              () => shellText('messages.theLocalFileDoesNotExistItsLocalVersionCannotBeKept') + id,
-            );
-          operations.push({
-            ...deletion,
-            expectedNodeRevision: raw?.nodeRevision,
-            expectedContentRevision: raw?.contentRevision,
-          });
-          files.push({
-            fileId: id,
-            state: {
-              ...currentState,
-              fileId: id,
-              status: 'pending',
-              localRevision,
-              updatedAt: Date.now(),
-            },
-          });
-          continue;
-        }
-        let node = local;
-        const knownRemoteDeleted =
-          !raw &&
-          local.type === 'file' &&
-          isSharedFileType(local.fileType) &&
-          Boolean(
-            currentState?.remoteNodeRevision ||
-            currentState?.remoteContentRevision ||
-            manifest.tombstones.some((tombstone) => tombstone.id === id),
-          );
-        let operationFileId = id;
-        if (knownRemoteDeleted) {
-          operationFileId = this.createWorkspaceOperationId();
-          const name = local.name + ' (恢复副本-' + operationFileId.slice(0, 8) + ')';
-          const parentId =
-            local.parentId && manifestNodes.get(local.parentId)?.type === 'directory'
-              ? local.parentId
-              : null;
-          node = {
-            ...local,
-            id: operationFileId,
-            name,
-            parentId,
-            path:
-              (parentId ? (paths.get(parentId) ?? '') : '') +
-              '/' +
-              name +
-              (FILE_TYPE_EXTENSIONS[local.fileType!] ?? ''),
-            remoteId: undefined,
-            remoteNodeRevision: undefined,
-            remoteContentRevision: undefined,
-          };
-          expected[operationFileId] = -1;
-          delete localRevisions[id];
-          localRevisions[operationFileId] = 1;
-          files.push({ fileId: id, remove: true });
-        }
-        const pathConflict = preview.conflicts.find(
-          (conflict) =>
-            conflict.fileId === id &&
-            conflict.remoteFileId &&
-            conflict.remoteFileId !== id &&
-            !conflict.id.startsWith('metadata-alias:') &&
-            paths.get(conflict.remoteFileId)?.toLocaleLowerCase() ===
-              local.path.toLocaleLowerCase(),
-        );
-        if (pathConflict && !knownRemoteDeleted) {
-          renamedConflictPath = true;
-          // A historical observation is not a new collision. Only a still-occupied
-          // path needs a distinct name; retrying recovery must not grow suffix chains.
-          const suffix = local.type === 'file' ? (FILE_TYPE_EXTENSIONS[local.fileType!] ?? '') : '';
-          const parentPath = local.path.slice(0, local.path.lastIndexOf('/') + 1);
-          const occupiedPaths = new Set(
-            [
-              ...treeNodes.filter((entry) => entry.id !== id).map((entry) => entry.path),
-              ...[...paths].filter(([remoteId]) => remoteId !== id).map(([, path]) => path),
-              ...files.flatMap((entry) =>
-                entry.node && entry.fileId !== id && !entry.remove ? [entry.node.path] : [],
-              ),
-            ].map((path) => path.toLocaleLowerCase()),
-          );
-          const originalName =
-            local.name.replace(/(?: \(本地冲突(?:-[\w-]{8})?\)(?: \d+)?)+$/, '') || local.name;
-          const baseName = originalName + ' (本地冲突)';
-          let name = baseName;
-          for (
-            let index = 2;
-            occupiedPaths.has((parentPath + name + suffix).toLocaleLowerCase());
-            index++
-          )
-            name = baseName + ' ' + index;
-          node = {
-            ...local,
-            name,
-            path: parentPath + name + suffix,
-          };
-        }
-        const content = contentById.get(id);
-        const state: WorkspaceFileSyncState = {
-          ...currentState,
-          fileId: operationFileId,
-          status: 'pending',
-          localRevision: knownRemoteDeleted ? 1 : localRevision,
-          remoteNodeRevision: raw?.nodeRevision,
-          remoteContentRevision: raw?.contentRevision,
-          updatedAt: Date.now(),
-        };
-        if (node.type === 'file' && isSharedFileType(node.fileType)) {
-          if (content === undefined) throw createLocalContentMissingError(id);
-          const link = knownRemoteDeleted ? undefined : await this.loadDraftLink(projectId, id);
-          const operation = await this.buildWorkspaceUpsertOperation(
-            projectId,
-            node,
-            content,
-            link,
-            localReactProjects.get(id),
-          );
-          operations.push({
-            ...operation,
-            expectedNodeRevision: raw?.nodeRevision,
-            expectedContentRevision: raw?.contentRevision,
-          });
-          state.fileType = node.fileType;
-          state.remoteId = operation.remoteId;
-          const project = localReactProjects.get(id);
-          if (project) reactBundleMutations.push({ owner: node, previousOwner: local, project });
-        } else if (node.type === 'directory')
-          operations.push({
-            kind: 'metadata',
-            nodeId: id,
-            expectedNodeRevision: raw?.nodeRevision,
-            node: fsNodeToWorkspaceManifestNode(node),
-          });
-        files.push({
-          fileId: operationFileId,
-          node,
-          ...(content !== undefined ? { content } : {}),
-          state,
-        });
-      }
-      for (const mutation of reactBundleMutations) {
-        const plan = buildReactPageRecoveryPlan({ nodes: treeNodes, ...mutation });
-        for (const id of plan.affectedFileIds) {
-          if (expected[id] === undefined) {
-            if (treeNodes.some((node) => node.id === id))
-              throw Object.assign(
-                shellError(() => shellText('messages.theReactModuleScopeChangedCompareItAgain')),
-                {
-                  code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
-                },
+            const remoteProject = remoteReactProjects.get(id);
+            if (remoteProject)
+              reactBundleMutations.push({
+                owner: remoteMetadata,
+                ...(local ? { previousOwner: local } : {}),
+                project: remoteProject,
+              });
+            continue;
+          }
+          const localRevision = (currentState?.localRevision ?? 0) + 1;
+          localRevisions[id] = localRevision;
+          if (!local) {
+            const deletion = records
+              .flatMap((record) => (record.payload as WorkspaceSyncCommitCommand).operations)
+              .find((operation) => operation.nodeId === id && operation.kind === 'delete');
+            if (!deletion)
+              throw shellError(
+                () =>
+                  shellText('messages.theLocalFileDoesNotExistItsLocalVersionCannotBeKept') + id,
               );
-            expected[id] = -1;
+            operations.push({
+              ...deletion,
+              expectedNodeRevision: raw?.nodeRevision,
+              expectedContentRevision: raw?.contentRevision,
+            });
+            files.push({
+              fileId: id,
+              state: {
+                ...currentState,
+                fileId: id,
+                status: 'pending',
+                localRevision,
+                updatedAt: Date.now(),
+              },
+            });
+            continue;
+          }
+          let node = local;
+          const knownRemoteDeleted =
+            !raw &&
+            local.type === 'file' &&
+            isWorkspaceSyncedFileType(local.fileType) &&
+            Boolean(
+              currentState?.remoteNodeRevision ||
+              currentState?.remoteContentRevision ||
+              manifest.tombstones.some((tombstone) => tombstone.id === id),
+            );
+          let operationFileId = id;
+          if (knownRemoteDeleted) {
+            operationFileId = this.createWorkspaceOperationId();
+            const name = local.name + ' (恢复副本-' + operationFileId.slice(0, 8) + ')';
+            const parentId =
+              local.parentId && manifestNodes.get(local.parentId)?.type === 'directory'
+                ? local.parentId
+                : null;
+            node = {
+              ...local,
+              id: operationFileId,
+              name,
+              parentId,
+              path:
+                (parentId ? (paths.get(parentId) ?? '') : '') +
+                '/' +
+                name +
+                (FILE_TYPE_EXTENSIONS[local.fileType!] ?? ''),
+              remoteId: undefined,
+              remoteNodeRevision: undefined,
+              remoteContentRevision: undefined,
+            };
+            expected[operationFileId] = -1;
+            delete localRevisions[id];
+            localRevisions[operationFileId] = 1;
+            files.push({ fileId: id, remove: true });
+          }
+          const pathConflict = preview.conflicts.find(
+            (conflict) =>
+              conflict.fileId === id &&
+              conflict.remoteFileId &&
+              conflict.remoteFileId !== id &&
+              !conflict.id.startsWith('metadata-alias:') &&
+              paths.get(conflict.remoteFileId)?.toLocaleLowerCase() ===
+                local.path.toLocaleLowerCase(),
+          );
+          if (pathConflict && !knownRemoteDeleted) {
+            renamedConflictPath = true;
+            // A historical observation is not a new collision. Only a still-occupied
+            // path needs a distinct name; retrying recovery must not grow suffix chains.
+            const suffix =
+              local.type === 'file' ? (FILE_TYPE_EXTENSIONS[local.fileType!] ?? '') : '';
+            const parentPath = local.path.slice(0, local.path.lastIndexOf('/') + 1);
+            const occupiedPaths = new Set(
+              [
+                ...treeNodes.filter((entry) => entry.id !== id).map((entry) => entry.path),
+                ...[...paths].filter(([remoteId]) => remoteId !== id).map(([, path]) => path),
+                ...files.flatMap((entry) =>
+                  entry.node && entry.fileId !== id && !entry.remove ? [entry.node.path] : [],
+                ),
+              ].map((path) => path.toLocaleLowerCase()),
+            );
+            const originalName =
+              local.name.replace(/(?: \(本地冲突(?:-[\w-]{8})?\)(?: \d+)?)+$/, '') || local.name;
+            const baseName = originalName + ' (本地冲突)';
+            let name = baseName;
+            for (
+              let index = 2;
+              occupiedPaths.has((parentPath + name + suffix).toLocaleLowerCase());
+              index++
+            )
+              name = baseName + ' ' + index;
+            node = {
+              ...local,
+              name,
+              path: parentPath + name + suffix,
+            };
+          }
+          const content = contentById.get(id);
+          const state: WorkspaceFileSyncState = {
+            ...currentState,
+            fileId: operationFileId,
+            status: 'pending',
+            localRevision: knownRemoteDeleted ? 1 : localRevision,
+            remoteNodeRevision: raw?.nodeRevision,
+            remoteContentRevision: raw?.contentRevision,
+            updatedAt: Date.now(),
+          };
+          if (node.type === 'file' && isWorkspaceSyncedFileType(node.fileType)) {
+            if (content === undefined) throw createLocalContentMissingError(id);
+            const link = knownRemoteDeleted ? undefined : await this.loadDraftLink(projectId, id);
+            const operation = await this.buildWorkspaceUpsertOperation(
+              projectId,
+              node,
+              content,
+              link,
+              localReactProjects.get(id),
+            );
+            operations.push({
+              ...operation,
+              expectedNodeRevision: raw?.nodeRevision,
+              expectedContentRevision: raw?.contentRevision,
+            });
+            state.fileType = node.fileType;
+            state.remoteId = operation.remoteId;
+            const project = localReactProjects.get(id);
+            if (project) reactBundleMutations.push({ owner: node, previousOwner: local, project });
+          } else if (node.type === 'directory')
+            operations.push({
+              kind: 'metadata',
+              nodeId: id,
+              expectedNodeRevision: raw?.nodeRevision,
+              node: fsNodeToWorkspaceManifestNode(node),
+            });
+          files.push({
+            fileId: operationFileId,
+            node,
+            ...(content !== undefined ? { content } : {}),
+            state,
+          });
+        }
+        for (const mutation of reactBundleMutations) {
+          const plan = buildReactPageRecoveryPlan({ nodes: treeNodes, ...mutation });
+          for (const id of plan.affectedFileIds) {
+            if (expected[id] === undefined) {
+              if (treeNodes.some((node) => node.id === id))
+                throw Object.assign(
+                  shellError(() => shellText('messages.theReactModuleScopeChangedCompareItAgain')),
+                  {
+                    code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+                  },
+                );
+              expected[id] = -1;
+            }
+          }
+          for (const id of plan.removeFileIds) files.push({ fileId: id, remove: true });
+          for (const entry of plan.upserts) {
+            if (entry.node.id === mutation.owner.id) continue;
+            const revision = Math.max(0, expected[entry.node.id] ?? -1) + 1;
+            files.push({
+              fileId: entry.node.id,
+              node: entry.node,
+              ...(entry.content !== undefined ? { content: entry.content } : {}),
+              state: {
+                fileId: entry.node.id,
+                ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
+                localRevision: revision,
+                status: acceptRemote ? 'clean' : 'pending',
+                updatedAt: Date.now(),
+              },
+            });
+            if (!acceptRemote) localRevisions[entry.node.id] = revision;
           }
         }
-        for (const id of plan.removeFileIds) files.push({ fileId: id, remove: true });
-        for (const entry of plan.upserts) {
-          if (entry.node.id === mutation.owner.id) continue;
-          const revision = Math.max(0, expected[entry.node.id] ?? -1) + 1;
-          files.push({
-            fileId: entry.node.id,
-            node: entry.node,
-            ...(entry.content !== undefined ? { content: entry.content } : {}),
-            state: {
-              fileId: entry.node.id,
-              ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
-              localRevision: revision,
-              status: acceptRemote ? 'clean' : 'pending',
-              updatedAt: Date.now(),
-            },
-          });
-          if (!acceptRemote) localRevisions[entry.node.id] = revision;
-        }
-      }
-      const replacementOutbox: WorkspaceOutboxRecord[] = [];
-      const adoptRestoredRevision = records.some(
-        (record) => record.blockedCode === 'WORKSPACE_REVISION_AHEAD',
-      );
-      if (operations.length) {
-        const operationId = this.createWorkspaceOperationId(),
-          transactionId = this.createWorkspaceOperationId();
-        const timestamp = records.length
-          ? Math.min(...records.map((record) => record.createdAt))
-          : this.nextWorkspaceOperationTimestamp();
-        replacementOutbox.push({
-          id: operationId,
-          projectId,
-          transactionId,
-          aggregateIds: Object.keys(localRevisions),
-          state: 'pending',
-          expectedGeneration: snapshot.generation,
-          payload: {
-            operationId,
-            transactionId,
-            clientId: await this.getWorkspaceSyncClientId(projectId),
-            baseRevision: snapshot.revision,
-            expectedGeneration: snapshot.generation,
-            operations,
-          } satisfies WorkspaceSyncCommitCommand,
-          localRevisions,
-          attempts: 0,
-          nextAttemptAt: Date.now(),
-          createdAt: timestamp,
-          updatedAt: Date.now(),
-        });
-      }
-      let removedAtRevision: string | undefined;
-      if (resolution === 'accept-deletion') {
-        // A remote restore during comparison/backup must not be treated as the old deletion.
-        const latest = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
-        const deletion = await this.inspectRecoveryDeletion(
-          projectId,
-          preview.affectedFileIds,
-          latest,
+        const replacementOutbox: WorkspaceOutboxRecord[] = [];
+        const adoptRestoredRevision = records.some(
+          (record) => record.blockedCode === 'WORKSPACE_REVISION_AHEAD',
         );
-        if (!deletion.allowed)
-          throw Object.assign(new Error(deletion.reason), {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+        if (operations.length) {
+          const operationId = this.createWorkspaceOperationId(),
+            transactionId = this.createWorkspaceOperationId();
+          const timestamp = records.length
+            ? Math.min(...records.map((record) => record.createdAt))
+            : this.nextWorkspaceOperationTimestamp();
+          replacementOutbox.push({
+            id: operationId,
+            projectId,
+            transactionId,
+            aggregateIds: Object.keys(localRevisions),
+            state: 'pending',
+            expectedGeneration: snapshot.generation,
+            payload: {
+              operationId,
+              transactionId,
+              clientId: await this.getWorkspaceSyncClientId(projectId),
+              baseRevision: snapshot.revision,
+              expectedGeneration: snapshot.generation,
+              operations,
+            } satisfies WorkspaceSyncCommitCommand,
+            localRevisions,
+            attempts: 0,
+            nextAttemptAt: Date.now(),
+            createdAt: timestamp,
+            updatedAt: Date.now(),
           });
-        removedAtRevision = latest.revision;
-      }
-      await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
-        expectedLocalRevisions: expected,
-        ...(adoptRestoredRevision
-          ? { expectedWorkspaceRevision, workspaceRevision: snapshot.revision }
-          : {}),
-        ...(renamedConflictPath ? { expectedNodes: treeNodes } : {}),
-        expectedOutbox: records,
-        backup,
-        files,
-        replacementOutbox,
-        archiveAliases,
-        ...(removedAtRevision !== undefined ? { removedAtRevision } : {}),
-        beforeApply: () => {
-          options.signal?.throwIfAborted();
-          options.beforeApply?.();
-        },
-      });
-      appliedBackupId = backup.id;
-      appliedFileIds = files.map((file) => file.fileId);
-      if (adoptRestoredRevision) outbox.adoptRecoveryRevision(snapshot.revision);
-      // Draft links are a rebuildable mirror of the committed sync-state transaction.
-      for (const file of files) {
-        if (file.remove) {
-          await this.removeDraftLink(projectId, file.fileId).catch(() => undefined);
-          continue;
         }
-        if (file.node?.type !== 'file' || !isSharedFileType(file.node.fileType) || !file.state)
-          continue;
-        await this.saveDraftLink({
-          projectId,
-          fileId: file.fileId,
-          fileType: file.node.fileType,
-          remoteId: file.state.remoteId ?? file.fileId,
-          remoteExists: remoteNodes.has(file.fileId),
-          syncStatus: acceptRemote ? 'synced' : 'pending',
-          visibility: 'workspace',
-          ...(acceptRemote && file.content !== undefined
-            ? { lastSyncedDigest: getDraftDigest(file.node, file.content) }
+        let removedAtRevision: string | undefined;
+        if (resolution === 'accept-deletion') {
+          // A remote restore during comparison/backup must not be treated as the old deletion.
+          const latest = await this.getWorkspaceSyncSnapshot(projectId, options.signal);
+          const deletion = await this.inspectRecoveryDeletion(
+            projectId,
+            preview.affectedFileIds,
+            latest,
+          );
+          if (!deletion.allowed)
+            throw Object.assign(new Error(deletion.reason), {
+              code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+            });
+          removedAtRevision = latest.revision;
+        }
+        await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
+          expectedLocalRevisions: expected,
+          ...(adoptRestoredRevision
+            ? { expectedWorkspaceRevision, workspaceRevision: snapshot.revision }
             : {}),
-          updatedAt: new Date().toISOString(),
-        }).catch(() => undefined);
-      }
-      outbox.configure(snapshot.revision, Date.now(), true, false);
-      this.broadcastWorkspaceChange(projectId, 'local', undefined, false, appliedFileIds);
-      this.notifyWorkspace(projectId, { changedFileIds: appliedFileIds });
-    }, resolution !== 'accept-deletion');
+          ...(renamedConflictPath ? { expectedNodes: treeNodes } : {}),
+          expectedOutbox: records,
+          backup,
+          files,
+          replacementOutbox,
+          archiveAliases,
+          ...(removedAtRevision !== undefined ? { removedAtRevision } : {}),
+          beforeApply: () => {
+            options.signal?.throwIfAborted();
+            options.beforeApply?.();
+          },
+        });
+        appliedBackupId = backup.id;
+        appliedFileIds = files.map((file) => file.fileId);
+        if (adoptRestoredRevision) outbox.adoptRecoveryRevision(snapshot.revision);
+        // Draft links are a rebuildable mirror of the committed sync-state transaction.
+        for (const file of files) {
+          if (file.remove) {
+            await this.removeDraftLink(projectId, file.fileId).catch(() => undefined);
+            continue;
+          }
+          if (
+            file.node?.type !== 'file' ||
+            !isWorkspaceSyncedFileType(file.node.fileType) ||
+            !file.state
+          )
+            continue;
+          await this.saveDraftLink({
+            projectId,
+            fileId: file.fileId,
+            fileType: file.node.fileType,
+            remoteId: file.state.remoteId ?? file.fileId,
+            remoteExists: remoteNodes.has(file.fileId),
+            syncStatus: acceptRemote ? 'synced' : 'pending',
+            visibility: 'workspace',
+            ...(acceptRemote && file.content !== undefined
+              ? { lastSyncedDigest: getDraftDigest(file.node, file.content) }
+              : {}),
+            updatedAt: new Date().toISOString(),
+          }).catch(() => undefined);
+        }
+        outbox.configure(snapshot.revision, Date.now(), true, false);
+        this.broadcastWorkspaceChange(projectId, 'local', undefined, false, appliedFileIds);
+        this.notifyWorkspace(projectId, { changedFileIds: appliedFileIds });
+      },
+      { resumeSchedule: resolution !== 'accept-deletion' },
+    );
     if (!acceptRemote) {
       let failure: unknown;
       try {
@@ -5683,7 +5838,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    return this.withPreparedWorkspaceWrite(projectId, () =>
       this.createFileUnlocked(projectId, parentId, name, fileType, content, options),
     );
   }
@@ -5695,8 +5850,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     if (fileType === 'ontology') {
       const model = isRecord(content) ? content : {};
       const scope = isRecord(model.scope) ? model.scope : {};
@@ -5751,7 +5904,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isLocalOnlyNode(node)) {
       return node;
     }
-    if (isSharedFileType(fileType)) {
+    if (isWorkspaceSyncedFileType(fileType)) {
       if (
         fileType === 'flow' &&
         getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
@@ -5855,7 +6008,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       !node ||
       node.type !== 'file' ||
       isLocalOnlyNode(node) ||
-      !isSharedFileType(node.fileType) ||
+      !isWorkspaceSyncedFileType(node.fileType) ||
       !state?.remoteId ||
       !canReadRemote
     ) {
@@ -6032,7 +6185,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         )
           throw shellError(() => shellText('messages.nativeReloadProtected', { reason: fileId }));
         const fileType = node.fileType as 'api' | 'page' | 'mobile';
-        const generation = this.workspaceProjectGenerationByProject.get(projectId);
+        const generation = (
+          await this.ensureWorkspaceSyncOutbox(projectId)
+        ).getEstablishedGeneration();
         if (!generation) throw shellError(() => shellText('messages.nativeReloadUnavailable'));
         const snapshot = await this.workspaceSyncClient.getSnapshot();
         const remote = snapshot.fileTree.nodes.find((entry) => entry.id === fileId);
@@ -6161,18 +6316,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       includeProject?: boolean;
     },
   ): Promise<FileContent> {
+    await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     const snapshot = await this.readWorkspaceSyncSnapshotForInspection();
-    const source = snapshot.fileTree.nodes.find((entry) => entry.id === fileId);
-    if (source?.type !== 'file' || !isSharedFileType(source.fileType) || !source.remoteId)
-      throw shellError(() =>
-        shellText('messages.remoteSnapshotsAreNotSupportedForThisFileParameter', {
-          value1: fileId,
-        }),
-      );
+    const node = snapshot.fileTree.nodes.find((entry) => entry.id === fileId);
     if (
-      (options?.expectedNodeRevision && source.nodeRevision !== options.expectedNodeRevision) ||
+      (options?.expectedNodeRevision && node?.nodeRevision !== options.expectedNodeRevision) ||
       (options?.expectedContentRevision &&
-        source.contentRevision !== options.expectedContentRevision)
+        node?.contentRevision !== options.expectedContentRevision)
     )
       throw Object.assign(
         shellError(() =>
@@ -6180,73 +6330,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ),
         { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
       );
-    const node = await this.baseVfs.getNode(projectId, fileId);
-    const sharedNode: SharedFileTreeFileNode = {
-      id: source.id,
-      type: 'file',
-      fileType: source.fileType,
-      remoteId: source.remoteId,
-      name: source.name,
-      parentId: source.parentId,
-      ...(typeof source.docType === 'string' ? { docType: source.docType } : {}),
-      createdAt: Number(source.createdAt) || 0,
-      updatedAt: Number(source.updatedAt) || 0,
-    };
-    let loaded;
-    if (options) {
-      const response = await this.workspaceSyncClient.getContents([
-        {
-          remoteId: sharedNode.remoteId,
-          fileType: sharedNode.fileType,
-          ...(options.expectedContentRevision
-            ? { contentRevision: options.expectedContentRevision }
-            : {}),
-        },
-      ]);
-      const item = response.items[0];
-      if (
-        item?.status !== 'ok' ||
-        !item.draft ||
-        (item.nodeRevision &&
-          options.expectedNodeRevision &&
-          item.nodeRevision !== options.expectedNodeRevision) ||
-        (item.contentRevision &&
-          options.expectedContentRevision &&
-          item.contentRevision !== options.expectedContentRevision)
-      )
-        throw Object.assign(
-          shellError(() =>
-            shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
-          ),
-          {
-            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-          },
-        );
-      if (!item.contentRevision) {
-        const snapshot = await this.readWorkspaceSyncSnapshotForInspection();
-        const current = snapshot.fileTree.nodes.find((node) => node.id === fileId);
-        if (
-          current?.nodeRevision !== options.expectedNodeRevision ||
-          current?.contentRevision !== options.expectedContentRevision
-        )
-          throw Object.assign(
-            shellError(() =>
-              shellText('messages.theRemoteVersionChangedRefreshAndCompareBeforeChoosing'),
-            ),
-            {
-              code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
-            },
-          );
-      }
-      loaded = this.decodeSharedFileContent(sharedNode, item.draft);
-    } else loaded = await this.loadSharedFileContent(sharedNode);
-    if (!loaded)
-      throw shellError(() =>
-        shellText('messages.theRemoteFileHasNoContentParameter', { value1: node?.path ?? fileId }),
+    const result = (await this.readRecoveryRemoteContents(snapshot, [fileId])).get(fileId);
+    if (result?.content === undefined)
+      throw Object.assign(
+        new Error(result?.reason ?? shellText('messages.recoveryRemoteUnavailable')),
+        { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
       );
-    return (
-      options?.includeProject && loaded.reactPageProject ? loaded.reactPageProject : loaded.content
-    ) as FileContent;
+    if (node?.fileType === REACT_PAGE_FILE_TYPE && !options?.includeProject)
+      return (result.content as unknown as ReactPageRecoveryProject).source;
+    return result.content;
   }
   async acceptRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
     await this.assertMetadataAliasRemoteReadable(projectId, fileId);
@@ -6284,27 +6376,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
     options?: WorkspaceAtomicWriteOptions,
   ): Promise<VersionedFileContent> {
-    return await withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    return await this.withPreparedWorkspaceWrite(projectId, () =>
       this.withFileWriteLock(projectId, fileId, async () => {
-        await this.assertMetadataAliasWritable(projectId, fileId);
-        const before = await this.readFileVersioned(projectId, fileId);
-        if (
-          options?.expectedLocalRevision !== undefined &&
-          before.localRevision !== options.expectedLocalRevision
-        ) {
-          throw workspaceRevisionConflict(
-            fileId,
-            options.expectedLocalRevision,
-            before.localRevision,
-          );
-        }
         await this.writeFileUnlocked(projectId, fileId, content, options);
-        return await this.readFileVersioned(projectId, fileId);
+        return await this.syncPersistence.readFileVersioned(projectId, fileId);
       }),
     );
   }
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
-    await withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    await this.withPreparedWorkspaceWrite(projectId, () =>
       this.withFileWriteLock(projectId, fileId, async () => {
         await this.writeFileUnlocked(projectId, fileId, content);
       }),
@@ -6348,13 +6428,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         throw new Error(blockReason);
       }
     }
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
       node?.type === 'file' &&
       !isLocalOnlyNode(node) &&
-      (isSharedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
+      (isWorkspaceSyncedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
     const beforeWriteState = shouldTrackLocalRevision
       ? await this.syncPersistence.getFileSyncState(projectId, fileId)
       : undefined;
@@ -6435,7 +6513,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !persistedNode ||
       persistedNode.type !== 'file' ||
-      !isSharedFileType(persistedNode.fileType)
+      !isWorkspaceSyncedFileType(persistedNode.fileType)
     ) {
       return;
     }
@@ -6497,6 +6575,46 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
   }
+  /** Bootstrap and hydration may need exclusive maintenance; never wait for them under a write lock. */
+  private async withPreparedWorkspaceWrite<T>(
+    projectId: string,
+    operation: () => Promise<T>,
+    options: {
+      prepare?: () => Promise<void>;
+      requiresSync?: () => Promise<boolean>;
+    } = {},
+  ): Promise<T> {
+    const scope = this.maintenanceScope(projectId);
+    assertWorkspaceWritable(scope, '*');
+    let generation = this.workspaceSyncOutboxByProject.get(projectId)?.getEstablishedGeneration();
+    const assertGeneration = () => {
+      if (
+        generation !== undefined &&
+        this.workspaceSyncOutboxByProject.get(projectId)?.getEstablishedGeneration() !== generation
+      )
+        throw Object.assign(
+          shellError(() =>
+            shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
+          ),
+          { code: 'PROJECT_GENERATION_CHANGED' },
+        );
+    };
+    if (
+      !this.workspaceSyncInitializedProjects.has(projectId) &&
+      (options.requiresSync ? await options.requiresSync() : true)
+    )
+      await this.ensureWorkspaceSyncReady(projectId);
+    assertGeneration();
+    generation ??= this.workspaceSyncOutboxByProject.get(projectId)?.getEstablishedGeneration();
+    this.assertWorkspaceSnapshotReady(projectId);
+    await options.prepare?.();
+    return withWorkspaceWrite(scope, () => {
+      assertGeneration();
+      this.assertWorkspaceSnapshotReady(projectId);
+      return operation();
+    });
+  }
+
   private async withFileWriteLock<T>(
     projectId: string,
     fileId: string,
@@ -6521,8 +6639,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
-      this.deleteNodesUnlocked(projectId, nodeIds),
+    return this.withPreparedWorkspaceWrite(
+      projectId,
+      () => this.deleteNodesUnlocked(projectId, nodeIds),
+      {
+        requiresSync: async () => {
+          const nodes = await Promise.all(
+            [...new Set(nodeIds.map((id) => id.trim()).filter(Boolean))].map((id) =>
+              this.baseVfs.getNode(projectId, id),
+            ),
+          );
+          return nodes.some(
+            (node) =>
+              node &&
+              !isLocalOnlyNode(node) &&
+              (node.type === 'directory' || isWorkspaceSyncedFileType(node.fileType)),
+          );
+        },
+      },
     );
   }
   private async deleteNodesUnlocked(
@@ -6582,7 +6716,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     const requiresSharedManifest = affectedNodes.some(
       (node) =>
-        !isLocalOnlyNode(node) && (node.type === 'directory' || isSharedFileType(node.fileType)),
+        !isLocalOnlyNode(node) &&
+        (node.type === 'directory' || isWorkspaceSyncedFileType(node.fileType)),
     );
     this.debug('delete-batch:start', {
       batchId,
@@ -6601,8 +6736,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
       return { deletedNodeIds, failures };
     }
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     {
       const now = new Date().toISOString();
       const operations: WorkspaceSyncOperation[] = [];
@@ -6633,8 +6766,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             node,
           ): node is FSNodeMetadata & {
             type: 'file';
-            fileType: SharedFileTreeFileType;
-          } => node.type === 'file' && isSharedFileType(node.fileType),
+            fileType: WorkspaceSyncedFileType;
+          } => node.type === 'file' && isWorkspaceSyncedFileType(node.fileType),
         )
         .sort((left, right) => depthOf(right) - depthOf(left));
       for (const node of orderedFiles) {
@@ -6760,7 +6893,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     name: string,
     options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    return this.withPreparedWorkspaceWrite(projectId, () =>
       this.createDirectoryUnlocked(projectId, parentId, name, options),
     );
   }
@@ -6770,8 +6903,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     name: string,
     options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata> {
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     const node = await this.baseVfs.createDirectory(projectId, parentId, name, options);
     if (isLocalOnlyNode(node)) {
       return node;
@@ -6807,10 +6938,25 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
-      this.withFileWriteLock(projectId, nodeId, () =>
-        this.renameUnlocked(projectId, nodeId, newName),
-      ),
+    return this.withPreparedWorkspaceWrite(
+      projectId,
+      () =>
+        this.withFileWriteLock(projectId, nodeId, () =>
+          this.renameUnlocked(projectId, nodeId, newName),
+        ),
+      {
+        prepare: async () => {
+          await this.assertMetadataAliasWritable(projectId, nodeId);
+          const node = await this.baseVfs.getNode(projectId, nodeId);
+          if (
+            node?.type === 'file' &&
+            node.name !== newName &&
+            isWorkspaceSyncedFileType(node.fileType) &&
+            !isLocalOnlyNode(node)
+          )
+            await this.readFile(projectId, nodeId);
+        },
+      },
     );
   }
   private async renameUnlocked(
@@ -6819,19 +6965,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     newName: string,
   ): Promise<FSNodeMetadata> {
     await this.assertMetadataAliasWritable(projectId, nodeId);
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     const original = await this.baseVfs.getNode(projectId, nodeId);
     if (original?.name === newName) return original;
-    // Rename changes the workspace filename, not the authored business title.
-    // Hydrate first so the pending file remains readable and its body stays intact.
-    if (
-      original?.type === 'file' &&
-      isSharedFileType(original.fileType) &&
-      !isLocalOnlyNode(original)
-    ) {
-      await this.readFile(projectId, nodeId);
-    }
     if (original?.type === 'file' && original.fileType === 'flow') {
       const source = assertWorkflowFlowSaveIntent(await this.baseVfs.readFile(projectId, nodeId));
       const moduleId = (source.attrs as Record<string, unknown>).moduleId;
@@ -6882,7 +7017,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             : {}),
         }),
       };
-      if (renamedNode.type === 'file' && isSharedFileType(renamedNode.fileType)) {
+      if (renamedNode.type === 'file' && isWorkspaceSyncedFileType(renamedNode.fileType)) {
         const content = await this.baseVfs.readFile(projectId, nodeId);
         const blockedFlow =
           renamedNode.fileType === 'flow' &&
@@ -6907,9 +7042,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     newParentId: string | null,
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    const node = await this.withPreparedWorkspaceWrite(projectId, () =>
       this.moveUnlocked(projectId, nodeId, newParentId, afterNodeId),
     );
+    if (!isLocalOnlyNode(node)) {
+      // Recover the durable move intent after releasing the maintenance write lock.
+      await this.recoverUnqueuedLocalWorkspaceChanges(projectId, true);
+      this.notifyWorkspace(projectId);
+    }
+    return node;
   }
   private async moveUnlocked(
     projectId: string,
@@ -6918,18 +7059,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata> {
     await this.assertMetadataAliasWritable(projectId, nodeId);
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     const node = await this.baseVfs.move(projectId, nodeId, newParentId, afterNodeId, {
       trackSync: true,
     });
-    if (isLocalOnlyNode(node)) {
-      return node;
-    }
-    // The local transaction also tracks siblings whose order was normalized.
-    // Recover its durable intent, including after a crash before enqueueing.
-    await this.recoverUnqueuedLocalWorkspaceChanges(projectId, true);
-    this.notifyWorkspace(projectId);
     return node;
   }
   async copy(
@@ -6938,7 +7070,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     targetParentId: string | null,
     options?: CopyNodeOptions,
   ): Promise<CopyNodeResult> {
-    return withWorkspaceWrite(this.maintenanceScope(projectId), () =>
+    return this.withPreparedWorkspaceWrite(projectId, () =>
       this.copyUnlocked(projectId, nodeId, targetParentId, options),
     );
   }
@@ -6952,8 +7084,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.baseVfs.copy) {
       throw shellError(() => shellText('messages.vfsCopyIsNotSupported'));
     }
-    if (!this.workspaceSyncInitializedProjects.has(projectId))
-      await this.ensureWorkspaceSyncReady(projectId);
     const result = await this.baseVfs.copy(projectId, nodeId, targetParentId, options);
     if (areOnlyLocalNodes(result.nodes)) {
       return result;
@@ -6979,7 +7109,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           });
           continue;
         }
-        if (!isSharedFileType(copiedNode.fileType)) continue;
+        if (!isWorkspaceSyncedFileType(copiedNode.fileType)) continue;
         const content = await this.baseVfs.readFile(projectId, copiedNode.id);
         if (
           copiedNode.fileType === 'flow' &&
@@ -7083,7 +7213,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return (await this.decorateVisibleWorkspaceNodes(projectId, [node], true))[0];
   }
   private async isRecoveryFile(projectId: string, node: FSNodeMetadata): Promise<boolean> {
-    if (node.type !== 'file' || !isSharedFileType(node.fileType)) {
+    if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) {
       return false;
     }
     const link = await this.loadDraftLink(projectId, node.id).catch(() => undefined);
@@ -7431,7 +7561,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
         continue;
       }
-      if (!isSharedFileType(node.fileType)) {
+      if (!isWorkspaceSyncedFileType(node.fileType)) {
         continue;
       }
       presentFileIds.add(node.id);
@@ -7675,7 +7805,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const changedLinks: LocodeDraftLink[] = [];
     for (const node of localNodes) {
-      if (node.type !== 'file' || !isSharedFileType(node.fileType)) continue;
+      if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) continue;
       const link = linkByFileId.get(node.id);
       if (!link) continue;
       // A directory entry never hydrated locally is a mirror, not a local copy.
@@ -8427,7 +8557,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     existingLink?: LocodeDraftLink,
     reactProjectOverride?: ReactPageProjectFiles,
   ): Promise<WorkspaceSyncOperation> {
-    if (node.type !== 'file' || !isSharedFileType(node.fileType)) {
+    if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) {
       throw shellError(() =>
         shellText('messages.workspaceSynchronizationDoesNotSupportThisFileTypeParameter', {
           value1: node.path,
@@ -8629,7 +8759,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       publish,
     };
   }
-  private writableWorkspaceGeneration(projectId: string, outbox: WorkspaceSyncOutbox): string {
+  private assertWorkspaceSnapshotReady(projectId: string): void {
     if (this.workspaceGenerationSnapshotRequiredProjects.has(projectId))
       throw Object.assign(
         shellError(() =>
@@ -8641,6 +8771,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           code: 'PROJECT_GENERATION_NOT_READY',
         },
       );
+  }
+
+  private writableWorkspaceGeneration(projectId: string, outbox: WorkspaceSyncOutbox): string {
+    this.assertWorkspaceSnapshotReady(projectId);
     return outbox.getGeneration();
   }
 
@@ -8665,7 +8799,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.ensureWorkspaceSyncReady(projectId);
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
-    if (bootstrapError && !this.workspaceProjectGenerationByProject.has(projectId))
+    if (
+      bootstrapError &&
+      !(await this.ensureWorkspaceSyncOutbox(projectId)).getEstablishedGeneration()
+    )
       throw new Error(bootstrapError);
     return this.captureProjectGeneration(projectId);
   }
@@ -8770,7 +8907,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             );
           await onReplaced();
           outbox.adoptReplacementGeneration(expectedGeneration, generation, snapshot.revision);
-          this.workspaceProjectGenerationByProject.set(projectId, generation);
           this.notifyWorkspace(projectId, { recycleChanged: true });
           return result;
         } catch (error) {
@@ -8884,43 +9020,52 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async recoverPreparingWorkspaceOperations(
     projectId: string,
     outbox: WorkspaceSyncOutbox,
+    signal: AbortSignal,
   ): Promise<void> {
-    const records = await readOutboxMetadata(this.syncPersistence!, projectId);
-    for (const metadata of records.filter((candidate) => candidate.state === 'preparing')) {
-      const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
-      if (!record || record.state !== 'preparing') continue;
-      const command = record.payload as WorkspaceSyncCommitCommand;
-      if (
-        !isProjectCounter(record.expectedGeneration) ||
-        !isProjectCounter(command.expectedGeneration)
-      )
-        outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
-      if (
-        record.expectedGeneration !== command.expectedGeneration ||
-        command.expectedGeneration !== outbox.getGeneration()
-      )
-        outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
-      const deleteOnly = command.operations.every((operation) => operation.kind === 'delete');
-      const localNodes = await Promise.all(
-        (deleteOnly
-          ? command.operations.map((operation) => operation.nodeId)
-          : record.aggregateIds
-        ).map((fileId) => this.baseVfs.getNode(projectId, fileId)),
-      );
-      const mutationCompleted = deleteOnly
-        ? localNodes.every((node) => !node)
-        : await this.hasPreparingLocalRevisions(projectId, record);
-      if (!mutationCompleted) {
-        await this.syncPersistence!.deleteOutboxRecord(projectId, record.id);
-        continue;
-      }
-      await outbox.enqueue({
-        ...record,
-        state: 'pending',
-        nextAttemptAt: Date.now(),
-        updatedAt: Date.now(),
-      });
-    }
+    await outbox.recover(
+      async () => {
+        signal.throwIfAborted();
+        const records = await readOutboxMetadata(this.syncPersistence!, projectId);
+        for (const metadata of records.filter((candidate) => candidate.state === 'preparing')) {
+          const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
+          signal.throwIfAborted();
+          if (!record || record.state !== 'preparing') continue;
+          const command = record.payload as WorkspaceSyncCommitCommand;
+          if (
+            !isProjectCounter(record.expectedGeneration) ||
+            !isProjectCounter(command.expectedGeneration)
+          )
+            outbox.rejectGeneration('PROJECT_GENERATION_REQUIRED');
+          if (
+            record.expectedGeneration !== command.expectedGeneration ||
+            command.expectedGeneration !== outbox.getGeneration()
+          )
+            outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
+          const deleteOnly = command.operations.every((operation) => operation.kind === 'delete');
+          const localNodes = await Promise.all(
+            (deleteOnly
+              ? command.operations.map((operation) => operation.nodeId)
+              : record.aggregateIds
+            ).map((fileId) => this.baseVfs.getNode(projectId, fileId)),
+          );
+          const mutationCompleted = deleteOnly
+            ? localNodes.every((node) => !node)
+            : await this.hasPreparingLocalRevisions(projectId, record);
+          signal.throwIfAborted();
+          if (!mutationCompleted) {
+            await this.syncPersistence!.deleteOutboxRecord(projectId, record.id);
+            continue;
+          }
+          await outbox.enqueue({
+            ...record,
+            state: 'pending',
+            nextAttemptAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+        }
+      },
+      { resumeSchedule: false },
+    );
   }
   private async recoverUnqueuedLocalWorkspaceChanges(
     projectId: string,
@@ -8934,7 +9079,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         runSharedFileTreeExclusive(this.options.applicationId, () =>
           this.recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId),
         ),
-      resumeSchedule,
+      { resumeSchedule },
     );
   }
   private async recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId: string): Promise<void> {
@@ -8973,7 +9118,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (state && !['local-only', 'pending', 'syncing'].includes(state.status)) return false;
         if (!hasWorkspaceRecoveryBaseline(node, state)) return false;
         if (node.type === 'directory') return true;
-        return isSharedFileType(node.fileType) && linkById.get(node.id)?.visibility !== 'recovery';
+        return (
+          isWorkspaceSyncedFileType(node.fileType) &&
+          linkById.get(node.id)?.visibility !== 'recovery'
+        );
       })
       .sort((left, right) => left.path.split('/').length - right.path.split('/').length);
     if (candidates.length === 0) return;
@@ -9016,7 +9164,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         localRevisions[node.id] = localRevision;
         continue;
       }
-      if (!isSharedFileType(node.fileType)) continue;
+      if (!isWorkspaceSyncedFileType(node.fileType)) continue;
       if (node.contentCached === false) continue;
       const versioned = await this.syncPersistence!.readFileVersioned(projectId, node.id).catch(
         (error: unknown) => {
@@ -9035,7 +9183,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node = versioned.node;
         localRevision = versioned.localRevision;
       }
-      if (!isSharedFileType(node.fileType)) continue;
+      if (!isWorkspaceSyncedFileType(node.fileType)) continue;
       const currentState = await this.syncPersistence!.getFileSyncState(projectId, node.id);
       if (
         currentState &&

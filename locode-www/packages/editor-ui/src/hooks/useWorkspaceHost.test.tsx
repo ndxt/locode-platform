@@ -1055,6 +1055,7 @@ describe('useWorkspaceHost', () => {
         expectedLocalRevisions: { [id]: 1 },
         conflicts: [],
         unknownOperationIds: [],
+        restore: { allowed: true, reason: 'remote bodies verified' },
       })),
       resolveFileConflict: vi.fn(async () => undefined),
     };

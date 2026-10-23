@@ -91,6 +91,8 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 
 ## 同步状态元数据
 
+`isWorkspaceSyncedFileType` 统一同步正文、版本比较与可恢复新草稿的文件类型范围。`inspectSyncRecovery` / `inspectSyncRecoveries` 的 `localOnly` 只查看本地持久正文；检查返回的 `localContent`、`remoteContent`、`localContents` 是可复用的临时结果，不写入状态仓库。正文缺失与有效空字符串分开表示，执行恢复时仍需最终 CAS。
+
 `WorkspaceFileSyncState.pendingChange` 区分目录变更（`metadata`）与正文草稿变更（`content`）。旧版待同步记录缺少该字段时按正文处理；排序或移动不能降级已有正文修改。IndexedDB 在同一事务读取、修改目录并为真正变化的节点增加 revision，重排兄弟节点只记录排序值实际变化的节点；目录后代路径随父目录更新，不产生正文修改。文件重命名与正文保存标记为 `content`，并保留已有冲突／恢复保护；确认同步只清理与回执 revision 一致的标记，不清除并发的新修改。
 
 `putOutboxRecordIfCurrent` 将待发送任务与本地 revision 校验放入同一事务，拒绝过期或已被队列覆盖的版本，防止旧草稿晚于新草稿入队。未缓存正文可在纯目录变更期间按远端正文 revision 加载，加载只补齐正文缓存与基线，不清理待同步目录信息；正文编辑与冲突／恢复状态继续禁止远端覆盖。
@@ -169,6 +171,8 @@ VFS 可选提供 `inspectSyncRecovery`、`recoverWorkspace`、`resolveFileConfli
 `WorkspaceSyncRecoveryPreview.localVersion/remoteVersion` 分别给出正文可用性、可核实的更新时间、UTF-8 展示/下载序列化字节数和不可用原因；未知值不填，空字符串的大小为 0。React 版本以 owner 与全部模块组成的包为单位，本地更新时间取包中最新持久化时间；有未保存编辑时由宿主明确显示时间未知。`restore.allowed` 仅在全部关联远端节点和正文可读取时成立；`deletion.allowed` 单独核验完整目录中的节点及同资源别名均不存在。网络或单件正文不可用仍保留可读本地预览；底层存储错误保留原原因，不伪装为正文缺失。
 
 `recoverWorkspace` 接受 `WorkspaceRebuildOptions`，明确选择 `source: local | remote`。在原子备份全部旧目录、正文、基线、状态、原 Outbox/冲突及独立 working 版本后重建已核验远端目录；代数、原目录/状态/正文和队列 CAS、会话检查及备份失败均使事务回滚。`local` 仅复制所选可用正文，使用全新节点和无旧远端身份的独立草稿，React owner/sidecar 整包写入，派生目录和模块沿用无独立同步状态的缓存合同；冷启动后仅 owner 创建新代数的整包同步任务，原请求不重放。`remote` 直接采用当前远端元数据。旧编辑器继续冻结，两种选择成功后都冷重载。普通恢复按钮受门禁时仍可显式选择该兜底路径；无法核验远端目录时保留本地查看与下载，不自动补代数。
+
+整工作区恢复以完整 `expectedFileStates`（包括记录数量和 localRevision）核对同步状态，不再重复核对逐文件 revision。Outbox 和冲突各与对应 expected 集合核对一次，备份证据直接取同一事务读取的原始记录，不依赖调用方重复提供的备份副本；普通单文件恢复仍保留逐文件 revision 校验。
 
 `WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
 

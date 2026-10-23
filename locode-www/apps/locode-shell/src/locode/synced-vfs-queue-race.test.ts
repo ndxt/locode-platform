@@ -102,6 +102,7 @@ describe('workspace recovery enqueue races', () => {
       scopeKey: projectId,
     });
     await adapter.initialize(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     await adapter.getSyncSummary(projectId);
     await baseVfs.writeRemoteFileAtomic(
       projectId,

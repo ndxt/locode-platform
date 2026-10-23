@@ -107,7 +107,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const adapter = f.create();
       await adapter.initialize(f.projectId);
-      await adapter.getSyncSummary(f.projectId);
+      await adapter.captureReadyProjectGeneration(f.projectId);
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'same body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
       await f.baseVfs.putFileSyncState(f.projectId, {
@@ -163,7 +163,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     f.request.mockClear();
     const close = vi.fn(async () => {});
     await expect(
@@ -185,7 +185,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const adapter = f.create();
       await adapter.initialize(f.projectId);
-      await adapter.getSyncSummary(f.projectId);
+      await adapter.captureReadyProjectGeneration(f.projectId);
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
       await f.baseVfs.putFileSyncState(f.projectId, {
@@ -236,7 +236,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     const scope = adapter.databaseDesignProtectionScope(f.projectId);
     const protection = registerWorkspaceProtection(scope, () => ({ inactive: '未保存会话' }));
     const action = vi.fn(async () => ({ dbApplied: true, generation: '1' }));
@@ -274,7 +274,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     const close = vi.fn(async () => {});
     await expect(
       adapter.withProjectReplacement(
@@ -293,7 +293,7 @@ describe('Workspace project generation', () => {
     const other = fixture();
     const editor = other.create();
     await editor.initialize(other.projectId);
-    await editor.getSyncSummary(other.projectId);
+    await editor.captureReadyProjectGeneration(other.projectId);
     await expect(
       editor.withProjectReplacement(
         other.projectId,
@@ -314,7 +314,7 @@ describe('Workspace project generation', () => {
     const adapter = f.create();
     expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
     f.restore();
     f.request.mockClear();
@@ -346,6 +346,7 @@ describe('Workspace project generation', () => {
     await f.baseVfs.putOutboxRecord(f.projectId, record);
     const adapter = f.create();
     await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId).catch(() => undefined);
     expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
       'PROJECT_GENERATION_REQUIRED',
     );
@@ -392,7 +393,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const adapter = f.create();
     await adapter.initialize(f.projectId);
-    await adapter.getSyncSummary(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
     f.restore();
     await adapter.requestRemotePull(f.projectId).catch(() => undefined);
     expect((await adapter.getSyncSummary(f.projectId)).blocked?.code).toBe(
@@ -406,7 +407,7 @@ describe('Workspace project generation', () => {
     const f = fixture();
     const first = f.create();
     await first.initialize(f.projectId);
-    await first.getSyncSummary(f.projectId);
+    await first.captureReadyProjectGeneration(f.projectId);
     await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'old cached body' });
     const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
     await f.baseVfs.putFileSyncState(f.projectId, {
@@ -418,7 +419,7 @@ describe('Workspace project generation', () => {
     f.restore();
     const restarted = f.create();
     await restarted.initialize(f.projectId);
-    await restarted.getSyncSummary(f.projectId);
+    await restarted.captureReadyProjectGeneration(f.projectId);
     expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:generation')).toBe('1');
     expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('2');
     expect((await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))?.status).toBe(
@@ -435,7 +436,7 @@ describe('Workspace project generation', () => {
       const f = fixture();
       const first = f.create();
       await first.initialize(f.projectId);
-      await first.getSyncSummary(f.projectId);
+      await first.captureReadyProjectGeneration(f.projectId);
       first.dispose();
       await f.baseVfs.writeFile(f.projectId, 'page-node', { marker: 'local pending body' });
       const state = (await f.baseVfs.getFileSyncState(f.projectId, 'page-node'))!;
@@ -453,6 +454,7 @@ describe('Workspace project generation', () => {
       f.restore();
       const restarted = f.create();
       await restarted.initialize(f.projectId);
+      await restarted.captureReadyProjectGeneration(f.projectId).catch(() => undefined);
       const summary = await restarted.getSyncSummary(f.projectId);
       expect(summary.blocked?.code).toBe(
         evidence === 'known' ? 'PROJECT_GENERATION_CHANGED' : 'PROJECT_GENERATION_REQUIRED',

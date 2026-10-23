@@ -3191,16 +3191,12 @@ export class IndexedDBFileSystemAdapter
         !sameRecords(projectedNodes, request.expectedNodes, (node) => node.id) ||
         !sameRecords(states, request.expectedFileStates, (state) => state.fileId) ||
         !sameRecords(queued, request.expectedOutbox, (record) => record.id) ||
-        !sameRecords(conflicts, request.expectedConflicts, (conflict) => conflict.id) ||
-        !sameRecords(queued, request.backup.outbox, (record) => record.id) ||
-        !sameRecords(conflicts, request.backup.conflicts, (conflict) => conflict.id) ||
-        Object.entries(request.expectedLocalRevisions).some(
-          ([id, revision]) => (statesById.get(id)?.localRevision ?? -1) !== revision,
-        )
+        !sameRecords(conflicts, request.expectedConflicts, (conflict) => conflict.id)
       )
         rejectChanged();
 
-      const backup = cloneJsonValue(request.backup);
+      // Full state CAS includes every local revision; archive the verified raw queue evidence.
+      const backup = cloneJsonValue({ ...request.backup, outbox: queued, conflicts });
       const filesById = new Map(backup.files.map((file) => [file.fileId, file]));
       if (filesById.size !== backup.files.length) rejectChanged();
       const nodesById = new Map(nodes.map((node) => [node.id, node]));

@@ -23,6 +23,8 @@ canvas renderer 先按 fileTypes 粗匹配，再用可选 matches(file.id/name/t
 
 IDE 文件同步、本地/远端选择和本机备份的统一策略见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md)。同步异常数量与历史备份数量独立；备份查看不依赖同步状态读取成功，历史恢复创建独立新草稿，React 仅由入口提交完整包。
 
+`getSyncDetails` 只查询本地事实，不承担初始化等待。`inspectSyncRecovery` / `inspectSyncRecoveries` 的 `localOnly` 不访问远端；默认批量检查共享一次远端目录和每批最多 100 项的正文。返回的正文、版本和模块原件仅供本次比较与 host 复用，不形成新持久状态；执行仍做最终版本、会话保护与事务 CAS。恢复能力存在时入口始终显示，批量选择默认折叠。
+
 CanvasRendererDocumentContext 承担 get/replace/save/undo/redo/dirty；可选历史快照存于现有 TabManager，恢复必须与当前正文匹配。关闭或外部正文替换丢弃旧历史，标签切换不丢历史。JSON 表单和 JSON 视图共用一个正文与 History，无效 JSON 可作为编辑工作副本保留，但禁止保存。
 
 异步保存只确认开始写入时的 session revision。保存期间继续编辑保留新工作副本及 dirty；关闭/切换后迟到回执不能替换当前文档。版本化 VFS 保存检查 persistedContent 与 localRevision，CAS 冲突保留本地正文和历史。

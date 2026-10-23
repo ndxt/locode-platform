@@ -158,7 +158,7 @@ async function createFixture(projectId: string, cached = false, allowContentRead
     });
     adapters.push(adapter);
     await adapter.initialize(projectId);
-    await adapter.getSyncSummary(projectId);
+    await adapter.captureReadyProjectGeneration(projectId);
     return adapter;
   };
   const adapter = await restart();
