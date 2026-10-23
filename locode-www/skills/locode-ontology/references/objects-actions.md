@@ -13,9 +13,34 @@ real `flowCode`; supply `startApiId` only when an actual custom start API is use
 the binding look complete. Check the current native execution entry separately; a model binding
 does not create an employee runtime endpoint or grant access.
 
+`implementation` is optional implementation-tracking information, not executable configuration.
+For a newly verified binding use the canonical identity: `dde-api` with the actual `optApiId`,
+`workflow` with `flowCode`, `function` with `functionRef`, or the documented `metaobject` shape.
+A `dde-api` binding may include `nodeId` to locate the implementation inside that authorized
+Gateway artifact. Node-level evidence does not show that calling the entire API implements the
+action; check its actual semantics separately. Do not use the Gateway palette payload
+`kind: "gateway-node"` as a new ontology binding or rename a storage `gatewayFileId` to a runtime
+`optApiId` without independently resolving the real identity.
+
+Preserve supplied implementation clues, including unknown kinds, extra fields and incomplete
+bindings, exactly until a supported correction is evidenced. The shared report marks these as
+non-blocking `ONT-IMPL-407` **实现关联待核实 / Implementation association needs verification**
+warnings. This concerns supplied association evidence and does not mean the action is
+unimplemented; an absent association does not produce this warning. These clues are neither
+verified implementations nor execution receipts. Do not delete the association, replace it with an invented API or silently
+convert its identity to make diagnostics disappear. Report what remains to be checked; leave an
+implementation absent when nothing is known.
+
+`ONT-SEM-109` reports the action target object and the policy's object separately, using their
+business names and stable IDs. A legitimate cross-object association may be retained, such as
+checking permission on the owning business document before writing an operation record. Review
+the intended business relationship and the object used by the actual authorization check; do
+not change or remove a shared policy merely to make the object IDs equal. The model declaration
+does not itself grant access or execution permission.
+
 Example: stage5 has flowInfo keyed by FLOW_INST_ID, flowTask keyed by NODE_INST_ID and operationLog keyed by LOG_ID. Tasks and logs reference the flow projection; an operation may have no NODE_INST_ID. These are integration projections, not invented application/leave entities. The three sync/append templates perform writes and do not establish a formal approval lifecycle.
 
-The authoritative machine-readable format is `locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json` in the platform repository, served by the backend as `/ontology/ontology-schema-v1.json`. Retrieve the exact server-side copy with `ontology_schema`; its HTTP source is `/app/ontology/meta/schema`. Do not maintain a second handwritten schema here. If the schema is unavailable, report structural validation pending.
+The authoritative machine-readable format is `locode-www/packages/schema/contracts/ontology/ontology-schema-v1.json`, exported with the shared validator as `@shenbi/schema/ontology`. Retrieve this bundled contract with `ontology_schema` before authoring; it does not request a backend Schema. The IDE, ShenBi tools and standalone Skill CLI execute the same TypeScript document rules. Its `x-diagnostic-severity` and `x-diagnostic-code` annotations identify technical tracking checks that require review rather than block requirements design. Do not maintain a second handwritten schema or validator. If the shared contract is unavailable, report document validation pending.
 
 ## Incremental model editing
 
@@ -28,8 +53,14 @@ For an existing live model in embedded ShenBi:
 3. `Edit` uses automatic workspace synchronization. Pending synchronization is not saved;
    independently `mcp__locode_file__read` the original fileId and compare the intended fields,
    scope and native revision. Matching native content needs no additional artifact commit.
-4. Use `mcp__locode_ontology__validate` and `mcp__locode_ontology__drift` for the saved module
-   with its real applicationId/moduleId; repeated reads are not model changes or approval.
+4. Use `mcp__locode_ontology__validate` for the module's shared TypeScript document checks
+   with its real applicationId/moduleId. Confirm the report's input hash, rules version and
+   revisions describe the same native readback, rather than unsaved or unsynchronized text.
+   Request `mcp__locode_ontology__drift` separately when checking implementations or changed
+   requirement sources; it uses available authorized workspace entries and cached bodies,
+   loading uncached content through the existing file reader. Repair core errors and repeat
+   after edits; retain unresolved associations and their evidence needs. Neither check proves
+   approval, publication or business execution.
 
 The current `artifact_validate`, `artifact_diff` and `artifact_stage` batch schemas do not accept
 ontology. Do not relabel it as another type or stage/commit again after an observed native save.

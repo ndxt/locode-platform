@@ -53,7 +53,6 @@ Read the [data-shaping recipe](references/recipes/data-shaping-define-assignment
   and locode-flow for standalone approval workflows.
 - **Inspect a particular node:** read only its advertised contract; use
   [nodes/index.md](references/nodes/index.md) when the exact category/path is unknown.
-- **Save/run API tests:** read [api-test-workflow.md](references/api-test-workflow.md).
 - **Semantic/runtime acceptance:** read [semantic-acceptance.md](references/semantic-acceptance.md)
   and the application's confirmed requirements. Structural success alone is not acceptance.
 

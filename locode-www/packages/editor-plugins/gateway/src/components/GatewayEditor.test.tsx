@@ -287,11 +287,18 @@ describe('GatewayEditor', () => {
     expect(secondAdapter.saveDocument).not.toHaveBeenCalled();
   });
 
-  it('saves the current gateway document when the host requests an explicit save', async () => {
+  it('preserves unknown document extensions through canvas edits and explicit saves', async () => {
     gatewayCanvasSpy.mockClear();
     const extProps = {
       responses: [{ statusCode: '200', schema: { type: 'object' } }],
       'x-agent': { execution: { effect: 'read' } },
+    };
+    const annotations = [{ id: 'original', labels: ['retained'], metadata: { owner: 'author' } }];
+    const sourceDocument = {
+      ...initialDocument,
+      extProps,
+      annotations,
+      viewport: { x: 25, y: 40, zoom: 1.25 },
     };
     const saveDocument = vi.fn(async () => undefined);
     const syncSchema = vi.fn();
@@ -312,7 +319,7 @@ describe('GatewayEditor', () => {
 
     render(
       <GatewayEditor
-        documentSchema={{ ...initialDocument, extProps }}
+        documentSchema={sourceDocument}
         hostAdapter={createHostAdapter({ saveDocument })}
         documentContext={documentContext}
       />,
@@ -376,6 +383,7 @@ describe('GatewayEditor', () => {
     );
     expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
     expect(syncSchema.mock.calls.at(-1)?.[0].extProps).toEqual(extProps);
+    expect(syncSchema.mock.calls.at(-1)?.[0].annotations).toEqual(annotations);
     expect(saveHandlers.length).toBeGreaterThan(0);
 
     syncSchema.mockClear();
@@ -409,6 +417,7 @@ describe('GatewayEditor', () => {
       }),
     );
     expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
+    expect(syncSchema.mock.calls.at(-1)?.[0].annotations).toEqual(annotations);
   });
 
   it('does not register local Ctrl+S handling when host document context is present', async () => {

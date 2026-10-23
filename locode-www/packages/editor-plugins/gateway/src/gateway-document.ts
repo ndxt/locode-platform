@@ -195,7 +195,6 @@ export function gatewayGraphToDocument({
   extProps,
   contextSchema,
   meta,
-  tests,
 }: {
   id: string;
   name: string;
@@ -203,7 +202,6 @@ export function gatewayGraphToDocument({
   extProps?: GatewayDocumentSchema['extProps'];
   contextSchema?: GatewayDocumentSchema['contextSchema'];
   meta?: GatewayDocumentSchema['meta'];
-  tests?: GatewayDocumentSchema['tests'];
 } & GatewayGraphState): GatewayDocumentSchema {
   return applyGatewayMetaToDocument({
     id,
@@ -228,6 +226,5 @@ export function gatewayGraphToDocument({
     ...(contextSchema ? { contextSchema } : {}),
     ...(meta ? { meta } : {}),
     ...(viewport ? { viewport } : {}),
-    ...(tests ? { tests } : {}),
   });
 }

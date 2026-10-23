@@ -30,8 +30,6 @@ import {
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
-  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   resolveLegacyLocodeToolName,
   resolveLocodeToolWireName,
 } from './toolDefinitions.js';
@@ -71,8 +69,6 @@ const WRITE_TOOLS = new Set([
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
-  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
 ]);
 
@@ -288,14 +284,6 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
         },
       ];
     });
-  }
-  if (name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
-    return fileTarget(parsedInput.fileId, 'api', 'test-saved');
-  }
-  if (name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME) {
-    const stats = isRecord(parsedResult.stats) ? parsedResult.stats : undefined;
-    const surface: McpFileSurface = stats?.targetFileType === 'mobile' ? 'mobile' : 'page';
-    return fileTarget(parsedInput.fileId, surface, 'test-saved');
   }
   if (name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) {
     return fileTarget(parsedResult.workspaceNodeId ?? parsedInput.fileId, 'api', 'updated');
@@ -533,8 +521,6 @@ function buildWorkspaceCheckpoint(name: string, result: unknown) {
   if (
     (resolvedName !== LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME &&
       resolvedName !== LOCODE_ARTIFACT_COMMIT_TOOL_NAME &&
-      resolvedName !== LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME &&
-      resolvedName !== LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME &&
       resolvedName !== LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) ||
     !isRecord(result)
   )

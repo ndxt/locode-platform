@@ -3,6 +3,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { createToolSearchTool } from '../../core/src/tools/toolSearch.js';
+import type { ToolExecutionContext } from '../../core/src/tools/types.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { FileStageRepository } from '../src/fileStageRepository.js';
 import { MemoryStageRepository, type StageRepository } from '../src/stageRepository.js';
@@ -10,6 +12,7 @@ import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
 } from '../src/toolDefinitions.js';
@@ -159,6 +162,25 @@ test('new exact public capability has prepare/write effects and searchable ER te
   );
   assert.ok(locodeToolSearchTerms(tool.name).includes('创建ER文档'));
 });
+
+for (const query of ['更新已有表设计文档', '更新ER', '更新已有表结构文件', '创建ER文档']) {
+  test(`ER discovery distinguishes an existing document update from first creation: ${query}`, async () => {
+    const tools = createLocodeArtifactRuntimeTools({} as never);
+    const activated: string[] = [];
+    const search = createToolSearchTool({
+      tools: () => tools,
+      isActive: () => false,
+      activate: (names) => activated.push(...names),
+      maxActivatedTools: 1,
+    });
+    await search.execute({ query }, {} as ToolExecutionContext).next();
+    assert.deepEqual(activated, [
+      query === '创建ER文档'
+        ? LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME
+        : LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+    ]);
+  });
+}
 
 test('stages empty V2 without database discovery, table mutation or native document write; commit reads exact identity', async () => {
   const f = fixture();

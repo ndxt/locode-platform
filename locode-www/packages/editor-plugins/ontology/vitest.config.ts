@@ -8,6 +8,10 @@ export default defineConfig({
       react: path.resolve(__dirname, 'node_modules/react'),
       'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../api/src/index.ts'),
+      '@shenbi/schema/ontology': path.resolve(
+        __dirname,
+        '../../schema/contracts/ontology/index.ts',
+      ),
     },
   },
   test: {

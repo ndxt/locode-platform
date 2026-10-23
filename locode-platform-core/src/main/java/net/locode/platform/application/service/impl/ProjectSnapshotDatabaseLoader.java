@@ -103,8 +103,7 @@ public class ProjectSnapshotDatabaseLoader {
         } else if ("document".equals(kind)) {
             ApplicationDocument document = single(documents.listObjectsBySql(
                     "select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_ID = ?", keys));
-            if (document == null || StringUtils.isBlank(document.getDocType())
-                    || ApplicationDocument.isSingletonDocType(document.getDocType())) throw objectError("object_unavailable");
+            if (document == null || !ApplicationDocument.isFileDocType(document.getDocType())) throw objectError("object_unavailable");
             body = entity(document); state = "CURRENT"; version = null;
             fileType = documentFileType(document.getDocType(), document.getDocContent());
         } else {
@@ -206,11 +205,8 @@ public class ProjectSnapshotDatabaseLoader {
             if (Boolean.TRUE.equals(value.isDeleted())) {
                 unavailable(diagnostics, "definition_deleted", "INFO", "document", "docId", value.getDocId()); continue;
             }
-            if (ApplicationDocument.DOC_TYPE_TEST_STATS.equals(value.getDocType())) {
-                unavailable(diagnostics, "test_stats_cache_excluded", "INFO", "document", "docId", value.getDocId());
-                diagnostics.getJSONObject(diagnostics.size() - 1).put("exclusionReason", "DERIVED_TEST_STATISTICS_CACHE");
-                continue; // 测试设计保留在页面/接口正文；仅排除派生的运行计数缓存。
-            }
+            if (!ApplicationDocument.isFileDocType(value.getDocType())
+                    && !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.getDocType())) continue;
             JSONObject body = entity(value);
             if (ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.getDocType())) {
                 JSONObject stored = parse(value.getDocContent(), diagnostics, value.getDocId());

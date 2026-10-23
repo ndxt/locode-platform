@@ -15,7 +15,6 @@ import net.locode.platform.ontology.dao.OntologyDefineDao;
 import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.service.*;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
-import net.locode.platform.ontology.validation.*;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.resource.dao.DataDictionaryDao;
@@ -47,7 +46,7 @@ class OntologyBusinessPilotTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void candidateReviewPublishContextDriftAndImpact(boolean mysql) throws Exception {
+    void candidateReviewPublishContextAndImpact(boolean mysql) throws Exception {
         String url = System.getenv("ONTOLOGY_TEST_MYSQL_URL");
         Assumptions.assumeTrue(!mysql || (url != null && url.matches("jdbc:mysql://[^/]+/test(?:\\?.*)?")));
         JSONObject fixture;
@@ -78,7 +77,7 @@ class OntologyBusinessPilotTest {
                 var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
                 tx.execute(s -> OntologyWorkspaceFixture.saveSource(docs, appId, module, fixture.getJSONObject("sourceDesign").toJSONString(), user));
 
-                // Only external persistence/auth is stubbed: adapters, all validators and drift run real code.
+                // Only external persistence/auth is stubbed: candidate generation and persistence run real code.
                 Map<String, OptApiInfo> apiFacts = new HashMap<>();
                 for (Object value : fixture.getJSONObject("sources").getJSONArray("apis")) {
                     JSONObject fact = (JSONObject) value;
@@ -113,21 +112,10 @@ class OntologyBusinessPilotTest {
                 Mockito.when(access.requireModule(appId, module, true)).thenReturn(app);
                 Mockito.when(access.requireModule(appId, module)).thenReturn(app);
                 Mockito.when(access.currentUser()).thenReturn(user);
-                var scope = new OntologySourceScope(); wire(scope, "documents", docs); wire(scope, "apis", apiDao);
-                wire(scope, "pages", pageDao); wire(scope, "flows", flowDao); wire(scope, "access", access);
-                var implementation = new ImplementationValidator(); wire(implementation, "ddeOntologyBindingAdapter", dde);
-                wire(implementation, "pageOntologyBindingAdapter", pages); wire(implementation, "workflowOntologyBindingAdapter", workflows);
-                var validation = new OntologyValidationService(); wire(validation, "definitionSchemaValidator", new DefinitionSchemaValidator());
-                wire(validation, "referenceValidator", new ReferenceValidator()); wire(validation, "semanticGraphValidator", new SemanticGraphValidator());
-                wire(validation, "crossArtifactValidator", new CrossArtifactValidator()); wire(validation, "implementationValidator", implementation);
-                wire(validation, "sourceScope", scope);
-                var drift = new OntologyDriftDetector(); wire(drift, "documentManager", docs);
-                wire(drift, "metaTableDao", Mockito.mock(MetaTableDao.class)); wire(drift, "metaColumnDao", Mockito.mock(MetaColumnDao.class));
-                wire(drift, "metaRelationDao", Mockito.mock(MetaRelationDao.class)); wire(drift, "ddeAdapter", dde); wire(drift, "workflowAdapter", workflows);
                 var definitions = OntologyPersistenceIntegrationTest.dao(new OntologyDefineDao(), ds);
                 var dependencies = OntologyPersistenceIntegrationTest.dao(new OntologyDependencyDao(), ds);
                 var manager = new OntologyManagerImpl(); wire(manager, "draftStore", store); wire(manager, "ontologyDefineDao", definitions);
-                wire(manager, "dependencyDao", dependencies); wire(manager, "access", access); wire(manager, "ontologyValidationService", validation); wire(validation, "driftDetector", drift);
+                wire(manager, "dependencyDao", dependencies); wire(manager, "access", access);
 
                 var reverse = new MetaTableOntologyBindingAdapter(); wire(reverse, "documentManager", docs);
                 wire(reverse, "metaTableDao", Mockito.mock(MetaTableDao.class)); wire(reverse, "metaColumnDao", Mockito.mock(MetaColumnDao.class));
@@ -147,16 +135,14 @@ class OntologyBusinessPilotTest {
                 }
                 // Add source-declared query parameters; absent write schemas are not invented.
                 JSONObject list = reviewed.getJSONArray("actions").getJSONObject(0);
-                JSONArray parameters = dde.getApiContract("02c88339").getJSONArray("parameters");
+                JSONArray parameters = new DdeActionContractMapper().toContract(apiFacts.get("02c88339")).getJSONArray("parameters");
                 Assertions.assertEquals(6, parameters.size());
                 for (Object p : parameters) { JSONObject raw = (JSONObject) p; list.getJSONArray("parameters").add(new JSONObject()
                         .fluentPut("id", raw.getString("id")).fluentPut("type", raw.getString("type")).fluentPut("required", raw.getBooleanValue("required"))); }
                 JSONObject group = new JSONObject().fluentPut("actions", reviewed.remove("actions"));
                 tx.execute(s -> manager.saveDraft(appId, module, null, reviewed, 1, user));
                 tx.execute(s -> manager.saveDraft(appId, module, "commands", group, 0, user));
-                var diagnostics = validation.validate(store.getMergedDraft(appId, module));
-                Assertions.assertFalse(validation.hasBlockingError(diagnostics), () -> JSONObject.toJSONString(diagnostics));
-                var stage = tx.execute(s -> manager.stageDraft(appId, module, store.getRevisions(appId, module)));
+                var stage = tx.execute(s -> manager.stageDraft(appId, module, store.getRevisions(appId, module), store.getMergedDraft(appId, module)));
                 tx.execute(s -> manager.approveDraft(appId, module, stage.getString("reviewId"),
                         stage.getString("contentHash"), "Integration fixture design reviewed; not a business sign-off"));
                 var published = tx.execute(s -> manager.publishOntology(appId, module, user));
@@ -174,10 +160,7 @@ class OntologyBusinessPilotTest {
                     roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(tenant, user)).thenReturn(List.of());
                     Assertions.assertNull(context.full(published.getOntologyId(), "approvalCase"));
                 }
-                OptApiInfo savedApi = apiFacts.remove("c318262e2fc1");
-                Assertions.assertTrue(validation.hasBlockingError(validation.validate(store.getMergedDraft(appId, module))));
-                Assertions.assertThrows(ObjectException.class, () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
-                apiFacts.put(savedApi.getOptApiId(), savedApi);
+                // Source edits do not rewrite stored ontology associations.
                 JSONObject changedDesign = JSONObject.parseObject(fixture.getJSONObject("sourceDesign").toJSONString());
                 for (Object t : changedDesign.getJSONArray("tables")) {
                     JSONObject table = (JSONObject) t;
@@ -187,15 +170,9 @@ class OntologyBusinessPilotTest {
                     }
                 }
                 tx.execute(s -> OntologyWorkspaceFixture.saveSource(docs, appId, module, changedDesign.toJSONString(), user));
-                var broken = drift.detectSnapshot(appId, module, store.getMergedDraft(appId, module));
-                Assertions.assertTrue(broken.stream().anyMatch(d -> "warning".equals(d.getSeverity()) && d.getPath().contains("bizstate")));
                 var republished = tx.execute(s -> manager.publishOntology(appId, module, user));
                 Assertions.assertEquals(2, republished.getVersion());
                 Assertions.assertEquals(2, definitions.getLatestPublished(published.getOntologyId()).getVersion());
-                JSONObject badFlow = new JSONObject().fluentPut("actions", new JSONArray().fluentAdd(new JSONObject()
-                        .fluentPut("id", "approval.invalidFlow").fluentPut("implementation", new JSONObject()
-                                .fluentPut("kind", "workflow").fluentPut("flowCode", flow.getFlowCode()).fluentPut("version", "2147483647"))));
-                Assertions.assertTrue(implementation.validate(badFlow).stream().anyMatch(d -> "ONT-IMPL-406".equals(d.getCode())));
             } finally { for (String table : TABLES) { jdbc.execute("drop table if exists " + table); } }
         }
     }

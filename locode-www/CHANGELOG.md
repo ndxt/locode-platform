@@ -1,5 +1,91 @@
 # CHANGELOG
 
+## cloud-v0.1.68 - 2026-10-22
+
+- Version: 0.1.68
+- Previous tag: cloud-v0.1.67
+- Source commit: e5d8b03d371e0cd79dab70fe5f7e23551e423d06
+
+### Notes
+
+- 应用弹框默认禁止遮罩关闭，保留页面显式配置并统一静态弹框
+- 同步ER复用、普通参数诊断、DDE算子注册及生成规则修复
+
+### Changes
+
+- e5d8b03d3 fix(applications): 默认禁止弹框遮罩关闭并保留页面显式配置
+- b9f6dc5c0 merge: 同步最新代码用于云端发布
+- 2bab89c21 docs(shenbi): 记录ER复用及参数错误修复的本机加载
+- 334e5b849 fix(agent): 复用已有ER并允许普通参数错误后继续选用工具
+- 41e5635e1 style(publication): 优化进度条并统一确认发布按钮文案
+- 56008a9cc merge: 合并 Codefan 最新修复用于济拓离线包补发
+- d520742aa docs: record source delivery without interrupting active testing
+- f7acc0f77 fix(dde): register injected operators and clarify generation guidance
+- 4bf723a5e merge: 同步最新代码用于济拓离线交付重建
+- fffe1cd65 fix(dde): 修正越过末页时的分页总数
+- 7f12b13d0 style(publication): 调整页脚排列与提示样式
+- 363eeee3a feat(engine): 增加月度汇总与查询条件标准化工具
+- 8a757826d feat(publication): 调整页脚布局并显示实时发布进度
+- 73817b4f0 refactor(ontology): 统一校验报告并精简需求建模规则
+- 59a8e2f9e feat(skills): add optional plan review handoffs without engine state
+- e771479bd fix(schema): synchronize Gateway display resources
+- ac8919872 fix(dde): allow zero-depth relations and clarify data-shaping skills
+- 735251da6 fix(ontology): 独立控制检查器与助手并移除旧让位策略
+- 7bf58ac51 docs(shenbi): 记录终态保存后的修复合并状态
+- 37a444e24 Merge remote-tracking branch 'origin/master' into codex/plan-mode-finalize-20261020
+- adf72428d fix(agent): 仅按正文拒绝陈旧编辑并澄清暂存诊断
+- e5c766274 fix(agent): 正常收尾计划模式并更新工作模式名称
+- 382384140 fix(database): 保留原生数值字段的有符号scale以恢复设计文档打开
+- affec38bd fix(build): 保留既有换行规则并补充安装脚本约束
+- 7f0a8cfbf docs(deploy): 记录济拓运行环境与离线交付约束
+- 7351de71a feat(deploy): 增加济拓离线安装与打包工具
+- 01147274d fix(agent): 补齐镜像 PDF 运行依赖与校验工具
+- 7ae179a00 fix(web): 内置离线运行资源并移除默认 CDN 依赖
+- 4cab1d9d0 merge: 合并领导最新修改并保留本地资源修复与交付文档
+- 232f562c5 docs(deploy): 归档济拓离线安装手册与验证记录
+- fc9d0b78e Merge remote-tracking branch 'origin/master'
+- 90e4b612d fix(agent): 完善取消链并精简读取和同次校验
+- 11f2beed4 chore(db): 建表脚本按开发库实际结构全量同步并清理无映射遗留列
+- a1223bc16 fix(resource): 修复数据库列表显示与项目版本参数传递
+- 7b03a90f5 fix(agent): 识别持续无效循环并提供有界诊断退出
+- 08d6af8d1 fix(skills): 明确本体按需采用并修正数据库工具名
+- 4f61e29a1 fix(agent): 精简回执诊断、上下文去重与异常日志
+- 296b3c8a4 docs(sop): 记录试点结束与计划旧提交安全收尾
+- 25c9a2d93 fix(workspace): 收尾计划未确认提交且保留人工修改
+- ace9c9c99 docs(sop): 记录执行账本优化加载与保全结果
+- 809b4b0c3 perf(agent): 减少执行账本重复保存并明确核验范围
+- 5b6c4cd33 Document completed lightweight SOP cleanup and preservation checks
+- 363e58878 Simplify plan-guided development and remove SOP stop constraints
+- c0bf1cf41 docs(sop): 记录简化加载与原会话保全结果
+- ec152add0 refactor(sop): 简化计划指导与持续开发接线
+- e6ef6da4e docs(sop): record verified checkpoint and preserved acceptance scope
+- 18f93206a docs(sop): record master merge preservation and remaining acceptance
+- 428ff1bcb merge: integrate ShenBi SOP fixes with current master
+- e3202af36 fix(publication): 优化发布中心布局并修复分页排序与中文表头
+- 350249aee style(files): 将各处计划图标统一为橙色
+- 92028e4a1 fix(editor): 调整画布工具顺序并统一适应画布文案
+- fa2bb6e14 fix(shenbi): keep SOP plan sync failures local and deduplicate pasted images
+- 633dc30e6 fix(editor): 修正节点选择并简化画布布局工具
+- c4a744314 fix(gateway): 排除内部存储模块以修复归属选项加载
+- 5b5bfbea6 docs(sop): record tenant repair and formal PC handoff
+- 11610dc16 fix(ide): preserve application tenant in role and agent contexts
+- 69386b4f8 refactor(application): 删除一次性配置迁移接口改用 SQL 回填
+- d10053990 feat(agent): 将助手操作移入标题栏并完善双语提示
+- 00c611f72 fix(editor): 统一属性栏文件 ID 复制入口
+- 4f8e2e09d feat(editor): 精简本体设计面板并统一底部操作布局
+- f16b3d506 feat(editor): 精简状态栏并展示品牌与联系信息
+- 0313900d3 feat(editor): 统一控制台设计面板并清理独立抽屉
+- 05fb86054 feat(agent): 重整助手面板工具栏与子代理详情
+- 21e8cafa0 fix(types): 清理 Locode 集成严格类型欠项
+- dff0a10f5 fix(mobile-shell): 统一原生壳标题返回、消除路由切换闪屏并完善底部安全区与locode-mobile规范
+- 2d5991d34 docs(sop): retain baseline editor type-check limitation
+- cfc77d235 docs(sop): record current-branch repairs and paused acceptance
+- 3e0835261 fix(sop): prepare minimal APIs, structured questions and description truncation
+- fa3dfb24c fix(agent): stabilize subagent completion and SOP generation
+- e4a497a5f feat(log): 无 Elasticsearch 环境的日志存储轻量化替代
+- 9faf25c40 style(workflow): 区分发布状态颜色并统一描述组件内边距
+
+
 ## cloud-v0.1.67 - 2026-10-16
 
 - Version: 0.1.67
@@ -78,9 +164,8 @@
 - 29715ec25 fix(shenbi): 保留接口图描述并记录需求草案原生保存
 - 944e2b043 fix(shenbi): 完成计划进度回写并修复材料解析与审批回读
 - 058d8c568 fix(agent): 修复原生根节点计划验证并保存现场结果
-- 4582ac573 feat(agent): 增加原生计划验证并修复测试中心冷启动
-- 0a96f9249 fix(agent): 原生刷新用例并修复单目标统计
-- 441e76500 test(agent): 回读空设计文档并重验已保存接口用例
+- 4582ac573 feat(agent): 增加原生计划验证
+- 441e76500 test(agent): 回读空设计文档
 - 2b7860412 fix(agent): 消除文档归属校验的启动循环依赖
 - 4e9bdd21f fix(agent): 保留原生工件身份并校验发布接口合同
 - abfda11dc test(agent): 验证菜单授权往返与业务方法分发
@@ -258,7 +343,7 @@
 - 977549e7e feat(application): configure runtime pages and section settings
 - d828624be fix(auth): use BCrypt for local MySQL login
 - 7f6064bec fix(editor): align responsive layouts and console visibility
-- b03f47f54 feat(pm): separate test center and add runtime feedback
+- b03f47f54 feat(pm): add runtime feedback
 - 4f7b7b9a7 refactor(git): remove legacy GitLab configuration migration
 - bb39583df refactor(config): centralize frontend and agent environment
 - 60fab75fa fix(admin): align tab icons and dock personal settings
@@ -277,7 +362,6 @@
 - 7d75a5a69 docs(shenbi): preserve P24 paused restart evidence and P25 resume boundary
 - a43b0e04c feat(runtime-monitor): filter API logs by execution duration
 - 83bc63e3c fix(runtime-monitor): unify API execution logs across console and monitoring
-- 352456164 fix(test-center): repair workbench baseline regressions
 - 239f6acbd feat(i18n): complete platform frontend bilingual UI
 - baffbdb61 refactor(ide): simplify application picker and contextual console
 - 5b793f2f4 feat(editor): unify runtime monitoring and application logs
@@ -554,7 +638,6 @@
 - 679092f76 fix(agent): 防止冷却目标占满批次验证名额
 - 574df7702 fix(agent): 分离接口响应语义并按真实结果验收负例
 - 90bfd3aea fix(agent): 按接口版本预检请求体并记录执行阶段
-- 606ebd367 fix(agent): 公开测试用例结构并在后台访问前拒绝错误输入
 - 55ca7f422 feat(agent): 展示上下文来源分项并区分未测量状态
 - e3ee32173 fix(agent): 统一 Pi 出站上下文来源计量与压缩后快照
 - 82cb86c52 refactor(skills): remove legacy migration and preserve unmanaged files
@@ -1140,11 +1223,11 @@
 
 ### Notes
 
-- 文件树已发布状态改为绿色勾选；移除网站地图和 MCP 活动入口；测试中心整合至 Issues 可折叠分区并保存布局；恢复总体测试执行及生命周期用例编辑，包含最新聊天修复。
+- 文件树已发布状态改为绿色勾选；移除网站地图和 MCP 活动入口，包含最新聊天修复。
 
 ### Changes
 
-- 0c8d7ebb9 feat(editor): 精简发布标记并将测试中心整合至 Issues 侧栏
+- 0c8d7ebb9 feat(editor): 精简发布标记
 - 0c565404e fix(chat): 完善聊天时间显示并修复窄容器适配
 - ba11bf04e fix(agent-pi): 修复超大工具参数 malformed 后恢复必然失败的问题
 - d9f681e2b feat(files): 为接口文件添加紧凑类型角标
@@ -1590,8 +1673,7 @@
 - 61f26c372 refactor: 设计文档存储改道 F_APPLICATION_DOCUMENT，WorkspaceSync/ApplicationMap 重写存储通道
 - 75bc10321 docs: 确认第7节决议，记录阶段0执行结果
 - 3ab096b74 feat: 新增应用设计文档四层结构与 /app/document 接口；应用级文档约定改为 MODULE_ID=APPLICATION_ID
-- 8b09615ba feat: 新增 ApplicationDocument PO；文档类型 testCenterStats 更名 testStats
-- b95217af4 docs: 新增 testCenterStats 独立文档类型及迁移 SQL，落 p9 建表脚本
+- 8b09615ba feat: 新增 ApplicationDocument PO
 - 65883c21c docs: DOC_ID 改为确定性 MD5 主键，去除唯一索引，新增 DOC_NAME 与迁移 SQL 附录
 - 2a17c4269 docs: 文档类型 workspaceSync 更名为 workspace，补充方案B迁移拆分细节
 - a60e1805f docs: 应用/模块设计文档独立存储重构计划（F_APPLICATION_DOCUMENT，方案B）
@@ -2282,7 +2364,6 @@
 - 8ba19578e 添加注释
 - a8fd34d9d 修复一体化 Docker 构建依赖
 - cc276b73d feat(mcp): 支持多应用连接与应用级路由
-- 09aee58e6 feat(test-center): 重构测试用例工作台
 - b04a55400 Merge remote-tracking branch 'origin/master'
 - f2e13339b 修改了一个标题
 - de3f6ebaa fix(issues): 恢复 GitHub 风格 Issues 图标
@@ -2408,10 +2489,6 @@
 - 3a767a3a9 整理代码，准备下一步DOC文档开发
 - 180d0df85 整理代码，准备下一步DOC文档开发
 - f8010d94d docs(dde): 新增接口元数据/接口文档/MCP 工具规范与研发计划
-- 6e604be07 feat(locode-mcp): 新增已保存测试执行工具
-- 301317924 fix(locode-mcp): 补强页面和接口测试用例规则
-- 5f6b27be7 merge: 合并 Locode AI 测试联动修复
-- b36bf9d31 fix(locode-ai): 联动测试中心执行并修复失败用例
 - 9fb71e9e3 fix(locode-ai): 修复内置 AI 工具重复注册
 - 30ef0f3bc fix: 应用无 pageId 时默认打开首个菜单页
 - 4bd9539e6 fix: 修复图标组件类型构建错误
@@ -2436,35 +2513,22 @@
 - 50f552336 Merge remote-tracking branch 'origin/master'
 - 354000467 feat: 完善请假报销 AI 工作台确认与发票上传
 - 257d6ce90 feat: add captcha input for locode password reset
-- ab1cf627e fix(test-center): 运行前清理测试旧结果
 - ee9413002 fix(agent): 保留运行时对话历史
-- da0a803f1 fix(test-center): 增强当前文件批量执行反馈
 - ea09232f2 fix(agent): 注入运行时日期上下文
 - 39d5b09ec Merge branch 'codex/ai-kb-config-chat'
 - 7aebd168c Merge branch 'codex/figma'
-- 62634ea66 fix(test-center): 按可见顺序执行全局测试
-- ecaf7e03c fix(test-center): 按可见顺序执行全局测试
 - f9c8b60dd merge: 合并 master AI 工作台工具联动
 - 1f2ccd248 merge: 合并 AI 工作台工具联动
 - 05f881c5e feat: 支持 AI 工作台工具成功联动
-- 0f94101ee fix(test-center): 优化总体执行控制
-- cf978fe02 fix(test-center): 优化总体执行控制
-- 5fc78db6c merge: 合并测试中心总体执行总数修复
-- 13a701dd3 fix(test-center): 校准总体执行真实用例总数
 - 3e145f5b8 Merge branch 'codex/ai-kb-config-chat'
 - 4fb13a978 docs(skill): 补充 React Page 多文件与接口调用规范
-- f538193cd fix(test-center): 修复总体执行队列卡住
 - 7cb844846 merge: 合并知识库文档查看接口
 - b29d766d7 feat(agent): 增强知识库文档查看接口
-- 4b2f23d66 merge: 合并测试中心总体批量执行
-- 15bdae625 feat(test-center): 支持总体批量执行用例
 - 9eda3cac5 整理代码
 - 98e20f1c9 merge: 合并 Agent Runtime 调试修复
 - ec4742394 fix(agent): 修复知识库与业务工具运行时调试链路
 - 31f34cdb0 整理代码, 给修改密码添加验证码
 - 609e20a56 feat(react-page): 支持 Locode 运行时请求
-- d5a3faa49 merge: 合并测试中心用例详情视觉优化
-- 895546330 feat(test-center): 优化用例详情视觉呈现
 - cf1625368 fix(applications): 优化菜单背景色预设
 - 355e068a5 merge: 合并 Locode MCP 数据库表结构工具
 - 0e51bd59c feat(mcp): 补齐 Locode 数据库表结构工具
@@ -2476,24 +2540,19 @@
 - 2aac403f3 Merge branch 'codex/sc-datav'
 - 0e93413b3 Merge remote-tracking branch 'origin/master'
 - d462a802d fix(react-page): 展开多文件模块草稿
-- 783031476 merge: 合并接口测试用例清理
-- 070e222b9 test: 清理无效接口测试用例
 - 91a9d6482 merge: 合并 Agent Runtime 路径修复
 - 6a6f249ad fix(runtime): 修正 Agent Runtime 请求路径
 - dfe86b206 merge: 合并 Agent 工具集管理接口
 - 776b77bc8 chore: 更新 Claude Code 本地命令权限白名单
 - 0e2ee33a9 refactor(im): listMyOneTimePages 支持过滤条件+分页查询
 - 02d542463 feat(im): OneTimePage 增加保存接口 + creator 权限校验
-- 0543fbf19 test: 完善页面静态与行为测试用例
 - d5028c586 feat(agent): 增加工具集管理接口
 - 19442d4c7 merge: 同步远端 master
 - 3446a03ec merge: 合并 React Page 多文件模块能力
 - 63d0a849b feat: 完善 AgentBubble 模型配置与工具运行时
 - fc4691084 feat: 支持 React Page 多文件模块草稿
-- 363aaaa08 feat(test-center): 支持 API 静态结构测试
 - 19b24c076 feat(figma): 支持通过链接直连导入设计
 - ec18dba7c feat(agent): 打通文档知识库问答闭环
-- 07d1d3af3 feat(test-center): 支持接口生命周期测试用例
 - b6e1f401f feat(figma-importer): 支持 Figma 像素级导入模式
 - 4181916a3 feat(agent): 增加知识库文档与提示词配置接口
 - dc6a46ca1 feat(AgentBubble): 支持知识库文档配置
@@ -2510,10 +2569,8 @@
 - d16cc63a9 fix(AgentBubble): 对齐编辑态预览并支持画布选中
 - 0e00c7da5 fix(preview): 修复依赖预构建解析
 - 7cd96f06f feat(react-page): 支持复杂 TSX 页面资产引用
-- 8daa1a0b4 refactor(测试中心): 重构用例详情布局
 - 3b456204e merge: 合并 AgentBubble 运行时模型配置
 - 8c3752ab7 feat(AgentBubble): 支持运行时模型下拉配置
-- 5b9a97d17 fix(测试中心): 优化用例删除与结果布局
 - 3e191e691 fix(短信): 增强阿里云短信失败诊断
 - 0268d3ecb feat(文件上传): 增加源文件下载按钮
 - 01b8900dc fix: 补全 sc-datav 示例类型入口
@@ -2524,7 +2581,6 @@
 - 7329fe794 feat: 接入 sc-datav 大屏 React 页面示例
 - 9294660c5 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4277be39d 小报错
-- 1d58d32df feat: 支持基于接口节点生成测试用例
 - 748a48b1d debug(im): 添加 STOMP 客户端调试日志
 - 2cee29d9e Merge branch 'master' into codex/x-mcp-im
 - a1c253e83 fix: 补全 AgentBubble 画布预览输入区
@@ -2622,19 +2678,14 @@
 - d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4500f224a 完善IM
 - fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
-- 2a014780c fix(test-center): 修复接口结果区拖拽布局
-- 6856277d2 feat(test-center): 支持结果面板拖拽布局
 - 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
 - 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
 - a558be93c fix(react-page): 按 TSX 解析裸文件名页面
 - f0c2b3f09 docs(locode-api): 补充网关节点端口规范
-- 75894f1ea fix(test-center): 优化执行结果展示
 - eccca3a74 fix: preview:web 自动递增预览端口
 - 0850c3829 fix: preview:web 复用已启动服务
-- 6f362c502 feat(test-center): 优化接口单元测试结果区
 - 85e009f08 feat: 新增 React 代码页面 PoC
 - 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
-- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
 - 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
 - 8ddfff14b feat: 支持文件树 Manifest 差异预览
 - 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动
@@ -2719,19 +2770,14 @@
 - d727b6fe9 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
 - 4500f224a 完善IM
 - fb4d29236 docs(mcp): MCP 服务现状分析与生成能力提升方案
-- 2a014780c fix(test-center): 修复接口结果区拖拽布局
-- 6856277d2 feat(test-center): 支持结果面板拖拽布局
 - 723391f62 fix(deploy): 修复 Cloud Docker 干净环境构建
 - 750861604 fix(react-page): 修复 TSX 编辑诊断和图标
 - a558be93c fix(react-page): 按 TSX 解析裸文件名页面
 - f0c2b3f09 docs(locode-api): 补充网关节点端口规范
-- 75894f1ea fix(test-center): 优化执行结果展示
 - eccca3a74 fix: preview:web 自动递增预览端口
 - 0850c3829 fix: preview:web 复用已启动服务
-- 6f362c502 feat(test-center): 优化接口单元测试结果区
 - 85e009f08 feat: 新增 React 代码页面 PoC
 - 34a2a82d3 feat(deploy): 支持前台 Cloud Docker 一键发布
-- 9dcda916a feat(test-center): 优化接口单元测试右侧结果区
 - 72233b3f3 fix(editor-ui): 统一顶部 Tab 与默认面板联动
 - 8ddfff14b feat: 支持文件树 Manifest 差异预览
 - 4291670df fix(editor-ui): 修复顶部 Tab 与左侧面板联动

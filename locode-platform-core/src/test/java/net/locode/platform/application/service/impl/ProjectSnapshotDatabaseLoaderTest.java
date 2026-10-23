@@ -238,16 +238,12 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void derivedTestStatisticsCacheIsExplicitlyExcludedWhileTestDesignDocumentAndLogoReferenceRemain() {
+    void ordinaryDocumentsAndLogoReferenceRemain() {
         ApplicationInfo app = application(); app.setLogoFileId("logo-reference");
-        ApplicationDocument statistics = new ApplicationDocument(); statistics.setDocId("statistics"); statistics.setApplicationId("app"); statistics.setDocType(ApplicationDocument.DOC_TYPE_TEST_STATS);
-        statistics.setDocContent("{\"statsByTargetId\":{\"page-a\":{\"passed\":4}}}");
         ApplicationDocument design = new ApplicationDocument(); design.setDocId("test-design"); design.setApplicationId("app"); design.setDocType(ApplicationDocument.DOC_TYPE_REQUIREMENT); design.setDocName("测试设计"); design.setDocContent("passed 和 failed 是本测试设计的断言文字。");
-        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(statistics, design));
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(design));
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
-        Assertions.assertFalse(loaded.definitions().stream().anyMatch(value -> "statistics".equals(value.sourceKey().getString("docId"))));
         Assertions.assertEquals(design.getDocContent(), loaded.definitions().stream().filter(value -> "test-design".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
-        Assertions.assertTrue(loaded.diagnostics().stream().anyMatch(value -> "snapshot.test_stats_cache_excluded".equals(((JSONObject) value).getString("code")) && "INFO".equals(((JSONObject) value).getString("severity"))));
         Assertions.assertEquals("logo-reference", loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow().body().getString("logoFileId"));
         assertNoWritesOrRuntimeDaos();
     }

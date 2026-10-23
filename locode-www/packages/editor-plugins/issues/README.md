@@ -10,9 +10,7 @@ pending requests from the previous application.
 `createIssuesPlugin({ activityOrder, panelOrder })` contributes the task activity entry (default
 order 90), its primary sidebar panel and task workbench views. The sidebar contains task navigation,
 filters for all open, assigned-to-me and unassigned tasks, plus statistics. Resource references remain
-available in task bodies and details. Test Center contributes its own activity entry immediately below Tasks and
-above Git; each plugin owns its sidebar, store and workbench views. Issues adds no `PluginContext`
-services.
+available in task bodies and details. Issues adds no `PluginContext` services.
 
 All project participants have the backend `canAssign` capability and can change or clear an issue's
 assignee directly in its detail sidebar, without entering the full task editor. Detail, compose and

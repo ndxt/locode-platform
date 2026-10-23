@@ -13,8 +13,16 @@ import {
 
 export async function verifyContinuousToolLoop(
   createRuntime: (options: CreateRuntimeOptions) => AgentRuntime | Promise<AgentRuntime>,
-  mode: 'alternating' | 'research' | 'unknown-write' | 'queued-input',
+  mode:
+    | 'alternating'
+    | 'research'
+    | 'unknown-write'
+    | 'queued-input'
+    | 'artifact-churn'
+    | 'artifact-content-change',
 ) {
+  if (mode === 'artifact-churn' || mode === 'artifact-content-change')
+    return verifyArtifactTransportLoop(createRuntime, mode === 'artifact-content-change');
   let turn = 0;
   let writes = 0;
   const traces: AgentTraceEvent[] = [];
@@ -145,6 +153,226 @@ export async function verifyContinuousToolLoop(
           request.messages.some((message) => String(message.content).includes('New instruction:')),
         ),
       );
+  } finally {
+    await session.dispose();
+    await runtime.dispose();
+  }
+}
+
+async function verifyArtifactTransportLoop(
+  createRuntime: (options: CreateRuntimeOptions) => AgentRuntime | Promise<AgentRuntime>,
+  changeContent: boolean,
+) {
+  const target = {
+    artifactIndex: 0,
+    fileType: 'api',
+    fileId: 'existing-api',
+    name: 'Existing API',
+    path: '/existing.api.json',
+  };
+  const names = [
+    'mcp__locode_artifact__diff',
+    'mcp__locode_artifact__stage',
+    'mcp__locode_artifact__commit',
+  ];
+  const workspace = createMemoryWorkspaceAdapter({
+    'completed.txt': 'previous work',
+    'original-receipt.json': '{"operationId":"original-operation","status":"unknown"}',
+  });
+  const traces: AgentTraceEvent[] = [];
+  let turn = 0;
+  let saves = 0;
+  let commits = 0;
+  let invalidExecutions = 0;
+  const rawSentinel = 'INVALID_ARTIFACT_RAW_MUST_NOT_EXECUTE';
+  const executions: Array<{ name: string; turn: number }> = [];
+  const model = new ScriptedBrowserModel(async (request) => {
+    turn++;
+    assert.ok(turn < 50, 'Transport-only artifact churn must not reach the general turn limit.');
+    if (turn === 3) assert.equal(request.toolChoice, 'required');
+    if (changeContent && turn === 42)
+      return browserStreamEvents([
+        { type: 'text_delta', text: 'New content completed; original uncertain receipt retained.' },
+        { type: 'message_stop', stopReason: 'end_turn' },
+      ]);
+    const name =
+      turn === 1 ? 'SaveOnce' : turn === 2 ? names[0]! : names[(turn - 3) % names.length]!;
+    const input =
+      turn === 1
+        ? {}
+        : turn === 2
+          ? { _raw: rawSentinel }
+          : name === names[2]
+            ? { stageId: `stage-${turn - 1}` }
+            : { paths: [target.path] };
+    return browserStreamEvents([
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `artifact-loop-${turn}`,
+        name,
+        inputDelta: JSON.stringify(input),
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]);
+  });
+  const tools: RuntimeTool[] = names.map((name) => ({
+    name,
+    description: 'Return one native artifact result without a backend request.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        paths: { type: 'array', items: { type: 'string' } },
+        stageId: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+    effects: { workspace: 'none', external: name === names[0] ? 'read' : 'write' },
+    async *execute(input) {
+      yield* [];
+      if (input && typeof input === 'object' && '_raw' in input) invalidExecutions++;
+      executions.push({ name, turn });
+      const version = changeContent && turn >= 18 ? Math.floor((turn - 18) / 3) + 2 : 1;
+      let data: unknown;
+      if (name === names[0])
+        data = [
+          {
+            ...target,
+            operation: 'update',
+            changed: true,
+            baseReadback: 'observed',
+            snapshot: {
+              baseDigest: turn.toString(16).padStart(64, '0'),
+              proposedDigest: version.toString(16).padStart(64, '0'),
+            },
+            changePage: { total: 1, offset: 0, limit: 100, returned: 1, nextOffset: null },
+            changes: [
+              {
+                path: '/nodes/0/contentRevision',
+                type: 'changed',
+                beforeValue: { type: 'number', preview: String(turn) },
+                afterValue: { type: 'number', preview: String(version) },
+              },
+            ],
+          },
+        ];
+      else if (name === names[1])
+        data = {
+          ok: true,
+          issues: [],
+          stageId: `stage-${turn}`,
+          artifacts: [{ ...target, operation: 'update' }],
+        };
+      else {
+        commits++;
+        data = {
+          stageId: (input as { stageId: string }).stageId,
+          status: 'completed',
+          replayed: false,
+          expiresAt: new Date(1_800_000_000_000 + turn * 1000).toISOString(),
+          revision: String(turn),
+          committed: [
+            {
+              ...target,
+              operation: 'update',
+              result: {
+                status: 'saved',
+                revision: turn,
+                nodes: [{ contentRevision: turn, updatedAt: turn }],
+              },
+              published: false,
+              publishResult: null,
+            },
+          ],
+        };
+        await workspace.writeTextAtomic(
+          'existing.api.json',
+          JSON.stringify({ proposal: `version-${version}` }),
+          {},
+        );
+      }
+      return { content: JSON.stringify(data), data };
+    },
+  }));
+  tools.push({
+    name: 'SaveOnce',
+    description: 'Keep the original uncertain operation.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+    effects: { workspace: 'none', external: 'write' },
+    async *execute() {
+      yield* [];
+      saves++;
+      return {
+        content: 'Read original-operation only; do not replay.',
+        isError: true,
+        data: { operationId: 'original-operation', status: 'unknown' },
+      };
+    },
+  });
+  const runtime = await createRuntime({
+    adapters: {
+      model,
+      workspace,
+      storage: createMemoryStorageAdapter(),
+      permissions: browserAutoPermission(),
+      trace: { emit: (event) => traces.push(event) },
+    },
+    maxTurns: 55,
+    toolRegistry: { createTools: () => tools },
+  });
+  const session = await runtime.createSession({ cwd: '/workspace' });
+  try {
+    const events = await collectBrowserEvents(
+      session.send({
+        text: 'Finish authorized artifact work and preserve the original uncertain operation.',
+        executionPolicy: { allowedTools: tools.map((tool) => tool.name) },
+      }),
+    );
+    const final = events.filter((event) => event.type === 'result').at(-1)!;
+    const diagnosis = traces.filter(
+      (event) => event.name === 'tool.loop.diagnose' || event.name === 'loop.diagnose',
+    );
+    assert.equal(diagnosis.length, 1);
+    assert.equal(diagnosis[0]!.data?.callsWithoutProgress, 12);
+    assert.equal(invalidExecutions, 0);
+    assert.equal(saves, 1);
+    assert.ok(commits > 1);
+    assert.equal((await workspace.readTextWithMetadata('completed.txt')).content, 'previous work');
+    assert.equal(
+      (await workspace.readTextWithMetadata('original-receipt.json')).content,
+      '{"operationId":"original-operation","status":"unknown"}',
+    );
+    assert.ok(
+      (await session.getMessages()).some(
+        (message) =>
+          message.role === 'tool' &&
+          message.name === names[2] &&
+          message.content.includes('expiresAt'),
+      ),
+    );
+    assert.ok(JSON.stringify(events).includes('original-operation'));
+    assert.ok(!JSON.stringify(events).includes(rawSentinel));
+    assert.equal(
+      executions.some((execution) => execution.turn === 2),
+      false,
+    );
+    if (changeContent) {
+      assert.equal(final.isError, false, JSON.stringify(final));
+      assert.notEqual(final.stopReason, 'task_stalled');
+      assert.equal(turn, 42);
+      assert.match(
+        (await workspace.readTextWithMetadata('existing.api.json')).content,
+        /version-9/,
+      );
+    } else {
+      assert.equal(final.isError, true);
+      assert.equal(final.stopReason, 'task_stalled');
+      const stalled = traces.find(
+        (event) => event.name === 'tool.loop.stalled' || event.name === 'loop.stalled',
+      );
+      assert.equal(stalled?.data?.callsWithoutProgress, 24);
+      assert.ok(turn < 40);
+    }
   } finally {
     await session.dispose();
     await runtime.dispose();

@@ -4,6 +4,8 @@
 
 ## 这个包负责什么
 
+业务本体的唯一正文规则入口为 `@shenbi/schema/ontology`，源在 `contracts/ontology/`：canonical JSON Schema、`validateOntologySources`（分组先检查再合并、引用/语义/诊断归属）和主动调用的 `validateOntologyArtifacts`。编辑器、Browser/Node ShenBi 和 Skill CLI 共用该实现；输入原文、未知关联和扩展不被改写。工件核对接收宿主已有清单与文件 reader，不持有网络客户端、持久缓存或轮询；清单缺项和事实不足保持待核实，不冒充删除、发布或运行证据。后端存储、权限及评审版本一致性保护独立保留。
+
 数据库草稿跨包契约也集中于本包：`DatabaseDraftIndex` / `DATABASE_DRAFT_INDEXES_SCHEMA` / `normalizeDatabaseDraftIndexes` 定义普通及唯一索引输入；`assertDatabaseDraftReadback` 检查独立回读的身份与完整保存意图。MCP与编辑器共用，不包含网络请求或DDL执行。
 
 Gateway `meta.optDesc` 是展示说明，保存时与后台统一截取至 256 个 UTF-16 单元（H2 `VARCHAR(256)` 的实际计数方式），边界不会拆开 emoji 的代理对；超长说明不阻止保存。编辑器、MCP 和回读使用同一规范值；节点逻辑、SQL、脚本、请求响应合同及独立详细正文保持完整。
@@ -65,6 +67,7 @@ JSONObject/Map 的字段可用 `get('字段')`，JSONArray/List 的索引和 `ma
 - 类型入口：`types/index.ts`
 - 内置组件契约入口：`contracts/index.ts`
 - 包导出：`@shenbi/schema`
+- 本体规则及 canonical Schema：`@shenbi/schema/ontology`
 
 ## 当前冻结的契约
 

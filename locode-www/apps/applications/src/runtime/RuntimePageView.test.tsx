@@ -3,8 +3,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { BrowserRouter } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApplicationsLocaleProvider } from '../locale';
 import { createRuntimeConfirmAdapter } from './RuntimePageView';
 import { RuntimePageView } from './RuntimePageView';
+
+// Match Vite's browser entry: locale and lazy runtime components must share AntD contexts.
+vi.mock('antd', async () => import('antd/es/index.js'));
 
 class ResizeObserverStub {
   observe() {}
@@ -79,7 +83,11 @@ describe('createRuntimeConfirmAdapter', () => {
 });
 
 describe('RuntimePageView dialogs', () => {
-  it('opens schema dialogs from runtime button events', async () => {
+  it.each([
+    { label: 'application default', modalProps: {}, closes: false },
+    { label: 'explicit mask.closable', modalProps: { mask: { closable: true } }, closes: true },
+    { label: 'explicit maskClosable', modalProps: { maskClosable: true }, closes: true },
+  ])('opens schema dialogs and honors $label', async ({ modalProps, closes }) => {
     const schema: PageSchema = {
       id: 'dialog-page',
       name: '弹窗测试页',
@@ -104,6 +112,7 @@ describe('RuntimePageView dialogs', () => {
           props: {
             title: '新增记录',
             open: false,
+            ...modalProps,
           },
           children: [
             {
@@ -117,13 +126,15 @@ describe('RuntimePageView dialogs', () => {
     };
 
     render(
-      <BrowserRouter>
-        <RuntimePageView
-          schema={schema}
-          fetcher={vi.fn() as unknown as typeof fetch}
-          gatewayExecutor={vi.fn()}
-        />
-      </BrowserRouter>,
+      <ApplicationsLocaleProvider>
+        <BrowserRouter>
+          <RuntimePageView
+            schema={schema}
+            fetcher={vi.fn() as unknown as typeof fetch}
+            gatewayExecutor={vi.fn()}
+          />
+        </BrowserRouter>
+      </ApplicationsLocaleProvider>,
     );
 
     await waitFor(() => {
@@ -134,6 +145,17 @@ describe('RuntimePageView dialogs', () => {
     await waitFor(() => {
       expect(screen.getByText('表单内容')).toBeInTheDocument();
     });
+    const wrapper = screen.getByRole('dialog').closest('.ant-modal-wrap')!;
+    fireEvent.mouseDown(wrapper);
+    fireEvent.mouseUp(wrapper);
+    fireEvent.click(wrapper);
+    if (closes) {
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    } else {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
   });
 });
 

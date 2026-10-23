@@ -1437,6 +1437,14 @@ export function useWorkspaceHost({
       assertReadScope(scope, fileId);
     };
     return {
+      subscribe: (listener) => {
+        const workspaceCleanup = vfs.subscribeWorkspace?.(activeProjectId, listener);
+        const treeCleanup = fileEditor.eventBus?.on?.('fs:treeChanged', listener);
+        return () => {
+          workspaceCleanup?.();
+          treeCleanup?.();
+        };
+      },
       listTree: async () => {
         const scope = nativeReloadScopeRef.current;
         await awaitReadiness(scope);
@@ -1740,6 +1748,7 @@ export function useWorkspaceHost({
   }, [
     activeProjectId,
     fileEditor.commands,
+    fileEditor.eventBus,
     fileEditor.sessions,
     fsTree,
     refreshFsTree,

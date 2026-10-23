@@ -106,15 +106,5 @@ class ApplicationDocumentManagerImplTest {
         Assertions.assertThrows(RuntimeException.class, () -> manager.saveWorkspaceDocument(input, "editor"));
     }
 
-    @Test
-    void updatingOneTestTargetPreservesOtherTargetsInTheApplicationSingleton() {
-        manager.updateTestStatistics("app", "api-one", JSONObject.of("total", 3), "author");
-        manager.updateTestStatistics("app", "page-two", JSONObject.of("total", 7), "author");
-        manager.updateTestStatistics("app", "api-one", JSONObject.of("total", 5), "editor");
-        JSONObject targets = manager.getDocumentJson(ApplicationDocument.buildSingletonDocId("app", "testStats"))
-            .getJSONObject("statsByTargetId");
-        Assertions.assertEquals(5, targets.getJSONObject("api-one").getIntValue("total"));
-        Assertions.assertEquals(7, targets.getJSONObject("page-two").getIntValue("total"));
-    }
 
 }

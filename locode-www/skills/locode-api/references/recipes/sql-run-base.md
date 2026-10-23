@@ -5,13 +5,13 @@ Use this before generating or reviewing a Gateway `sql-run` node.
 ## Backend Behavior
 
 - `runSql` is parameter-driven SQL. Non-batch mode translates it with backend
-  `QueryUtils.translateQuery`; batch mode executes the named SQL once per row object.
+  `ParamsDrivenSQL.translateQuery`; batch mode executes the named SQL once per row object.
 - A `sql-run` node accepts one SQL string and executes one SQL statement or one stored
   procedure/function call. It is not a multi-statement script runner.
 - `runParams` is the SQL parameter source. SQL text references only parameter names such as
   `:userCode`; request/body context roots must be mapped into `runParams` first.
 - Non-batch mode (`isBatch: false`) reads `runParams` with `getMapParam`, translates `runSql` with
-  `QueryUtils.translateQuery`, and executes once. This is the mode for parameter-driver fragments,
+  `ParamsDrivenSQL.translateQuery`, and executes once. This is the mode for parameter-driver fragments,
   optional clauses, and array `IN` expansion with `(CREEPFORIN)paramName`.
 - Batch mode (`isBatch: true`) reads `runParams` with `getArrayParam`, requires it to resolve to an
   array, and loops `DatabaseAccess.doExecuteNamedSql(conn, runSql, rowMap)` once for each array

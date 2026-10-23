@@ -788,27 +788,27 @@ describe('backend-flow', () => {
     );
   });
 
-  it('persists embedded tests in gateway editor document schema props', () => {
+  it('preserves unknown document extensions in gateway editor schema props', () => {
     const document = {
       ...createBranchDocument(),
-      tests: [
+      annotations: [
         {
-          caseId: 'case-1',
-          name: '正常查询',
+          id: 'annotation-1',
+          name: 'Original annotation',
         },
       ],
     };
 
     const schemaProps = buildGatewaySchemaProps(document);
-    const storedDocument = schemaProps.gatewayEditorDocument as GatewayDocumentSchema;
-    expect(storedDocument.tests).toEqual(document.tests);
+    const storedDocument = schemaProps.gatewayEditorDocument as typeof document;
+    expect(storedDocument.annotations).toEqual(document.annotations);
 
     const rebuilt = backendDraftToGatewayDocument({
       optApiId: document.id,
       optName: document.name,
       schemaProps,
     });
-    expect(rebuilt.tests).toEqual(document.tests);
+    expect(rebuilt).toHaveProperty('annotations', document.annotations);
   });
 
   it('preserves dataset descriptors and unknown schema props when updating the editor document', () => {

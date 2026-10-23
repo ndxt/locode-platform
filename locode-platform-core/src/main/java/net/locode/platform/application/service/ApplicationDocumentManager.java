@@ -7,7 +7,7 @@ import java.util.Date;
 import java.util.List;
 
 /**
- * 应用设计文档管理：需求描述、ER 设计、工作区状态、应用地图、测试统计等
+ * 应用设计文档管理：需求描述、ER 设计、工作区状态、应用地图等
  * 设计期大字段内容的统一读写与并发控制。
  * 普通文档使用稳定 UUID，系统单例使用应用级确定性主键；名称与目录不参与身份。
  */
@@ -29,7 +29,7 @@ public interface ApplicationDocumentManager {
     ApplicationDocument getDocumentById(String docId);
 
     /**
-     * 读取文档内容并解析为 JSON 对象（tableDesign/workspace/testStats），
+     * 读取文档内容并解析为 JSON 对象（tableDesign/workspace），
      * 不存在或为空返回 null
      */
     JSONObject getDocumentJson(String applicationId, String moduleId, String docType, String docName);
@@ -51,8 +51,6 @@ public interface ApplicationDocumentManager {
 
     void restoreDocument(String docId);
 
-    void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode);
-
     void deleteDocumentPermanently(String docId);
 
     List<ApplicationDocument> listDeletedDocuments(String applicationId);
@@ -71,6 +69,9 @@ public interface ApplicationDocumentManager {
      * 应用下全部文档（不含 DOC_CONTENT 大字段）
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId);
+
+    /** 工作区文件原生模块归属（仅 DOC_ID、MODULE_ID，不含正文）。 */
+    List<ApplicationDocument> listDocumentModuleMetadata(String applicationId);
 
     /**
      * 应用下文档摘要列表（不含 DOC_CONTENT），可按类型过滤；moduleId 不参与文件组织或筛选

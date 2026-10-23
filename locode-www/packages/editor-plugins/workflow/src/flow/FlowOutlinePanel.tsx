@@ -2,6 +2,7 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText } from '../i18n';
 import { getFlowNodePresentation } from '../node-presentation';
 import React, { useMemo } from 'react';
+import { SidebarSearch } from '@shenbi/editor-ui';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import {
   Bot,
@@ -43,6 +44,12 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> =
 export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext }) {
   const locale = useCurrentLocale();
   const fileId = context.file?.id;
+  const [query, setQuery] = React.useState('');
+  const listRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => setQuery(''), [fileId]);
+  React.useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [fileId, query]);
   const document = usePublishedFlowDocument(fileId);
   const selection = usePublishedFlowSelection(fileId);
   const isInstanceMode = document?.attrs?.editorMode === 'instance';
@@ -65,19 +72,34 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
     );
   }
 
+  const term = query.trim().toLocaleLowerCase();
+  const visibleNodes = document.nodes
+    .map((node) => {
+      const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
+      const label =
+        typeof node.properties.nodeName === 'string' && node.properties.nodeName.trim()
+          ? node.properties.nodeName
+          : getFlowNodePresentation(definition).label;
+      return { node, definition, label };
+    })
+    .filter(({ label }) => label.toLocaleLowerCase().includes(term));
+
   return (
-    <div className="flow-outline">
-      <div className="flow-outline__section-title">
-        {workflowText('flowOutlinePanel.FlowOutlinePanel.executionOutline')}
-      </div>
-      <div className="flow-outline__list">
-        {document.nodes.map((node) => {
-          const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
+    <div className="flow-outline flow-outline--definition">
+      <SidebarSearch
+        className="flow-outline__search"
+        placeholder={workflowText('flowOutlinePanel.searchNodes')}
+        aria-label={workflowText('flowOutlinePanel.searchNodes')}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        addonAfter={<span className="flow-outline__count">{document.nodes.length}</span>}
+      />
+      <div className="flow-outline__list" ref={listRef}>
+        {visibleNodes.length === 0 ? (
+          <div className="flow-outline__empty">{workflowText('flowOutlinePanel.noMatches')}</div>
+        ) : null}
+        {visibleNodes.map(({ node, definition, label }) => {
           const Icon = NODE_ICONS[node.type];
-          const label =
-            typeof node.properties.nodeName === 'string' && node.properties.nodeName.trim()
-              ? node.properties.nodeName
-              : getFlowNodePresentation(definition).label;
           const isSelected = selection.kind === 'node' && selection.id === node.id;
           const validationIssues = validateFlowDocumentNode(node);
           const issueCount = validationIssues.length;

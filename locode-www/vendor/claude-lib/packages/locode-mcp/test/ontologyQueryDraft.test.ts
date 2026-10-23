@@ -10,17 +10,26 @@ import {
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
 
-const source = { serviceId: 'db', tableId: 'expense-table' };
+const source = { kind: 'table', serviceId: 'db', tableId: 'expense-table' };
 function model() {
   return {
+    ...{
+      $schema: 'locode.business-ontology/v1',
+      displayName: 'Fixture',
+      scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+      version: { number: 1, baseVersion: 0, state: 'draft' },
+    },
     ontologyId: 'expense',
     objects: [
       {
         id: 'expense',
+        displayName: 'Expense',
         key: { properties: ['id'], source },
         properties: ['id', 'owner', 'createdAt', 'amount', 'privateNote'].map((id) => ({
           id,
-          source: { ...source, column: id === 'createdAt' ? 'created_at' : id },
+          displayName: id,
+          type: 'string',
+          source: { ...source, kind: 'column', column: id === 'createdAt' ? 'created_at' : id },
         })),
       },
     ],
@@ -28,7 +37,7 @@ function model() {
 }
 const options = {
   objectId: 'expense',
-  binding: { ...source, tableName: 'expense_record' },
+  binding: { serviceId: source.serviceId, tableId: source.tableId, tableName: 'expense_record' },
   properties: ['id', 'amount'],
   ownerProperty: 'owner',
   timeProperty: 'createdAt',

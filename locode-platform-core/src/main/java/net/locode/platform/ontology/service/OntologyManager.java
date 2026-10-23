@@ -8,7 +8,7 @@ import java.util.List;
 
 /**
  * 本体管理：草稿读写（经 OntologyDraftStore 走设计文档表）、乐观并发检查、
- * 状态迁移、发布快照与索引重建。校验器在 M2 接入，发布门禁随之生效。
+ * 状态迁移、发布快照与声明索引重建。正文规则由前端共享模块执行。
  */
 public interface OntologyManager {
 
@@ -19,7 +19,7 @@ public interface OntologyManager {
 
     JSONObject getDraftRevisions(String applicationId, String moduleId);
 
-    JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions);
+    JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions, JSONObject expectedDefinition);
 
     JSONObject approveDraft(String applicationId, String moduleId, String reviewId,
                             String contentHash, String comment);

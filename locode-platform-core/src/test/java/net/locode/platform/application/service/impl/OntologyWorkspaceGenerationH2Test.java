@@ -18,7 +18,6 @@ import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.ontology.service.OntologyDraftStore;
-import net.locode.platform.ontology.service.OntologyValidationService;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -50,7 +49,7 @@ class OntologyWorkspaceGenerationH2Test {
             session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(fixture.environment.user);
             fixture.controller.saveDraft("app", "module", JSONObject.of("baseVersion", 0, "definition", definition()), request);
             fixture.assertState(4, generation, "1", "draft");
-            JSONObject stage = fixture.controller.stageDraft("app", "module", JSONObject.of("expectedRevisions", JSONObject.of("", 1)), request);
+            JSONObject stage = fixture.controller.stageDraft("app", "module", JSONObject.of("expectedRevisions", JSONObject.of("", 1), "expectedDefinition", fixture.drafts.getMergedDraft("app", "module")), request);
             fixture.assertState(5, generation, "2", "staged");
             fixture.controller.approveDraft("app", "module", JSONObject.of("reviewId", stage.getString("reviewId"),
                     "contentHash", stage.getString("contentHash"), "comment", "Reviewed isolated fixture"), request);
@@ -161,9 +160,6 @@ class OntologyWorkspaceGenerationH2Test {
             Mockito.when(access.currentUser()).thenReturn("author");
             OntologyManagerImpl manager = new OntologyManagerImpl();
             ReflectionTestUtils.setField(manager, "draftStore", drafts); ReflectionTestUtils.setField(manager, "access", access);
-            OntologyValidationService validation = Mockito.mock(OntologyValidationService.class);
-            Mockito.when(validation.validateDocuments(Mockito.anyMap())).thenAnswer(call -> new ArrayList<>());
-            ReflectionTestUtils.setField(manager, "ontologyValidationService", validation);
             OntologyDefineDao definitions = new OntologyDefineDao(); definitions.setDataSource(documentDao.getDataSource());
             OntologyDependencyDao dependencies = new OntologyDependencyDao(); dependencies.setDataSource(documentDao.getDataSource());
             ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions); ReflectionTestUtils.setField(manager, "dependencyDao", dependencies);

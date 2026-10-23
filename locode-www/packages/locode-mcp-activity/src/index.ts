@@ -28,7 +28,6 @@ export type McpFileActivityAction =
   | 'created'
   | 'updated'
   | 'published'
-  | 'test-saved'
   | 'swagger-saved'
   | 'copied'
   | 'moved'
@@ -263,7 +262,6 @@ function parseFileTarget(target: Record<string, unknown>, path: string): McpFile
         'created',
         'updated',
         'published',
-        'test-saved',
         'swagger-saved',
         'copied',
         'moved',

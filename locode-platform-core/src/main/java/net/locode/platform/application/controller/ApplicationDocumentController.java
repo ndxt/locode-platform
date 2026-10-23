@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、计划、ER设计、测试统计等）的统一读写")
+@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、计划、ER设计等）的统一读写")
 @Controller
 @RequestMapping("/app/document")
 public class ApplicationDocumentController extends BaseController {
@@ -93,16 +93,6 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkApplicationPower(applicationId, currentUser, false);
         return readContent(applicationId, null, docType, docName);
-    }
-
-    @Operation(summary = "更新单个测试目标的统计", description = "锁定应用 testStats 文档并合并，保留其他目标统计")
-    @PutMapping("/test-stats/{applicationId}/{targetId}")
-    @WrapUpResponseBody
-    public void updateTestStatistics(@PathVariable String applicationId, @PathVariable String targetId,
-            @RequestBody JSONObject statistics, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkApplicationPower(applicationId, currentUser, true);
-        applicationDocumentManager.updateTestStatistics(applicationId, targetId, statistics, currentUser.getUserCode());
     }
 
     @Operation(summary = "只读核验数据库设计来源", description = "区分创建和更新，核验当前应用、文档及新变更共享表来源，不创建草稿、文档或物理表")

@@ -16,6 +16,7 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
+      "@shenbi/schema/ontology": ["packages/schema/contracts/ontology/index.ts"],
       "@shenbi/schema": ["packages/schema/types/index.ts"],
       "@shenbi/engine": ["packages/engine/src/index.ts"],
       "@shenbi/editor-core": ["packages/editor-core/src/index.ts"],
@@ -36,7 +37,6 @@
       "@shenbi/editor-plugin-shadow-docs-viewer": [
         "packages/editor-plugins/shadow-docs-viewer/src/index.ts"
       ],
-      "@shenbi/editor-plugin-test-center": ["packages/editor-plugins/test-center/src/index.ts"],
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/editor-plugin-dictionary": ["packages/editor-plugins/dictionary/src/index.ts"],
       "@shenbi/expression-tools": ["packages/expression-tools/src/index.ts"],

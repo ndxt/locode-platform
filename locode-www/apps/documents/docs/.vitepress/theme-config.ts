@@ -154,7 +154,6 @@ export function createDocumentsTheme(
     {
       text: text('runAndDebug'),
       items: [
-        { text: text('testCenterInIssues'), link: '/reference/activity-bar/debug' },
         { text: text('problemDiagnostics'), link: '/reference/console/problems' },
         {
           text: text('apiLogs'),

@@ -7,7 +7,6 @@ import {
   getDraftCounts,
   getFileStat,
   getIssueStats,
-  getTestStatsSummary,
   getTopApis,
   getApiTrend,
 } from './api';
@@ -28,7 +27,6 @@ function createEmptySnapshot(): ProjectStatsSnapshot {
     applicationId: undefined,
     summary: undefined,
     drafts: { apiDrafts: undefined, pageDrafts: undefined, flowDrafts: undefined },
-    tests: undefined,
     files: undefined,
     issues: undefined,
     trend: [],
@@ -69,7 +67,11 @@ export function createProjectStatsStore(): ProjectStatsStore {
   const setGroupState = (group: StatsGroup, loading: boolean, error?: () => string) => {
     const errors = Object.create(null) as ProjectStatsSnapshot['errors'];
     Object.defineProperties(errors, Object.getOwnPropertyDescriptors(snapshot.errors));
-    Object.defineProperty(errors, group, { enumerable: true, configurable: true, get: () => loading ? undefined : error?.() });
+    Object.defineProperty(errors, group, {
+      enumerable: true,
+      configurable: true,
+      get: () => (loading ? undefined : error?.()),
+    });
     patch({ loading: { ...snapshot.loading, [group]: loading }, errors });
   };
 
@@ -89,19 +91,20 @@ export function createProjectStatsStore(): ProjectStatsStore {
       patch({ ...partial, updatedAt: formatTime(new Date()) });
       setGroupState(group, false);
     } catch (error) {
-      setGroupState(group, false, () => errorMessage(error, i18n.t('errors.load', { ns: 'pluginProjectStats' })));
+      setGroupState(group, false, () =>
+        errorMessage(error, i18n.t('errors.load', { ns: 'pluginProjectStats' })),
+      );
     }
   };
 
   const loadBasics = (context: PluginContext) =>
     runGroup('basics', async () => {
-      const [summary, drafts, tests, files] = await Promise.all([
+      const [summary, drafts, files] = await Promise.all([
         getAppSummary(context),
         getDraftCounts(context),
-        getTestStatsSummary(context),
         getFileStat(context),
       ]);
-      return { summary, drafts, tests, files };
+      return { summary, drafts, files };
     });
 
   const loadIssues = (context: PluginContext) =>
@@ -142,7 +145,7 @@ export function createProjectStatsStore(): ProjectStatsStore {
       if (!applicationChanged && !options?.force && pendingLoad) {
         return pendingLoad;
       }
-      const basicsLoaded = Boolean(snapshot.summary || snapshot.tests || snapshot.files);
+      const basicsLoaded = Boolean(snapshot.summary || snapshot.files);
       if (!applicationChanged && !options?.force && basicsLoaded) {
         return;
       }

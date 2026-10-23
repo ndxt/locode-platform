@@ -8,7 +8,6 @@ import {
   getLocodeCapabilityMetadata,
   LOCODE_CAPABILITY_METADATA,
   locodeToolEffects,
-  supportsWorkspaceApiReference,
   supportsWorkspaceArtifactPaths,
 } from '../src/locodeCapabilityMetadata.js';
 import {
@@ -28,7 +27,6 @@ import {
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TOOL_NAME_REGISTRY,
 } from '../src/toolDefinitions.js';
 
@@ -132,7 +130,6 @@ test('uncertain receipt observation remains separate from confirmation and commi
 
 test('path-aware artifact and API tools retain conservative workspace effects without treating staging as read-only', () => {
   assert.equal(supportsWorkspaceArtifactPaths(LOCODE_ARTIFACT_DIFF_TOOL_NAME), true);
-  assert.equal(supportsWorkspaceApiReference(LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME), true);
   assert.equal(supportsWorkspaceArtifactPaths(LOCODE_CONTEXT_GET_TOOL_NAME), false);
   assert.deepEqual(locodeToolEffects(LOCODE_ARTIFACT_DIFF_TOOL_NAME), {
     workspace: 'read',

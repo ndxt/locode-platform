@@ -214,6 +214,7 @@ interface SharedFileTreeDirectoryNode {
   updatedAt: number;
 }
 interface SharedFileTreeFileNode {
+  remoteModuleId?: string | undefined;
   apiTaskType?: string | undefined;
   id: string;
   type: 'file';
@@ -339,9 +340,22 @@ function workspaceRevisionConflict(
   return error;
 }
 const RECYCLE_PAGE_SIZE = 500;
-// Version 1 could complete against a backend deployed before API types were added to snapshots.
-// Refresh those metadata-only caches once after deploying the enriched snapshot endpoint.
-const WORKSPACE_API_METADATA_VERSION = 2;
+// Native ownership joins the existing metadata-only snapshot; refresh cached indexes once.
+const WORKSPACE_API_METADATA_VERSION = 3;
+function hasOntologyModuleMetadata(
+  nodes: readonly {
+    type: string;
+    fileType?: string | undefined;
+    remoteModuleId?: string | undefined;
+  }[],
+) {
+  return nodes.every(
+    (node) =>
+      node.type !== 'file' ||
+      node.fileType !== 'ontology' ||
+      typeof node.remoteModuleId === 'string',
+  );
+}
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
@@ -908,10 +922,7 @@ function normalizeSharedFileTreeManifest(
           );
         }
         const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
-        if (
-          isDocumentFileType(fileType) &&
-          (!docType || ['workspace', 'testStats'].includes(docType))
-        ) {
+        if (isDocumentFileType(fileType) && (!docType || docType === 'workspace')) {
           throw shellError(() =>
             shellText('messages.invalidOrdinaryDocumentTypeForWorkspaceNodeParameter', {
               value1: id,
@@ -938,6 +949,9 @@ function normalizeSharedFileTreeManifest(
             parentId,
             ...(sortOrder !== undefined ? { sortOrder } : {}),
             remoteId,
+            ...(typeof item.remoteModuleId === 'string'
+              ? { remoteModuleId: item.remoteModuleId.trim() }
+              : {}),
             createdAt,
             updatedAt,
             ...(lastUpdateTime ? { lastUpdateTime } : {}),
@@ -1744,6 +1758,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       storedMode === 'v2' &&
       cacheVersion === 3 &&
       apiMetadataVersion === WORKSPACE_API_METADATA_VERSION &&
+      (await this.hasCachedOntologyModuleMetadata(projectId)) &&
       storedRevision !== undefined &&
       (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox))
     ) {
@@ -1766,6 +1781,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
       void outbox.flush();
     }
+  }
+  private async hasCachedOntologyModuleMetadata(projectId: string): Promise<boolean> {
+    const nodes = await this.baseVfs.listTree(projectId);
+    return hasOntologyModuleMetadata(
+      nodes.filter(
+        (node) =>
+          node.remoteNodeRevision !== undefined ||
+          node.remoteContentRevision !== undefined ||
+          node.syncStatus === 'clean' ||
+          node.syncStatus === 'metadata-only',
+      ),
+    );
   }
   private async bootstrapWorkspaceSyncFromChanges(
     projectId: string,
@@ -1936,6 +1963,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ? {
               fileType: node.fileType,
               ...(node.docType ? { docType: node.docType } : {}),
+              ...(typeof node.remoteModuleId === 'string'
+                ? { remoteModuleId: node.remoteModuleId }
+                : {}),
               ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
             }
           : {}),
@@ -2060,7 +2090,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }),
       persistence.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:api-metadata-version',
-        value: WORKSPACE_API_METADATA_VERSION,
+        // A snapshot received before the native metadata is available must not
+        // disable its refresh after the backend is upgraded at the same revision.
+        value: hasOntologyModuleMetadata(manifest.nodes) ? WORKSPACE_API_METADATA_VERSION : 2,
         updatedAt: Date.now(),
       }),
     ]);
@@ -2156,7 +2188,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         deletedFileIds: [...deletedFileIds],
         modules: Object.fromEntries(
           (response.artifacts ?? [])
-            .filter((artifact) => artifact.moduleId)
+            .filter((artifact) => typeof artifact.moduleId === 'string')
             .map((artifact) => [artifact.nodeId, artifact.moduleId!]),
         ),
       },
@@ -3312,6 +3344,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           projectId,
           'workspace-sync:api-metadata-version',
         )) !== WORKSPACE_API_METADATA_VERSION ||
+        !(await this.hasCachedOntologyModuleMetadata(projectId)) ||
         changes.resetRequired ||
         changes.changes.some(
           (change) =>
@@ -3405,6 +3438,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         deletedIds.add(fileId);
       }
       for (const node of change.nodes ?? []) {
+        // A module move cannot reuse an older ownership value. Request the
+        // existing metadata snapshot rather than guessing from body or folder.
+        if (!hasOntologyModuleMetadata([node])) return false;
         const previous = rawNodeById.get(node.id);
         const missingApiType =
           node.fileType === 'api' && !firstString(node, ['apiTaskType', 'taskType']);
@@ -3480,6 +3516,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               ? {
                   fileType: node.fileType,
                   ...(node.docType ? { docType: node.docType } : {}),
+                  ...(typeof node.remoteModuleId === 'string'
+                    ? { remoteModuleId: node.remoteModuleId }
+                    : {}),
                   ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
                 }
               : {}),

@@ -234,7 +234,7 @@ public class DataServiceController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
-        String h2DbId = applicationId+":H2";
+        String h2DbId = applicationId+"_H2"; //更改为urlsafe
         if (!"T".equals(applicationInfo.getAppStatus())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.application_deleted_or_unavailable"));

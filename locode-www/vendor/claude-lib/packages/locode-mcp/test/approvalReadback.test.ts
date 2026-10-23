@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  savedTestArtifactFingerprint,
+  businessProgressArtifactFingerprint,
   type BatchProgress,
 } from '@local/claude-code-agent-core/browser';
 import { RuntimeAppStateStore } from '../../core/src/runtime/RuntimeAppState.js';
@@ -12,7 +12,6 @@ import {
   type LocodeApprovalReadbackInput,
 } from '../src/approvalReadbackService.js';
 import { MemoryStageRepository } from '../src/stageRepository.js';
-import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { getLocodeCapabilityMetadata } from '../src/locodeCapabilityMetadata.js';
 import { LOCODE_ARTIFACT_TOOLS, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
@@ -337,7 +336,10 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
     checkedAt: Date.now(),
     details: [],
   };
-  const dependencyFp = await savedTestArtifactFingerprint(f.state.dependency, dependencyIdentity);
+  const dependencyFp = await businessProgressArtifactFingerprint(
+    f.state.dependency,
+    dependencyIdentity,
+  );
   const batch: BatchProgress = {
     id: 'review',
     objective: 'Order approval',
@@ -356,7 +358,7 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
         verification: {
           ...verified,
           identity: sourceIdentity,
-          fingerprint: await savedTestArtifactFingerprint(f.state.source, sourceIdentity),
+          fingerprint: await businessProgressArtifactFingerprint(f.state.source, sourceIdentity),
         },
       },
       {
@@ -367,7 +369,7 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
         verification: {
           ...verified,
           identity,
-          fingerprint: await savedTestArtifactFingerprint(actual.content, identity),
+          fingerprint: await businessProgressArtifactFingerprint(actual.content, identity),
           ...(withDependency ? { dependencies: { [depPath]: dependencyFp } } : {}),
         },
       },

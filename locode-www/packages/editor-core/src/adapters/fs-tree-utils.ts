@@ -1,6 +1,7 @@
 import type { FSNodeMetadata, FSTreeNode } from './file-storage';
 
 interface InternalTreeNode {
+  remoteModuleId?: string | undefined;
   remoteId?: string | undefined;
   docType?: string | undefined;
   id: string;
@@ -31,6 +32,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
   for (const meta of nodes) {
     const treeNode: InternalTreeNode = {
       id: meta.id,
+      remoteModuleId: meta.remoteModuleId,
       ...(meta.docType ? { docType: meta.docType } : {}),
       name: meta.name,
       type: meta.type,
@@ -94,6 +96,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       updatedAt: node.updatedAt,
     };
     if (node.docType) result.docType = node.docType;
+    if (typeof node.remoteModuleId === 'string') result.remoteModuleId = node.remoteModuleId;
     if (node.apiTaskType) result.apiTaskType = node.apiTaskType;
     if (node.remoteId) result.remoteId = node.remoteId;
     if (node.fileType) {

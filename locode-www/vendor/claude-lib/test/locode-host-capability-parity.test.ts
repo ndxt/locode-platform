@@ -19,7 +19,6 @@ import {
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
-  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from '../packages/locode-mcp/src/toolDefinitions.js';
 import { createTestContainer, runTool } from './helpers.js';
@@ -43,25 +42,22 @@ function fixture() {
     getApplicationInfo: async () => ({ applicationId: 'app-1', applicationName: 'Application' }),
     expectedGeneration: () => '1',
   });
-  const headlessRun = vi.fn(async () => ({ status: 'completed', mode: 'headless' }));
   const service = Object.assign(
     new LocodeArtifactService({ applicationId: 'app-1', projectGeneration: '1' }),
     {
       createDatabaseDraftTable: database.createDraftTable.bind(database),
       saveDatabaseDraftTableColumns: database.saveDraftTableColumns.bind(database),
-      runSavedTestCases: headlessRun,
     },
   );
+  vi.spyOn(service, 'withRequestSignal').mockReturnValue(service);
   const executeDatabaseCommand = vi.fn(async () => ({ tableId: 'unexpected-host-write' }));
   const executeMenuCommand = vi.fn(async () => ({ menus: [] }));
-  const editorRun = vi.fn(async () => ({ status: 'completed', mode: 'editor', targetResults: [] }));
   const registry = createLocodeRuntimeToolRegistry({
     locodeArtifactService: service,
     locodeDatabaseMcpTools: {
       executeCommand: executeDatabaseCommand,
     },
     locodeMenuMcpTools: { executeCommand: executeMenuCommand },
-    runSavedTestCases: editorRun,
   });
   return {
     tools: registry.createTools(hostContext),
@@ -69,8 +65,6 @@ function fixture() {
     request,
     executeDatabaseCommand,
     executeMenuCommand,
-    editorRun,
-    headlessRun,
   };
 }
 
@@ -117,7 +111,7 @@ describe('Locode actual host capability parity', () => {
     expect(
       request.mock.calls.every(([, options]) => !options?.method || options.method === 'GET'),
     ).toBe(true);
-    expect(result.isError).toBeUndefined();
+    expect(result.isError, result.content).toBeUndefined();
     expect(result.data).toMatchObject({ confirmed: false, requiresConfirmation: true });
   });
 
@@ -164,36 +158,6 @@ describe('Locode actual host capability parity', () => {
     expect(request).not.toHaveBeenCalled();
     expect(executeDatabaseCommand).not.toHaveBeenCalled();
   });
-
-  it('runs saved page cases through the editor adapter while preserving canonical scope and effects', async () => {
-    const { tools, editorRun, headlessRun } = fixture();
-    const tool = toolNamed(tools, LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME);
-    const input = { applicationId: 'app-1', fileId: ' page-1 ', targetIds: ['page-1', ' page-2 '] };
-    admit(tool, input);
-    const { result } = await runTool(tool, input, createTestContainer({ cwd: process.cwd() }));
-    expect(editorRun).toHaveBeenCalledWith({
-      targetIds: ['page-1', 'page-2'],
-      activate: true,
-      waitForCompletion: true,
-      timeoutMs: 120_000,
-    });
-    expect(headlessRun).not.toHaveBeenCalled();
-    expect(result.data).toMatchObject({ mode: 'editor' });
-    expect(tool.effects).toMatchObject({ workspace: 'none', external: 'write' });
-  });
-
-  it.each([{}, { applicationId: 'other-app', fileId: 'page-1' }])(
-    'does not invoke the editor test runner for missing targets or a different application: %j',
-    async (input) => {
-      const { tools, editorRun, headlessRun } = fixture();
-      const tool = toolNamed(tools, LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME);
-      admit(tool, input);
-      const { result } = await runTool(tool, input, createTestContainer({ cwd: process.cwd() }));
-      expect(result.isError).toBe(true);
-      expect(editorRun).not.toHaveBeenCalled();
-      expect(headlessRun).not.toHaveBeenCalled();
-    },
-  );
 
   it('documents the workspace-path transport projection while retaining the same logical capability', () => {
     const { tools } = fixture();
@@ -249,12 +213,10 @@ describe('Locode actual host capability parity', () => {
       expect(toolNamed(tools, `mcp__locode_${name}`).effects?.external).toBe('write');
   });
 
-  it('exposes no unversioned DB or test execution fallback without a canonical service', async () => {
+  it('exposes no unversioned DB fallback without a canonical service', async () => {
     const executeCommand = vi.fn();
-    const runSavedTestCases = vi.fn();
     const tools = createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: { executeCommand },
-      runSavedTestCases,
     }).createTools(hostContext);
     expect(tools.filter((tool) => getLocodeCapabilityMetadata(tool.name))).toEqual([]);
     const { result } = await runTool(
@@ -265,7 +227,6 @@ describe('Locode actual host capability parity', () => {
     expect(result.data).toMatchObject({ canonicalWritesAvailable: false, selected: null });
     expect(result.content).toContain('unavailable');
     expect(executeCommand).not.toHaveBeenCalled();
-    expect(runSavedTestCases).not.toHaveBeenCalled();
   });
 
   it('discovers independent resource and document candidates without an implicit target or write', async () => {
@@ -304,6 +265,10 @@ describe('Locode actual host capability parity', () => {
       documents: [{ docId: 'doc-2' }, { docId: 'doc-1' }],
     });
     expect(executeCommand).toHaveBeenCalledTimes(4);
-    expect(executeCommand).toHaveBeenCalledWith('locode.database.listTableDesignDocuments');
+    expect(executeCommand).toHaveBeenCalledWith(
+      'locode.database.listTableDesignDocuments',
+      undefined,
+      expect.any(AbortSignal),
+    );
   });
 });

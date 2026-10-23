@@ -7,6 +7,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   resolve: {
     alias: {
+      '@shenbi/schema/ontology': path.resolve(
+        __dirname,
+        '../../schema/contracts/ontology/index.ts',
+      ),
       '@shenbi/schema': path.resolve(__dirname, '../../schema/types/index.ts'),
       '@shenbi/expression-tools': path.resolve(__dirname, '../../expression-tools/src/index.ts'),
       '@shenbi/vditor-tools': path.resolve(__dirname, '../../vditor-tools/src/index.ts'),

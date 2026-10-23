@@ -257,13 +257,44 @@ describe('usePluginContext', () => {
       },
     );
     expect(result.current.filesystem?.reloadFile).toBeUndefined();
-    const body = { id: 'native-file', tests: [{ caseId: 'one' }] };
+    const body = { id: 'native-file', notes: [{ id: 'one' }] };
     const reloadFile = vi.fn(async () => body);
     rerender({ fs: { ...filesystem, reloadFile } });
     await expect(result.current.filesystem!.reloadFile!('node-id')).resolves.toBe(body);
     expect(reloadFile).toHaveBeenCalledExactlyOnceWith('node-id');
     expect(filesystem.readFile).not.toHaveBeenCalled();
     expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('forwards existing workspace change subscriptions without creating another file cache', () => {
+    const listener = vi.fn();
+    const dispose = vi.fn();
+    const subscribe = vi.fn((handler: () => void) => {
+      handler();
+      return dispose;
+    });
+    const { result } = renderHook(() =>
+      usePluginContext({
+        schema: createSchema('initial'),
+        selectedNode: undefined,
+        selectedNodeId: undefined,
+        replaceSchema: vi.fn(),
+        patchSelectedNode: {},
+        executeCommand: vi.fn(),
+        filesystem: {
+          createFile: vi.fn(),
+          readFile: vi.fn(),
+          writeFile: vi.fn(),
+          deleteFile: vi.fn(),
+          subscribe,
+        },
+      }),
+    );
+    const unsubscribe = result.current.filesystem!.subscribe!(listener);
+    expect(subscribe).toHaveBeenCalledExactlyOnceWith(listener);
+    expect(listener).toHaveBeenCalledOnce();
+    unsubscribe();
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it('filesystem create/delete options 会透传到宿主实现', async () => {

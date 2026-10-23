@@ -1,23 +1,17 @@
 # SQL 查询 — Usage
 
+For parameter-driven SQL syntax, read the [SQL query base](../../recipes/sql-query-base.md) and
+the [compact conditional fragments](../../recipes/sql-query-compact-fragment.md), including
+the same-name `[:name | ... :name]` form.
+
 ## Query Params From POST/PUT Body
 
 `sql-query.queryParams` 的编辑器契约是 `constant|template`。如果 POST/PUT 接口需要用
 request body 做查询参数，不要写 `variable`，也不要直接写 `=__request_body.applyId` 或
 `{__request_body.applyId}`（旧写法 `${__request_body.applyId}`）；这些写法在 SQL 查询参数 Map 中容易解析为空或在编辑器中显示为错误类型。
 
-标准写法是先串联一个脚本节点提取 body：
-
-```json
-{
-  "id": "node_body",
-  "kind": "script",
-  "config": {
-    "scriptType": "js",
-    "scriptText": "function runOpt(bizModel) {\n  var body = bizModel.getDataSet('__request_body') || {};\n  return { applyId: String(body.applyId || '') };\n}"
-  }
-}
-```
+先用原生 `define-data` 从 `__request_body` 组装 `node_body`（本例提取 `applyId`），
+结构与连线规则见[原生数据组装 recipe](../../recipes/data-shaping-define-assignment.md)。
 
 然后 `sql-query` 使用模板参数：
 
@@ -30,7 +24,7 @@ request body 做查询参数，不要写 `variable`，也不要直接写 `=__req
 }
 ```
 
-连线保持串联：`start -> node_body -> sql-query -> ...`。
+按该 recipe 的源节点规则串联：`node_body(define-data) -> sql-query -> ...`。
 
 ## Edge Handles
 

@@ -78,15 +78,6 @@ test('ontology skill validates files with the canonical schema and rejects unkno
     'scripts',
     'validate-ontology-json.mjs',
   );
-  const schema = join(
-    repositoryRoot,
-    'locode-platform-core',
-    'src',
-    'main',
-    'resources',
-    'ontology',
-    'ontology-schema-v1.json',
-  );
   const valid = join(
     repositoryRoot,
     'locode-platform-core',
@@ -102,11 +93,11 @@ test('ontology skill validates files with the canonical schema and rejects unkno
     const invalidDocument = JSON.parse(await readFile(valid, 'utf8'));
     invalidDocument.unknownField = true;
     await writeFile(invalid, JSON.stringify(invalidDocument));
-    const accepted = spawnSync(process.execPath, [validator, valid, '--schema', schema], {
+    const accepted = spawnSync(process.execPath, [validator, valid], {
       encoding: 'utf8',
     });
     assert.equal(accepted.status, 0, accepted.stderr);
-    const rejected = spawnSync(process.execPath, [validator, invalid, '--schema', schema], {
+    const rejected = spawnSync(process.execPath, [validator, invalid], {
       encoding: 'utf8',
     });
     assert.equal(rejected.status, 1);

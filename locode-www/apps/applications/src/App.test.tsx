@@ -1019,37 +1019,41 @@ describe('applications App', () => {
     );
   });
 
-  it('keeps fixed-width runtime pages scrollable inside the application shell', async () => {
-    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-fixed');
-    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
-      pageId: 'page-fixed',
-      pageName: '固定宽度页面',
-      applicationId: 'app-from-page',
-      topUnit: 'page-unit',
-      schema: {
-        id: 'page-fixed',
-        name: '固定宽度页面',
-        viewport: {
-          mode: 'fixed',
-          width: 1200,
-          height: 800,
+  it.each(['/applications/#/app/app-from-page/page/page-fixed', '/applications/page/page-fixed'])(
+    'keeps the design viewport from imposing a runtime minimum width at %s',
+    async (route) => {
+      window.history.replaceState(null, '', route);
+      mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+        pageId: 'page-fixed',
+        pageName: '固定宽度页面',
+        applicationId: 'app-from-page',
+        topUnit: 'page-unit',
+        schema: {
+          id: 'page-fixed',
+          name: '固定宽度页面',
+          viewport: {
+            mode: 'fixed',
+            width: 1200,
+            height: 800,
+          },
+          body: [],
         },
-        body: [],
-      },
-      raw: {},
-    });
-    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
-      applicationId: 'app-from-page',
-      appName: '应用一',
-      topUnit: 'app-unit',
-      raw: {},
-    });
+        raw: {},
+      });
+      mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+        applicationId: 'app-from-page',
+        appName: '应用一',
+        topUnit: 'app-unit',
+        raw: {},
+      });
 
-    renderHashApp();
+      renderHashApp();
 
-    const page = await screen.findByTestId('runtime-page');
-    expect(page.closest('main')).toHaveStyle({ minWidth: '1200px' });
-  });
+      const page = await screen.findByTestId('runtime-page');
+      expect(page.closest('main')).toHaveClass('runtime-page-shell');
+      expect(page.closest('main')?.style.minWidth).toBe('');
+    },
+  );
 
   it('renders direct /page routes without the PC application shell', async () => {
     window.history.replaceState(

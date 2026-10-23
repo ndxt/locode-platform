@@ -30,11 +30,3 @@ export function formatTrendBucket(label: string): string {
   }
   return label;
 }
-
-/** 通过率百分比（无分母时返回 undefined，由调用方显示占位）。 */
-export function formatPercent(part: number, total: number): string | undefined {
-  if (!Number.isFinite(total) || total <= 0) return undefined;
-  const percent = Math.min((part / total) * 100, 100);
-  const text = Number.isInteger(percent) ? String(percent) : percent.toFixed(1);
-  return `${text}%`;
-}

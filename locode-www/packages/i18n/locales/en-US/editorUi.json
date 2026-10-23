@@ -607,9 +607,6 @@
     "pending": "Local changes await synchronization",
     "swagger": "Swagger documentation generated"
   },
-  "activityBar": {
-    "testCenter": "Test Center"
-  },
   "shellChrome": {
     "minimap": {
       "title": "Canvas minimap",

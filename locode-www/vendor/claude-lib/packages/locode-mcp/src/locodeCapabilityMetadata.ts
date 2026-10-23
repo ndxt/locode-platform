@@ -12,8 +12,6 @@ import {
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_TOOL_NAME_REGISTRY,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
@@ -97,7 +95,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
         ['api', 'page', 'mobile', 'flow'].includes(String(input.fileType)) &&
         (input.confirmPublish === undefined || input.confirmPublish === false),
     };
-  const pathRead = supportsWorkspaceArtifactPaths(name) || supportsWorkspaceApiReference(name);
+  const pathRead = supportsWorkspaceArtifactPaths(name);
   const externalWrite =
     name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
     name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -119,14 +117,6 @@ export function supportsWorkspaceArtifactPaths(name: string): boolean {
     LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-  ].includes(name);
-}
-
-export function supportsWorkspaceApiReference(name: string): boolean {
-  name = resolveLegacyLocodeToolName(name);
-  return [
-    LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-    LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   ].includes(name);
 }
 

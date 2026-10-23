@@ -168,7 +168,7 @@ class ProjectObjectCurrentTest {
         document.setApplicationId("app"); document.setDocId("another");
         Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
         document.setDocId("doc");
-        for (String type : new String[]{null, " ", "workspace", "testStats"}) {
+        for (String type : new String[]{null, " ", "workspace"}) {
             document.setDocType(type); Assertions.assertThrows(ObjectException.class, () -> current("document", "doc"));
         }
         assertReadOnly();

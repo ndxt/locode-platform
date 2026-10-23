@@ -41,7 +41,7 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    `locode` and its `references/live-mcp-progressive-workflow.md` through the current host
    (Web URI: `skill://locode/references/live-mcp-progressive-workflow.md`); do not reuse a stale stage.
 5. Commit saves a **backend draft, not a published version**. When testing is authorized, follow
-   [api-test-workflow.md](api-test-workflow.md) for direct probes or saved tests, actual response
+   [semantic-acceptance.md](semantic-acceptance.md) for direct probes, actual response
    semantics and readback after uncertain execution. Otherwise retain runtime acceptance as pending.
 
 ## Choose one route

@@ -1,4 +1,3 @@
-import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
@@ -59,19 +58,10 @@ export const LOCODE_DICTIONARY_CREATE_TOOL_NAME = 'mcp__locode_dictionary__creat
 export const LOCODE_DICTIONARY_UPDATE_TOOL_NAME = 'mcp__locode_dictionary__update';
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
-export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
-  'mcp__locode_test__read_api_test_context';
-export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
-export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
 export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
 export const LOCODE_API_SKELETON_TOOL_NAME = 'mcp__locode_api__skeleton';
 export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
   'mcp__locode_api__save_contract_metadata';
-export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
-  'mcp__locode_test__read_page_test_context';
-export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
-export const LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_page_test_cases';
-export const LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME = 'mcp__locode_test__run_saved_test_cases';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
 export const LOCODE_ARTIFACT_VALIDATE_TOOL_NAME = 'mcp__locode_artifact__validate';
 export const LOCODE_ARTIFACT_STAGE_TOOL_NAME = 'mcp__locode_artifact__stage';
@@ -352,7 +342,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
     description:
-      'Read the canonical Locode business ontology JSON Schema used by server-side validation. Use this for generators and local validation instead of maintaining a copied schema.',
+      'Read the canonical Locode ontology JSON Schema bundled with the shared TypeScript document validator. The IDE, ShenBi and offline checks use this same contract; no backend schema request or copied rules are needed.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -615,7 +605,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
     description:
-      'Read-only check of a module’s saved ontology files using the same backend rules as the IDE: structure, internal references, authorized sources, semantic consistency, implementation differences and requirements drift. Returns one report with rulesVersion, inputHash, generation, draftRevisions, sources and diagnostics. Errors block; warnings track incomplete or changed implementation and require no separate confirmation. Does not save, approve or publish the model.',
+      'Read-only document check using the same shared TypeScript rules as the IDE and offline Skill: structure, stable identities, internal references and semantic consistency. Reuses the existing workspace index and cached ontology bodies; does not load API or workflow bodies. Returns rulesVersion, inputHash, generation, draftRevisions, sources and diagnostics. Missing implementation is valid; existing unrecognized associations remain preserved pending verification. Does not save, approve or publish. Request ontology drift separately for external artifact facts.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -629,7 +619,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
     description:
-      'Detect source drift for a module ontology draft: deleted tables/columns/relations/APIs (broken), column type or API version changes (stale), requirement section content changes (info-level). Diagnostics only; never modifies the ontology.',
+      'Explicitly check ontology associations against available authorized workspace artifacts and requirement sections. Reuses the existing file index and read-through cache; bodies load only when needed. Unavailable, ambiguous or uncached facts remain unverified and are never treated as proof of deletion. Uses the shared TypeScript checker and preserves every association. Does not establish publication, execution authorization or runtime correctness.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -649,7 +639,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
     description:
-      'Stage the first native database ER design document only when the current application has no active tableDesign documents. Pass an actual moduleId, document name, optional workspace path and expectedNoDesignDocuments:true. This creates a reviewed empty V2 document stage with resources and tables empty; it does not select a database, save a document, create a table or execute DDL. Commit the returned original stage with artifact_commit, then independently read its exact fileId and select the saved document. The native commit atomically rechecks the complete application-wide candidate set and strict workspace revision; a stale discovery or existing document requires rediscovery. Preserve the original stage and operation receipt on unknown outcomes; never recreate or replay a write.',
+      'Stage the first empty native ER document only with zero tableDesign candidates. Reuse one existing document; ask the developer to choose among several. Read get_selection/list_design_documents first. This is not an update tool: never pass expectedNoDesignDocuments:false. Update an existing ER through Read/Edit and artifact validate/diff/stage/commit with its native docId. Creation requires name, actual moduleId and expectedNoDesignDocuments:true; path is optional. The stage has empty resources/tables and does not save a document, create a table or execute DDL. Commit the original stage, then independently read its exact fileId. Native commit rechecks application-wide absence and workspace revision. Preserve the original stage/receipt on unknown outcomes; never recreate or replay a write.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1053,7 +1043,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
     description:
-      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
+      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. PageSchema reads also return a workspace summary of navigation, refresh handlers, titles and dirty declarations; cross-tab behavior requires application-workspace integration tests. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1088,48 +1078,6 @@ const LOCODE_BASE_TOOLS: Array<{
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         offset: { type: 'integer', minimum: 0 },
       },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-    description:
-      'Read one Locode Gateway API draft for node-derived test-case generation, including method/path, request root, node summaries, return node, and existing embedded tests. Use this context to cover static structure, normal requests, request parameter placement, list/detail response shape, negative parameter validation, and write lifecycle cleanup.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
-    description:
-      'Validate one Locode Gateway API draft statically as a test case source, checking graph structure, port handles, control-flow pairing, required node config, and legacy expressions without running backend data.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-    description:
-      'Save API test cases into an existing draft. content.kind is api (runtime) or api-static (graph checks); read_api_test_context supplies the actual method/path. Replaces source:ai cases of submitted kinds by default and preserves manual/preset cases. GET uses query, body-root POST/PUT/PATCH uses raw JSON body. Enabled mutation success cases require AI_TEST data and cleanupSteps. Real Debug steps select step.fileId, or reuse the current target when omitted; path does not route to another API. Cross-API cleanup needs a confirmed existing fileId and method; never invent delete routes or create APIs solely for cleanup. Report unavailable cleanup. Negative cases must assert an error status or non-zero business code. Unknown fields and malformed nested values are rejected before backend IO.',
-    inputSchema: {
-      type: 'object',
-      $defs: apiTestCaseDefinitions,
-      properties: {
-        fileId: { type: 'string' },
-        replaceAiGenerated: { type: 'boolean' },
-        cases: apiTestCasesSchema,
-      },
-      required: ['fileId', 'cases'],
       additionalProperties: false,
     },
   },
@@ -1211,78 +1159,6 @@ const LOCODE_BASE_TOOLS: Array<{
         },
       },
       required: ['fileId', 'reviewedMetadata'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
-    description:
-      'Read one Locode PageSchema draft for schema-derived page test-case generation, including component labels, forms, table columns, dialogs, Gateway call data/params keys, optional workspace navigation/refresh/title/dirty declarations, and existing embedded tests. Cross-tab behavior requires application-workspace integration tests; a single-page runner does not establish it. Use this context to cover static structure, visibility, query/reset, table paging/sorting, modal/drawer flows, form validation/submission, delete confirmation, and Gateway payload assertions.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
-    description:
-      'Validate one Locode PageSchema draft statically as a test case source, checking schema shape, component contracts, event placement, forms, tables, dialogs, gateway calls, and AntD compatibility without running backend requests.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        path: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-    description:
-      'Save AI-generated page static and behavior test cases into dataStructure.tests for a PageSchema draft. By default replaces older source:ai cases of the same content kinds and preserves manual/preset cases. Page behavior cases must include valid steps; interaction steps need a locator, fill/select/check need value, and key assertion steps need expected data or another verifiable target.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        replaceAiGenerated: { type: 'boolean' },
-        cases: {
-          type: 'array',
-          minItems: 1,
-          items: {
-            type: 'object',
-            properties: {
-              caseId: { type: 'string' },
-              name: { type: 'string' },
-              enabled: { type: 'boolean' },
-              tags: { type: 'array', items: { type: 'string' } },
-              content: { type: 'object', additionalProperties: true },
-            },
-            required: ['name', 'content'],
-            additionalProperties: false,
-          },
-        },
-      },
-      required: ['fileId', 'cases'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-    description:
-      'Run saved Locode page/API test cases for one fileId or multiple targetIds, persist lastRun and Test Center stats, and return bounded structured failures for AI repair and rerun loops. Real Debug API steps select step.fileId, or reuse the current target when omitted; path is not cross-API routing. API and static cases can run headlessly; page behavior cases require the editor Test Center runtime and are reported as unsupported in stdio headless mode.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        fileId: { type: 'string' },
-        targetIds: { type: 'array', items: { type: 'string' } },
-        activate: { type: 'boolean' },
-        waitForCompletion: { type: 'boolean' },
-        timeoutMs: { type: 'number' },
-      },
       additionalProperties: false,
     },
   },

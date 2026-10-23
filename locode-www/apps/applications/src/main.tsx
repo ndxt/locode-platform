@@ -7,7 +7,11 @@ import '@shenbi/locode-runtime-components/dropdown-scrollbars.css';
 import 'antd-mobile/es/global';
 import './styles.css';
 import { App } from './App';
-import { ApplicationsLocaleProvider, bootstrapApplicationsLocale } from './locale';
+import {
+  ApplicationsLocaleProvider,
+  bootstrapApplicationsLocale,
+  configureApplicationsAntdStaticMethods,
+} from './locale';
 import { waitForNativeShellSession } from './shell-session';
 
 const container = document.getElementById('root');
@@ -19,6 +23,7 @@ if (!container) {
 void waitForNativeShellSession()
   .then(() => bootstrapApplicationsLocale())
   .then(() => {
+    configureApplicationsAntdStaticMethods();
     createRoot(container).render(
       <ApplicationsLocaleProvider>
         <RouterProvider router={createHashRouter([{ path: '*', element: <App /> }])} />

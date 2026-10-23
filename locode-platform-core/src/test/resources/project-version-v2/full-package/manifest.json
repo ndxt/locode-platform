@@ -197,28 +197,6 @@
     {
       "objectKey": {
         "kind": "document",
-        "portableKey": "singleton-testStats"
-      },
-      "scope": "PROJECT",
-      "sourceKey": {
-        "docId": "singleton-testStats"
-      },
-      "definitions": [
-        {
-          "state": "CURRENT",
-          "version": null,
-          "locations": [
-            {
-              "path": ".locode/documents/singletons/testStats.json",
-              "role": "BODY"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "objectKey": {
-        "kind": "document",
         "portableKey": "singleton-workspace"
       },
       "scope": "PROJECT",
@@ -1197,12 +1175,6 @@
       "sha256": "c057eceaa84a30c7e03c87075a381842f551737187ff146288c8b3a95dce62d2"
     },
     {
-      "path": ".locode/documents/singletons/testStats.json",
-      "bytes": 128,
-      "mediaType": "JSON",
-      "sha256": "d4aeac53848e7e4df04e8d6a7f7c0b5126734d966ba918e20d0ce4d973801056"
-    },
-    {
       "path": ".locode/ontology/published/ontology-project/1.json",
       "bytes": 184,
       "mediaType": "JSON",
@@ -1323,10 +1295,6 @@
       },
       {
         "kind": "document",
-        "portableKey": "singleton-testStats"
-      },
-      {
-        "kind": "document",
         "portableKey": "singleton-workspace"
       },
       {
@@ -1415,5 +1383,5 @@
       }
     ]
   },
-  "contentDigest": "1ef7c4794d072952a3cb0dce296352250709146249563776f2ae9e0814de0d7b"
+  "contentDigest": "367c06e06824ce113daf1d64ba17e13b7366a0a0371ff0d660513d3647833d87"
 }

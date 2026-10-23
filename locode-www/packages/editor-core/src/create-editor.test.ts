@@ -1153,7 +1153,7 @@ describe('createEditor', () => {
           await editor.commands.execute('tab.open', { fileId: `replacement-${i}` });
         else if (entry === 'workbench') {
           await editor.commands.execute('workbench.openView', {
-            viewId: 'test-center',
+            viewId: 'resource-details',
             label: '测试',
           });
           // Workbench previews replace only other workbench previews. Switching
@@ -1590,24 +1590,24 @@ describe('createEditor', () => {
     editor.eventBus.on('tab:closed', closed);
 
     await editor.commands.execute('workbench.openView', {
-      viewId: 'test-center',
-      label: 'API A · 用例',
+      viewId: 'resource-details',
+      label: 'API A · 详情',
       instanceId: 'api-a',
     });
     await editor.commands.execute('workbench.openView', {
-      viewId: 'test-center',
-      label: 'API B · 用例',
+      viewId: 'resource-details',
+      label: 'API B · 详情',
       instanceId: 'api-b',
     });
 
     expect(tabManager.getTabs()).toEqual([
       expect.objectContaining({
-        fileId: 'workbench:test-center:api-b',
+        fileId: 'workbench:resource-details:api-b',
         kind: 'workbench',
         isPreview: true,
       }),
     ]);
-    expect(closed).toHaveBeenCalledWith({ fileId: 'workbench:test-center:api-a' });
+    expect(closed).toHaveBeenCalledWith({ fileId: 'workbench:resource-details:api-a' });
   });
 
   it('tab.pin prevents a preview workbench tab from being replaced', async () => {
@@ -1622,22 +1622,22 @@ describe('createEditor', () => {
     });
 
     await editor.commands.execute('workbench.openView', {
-      viewId: 'test-center',
-      label: 'API A · 用例',
+      viewId: 'resource-details',
+      label: 'API A · 详情',
       instanceId: 'api-a',
     });
     await editor.commands.execute('tab.pin');
     await editor.commands.execute('workbench.openView', {
-      viewId: 'test-center',
-      label: 'API B · 用例',
+      viewId: 'resource-details',
+      label: 'API B · 详情',
       instanceId: 'api-b',
     });
 
     expect(tabManager.getTabs().map((tab) => tab.fileId)).toEqual([
-      'workbench:test-center:api-a',
-      'workbench:test-center:api-b',
+      'workbench:resource-details:api-a',
+      'workbench:resource-details:api-b',
     ]);
-    expect(tabManager.getTab('workbench:test-center:api-a')).toMatchObject({
+    expect(tabManager.getTab('workbench:resource-details:api-a')).toMatchObject({
       isPreview: false,
     });
   });

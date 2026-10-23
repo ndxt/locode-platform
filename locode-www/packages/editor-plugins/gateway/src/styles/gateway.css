@@ -758,16 +758,105 @@
   gap: 3px;
 }
 
+.gateway-sidebar--outline {
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  padding: 0;
+  gap: 0;
+}
+
+.gateway-sidebar--outline > .gateway-sidebar__section {
+  flex: 1;
+  min-height: 0;
+  gap: 0;
+}
+
+.gateway-sidebar--outline .gateway-outline {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 10px;
+}
+
+.gateway-outline__count {
+  display: inline-flex;
+  border: 0;
+  border-radius: 4px;
+  padding: 0;
+  background: transparent;
+}
+
+.gateway-outline__count .ant-tag {
+  margin-inline-end: 0;
+}
+
+.gateway-outline__count:focus-visible {
+  outline: 2px solid var(--color-primary, #4263eb);
+  outline-offset: 2px;
+}
+
+.gateway-outline-summary {
+  width: 320px;
+  max-width: calc(100vw - 64px);
+  max-height: min(420px, calc(100dvh - 160px));
+  overflow-y: auto;
+}
+
+.gateway-outline-summary__heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 320px;
+  max-width: calc(100vw - 64px);
+}
+
+.gateway-outline-summary__heading > span {
+  flex-shrink: 0;
+}
+
+.gateway-outline-summary__heading .sidebar-search {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  font-weight: 400;
+}
+
+.gateway-outline-summary__total {
+  color: var(--color-text-secondary, #64748b);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gateway-outline-summary__group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-end: 0;
+}
+
+.gateway-outline-summary .ant-collapse > .ant-collapse-item > .ant-collapse-header {
+  padding: 4px 8px;
+}
+
+.gateway-outline-summary .gateway-outline__label {
+  font-weight: 400;
+}
+
+.gateway-outline-summary .gateway-outline__row[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--color-primary, #4263eb) 12%, transparent);
+}
+
 .gateway-outline__branch {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
 }
 
 .gateway-outline__children {
   display: flex;
   flex-direction: column;
-  gap: 3px;
 }
 
 .gateway-outline__row {
@@ -775,7 +864,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 3px 5px;
+  padding: 0 5px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;
@@ -803,8 +892,6 @@
 }
 
 .gateway-outline__icon {
-  width: 20px;
-  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -820,7 +907,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
   flex: 1;
 }
 
@@ -1088,7 +1174,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 14px 14px 12px;
+  padding: 8px;
   border-bottom: 1px solid var(--color-border-ide);
   flex-shrink: 0;
 }
@@ -1182,10 +1268,9 @@
 .gateway-config-panel__body {
   flex: 1;
   overflow-y: auto;
-  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
 }
 
 .gateway-config-panel__empty {

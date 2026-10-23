@@ -32,7 +32,7 @@ Read only the matching resources; current component/node contracts remain the so
 | Changed artifact                       | Checklist / specialized acceptance                                                                                                    |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | DB metadata or structure               | `skill://locode-db/references/checklist.md`                                                                                           |
-| Gateway API                            | `skill://locode-api/references/checklist.md`; saved/executed tests use `skill://locode-api/references/api-test-workflow.md`           |
+| Gateway API                            | `skill://locode-api/references/checklist.md`; runtime checks use `skill://locode-api/references/semantic-acceptance.md`                 |
 | PageSchema                             | `skill://locode-page/references/checklist.md`; visible admin pages also use `locode-page-theme`                                       |
 | Mobile page                            | `skill://locode-mobile/references/checklist.md`                                                                                       |
 | Explicit React/TSX page                | `skill://locode-react-page/references/live-workflow.md`                                                                               |

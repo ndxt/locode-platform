@@ -43,7 +43,7 @@ class OntologyWriteControllerH2Test {
         Fixture fixture = new Fixture(); MockHttpServletRequest request = request("7");
         Mockito.doAnswer(call -> { fixture.write("draft"); return null; }).when(fixture.manager).saveDraft(Mockito.anyString(), Mockito.anyString(), Mockito.nullable(String.class), Mockito.any(), Mockito.anyLong(), Mockito.anyString());
         Mockito.when(fixture.manager.getMergedDraft("app", "module")).thenReturn(JSONObject.of("ontologyId", "model"));
-        Mockito.when(fixture.manager.stageDraft(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenAnswer(call -> fixture.result("stage"));
+        Mockito.when(fixture.manager.stageDraft(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any())).thenAnswer(call -> fixture.result("stage"));
         Mockito.when(fixture.manager.approveDraft(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenAnswer(call -> fixture.result("approve"));
         Mockito.when(fixture.candidates.save(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyLong(), Mockito.anyString(), Mockito.any(), Mockito.any())).thenAnswer(call -> fixture.result("candidate"));
         Mockito.when(fixture.candidates.decide(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyLong(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString())).thenAnswer(call -> fixture.result("decision"));

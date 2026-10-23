@@ -2591,11 +2591,6 @@
           "y": 2,
           "zoom": 1.1
         },
-        "tests": [
-          {
-            "name": "check"
-          }
-        ],
         "futureDocument": "keep"
       }
     },
@@ -3820,11 +3815,6 @@
       "y": 2,
       "zoom": 1.1
     },
-    "tests": [
-      {
-        "name": "check"
-      }
-    ],
     "futureDocument": "keep",
     "extProps": {
       "futureExt": true,

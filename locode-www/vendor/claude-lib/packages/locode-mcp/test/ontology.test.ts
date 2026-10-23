@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { ontologySchema } from '@shenbi/schema/ontology';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import {
   LOCODE_ARTIFACT_TOOLS,
@@ -49,12 +50,12 @@ test('candidate discovery shares internal and external pagination and cannot cha
   assert.equal(requests.length, 2);
 });
 
-test('ontology schema reads the canonical backend contract without application input', async () => {
-  const { service, requests, payload } = fixture();
+test('ontology schema returns the shared canonical contract without network access', async () => {
+  const { service, requests } = fixture();
   const result = await executeLocodeArtifactTool(service, SCHEMA, {});
-  assert.deepEqual(result, payload);
-  assert.equal(requests.length, 1);
-  assert.equal(requests[0]?.pathname, '/apis/app/ontology/meta/schema');
+  assert.deepEqual(result, ontologySchema);
+  assert.notEqual(result, ontologySchema);
+  assert.equal(requests.length, 0);
 });
 
 test('reviewed generation context uses a separate developer endpoint within configured application', async () => {

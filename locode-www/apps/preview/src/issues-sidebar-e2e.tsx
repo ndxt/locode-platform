@@ -1,4 +1,4 @@
-// Real shell and plugins, with fixture-only data and execution (no business service writes).
+// Real shell and task navigation with fixture-only data.
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ConfigProvider, theme } from 'antd';
@@ -7,7 +7,6 @@ import { AppShell } from '@shenbi/editor-ui';
 import type { TabState, FSTreeNode } from '@shenbi/editor-core';
 import type { PluginContext, EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
-import { createTestCenterInstance, type TestCaseDraft } from '@shenbi/editor-plugin-test-center';
 import { FileExplorer } from '@shenbi/editor-plugin-files';
 import { ResourcePublicationBadge } from './components/ResourcePublication';
 import type { ResourcePublicationTarget } from '../../locode-shell/src/locode/resource-publication';
@@ -37,41 +36,13 @@ const tree: FSTreeNode[] = [
   { id: 'api-1', type: 'file', fileType: 'api', name: '项目查询', path: '/项目查询.api.json' },
   { id: 'api-2', type: 'file', fileType: 'api', name: '项目筛选项', path: '/项目筛选项.api.json' },
 ];
-const cases: TestCaseDraft[] = [1, 2].map((n) => ({
-  caseId: `case-${n}`,
-  name: `查询验收 ${n}`,
-  targetFileId: `api-${n}`,
-  targetFileType: 'api',
-  enabled: true,
-  source: 'manual',
-  tags: [],
-  content: { kind: 'api', method: 'GET', executionMode: 'remoteDebug', expected: { status: 200 } },
-}));
-const docs: Record<string, Record<string, unknown>> = {
-  'api-1': { id: 'api-1', type: 'api-gateway', nodes: [], edges: [], tests: [cases[0]] },
-  'api-2': { id: 'api-2', type: 'api-gateway', nodes: [], edges: [], tests: [cases[1]] },
-  'page-1': {
-    id: 'page-1',
-    name: '项目列表',
-    body: { id: 'root', component: 'Container' },
-    tests: [],
-  },
-};
 const initialTab: TabState = {
   kind: 'workbench',
-  fileId: 'workbench:test-center:api-1',
-  fileName: '项目查询 · 用例',
-  viewId: 'test-center',
-  instanceId: 'api-1',
+  fileId: 'workbench:issues.list',
+  fileName: '任务列表',
+  viewId: 'issues.list',
   isDirty: false,
-  params: {
-    targetFileId: 'api-1',
-    targetFileType: 'api',
-    targetName: '项目查询',
-    targetPath: '/项目查询.api.json',
-  },
 };
-const instance = createTestCenterInstance();
 const issues = createIssuesPlugin();
 const noop = () => {};
 const files: EditorPluginManifest = {
@@ -125,7 +96,7 @@ const files: EditorPluginManifest = {
     ],
   },
 };
-const plugins = [instance.plugin, issues, files];
+const plugins = [issues, files];
 
 function Fixture() {
   const [tabs, setTabs] = useState<TabState[]>([initialTab]);
@@ -135,39 +106,12 @@ function Fixture() {
       backend: {
         applicationId: workspaceId,
         userCode: 'tester',
-        request: (async (path: string, options?: { method?: string; body?: unknown }) => {
+        request: (async (path: string) => {
           if (path.endsWith('/counts')) return { openCount: 2, closedCount: 1, totalCount: 3 };
           if (path.endsWith('/capabilities')) return { userCode: 'tester', canCreate: false };
           if (path.endsWith('/issues')) return { objList: [], pageDesc: { totalRows: 0 } };
-          if (path.startsWith('/dde/info/draft/'))
-            return { schemaProps: { gatewayEditorDocument: docs[path.split('/').pop()!] } };
-          if (path.startsWith('/page/info/draft/')) return { pageDefine: docs['page-1'] };
-          if (path.includes('testStats'))
-            return {
-              version: 1,
-              statsByTargetId: {
-                'api-1': { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
-                'api-2': { total: 1, enabled: 1, passed: 0, failed: 0, skipped: 0, notRun: 1 },
-              },
-            };
-          if (path === '/dde/info/draft' && options?.body) return options.body;
           return [];
         }) as never,
-      },
-      filesystem: {
-        createFile: async () => {
-          throw new Error('Fixture is read-only');
-        },
-        deleteFile: async () => {
-          throw new Error('Fixture is read-only');
-        },
-        listTree: async () => tree,
-        readFile: async (id) => docs[id]!,
-        writeFile: async (id, content) => {
-          docs[id] = content as Record<string, unknown>;
-        },
-        executeFile: async () =>
-          (await fetch('/__sidebar_fixture__/execute', { method: 'POST' })).json(),
       },
       commands: {
         execute: async (command, payload) => {

@@ -28,6 +28,10 @@ Resolve module ownership before dependent generation, and database resource and 
 choices separately. Reuse confirmed decisions and authorization; unresolved choices block only
 dependent work. These are developer workflows; Agent Bubble uses its application business tools.
 
+Use existing task authorization for direct API probes, manual page checks and structural
+validation, recording only the evidence layer actually checked. Preserve explicitly agreed
+verification obligations and failed/unknown results; missing evidence remains unverified.
+
 ## Scope And Inputs
 
 - Support requirements alone, a selected business model, or both. Resolve named inputs to real
@@ -173,7 +177,6 @@ Read the applicable file before the corresponding operation; do not preload the 
 | Naming, permissions or id conventions need detail                                               | `references/naming.md`                                                                                                                                                                                                                                                                                   |
 | Live artifact writes, external stdio large-file transport, failed/uncertain commits             | `references/live-mcp-progressive-workflow.md`: use its environment-specific transport and recovery branch                                                                                                                                                                                                |
 | Application dictionary creation or incremental update                                           | `references/dictionary-writes.md`: discover with `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`, then preview and confirm the reviewed write                                                                                                                                            |
-| Creating, running or repairing saved page/API tests                                             | `references/saved-test-workflow.md`: coverage, versioned readback and bounded repair/rerun                                                                                                                                                                                                               |
 | Existing metadata field generation/reference behavior changes                                   | Use `locode-db` and `mcp__locode_db__update_metadata_columns` to preview/review diffs before authorized `confirmWrite: true`; both `locode` and `locode-db` must be ready. Re-read DB context, then route code/display expressions through `locode-api` and system-picker bindings through `locode-page` |
 | Requirement spans artifacts, selected model drives generation, or semantic acceptance is needed | `references/cross-domain-acceptance.md`; reuse the existing plan and load only the next batch's evidence                                                                                                                                                                                                 |
 | Final review of a business set                                                                  | `references/checklist.md`; it routes only to the changed domains                                                                                                                                                                                                                                         |

@@ -17,11 +17,9 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
-import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.reverse.ReverseModelingManager;
 import net.locode.platform.ontology.service.*;
-import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -33,7 +31,7 @@ import java.util.function.Supplier;
 
 /**
  * 本体定义接口（M1：草稿读写 + 发布 + 版本查询）。
- * 语义校验、上下文检索与 MCP 工具在 M2/M3 接入；运行时对象查询与动作在 M5。
+ * 本体正文规则由前端共享模块执行；本接口保留存储、权限与版本一致性。
  */
 @Tag(name = "业务本体定义接口", description = "本体草稿读写、发布与版本查询")
 @Controller
@@ -47,12 +45,6 @@ public class OntologyDefineController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
-
-    @Autowired
-    private OntologyValidationReportService ontologyValidationReportService;
-
-    @Autowired
-    private OntologyDriftDetector ontologyDriftDetector;
 
     @Autowired
     private OntologyContextService ontologyContextService;
@@ -119,7 +111,8 @@ public class OntologyDefineController extends BaseController {
         return write(applicationId, moduleId, request, () -> {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, user, true);
-        JSONObject result = ontologyManager.stageDraft(applicationId, moduleId, body.getJSONObject("expectedRevisions"));
+        JSONObject result = ontologyManager.stageDraft(applicationId, moduleId, body.getJSONObject("expectedRevisions"),
+                body.getJSONObject("expectedDefinition"));
         logOperation(applicationId, "stage", "暂存本体设计评审：" + result.getString("reviewId"), user, request);
         return result;
         });
@@ -151,7 +144,7 @@ public class OntologyDefineController extends BaseController {
         return ontologyManager.getGenerationContext(applicationId, moduleId);
     }
 
-    @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + 编译检查 + "
+    @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + "
             + "API/页面存量清单（全部 inferred 候选，不写草稿）")
     @PostMapping("/reverse/preview/{applicationId}/{moduleId}")
     @WrapUpResponseBody
@@ -163,19 +156,6 @@ public class OntologyDefineController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, false);
         return reverseModelingManager.buildWizardPreview(applicationId, moduleId, serviceId);
-    }
-
-    @Operation(summary = "漂移检测", description = "核对草稿来源工件当前状态，产出 stale/broken 诊断"
-            + "（提示级，ADR-9：不阻断、不修改本体）")
-    @PostMapping("/draft/drift/{applicationId}/{moduleId}")
-    @WrapUpResponseBody
-    public List<OntologyDiagnostic> detectDrift(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModulePower(applicationId, moduleId, currentUser, false);
-        return ontologyDriftDetector.detect(applicationId, moduleId);
     }
 
     @Operation(summary = "语义上下文摘要", description = "已发布版本的紧凑对象/动作摘要，供 AI 意图检索；"
@@ -277,18 +257,6 @@ public class OntologyDefineController extends BaseController {
         return ontologyImpactService.analyzeElement(ontologyId, fromType, fromId);
     }
 
-    @Operation(summary = "只读检查本体", description = "当前文件正文覆盖保存版本，与同模块其他已保存文件合并；返回含输入指纹、修订与文件归属的统一报告，不保存或评审")
-    @PostMapping("/draft/validate/{applicationId}/{moduleId}")
-    @WrapUpResponseBody
-    public JSONObject validateDraft(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            @RequestBody(required = false) JSONObject body, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModulePower(applicationId, moduleId, currentUser, false);
-        return ontologyValidationReportService.validate(applicationId, moduleId, body);
-    }
-
     @Operation(summary = "读取合并后的本体草稿", description = "默认文档与全部分组文档合并为一个逻辑定义，不存在返回 null")
     @GetMapping("/draft/{applicationId}/{moduleId}")
     @WrapUpResponseBody
@@ -333,7 +301,7 @@ public class OntologyDefineController extends BaseController {
     }
 
     @Operation(summary = "发布本体", description = "合并草稿快照为新版本（不可变）并重建索引，同事务；"
-            + "使用统一诊断结果，error 级诊断阻断发布")
+            + "核对权限、已评审内容和草稿修订一致性")
     @PostMapping("/publish/{applicationId}/{moduleId}")
     @WrapUpResponseBody
     @Transactional

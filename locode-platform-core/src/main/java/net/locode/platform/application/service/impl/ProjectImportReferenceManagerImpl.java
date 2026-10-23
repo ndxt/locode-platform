@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.dto.ProjectImportBindingIndex;
@@ -93,7 +94,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             if (Boolean.TRUE.equals(definition.body().get("deleted"))) {
                 diagnostic(diagnostics, "source_deleted", source, "$.deleted", "ERROR"); continue;
             }
-            if ("document".equals(source.kind()) && Set.of("workspace", "testStats").contains(String.valueOf(definition.body().get("docType")))) {
+            if ("document".equals(source.kind()) && !ApplicationDocument.isFileDocType(String.valueOf(definition.body().get("docType")))) {
                 diagnostic(diagnostics, "singleton_context_preserved", source, "$", "INFO"); continue;
             }
             Binding own = index.get(source);

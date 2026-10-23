@@ -104,12 +104,6 @@
   opacity: 0.6;
 }
 
-.project-stats__kpi-with-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
 .project-stats__section {
   display: flex;
   flex-direction: column;
@@ -304,79 +298,6 @@
 
 .project-stats__runtime-metric.is-unassigned {
   --metric-color: #d97706;
-}
-
-/* 测试用例分段条（部分与整体） */
-.project-stats__segment {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.project-stats__segment-track {
-  display: flex;
-  width: 100%;
-  height: 10px;
-  border-radius: 5px;
-  overflow: hidden;
-  background: color-mix(in srgb, currentColor 8%, transparent);
-}
-
-.project-stats__segment-fill {
-  height: 100%;
-  min-width: 2px;
-}
-
-.project-stats__segment-fill.is-passed {
-  background: #31b77a;
-}
-
-.project-stats__segment-fill.is-failed {
-  background: #ef4444;
-}
-
-.project-stats__segment-fill.is-skipped {
-  background: #8b8fa3;
-}
-
-.project-stats__segment-fill.is-not-run {
-  background: #c3c8d4;
-}
-
-.project-stats__segment-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 11px;
-  opacity: 0.7;
-}
-
-.project-stats__segment-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.project-stats__segment-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.project-stats__segment-dot.is-passed {
-  background: #31b77a;
-}
-
-.project-stats__segment-dot.is-failed {
-  background: #ef4444;
-}
-
-.project-stats__segment-dot.is-skipped {
-  background: #8b8fa3;
-}
-
-.project-stats__segment-dot.is-not-run {
-  background: #c3c8d4;
 }
 
 @media (max-width: 700px) {

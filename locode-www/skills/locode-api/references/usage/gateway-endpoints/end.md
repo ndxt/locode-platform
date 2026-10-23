@@ -11,6 +11,9 @@ value. To return a whole existing dataset, preserve its type with a variable ref
 
 To construct an object, use a JSON object as `template.value` and put expressions in its fields:
 
+`value` must be the native JSON object, not a string containing JSON text such as
+`"value": "{\"objList\":\"=node_query\"}"`; that is a string result, not an object.
+
 ```json
 "returnData": {
   "__type__": "template",
@@ -18,6 +21,15 @@ To construct an object, use a JSON object as `template.value` and put expression
     "id": "=save_payload.id",
     "status": "=save_payload.status"
   }
+}
+```
+
+For an array-producing query, preserve the array type when wrapping it in `objList`:
+
+```json
+"returnData": {
+  "__type__": "template",
+  "value": { "objList": "=node_query" }
 }
 ```
 

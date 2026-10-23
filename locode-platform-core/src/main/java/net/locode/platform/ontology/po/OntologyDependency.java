@@ -61,6 +61,6 @@ public class OntologyDependency implements Serializable {
     private String requiredVersion;
 
     @Column(name = "VERIFICATION_STATE")
-    @Schema(title = "验证状态", description = "verified/stale/broken")
+    @Schema(title = "验证状态", description = "declared/stale/broken：声明索引不代表已验证工件")
     private String verificationState;
 }

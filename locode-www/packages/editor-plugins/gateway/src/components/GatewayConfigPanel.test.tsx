@@ -27,6 +27,32 @@ function createGatewayNode(
 }
 
 describe('GatewayConfigPanel', () => {
+  it.each([
+    ['sql-query', 'lucide-database', '#f59e0b'],
+    ['query', 'lucide-search', '#f59e0b'],
+    ['sql-run', 'lucide-play', '#f59e0b'],
+    ['http', 'lucide-globe', '#3b82f6'],
+    ['user-filter', 'lucide-funnel', '#64748b'],
+    ['branch', 'lucide-git-branch', '#ec4899'],
+  ] as const)(
+    'shows the %s contract icon and color in its property header',
+    (kind, icon, color) => {
+      const onUpdateConfig = vi.fn();
+      const { container } = render(
+        <GatewayConfigPanel
+          selectedNode={createGatewayNode(kind, {})}
+          onUpdateConfig={onUpdateConfig}
+        />,
+      );
+      const headerIcon = container.querySelector(
+        '.gateway-config-panel__header .gateway-config-panel__icon',
+      );
+      expect(headerIcon?.querySelector(`svg.${icon}`)).toBeInTheDocument();
+      expect(headerIcon).toHaveStyle({ backgroundColor: color });
+      expect(onUpdateConfig).not.toHaveBeenCalled();
+    },
+  );
+
   it('通过 SetterPanel 渲染 script 的后端字段，并通过 code 弹窗确认回写 scriptText', async () => {
     const onUpdateConfig = vi.fn();
 

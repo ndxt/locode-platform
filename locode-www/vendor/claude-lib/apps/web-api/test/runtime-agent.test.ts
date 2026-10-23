@@ -351,6 +351,38 @@ test('runtime agent default profile follows configured runtime model options', a
   assert.match(instructions.systemInstructionMarkdown ?? '', /不猜测、不编造/);
 });
 
+test('only the default profile is synthesized and explicitly stored profiles remain available', async () => {
+  const app = createRuntimeAgentRouter({ streamModel: async function* () {} });
+  assert.equal((await app.request('/profiles/default/instructions')).status, 200);
+  assert.equal((await app.request('/profiles/custom-agent/instructions')).status, 404);
+  const restored = createRuntimeAgentRouter({
+    persistedState: {
+      profiles: [
+        {
+          id: 'custom-agent',
+          applicationId: 'demo-app',
+          name: '应用助手',
+          systemInstructionMarkdown: '使用当前应用已发布的参数合同。',
+          knowledgeBaseRefs: [],
+          model: 'test-model',
+          uploadPolicy: { enabled: true, maxFiles: 2, accept: '.txt' },
+          toolAllowlist: [],
+          sessionPolicy: { persistByUser: true },
+        },
+      ],
+    },
+    streamModel: async function* () {},
+  });
+  const response = await restored.request(
+    '/profiles/custom-agent/instructions?applicationId=demo-app',
+  );
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    profileId: 'custom-agent',
+    systemInstructionMarkdown: '使用当前应用已发布的参数合同。',
+  });
+});
+
 test('runtime agent validates selected session model against runtime model options', async () => {
   const app = createRuntimeAgentRouter({
     profiles: [
@@ -776,7 +808,24 @@ test('runtime agent system prompt includes profile instructions', () => {
   assert.match(prompt, /必须依据知识库回答/);
   assert.match(prompt, /Current date: 2026-07-03/);
   assert.match(prompt, /today\/今天, tomorrow\/明天, the day after tomorrow\/后天/);
-  assert.match(prompt, /convert resolved dates to YYYY-MM-DD/);
+  assert.match(prompt, /date uses YYYY-MM-DD; date-time uses a complete ISO 8601 timestamp/);
+  assert.match(prompt, /appropriate offset for the declared business timezone/);
+  assert.match(
+    prompt,
+    /examples, sample dates and input placeholders.*never current dates or defaults/,
+  );
+  assert.match(prompt, /map every known or clearly inferred fact into the exact field names/);
+  assert.match(prompt, /Put those facts in the tool values, not only in prose/);
+  assert.match(prompt, /matching the supplied facts to the current contract descriptions/);
+  assert.match(prompt, /Respect an explicit user choice; never default to the first option/);
+  assert.match(
+    prompt,
+    /ask a focused clarification rather than inventing a business classification/,
+  );
+  assert.match(prompt, /persisted values and validationIssues/);
+  assert.match(prompt, /Do not invent working hours or propose fixed start\/end times/);
+  assert.match(prompt, /retain that date and all other known values/);
+  assert.match(prompt, /ask only for the missing time components/);
 });
 
 test('runtime agent only injects relevant knowledge documents into prompts', async () => {

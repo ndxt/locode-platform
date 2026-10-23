@@ -4,16 +4,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.zaxxer.hikari.HikariDataSource;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.ontology.binding.DdeActionContractMapper;
-import net.locode.platform.ontology.binding.DdeOntologyBindingAdapter;
-import net.locode.platform.ontology.binding.PageOntologyBindingAdapter;
-import net.locode.platform.ontology.binding.WorkflowOntologyBindingAdapter;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.workflow.dao.FlowInfoDao;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,22 +45,15 @@ class OntologyPilotSourceTest {
             OptApiInfoDao apiDao = new OptApiInfoDao(); apiDao.setDataSource(source);
             FlowInfoDao flowDao = new FlowInfoDao(); flowDao.setDataSource(source);
             PageDefineDao pageDao = new PageDefineDao(); pageDao.setDataSource(source);
-            DdeOntologyBindingAdapter dde = new DdeOntologyBindingAdapter();
-            ReflectionTestUtils.setField(dde, "optApiInfoDao", apiDao);
-            ReflectionTestUtils.setField(dde, "contractMapper", new DdeActionContractMapper());
-            WorkflowOntologyBindingAdapter workflow = new WorkflowOntologyBindingAdapter();
-            ReflectionTestUtils.setField(workflow, "flowInfoDao", flowDao);
-            PageOntologyBindingAdapter pages = new PageOntologyBindingAdapter();
-            ReflectionTestUtils.setField(pages, "pageDefineDao", pageDao);
             String queryId = query.get("OPT_API_ID").toString();
             String writeId = write.get("OPT_API_ID").toString();
             String flowId = selectedFlow.get("FLOW_CODE").toString();
             String flowVersion = selectedFlow.get("FLOW_VERSION").toString();
-            Assertions.assertTrue(dde.isImplementationAvailable(queryId));
-            Assertions.assertTrue(dde.isImplementationAvailable(writeId));
-            Assertions.assertNotNull(dde.getApiContract(queryId));
-            Assertions.assertNotNull(dde.getApiContract(writeId));
-            Assertions.assertEquals(6, dde.getApiContract(queryId).getJSONArray("parameters").size());
+            Assertions.assertNotNull(apiDao.getObjectById(queryId));
+            Assertions.assertNotNull(apiDao.getObjectById(writeId));
+            Assertions.assertNotNull(new DdeActionContractMapper().toContract(apiDao.getObjectById(queryId)));
+            Assertions.assertNotNull(new DdeActionContractMapper().toContract(apiDao.getObjectById(writeId)));
+            Assertions.assertEquals(6, new DdeActionContractMapper().toContract(apiDao.getObjectById(queryId)).getJSONArray("parameters").size());
             var writeApi = apiDao.getObjectById(writeId);
             Assertions.assertEquals("G", writeApi.getTaskType(), "HTTP method must not determine command risk");
             String writes = writeApi.getDataOptDescJson().toJSONString().toLowerCase(java.util.Locale.ROOT);
@@ -76,12 +65,12 @@ class OntologyPilotSourceTest {
             Assertions.assertTrue(pageDao.getObjectById("a0b6fae9").getDataStructure().toJSONString().contains("b59cc36ffe14"));
             Assertions.assertTrue(flowDao.getFlowDefineById(flowId, Integer.parseInt(flowVersion))
                     .getFlowJsonDesc().toJSONString().contains("a0b6fae9"));
-            Assertions.assertNotNull(dde.getApiPublishTimeText(queryId));
-            Assertions.assertTrue(workflow.isVersionAvailable(flowId, flowVersion));
-            Assertions.assertFalse(workflow.isVersionAvailable(flowId, "2147483647"));
-            Assertions.assertTrue(pages.isProjectionAvailable(registration.get("PAGE_ID").toString()));
-            Assertions.assertFalse(dde.isImplementationAvailable("ontology_missing_test_source"));
-            Assertions.assertFalse(pages.isProjectionAvailable("ontology_missing_test_source"));
+            Assertions.assertNotNull(apiDao.getApiPublishTime(queryId));
+            Assertions.assertTrue(flowDao.getFlowDefineById(flowId, Integer.parseInt(flowVersion)) != null);
+            Assertions.assertFalse(flowDao.getFlowDefineById(flowId, Integer.MAX_VALUE) != null);
+            Assertions.assertTrue(pageDao.getObjectById(registration.get("PAGE_ID").toString()) != null);
+            Assertions.assertFalse(apiDao.getObjectById("ontology_missing_test_source") != null);
+            Assertions.assertFalse(pageDao.getObjectById("ontology_missing_test_source") != null);
             JSONObject report = new JSONObject().fluentPut("applicationId", app)
                     .fluentPut("publishedActiveApiCount", apiRows.size())
                     .fluentPut("publishedPageCount", pageRows.size())

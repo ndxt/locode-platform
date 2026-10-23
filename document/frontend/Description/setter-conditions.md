@@ -24,3 +24,5 @@
 | Table | pagination可以是false或object；结构化编辑开关必须使用相同条件语义 |
 
 规则与默认值应在schema/contracts/page、mobile、gateway对应文件维护，不能在配置面板复制业务判断。新增条件同步检查dependsOn字段是否存在、默认值、隐藏reset、required/commandEnum诊断和行内行为。验证入口为contract-visibility、prop-structure、SetterPanel、GatewayConfigPanel与gateway-diagnostics现有测试。
+
+对象、数组及 any 属性的模板编辑保留 JSON 容器类型：已有结构化 `template.value` 按 JSON 回显，输入 JSON 对象或数组后按原生结构保存，字段中的 `=expr` 留给运行时求值。普通字符串与公式保持字符串，非法 JSON 使用现有字段错误提示并保留编辑内容，不覆盖原值。Gateway End 组装列表返回值用 `{"__type__":"template","value":{"objList":"=node_query"}}`；将整个对象写成 `={...}` 或 JSON 文本字符串都不是同一种返回值。此处复用现有类型解析及错误处理，不增加引擎状态或恢复机制。

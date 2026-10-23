@@ -28,17 +28,11 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
     private static final Set<String> COMMON_METHODS =
             Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
     private static final Pattern ONTOLOGY_READ_PATH = Pattern.compile(
-            "/app/ontology/(?:meta/schema|candidates/[^/]+/[^/]+(?:/[^/]+)?"
+            "/app/ontology/(?:candidates/[^/]+/[^/]+(?:/[^/]+)?"
                     + "|draft/generation-context/[^/]+/[^/]+|context/summary/[^/]+"
                     + "|context/(?:scope|full|neighborhood)/[^/]+/[^/]+)");
-    private static final Pattern ONTOLOGY_DIAGNOSTIC_PATH = Pattern.compile(
-            "/app/ontology/draft/(?:validate|drift)/[^/]+/[^/]+");
     private static final Pattern TABLE_DESIGN_VALIDATION_PATH = Pattern.compile(
             "/app/document/validate-table-design/[A-Za-z0-9_-]+");
-    private static final Pattern TEST_STATS_PATH = Pattern.compile(
-            "/app/document/test-stats/[^/]+/[^/]+");
-    private static final Pattern APPLICATION_TEST_STATS_PATH = Pattern.compile(
-            "/app/document/[A-Za-z0-9_-]+/testStats");
     private static final Pattern WORKSPACE_OPERATION_PATH = Pattern.compile(
             "/app/workspace/[A-Za-z0-9_-]+/operations/[A-Za-z0-9_-]+");
     private static final Pattern WORKSPACE_RESOLUTION_PATH = Pattern.compile(
@@ -160,19 +154,9 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (path.startsWith("/dde/info/published")) {
             return "GET".equals(method) && PUBLISHED_API_CONTRACT_PATH.matcher(path).matches();
         }
-        // MCP only consumes ontology context and diagnostics; publication/review writes stay excluded.
+        // Document checks run in shared TypeScript. Only published/reviewed context is read here.
         if (startsWithPath(path, "/app/ontology")) {
-            return ("GET".equals(method) && ONTOLOGY_READ_PATH.matcher(path).matches())
-                    || ("POST".equals(method) && ONTOLOGY_DIAGNOSTIC_PATH.matcher(path).matches());
-        }
-        // Saving/running MCP test cases updates this target's stats, with application write checks downstream.
-        if (TEST_STATS_PATH.matcher(path).matches()) {
-            return "PUT".equals(method);
-        }
-        // Acceptance reads the complete statistics before/after running a selected target.
-        // The document controller still checks access to this exact application.
-        if (APPLICATION_TEST_STATS_PATH.matcher(path).matches()) {
-            return "GET".equals(method);
+            return "GET".equals(method) && ONTOLOGY_READ_PATH.matcher(path).matches();
         }
         // This exact development diagnostic remains subject to application and source authorization.
         if (TABLE_DESIGN_VALIDATION_PATH.matcher(path).matches()) return "POST".equals(method);

@@ -28,7 +28,7 @@ describe('workflow presentation locale and authored data', () => {
     const codes = FLOW_INSTANCE_NODE_STATE_OPTIONS.map((option) => option.value);
     await changeLanguage('en-US');
     expect(buildFlowPaletteAssets()[0]?.assets[0]?.name).toBe('Start');
-    expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('Normal');
+    expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('In Progress');
     for (const definition of FLOW_NODE_DEFINITIONS) {
       const display = getFlowNodePresentation(definition);
       expect(display.label).not.toMatch(/[\u3400-\u9fff]/);
@@ -38,7 +38,7 @@ describe('workflow presentation locale and authored data', () => {
     const custom = { ...FLOW_NODE_DEFINITIONS[0]!, label: '用户自定义', description: '用户说明' };
     expect(getFlowNodePresentation(custom)).toMatchObject(custom);
     await changeLanguage('zh-CN');
-    expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('正常');
+    expect(FLOW_INSTANCE_NODE_STATE_CONFIG.N?.text).toBe('办理中');
     expect(FLOW_INSTANCE_NODE_STATE_OPTIONS.map((option) => option.value)).toEqual(codes);
     expect(JSON.stringify(FLOW_NODE_DEFINITIONS)).toBe(canonical);
   });

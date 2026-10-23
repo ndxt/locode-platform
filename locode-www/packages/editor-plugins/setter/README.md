@@ -9,6 +9,8 @@
 - `SetterPanel`
 - `ActionPanel`
 
+通用属性表单不再附加 `p-2` 内边距，外层 Inspector 或浮动配置面板负责整体留白。
+
 宿主可通过 `SetterDiagnosticPresentationContext` 或 `SetterPanel.showStaticDiagnostics` 控制派生的静态字段诊断展示（如选项为空或旧值不在选项中）。该内部 UI 能力不修改字段值或校验结果；命令加载失败、属性解析失败仍显示，不增加插件协议。
 
 `typedValue` setter 可通过 `commandId` / `commandPayload` 为常量模式提供命令型下拉，复用 `commandEnum` 的加载、缓存和错误展示。模板、变量等动态模式不调用选项命令，继续保留原始 typed value。

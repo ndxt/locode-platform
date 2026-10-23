@@ -214,7 +214,6 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.ontology-studio',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
-      'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.runtime-monitor',
@@ -239,7 +238,6 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.ontology-studio',
       'dictionary',
       'permission',
-      'shenbi.plugin.test-center',
       'local.claude-code-agent.locode',
       'shenbi.plugin.ai-usage',
       'shenbi.plugin.runtime-monitor',
@@ -344,7 +342,7 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
-  it('保留 MCP 桥接，测试中心独立位于任务和 Git 之间', () => {
+  it('保留 MCP 桥接及任务与 Git 导航', () => {
     const context = createContext('shell');
     context.locode = { applicationId: 'app-1' };
     context.mcpActivityController = {
@@ -356,35 +354,20 @@ describe('preview-plugin-registry', () => {
     const activity = manifests.flatMap((manifest) => manifest.contributes?.activityBarItems ?? []);
     expect(activity.find((item) => item.id === 'sitemap')).toBeUndefined();
     expect(activity.find((item) => item.id === 'debug')).toBeUndefined();
-    const testCenter = manifests.find((manifest) => manifest.id === 'shenbi.plugin.test-center');
-    expect(testCenter?.contributes?.activityBarItems?.[0]).toMatchObject({
-      id: 'test-center.activity',
-      relatedViewIds: ['test-center'],
-      target: { type: 'workbenchMode', modeId: 'ide', panelId: 'test-center' },
-    });
-    expect(testCenter?.contributes?.primaryPanels?.[0]).toMatchObject({
-      id: 'test-center',
-      keepAlive: true,
-    });
-    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).not.toContain(
-      'test-center',
-    );
     const mainActivityIds = activity
       .filter((item) => item.section === 'main' && !item.hidden)
       .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
       .map((item) => item.id);
     const issuesIndex = mainActivityIds.indexOf('issues.activity');
     expect(issuesIndex).toBeGreaterThanOrEqual(0);
-    expect(mainActivityIds.slice(issuesIndex, issuesIndex + 3)).toEqual([
+    expect(mainActivityIds.slice(issuesIndex, issuesIndex + 2)).toEqual([
       'issues.activity',
-      'test-center.activity',
       'project-version',
     ]);
     const views = manifests
       .flatMap((manifest) => manifest.contributes?.workbenchViews ?? [])
       .map((view) => view.id);
     expect(views).not.toContain('application-map.workspace');
-    expect(views).toContain('test-center');
     expect(views).toContain('mcp-activity.conflict-diff');
     expect(
       manifests.find((manifest) => manifest.id === 'shenbi.plugin.mcp-activity')?.contributes
@@ -431,7 +414,6 @@ describe('preview-plugin-registry', () => {
       'issues.list',
       'issues.stats',
       'project-version',
-      'test-center',
     ]);
     expect(
       views

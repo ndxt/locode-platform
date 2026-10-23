@@ -34,6 +34,206 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
+  it('retains native document module ownership through cached snapshots and incremental metadata without body reads', async () => {
+    const projectId = 'ontology-native-module';
+    let revision = '1';
+    let moduleId = 'sales';
+    const node = () => ({
+      id: 'model',
+      remoteId: 'native-model',
+      remoteModuleId: moduleId,
+      type: 'file',
+      fileType: 'ontology',
+      docType: 'ontology',
+      name: 'Group',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      nodeRevision: revision,
+      contentRevision: '1',
+    });
+    const request = vi.fn(async (path: string) => {
+      if (path.endsWith('/snapshot'))
+        return {
+          applicationId: projectId,
+          generation: '0',
+          projectRevision: '0',
+          mode: 'v2',
+          revision,
+          minRetainedRevision: '0',
+          fileTree: { version: 1, applicationId: projectId, nodes: [node()] },
+          workspaceSync: { protocolVersion: 2, mode: 'v2', revision, minRetainedRevision: '0' },
+        };
+      if (path.endsWith('/changes'))
+        return {
+          applicationId: projectId,
+          generation: '0',
+          projectRevision: '0',
+          mode: 'v2',
+          revision,
+          minRetainedRevision: '0',
+          resetRequired: false,
+          changes: [
+            {
+              revision,
+              operationId: 'native-metadata',
+              transactionId: 'native-metadata',
+              touchedNodeIds: ['model'],
+              nodes: [node()],
+              deletedNodeIds: [],
+              operations: [],
+            },
+          ],
+        };
+      throw new Error(`Unexpected network read: ${path}`);
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: projectId }),
+      client: { request } as unknown as LocodeApiClient,
+      scopeKey: projectId,
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+      expect((await adapter.listTree(projectId))[0]).toMatchObject({
+        remoteModuleId: 'sales',
+        contentCached: false,
+      });
+      moduleId = 'support';
+      revision = '2';
+      await adapter.requestRemotePull(projectId);
+      expect((await adapter.listTree(projectId))[0]).toMatchObject({
+        remoteModuleId: 'support',
+        contentCached: false,
+      });
+      expect(
+        request.mock.calls.some(
+          ([path]) => path.includes('contents:batch') || path.includes('/document/'),
+        ),
+      ).toBe(false);
+    } finally {
+      adapter.dispose();
+    }
+  });
+
+  it.each([
+    { cachedVersion: 2, resume: 'restart' },
+    { cachedVersion: 3, resume: 'restart' },
+    { cachedVersion: 2, resume: 'pull' },
+    { cachedVersion: 3, resume: 'pull' },
+  ] as const)(
+    'refreshes unconfirmed module metadata at an unchanged revision ($cachedVersion, $resume)',
+    async ({ cachedVersion, resume }) => {
+      const projectId = `ontology-module-upgrade-${cachedVersion}-${resume}`;
+      let enriched = false;
+      const node = {
+        id: 'model',
+        remoteId: 'native-model',
+        type: 'file',
+        fileType: 'ontology',
+        docType: 'ontology',
+        name: 'Group',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+        nodeRevision: '1',
+        contentRevision: '1',
+      };
+      const request = vi.fn(async (path: string) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId: projectId,
+            generation: '0',
+            projectRevision: '0',
+            mode: 'v2',
+            revision: '1',
+            minRetainedRevision: '0',
+            fileTree: {
+              version: 1,
+              applicationId: projectId,
+              nodes: [{ ...node, ...(enriched ? { remoteModuleId: '' } : {}) }],
+            },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '1',
+              minRetainedRevision: '0',
+            },
+          };
+        if (path.includes('/changes'))
+          return {
+            applicationId: projectId,
+            generation: '0',
+            projectRevision: '0',
+            mode: 'v2',
+            revision: '1',
+            resetRequired: false,
+            changes: [],
+          };
+        throw new Error(`Unexpected body request: ${path}`);
+      });
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+      const read = vi.spyOn(baseVfs, 'readFile');
+      const create = () =>
+        new LocodeSyncedVfsAdapter({
+          applicationId: projectId,
+          baseVfs,
+          client: { request } as unknown as LocodeApiClient,
+          scopeKey: projectId,
+        });
+      let adapter = create();
+      try {
+        await adapter.initialize(projectId);
+        await adapter.getSyncSummary(projectId);
+        expect(
+          await baseVfs.getWorkspaceMeta(projectId, 'workspace-sync:api-metadata-version'),
+        ).toBe(2);
+        // Reproduce both an ordinary incomplete upgrade and a cache incorrectly
+        // marked complete before the backend supplied native ownership.
+        await baseVfs.putWorkspaceMeta(projectId, {
+          key: 'workspace-sync:api-metadata-version',
+          value: cachedVersion,
+          updatedAt: 1,
+        });
+        enriched = true;
+        request.mockClear();
+        if (resume === 'restart') {
+          adapter.dispose();
+          adapter = create();
+          await adapter.initialize(projectId);
+          await adapter.getSyncSummary(projectId);
+        } else await adapter.requestRemotePull(projectId);
+        expect((await adapter.listTree(projectId))[0]).toMatchObject({
+          remoteModuleId: '',
+          contentCached: false,
+        });
+        expect(
+          await baseVfs.getWorkspaceMeta(projectId, 'workspace-sync:api-metadata-version'),
+        ).toBe(3);
+        expect(request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
+        expect(read).not.toHaveBeenCalled();
+
+        const cachedTree = vi.spyOn(baseVfs, 'listTree');
+        cachedTree.mockRejectedValueOnce(new Error('Cached inventory unavailable'));
+        await expect(adapter.requestRemotePull(projectId)).rejects.toThrow(
+          'Cached inventory unavailable',
+        );
+        cachedTree.mockRestore();
+        adapter.dispose();
+        request.mockClear();
+        adapter = create();
+        await adapter.initialize(projectId);
+        await adapter.getSyncSummary(projectId);
+        expect(request.mock.calls.some(([path]) => path.endsWith('/snapshot'))).toBe(false);
+        expect((await adapter.listTree(projectId))[0]?.remoteModuleId).toBe('');
+      } finally {
+        adapter.dispose();
+        baseVfs.dispose();
+      }
+    },
+  );
+
   it('coordinates database table maintenance with inactive and in-flight editor protection without body reads', async () => {
     const projectId = 'database-protection';
     const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
@@ -287,7 +487,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     }
   });
 
-  it.each([0, 1])(
+  it.each([0, 1, 2])(
     'backfills metadata version %i after backend upgrade without reading API bodies',
     async (oldVersion) => {
       const projectId = `api-metadata-upgrade-${oldVersion}`;

@@ -11,17 +11,27 @@ Use this for the common case where a fragment is enabled when one parameter is n
 Examples:
 
 ```sql
+[:name | and u.user_name = :name]
 [userName:(like)userNameLike| and u.user_name like :userNameLike]
 [loginName:name| and u.login_name = :name]
 [status| and u.status is not null]
 [:status| and u.status = :status]
 ```
 
+- `[:name | ... :name]` is the shortest same-name check-and-bind form: enable the fragment
+  when `name` is non-empty and bind it as SQL parameter `:name`.
+- The single `|` separates the parameter descriptor from the SQL fragment. `:` introduces a
+  SQL binding or a source-to-alias mapping; it does not replace `|`.
 - `[userName:(like)userNameLike| ... :userNameLike]`: if configured source `userName` is non-empty,
   pretreat it with `like` and bind the distinct SQL alias `:userNameLike`.
 - `[loginName:name| ... :name]`: if `loginName` is non-empty, bind it as SQL param `name`.
-- `[status| ...]`: if `status` is non-empty, enable a fixed SQL fragment without adding a param.
+- `[status| ...]`: only check whether `status` is non-empty; enable the SQL fragment without
+  declaring a binding. Use `[:status| ... :status]` when the fragment needs that SQL parameter.
 - `[:status| ... :status]`: if `status` is non-empty, bind it as `:status`.
+
+An ordinary enabled fragment is appended as written; the engine does not insert `WHERE` or
+`AND`. Supply them in the surrounding SQL or inside the fragment, as in `where 1=1` followed
+by `[:name | and u.user_name = :name]`.
 
 ## Recommended List Filter Example
 

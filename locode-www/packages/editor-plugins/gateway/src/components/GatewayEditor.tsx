@@ -35,18 +35,9 @@ function getDocumentSignature(document: GatewayDocumentSchema): string {
 }
 
 function stripGatewayViewport(document: GatewayDocumentSchema): GatewayDocumentSchema {
-  return {
-    id: document.id,
-    name: document.name,
-    type: document.type,
-    nodes: document.nodes,
-    edges: document.edges,
-    ...(document.params ? { params: document.params } : {}),
-    ...(document.extProps ? { extProps: document.extProps } : {}),
-    ...(document.contextSchema ? { contextSchema: document.contextSchema } : {}),
-    ...(document.meta ? { meta: document.meta } : {}),
-    ...(document.tests ? { tests: document.tests } : {}),
-  };
+  const content = { ...document };
+  delete content.viewport;
+  return content;
 }
 
 function parseJsonObject(source: string): Record<string, unknown> {
@@ -608,6 +599,7 @@ export function GatewayEditor({
           const currentDocument = lastLocalDocumentRef.current ?? history.document;
           const normalizedDocument = stripGatewayViewport(
             applyGatewayMetaToDocument({
+              ...currentDocument,
               ...nextDocument,
               ...(currentDocument.extProps ? { extProps: currentDocument.extProps } : {}),
             }),
@@ -619,7 +611,6 @@ export function GatewayEditor({
         documentParams={history.document.params}
         documentContextSchema={history.document.contextSchema}
         documentMeta={history.document.meta}
-        documentTests={history.document.tests}
         onDocumentParamsChange={(nextParams) => {
           const currentDoc = lastLocalDocumentRef.current ?? history.document;
           const nextDocument: GatewayDocumentSchema = applyGatewayMetaToDocument({

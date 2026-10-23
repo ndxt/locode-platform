@@ -183,24 +183,24 @@ describe('EditorTabs', () => {
         tabs={[
           {
             kind: 'workbench',
-            fileId: 'workbench:test-center:api-1',
-            viewId: 'test-center',
+            fileId: 'workbench:resource-details:api-1',
+            viewId: 'resource-details',
             instanceId: 'api-1',
-            fileName: 'API 1 · 用例',
+            fileName: 'API 1 · 详情',
             isDirty: false,
             isPreview: true,
           },
         ]}
-        activeTabId="workbench:test-center:api-1"
+        activeTabId="workbench:resource-details:api-1"
         onPinTab={onPinTab}
       />,
     );
 
-    const label = screen.getByText('API 1 · 用例');
+    const label = screen.getByText('API 1 · 详情');
     expect(label).toHaveClass('italic');
 
     fireEvent.doubleClick(label.closest('.group')!);
 
-    expect(onPinTab).toHaveBeenCalledWith('workbench:test-center:api-1');
+    expect(onPinTab).toHaveBeenCalledWith('workbench:resource-details:api-1');
   });
 });

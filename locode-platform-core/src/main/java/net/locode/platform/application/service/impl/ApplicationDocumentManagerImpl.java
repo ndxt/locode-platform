@@ -47,6 +47,12 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Override
     @Transactional(readOnly = true)
+    public List<ApplicationDocument> listDocumentModuleMetadata(String applicationId) {
+        return applicationDocumentDao.listModuleMetadataByApplication(applicationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType) {
         Map<String, JSONObject> result = new HashMap<>();
         for (ApplicationDocument doc : applicationDocumentDao.listDocumentsWithContent(applicationId, docType)) {
@@ -160,23 +166,6 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (StringUtils.isNotBlank(moduleId)) {
             projectWriteTargetResolver.assertCreationScope(applicationId, applicationId, moduleId);
         }
-    }
-
-    @Override
-    public void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode) {
-        if (StringUtils.isBlank(targetId) || statistics == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "测试目标和统计信息不能为空");
-        }
-        ApplicationDocument document = lockDocument(applicationId, null, ApplicationDocument.DOC_TYPE_TEST_STATS, null);
-        JSONObject content = StringUtils.isBlank(document.getDocContent()) ? new JSONObject() : JSON.parseObject(document.getDocContent());
-        JSONObject targets = content.getJSONObject("statsByTargetId");
-        if (targets == null) targets = new JSONObject();
-        targets.put(targetId, statistics);
-        content.put("statsByTargetId", targets);
-        content.put("version", 1);
-        Date now = DatetimeOpt.currentUtilDate();
-        content.put("updatedAt", now.toInstant().toString());
-        updateLockedDocument(document, content.toJSONString(), userCode, now);
     }
 
     @Override

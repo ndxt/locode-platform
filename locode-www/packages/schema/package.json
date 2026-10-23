@@ -5,6 +5,10 @@
   "main": "./dist/types/index.js",
   "types": "./dist/types/index.d.ts",
   "exports": {
+    "./ontology": {
+      "types": "./dist/contracts/ontology/index.d.ts",
+      "default": "./dist/contracts/ontology/index.js"
+    },
     ".": {
       "types": "./dist/types/index.d.ts",
       "default": "./dist/types/index.js"
@@ -19,6 +23,11 @@
     "type-check": "tsc -p tsconfig.json --noEmit",
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests",
     "test:llm": "node ./node_modules/vitest/vitest.mjs run tests/llm-gen"
+  },
+  "dependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "crypto-js": "^4.2.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

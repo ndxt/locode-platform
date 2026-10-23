@@ -108,6 +108,8 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 
 ## 接口归属模块
 
+节点属性标题直接读取节点契约的图标和颜色，与画布及大纲一致，不维护另一份节点类型图标表。
+
 接口属性顶部的文件 ID 及复制操作由宿主 Inspector 统一提供；接口配置标题下不重复展示文件 ID，也不维护独立的剪贴板状态。插件仍使用真实 `fileId` 读取当前接口诊断。
 
 `GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。
@@ -117,6 +119,17 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 创建流程节点通过 `locode.flow.listGatewayFlowOptions` 传入当前文档的 `moduleId` 和 `fileId`，按接口所属模块加载流程选项；模块为空时，宿主读取当前应用真实的通用模块身份。`flowCode` 的常量模式使用下拉选项，模板和变量模式保留动态配置，不查询固定选项。模块切换重新加载列表，不自动改写已有流程编码。
 
 ## Platform display locale
+
+大纲搜索框右侧扩展区的 Tag 统计当前画布全部实际节点，包含未连接节点，不重复计算循环及汇合引用。
+Tag 悬停提示“点击查看节点统计”，点击后打开统计浮层。浮层按节点类型及契约颜色分组，
+每次打开默认全部折叠，图标显示在分组 Tag 内，分组标题使用紧凑间距；点击节点复用
+大纲的选中和画布聚焦操作并关闭浮层。增删节点即时更新数量，切换文件关闭旧浮层。
+统计标题右侧的搜索独立筛选浮层节点，自动展开匹配分组并显示匹配数量；清空时恢复全部分组并折叠。
+该搜索不改变大纲搜索或全部节点总数，每次打开浮层都会重置。
+
+大纲顶部复用组件面板的 `SidebarSearch`，支持按节点名称搜索，忽略大小写及首尾空格。搜索结果按执行顺序平铺，
+包含未连接节点且不重复列出回边、汇合引用；清空搜索恢复原树形大纲。节点统计始终为
+全部实际节点数。统计入口和搜索框固定，仅节点列表滚动，切换文件清空搜索。
 
 The plugin uses the `pluginGateway` namespace and domain-qualified contract presentations for built-in node names, descriptions, ports and setter help. Language changes update palette, canvas controls, inspector, outline, metadata forms and local diagnostics without replacing the plugin, graph document, debug target or history store. Palette display assets keep their canonical drag payloads; diagnostic IDs depend on stable code/anchor/parameters, not rendered messages.
 

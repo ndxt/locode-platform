@@ -136,6 +136,10 @@ export default defineConfig(({ command }) => {
         // @shenbi/schema 仍以 dist 为入口，需显式 alias 到源码；
         // 其余 @shenbi/* 包均由各自 package.json 直接指向 src，无需 alias。
         {
+          find: '@shenbi/schema/ontology',
+          replacement: path.resolve(__dirname, '../../packages/schema/contracts/ontology/index.ts'),
+        },
+        {
           find: '@shenbi/schema',
           replacement: path.resolve(__dirname, '../../packages/schema/types/index.ts'),
         },

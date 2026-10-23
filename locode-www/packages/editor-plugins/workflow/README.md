@@ -18,6 +18,12 @@ Workflow files use the shared Files panel for creation, opening, copying, moving
 deletion. The workflow plugin contributes the flow canvas, file context and inspector panels, and
 instance workbench views. Open the instance list from the flow editor's `流程实例` button.
 
+The outline's search extension displays the current definition's node count as plain text, including disconnected
+nodes. It updates as nodes are added or removed; groups, stages and edges do not contribute to it.
+The definition outline searches node names with the same `SidebarSearch` as the component palette,
+keeping the total count unchanged. The search stays fixed while only the node list scrolls. Clearing it restores
+all nodes, and switching files clears the query.
+
 The instance list resolves initiator and organization codes against the existing directories.
 Its workflow version column follows the business ID and displays `v{flowVersion}_{flowPublishTime}`.
 The shell matches publication metadata by flow code and the instance's pinned version; missing

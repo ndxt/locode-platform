@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
@@ -67,10 +68,10 @@ public class OntologyAccess {
     }
 
     public void requireScope(JSONObject definition, ApplicationInfo app, String moduleId) {
-        JSONObject scope = definition.getJSONObject("scope");
-        if (scope == null || !StringUtils.equals(app.getTopUnit(), scope.getString("topUnit"))
-                || !StringUtils.equals(app.getApplicationId(), scope.getString("applicationId"))
-                || !StringUtils.equals(moduleId, scope.getString("moduleId"))) {
+        JSONObject scope = OntologyDocumentValues.object(definition, "scope");
+        if (scope == null || !StringUtils.equals(app.getTopUnit(), OntologyDocumentValues.text(scope, "topUnit"))
+                || !StringUtils.equals(app.getApplicationId(), OntologyDocumentValues.text(scope, "applicationId"))
+                || !StringUtils.equals(moduleId, OntologyDocumentValues.text(scope, "moduleId"))) {
             throw denied();
         }
     }

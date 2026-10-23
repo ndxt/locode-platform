@@ -55,6 +55,47 @@ test('page alternative advice counts actual missing nested fields without imposi
   );
 });
 
+test('form completion reports actual values and invalid timestamps for the model to correct', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      category: { type: 'string', enum: ['TYPE_A', 'TYPE_B'] },
+      startsAt: { type: 'string', format: 'date-time', examples: ['2026-09-20T08:00:00+08:00'] },
+      endsAt: { type: 'string', format: 'date-time' },
+      detail: {
+        type: 'object',
+        properties: { count: { type: 'number' }, note: { type: 'string' } },
+        required: ['count', 'note'],
+      },
+    },
+    required: ['category', 'startsAt', 'endsAt', 'detail'],
+  };
+  const values = {
+    category: 'TYPE_B',
+    startsAt: '2026-10-23',
+    detail: { count: 1, note: 'known' },
+  };
+  const incomplete = describeFormCompletion(schema, values);
+  assert.deepEqual(incomplete.values, values);
+  assert.notEqual(incomplete.values, values);
+  assert.equal(incomplete.parameterStatus, 'needs_input');
+  assert.deepEqual(incomplete.missingFields, [['endsAt']]);
+  assert.deepEqual(incomplete.validationIssues, [
+    { path: ['startsAt'], code: 'date-time' },
+    { path: ['endsAt'], code: 'required' },
+  ]);
+  const corrected = {
+    ...values,
+    startsAt: '2026-10-23T09:00:00+08:00',
+    endsAt: '2026-10-23T18:00:00+08:00',
+  };
+  const complete = describeFormCompletion(schema, corrected);
+  assert.equal(complete.parameterStatus, 'ready');
+  assert.deepEqual(complete.values, corrected);
+  assert.deepEqual(complete.validationIssues, []);
+  assert.deepEqual(complete.missingFields, []);
+});
+
 test('actual tool preparation binds query results to API and page choices without executing a write', async () => {
   const config = { schemaVersion: 2, enabled: true, limits: { maxToolCallsPerTurn: 8 } };
   const digest = 'a'.repeat(64);

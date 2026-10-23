@@ -1,16 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
-import {
-  Code,
-  GitBranch,
-  GitCompare,
-  ListTree,
-  Play,
-  Repeat,
-  Search,
-  Square,
-  Variable,
-  X,
-} from 'lucide-react';
+import { Box, X } from 'lucide-react';
+import * as LucideIcons from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
@@ -211,22 +201,6 @@ function buildFieldErrors(
   return next;
 }
 
-const kindIcons: Partial<Record<GatewayNodeKind, LucideIcon>> = {
-  start: Play,
-  end: Square,
-  branch: GitBranch,
-  'data-definition': Variable,
-  'define-data': Variable,
-  'loop-start': Repeat,
-  'loop-end': Repeat,
-  'loop-break': Repeat,
-  'loop-continue': Repeat,
-  script: Code,
-  'sql-analyze': Search,
-  'schema-inspect': ListTree,
-  'record-match': GitCompare,
-};
-
 export function GatewayConfigPanel({
   fileId,
   moduleId,
@@ -324,17 +298,15 @@ export function GatewayConfigPanel({
     return null;
   }
 
-  const Icon = kind ? kindIcons[kind] : undefined;
+  const Icon = (LucideIcons as unknown as Record<string, LucideIcon>)[contract.icon ?? ''] ?? Box;
 
   return (
     <div className={`gateway-config-panel gateway-config-panel--${variant}`}>
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
-          {Icon ? (
-            <div className="gateway-config-panel__icon" style={{ backgroundColor: contract.color }}>
-              <Icon size={14} color="#fff" />
-            </div>
-          ) : null}
+          <div className="gateway-config-panel__icon" style={{ backgroundColor: contract.color }}>
+            <Icon size={14} color="#fff" />
+          </div>
           <div className="gateway-config-panel__title">
             <div className="gateway-config-panel__name">{selectedNode.data.label}</div>
             <div className="gateway-config-panel__type">{presentation?.displayNameKey}</div>

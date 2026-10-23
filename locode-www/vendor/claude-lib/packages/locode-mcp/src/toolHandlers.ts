@@ -4,12 +4,9 @@ import type { BatchProgress } from '@local/claude-code-agent-core/browser';
 import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
 import { projectDatabaseContext } from './databaseContextProjection.js';
 import type {
-  LocodeApiTestCaseInput,
   LocodeArtifactInput,
   LocodeFileOperation,
   LocodeMenuOperation,
-  LocodePageTestCaseContent,
-  LocodePageTestCaseInput,
   LocodeDatabaseMetadataColumnUpdate,
   LocodeDictionaryEntryInput,
 } from './types.js';
@@ -83,13 +80,6 @@ import {
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
   LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
@@ -156,7 +146,6 @@ export async function executeLocodeArtifactToolWithActivity(
   hostContext?: LocodeToolHostContext,
 ): Promise<LocodeToolExecutionResult> {
   if (
-    resolveLegacyLocodeToolName(name) === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
     resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME ||
     resolveLegacyLocodeToolName(name) === LOCODE_PERMISSION_COMMIT_TOOL_NAME
   ) {
@@ -907,30 +896,6 @@ async function executeLocodeArtifactToolInternal(
       ...page,
     });
   }
-  if (name === LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.readApiTestContext({
-      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
-      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-    });
-  }
-  if (name === LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.validateApiStatic({
-      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
-      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-    });
-  }
-  if (name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
-    const parsed = validateLocodeToolInput(name, input);
-    return await service.saveApiTestCases({
-      fileId: (parsed.fileId as string).trim(),
-      cases: parsed.cases as LocodeApiTestCaseInput[],
-      ...(typeof parsed.replaceAiGenerated === 'boolean'
-        ? { replaceAiGenerated: parsed.replaceAiGenerated }
-        : {}),
-    });
-  }
   if (name === LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.readApiContractContext({
@@ -957,50 +922,6 @@ async function executeLocodeArtifactToolInternal(
       fileId: parsed.fileId.trim(),
       reviewedMetadata: readReviewedApiMetadata(parsed.reviewedMetadata),
     });
-  }
-  if (name === LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.readPageTestContext({
-      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
-      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-    });
-  }
-  if (name === LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    return await service.validatePageStatic({
-      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
-      ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-    });
-  }
-  if (name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
-      throw new Error('fileId is required.');
-    }
-    return await service.savePageTestCases({
-      fileId: parsed.fileId.trim(),
-      cases: readPageTestCases(parsed.cases),
-      ...(typeof parsed.replaceAiGenerated === 'boolean'
-        ? { replaceAiGenerated: parsed.replaceAiGenerated }
-        : {}),
-    });
-  }
-  if (name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME) {
-    const parsed = validateLocodeToolInput(name, input);
-    const execution = {
-      ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
-      ...(Array.isArray(parsed.targetIds)
-        ? { targetIds: parsed.targetIds.filter((item): item is string => typeof item === 'string') }
-        : {}),
-      ...(typeof parsed.activate === 'boolean' ? { activate: parsed.activate } : {}),
-      ...(typeof parsed.waitForCompletion === 'boolean'
-        ? { waitForCompletion: parsed.waitForCompletion }
-        : {}),
-      ...(typeof parsed.timeoutMs === 'number' ? { timeoutMs: parsed.timeoutMs } : {}),
-    };
-    return hostContext?.batchProgress
-      ? service.runSavedTestsWithAcceptance(execution, hostContext.batchProgress)
-      : service.runSavedTestCases(execution);
   }
   if (name === LOCODE_ARTIFACT_DIFF_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -1455,30 +1376,6 @@ function readSeedTables(value: unknown): Array<{
     ...(typeof table.tableKey === 'string' ? { tableKey: table.tableKey } : {}),
     rows: readRecordArray(table.rows),
   }));
-}
-
-function readPageTestCases(value: unknown): LocodePageTestCaseInput[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).map((item) => {
-    if (typeof item.name !== 'string' || !item.name.trim()) {
-      throw new Error('每个页面测试用例都必须提供 name。');
-    }
-    if (
-      !isRecord(item.content) ||
-      (item.content.kind !== 'page' && item.content.kind !== 'page-static')
-    ) {
-      throw new Error(`页面测试用例 ${item.name} 的 content.kind 必须是 page 或 page-static。`);
-    }
-    return {
-      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
-      name: item.name.trim(),
-      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
-      ...(Array.isArray(item.tags)
-        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
-        : {}),
-      content: item.content as unknown as LocodePageTestCaseContent,
-    };
-  });
 }
 
 function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {

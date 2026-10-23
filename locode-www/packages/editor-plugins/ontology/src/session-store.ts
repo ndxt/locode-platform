@@ -1,5 +1,6 @@
 import type React from 'react';
 import { OntologyValidationController } from './validation-report';
+import type { OntologyDiagnosticFocus } from './DiagnosticFocus';
 
 export type OntologyLayer = 'all' | 'objects' | 'actions' | 'policies';
 export type OntologyViewport = { x: number; y: number; zoom: number };
@@ -14,6 +15,7 @@ export interface OntologyViewState {
   viewports: Partial<Record<OntologyLayer, OntologyViewport>>;
   positions: OntologyPositions;
   reveal: { target: string; sequence: number } | undefined;
+  diagnostic: OntologyDiagnosticFocus | undefined;
 }
 const initial = (): OntologyViewState => ({
   view: 'graph',
@@ -25,6 +27,7 @@ const initial = (): OntologyViewState => ({
   viewports: {},
   positions: {},
   reveal: undefined,
+  diagnostic: undefined,
 });
 
 /** Workspace-owned UI only. The host document session remains the sole working copy. */
@@ -35,7 +38,22 @@ export class OntologySessionStore {
     let controller = this.validations.get(fileId);
     if (!controller) {
       controller = new OntologyValidationController();
-      controller.subscribe(() => this.validationListeners.forEach((listener) => listener()));
+      let report = controller.getSnapshot().report;
+      const validation = controller;
+      controller.subscribe(() => {
+        const snapshot = validation.getSnapshot();
+        if (snapshot.status !== 'complete' || snapshot.report !== report) {
+          let changed = false;
+          for (const entry of this.entries.values()) {
+            if (entry.state.diagnostic?.validationFileId !== fileId) continue;
+            entry.state = { ...entry.state, diagnostic: undefined };
+            changed = true;
+          }
+          if (changed) this.listeners.forEach((listener) => listener());
+        }
+        report = snapshot.report;
+        this.validationListeners.forEach((listener) => listener());
+      });
       this.validations.set(fileId, controller);
     }
     return controller;

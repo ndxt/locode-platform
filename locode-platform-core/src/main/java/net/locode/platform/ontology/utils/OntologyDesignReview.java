@@ -18,7 +18,8 @@ public final class OntologyDesignReview {
     public static String hash(JSONObject definition) {
         JSONObject content = JSONObject.parseObject(definition.toJSONString());
         content.remove(FIELD);
-        if (content.getJSONObject("version") != null) content.getJSONObject("version").remove("state");
+        JSONObject version = OntologyDocumentValues.object(content, "version");
+        if (version != null) version.remove("state");
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(
                     JSONObject.toJSONString(canonical(content)).getBytes(StandardCharsets.UTF_8)));
@@ -35,11 +36,11 @@ public final class OntologyDesignReview {
 
     public static JSONObject approve(JSONObject definition, JSONObject revisions, String reviewId,
                                      String contentHash, String user, String comment) {
-        JSONObject receipt = definition.getJSONObject(FIELD);
+        JSONObject receipt = OntologyDocumentValues.object(definition, FIELD);
         if (receipt == null || !"staged".equals(receipt.getString("status"))
                 || StringUtils.isBlank(reviewId) || !reviewId.equals(receipt.getString("reviewId"))
                 || StringUtils.isBlank(contentHash) || !contentHash.equals(receipt.getString("contentHash"))
-                || !contentHash.equals(hash(definition)) || !sameRevisions(revisions, receipt.getJSONObject("draftRevisions"))) {
+                || !contentHash.equals(hash(definition)) || !sameRevisions(revisions, OntologyDocumentValues.object(receipt, "draftRevisions"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-REV-701 评审记录失效，请重新暂存并评审");
         }
         if (StringUtils.isBlank(comment) || comment.length() > 4000) {
@@ -54,10 +55,10 @@ public final class OntologyDesignReview {
     }
 
     public static void requireApproved(JSONObject definition, JSONObject revisions) {
-        JSONObject receipt = definition.getJSONObject(FIELD);
+        JSONObject receipt = OntologyDocumentValues.object(definition, FIELD);
         if (receipt == null || !"approved".equals(receipt.getString("status"))
                 || !hash(definition).equals(receipt.getString("contentHash"))
-                || !sameRevisions(revisions, receipt.getJSONObject("draftRevisions"))) {
+                || !sameRevisions(revisions, OntologyDocumentValues.object(receipt, "draftRevisions"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-REV-702 当前草稿尚未完成有效设计评审");
         }
     }

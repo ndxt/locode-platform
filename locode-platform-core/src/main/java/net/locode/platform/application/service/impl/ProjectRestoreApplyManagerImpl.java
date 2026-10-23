@@ -201,7 +201,8 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             for (ProjectImportDefinition value : ProjectImportNativeTargetLoader.currentDefinitions(values)) {
                 if (!"PROJECT".equals(value.scope()) || Set.of("ontology", "relation").contains(key.kind()) || GLOBAL.contains(key.kind())
                         || Set.of("page", "api", "flow", "table").contains(key.kind()) && !"DRAFT".equals(value.state())
-                        || "document".equals(key.kind()) && ApplicationDocument.DOC_TYPE_TEST_STATS.equals(value.body().getString("docType"))) continue;
+                        || "document".equals(key.kind()) && !ApplicationDocument.isFileDocType(value.body().getString("docType"))
+                        && !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.body().getString("docType"))) continue;
                 if (result.putIfAbsent(key, value) != null) throw blocked("MULTIPLE_CURRENT_DEFINITIONS", key);
             }
         }); return result;

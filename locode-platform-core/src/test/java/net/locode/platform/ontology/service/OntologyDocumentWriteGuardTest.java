@@ -2,7 +2,6 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -35,7 +34,7 @@ class OntologyDocumentWriteGuardTest {
         Assertions.assertThrows(RuntimeException.class, () -> guard.beforeDelete(document));
     }
     @Test
-    void incompleteSemanticDraftCanBeSavedButMustPassSchemaBeforeReview() {
+    void incompleteSemanticDraftIsPreservedWithoutBackendDocumentRules() {
         OntologyAccess access = Mockito.mock(OntologyAccess.class);
         Mockito.when(access.currentUser()).thenReturn("u");
         OntologyDocumentWriteGuard guard = new OntologyDocumentWriteGuard();
@@ -55,8 +54,6 @@ class OntologyDocumentWriteGuardTest {
         Assertions.assertEquals("submit", saved.getJSONArray("actions").getJSONObject(0).getString("id"));
         Assertions.assertFalse(saved.getJSONArray("actions").getJSONObject(0).containsKey("security"));
         Assertions.assertFalse(saved.getJSONArray("policies").getJSONObject(0).containsKey("operations"));
-        Assertions.assertTrue(new DefinitionSchemaValidator().validate(saved).stream()
-                .anyMatch(d -> "ONT-SCH-101".equals(d.getCode()) && "error".equals(d.getSeverity())));
     }
 
 }

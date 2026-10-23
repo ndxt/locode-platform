@@ -12,7 +12,7 @@ const model = JSON.parse(
   readFileSync(
     resolve(
       import.meta.dirname,
-      '../../../../../locode-platform-core/src/test/resources/ontology/fixtures/ontology-typical.json',
+      '../../../schema/contracts/ontology/fixtures/ontology-typical.json',
     ),
     'utf8',
   ),
@@ -26,12 +26,12 @@ describe('business semantics from the canonical fixture', () => {
     expect(screen.getByText(/ORDER_APPROVAL/)).toBeTruthy();
     expect(screen.getByText(/规则导入/)).toBeTruthy();
   });
-  it('shows an unbound action as pending without manufacturing an error', () => {
+  it('shows an absent association without inferring implementation status or manufacturing an error', () => {
     const action = { ...model.actions[0] };
     delete action.implementation;
     render(<ActionDetails model={model} action={action} />);
     const line = screen.getByText(/实现：/, { exact: false });
-    expect(line.textContent).toContain('待实现');
+    expect(line.textContent).toContain('未绑定实现');
     expect(line.textContent).toContain('模型发布不表示业务可执行');
     expect(line.className).not.toContain('text-red-600');
   });

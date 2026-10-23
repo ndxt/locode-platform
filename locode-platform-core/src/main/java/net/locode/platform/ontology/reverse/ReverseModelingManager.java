@@ -10,18 +10,15 @@ import net.locode.platform.ontology.binding.DdeOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.MetaTableOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.PageOntologyBindingAdapter;
 import net.locode.platform.ontology.binding.WorkflowOntologyBindingAdapter;
-import net.locode.platform.ontology.service.OntologyValidationService;
-import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 
 /**
  * 逆向建模编排（ONT-EXT-006 后端内核）：把模块的表结构候选（快速建模）、
- * 流程生命周期骨架、DDE API/页面存量清单装配为向导预览数据，并跑编译检查。
+ * 流程生命周期骨架、DDE API/页面存量清单装配为向导预览数据。
  * 产出全部为候选（inferred），不写草稿——确认入草稿由 OntologyManager.saveDraft 完成。
  * LLM 建模（业务语义补齐、宽表拆分、候选动作语义）由 Agent 在此基础上叠加（EXT-001）。
  */
@@ -46,11 +43,8 @@ public class ReverseModelingManager {
     @Autowired
     private ApplicationManager applicationManager;
 
-    @Autowired
-    private OntologyValidationService validationService;
-
     /**
-     * 向导第二步"预览与精炼"数据：候选定义 + 编译检查诊断 + 存量清单。
+     * 向导第二步"预览与精炼"数据：候选定义 + 存量清单；文档检查由前端共享模块完成。
      * serviceId 为空时取模块 ER 设计所属数据源（候选对象 key.source.serviceId 留空由前端补）。
      */
     @Transactional(readOnly = true)
@@ -101,9 +95,7 @@ public class ReverseModelingManager {
         inventories.put("pages", pageAdapter.listPageInventory(moduleId));
         preview.put("inventories", inventories);
 
-        // 编译检查：复用结构/引用/语义校验器（候选不完整产生的诊断即向导的检查项）
-        List<OntologyDiagnostic> diagnostics = validationService.validate(definition);
-        preview.put("diagnostics", diagnostics);
+        // Document diagnostics are computed by the shared TypeScript rules at the caller.
         preview.put("definition", definition);
         return preview;
     }

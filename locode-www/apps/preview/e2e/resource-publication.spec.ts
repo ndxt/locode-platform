@@ -144,7 +144,7 @@ test('batch includes inactive dirty pages, continues after failure, and retries 
   await page.getByTestId('tree-remote-react').getByRole('button').click();
   await page.getByRole('button', { name: '发布中心，4 项待发布' }).click();
   const dialog = page.getByRole('dialog', { name: '发布中心' });
-  await dialog.getByRole('button', { name: '发布所选（4）' }).click();
+  await dialog.getByRole('button', { name: '确认发布' }).click();
   await expect(dialog.getByRole('status')).toHaveText('成功 3 · 跳过 0 · 失败 1');
   expect(server.formal.get('remote-pc')).toBe('后台未激活页面');
   expect(server.publications).toHaveLength(4);
@@ -167,7 +167,7 @@ test('batch includes inactive dirty pages, continues after failure, and retries 
   await dialog.getByRole('button', { name: '刷新状态' }).click();
   await expect(dialog.getByText('部分发布状态暂时无法获取')).toBeVisible();
   await expect(dialog.locator('tbody').getByText('状态未知', { exact: true })).toHaveCount(4);
-  await expect(dialog.getByRole('button', { name: /发布所选/ })).toBeDisabled();
+  await expect(dialog.getByRole('button', { name: /确认发布/ })).toBeDisabled();
 });
 
 test('API draft saving and publication retain the previous formal version until republished', async ({

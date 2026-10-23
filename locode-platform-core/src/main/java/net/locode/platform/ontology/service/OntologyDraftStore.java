@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.ontology.utils.OntologyDocumentValues;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -92,7 +93,7 @@ public class OntologyDraftStore {
     public JSONObject getRevisions(String applicationId, String moduleId) {
         JSONObject revisions = new JSONObject();
         documentManager.listDocumentJsons(applicationId, moduleId, DOC_TYPE).forEach((group, doc) -> {
-            JSONObject version = doc.getJSONObject("version");
+            JSONObject version = OntologyDocumentValues.object(doc, "version");
             revisions.put(group, version == null ? 0L : version.getLongValue("number"));
         });
         return revisions;

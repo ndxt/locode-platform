@@ -4,7 +4,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiInfo;
-import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,11 +12,8 @@ import java.util.List;
 
 /**
  * DDE API 绑定适配器（ONT-M2-002，2026-09-09 重定位）：
- * 不做语义猜测——动作的生成归 AI Agent（以本体为输入），本适配器只提供两类事实服务：
- * 1. 存量实现清单：模块内已有 DDE API 的事实字段（optApiId/名称/描述/路由/任务类型），
- *    供逆向建模时 Agent 选择绑定，避免重复造轮子（工件复用率指标）；
- * 2. 绑定对账：校验动作声明的实现真实存在（ONT-IMPL-401 的数据源），
- *    支撑漂移检测与影响分析。
+ * 模块 API 存量事实清单，供逆向建模与工件复用选择。
+ * 本体规则和按需关联核对由前端共享模块执行。
  */
 @Service
 public class DdeOntologyBindingAdapter {
@@ -59,40 +55,4 @@ public class DdeOntologyBindingAdapter {
         return inventory;
     }
 
-    /**
-     * 绑定对账：optApiId 是否真实存在且未删除（实现契约校验的数据源）
-     */
-    @Transactional(readOnly = true)
-    public boolean isImplementationAvailable(String optApiId) {
-        if (StringUtils.isBlank(optApiId)) {
-            return false;
-        }
-        OptApiInfo api = optApiInfoDao.getObjectById(optApiId);
-        return api != null && !api.isDeleted()
-                && !"F".equalsIgnoreCase(api.getOptStatus())
-                && api.getPublishTime() != null;
-    }
-
-    /**
-     * 读取归一化实现契约；API 不存在时返回 null。
-     */
-    @Transactional(readOnly = true)
-    public JSONObject getApiContract(String optApiId) {
-        if (StringUtils.isBlank(optApiId)) {
-            return null;
-        }
-        return contractMapper.toContract(optApiInfoDao.getObjectById(optApiId));
-    }
-
-    /**
-     * 绑定版本快照文本：API 最近发布时间的字符串形式（漂移对比用），API 不存在返回 null
-     */
-    @Transactional(readOnly = true)
-    public String getApiPublishTimeText(String optApiId) {
-        if (StringUtils.isBlank(optApiId)) {
-            return null;
-        }
-        java.util.Date publishTime = optApiInfoDao.getApiPublishTime(optApiId);
-        return publishTime == null ? null : String.valueOf(publishTime.getTime());
-    }
 }

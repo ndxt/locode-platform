@@ -413,7 +413,7 @@ export function ResourcePublicationPanel({
           ? previewText('directoryNeedsRecovery')
           : previewText('needsRecovery')
         : target.pendingChange === 'metadata' &&
-            !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+          !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
           ? target.syncStatus === 'conflict'
             ? previewText('directorySynchronizationConflict')
             : target.syncStatus === 'error'
@@ -464,7 +464,6 @@ export function ResourcePublicationPanel({
               {busy && completed.length > 0 ? (
                 <Progress
                   percent={Math.round((finished / completed.length) * 100)}
-                  size="small"
                   status="active"
                   aria-label={previewText('publicationProgress', {
                     done: finished,
@@ -492,9 +491,7 @@ export function ResourcePublicationPanel({
                 icon={busy ? undefined : <CloudUpload size={15} />}
                 onClick={() => onPublish(selectedTargets)}
               >
-                {busy
-                  ? previewText('publicationProgress', { done: finished, total: completed.length })
-                  : previewText('publishSelectionCount', { count: selectedTargets.length })}
+                {previewText('confirmPublication')}
               </Button>
             </Space>
           </div>
@@ -597,9 +594,9 @@ export function ResourcePublicationPanel({
                 </span>
                 {busy
                   ? previewText('publicationWorkingProgress', {
-                      done: finished,
-                      total: completed.length,
-                    })
+                    done: finished,
+                    total: completed.length,
+                  })
                   : ''}
               </>
             ) : null}
@@ -752,8 +749,8 @@ export function ResourcePublicationPanel({
                 <span className="publication-time">
                   {target.status?.publishTime
                     ? new Date(target.status.publishTime).toLocaleString(i18n.language, {
-                        hour12: false,
-                      })
+                      hour12: false,
+                    })
                     : '—'}
                 </span>
               ),

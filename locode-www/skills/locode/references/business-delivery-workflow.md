@@ -98,10 +98,13 @@ from rebuilding platform user/role/permission systems.
 
 ## Acceptance and progress
 
-Read `skill://locode/references/saved-test-workflow.md` for saved tests and only the changed domains'
-runtime recipes routed by cross-domain acceptance. Verify the agreed role's navigation, published
-API access and denied cases separately. Structural validation, saved draft, publication/physical
-structure and user-task completion remain distinct evidence layers.
+Use only the changed domains' runtime recipes routed by cross-domain acceptance. Existing
+authorization can support direct API probes, manual page checks or structural validation. Verify
+the agreed role's navigation, published API access and denied cases where required; record the method and actual
+evidence. Structural validation, saved draft, publication/physical structure and user-task completion
+remain distinct layers.
+Preserve explicitly agreed or registered checks and failed/unknown results; missing evidence stays
+unverified. Do not remove obligations, claim acceptance or rerun business writes merely to clear tests.
 
 Update the original plan with actual source/target versions, readbacks and checks. A tool success,
 generated document or successful sample does not complete unrelated requirements. Respect existing

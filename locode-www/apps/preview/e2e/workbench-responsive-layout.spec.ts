@@ -8,7 +8,6 @@ const styles = [
   readStyles('editor-plugins/admin/src/styles/admin-view.css'),
   readStyles('editor-plugins/app-settings/src/style.css'),
   readStyles('editor-plugins/issues/src/styles.css'),
-  readStyles('editor-plugins/test-center/src/styles/test-center.css'),
   readStyles('editor-plugins/runtime-monitor/src/runtime-log-views.css'),
 ].join('\n');
 
@@ -152,17 +151,7 @@ function issueLayout(feedback = false) {
   </main>`;
 }
 
-function testCenterLayout() {
-  return `<main class="test-center-workbench">
-    <section class="test-center-case-column">Cases</section>
-    <div class="test-center-layout-resizer test-center-workbench-resizer" role="separator"></div>
-    <section class="test-center-detail-column">Case details</section>
-  </main>`;
-}
-
-test('issue and test-center main columns use the same strict viewport boundary', async ({
-  page,
-}) => {
+test('issue main columns use the strict viewport boundary', async ({ page }) => {
   for (const width of [900, 640, 639]) {
     await page.setViewportSize({ width, height: 720 });
     await renderLayout(page, issueLayout());
@@ -186,20 +175,6 @@ test('issue and test-center main columns use the same strict viewport boundary',
       expect(detail.second.x).toBeGreaterThan(detail.first.x);
     } else {
       expect(detail.second.y).toBeGreaterThanOrEqual(detail.first.y + detail.first.height);
-    }
-    await renderLayout(page, testCenterLayout());
-    const center = await panePositions(
-      page,
-      '.test-center-case-column',
-      '.test-center-detail-column',
-    );
-    if (width >= 640) {
-      expect(center.second.y).toBeCloseTo(center.first.y, 1);
-      expect(center.second.x).toBeGreaterThan(center.first.x);
-      await expect(page.getByRole('separator')).toBeVisible();
-    } else {
-      expect(center.second.y).toBeGreaterThanOrEqual(center.first.y + center.first.height);
-      await expect(page.getByRole('separator')).toBeHidden();
     }
   }
 });

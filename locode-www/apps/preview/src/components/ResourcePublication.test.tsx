@@ -137,7 +137,7 @@ describe('page publication controls', () => {
     expect(input).toHaveValue('业务');
     expect(screen.getByRole('checkbox', { name: 'Select 业务页面' })).toBe(selection);
     expect((selection as HTMLInputElement).checked).toBe(checked);
-    expect(screen.getByRole('button', { name: 'Publish Selected (1)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Confirm Publication' })).toBeEnabled();
     expect(screen.getByText('业务页面')).toBeInTheDocument();
     expect(onRefresh).not.toHaveBeenCalled();
     expect(onPublish).not.toHaveBeenCalled();
@@ -211,7 +211,7 @@ describe('page publication controls', () => {
     expect(screen.getByRole('checkbox', { name: `选择 ${unpublished.name}` })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: `选择 ${missing.name}` })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: `选择 ${unknown.name}` })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '发布所选（2）' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '确认发布' })).toBeEnabled();
     expect(onPublish).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
 
@@ -272,7 +272,7 @@ describe('page publication controls', () => {
     fireEvent.change(search, { target: { value: '' } });
     expect(listedResources()).toEqual(names.slice(0, 10));
     expect(screen.getByRole('checkbox', { name: `选择 ${names[0]}` })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '发布所选（64）' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '确认发布' })).toBeEnabled();
     expect(onPublish).not.toHaveBeenCalled();
     expect(onRefresh).not.toHaveBeenCalled();
   }, 15000);
@@ -321,7 +321,7 @@ describe('page publication controls', () => {
     ]);
     expect(screen.getByRole('checkbox', { name: `选择 ${never.name}` })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: `选择 ${latest.name}` })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '发布所选（1）' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '确认发布' })).toBeEnabled();
     expect(onPublish).not.toHaveBeenCalled();
   });
 
@@ -394,7 +394,7 @@ describe('page publication controls', () => {
     fireEvent.click(await screen.findByRole('button', { name: '处理同步问题' }));
     expect(onRecover).toHaveBeenCalledWith('blocking-api');
     expect(onPublish).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /发布所选（1）/ })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /确认发布/ })).toBeEnabled();
   });
   it.each(['page', 'api'] as const)(
     'uses an accessible green check only for clean published %s tree nodes',
@@ -485,7 +485,7 @@ describe('page publication controls', () => {
     );
     expect(screen.getByText('目录同步失败')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '选择 业务页面' })).not.toBeChecked();
-    expect(screen.getByRole('button', { name: '发布所选（0）' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '确认发布' })).toBeDisabled();
     expect(screen.queryByText('· 草稿未同步')).not.toBeInTheDocument();
   });
   it('shows a compact publish entry with a separate pending count', () => {
@@ -540,7 +540,7 @@ describe('page publication controls', () => {
       />,
     );
     fireEvent.click(screen.getByRole('checkbox', { name: '选择 同名页面' }));
-    fireEvent.click(screen.getByRole('button', { name: '发布所选（1）' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认发布' }));
     expect(publish).toHaveBeenCalledWith([api]);
     expect(screen.queryByText('动作参数不完整')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '查看 查询接口 的发布详情' }));
@@ -643,7 +643,7 @@ describe('page publication controls', () => {
       '未保存',
       '查询失败',
     ]);
-    fireEvent.click(screen.getByRole('button', { name: '发布所选（3）' }));
+    fireEvent.click(screen.getByRole('button', { name: '确认发布' }));
     expect(
       publish.mock.calls[0]?.[0].map((page: ResourcePublicationTarget) => page.resourceId),
     ).toEqual(['新页面', '后台更新', '未保存']);

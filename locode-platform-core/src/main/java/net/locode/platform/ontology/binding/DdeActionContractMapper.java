@@ -7,7 +7,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 import java.util.HashSet;
-import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -16,9 +15,6 @@ import java.util.Set;
  */
 @Component
 public class DdeActionContractMapper {
-
-    private static final Set<String> SCALAR_TYPES = Set.of(
-            "string", "text", "date", "datetime", "enum", "money", "objectKey");
 
     public JSONObject toContract(OptApiInfo api) {
         if (api == null) {
@@ -76,29 +72,6 @@ public class DdeActionContractMapper {
         }
         contract.put("responses", responses);
         return contract;
-    }
-
-    public static boolean isTypeCompatible(String actionType, String apiType) {
-        if (StringUtils.isAnyBlank(actionType, apiType)) {
-            return true;
-        }
-        String normalizedApiType = apiType.toLowerCase(Locale.ROOT);
-        if ("number".equals(normalizedApiType)) {
-            return Set.of("integer", "number", "money").contains(actionType);
-        }
-        if ("integer".equals(normalizedApiType)) {
-            return "integer".equals(actionType);
-        }
-        if ("boolean".equals(normalizedApiType)) {
-            return "boolean".equals(actionType);
-        }
-        if ("array".equals(normalizedApiType) || "object".equals(normalizedApiType)) {
-            return "json".equals(actionType);
-        }
-        if ("string".equals(normalizedApiType)) {
-            return SCALAR_TYPES.contains(actionType) || "json".equals(actionType);
-        }
-        return true;
     }
 
     private JSONObject normalizeParameter(JSONObject parameter, String defaultIn) {

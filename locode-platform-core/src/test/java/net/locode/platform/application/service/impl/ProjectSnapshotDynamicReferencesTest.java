@@ -94,6 +94,29 @@ class ProjectSnapshotDynamicReferencesTest {
             Assertions.assertEquals(original, body.toJSONString());
         }
     }
+    @Test void ontologyTrackingPreservesUnknownMetadataAndOnlyRemapsCanonicalApiIdentity() {
+        JSONObject pending = JSONObject.of("kind", "gateway-node", "gatewayFileId", "gateway-file",
+                "nodeId", "record", "optApiId", "unverified-api", "note", "preserve this hint");
+        JSONObject canonical = JSONObject.of("kind", "dde-api", "optApiId", "verified-api", "nodeId", "node-local");
+        JSONObject content = JSONObject.of("actions", JSONArray.of(
+                JSONObject.of("id", "pending", "implementation", pending),
+                JSONObject.of("id", "canonical", "implementation", canonical)));
+        JSONObject body = JSONObject.of("docId", "draft", "docType", "ontology", "docContent", content);
+        SnapshotDefinition definition = new SnapshotDefinition("document", JSONObject.of("docId", "draft"),
+                "CURRENT", null, null, "PROJECT", body);
+        String before = body.toJSONString();
+        var references = ProjectSnapshotReferences.extract(definition);
+        Assertions.assertEquals(1, references.size());
+        Assertions.assertEquals("api", references.get(0).kind());
+        Assertions.assertEquals("verified-api", references.get(0).sourceKey().getString("optApiId"));
+        Assertions.assertEquals("$.docContent.actions[1].implementation.optApiId", references.get(0).path());
+        Assertions.assertEquals(before, body.toJSONString());
+        JSONArray diagnostics = new JSONArray();
+        Assertions.assertEquals(references, ProjectSnapshotReferences.extractForImport(definition, diagnostics));
+        Assertions.assertTrue(diagnostics.isEmpty());
+        Assertions.assertEquals("node-local", canonical.getString("nodeId"));
+        Assertions.assertEquals(before, body.toJSONString());
+    }
     private static JSONObject api(Object databaseId) { return JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", databaseId, "querySql", "select 1"))))); }
     private static SnapshotDefinition definition(JSONObject body) { return new SnapshotDefinition("api", JSONObject.of("optApiId", "api"), "DRAFT", "0", null, "PROJECT", body); }
 }

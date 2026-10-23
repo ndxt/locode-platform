@@ -1,4 +1,3 @@
-import type { LocodeBackendClient } from './client.js';
 import type { LocodeArtifactService } from './artifactService.js';
 import { canonicalJson, isRecord } from './utils.js';
 import { sha256Hex } from './sha256.js';
@@ -28,9 +27,9 @@ export const ontologyIntentNormalizer = {
 };
 
 export async function readOntologyVerification(
-  client: Pick<LocodeBackendClient, 'request'>,
   applicationId: string,
   readFile: LocodeArtifactService['readFile'],
+  readReport: (moduleId: string) => Promise<unknown>,
   input: { fileId?: string; path?: string },
   signal?: AbortSignal,
 ) {
@@ -48,39 +47,8 @@ export async function readOntologyVerification(
   const scope = definition.scope;
   if (isRecord(scope) && (scope.applicationId !== applicationId || scope.moduleId !== ref.moduleId))
     throw new Error('Ontology document scope differs from its native identity.');
-  const suffix = `${encodeURIComponent(applicationId)}/${encodeURIComponent(ref.moduleId)}`;
-  const readContext = async () => {
-    signal?.throwIfAborted();
-    const [revisions, merged] = await Promise.all([
-      client.request(`/app/ontology/draft/revisions/${suffix}`),
-      client.request(`/app/ontology/draft/${suffix}`),
-    ]);
-    if (
-      !isRecord(revisions) ||
-      !Object.keys(revisions).length ||
-      !Object.values(revisions).every(
-        (value) => Number.isSafeInteger(value) && Number(value) >= 0,
-      ) ||
-      !isRecord(merged)
-    )
-      throw new Error('Ontology merged content or complete revision map is unavailable.');
-    return { revisions, merged };
-  };
-  const before = await readContext();
-  const group = definition['x-ontology-group'] ?? '';
-  if (
-    typeof group !== 'string' ||
-    !isRecord(definition.version) ||
-    !Object.hasOwn(before.revisions, group) ||
-    before.revisions[group] !== definition.version.number
-  )
-    throw new Error(
-      'Selected ontology document revision is absent or differs from merged revisions.',
-    );
   signal?.throwIfAborted();
-  const report = await client.request(`/app/ontology/draft/validate/${suffix}`, {
-    method: 'POST',
-  });
+  const report = await readReport(ref.moduleId);
   if (
     !isRecord(report) ||
     !['rulesVersion', 'inputHash', 'generation'].every(
@@ -102,22 +70,32 @@ export async function readOntologyVerification(
   )
     throw new Error('Ontology diagnostic report is incomplete or malformed.');
   const diagnostics = report.diagnostics;
+  const group = definition['x-ontology-group'] ?? '';
+  const selected = report.sources.filter(
+    (source) => isRecord(source) && source.fileId === ref.fileId,
+  );
   if (
-    canonicalJson(before.revisions) !== canonicalJson(report.draftRevisions) ||
-    canonicalJson(before.merged) !== canonicalJson(report.definition)
+    typeof group !== 'string' ||
+    !isRecord(definition.version) ||
+    !Object.hasOwn(report.draftRevisions, group) ||
+    report.draftRevisions[group] !== definition.version.number ||
+    selected.length !== 1 ||
+    !isRecord(selected[0]) ||
+    canonicalJson(selected[0].definition) !== canonicalJson(definition)
   )
-    throw new Error('Ontology diagnostic report differs from the selected saved input.');
-  const [after, reread] = await Promise.all([
-    readContext(),
-    readFile({ fileId: ref.fileId, fileType: 'ontology' }),
-  ]);
+    throw new Error('Ontology workspace report differs from the selected saved input or revision.');
+  const reread = await readFile({ fileId: ref.fileId, fileType: 'ontology' });
+  const after = await readReport(ref.moduleId);
   signal?.throwIfAborted();
   if (
-    canonicalJson(before) !== canonicalJson(after) ||
     canonicalJson(definition) !== canonicalJson(reread.content) ||
     reread.ref?.fileId !== ref.fileId ||
     reread.ref.fileType !== ref.fileType ||
-    reread.ref.moduleId !== ref.moduleId
+    reread.ref.moduleId !== ref.moduleId ||
+    !isRecord(after) ||
+    ['generation', 'inputHash', 'draftRevisions', 'definition', 'sources'].some(
+      (key) => canonicalJson(report[key]) !== canonicalJson(after[key]),
+    )
   )
     throw new Error(
       'Ontology identity, content or revision changed during diagnostic collection; fresh verification is required.',
@@ -125,11 +103,12 @@ export async function readOntologyVerification(
   return {
     actual: {
       definition,
-      revisions: after.revisions,
-      mergedContentSha256: sha256Hex(canonicalJson(after.merged)),
+      revisions: report.draftRevisions,
+      mergedContentSha256: sha256Hex(canonicalJson(report.definition)),
       rulesVersion: report.rulesVersion,
       inputHash: report.inputHash,
       generation: report.generation,
+      artifactCheck: report.artifactCheck,
       diagnostics,
     },
     identity: { fileId: ref.fileId, fileType: ref.fileType, moduleId: ref.moduleId },
@@ -138,7 +117,7 @@ export async function readOntologyVerification(
       ...diagnostics.map(
         (value) => `${value.severity}: ${value.code} ${value.path ?? ''} ${value.message}`,
       ),
-      'Draft readback and merged diagnostics only; approval, publication, implementation and runtime behavior remain separately unverified.',
+      'Native draft readback and shared TypeScript document checks only; artifact associations were not requested. Approval, publication and runtime behavior remain separately unverified.',
       'Reads checked for observed version changes; this is not a cross-resource atomic snapshot.',
     ],
   };

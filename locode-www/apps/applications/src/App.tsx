@@ -25,7 +25,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type CSSProperties,
   type ReactNode,
 } from 'react';
 import { Button, Layout, Result, Space, Spin } from 'antd';
@@ -160,14 +159,6 @@ const ReactPageRuntimeView = lazy(async () => {
 });
 type MobileRouteTransitionDirection = 'none' | 'forward' | 'back';
 type MobileRouteTransitionPhase = 'none' | 'enter' | 'exit';
-
-function getRuntimePageShellStyle(page: PageSchema | undefined): CSSProperties | undefined {
-  const fixedWidth = page?.viewport?.mode === 'fixed' ? page.viewport.width : undefined;
-  if (typeof fixedWidth !== 'number' || !Number.isFinite(fixedWidth) || fixedWidth <= 0) {
-    return undefined;
-  }
-  return { minWidth: fixedWidth };
-}
 
 function RuntimeSpin({ description }: { description: string }) {
   useCurrentLocale();
@@ -1674,7 +1665,6 @@ export function App() {
       // Keep the shell paired with its loaded schema and params until the next definition arrives.
       loadedRuntimeRouteIdentity ?? routeIdentity,
     ].join(':');
-    const shellStyle = getRuntimePageShellStyle(loadState.page);
     const reactPageSource = loadState.pageDetail?.reactPageSource;
     const reactPageProject = loadState.pageDetail?.reactPageProject;
 
@@ -1682,7 +1672,6 @@ export function App() {
       <main
         key={key}
         className={className}
-        style={shellStyle}
         data-runtime-mobile-transition={
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
@@ -1767,13 +1756,11 @@ export function App() {
       .filter(Boolean)
       .join(' ');
     const routeResult = active ? mobileRouteResultsRef.current.get(entry.routeIdentity) : undefined;
-    const shellStyle = getRuntimePageShellStyle(entry.page);
 
     return (
       <main
         key={entry.routeIdentity}
         className={className}
-        style={shellStyle}
         hidden={!visible}
         aria-hidden={!active}
         data-runtime-mobile-cache-entry={entry.routeIdentity}

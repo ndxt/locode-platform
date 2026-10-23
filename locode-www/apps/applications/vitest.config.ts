@@ -27,6 +27,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/schema/ontology': path.resolve(
+        __dirname,
+        '../../packages/schema/contracts/ontology/index.ts',
+      ),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
     },
   },

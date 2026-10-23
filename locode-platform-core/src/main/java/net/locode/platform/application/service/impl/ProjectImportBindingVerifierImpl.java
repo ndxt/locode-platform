@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.Binding;
@@ -203,7 +204,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         }
         if ("role".equals(binding.source().kind()) && binding.source().key().size() == 2 && !"NEW".equals(binding.mode()))
             return target.definitions().size() == 1 && java.util.Objects.equals(source.get("powerType"), target.definitions().get(0).body().get("powerType"));
-        if ("document".equals(binding.source().kind())) return !Set.of("workspace", "testStats").contains(String.valueOf(source.get("docType")))
+        if ("document".equals(binding.source().kind())) return ApplicationDocument.isFileDocType(String.valueOf(source.get("docType")))
                 && ("NEW".equals(binding.mode()) || target.definitions().stream().allMatch(value -> java.util.Objects.equals(source.get("docType"), value.body().get("docType"))));
         if (Set.of("flow-role", "flow-organize", "flow-stage", "flow-variable", "i18n").contains(binding.source().kind())) {
             for (String field : Set.of("roleCode", "stageCode", "varName", "msgKey")) if (binding.source().key().containsKey(field) && !java.util.Objects.equals(binding.source().key().get(field), binding.target().key().get(field))) return false;

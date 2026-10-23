@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LocodeArtifactService, LocodeBackendClient } from '../src/index.js';
+import { LocodeArtifactService } from '../src/artifactService.js';
+import { LocodeBackendClient } from '../src/client.js';
 
 test('workspace conflict explains the nested failure instead of the outer OK wrapper', async () => {
   const client = new LocodeBackendClient({

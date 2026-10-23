@@ -50,6 +50,8 @@ export function isPageSchemaFileType(
 // ---------------------------------------------------------------------------
 
 export interface FSNodeMetadata {
+  /** Native backend ownership, projected by the workspace snapshot; never inferred from folders. */
+  remoteModuleId?: string | undefined;
   /** Backend artifact identity; id remains the workspace node identity. */
   remoteId?: string | undefined;
   /** Presentation label, independent of filename/path. */
@@ -78,6 +80,7 @@ export interface FSNodeMetadata {
 export type FileContent = PageSchema | Record<string, unknown> | string;
 
 export interface FSTreeNode {
+  remoteModuleId?: string | undefined;
   remoteId?: string | undefined;
   id: string;
   name: string;

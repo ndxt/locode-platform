@@ -7,7 +7,6 @@ import type {
   DraftCounts,
   FileStat,
   IssueStats,
-  TestStatsSummary,
   TopApiItem,
 } from './types';
 import type { ApiStatType } from './constants';
@@ -85,65 +84,6 @@ export async function getDraftCounts(context: PluginContext): Promise<DraftCount
     fetchDraftTotal(context, '/flow/define/draft/query'),
   ]);
   return { apiDrafts, pageDrafts, flowDrafts };
-}
-
-const TEST_FILE_TYPE_LABELS: Record<string, string> = {
-  get page() {
-    return i18n.t('artifacts.page', { ns: 'pluginProjectStats' });
-  },
-  get mobile() {
-    return i18n.t('artifacts.mobilePage', { ns: 'pluginProjectStats' });
-  },
-  get api() {
-    return i18n.t('artifacts.api', { ns: 'pluginProjectStats' });
-  },
-};
-
-/** 测试用例统计：读应用文档 testStats 并按 targetFileType 聚合。无文档时返回全 0。 */
-export async function getTestStatsSummary(context: PluginContext): Promise<TestStatsSummary> {
-  const applicationId = context.backend?.applicationId;
-  const value = await request<unknown>(context, `/app/document/${applicationId}/testStats`);
-  const statsDoc = isRecord(value) ? value : {};
-  const statsByTargetId = isRecord(statsDoc.statsByTargetId) ? statsDoc.statsByTargetId : {};
-  const summary: TestStatsSummary = {
-    total: 0,
-    enabled: 0,
-    passed: 0,
-    failed: 0,
-    skipped: 0,
-    notRun: 0,
-    byFileType: [],
-  };
-  const byFileType = new Map<string, TestStatsSummary['byFileType'][number]>();
-  for (const entry of Object.values(statsByTargetId)) {
-    if (!isRecord(entry)) continue;
-    const total = numberValue(entry.total);
-    if (total <= 0) continue;
-    summary.total += total;
-    summary.enabled += numberValue(entry.enabled);
-    summary.passed += numberValue(entry.passed);
-    summary.failed += numberValue(entry.failed);
-    summary.skipped += numberValue(entry.skipped);
-    summary.notRun += numberValue(entry.notRun);
-    const fileType =
-      typeof entry.targetFileType === 'string' && entry.targetFileType in TEST_FILE_TYPE_LABELS
-        ? entry.targetFileType
-        : 'other';
-    const bucket = byFileType.get(fileType) ?? {
-      fileType,
-      label:
-        TEST_FILE_TYPE_LABELS[fileType] ?? i18n.t('artifacts.other', { ns: 'pluginProjectStats' }),
-      total: 0,
-      passed: 0,
-      failed: 0,
-    };
-    bucket.total += total;
-    bucket.passed += numberValue(entry.passed);
-    bucket.failed += numberValue(entry.failed);
-    byFileType.set(fileType, bucket);
-  }
-  summary.byFileType = [...byFileType.values()].sort((a, b) => b.total - a.total);
-  return summary;
 }
 
 /** 应用关联文件数量与总大小（字节）。 */

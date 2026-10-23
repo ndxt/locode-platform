@@ -1,7 +1,9 @@
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { workflowLayoutContract } from './workflow-layout-contract.mjs';
+import { ontologyValidationContract } from './ontology-validation-contract.mjs';
 
 await workflowLayoutContract();
+await ontologyValidationContract();
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {

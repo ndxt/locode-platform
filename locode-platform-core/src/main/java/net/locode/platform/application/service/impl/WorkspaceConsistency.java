@@ -67,7 +67,7 @@ final class WorkspaceConsistency {
             JSONObject node = (JSONObject) value;
             if (!"file".equals(node.getString("type")) && StringUtils.isBlank(node.getString("fileType"))) continue;
             // Internal documents do not belong in the user resource inventory.
-            if (Set.of("workspace", "testStats", "applicationMap").contains(StringUtils.defaultString(node.getString("docType")))) continue;
+            if (Set.of("workspace", "applicationMap").contains(StringUtils.defaultString(node.getString("docType")))) continue;
             String remote = StringUtils.defaultIfBlank(node.getString("remoteId"), node.getString("id"));
             references.computeIfAbsent(family(node.getString("fileType")) + ":" + remote, key -> new ArrayList<>()).add(node);
         }

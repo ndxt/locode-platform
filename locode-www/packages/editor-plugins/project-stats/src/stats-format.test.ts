@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatCount, formatPercent, formatTrendBucket } from './stats-format';
+import { formatBytes, formatCount, formatTrendBucket } from './stats-format';
 
 describe('stats-format', () => {
   it('formats counts with zh-CN grouping', () => {
@@ -22,12 +22,5 @@ describe('stats-format', () => {
     expect(formatTrendBucket('2026-09-18')).toBe('09-18');
     expect(formatTrendBucket('2026-09-18 10:00:00')).toBe('09-18');
     expect(formatTrendBucket('10:0')).toBe('10:0');
-  });
-
-  it('formats percent with a zero-denominator guard', () => {
-    expect(formatPercent(96, 128)).toBe('75%');
-    expect(formatPercent(1, 3)).toBe('33.3%');
-    expect(formatPercent(128, 128)).toBe('100%');
-    expect(formatPercent(0, 0)).toBeUndefined();
   });
 });

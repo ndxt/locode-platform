@@ -33,7 +33,7 @@
 
 节点名称不需要附加上述规范扩展名。普通文档使用 UUID32 `DOC_ID`；名称可以修改，同类型可以有多份文档。`MODULE_ID` 不用于区分“项目文档”或“模块文档”，也不参与文档身份计算。
 
-系统单例只有 `workspace`、`testStats`：ID 为 UTF-8 `applicationId + "/" + docType` 的 MD5，名称为空，经专用入口维护，不作为普通文件登记。
+系统单例只有 `workspace`：ID 为 UTF-8 `applicationId + "/" + docType` 的 MD5，名称为空，经专用入口维护，不作为普通文件登记。
 
 文档列表默认不返回正文。需要按正文的 `resourceId` 查找 ER 设计、导出内容等操作，必须显式使用 `ApplicationDocumentDao.listDocumentsWithContent` 或相应 Manager 方法；不能把元数据列表中的空正文当成没有文档。资源绑定文档以正文 `resourceId` 关联资源，`managedBy=resource-binding` 表示由绑定流程维护的文档。
 

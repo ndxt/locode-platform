@@ -22,6 +22,11 @@ for one user turn, with at most eight matches. Context compaction starts at 70%
 of the configured input window, and Fork Skills run in isolated internal Pi
 sessions linked to their parent.
 
+An active tool's well-formed call with invalid schema arguments returns an ordinary
+tool error before permissions, writer acquisition or execution. The next model turn
+can correct its arguments or choose a different tool. Existing loop protection bounds
+repeated failures; malformed or untrusted calls retain their directed recovery boundary.
+
 Pi does not support the per-send policies `maxCompletedModelRequests`, `maxRunMs`,
 `stopOnOutputTokenLimit`, or `maxConsecutiveUnchangedToolResults`. A defined value
 is rejected with `unsupported_execution_policy` before any model request, Skill

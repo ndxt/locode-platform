@@ -70,8 +70,6 @@ import {
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   type LocodeArtifactService,
   type LocodeArtifactServiceOptions,
   type LocodeResearchPlatformFileReader,
@@ -79,7 +77,6 @@ import {
 } from '@local/claude-code-agent-locode-mcp/browser';
 import {
   createLocodeArtifactRuntimeTools,
-  type LocodeSavedTestCaseRunInput,
   type LocodeSkillToolProvider,
   type LocodeArtifactStageScope,
 } from '@local/claude-code-agent-locode-mcp/runtime-tools';
@@ -179,8 +176,6 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
-  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
-  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
 ]);
 
 export interface LocodeRuntimeHost {
@@ -245,9 +240,6 @@ export interface LocodeRuntimeHostOptions {
   resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   onConfirmedWriteSuccess?:
     | ((event: LocodeConfirmedWriteSuccessEvent) => Promise<unknown> | unknown)
-    | undefined;
-  runSavedTestCases?:
-    | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
     | undefined;
   allowAllPermissions?: ((request: ToolPermissionRequest) => boolean) | undefined;
   traceLevel?: AgentTraceLevel | undefined;
@@ -443,7 +435,6 @@ export async function createLocodeRuntimeHost(
     writeWorkspace: options.workspace,
     resolveArtifactReference: options.resolveArtifactReference,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
-    runSavedTestCases: options.runSavedTestCases,
     chatMode,
     runtimeIdentity,
     skillProviderForSession: sessionSkillReadiness.providerForSession,
@@ -689,9 +680,6 @@ export type LocodeRuntimeToolRegistryOptions = {
   onConfirmedWriteSuccess?:
     | ((event: LocodeConfirmedWriteSuccessEvent) => Promise<unknown> | unknown)
     | undefined;
-  runSavedTestCases?:
-    | ((input: LocodeSavedTestCaseRunInput) => Promise<unknown> | unknown)
-    | undefined;
   chatMode?: LocodeChatMode | undefined;
   runtimeIdentity?: LocodeRuntimeIdentity | undefined;
   skillProviderForSession?:
@@ -768,7 +756,6 @@ export function createLocodeRuntimeToolRegistry(
           prepareArtifactStage: registryOptions.prepareArtifactStage,
           resolveArtifactReference: registryOptions.resolveArtifactReference,
           onConfirmedWriteSuccess: registryOptions.onConfirmedWriteSuccess,
-          runSavedTestCases: registryOptions.runSavedTestCases,
           // A confirmed metadata write is allowed only after this exact session
           // successfully loads locode and locode-db through the real Skill provider.
           // Hosts without observable session Skill state fail closed.
@@ -867,7 +854,6 @@ function isRuntimeToolRegistryOptions(
     'prepareArtifactStage' in value ||
     'resolveArtifactReference' in value ||
     'onConfirmedWriteSuccess' in value ||
-    'runSavedTestCases' in value ||
     'chatMode' in value ||
     'runtimeIdentity' in value ||
     'skillProviderForSession' in value ||

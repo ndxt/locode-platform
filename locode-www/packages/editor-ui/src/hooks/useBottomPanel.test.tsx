@@ -84,10 +84,10 @@ describe('host bottom panel lifecycle', () => {
     expect(onDeactivate).toHaveBeenCalledWith(props.context);
     rerender({ ...props, openFileIds: ['b'] });
     rerender(props);
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('ontology-fields');
     act(() => result.current.select('ontology-fields'));
     rerender({ ...props, workspaceId: 'other' });
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('ontology-fields');
   });
 
   it('keeps request identity stable and respects contribution visibility when badges change', () => {
@@ -119,15 +119,15 @@ describe('host bottom panel lifecycle', () => {
     available = false;
     act(() => notify());
     expect(result.current.request).toBe(request);
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('resources');
     expect(result.current.tabs).toEqual([]);
     expect(onDeactivate).toHaveBeenCalled();
     act(() => request('ontology-fields'));
     expect(show).toHaveBeenCalledOnce();
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('resources');
   });
 
-  it.each(['page', 'mobile', 'react-page', 'api', 'flow', 'ontology'])(
+  it.each(['page', 'mobile', 'react-page', 'api', 'flow'])(
     'allows Problems requests for %s files independently of diagnostic presentation',
     (type) => {
       const show = vi.fn();
@@ -179,7 +179,7 @@ describe('host bottom panel lifecycle', () => {
     },
   );
 
-  it.each(['page', 'mobile', 'react-page', 'flow', 'ontology'])(
+  it.each(['page', 'mobile', 'react-page', 'flow'])(
     'ignores Logs and Status requests when %s does not expose that tab',
     (type) => {
       const show = vi.fn();
@@ -199,25 +199,22 @@ describe('host bottom panel lifecycle', () => {
     },
   );
 
-  it.each(['flow', 'ontology'])(
-    'ignores Debug requests when %s does not expose that tab',
-    (type) => {
-      const show = vi.fn();
-      const { result } = renderHook(() =>
-        useBottomPanel({
-          workspaceId: 'w',
-          openFileIds: ['a'],
-          context: { file: { id: 'a', type } },
-          contributions: [],
-          visible: false,
-          show,
-        }),
-      );
-      act(() => result.current.request('debug'));
-      expect(show).not.toHaveBeenCalled();
-      expect(result.current.activeTab).toBe('problems');
-    },
-  );
+  it.each(['flow'])('ignores Debug requests when %s does not expose that tab', (type) => {
+    const show = vi.fn();
+    const { result } = renderHook(() =>
+      useBottomPanel({
+        workspaceId: 'w',
+        openFileIds: ['a'],
+        context: { file: { id: 'a', type } },
+        contributions: [],
+        visible: false,
+        show,
+      }),
+    );
+    act(() => result.current.request('debug'));
+    expect(show).not.toHaveBeenCalled();
+    expect(result.current.activeTab).toBe('problems');
+  });
 
   it('falls back from stale per-file selections when the file type changes', () => {
     const props = {
@@ -243,11 +240,11 @@ describe('host bottom panel lifecycle', () => {
     expect(result.current.activeTab).toBe('resources');
   });
 
-  it('uses the ontology Problems contribution for lifecycle without reacting to content updates', () => {
+  it('keeps ontology design lifecycle independent of content and rejects Problems requests', () => {
     const onDeactivate = vi.fn();
     const contribution: BottomPanelTabContribution = {
-      id: 'problems',
-      label: '问题',
+      id: 'ontology-fields',
+      label: '设计',
       fileTypes: ['ontology'],
       render: () => null,
       onDeactivate,
@@ -261,12 +258,17 @@ describe('host bottom panel lifecycle', () => {
       show: stableShow,
     };
     const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('ontology-fields');
     expect(result.current.tabs).toEqual([contribution]);
     rerender({ ...props, context: { file: { ...props.context.file, content: 'updated' } } });
     expect(onDeactivate).not.toHaveBeenCalled();
-    act(() => result.current.request('debug'));
+    act(() => {
+      result.current.request('problems');
+      result.current.request('debug');
+      result.current.request('output');
+    });
     expect(onDeactivate).not.toHaveBeenCalled();
+    expect(result.current.activeTab).toBe('ontology-fields');
     act(() => result.current.select('resources'));
     expect(onDeactivate).toHaveBeenCalled();
   });

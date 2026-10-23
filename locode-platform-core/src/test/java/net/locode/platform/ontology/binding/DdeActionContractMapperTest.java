@@ -51,10 +51,4 @@ class DdeActionContractMapperTest {
         assertFalse(contract.containsKey("dataOptDescJson"));
     }
 
-    @Test
-    void checksOnlyDeclaredTypeCompatibility() {
-        assertTrue(DdeActionContractMapper.isTypeCompatible("objectKey", "string"));
-        assertTrue(DdeActionContractMapper.isTypeCompatible("integer", "number"));
-        assertFalse(DdeActionContractMapper.isTypeCompatible("boolean", "integer"));
-    }
 }

@@ -11,6 +11,7 @@ describe('buildFSTree', () => {
         type: 'file',
         fileType: 'md',
         docType: 'requirement',
+        remoteModuleId: 'native-requirements',
         parentId: null,
         path: '/需求.md',
         createdAt: 1,
@@ -31,6 +32,7 @@ describe('buildFSTree', () => {
         type: 'file',
         fileType: 'md',
         docType: 'plan',
+        remoteModuleId: '',
         parentId: 'plans',
         path: '/计划/研发计划.md',
         createdAt: 1,
@@ -39,7 +41,11 @@ describe('buildFSTree', () => {
     ]);
 
     expect(tree.find((node) => node.id === 'requirements')?.docType).toBe('requirement');
+    expect(tree.find((node) => node.id === 'requirements')?.remoteModuleId).toBe(
+      'native-requirements',
+    );
     expect(tree.find((node) => node.id === 'plans')?.children?.[0]?.docType).toBe('plan');
+    expect(tree.find((node) => node.id === 'plans')?.children?.[0]?.remoteModuleId).toBe('');
   });
 
   it('preserves api swagger metadata on tree nodes', () => {

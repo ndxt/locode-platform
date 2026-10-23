@@ -5,7 +5,10 @@ import type { RuntimeTool } from '../packages/core/src/tools/types.js';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
 import { verifyUnchangedReadDispatch } from './unchanged-read-scenario.js';
-import { verifyFailedReadAfterMutation } from './failed-read-mutation-scenario.js';
+import {
+  verifyFailedReadAfterMutation,
+  verifyGatewayFailureDispatch,
+} from './failed-read-mutation-scenario.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -34,6 +37,10 @@ it('Claude bounds compound-tool previews but allows confirmation and uncertain-w
 
 it('Claude freshly verifies failed reads after mutations without replaying uncertain writes', async () => {
   await verifyFailedReadAfterMutation((options) => new ClaudeCodeRuntime(options));
+});
+
+it('Claude defers identical Gateway failures despite timing drift before requesting authorization', async () => {
+  await verifyGatewayFailureDispatch((options) => new ClaudeCodeRuntime(options));
 });
 
 describe('bounded tool failure evidence', () => {
@@ -235,6 +242,146 @@ describe('bounded tool failure evidence', () => {
     const business = new ToolLoopGuard();
     for (let i = 0; i < 3; i++) business.after(call(), { content: 'bad', data: { ok: false } });
     expect(business.before(call())?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+  });
+
+  it('compares failed execution evidence without root timing noise or JSON formatting changes', () => {
+    const guard = new ToolLoopGuard(() => 1000);
+    const request = call({ body: '{"approve":true}' }, 'mcp__locode_gateway__run');
+    const durations = [140, 109, 66];
+    for (const [index, duration] of durations.entries()) {
+      const data = {
+        fileId: 'approval',
+        method: 'POST',
+        mode: 'published',
+        status: null,
+        duration,
+        executionAttempted: false,
+        failurePhase: 'input-validation',
+        requestValidation: { outcome: 'failed', bodyType: 'string' },
+        error: 'body must be object; received string',
+      };
+      const result = {
+        isError: true,
+        content: JSON.stringify(data, null, index % 2 ? 2 : undefined),
+        data,
+      };
+      const original = structuredClone(result);
+      const decision = guard.after({ ...request, id: `gateway-${index}` }, result);
+      expect(result).toEqual(original);
+      expect(decision.result.content).toBe(original.content);
+      expect(decision.result.data).toBe(data);
+      expect(decision.diagnostic?.failures).toBe(index === 2 ? 3 : undefined);
+    }
+    expect(guard.before(request)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+    expect(guard.before(call({ body: { approve: true } }, request.name))).toBeUndefined();
+  });
+
+  it('normalizes JSON error content without requiring duplicate structured data', () => {
+    const guard = new ToolLoopGuard();
+    const texts = ['{"error":"invalid","path":"/body"}', '{ "path": "/body", "error": "invalid" }'];
+    for (let index = 0; index < 3; index++) {
+      const result = { isError: true, content: texts[index % texts.length]! };
+      const decision = guard.after(call(), result);
+      expect(decision.result.content).toBe(result.content);
+      expect(decision.diagnostic?.failures).toBe(index === 2 ? 3 : undefined);
+    }
+  });
+
+  it.each([
+    'error-code',
+    'content-error',
+    'data-error',
+    'status',
+    'failure-phase',
+    'business-code',
+    'path',
+    'business-duration',
+    'business-root-duration',
+  ])('retains meaningful failure differences: %s', (difference) => {
+    const guard = new ToolLoopGuard();
+    const data = {
+      executionAttempted: true as boolean | undefined,
+      failurePhase: 'execution',
+      status: 400,
+      businessCode: 700,
+      duration: 10,
+      error: 'invalid value',
+      path: '/body',
+      data: { duration: 3 },
+    };
+    const base = {
+      isError: true,
+      errorCode: 'INVALID',
+      content: JSON.stringify(data),
+      data,
+    };
+    if (difference === 'business-root-duration') {
+      base.data.executionAttempted = undefined;
+      base.content = JSON.stringify(base.data);
+    }
+    guard.after(call(), base);
+    guard.after(call(), base);
+    const changed = structuredClone(base);
+    if (difference === 'error-code') changed.errorCode = 'DENIED';
+    else if (difference === 'content-error') {
+      changed.content = JSON.stringify({ ...changed.data, error: 'missing value' });
+    } else if (difference === 'data-error') changed.data.error = 'missing value';
+    else if (difference === 'status') changed.data.status = 403;
+    else if (difference === 'failure-phase') changed.data.failurePhase = 'contract-read';
+    else if (difference === 'business-code') changed.data.businessCode = 701;
+    else if (difference === 'path') changed.data.path = '/other';
+    else if (difference === 'business-duration') changed.data.data.duration = 5;
+    else changed.data.duration = 5;
+    expect(guard.after(call(), changed).diagnostic).toBeUndefined();
+    expect(guard.before(call())).toBeUndefined();
+  });
+
+  it('preserves plain text and bypasses oversized or non-JSON error evidence', () => {
+    const guard = new ToolLoopGuard();
+    for (const content of ['invalid duration=1', 'invalid duration=2', 'invalid duration=3']) {
+      expect(guard.after(call(), { isError: true, content }).diagnostic).toBeUndefined();
+    }
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    for (const result of [
+      { isError: true, content: JSON.stringify({ error: 'x'.repeat(300000) }) },
+      { isError: true, content: 'invalid', data: cyclic },
+      { isError: true, content: 'invalid', data: new Date() },
+    ]) {
+      const conservative = new ToolLoopGuard();
+      for (let index = 0; index < 3; index++) {
+        expect(conservative.after(call(), result).diagnostic).toBeUndefined();
+      }
+      expect(conservative.before(call())).toBeUndefined();
+    }
+  });
+
+  it('retains the original uncertain receipt while deferring repeated failures', () => {
+    const guard = new ToolLoopGuard();
+    const data = { status: 'unknown', stageId: 'retained-stage', error: 'response lost' };
+    const result = { isError: true, content: JSON.stringify(data), data };
+    const original = structuredClone(result);
+    for (let index = 0; index < 3; index++) {
+      const decision = guard.after(call(), result);
+      expect(decision.result.content).toBe(original.content);
+      expect(decision.result.data).toBe(data);
+      expect(decision.result.isError).toBe(true);
+    }
+    expect(result).toEqual(original);
+    expect(guard.before(call())?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+  });
+
+  it('preserves coded but unidentifiable results without evaluating unsafe failure details', () => {
+    const guard = new ToolLoopGuard();
+    const data = Object.defineProperty({}, 'ok', {
+      enumerable: true,
+      get() {
+        throw new Error('unreadable result');
+      },
+    });
+    const result = { content: 'unreadable result', errorCode: 'INVALID', data };
+    expect(guard.after(call(), result).result).toBe(result);
+    expect(guard.before(call())).toBeUndefined();
   });
 
   it('does not treat successful polling or the first observation as changed state', () => {

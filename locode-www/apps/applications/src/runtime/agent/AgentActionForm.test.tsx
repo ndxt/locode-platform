@@ -180,6 +180,134 @@ it('only asks for the missing leave category and preserves known date and durati
   expect(screen.getByText('2026-09-21')).toBeInTheDocument();
 });
 
+describe('date and time parameters', () => {
+  const inputSchema = {
+    type: 'object',
+    properties: {
+      start: { type: 'string', format: 'date-time', title: '开始时间' },
+    },
+    required: ['start'],
+  };
+
+  it('provides a date and time picker without inventing a date for an empty parameter', () => {
+    const change = vi.fn();
+    render(<AgentActionForm inputSchema={inputSchema} values={{}} onChange={change} />);
+    const input = screen.getByLabelText('start');
+    expect(input).toHaveValue('');
+    expect(input).toHaveAttribute('type', 'datetime-local');
+    expect(input).toHaveAttribute('step', '1');
+    expect(input).not.toHaveAttribute('placeholder', expect.stringContaining('2026-09-20'));
+    expect(change).not.toHaveBeenCalled();
+  });
+
+  it('preserves the business date and timezone when displaying and editing a known time', () => {
+    const change = vi.fn();
+    render(
+      <AgentActionForm
+        inputSchema={inputSchema}
+        values={{ start: '2026-10-23T00:15:00+14:00' }}
+        onChange={change}
+      />,
+    );
+    expect(screen.getByText('2026-10-23 00:15:00 +14:00')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('修改开始时间'));
+    const input = screen.getByLabelText('start');
+    expect(input).toHaveValue('2026-10-23T00:15');
+    fireEvent.change(input, { target: { value: '2026-10-23T18:00' } });
+    expect(change).toHaveBeenLastCalledWith({ start: '2026-10-23T18:00:00+14:00' });
+  });
+
+  it('preserves an offset time that falls inside the browser timezone DST gap', () => {
+    const change = vi.fn();
+    render(
+      <AgentActionForm
+        inputSchema={inputSchema}
+        values={{ start: '2026-03-08T02:30:00+08:00' }}
+        onChange={change}
+      />,
+    );
+    fireEvent.click(screen.getByText('修改开始时间'));
+    const input = screen.getByLabelText('start');
+    expect(input).toHaveValue('2026-03-08T02:30');
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '2026-03-08T02:45:12.125' } });
+    expect(change).toHaveBeenLastCalledWith({ start: '2026-03-08T02:45:12.125+08:00' });
+  });
+
+  it.each(['2026-01-23 18:00:00', '2026-07-23 18:00:00'])(
+    'uses the selected local date offset for a previously empty parameter: %s',
+    (text) => {
+      const change = vi.fn();
+      render(<AgentActionForm inputSchema={inputSchema} values={{}} onChange={change} />);
+      const input = screen.getByLabelText('start');
+      fireEvent.change(input, { target: { value: text.replace(' ', 'T') } });
+      const offsetMinutes = -new Date(text.replace(' ', 'T')).getTimezoneOffset();
+      const offset = `${offsetMinutes >= 0 ? '+' : '-'}${String(Math.floor(Math.abs(offsetMinutes) / 60)).padStart(2, '0')}:${String(Math.abs(offsetMinutes) % 60).padStart(2, '0')}`;
+      expect(change).toHaveBeenLastCalledWith({ start: text.replace(' ', 'T') + offset });
+    },
+  );
+});
+
+describe('enum field captions', () => {
+  it.each([
+    ['选项类型：A=选项甲（说明一）；B=选项乙（说明二）', '选项类型'],
+    ['Option type: A=option alpha; B=option beta', 'Option type'],
+  ])('keeps the caption separate from the first enum option in %s', (description, caption) => {
+    const inputSchema = {
+      type: 'object',
+      properties: {
+        body: {
+          type: 'object',
+          properties: { optionType: { type: 'string', enum: ['A', 'B'], description } },
+          required: ['optionType'],
+        },
+      },
+      required: ['body'],
+    };
+    const original = structuredClone(inputSchema);
+    const change = vi.fn();
+    render(
+      <AgentActionForm
+        inputSchema={inputSchema}
+        values={{ body: { optionType: 'B' } }}
+        onChange={change}
+      />,
+    );
+    expect(screen.getByText(caption, { selector: 'dt' })).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(screen.queryByText(/A=/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('修改body'));
+    expect(screen.getByText(`${caption} *`)).toBeInTheDocument();
+    expect(screen.getByText(description)).toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+    expect(change).not.toHaveBeenCalled();
+    expect(inputSchema).toEqual(original);
+  });
+
+  it('preserves an explicit title over a description caption', () => {
+    render(
+      <AgentActionForm
+        inputSchema={{
+          type: 'object',
+          properties: {
+            optionType: {
+              type: 'string',
+              title: '自定义类别',
+              description: '选项类型：A=选项甲；B=选项乙',
+              enum: ['A', 'B'],
+            },
+          },
+        }}
+        values={{ optionType: 'B' }}
+        onChange={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('自定义类别', { selector: 'dt' })).toBeInTheDocument();
+    expect(screen.queryByText('选项类型', { selector: 'dt' })).not.toBeInTheDocument();
+    expect(screen.getByText('B')).toBeInTheDocument();
+  });
+});
+
 it('selects a batch with real labels and stable numeric IDs, showing the selected count', () => {
   const changes = vi.fn();
   function Host() {

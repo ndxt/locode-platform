@@ -60,18 +60,11 @@ window; unsupported requests or mismatched proof remain unresolved. A lost resol
 original receipt reads. Defer an unresolved file's write and continue independent work; deleting
 storage or changing a stage flag is not a recovery action.
 
-Saved API runtime proof binds the actual native application/file/executor, this run's assertions,
-complete implementation and test definitions, requirement revisions, dependencies and project
-generation. Only `tests[].lastRun` execution metadata is excluded from its semantic fingerprint;
-native node/content storage revisions remain separately observed. Result metadata uses the existing
-single-artifact workspace CAS and retains a durable run receipt before dispatch. Lost result-save
-acknowledgment cannot rerun a business API. Missing native drafts fail readback instead of becoming
-ID-only documents; a diff with an unavailable baseline reports `changed: null`.
+Missing native drafts fail readback instead of becoming ID-only documents; a diff with an unavailable baseline reports `changed: null`.
 
 Confirmed API/page/mobile/flow publication and DB publication may provide only the `published`
 layer through actual native status/readback and DB attempt identities. Save/static validation cannot
-provide runtime or published proof. The current Test Center SchemaPreview page runner is a local
-schema preview, so page application-runtime acceptance remains unverified. Approval business dual
+provide runtime or published proof. Approval business dual
 terminal acceptance has no independently readable native terminal contract wired to these tools;
 it remains unavailable, even when its workflow definition publishes successfully. Stored plan
 receipts are historical records after restoration and never a fresh acceptance claim.
@@ -165,6 +158,13 @@ application/module requirements are needed. These are live catalog pages, not a 
 Internal backend context caching remains unchanged; this reduces model-visible output, not
 backend fetch count or proven memory allocation. Discovery never proves runtime authorization.
 
+`context_get` includes normalized application workspace settings without exposing the remaining
+`appSetUp`. PageSchema `file_read` results include a `workspace` summary of navigation and
+refresh targets, `onRefresh`, dynamic titles and dirty declarations. This read-only summary
+supports page review and test planning; cross-tab behavior still needs application-workspace
+integration tests. It uses the current file-reading tools and does not restore the removed
+Test Center tools.
+
 Previously message-only basic artifact errors now expose a stable `code` and an artifact-relative JSON Pointer in
 `target`, with `artifactIndex` locating the item in the submitted batch. Existing specialized
 page/Gateway/flow diagnostics keep their own rule codes and target forms. Repair only the located,
@@ -243,20 +243,6 @@ nested fields and business semantics are outside this preflight. Deliberate inva
 use `requestValidation: negative-test` and retain failed diagnostics. GET/DELETE bodies are rejected
 instead of silently discarded. `executionAttempted` and `failurePhase` distinguish local rejection,
 contract read and execution; an attempted request does not prove delivery or committed side effects.
-Saved cases require an actual execution response before a remote assertion can pass. Explicit
-negative cases may pass only when HTTP/business rejection and every assertion match; a network,
-protocol, metadata or local validation failure cannot stand in for expected rejection. Assertion
-JSON paths address the original response body; no success envelope is invented. Saving supplies
-only a missing HTTP-status assertion, never guesses a code/list shape from the API name. The
-agent must supply business/shape assertions from the canonical contract and confirmed behavior.
-
-`test_save_api_test_cases` advertises its runtime/static content contract, including nested request,
-assertion and setup/cleanup step schemas. Input validation uses that same schema before backend IO;
-malformed cases or assertions are rejected with field paths instead of silently being discarded.
-Schema definitions share repeated structures through references. Method/path matching, mutation
-test isolation and cleanup rules still apply after reading the current API draft. Saving tests
-does not prove they were run or passed.
-
 The `./browser` entry is also loaded by the embedded IDE agent. Its local runtime dependency
 graph must not import Node builtins, including in shared React source validators. Virtual module
 paths are resolved without filesystem APIs. `test/browserEntry.test.ts` checks this boundary;
@@ -585,9 +571,6 @@ Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current ap
 explicitly (or the application's common module for a general API); the service never silently changes
 permission ownership. Validation without an application does not guess module identity from a suffix.
 
-Test statistics are patched per target through `/app/document/test-stats/{applicationId}/{targetId}`;
-the backend merges the target under a lock on the application singleton, preserving other targets.
-
 ### Database structure layers (V2)
 
 Embedded saved-artifact publication checks the current session's required skills before requesting
@@ -639,7 +622,7 @@ The standalone validator consumes generated workflow-flow-intent.mjs from this s
 ## Read-only approval acceptance
 
 `mcp__locode_flow__verify_approval` binds reviewed expectations and actual instance/node IDs to the
-same trusted requirement/target/dependency ledger used by saved-test acceptance. Authenticated
+trusted requirement/target/dependency ledger. Authenticated
 native GET routes independently reread current application/tenant/generation, published flow
 version/node mapping, explicit database resource membership, complete table metadata and one
 business record by its single primitive primary key. Resource requests carry the host's fixed

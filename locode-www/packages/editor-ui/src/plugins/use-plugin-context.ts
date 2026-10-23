@@ -89,6 +89,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const hasDialogs = Boolean(options.dialogs);
   const hasFilesystem = Boolean(options.filesystem);
   const hasFilesystemListTree = Boolean(options.filesystem?.listTree);
+  const hasFilesystemSubscribe = Boolean(options.filesystem?.subscribe);
   const hasFilesystemReloadFile = Boolean(options.filesystem?.reloadFile);
   const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
   const hasFilesystemStartDebugSession = Boolean(options.filesystem?.startDebugSession);
@@ -163,6 +164,9 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
 
     if (hasFilesystem) {
       context.filesystem = {
+        ...(hasFilesystemSubscribe
+          ? { subscribe: (listener: () => void) => filesystemRef.current!.subscribe!(listener) }
+          : {}),
         ...(hasFilesystemListTree
           ? {
               listTree: () => filesystemRef.current?.listTree?.() ?? Promise.resolve([]),
@@ -246,6 +250,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     hasDialogs,
     hasFilesystem,
     hasFilesystemListTree,
+    hasFilesystemSubscribe,
     hasFilesystemReloadFile,
     hasFilesystemExecuteFile,
     hasFilesystemStartDebugSession,

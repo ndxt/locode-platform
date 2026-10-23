@@ -79,22 +79,15 @@ describe('single-file clean native reload', () => {
       type: 'api-gateway',
       nodes: [],
       edges: [],
-      tests: [],
+      notes: [],
       retained: { owner: 'original', expression: '${input.id}' },
     };
-    const tests = ['list', 'create'].map((operation) => ({
-      caseId: `case-${operation}`,
-      targetFileId: targetId,
-      targetFileType: 'api',
-      applicationId: projectId,
+    const notes = ['list', 'create'].map((operation) => ({
+      id: `note-${operation}`,
       name: operation === 'list' ? 'List' : 'Create',
-      enabled: true,
-      source: 'manual',
-      tags: [],
-      content: { kind: 'api-static', checks: ['graph'] },
-      lastRun: { status: 'passed', duration: 1, logs: [], assertionResults: [], requestLogs: [] },
+      description: 'Native API annotation',
     }));
-    const nativeBody = { ...cachedBody, tests };
+    const nativeBody = { ...cachedBody, notes };
     let testWindow = false;
     let snapshotCount = 0;
     const controls: {
@@ -282,7 +275,7 @@ describe('single-file clean native reload', () => {
       request,
       controls,
       nativeBody,
-      tests,
+      notes,
       before,
       capture,
       makeQueue,
@@ -290,12 +283,12 @@ describe('single-file clean native reload', () => {
   }
 
   it.each(['pending', 'failed'] as const)(
-    'replaces cached zero cases with two native cases without touching unrelated %s work',
+    'replaces cached annotations with native annotations without touching unrelated %s work',
     async (unrelatedQueue) => {
       const f = await fixture({ unrelatedQueue });
       const returned = await f.adapter.reloadRemoteFile(f.projectId, f.targetId);
       expect(returned).toMatchObject(f.nativeBody);
-      expect((returned as Record<string, unknown>).tests).toEqual(f.tests);
+      expect((returned as Record<string, unknown>).notes).toEqual(f.notes);
       expect(await f.base.readFile(f.projectId, f.targetId)).toEqual(returned);
       expect(
         await f.base.getWorkspaceMeta(f.projectId, `workspace-sync:base:${f.targetId}`),
@@ -519,7 +512,7 @@ describe('single-file clean native reload', () => {
     f.controls.contents = async () => {
       await f.base.writeFileAtomic(f.projectId, f.targetId, {
         ...f.nativeBody,
-        tests: [{ ...f.tests[0], caseId: 'new-local-case', name: 'Local editing wins' }],
+        notes: [{ ...f.notes[0], id: 'new-local-note', name: 'Local editing wins' }],
         marker: 'typing-wins',
       });
       expected = await f.capture();
