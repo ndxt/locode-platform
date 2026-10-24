@@ -43,4 +43,4 @@ Use this section only for explicit file output/offline fallback.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use generated metadata through `query` and `update` nodes only after a usable metadata id is available.
 
-- Require explicit database identity for multi-database work. Reverse engineering preserves drafts; restore requires a complete formal baseline; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.
+- Require explicit database identity for multi-database work. Reverse engineering preserves draft bodies; restore uses formal metadata and complete current physical index/view details; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.

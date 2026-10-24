@@ -39,6 +39,41 @@ function service(overrides: Partial<TableOperationService> = {}): TableOperation
 }
 
 describe('table operations', () => {
+  it.each([
+    ['W', false],
+    [undefined, false],
+    ['N', true],
+  ] as const)(
+    'requires draft N to confirm missing-table reverse engineering: %s',
+    (publishStatus, completed) => {
+      const table = {
+        id: 'meta-orders',
+        tableName: 'ORDERS',
+        tableState: 'W',
+        position: { x: 0, y: 0 },
+        columns: [{ name: 'ID', type: 'INT' }],
+      };
+      const metadata = { id: 'db', name: 'db', tables: [table] };
+      const comparison = compareDatabaseSchemas(
+        { id: 'db', name: 'db', nodes: [], edges: [], groups: [] },
+        metadata,
+        {
+          draftSnapshot: {
+            id: 'db',
+            name: 'db',
+            tables: [{ ...table, id: 'draft-orders', ...(publishStatus ? { publishStatus } : {}) }],
+          },
+          physicalDrift: computePhysicalDrift(metadata, { tables: [] }),
+        },
+      );
+      expect(buildTableOperationRows(comparison, 'sync')[0]).toMatchObject({
+        structureStatus: 'db_missing',
+        pendingRebuild: true,
+        completed,
+      });
+    },
+  );
+
   it('keeps a timed-out database import failed even when metadata is already aligned', async () => {
     const host = service({
       write: vi.fn(async () => {
@@ -210,26 +245,35 @@ describe('table operations', () => {
     // 物理表已被外部删除：真实库中不存在该表。
     const physical = { id: 'db', name: 'db', tables: [] };
     const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
-    const comparisonFor = (publishStatus: 'W' | 'N') =>
-      compareDatabaseSchemas(document, metadata, {
+    const comparisonFor = (publishStatus: 'W' | 'N') => {
+      const currentMetadata = {
+        ...metadata,
+        tables: metadata.tables.map((table) => ({
+          ...table,
+          ...(publishStatus === 'N' ? { tableState: 'W' } : {}),
+        })),
+      };
+      return compareDatabaseSchemas(document, currentMetadata, {
         draftSnapshot: {
           ...metadata,
           tables: [{ ...metadata.tables[0]!, id: 'draft-orders', publishStatus }],
         },
-        physicalDrift: computePhysicalDrift(metadata, physical),
+        physicalDrift: computePhysicalDrift(currentMetadata, physical),
         scannedAt: 'now',
       });
+    };
     // 反向工程前：状态为待发布更新，完成核验不通过。
     const before = buildTableOperationRows(comparisonFor('W'), 'sync').find(
       (row) => row.tableName === 'orders',
     )!;
-    expect(before.status).toBe('物理表缺失');
+    expect(before.status).toBe('数据库表缺失');
     expect(before.completed).toBe(false);
     // 反向工程标记待重建后（草稿回到新建 N）：即视为服务端已确认完成。
     const after = buildTableOperationRows(comparisonFor('N'), 'sync').find(
       (row) => row.tableName === 'orders',
     )!;
-    expect(after.status).toBe('待重建');
+    expect(after.status).toBe('数据库表缺失');
+    expect(after.pendingRebuild).toBe(true);
     expect(after.completed).toBe(true);
     const marked = { ...after, tableId: 'draft-orders' };
     const host = service({

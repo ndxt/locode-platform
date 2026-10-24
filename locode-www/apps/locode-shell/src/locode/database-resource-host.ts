@@ -1437,6 +1437,10 @@ function applySingleTableSchemaToBundle(
 
   const physical: PhysicalDatabaseSnapshot = {
     ...bundle.physical,
+    tableReadStatus: {
+      ...bundle.physical.tableReadStatus,
+      [normalizeDatabaseIdentifier(tableName)]: 'complete',
+    },
     id: bundle.physical.id || resource.serviceId,
     name: bundle.physical.name || resource.serviceName,
     tables: replaceSnapshotTable(
@@ -1449,6 +1453,10 @@ function applySingleTableSchemaToBundle(
 
   const metadata: MetadataDatabaseSnapshot = {
     ...bundle.metadata,
+    tableReadStatus: {
+      ...bundle.metadata.tableReadStatus,
+      [normalizeDatabaseIdentifier(tableName)]: 'complete',
+    },
     id: bundle.metadata.id || resource.serviceId,
     name: bundle.metadata.name || resource.serviceName,
     tables: replaceSnapshotTable(
@@ -1466,6 +1474,10 @@ function applySingleTableSchemaToBundle(
 
   const draft: DraftDatabaseSnapshot = {
     ...bundle.draft,
+    tableReadStatus: {
+      ...bundle.draft.tableReadStatus,
+      [normalizeDatabaseIdentifier(tableName)]: 'complete',
+    },
     id: bundle.draft.id || resource.serviceId,
     name: bundle.draft.name || resource.serviceName,
     tables: replaceSnapshotTable(
@@ -1488,6 +1500,36 @@ function applySingleTableSchemaToBundle(
 
   return createDatabaseSchemaBundle({
     scannedAt: new Date().toISOString(),
+    draft,
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+function markSingleTableSchemaIncomplete(
+  schemaBundle: DatabaseSchemaBundle,
+  tableName: string,
+): DatabaseSchemaBundle {
+  const name = normalizeDatabaseIdentifier(tableName);
+  const markSource = <T extends { tableName: string }>(source: {
+    tables: T[];
+    tableReadStatus?: Record<string, 'complete' | 'incomplete'>;
+  }) => ({
+    ...source,
+    // A failed member read cannot prove an absent source exists or is still absent.
+    tableReadStatus: { ...source.tableReadStatus, [name]: 'incomplete' as const },
+    tables: source.tables.map((table) =>
+      normalizeDatabaseIdentifier(table.tableName) === name
+        ? { ...table, readStatus: 'incomplete' as const }
+        : table,
+    ),
+  });
+  const draft = { ...schemaBundle.draft, ...markSource(schemaBundle.draft) };
+  const metadata = { ...schemaBundle.metadata, ...markSource(schemaBundle.metadata) };
+  const physical = { ...schemaBundle.physical, ...markSource(schemaBundle.physical) };
+  return createDatabaseSchemaBundle({
+    scannedAt: schemaBundle.scannedAt,
     draft,
     metadata,
     physical,
@@ -2548,8 +2590,10 @@ async function openWorkspaceTableDesign(
     });
     assertSchemaVersion(context, resource.serviceId, version);
     for (const { node, table, warning } of tableReads) {
-      if (warning) warnings.push(warning);
-      else if (table)
+      if (warning) {
+        warnings.push(warning);
+        part = markSingleTableSchemaIncomplete(part, node.data.tableName);
+      } else if (table)
         part = applySingleTableSchemaToBundle(resource, part, node.data.tableName, table);
     }
     byResource[resource.serviceId] = part;

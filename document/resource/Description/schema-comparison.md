@@ -1,9 +1,9 @@
 # 数据库三方结构比对
 
-所属领域：resource。状态：当前机制；代码核对2026-10-14。
+所属领域：resource。状态：当前机制；代码核对2026-10-24。
 
 > 适用范围：编辑器数据库 ER 视图（`locode-www/packages/editor-plugins/database-er`）的 Diff 按钮及全部状态展示链路。
-> 分析基准日期：2026-10-01（基于当时代码行号，后续重构请以方法名为准）。
+> 首轮状态修正：2026-10-24。代码入口以方法名为准，行号仅供定位。
 > 面向读者：表结构设计者、平台前端/后端维护者（人 + AI 双读者）。
 
 ## 1. 概述
@@ -17,18 +17,19 @@
 | ② 设计草稿   | `F_TABLE_STRUCT`（同库同表唯一共享草稿） | 设计中的表结构，独立于文件布局保存             |
 | ③ 正式元数据 | `F_META_TABLE` / `F_META_COLUMN`         | 平台使用的正式结构与业务配置，反向工程也可更新 |
 
-它是页面**所有状态显示的数据源头**：画布节点颜色、工具栏角标计数、发布/反向工程/撤销变更
-面板的行状态列，全部由这一次比对的结果驱动。
+主状态集中使用 **Draft↔Meta 设计比较 + DB↔Meta 物理漂移 + 三层存在性**。画布、图例与操作面板复用该结论；N/W/S、待重建等进度另列。字段编辑仍使用现有底层比较类型，不将其单边存在含义直接当作整表三方状态。
+
+首轮“已一致”仅承诺当前支持比对的表结构一致，不承诺全部业务附加信息、索引历史或数据库专有属性全等。全面配置比对与 Draft↔DB 第三关系细分不在本轮范围。
 
 ## 2. 触发入口
 
-| 入口                       | force          | 说明                                                                       |
-| -------------------------- | -------------- | -------------------------------------------------------------------------- |
-| 打开/重新激活设计文件      | 是             | 每次激活重新读取共享草稿并自动比对，未保存编辑受保护                       |
-| **Diff 按钮**              | **是**         | `runDiff(undefined, { forceRemoteScan: true })`（ErCanvas.tsx:3773、1572） |
-| 发布/反向工程面板 `read()` | 否             | 命中缓存直接返回，不发请求                                                 |
-| 发布完成后刷新             | 否             | 同上；失败时提示"操作已成功，但刷新失败"或"数据库状态读取失败"             |
-| 单表操作后                 | 可带 tableName | 只聚焦该表的差异刷新                                                       |
+| 入口                       | force          | 说明                                                                           |
+| -------------------------- | -------------- | ------------------------------------------------------------------------------ |
+| 打开/重新激活设计文件      | 是             | 按当前文档成员读取三层结构并比较，未保存编辑受保护，不因状态修正扩大为全库扫描 |
+| **Diff 按钮**              | **是**         | `runDiff(undefined, { forceRemoteScan: true })`（ErCanvas.tsx:3773、1572）     |
+| 发布/反向工程面板 `read()` | 否             | 命中缓存直接返回，不发请求                                                     |
+| 发布完成后刷新             | 否             | 同上；失败时提示"操作已成功，但刷新失败"或"数据库状态读取失败"                 |
+| 单表操作后                 | 可带 tableName | 只聚焦该表的差异刷新                                                           |
 
 ## 3. 调用链路
 
@@ -38,10 +39,11 @@ Diff 按钮 runDiff(forceRemoteScan: true)
   → 插件 host 命令 'locode.database.enqueueDiffScan'        locode-shell admin-command-bindings.ts:2688
   → enqueueLocodeDatabaseDiffScan                            locode-shell database-resource-host.ts:2531
       force=true：清内存缓存（authoritativeSchemaSuccessReads + 元数据表清单缓存）
-  → scanSchemaBundle 并发 4 三方只读扫描（database-resources.ts:4211）
-      physical：readLocodeDatabasePhysicalSchema（/res/table 系列只读接口）
+  → scanSchemaBundle 三阶段只读扫描（每阶段最多 4 张表并发）
+      physical：readLocodeDatabasePhysicalSchema（/res/meta/database/{id}[/{table}] 只读接口）
       draft    ：readLocodeDatabaseDraftSchema（/res/table 系列只读接口）
       metadata ：readLocodeDatabaseMetadataSchema（/res/meta 系列只读接口，refreshMetadata=true 时强制刷新）
+      三阶段按 physical → draft → metadata 顺序执行；不是三源同时扫描
       physicalDrift = computePhysicalDrift(metadata, physical)   —— ③↔① 的物理漂移
   → writeSchemaBundleContext 更新结构上下文及缓存（不保存设计文件）
   → 'locode.database.readCachedSchemaBundle' 取回
@@ -49,6 +51,8 @@ Diff 按钮 runDiff(forceRemoteScan: true)
                                                             database-er compare.ts:1609
   → setCompareResult 存储，驱动全部状态 UI
 ```
+
+普通设计文件首开使用成员表读取，最多 8 张表并发；每表已有 DB、Meta、Draft 三层读取。显式资源 Diff 使用上面的全资源扫描。状态派生仅消费已有快照，不增加请求、刷新入口、轮询或读取范围。
 
 扫描以后台任务形式运行（右下角任务栏"数据库 Diff · {资源名}"，带 current/total 进度）。
 多数据库资源的设计文档按 resource 分组分别扫描、分别比对后汇总（compare.ts:1621-1674）。
@@ -59,8 +63,7 @@ Diff 按钮 runDiff(forceRemoteScan: true)
 
 ## 4. 缓存与 force 语义
 
-- **不点 Diff 时**：打开/激活文件强制扫描后，结果留在 `authoritativeSchemaSuccessReads`
-  内存缓存中；同一次激活内后续面板读取可复用结果，再次激活重新读取共享草稿。
+- **不点 Diff 时**：设计文件打开/激活沿用成员表三层读取；完整资源 Diff 的成功结果另存于 `authoritativeSchemaSuccessReads`。面板沿现有缓存路径复用；本轮不调整缓存、去重、并发或触发频率。
 - **点 Diff 按钮**：`force=true` 会删掉该资源的内存缓存与元数据表清单缓存，
   并带 `refreshMetadata: true` 强制重扫——即"绕过一切缓存，以真实库当前状态为准"。
 - **并发去重**：已有进行中的扫描时，非 force 请求直接等待复用该结果；force 请求等它结束后再发起一轮。
@@ -68,35 +71,47 @@ Diff 按钮 runDiff(forceRemoteScan: true)
 
 **适用场景**：怀疑画布状态过期、有人用数据库工具直接改过库、发布后面板刷新被打断后手动补齐状态。
 
-## 5. 比对结果的消费方
+## 5. 主状态与消费方
 
-| 消费方                                                                                              | 依据                                                                             |
-| --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| 画布节点颜色（图例五档：已一致/草稿新增/有差异/未对齐/删除缺失）                                    | `STATUS_LEGEND_ITEMS`（ErCanvas.tsx:167）                                        |
-| 工具栏角标 `发布 (N)`、`反向工程 (N)`                                                               | `buildTableOperationRows(result, op).filter(eligible)`（ErCanvas.tsx:3735-3742） |
-| **发布/反向工程/撤销变更面板的行状态列**（未发布/待发布更新/物理结构有变化/已发布/仅物理表/待重建） | `buildTableOperationRows`（database-er table-operations.ts:40）                  |
-| 行级 eligible / reason 判定（"没有待发布变更""请先处理物理表与元数据差异"等）                       | `canPublishTable` / `canSyncMetadata`（database-er compare-kind.ts）             |
+状态真源为 ER 包 [table-structure-status.ts](../../../locode-www/packages/editor-plugins/database-er/src/table-structure-status.ts) 集中派生的 `structureStatus`；底层 `compareKind` 和字段 `displayStatus` 继续服务结构比较/编辑，不作为画布主状态的别名。
 
-## 6. compareKind 与显示状态映射
+| 主状态           | 判定                                                                  |
+| ---------------- | --------------------------------------------------------------------- |
+| 已一致           | 三层存在，DB↔Meta 一致，Draft↔Meta 在当前比较范围内一致               |
+| 草稿新增         | 仅真实共享 Draft 存在，DB、Meta 确认不存在                            |
+| 草稿有变更       | 三层存在，DB↔Meta 一致，Draft↔Meta 有当前已支持的变化                 |
+| 库与元数据不一致 | DB、Meta 均存在，物理结构不同；优先于草稿变化                         |
+| 数据库表缺失     | Meta 存在，DB 表确认不存在；待重建进度另列                            |
+| 元数据缺失       | DB 存在，Meta 不存在；纯 DB 表仍只在既有反向工程候选/显式引用范围出现 |
 
-每张表得到一个 `compareKind`（结构位置）+ `publishStatus`（草稿发布态 N/W/S）+ `physicalDriftStatus`
-（元数据↔物理 matched/different）的组合，前端据此渲染状态：
+边界诊断包括：无草稿、引用失效、未核验，以及仅数据库存在的候选说明。它们不扩成额外业务图例。文件快照不能证明真实共享草稿存在；DB-only 不自动进入画布。
 
-| 显示状态            | 判定                          | 含义                                                         |
-| ------------------- | ----------------------------- | ------------------------------------------------------------ |
-| 已一致              | compareKind=synced            | 三方对齐                                                     |
-| 草稿新增            | draft_only                    | 仅草稿存在，待发布                                           |
-| 有差异              | different                     | 表或字段结构存在差异                                         |
-| 未发布 / 待重建     | publishStatus=N               | 新建草稿，或物理缺表后待重建；不能据此解除已发布表的身份锁定 |
-| 待发布更新          | publishStatus=W               | 已发布过，草稿又有修改                                       |
-| 已发布              | publishStatus=S               | 草稿与基线一致                                               |
-| 物理结构有变化      | physicalDriftStatus=different | 物理库被人改过，与元数据漂移                                 |
-| 仅物理表            | physical_only                 | 只在物理库存在，无草稿/元数据                                |
-| 物理表缺失 / 待重建 | physical_missing              | 物理表被删，须先反向工程标记重建（草稿回 N）再发布           |
+浅色与深色主题采用同一配色语义：库与元数据不一致（`db_meta_different`）为红色，数据库表缺失（`db_missing`）为紫色；画布节点、图例、表结构详情和操作面板保持一致。草稿拟删除字段仍用红色表达设计意图，与实际缺表的紫色分开。
+
+| 消费方                      | 依据                                                |
+| --------------------------- | --------------------------------------------------- |
+| 画布节点文字/颜色、六类图例 | 集中的主状态与说明                                  |
+| 表结构详情                  | 同一主状态，另列 Draft↔Meta 与 DB↔Meta 的已确认事实 |
+| 发布/反向工程/撤销面板      | 复用主状态，发布进度/待重建单列                     |
+| 图例统计                    | 当前设计成员及筛选范围，每表计一个主状态            |
+| 发布/反向工程按钮角标       | 冻结操作范围内的 eligible 候选数，与主状态统计区分  |
+
+## 6. 关键边界与信息完整性
+
+- Meta 有字段、完整 Draft 无该字段：草稿拟删除字段；Meta 有字段而 DB 无该字段：物理漂移。缺字段不等于整张表缺失。
+- 明确删除意图与实际缺表分开；移除当前文件引用不代表删除共享草稿、Meta 或 DB，不新增删表发布能力。
+- DB↔Meta 不同，Draft↔Meta 也不同：只显示两条已确认关系，不推断 Draft=DB 或三方各异。
+- 来源读取失败、保留浅表、已知分页截断等标记为不完整，不能据此宣称三方一致或确认不存在；不为补齐状态追加分页/全库扫描。
+- Draft 或 Meta 的字段读取不完整时，单边字段显示待核验，不推断草稿新增或拟删除；已经明确记录的删除意图保留。
+- 没有有效核验结果时显示未核验。旧结果刷新失败不能作为新扫描成功；现有 schema version 失效与脏编辑保护保持。
+- 数据库名称不用于识别演示数据；演示标识不能覆盖真实文档或资源身份。真实资源命令桥不可用时不回退到文件构造的演示 Meta/DB，首开和 Diff 保持未核验。
+- DB、Meta 同在且相同但没有真实 Draft：显示无草稿。既有撤销可以在物理表可读取时从 Meta 生成草稿，读取本身不创建草稿。
+- Meta、DB 表均没有但有 Draft：草稿新增不等于可解除已有正式身份锁定；发布仍受实时校验。
+- 缺表后先反向工程标记 W/N，主状态仍为数据库表缺失；有真实 Draft 并满足既有条件才可以按原流程预览重建。实际重建成功回读后才消除缺失。
 
 ## 7. 与后端 PUBLISH_STATUS 的关系及统一判据
 
-- **面板状态列来自前端比对，不直接读 `F_TABLE_STRUCT.PUBLISH_STATUS` 字段**。
+- **面板主状态来自三方事实，不直接读 `F_TABLE_STRUCT.PUBLISH_STATUS` 字段**。N/W/S 及待重建只作独立进度，S 不遮蔽物理漂移，W 不自动等于结构不同。
   比对输入虽来自后端只读接口，但"是否一致"的结论是前端 `compareDatabaseSchemas` 算的。
 - Shell 扫描与 ER 页面共用 `database-er/compare.ts` 的 `computePhysicalDrift`，
   不再在 Shell 中维护另一套物理结构比较。大小写不敏感的表名/字段名、SQL 类型别名、
@@ -107,7 +122,7 @@ Diff 按钮 runDiff(forceRemoteScan: true)
   字面量解码 H2 `U&'\XXXX'` 和 SQL 转义引号；只有已知 MySQL 物理字符字段的 JDBC
   裸值按字面量处理，其他来源的裸表达式不会被随意合并。原始 SQL 不被改写。
 - 草稿与元数据比较同时包含表中文名、描述及逻辑删除、版本字段、全文检索、操作日志配置，
-  复用属性编辑器的 `toTablePropertyValues`；只有表属性变化时仍标记有差异，字段保持一致。
+  复用属性编辑器的 `toTablePropertyValues`；只有表属性变化时仍可判为草稿有变更，字段保持一致。
   分组成员、节点位置属于文档布局，不构成结构差异。
 - 后端发布预览与执行通过 `TableStructureState.physical` 检查物理列结构与正式元数据，
   包含列存续、类型及有效长度/标度、必填、主键和默认值；存在差异时先反向工程，

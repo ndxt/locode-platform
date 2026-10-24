@@ -12,6 +12,11 @@ import {
   Upload,
 } from 'lucide-react';
 import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
+import { getTableStructureStatusLabel } from '../table-structure-status';
+import {
+  getColumnDraftChangeLabel,
+  getTableStructureTooltip,
+} from '../components/TableStructureStatusSummary';
 import { isColumnRelationHighlighted } from '../relation-highlight';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
@@ -92,14 +97,17 @@ function stopNodeActionEvent(event: React.SyntheticEvent) {
   event.stopPropagation();
 }
 
-function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus']) {
+function renderStatusIcon(status: InteractiveTableNode['data']['structureStatus']) {
   switch (status) {
     case 'synced':
       return <CircleCheck size={13} strokeWidth={2.4} />;
-    case 'different':
+    case 'draft_changed':
+    case 'db_meta_different':
       return <CircleAlert size={13} strokeWidth={2.2} />;
-    case 'deleted_intent':
-    case 'out_of_sync':
+    case 'db_missing':
+    case 'metadata_missing':
+    case 'reference_missing':
+    case 'no_draft':
       return <CircleMinus size={13} strokeWidth={2.15} />;
     default:
       return <LayoutGrid size={12} strokeWidth={2.1} />;
@@ -178,6 +186,9 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
     previousData.schemaStatus === nextData.schemaStatus &&
     previousData.displayStatus === nextData.displayStatus &&
     previousData.compareKind === nextData.compareKind &&
+    previousData.structureStatus === nextData.structureStatus &&
+    previousData.draftMetadataStatus === nextData.draftMetadataStatus &&
+    previousData.pendingRebuild === nextData.pendingRebuild &&
     previousData.statusOrigin === nextData.statusOrigin &&
     previousData.isRemoteProjection === nextData.isRemoteProjection &&
     previousData.projectionSource === nextData.projectionSource &&
@@ -199,7 +210,7 @@ function areTableNodePropsEqual(previousProps: TableNodeProps, nextProps: TableN
 }
 
 function isPhysicalMissingTable(data: InteractiveTableNode['data']) {
-  return data.compareKind === 'physical_missing';
+  return data.structureStatus === 'db_missing';
 }
 
 function TableNodeComponent({ id, data, selected }: TableNodeProps) {
@@ -207,23 +218,26 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
   const isPhysicalMissing = isPhysicalMissingTable(data);
+  const structureStatus = data.structureStatus ?? 'unverified';
+  const structureTooltip = getTableStructureTooltip(data);
   const canPublishTableAction =
-    canPublishTable(data.compareKind, data.publishStatus) && Boolean(data.onPushTable);
+    canPublishTable(data.compareKind, data.publishStatus, structureStatus, data.pendingRebuild) &&
+    Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
   const canSyncMetadataAction =
-    canSyncMetadata(data.compareKind, data.physicalDriftStatus, data.publishStatus) &&
-    Boolean(data.onSyncMetadata);
+    canSyncMetadata(data.physicalDriftStatus, data.publishStatus) && Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField(erText('ui.tableName'), data.tableName),
     renderTooltipField(erText('ui.displayName'), tableLabelName),
     renderTooltipField(erText('ui.comment'), tableComment),
+    structureTooltip,
   ]);
 
   return (
     <div
       className={[
         'er-table-node',
-        `er-table-node--display-${data.displayStatus}`,
+        `er-table-node--structure-${structureStatus}`,
         `er-table-node--kind-${data.compareKind}`,
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         isPhysicalMissing ? 'er-table-node--physical-missing' : '',
@@ -240,13 +254,8 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
 
       <div className="er-table-node__header">
         <div className="er-table-node__header-main">
-          <span
-            className={['er-table-node__icon', `er-table-node__icon--${data.displayStatus}`].join(
-              ' ',
-            )}
-            aria-hidden="true"
-          >
-            {renderStatusIcon(data.displayStatus)}
+          <span className="er-table-node__icon" aria-hidden="true">
+            {renderStatusIcon(structureStatus)}
           </span>
           <span
             className="er-table-node__title"
@@ -259,6 +268,9 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
             ) : null}
           </span>
         </div>
+        <span className="er-table-node__structure-label" title={structureTooltip}>
+          {getTableStructureStatusLabel(structureStatus)}
+        </span>
         {canPublishTableAction || canSyncMetadataAction ? (
           <div className="er-table-node__header-actions">
             {canPublishTableAction ? (
@@ -323,6 +335,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
               renderTooltipField('Label', columnLabel),
               renderTooltipField(erText('ui.notNull'), col.notNull ? erText('ui.yes') : undefined),
               renderTooltipField(erText('ui.comment'), columnComment),
+              getColumnDraftChangeLabel(col),
             ]);
 
             return (

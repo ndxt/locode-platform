@@ -21,6 +21,11 @@ import {
   type TableOperationService,
 } from '../table-operations';
 import { RelationPublishPanel, type RelationPublishPanelProps } from './RelationPublishPanel';
+import { getTablePublicationLabel } from './TableStructureStatusSummary';
+import {
+  getTableStructureStatusDescription,
+  getTableStructureStatusLabel,
+} from '../table-structure-status';
 import '../styles/table-operations.css';
 
 export interface TableOperationPanelProps {
@@ -280,9 +285,7 @@ export function TableOperationPanel({
           message={
             operation === 'revert'
               ? erText('ui.restoreSelectedDraftsFromPublishedMetadataAndTheCompleteBaselineNoDDL')
-              : erText(
-                  'ui.updateMetadataAndThePublishedBaselineFromThePhysicalDatabaseWhilePreserving',
-                )
+              : erText('ui.reverseEngineeringUpdatesMetadata')
           }
           description={
             operation === 'revert'
@@ -396,7 +399,7 @@ export function TableOperationPanel({
         rowKey="key"
         dataSource={visible}
         pagination={false}
-        scroll={{ y: 320, x: 800 }}
+        scroll={{ y: 320, x: 960 }}
         rowSelection={{
           selectedRowKeys: selected,
           onChange: (keys) => {
@@ -431,7 +434,24 @@ export function TableOperationPanel({
               id ??
               resourceName,
           },
-          { title: erText('ui.status'), dataIndex: 'status', width: 115 },
+          {
+            title: erText('ui.status'),
+            dataIndex: 'structureStatus',
+            width: 155,
+            render: (_, row) => (
+              <span
+                className={`er-structure-status er-structure-status--${row.structureStatus ?? 'unverified'}`}
+                title={getTableStructureStatusDescription(row.structureStatus ?? 'unverified')}
+              >
+                {getTableStructureStatusLabel(row.structureStatus ?? 'unverified')}
+              </span>
+            ),
+          },
+          {
+            title: erText('ui.structurePublicationInfo'),
+            width: 125,
+            render: (_, row) => getTablePublicationLabel(row.publicationStatus, row.pendingRebuild),
+          },
           {
             title: erText('ui.operationInstructions'),
             width: 235,
@@ -526,7 +546,7 @@ export function TableOperationPanel({
           checked={syncConfirmed}
           onChange={(event) => setSyncConfirmed(event.target.checked)}
         >
-          {erText('ui.iUnderstandMetadataAndThePublishedBaselineAreUpdatedFromPhysicalStructures')}
+          {erText('ui.confirmReverseEngineeringPreservesDraft')}
         </Checkbox>
       )}
     </>

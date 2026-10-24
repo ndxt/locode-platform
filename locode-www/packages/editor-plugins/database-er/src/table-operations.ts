@@ -1,10 +1,17 @@
 import { erText, ErDisplayError, erMessage } from './i18n';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import { canPublishTable } from './compare-kind';
+import {
+  assessTableStructure,
+  getTableStructureStatusLabel,
+  getTableStructureStatusDescription,
+} from './table-structure-status';
 import type {
   DatabaseCompareResult,
   DatabaseSchemaBundle,
   DatabaseTablePublishPreview,
+  DraftPublishStatus,
+  TableStructureStatus,
 } from './types';
 
 export type TableOperation = 'sync' | 'revert' | 'publish';
@@ -20,6 +27,9 @@ export interface TableOperationRow {
   tableId?: string;
   pendingDraft: boolean;
   status: string;
+  structureStatus?: TableStructureStatus;
+  publicationStatus?: DraftPublishStatus;
+  pendingRebuild?: boolean;
   eligible: boolean;
   reason: string;
 }
@@ -81,6 +91,22 @@ export function buildTableOperationRows(
     const meta = metadata.get(key);
     const real = physical.get(key);
     const publishStatus = draft?.publishStatus ?? table?.publishStatus;
+    const assessment = assessTableStructure({
+      draft: comparison.draftSnapshot.source === 'document' ? undefined : draft,
+      metadata: meta,
+      physical: real,
+      comparison: table,
+      draftReadStatus:
+        comparison.draftSnapshot.source === 'document'
+          ? 'incomplete'
+          : comparison.draftSnapshot.readStatus,
+      metadataReadStatus: comparison.metadataSnapshot.readStatus,
+      draftTableReadStatus: comparison.draftSnapshot.tableReadStatus?.[key],
+      metadataTableReadStatus: comparison.metadataSnapshot.tableReadStatus?.[key],
+      physicalDrift: comparison.physicalDrift,
+    });
+    const structureStatus = table?.structureStatus ?? assessment.structureStatus;
+    const pendingRebuild = assessment.pendingRebuild;
     const pendingDraft = publishStatus === 'N' || publishStatus === 'W';
     // Type Z is a metadata-only placeholder, not a physical table.
     const physicalExists = Boolean(real?.physicalTable && real.physicalTable.tableType !== 'Z');
@@ -95,47 +121,38 @@ export function buildTableOperationRows(
         : kind === 'physical_missing'
           ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
             // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
-            publishStatus === 'N'
+            pendingRebuild && publishStatus === 'N'
           : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
-        ? Boolean(tableId && canPublishTable(kind, publishStatus))
+        ? Boolean(
+            draft &&
+            tableId &&
+            canPublishTable(kind, publishStatus, structureStatus, pendingRebuild),
+          )
         : operation === 'revert'
-          ? Boolean(meta && publishStatus !== 'S')
+          ? Boolean(meta && publishStatus !== 'S' && structureStatus !== 'unverified')
           : // 反向工程对物理表已删除的表也可执行：服务端会标记待重建而不报错。
-            physicalExists || Boolean(meta);
-    const status = () =>
-      kind === 'physical_missing'
-        ? publishStatus === 'N'
-          ? erText('ui.pendingRebuild')
-          : erText('ui.physicalTableMissing')
-        : publishStatus === 'N'
-          ? erText('ui.unpublished')
-          : publishStatus === 'W'
-            ? erText('ui.updatePendingPublication')
-            : kind === 'physical_only'
-              ? erText('ui.physicalTableOnly')
-              : real?.status === 'different'
-                ? erText('ui.physicalStructureChanged')
-                : publishStatus === 'S'
-                  ? erText('ui.published')
-                  : erText('ui.noDraft');
+            structureStatus !== 'unverified' && (physicalExists || Boolean(meta));
+    const status = () => getTableStructureStatusLabel(structureStatus);
     const reason = () =>
       eligible
         ? ''
-        : operation === 'sync'
-          ? erText('ui.thereIsNoPhysicalTableOrMetadataReverseEngineeringIsUnnecessary')
-          : operation === 'revert'
-            ? !meta
-              ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
-              : erText('ui.noChangesToRevert')
-            : !tableId
-              ? erText('ui.noTableDefinitionDraft')
-              : kind === 'physical_missing'
-                ? erText('ui.thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt')
-                : publishStatus === 'S'
-                  ? erText('ui.noChangesToPublish')
-                  : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
+        : structureStatus === 'unverified' || structureStatus === 'db_meta_different'
+          ? getTableStructureStatusDescription(structureStatus)
+          : operation === 'sync'
+            ? erText('ui.thereIsNoPhysicalTableOrMetadataReverseEngineeringIsUnnecessary')
+            : operation === 'revert'
+              ? !meta
+                ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
+                : erText('ui.noChangesToRevert')
+              : !tableId
+                ? erText('ui.noTableDefinitionDraft')
+                : kind === 'physical_missing'
+                  ? erText('ui.thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt')
+                  : publishStatus === 'S'
+                    ? erText('ui.noChangesToPublish')
+                    : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
     return {
       key: resourceId
         ? tableOperationKey(
@@ -151,6 +168,9 @@ export function buildTableOperationRows(
       ...(meta?.id ? { metadataTableId: meta.id } : {}),
       completed,
       pendingDraft,
+      structureStatus,
+      ...(publishStatus ? { publicationStatus: publishStatus } : {}),
+      pendingRebuild,
       get status() {
         return status();
       },
@@ -230,7 +250,7 @@ export async function executeTableOperation(
         return {
           phase: 'failed',
           get message() {
-            return erText('ui.theDraftPublishedBaselineOrMetadataChangedPreviewAndConfirmAgain');
+            return erText('ui.tablePreviewStateChanged');
           },
         };
       }

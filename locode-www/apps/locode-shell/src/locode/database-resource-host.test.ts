@@ -18,6 +18,7 @@ import {
   createLocodeDatabaseModuleTableDesignContent,
   type LocodeDatabaseModuleTableDesignSnapshot,
   type LocodeDatabaseResourceApi,
+  type LocodeDatabaseSingleTableSchemaResult,
 } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
@@ -4667,7 +4668,7 @@ describe('database resource host helpers', () => {
   it('does not create a missing reference after the workspace changes during identity lookup', async () => {
     const resource = { serviceId: 'changed-lookup-db', serviceName: '切换数据库' };
     const reading = createDeferred<void>();
-    const lookup = createDeferred<{}>();
+    const lookup = createDeferred<LocodeDatabaseSingleTableSchemaResult>();
     let active = true;
     const createDraftTable = vi.fn();
     const api = createApi({
@@ -6282,6 +6283,93 @@ describe('bounded table reads when opening a design', () => {
     expect(JSON.stringify(f.filesystem.files.get('bounded-file'))).toBe(before);
     expect(f.filesystem.writeFile).not.toHaveBeenCalled();
     expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('marks a failed member read unverified without creating sources or scanning outside the document', async () => {
+    const f = fixture();
+    let failMember = true;
+    const api = createApi({
+      listResources: vi.fn(async () => [f.resource]),
+      readSingleTableSchema: vi.fn(async (_resource, { tableName }) => {
+        if (failMember && tableName === 'TABLE_3') throw new Error('member detail failed');
+        return { draft: f.tables.find((table) => table.tableName === tableName)! };
+      }),
+    });
+    const result = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(result?.scanError).toContain('member detail failed');
+    expect(
+      result?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_3'),
+    ).toMatchObject({ id: 'draft-3', readStatus: 'incomplete' });
+    expect(
+      result?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_2')?.readStatus,
+    ).not.toBe('incomplete');
+    expect(result?.schemaBundle?.metadata.tables).toEqual([]);
+    expect(result?.schemaBundle?.physical.tables).toEqual([]);
+    expect(result?.schemaBundle?.metadata.tableReadStatus?.TABLE_3).toBe('incomplete');
+    expect(result?.schemaBundle?.physical.tableReadStatus?.TABLE_3).toBe('incomplete');
+    expect(result?.schemaBundle?.metadata.readStatus).not.toBe('incomplete');
+    expect(result?.schemaBundle?.physical.readStatus).not.toBe('incomplete');
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+
+    failMember = false;
+    const reopened = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(reopened?.scanError).toBeUndefined();
+    expect(
+      reopened?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_3')
+        ?.readStatus,
+    ).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.metadata.readStatus).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.physical.readStatus).not.toBe('incomplete');
+    expect(reopened?.schemaBundle?.metadata.tableReadStatus?.TABLE_3).toBe('complete');
+    expect(reopened?.schemaBundle?.physical.tableReadStatus?.TABLE_3).toBe('complete');
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(40);
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(f.filesystem.writeFile).not.toHaveBeenCalled();
+    expect(f.filesystem.createFile).not.toHaveBeenCalled();
+  });
+
+  it('keeps cached resource truncation after successful member reads and verifies only those names', async () => {
+    const f = fixture();
+    const partial = createSchemaBundle(f.resource, { draftTables: f.tables });
+    partial.draft.readStatus = 'incomplete';
+    partial.metadata.readStatus = 'incomplete';
+    partial.physical.readStatus = 'incomplete';
+    const api = createApi({
+      listResources: vi.fn(async () => [f.resource]),
+      scanSchemaBundle: vi.fn(async () => partial),
+      readSingleTableSchema: vi.fn(async (_resource, { tableName }) => ({
+        draft: f.tables.find((table) => table.tableName === tableName)!,
+      })),
+    });
+    await enqueueLocodeDatabaseDiffScan(f.context, api, {
+      resourceId: f.resource.serviceId,
+      force: true,
+    });
+    const result = await openLocodeTableDesignDocumentDraft(f.context, api, {
+      docId: 'bounded-file',
+      openTab: false,
+    });
+    expect(result?.scanError).toBeUndefined();
+    for (const source of ['draft', 'metadata', 'physical'] as const) {
+      expect(result?.schemaBundle?.[source].readStatus).toBe('incomplete');
+      expect(result?.schemaBundle?.[source].tableReadStatus?.TABLE_0).toBe('complete');
+      expect(result?.schemaBundle?.[source].tableReadStatus?.UNREAD_TABLE).toBeUndefined();
+    }
+    expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    expect(api.scanSchemaBundle).toHaveBeenCalledTimes(1);
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
   });
 });
 

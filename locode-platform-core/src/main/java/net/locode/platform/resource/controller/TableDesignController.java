@@ -318,7 +318,7 @@ public class TableDesignController extends BaseController {
         return tableStructManager.publishReviewed(tableId, preview.getString("fingerprint"), ProjectWriteTargetResolver.expectedGenerations(request), currentUser);
     }
 
-    @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")
+    @Operation(summary = "发布数据库表结构", description = "仅发布 targets 明确列出的已预览表结构；每项须携带草稿 ID 和预览 fingerprint")
     @PostMapping("/publishDatabase/{databaseId}")
     @WrapUpResponseBody
     public ResponseData publishDatabaseTables(

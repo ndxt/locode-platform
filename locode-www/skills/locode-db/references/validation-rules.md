@@ -121,4 +121,4 @@ Offline validation applies only to explicit `.db.json` file output.
 
 The offline validator checks JSON shape and common relationship mistakes. It does not prove DDL correctness, backend metadata publication, database connectivity, or migration safety.
 
-- Require explicit database identity for multi-database work. Reverse engineering preserves drafts; restore requires a complete formal baseline; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.
+- Require explicit database identity for multi-database work. Reverse engineering preserves draft bodies; restore uses formal metadata and complete current physical index/view details; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.

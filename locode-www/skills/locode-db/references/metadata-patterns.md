@@ -183,7 +183,7 @@ Use one `.db.json` document per business capability only when live Locode DB too
 
 ## Reverse Engineering, Restore And Multi-Database Designs
 
-Reverse engineering updates only metadata and the independently captured formal baseline; it never creates or overwrites draft bodies. `mcp__locode_db__revert_table` previews and restores fields, ORM, indexes and view SQL into the draft, without DDL. Missing baselines and draft-only tables are skipped. Revert uses write authorization; publication requires separate publish authorization.
+Reverse engineering updates formal metadata from the physical database and recalculates draft publication status; it never creates or overwrites draft bodies. `mcp__locode_db__revert_table` previews and restores fields and ORM from formal metadata, with indexes and view SQL read from the current physical table, without DDL. Draft-only tables and missing or unreadable physical tables are skipped; no stored historical baseline is required. Revert uses the reviewed fingerprint and write authorization; publication requires separate publish authorization.
 
 V2 design files contain `resources[]` and per-table `resourceId`. Canvas node ID, draftTableId and metadataTableId are distinct. Saving/deleting a design file affects only its membership/layout; shared drafts and physical databases remain separate. Current-view batch scope follows database/group/search filters. Existing cross-database lines are display-only.
 

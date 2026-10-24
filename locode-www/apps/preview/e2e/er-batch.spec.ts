@@ -3,9 +3,14 @@ import { erBatchFixture, erMultiBatchFixture, updateFixtureDrift } from './fixtu
 
 test.setTimeout(60_000);
 
-async function backend(page: Page, multi = false) {
+async function backend(
+  page: Page,
+  multi = false,
+  configure?: (bundle: ReturnType<typeof erBatchFixture>['bundle']) => void,
+) {
   await page.route('**/apis/**', (route) => route.abort());
   const { bundle, document } = multi ? erMultiBatchFixture() : erBatchFixture();
+  configure?.(bundle);
   const state = {
     calls: [] as {
       command: string;
@@ -85,6 +90,50 @@ async function backend(page: Page, multi = false) {
   return state;
 }
 
+test('physical drift has one status across the canvas, details and operation panel', async ({
+  page,
+}) => {
+  const state = await backend(page, false, (bundle) => {
+    const physical = bundle.physical.tables.find((table) => table.tableName === 'ALREADY')!;
+    const addedColumn = { name: 'DB_EXTRA', type: 'INT' };
+    physical.columns = [...physical.columns, addedColumn];
+    const drift = bundle.physicalDrift.tables.find((table) => table.tableName === 'ALREADY')!;
+    drift.status = 'different';
+    drift.columns = [
+      { columnName: addedColumn.name, status: 'physical_only', physicalColumn: addedColumn },
+    ];
+    drift.columnDriftCount = 1;
+    bundle.physicalDrift.matchedCount -= 1;
+    bundle.physicalDrift.driftedTableCount += 1;
+    bundle.physicalDrift.driftedColumnCount += 1;
+  });
+  await page.goto('/er-batch-e2e.html');
+  await page.getByRole('textbox', { name: '搜索表', exact: true }).fill('already');
+  const node = page.locator('.er-table-node[aria-label="ALREADY"]');
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('库与元数据不一致');
+  await expect(node).toHaveClass(/er-table-node--structure-db_meta_different/);
+  const scanCount = () =>
+    state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan').length;
+  const scansBeforeInspecting = scanCount();
+  await expect(node.locator('.er-table-node__structure-label')).toHaveAttribute(
+    'title',
+    /草稿.*元数据.*一致/,
+  );
+  await node.locator('.er-table-node__title-main').click();
+  const summary = page.getByRole('region', { name: '表详情' }).getByLabel('表结构状态');
+  await expect(summary).toContainText('库与元数据不一致');
+  await expect(summary).toContainText('已发布');
+  expect(scanCount()).toBe(scansBeforeInspecting);
+  await page.getByRole('button', { name: '反向工程 (3)', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: '批量反向工程表' });
+  const row = panel
+    .getByRole('row')
+    .filter({ has: page.getByRole('checkbox', { name: '选择表 ALREADY', exact: true }) });
+  await expect(row).toContainText('库与元数据不一致');
+  await expect(row).toContainText('已发布');
+  await page.screenshot({ path: 'test-results/er-state-consistency.png' });
+});
+
 test('toolbar publishes across groups, keeps search selection, and retries only the failed table', async ({
   page,
 }) => {
@@ -133,9 +182,7 @@ test('reverse engineering includes physical-only tables without overwriting draf
     panel.getByRole('checkbox', { name: '选择表 PHYSICAL_ONLY', exact: true }),
   ).toBeChecked();
   await expect(panel.getByRole('button', { name: '确认反向工程（3）' })).toBeDisabled();
-  await panel
-    .getByRole('checkbox', { name: '已了解：按物理结构更新元数据及正式基线，保留草稿正文' })
-    .check();
+  await panel.getByRole('checkbox', { name: '已了解：按物理结构更新元数据，保留草稿正文' }).check();
   await panel.getByRole('button', { name: '确认反向工程（3）' }).click();
   await expect(panel).toContainText('成功 3 · 跳过 0 · 失败 0 · 待核实 0');
   expect(

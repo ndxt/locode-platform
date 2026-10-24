@@ -30,6 +30,11 @@ export {
 } from './adapters';
 export { computePhysicalDrift } from './compare';
 export {
+  resolveTableStructureStatus,
+  getTableStructureStatusLabel,
+  getTableStructureStatusDescription,
+} from './table-structure-status';
+export {
   mapBackendDatabaseTypeToDatabaseType,
   normalizeBackendDatabaseType,
   normalizeDatabaseResourceSummary,

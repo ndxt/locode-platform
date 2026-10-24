@@ -63,6 +63,10 @@ import { toTablePropertyValues } from '../table-properties';
 import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import { TableDataPanel, type TableDataPanelProps } from '../components/TableDataPanel';
 import { TableDdlPanel } from '../components/TableDdlPanel';
+import {
+  getColumnDraftChangeLabel,
+  TableStructureStatusSummary,
+} from '../components/TableStructureStatusSummary';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
@@ -768,11 +772,7 @@ export function TableManager({
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
   const canSyncMetadataAction =
     Boolean(showMetadataSyncAction) &&
-    canSyncMetadata(
-      compareKind,
-      displayNode.data.physicalDriftStatus,
-      displayNode.data.publishStatus,
-    ) &&
+    canSyncMetadata(displayNode.data.physicalDriftStatus, displayNode.data.publishStatus) &&
     Boolean(onSyncMetadata);
   const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
@@ -1250,7 +1250,9 @@ export function TableManager({
         resizable: false,
         headerCellClass: 'er-table-drawer__rdg-index-header',
         cellClass: 'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
-        renderCell: ({ rowIdx }) => rowIdx + 1,
+        renderCell: ({ rowIdx, row }) => (
+          <span title={getColumnDraftChangeLabel(row)}>{rowIdx + 1}</span>
+        ),
       },
       {
         key: 'name',
@@ -1642,6 +1644,17 @@ export function TableManager({
         minHeight: 0,
       }}
     >
+      <TableStructureStatusSummary
+        data={displayNode.data}
+        draftDeletionCount={
+          new Set(
+            [...displayColumns, ...draftRows]
+              .filter((column) => column.displayStatus === 'deleted_intent')
+              .map((column) => normalizeDatabaseIdentifier(column.name)),
+          ).size
+        }
+        unsaved={hasStructureChanges || propertyEditState.dirty}
+      />
       <div
         className="er-table-drawer__grid-shell"
         ref={structureGridShellRef}

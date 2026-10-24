@@ -545,7 +545,7 @@ describe('database compare helpers', () => {
     expect(compareResult.pushPreview.some((line) => line.includes('AI_LOG'))).toBe(false);
   });
 
-  it('marks existing physical-only canvas nodes as unsynced without adding comparison or metadata identities', () => {
+  it('diagnoses existing physical-only references without creating metadata identities', () => {
     const syncedNode = createCompareFixtureDocument().nodes[0]!;
     const physicalOnlyNode = {
       id: 'canvas-apply-userinfo',
@@ -610,12 +610,7 @@ describe('database compare helpers', () => {
     expect(physicalOnlyDisplay.data.isRemoteProjection).toBeUndefined();
     expect(physicalOnlyDisplay.data.columns[0]?.isProjected).toBeUndefined();
     expect(physicalOnlyDisplay.data).not.toHaveProperty('tableId');
-    expect(
-      canSyncMetadata(
-        physicalOnlyDisplay.data.compareKind,
-        physicalOnlyDisplay.data.physicalDriftStatus,
-      ),
-    ).toBe(true);
+    expect(canSyncMetadata(physicalOnlyDisplay.data.physicalDriftStatus)).toBe(true);
     expect(canPublishTable(physicalOnlyDisplay.data.compareKind, 'N')).toBe(false);
     expect(displayNodes.find((node) => node.id === syncedNode.id)?.data).toMatchObject({
       schemaStatus: 'synced',
@@ -623,7 +618,15 @@ describe('database compare helpers', () => {
       compareKind: 'synced',
       statusOrigin: 'both',
     });
-    expect(compareResult.tables.map((table) => table.tableName)).toEqual(['SYNCED_TABLE']);
+    expect(compareResult.tables.map((table) => table.tableName)).toEqual([
+      'SYNCED_TABLE',
+      'APPLY_USERINFO',
+    ]);
+    expect(compareResult.tables[1]).toMatchObject({
+      structureStatus: 'physical_only',
+      hasDraftTable: false,
+    });
+    expect(compareResult.tables[1]?.metadataTableId).toBeUndefined();
     expect(compareResult).toEqual(originalComparison);
     expect(document).toEqual(originalDocument);
   });
@@ -639,11 +642,12 @@ describe('database compare helpers', () => {
         displayStatus: 'synced',
         compareKind: 'synced',
       });
-      expect(node.data.physicalDriftStatus).toBeUndefined();
+      expect(node.data.structureStatus).toBe('unverified');
+      expect(node.data.physicalDriftStatus).toBe('unknown');
     }
   });
 
-  it('keeps physical column drift out of main table status and publish preview', () => {
+  it('preserves draft comparison and preview while exposing physical drift as the main structure status', () => {
     const document = {
       ...createEmptyDatabaseDocument('demo'),
       nodes: [
@@ -723,6 +727,7 @@ describe('database compare helpers', () => {
 
     expect(physicalDrift.driftedColumnCount).toBeGreaterThan(0);
     expect(usersTable?.status).toBe('synced');
+    expect(usersTable?.structureStatus).toBe('db_meta_different');
     expect(usersTable?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
       'id:synced',
       'login_name:synced',
@@ -811,7 +816,8 @@ describe('database compare helpers', () => {
     expect(usersTable).toMatchObject({
       status: 'different',
     });
-    expect(usersTable?.physicalDriftStatus).toBeUndefined();
+    expect(usersTable?.physicalDriftStatus).toBe('different');
+    expect(usersTable?.structureStatus).toBe('db_meta_different');
     expect(usersTable?.columns[0]).toMatchObject({
       columnName: 'STATUS',
       status: 'different',
@@ -1357,12 +1363,14 @@ describe('database compare helpers', () => {
       status: 'synced',
       compareKind: 'synced',
     });
-    expect(tableState?.physicalDriftStatus).toBeUndefined();
+    expect(tableState?.physicalDriftStatus).toBe('metadata_missing_in_physical');
+    expect(tableState?.structureStatus).toBe('db_missing');
     expect(displayNode?.data).toMatchObject({
       schemaStatus: 'synced',
       tableLabelName: '新的table',
     });
-    expect(displayNode?.data.physicalDriftStatus).toBeUndefined();
+    expect(displayNode?.data.physicalDriftStatus).toBe('metadata_missing_in_physical');
+    expect(displayNode?.data.structureStatus).toBe('db_missing');
     expect(displayNode?.data.columns[0]).toMatchObject({
       name: 'COLUMN1',
       type: 'VARCHAR',
@@ -1528,7 +1536,7 @@ describe('database compare helpers', () => {
     expect(deletedColumn).toMatchObject({
       type: 'VARCHAR',
       schemaStatus: 'metadata_only',
-      displayStatus: 'out_of_sync',
+      displayStatus: 'deleted_intent',
     });
   });
 

@@ -1,8 +1,16 @@
 import React from 'react';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { TableNode } from './TableNode';
+
+const erStyles = readFileSync(
+  resolve(dirname(fileURLToPath(import.meta.url)), '../styles/er.css'),
+  'utf8',
+);
 
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
@@ -21,6 +29,49 @@ beforeAll(() => {
 });
 
 describe('TableNode', () => {
+  it.each(['theme-light', 'theme-dark'])(
+    'keeps missing-table and drift palettes distinct across status surfaces in %s',
+    (theme) => {
+      const previousTheme = document.documentElement.className;
+      const style = document.createElement('style');
+      style.textContent = erStyles;
+      document.head.append(style);
+      document.documentElement.className = theme;
+      const surfaces = ['er-canvas', 'er-design-details', 'er-table-operations'].map(
+        (className) => {
+          const surface = document.createElement('div');
+          surface.className = className;
+          document.body.append(surface);
+          return surface;
+        },
+      );
+      try {
+        const palettes = surfaces.map((surface) => {
+          const computed = getComputedStyle(surface);
+          const missingBackground = computed
+            .getPropertyValue('--er-status-db-missing-header-bg')
+            .trim();
+          const missingText = computed.getPropertyValue('--er-status-db-missing-text').trim();
+          expect(missingBackground).not.toBe('');
+          expect(missingText).not.toBe('');
+          expect(missingBackground).not.toBe(
+            computed.getPropertyValue('--er-status-deleted-intent-header-bg').trim(),
+          );
+          expect(missingText).not.toBe(
+            computed.getPropertyValue('--er-status-deleted-intent-text').trim(),
+          );
+          return { missingBackground, missingText };
+        });
+        expect(palettes[1]).toEqual(palettes[0]);
+        expect(palettes[2]).toEqual(palettes[0]);
+      } finally {
+        surfaces.forEach((surface) => surface.remove());
+        style.remove();
+        document.documentElement.className = previousTheme;
+      }
+    },
+  );
+
   function inferCompareKind(item: {
     schemaStatus?: string;
     displayStatus?: string;
@@ -50,6 +101,17 @@ describe('TableNode', () => {
       ...nodeProps,
       data: {
         ...data,
+        structureStatus:
+          data.structureStatus ??
+          (data.physicalDriftStatus === 'metadata_missing_in_physical'
+            ? 'db_missing'
+            : data.physicalDriftStatus === 'physical_only'
+              ? 'physical_only'
+              : data.physicalDriftStatus === 'different'
+                ? 'db_meta_different'
+                : 'synced'),
+        draftMetadataStatus: data.draftMetadataStatus ?? 'matched',
+        physicalDriftStatus: data.physicalDriftStatus ?? 'matched',
         compareKind: data.compareKind ?? inferCompareKind(data),
         columns: data.columns.map((column: any) => ({
           ...column,
@@ -64,6 +126,89 @@ describe('TableNode', () => {
       </ReactFlowProvider>,
     );
   }
+
+  it.each(['theme-light', 'theme-dark'])(
+    'preserves draft-deletion styling inside a purple missing table in %s',
+    (theme) => {
+      const previousTheme = document.documentElement.className;
+      document.documentElement.className = theme;
+      const style = document.createElement('style');
+      style.textContent = erStyles;
+      document.head.append(style);
+      const deletedColumn = {
+        name: 'OLD_CODE',
+        type: 'VARCHAR',
+        schemaStatus: 'metadata_only',
+        displayStatus: 'deleted_intent',
+        compareKind: 'metadata_only',
+        isForeignKey: true,
+      };
+      const missing = renderTableNode({
+        id: 'missing-with-deletion',
+        selected: false,
+        data: {
+          tableName: 'MISSING_WITH_DELETION',
+          columns: [
+            deletedColumn,
+            { name: 'ID', type: 'BIGINT', schemaStatus: 'synced', displayStatus: 'synced' },
+          ],
+          schemaStatus: 'different',
+          displayStatus: 'different',
+          structureStatus: 'db_missing',
+          draftMetadataStatus: 'different',
+          physicalDriftStatus: 'metadata_missing_in_physical',
+        },
+      } as Parameters<typeof TableNode>[0]);
+      const regular = renderTableNode({
+        id: 'regular-deletion',
+        selected: false,
+        data: {
+          tableName: 'REGULAR_DELETION',
+          columns: [{ ...deletedColumn, isForeignKey: false }],
+          schemaStatus: 'different',
+          displayStatus: 'different',
+          structureStatus: 'draft_changed',
+          draftMetadataStatus: 'different',
+          physicalDriftStatus: 'matched',
+        },
+      } as Parameters<typeof TableNode>[0]);
+      missing.container.classList.add('er-canvas');
+      regular.container.classList.add('er-canvas');
+      try {
+        const missingDeletedText = screen.getByTestId(
+          'column-title-missing-with-deletion-OLD_CODE',
+        );
+        const regularDeletedText = screen.getByTestId('column-title-regular-deletion-OLD_CODE');
+        const normalText = screen.getByTestId('column-title-missing-with-deletion-ID');
+        const rowBackground = (element: HTMLElement) =>
+          getComputedStyle(element.closest('.er-table-node__row')!).background;
+        const fieldColor = (element: HTMLElement) =>
+          getComputedStyle(element.querySelector('.er-table-node__col-name')!).color;
+        expect(rowBackground(missingDeletedText)).toBe(rowBackground(regularDeletedText));
+        expect(rowBackground(missingDeletedText)).not.toBe(rowBackground(normalText));
+        expect(fieldColor(missingDeletedText)).not.toBe(fieldColor(normalText));
+        expect(
+          getComputedStyle(missingDeletedText.querySelector('.er-table-node__col-name')!)
+            .textDecorationColor,
+        ).toBe(
+          getComputedStyle(regularDeletedText.querySelector('.er-table-node__col-name')!)
+            .textDecorationColor,
+        );
+        expect(
+          getComputedStyle(missing.container.querySelector('.er-table-node__header')!).background,
+        ).not.toBe(
+          getComputedStyle(regular.container.querySelector('.er-table-node__header')!).background,
+        );
+        expect(missingDeletedText.getAttribute('title')).toContain('草稿拟删除字段。');
+        expect(screen.getByText('数据库表缺失')).toBeInTheDocument();
+      } finally {
+        missing.unmount();
+        regular.unmount();
+        style.remove();
+        document.documentElement.className = previousTheme;
+      }
+    },
+  );
 
   it('renders inline table labels, field labels, and tooltips for comments', async () => {
     renderTableNode({
@@ -96,7 +241,7 @@ describe('TableNode', () => {
     expect(screen.getByText('NN')).toBeInTheDocument();
     expect(screen.getByTestId('table-title-table-1')).toHaveAttribute(
       'title',
-      '表名：SECOND_SHEET\n中文名：第二张\n注释：表结构说明',
+      '表名：SECOND_SHEET\n中文名：第二张\n注释：表结构说明\n已一致\n草稿、元数据与数据库的可比较结构一致，无待发布变化。\n草稿↔元数据：一致\n数据库↔元数据：一致',
     );
     expect(screen.getByTestId('column-title-table-1-INTEGER_FIELD')).toHaveAttribute(
       'title',
@@ -261,9 +406,7 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    expect(screen.getByLabelText('OIL_SHELF')).toHaveClass(
-      'er-table-node--relation-highlighted',
-    );
+    expect(screen.getByLabelText('OIL_SHELF')).toHaveClass('er-table-node--relation-highlighted');
     expect(screen.getByText('warehouseId').closest('.er-table-node__row')).toHaveClass(
       'er-table-node__row--relation-highlighted',
     );
@@ -494,5 +637,126 @@ describe('TableNode', () => {
     // 反向工程可先标记待重建；发布需等草稿被置回新建态（publishStatus=N）。
     expect(screen.getByRole('button', { name: '同步到元数据' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
+  });
+
+  it('shows database drift even when the draft comparison is synced and publication flag is S', () => {
+    const { container } = renderTableNode({
+      id: 'drifted',
+      selected: false,
+      data: {
+        tableName: 'DRIFTED',
+        columns: [],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+        structureStatus: 'db_meta_different',
+        draftMetadataStatus: 'matched',
+        physicalDriftStatus: 'different',
+        publishStatus: 'S',
+        onSyncMetadata: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByText('库与元数据不一致')).toBeInTheDocument();
+    expect(container.querySelector('.er-table-node--structure-db_meta_different')).not.toBeNull();
+    expect(container.querySelector('.er-table-node--structure-synced')).toBeNull();
+    expect(screen.getByRole('button', { name: '同步到元数据' })).toBeInTheDocument();
+    expect(screen.getByTestId('table-title-drifted').getAttribute('title')).toContain(
+      '草稿↔元数据：一致\n数据库↔元数据：物理结构不同\n发布标记/进度：已发布',
+    );
+  });
+
+  it('keeps an unverified table neutral and does not offer publication', () => {
+    const { container } = renderTableNode({
+      id: 'unverified',
+      selected: false,
+      data: {
+        tableName: 'UNVERIFIED',
+        columns: [],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+        structureStatus: 'unverified',
+        draftMetadataStatus: 'unknown',
+        physicalDriftStatus: 'unknown',
+        publishStatus: 'W',
+        onPushTable: vi.fn(),
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByText('未核验')).toBeInTheDocument();
+    expect(container.querySelector('.er-table-node--structure-unverified')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('table-title-unverified').getAttribute('title')).toContain(
+      '草稿↔元数据：无法确认\n数据库↔元数据：无法确认',
+    );
+  });
+
+  it('describes a saved draft column deletion as intent while the table is a draft change', () => {
+    renderTableNode({
+      id: 'draft-delete',
+      selected: false,
+      data: {
+        tableName: 'GOODS',
+        columns: [
+          {
+            name: 'OLD_CODE',
+            type: 'VARCHAR',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'deleted_intent',
+            compareKind: 'metadata_only',
+          },
+        ],
+        schemaStatus: 'different',
+        displayStatus: 'different',
+        compareKind: 'different',
+        structureStatus: 'draft_changed',
+        draftMetadataStatus: 'different',
+        physicalDriftStatus: 'matched',
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByText('草稿有变更')).toBeInTheDocument();
+    const field = screen.getByTestId('column-title-draft-delete-OLD_CODE');
+    expect(field.getAttribute('title')).toContain('草稿拟删除字段。');
+    expect(field.closest('.er-table-node__row')).toHaveClass(
+      'er-table-node__row--display-deleted_intent',
+    );
+    expect(screen.queryByText('数据库表缺失')).not.toBeInTheDocument();
+  });
+
+  it('does not describe metadata columns as deletions when the entire draft is absent', () => {
+    renderTableNode({
+      id: 'no-draft',
+      selected: false,
+      data: {
+        tableName: 'EXISTING',
+        columns: [
+          {
+            name: 'ID',
+            type: 'BIGINT',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'out_of_sync',
+            compareKind: 'metadata_only',
+          },
+        ],
+        schemaStatus: 'metadata_only',
+        displayStatus: 'out_of_sync',
+        compareKind: 'metadata_only',
+        structureStatus: 'no_draft',
+        draftMetadataStatus: 'metadata_only',
+        physicalDriftStatus: 'matched',
+      },
+    } as Parameters<typeof TableNode>[0]);
+
+    expect(screen.getByText('无草稿')).toBeInTheDocument();
+    expect(screen.getByTestId('table-title-no-draft').getAttribute('title')).toContain(
+      '草稿↔元数据：草稿不存在\n数据库↔元数据：一致',
+    );
+    const field = screen.getByTestId('column-title-no-draft-ID');
+    expect(field.getAttribute('title')).not.toContain('拟删除');
+    expect(field.closest('.er-table-node__row')).not.toHaveClass(
+      'er-table-node__row--display-deleted_intent',
+    );
   });
 });

@@ -28,6 +28,24 @@ export type BackendDatabaseType =
   | 'sqlite'
   | 'clickhouse';
 export type SchemaStatus = 'synced' | 'different' | 'physical_only' | 'metadata_only';
+export type SchemaReadStatus = 'complete' | 'incomplete';
+export type TableStructureStatus =
+  | 'synced'
+  | 'draft_new'
+  | 'draft_changed'
+  | 'db_meta_different'
+  | 'db_missing'
+  | 'metadata_missing'
+  | 'no_draft'
+  | 'reference_missing'
+  | 'unverified'
+  | 'physical_only';
+export type DraftMetadataStatus =
+  | 'matched'
+  | 'different'
+  | 'draft_only'
+  | 'metadata_only'
+  | 'unknown';
 export type DisplaySchemaStatus =
   | 'synced'
   | 'different'
@@ -281,6 +299,7 @@ export interface TablePropertyValues extends TableBusinessProperties {
 }
 
 export interface DraftTableSnapshot extends TableBusinessProperties {
+  readStatus?: SchemaReadStatus;
   resourceId?: string;
   id: string;
   draftFingerprint?: string;
@@ -297,6 +316,8 @@ export interface DraftTableSnapshot extends TableBusinessProperties {
 }
 
 export interface MetadataTableSnapshot extends TableBusinessProperties {
+  readStatus?: SchemaReadStatus;
+  tableState?: string;
   resourceId?: string;
   id: string;
   tableName: string;
@@ -317,6 +338,7 @@ export interface DatabaseIndexSnapshot {
 }
 
 export interface PhysicalTableSnapshot {
+  readStatus?: SchemaReadStatus;
   resourceId?: string;
   id: string;
   tableName: string;
@@ -330,6 +352,11 @@ export interface PhysicalTableSnapshot {
 }
 
 export interface DraftDatabaseSnapshot {
+  tableReadStatus?: Record<string, SchemaReadStatus>;
+  tableReadStatusByResource?: Record<string, Record<string, SchemaReadStatus>>;
+  readStatus?: SchemaReadStatus;
+  readStatusByResource?: Record<string, SchemaReadStatus>;
+  source?: 'shared' | 'document' | 'mock';
   id: string;
   name: string;
   databaseType?: DatabaseType;
@@ -337,6 +364,10 @@ export interface DraftDatabaseSnapshot {
 }
 
 export interface MetadataDatabaseSnapshot {
+  tableReadStatus?: Record<string, SchemaReadStatus>;
+  tableReadStatusByResource?: Record<string, Record<string, SchemaReadStatus>>;
+  readStatus?: SchemaReadStatus;
+  readStatusByResource?: Record<string, SchemaReadStatus>;
   id: string;
   name: string;
   databaseType?: DatabaseType;
@@ -356,6 +387,10 @@ export interface MetadataRelationSnapshot {
 }
 
 export interface PhysicalDatabaseSnapshot {
+  tableReadStatus?: Record<string, SchemaReadStatus>;
+  tableReadStatusByResource?: Record<string, Record<string, SchemaReadStatus>>;
+  readStatus?: SchemaReadStatus;
+  readStatusByResource?: Record<string, SchemaReadStatus>;
   id: string;
   name: string;
   databaseType?: DatabaseType;
@@ -363,6 +398,7 @@ export interface PhysicalDatabaseSnapshot {
 }
 
 export type PhysicalDriftStatus =
+  | 'unknown'
   | 'matched'
   | 'different'
   | 'metadata_missing_in_physical'
@@ -392,6 +428,17 @@ export interface PhysicalTableDriftState {
 }
 
 export interface PhysicalDriftResult {
+  physicalTableReadStatus?: Record<string, SchemaReadStatus>;
+  metadataTableReadStatus?: Record<string, SchemaReadStatus>;
+  tableReadStatusByResource?: Record<
+    string,
+    { physical: Record<string, SchemaReadStatus>; metadata: Record<string, SchemaReadStatus> }
+  >;
+  readStatusByResource?: Record<string, { physical: SchemaReadStatus; metadata: SchemaReadStatus }>;
+  source?: 'database' | 'mock' | 'unverified';
+  readStatus?: SchemaReadStatus;
+  physicalReadStatus?: SchemaReadStatus;
+  metadataReadStatus?: SchemaReadStatus;
   tables: PhysicalTableDriftState[];
   matchedCount: number;
   metadataMissingCount: number;
@@ -420,6 +467,9 @@ export interface DisplayColumn extends ColumnDef {
 }
 
 export interface DisplayTableNodeData extends TableNodeData {
+  structureStatus?: TableStructureStatus;
+  draftMetadataStatus?: DraftMetadataStatus;
+  pendingRebuild?: boolean;
   tableLabelName?: string;
   tableComment?: string;
   columns: DisplayColumn[];
@@ -484,6 +534,9 @@ export interface ColumnCompareState {
 }
 
 export interface TableCompareState {
+  structureStatus?: TableStructureStatus;
+  draftMetadataStatus?: DraftMetadataStatus;
+  pendingRebuild?: boolean;
   resourceId?: string;
   tableName: string;
   status: SchemaStatus;
@@ -599,12 +652,6 @@ export interface DatabaseMetadataSyncInput extends DatabaseSchemaBundleReadInput
   tableNames: string[];
 }
 
-export interface DatabaseSingleTableSchemaReadResult {
-  physical?: PhysicalTableSnapshot;
-  metadata?: MetadataTableSnapshot;
-  draft?: DraftTableSnapshot;
-}
-
 export interface DatabaseSingleTableMetadataSyncInput extends DatabaseSchemaBundleReadInput {
   tableName: string;
   position?: { x: number; y: number };
@@ -697,11 +744,6 @@ export interface DatabaseDiffScanResult {
   status: DatabaseDiffScanStatus;
   message: string;
 }
-
-export type RemoteColumnSnapshot = MetadataColumnSnapshot;
-export type RemoteTableSnapshot = MetadataTableSnapshot;
-export type RemoteDatabaseSnapshot = MetadataDatabaseSnapshot;
-export type DatabaseRemoteSnapshotReadInput = DatabaseSchemaBundleReadInput;
 
 export interface DatabaseTableBatchInput {
   action: 'tableProps' | 'columnProps' | 'addColumn' | 'deleteColumn';

@@ -968,7 +968,9 @@ describe('database resources adapters', () => {
   it.each(['addColumn', 'deleteColumn', 'columnProps'] as const)(
     'normalizes the field code for %s without changing property values',
     async (action) => {
-      const request = vi.fn(async (_path: string, _options?: { body?: unknown }) => []);
+      const request = vi.fn<(path: string, options?: { body?: unknown }) => Promise<unknown[]>>(
+        async () => [],
+      );
       const api = createLocodeDatabaseResourceApi({ request } as unknown as LocodeApiClient);
       await api.batchPatch!({
         action,
@@ -2284,6 +2286,225 @@ describe('database resources adapters', () => {
     expect(result.physical.tables[1]).toMatchObject({
       tableName: 'USERS',
       columns: [],
+      readStatus: 'incomplete',
+    });
+  });
+
+  it('marks failed physical details incomplete while preserving the existing scan requests', async () => {
+    const resource = { serviceId: 'quality-scan', serviceName: 'quality', dbtype: 'h2' as const };
+    const request = vi.fn(async (url: string) => {
+      if (url === '/res/meta/database/quality-scan') return [{ tableName: 'T' }];
+      if (url === '/res/meta/database/quality-scan/T') throw new Error('JDBC read failed');
+      if (url === '/res/table/list/quality-scan')
+        return { objList: [{ tableId: 'draft-quality', tableName: 'T' }] };
+      if (url === '/res/table/draft-quality')
+        return { tableId: 'draft-quality', tableName: 'T', metadataJson: { columns: [] } };
+      if (url === '/res/meta/tables/quality-scan')
+        return { objList: [{ tableId: 'meta-quality', tableName: 'T' }] };
+      if (url === '/res/meta/table/meta-quality')
+        return { tableId: 'meta-quality', tableName: 'T', tableState: 'W' };
+      if (url === '/res/meta/columns/meta-quality') return { objList: [] };
+      throw new Error(`unexpected request: ${url}`);
+    });
+    const bundle = await scanLocodeDatabaseSchemaBundle(
+      { request } as unknown as LocodeApiClient,
+      resource,
+      { concurrency: 1 },
+    );
+    expect(bundle.physical.tables[0]).toMatchObject({ tableName: 'T', readStatus: 'incomplete' });
+    expect(bundle.metadata.tables[0]?.tableState).toBe('W');
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      '/res/meta/database/quality-scan',
+      '/res/meta/database/quality-scan/T',
+      '/res/table/list/quality-scan',
+      '/res/table/draft-quality',
+      '/res/meta/tables/quality-scan',
+      '/res/meta/table/meta-quality',
+      '/res/meta/columns/meta-quality',
+    ]);
+    expect(request).toHaveBeenCalledWith('/res/table/list/quality-scan', {
+      query: { pageNo: 1, pageSize: 500 },
+    });
+    expect(request).toHaveBeenCalledWith('/res/meta/columns/meta-quality', {
+      query: { tableId: 'meta-quality', pageNo: 1, pageSize: 500 },
+    });
+  });
+
+  it('preserves confirmed missing-table placeholders without turning them into read failures', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce([{ tableName: 'MISSING', tableType: 'Z' }])
+      .mockResolvedValueOnce(null);
+    const snapshot = await readLocodeDatabasePhysicalSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'quality-missing', serviceName: 'quality' },
+    );
+    expect(snapshot.tables[0]).toMatchObject({ tableName: 'MISSING', tableType: 'Z' });
+    expect(snapshot.tables[0]?.readStatus).not.toBe('incomplete');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps shallow table existence separate from unread column details without extra reads', async () => {
+    const request = vi.fn(async () => [
+      { tableName: 'EXISTS', tableType: 'T' },
+      { tableName: 'MISSING', tableType: 'Z' },
+    ]);
+    const snapshot = await readLocodeDatabasePhysicalSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'quality-shallow', serviceName: 'quality' },
+      { includeColumns: false },
+    );
+    expect(snapshot.readStatus).not.toBe('incomplete');
+    expect(snapshot.tables[0]).toMatchObject({ tableName: 'EXISTS', readStatus: 'incomplete' });
+    expect(snapshot.tables[1]).toMatchObject({ tableName: 'MISSING', tableType: 'Z' });
+    expect(snapshot.tables[1]?.readStatus).not.toBe('incomplete');
+    expect(request).toHaveBeenCalledExactlyOnceWith('/res/meta/database/quality-shallow', {
+      captureDatabaseGeneration: 'quality-shallow',
+    });
+  });
+
+  it('reports truncated draft lists without fetching another page or creating missing drafts', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({
+        objList: [{ tableId: 'known-draft', tableName: 'KNOWN' }],
+        pageDesc: { pageNo: 1, pageSize: 500, totalRows: 501 },
+      })
+      .mockResolvedValueOnce({
+        tableId: 'known-draft',
+        tableName: 'KNOWN',
+        metadataJson: { columns: [] },
+      });
+    const snapshot = await readLocodeDatabaseDraftSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'quality-drafts', serviceName: 'quality' },
+    );
+    expect(snapshot.readStatus).toBe('incomplete');
+    expect(snapshot.tables.map((table) => table.id)).toEqual(['known-draft']);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenNthCalledWith(1, '/res/table/list/quality-drafts', {
+      query: { pageNo: 1, pageSize: 500 },
+    });
+  });
+
+  it.each([
+    { name: 'missing columns', body: {}, incomplete: true },
+    { name: 'missing metadata columns', body: { metadataJson: {} }, incomplete: true },
+    { name: 'null metadata columns', body: { metadataJson: { columns: null } }, incomplete: true },
+    {
+      name: 'malformed metadata columns',
+      body: { metadataJson: { columns: {} } },
+      incomplete: true,
+    },
+    { name: 'malformed direct columns', body: { columns: 'unread' }, incomplete: true },
+    { name: 'empty metadata columns', body: { metadataJson: { columns: [] } }, incomplete: false },
+    { name: 'empty direct columns', body: { columns: [] }, incomplete: false },
+    { name: 'empty table-info columns', body: { tableInfo: { columns: [] } }, incomplete: false },
+    {
+      name: 'empty list in an existing metadata source',
+      body: { metadata: { columns: { objList: [] } } },
+      incomplete: false,
+    },
+  ])(
+    'distinguishes unread draft columns from valid empty designs: $name',
+    async ({ body, incomplete }) => {
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce({ objList: [{ tableId: 'draft-empty', tableName: 'T' }] })
+        .mockResolvedValueOnce({ tableId: 'draft-empty', tableName: 'T', ...body });
+      const table = await readLocodeDatabaseDraftTableSchema(
+        { request } as unknown as LocodeApiClient,
+        { serviceId: 'quality-empty-draft', serviceName: 'quality' },
+        { tableName: 'T' },
+      );
+      expect(table?.columns).toEqual([]);
+      expect(table?.readStatus === 'incomplete').toBe(incomplete);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(request).toHaveBeenNthCalledWith(1, '/res/table/list/quality-empty-draft', {
+        captureDatabaseGeneration: 'quality-empty-draft',
+        query: { tableName: 'T', pageNo: 1, pageSize: 10 },
+      });
+      expect(request).toHaveBeenNthCalledWith(2, '/res/table/draft-empty');
+    },
+  );
+
+  it('retains incomplete metadata-list evidence on cache hits and does not expand reads', async () => {
+    const request = vi.fn(async (url: string) => {
+      if (url === '/res/meta/tables/quality-meta-list')
+        return {
+          objList: [{ tableId: 'known-meta', tableName: 'KNOWN' }],
+          pageDesc: { totalRows: 2 },
+        };
+      if (url === '/res/meta/table/known-meta')
+        return { tableId: 'known-meta', tableName: 'KNOWN', tableState: 'W' };
+      if (url === '/res/meta/columns/known-meta') return { objList: [] };
+      throw new Error(`unexpected request: ${url}`);
+    });
+    const client = { request } as unknown as LocodeApiClient;
+    const resource = { serviceId: 'quality-meta-list', serviceName: 'quality' };
+    for (let read = 0; read < 2; read += 1) {
+      const snapshot = await readLocodeDatabaseMetadataSchema(client, resource);
+      expect(snapshot.readStatus).toBe('incomplete');
+      expect(snapshot.tables).toHaveLength(1);
+      expect(snapshot.tables[0]?.tableState).toBe('W');
+    }
+    expect(
+      request.mock.calls.filter(([url]) => url === '/res/meta/tables/quality-meta-list'),
+    ).toHaveLength(1);
+    expect(request).toHaveBeenCalledTimes(5);
+    expect(request).toHaveBeenCalledWith('/res/meta/tables/quality-meta-list', {
+      captureDatabaseGeneration: 'quality-meta-list',
+      query: { pageNo: 1, pageSize: -1 },
+    });
+  });
+
+  it.each([true, false])(
+    'marks capped metadata columns incomplete without requesting more (total supplied: %s)',
+    async (hasTotal) => {
+      const columns = Array.from({ length: 500 }, (_, index) => ({
+        columnName: `COLUMN_${index}`,
+        fieldType: 'string',
+      }));
+      const request = vi
+        .fn()
+        .mockResolvedValueOnce({ objList: [{ tableId: 'capped-meta', tableName: 'T' }] })
+        .mockResolvedValueOnce({ tableId: 'capped-meta', tableName: 'T', tableState: 'W' })
+        .mockResolvedValueOnce({
+          objList: columns,
+          ...(hasTotal ? { pageDesc: { pageNo: 1, pageSize: 500, totalRows: 501 } } : {}),
+        });
+      const table = await readLocodeDatabaseMetadataTableSnapshot(
+        { request } as unknown as LocodeApiClient,
+        { serviceId: 'quality-capped', serviceName: 'quality' },
+        { tableName: 'T' },
+      );
+      expect(table).toMatchObject({ tableName: 'T', tableState: 'W', readStatus: 'incomplete' });
+      expect(table?.columns).toHaveLength(500);
+      expect(request).toHaveBeenCalledTimes(3);
+      expect(request).toHaveBeenNthCalledWith(1, '/res/meta/tables/quality-capped', {
+        query: { tableName: 'T', pageNo: 1, pageSize: 10 },
+      });
+      expect(request).toHaveBeenCalledWith('/res/meta/columns/capped-meta', {
+        query: { tableId: 'capped-meta', pageNo: 1, pageSize: 500 },
+      });
+    },
+  );
+
+  it('does not claim a missing member draft when the existing filtered response is incomplete', async () => {
+    const request = vi.fn(async () => ({
+      objList: [],
+      pageDesc: { pageNo: 1, pageSize: 10, totalRows: 1 },
+    }));
+    await expect(
+      readLocodeDatabaseDraftTableSchema(
+        { request } as unknown as LocodeApiClient,
+        { serviceId: 'quality-filtered', serviceName: 'quality' },
+        { tableName: 'T' },
+      ),
+    ).rejects.toThrow();
+    expect(request).toHaveBeenCalledExactlyOnceWith('/res/table/list/quality-filtered', {
+      captureDatabaseGeneration: 'quality-filtered',
+      query: { tableName: 'T', pageNo: 1, pageSize: 10 },
     });
   });
 

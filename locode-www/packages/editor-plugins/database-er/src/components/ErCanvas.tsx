@@ -82,6 +82,10 @@ import {
 } from '../compare';
 import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canPublishTable as canPublishTableByKind, canSyncMetadata } from '../compare-kind';
+import {
+  getTableStructureStatusDescription,
+  getTableStructureStatusLabel,
+} from '../table-structure-status';
 import { RelationEdge } from '../edges/RelationEdge';
 import { RelationManager } from '../panels/RelationManager';
 import {
@@ -127,7 +131,7 @@ import type {
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
   DatabaseResourceSummary,
-  DisplaySchemaStatus,
+  TableStructureStatus,
   DatabaseTableDataReadResult,
   DatabaseTableDdlReadResult,
   MetadataTableSnapshot,
@@ -200,58 +204,29 @@ type ResourceHydrationOptions = {
   preserveDocument?: boolean;
 };
 type StatusLegendItem = {
-  status: DisplaySchemaStatus;
+  status: TableStructureStatus;
   label: string;
   description: string;
 };
 
-const STATUS_LEGEND_ITEMS: StatusLegendItem[] = [
-  {
-    status: 'synced',
-    get label() {
-      return erText('ui.aligned');
-    },
-    get description() {
-      return erText('ui.theDraftMetadataAndPhysicalDatabaseAreAligned');
-    },
+const STATUS_LEGEND_ITEMS: StatusLegendItem[] = (
+  [
+    'synced',
+    'draft_new',
+    'draft_changed',
+    'db_meta_different',
+    'db_missing',
+    'metadata_missing',
+  ] as const
+).map((status) => ({
+  status,
+  get label() {
+    return getTableStructureStatusLabel(status);
   },
-  {
-    status: 'local_only',
-    get label() {
-      return erText('ui.newDraft');
-    },
-    get description() {
-      return erText('ui.onlyTheDraftExistsPublishItToThePhysicalDatabase');
-    },
+  get description() {
+    return getTableStructureStatusDescription(status);
   },
-  {
-    status: 'different',
-    get label() {
-      return erText('ui.differences');
-    },
-    get description() {
-      return erText('ui.tableOrColumnStructuresDiffer');
-    },
-  },
-  {
-    status: 'out_of_sync',
-    get label() {
-      return erText('ui.notAligned');
-    },
-    get description() {
-      return erText('ui.onlyThePhysicalTableOrMetadataExistsSynchronizationIsNeeded');
-    },
-  },
-  {
-    status: 'deleted_intent',
-    get label() {
-      return erText('ui.deletedMissing');
-    },
-    get description() {
-      return erText('ui.markedForDeletionOrMissingFromThePhysicalDatabase');
-    },
-  },
-];
+}));
 
 const STATUS_LEGEND_PREVIEW_ITEMS = STATUS_LEGEND_ITEMS.slice(0, 3);
 
@@ -382,9 +357,29 @@ function isDatabaseAiContextContent(
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  return Boolean(
-    node &&
-    canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus, node.data.publishStatus),
+  return Boolean(node && canSyncMetadata(node.data.physicalDriftStatus, node.data.publishStatus));
+}
+
+function buildFallbackComparison(
+  document: DatabaseERDocument,
+  cachedComparison: DatabaseCompareResult | undefined,
+) {
+  if (!isMockDatabaseDocument(document)) {
+    return compareDatabaseSchemas(document, {
+      id: document.id,
+      name: document.name,
+      tables: [],
+      readStatus: 'incomplete',
+    });
+  }
+  return compareDatabaseSchemas(
+    document,
+    cachedComparison?.metadataSnapshot ?? createMockRemoteSnapshot(document),
+    {
+      ...(cachedComparison?.draftSnapshot ? { draftSnapshot: cachedComparison.draftSnapshot } : {}),
+      ...(cachedComparison?.physicalDrift ? { physicalDrift: cachedComparison.physicalDrift } : {}),
+      ...(cachedComparison?.scannedAt ? { scannedAt: cachedComparison.scannedAt } : {}),
+    },
   );
 }
 
@@ -979,6 +974,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const document =
     currentDocument ??
     (hasFileId ? emptyDocument : normalizeDatabaseDocument(context.content, fallbackName));
+  const isLocalMockDocument = isMockDatabaseDocument(document);
   useEffect(() => {
     if (hasFileId) editSessions?.trackDesign(fileId, document);
   }, [editSessions, fileId, document, hasFileId]);
@@ -1737,16 +1733,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       autoDiffFileIdsRef.current.add(fileId);
       setIsLocodeResourceFile(false);
-      const metadataSnapshot =
-        compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(currentDocument);
-      setCompareResult(
-        fileId,
-        compareDatabaseSchemas(currentDocument, metadataSnapshot, {
-          ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
-          ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
-          ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
-        }),
-      );
+      setCompareResult(fileId, buildFallbackComparison(currentDocument, compareResult));
       setFocusedCompareTable(fileId, undefined);
     };
 
@@ -1821,15 +1808,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           }
         }
 
-        const nextResult = compareDatabaseSchemas(
-          document,
-          compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(document),
-          {
-            ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
-            ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
-            ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
-          },
-        );
+        const nextResult = buildFallbackComparison(document, compareResult);
         setCompareResult(fileId, nextResult);
         return nextResult;
       } finally {
@@ -2223,6 +2202,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         await openTableOperation('sync', tableName, resourceId);
         return;
       }
+      if (!isLocalMockDocument) return;
       const baseResult = await runDiff(tableName);
       if (!baseResult) {
         return;
@@ -2250,6 +2230,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       fileId,
       hasFileId,
       isLocodeResourceFile,
+      isLocalMockDocument,
       replaceDocument,
       runDiff,
       setCompareResult,
@@ -2266,6 +2247,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         await openTableOperation('publish', tableName, resourceId);
         return;
       }
+      if (!isLocalMockDocument) return;
       setPublishingTableName(tableName ?? null);
       try {
         const baseResult = await runDiff(tableName);
@@ -2300,6 +2282,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       fileId,
       hasFileId,
       isLocodeResourceFile,
+      isLocalMockDocument,
       openTableOperation,
       runDiff,
       setCompareResult,
@@ -4045,7 +4028,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     document.docId &&
     selectedDocumentNode &&
     compareResult &&
-    !selectedCompareTable &&
+    (selectedCompareTable?.structureStatus === 'reference_missing' ||
+      selectedCompareTable?.structureStatus === 'physical_only') &&
+    !selectedCompareTable.hasDraftTable &&
     !selectedMetadataTableId,
   );
   const isCreatingMissingDraft = Boolean(missingDraftCreation?.busy);
@@ -4358,7 +4343,12 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     }
     return Boolean(
       selectedCompareTable?.draftTableId &&
-      canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus),
+      canPublishTableByKind(
+        selectedNode.data.compareKind,
+        selectedNode.data.publishStatus,
+        selectedNode.data.structureStatus,
+        selectedNode.data.pendingRebuild,
+      ),
     );
   }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
   const selectedTablePublishDisabledReason = useMemo(() => {
@@ -4376,7 +4366,14 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     if (selectedNode.data.publishStatus !== 'N' && selectedNode.data.publishStatus !== 'W') {
       return erText('ui.thisTableDraftHasNoChangesToPublish');
     }
-    if (!canPublishTableByKind(selectedNode.data.compareKind, selectedNode.data.publishStatus)) {
+    if (
+      !canPublishTableByKind(
+        selectedNode.data.compareKind,
+        selectedNode.data.publishStatus,
+        selectedNode.data.structureStatus,
+        selectedNode.data.pendingRebuild,
+      )
+    ) {
       return erText('ui.theCurrentTableDefinitionStatusDoesNotAllowPublishing');
     }
     return undefined;
@@ -4614,13 +4611,21 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const pushPreviewCount =
     isLocodeResourceFile && compareResult
       ? buildTableOperationRows(compareResult, 'publish').filter((row) => row.eligible).length
-      : (compareResult?.pushPreview.length ?? 0);
+      : isLocalMockDocument
+        ? (compareResult?.pushPreview.length ?? 0)
+        : 0;
   const pullPreviewCount =
     isLocodeResourceFile && compareResult
       ? buildTableOperationRows(compareResult, 'sync').filter((row) => row.eligible).length
-      : (compareResult?.pullPreview.length ?? 0);
-  const activeDiffCount =
-    compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
+      : isLocalMockDocument
+        ? (compareResult?.pullPreview.length ?? 0)
+        : 0;
+  const databaseOperationsUnavailable =
+    !isLocalMockDocument &&
+    (!isLocodeResourceFile || compareResult?.draftSnapshot.source === 'document');
+  const activeDiffCount = visibleGraph.nodes.filter(
+    (node) => (node.data.structureStatus ?? 'unverified') !== 'synced',
+  ).length;
   const createTableTitle = isLocodeResourceFile
     ? erText('ui.createTableDefinitionDraft')
     : erText('ui.newTable');
@@ -4684,7 +4689,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               })}
               tooltipLabel={erText('ui.reverseEngineer2', { value1: pullTitle })}
               className="canvas-chrome-button"
-              disabled={preparingTableOperation || Boolean(tableOperation)}
+              disabled={
+                databaseOperationsUnavailable || preparingTableOperation || Boolean(tableOperation)
+              }
               onClick={() => {
                 void executePull();
               }}
@@ -4710,7 +4717,12 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
                 value1: pushTitle,
               })}
               className="canvas-chrome-button"
-              disabled={designLocked || preparingTableOperation || Boolean(tableOperation)}
+              disabled={
+                databaseOperationsUnavailable ||
+                designLocked ||
+                preparingTableOperation ||
+                Boolean(tableOperation)
+              }
               onClick={() => {
                 void executePush();
               }}
@@ -4819,7 +4831,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             {compareResult ? (
               <span className="er-canvas__pending-badge">
                 {isLocodeResourceFile
-                  ? erText('ui.metadataEntriesAreNotAligned', { value1: activeDiffCount })
+                  ? erText('ui.structureStatusViewDifferences', { value1: activeDiffCount })
                   : erText('ui.differencesCanBeSynchronizedCanBePublished', {
                       value1: activeDiffCount,
                       value2: pullPreviewCount,
@@ -5287,7 +5299,9 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             readOnly={
               designLocked ||
               Boolean(selectedNode.data.isReadonly) ||
-              (isLocodeResourceFile && !selectedCompareTable)
+              (isLocodeResourceFile &&
+                (!selectedCompareTable ||
+                  (!selectedCompareTable.hasDraftTable && !selectedMetadataTableId)))
             }
             missingDraftActions={
               isSelectedOrphanReference

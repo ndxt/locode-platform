@@ -39,23 +39,10 @@
   - `DraftDatabaseSnapshot`
   - `MetadataDatabaseSnapshot`
   - `PhysicalDatabaseSnapshot`
-- 主 compare 已固定为：`physical vs metadata`
-- `draft` 不再决定主 compare 状态，只保留辅助信息：
-  - `publishStatus`
-  - `hasDraftTable`
-  - `.db` 里本地视口、分组、节点位置等编辑器私有状态
-- 画布节点基线固定优先级：
-  - 先用 `metadata`
-  - 没有元数据时退到 `physical`
-  - 两者都没有时才退到 `draft`
-
-因此现在页面主色语义是：
-
-- 蓝色：真实库和元数据一致
-- 橙色：真实库和元数据都存在，但结构不同
-- 灰色：只存在于一边，未对齐
-
-草稿是否存在，不再把节点变成绿色。
+- 主状态集中消费 Draft↔Meta 设计比较、DB↔Meta 物理漂移及三层存在性，不以 N/W/S 代替三方结论。
+- 画布布局与成员归当前设计文件；显示节点使用已经读取的来源，不把文件结构快照当作真实共享草稿存在的证明。
+- 六类主状态为已一致、草稿新增、草稿有变更、库与元数据不一致、数据库表缺失、元数据缺失；无草稿、引用失效和未核验为边界诊断。
+- 本轮不新增接口、扫描、轮询或强制刷新，不扩大成员/资源范围；同一快照的状态由 ER 比较模块派生后供全部界面复用。
 
 ## 2. 加载入口与职责分层
 
@@ -104,7 +91,7 @@ sequenceDiagram
 
 ### 3.2 后台权威链路
 
-用途：首开后自动触发，或者用户点击 `Diff` 时触发；读取完整三层数据并刷新 compare。
+用途：资源上下文的权威扫描或用户显式点击 `Diff`；普通 V2 设计文件首开按 3.3 的成员路径读取，不因状态修正改为全库扫描。
 
 ```mermaid
 sequenceDiagram
@@ -137,8 +124,8 @@ sequenceDiagram
 
 后台权威链路的关键点：
 
-- 三层都读取完整表级详情。
-- 并发数固定为 `4`。
+- 沿既有范围请求三层表级详情；失败/已知截断须保留不完整标记，不宣称完整核验。
+- physical、draft、metadata 三阶段顺序执行，各阶段最多 `4` 张表并发；Meta 每表详情与字段并行。
 - 同一 `serviceId` 的扫描任务在运行中只允许一个。
 - 普通 Diff 运行中收到 `force=true` 时，强制扫描会等待当前扫描结束后重新排队，不复用旧结果。
 - `refreshSchemaBundle=true` 或 `force=true` 时，会按 `resourceId` 清除元数据表清单与字段 schema 缓存，确保外部 MCP 发布/同步后重新读取后端权威状态。
@@ -177,11 +164,10 @@ sequenceDiagram
 
 草稿层当前用途：
 
-- 不参与主 compare 的颜色判定。
-- 只保留为辅助信息：
-  - `publishStatus`
-  - 是否存在对应草稿表
-  - 本地编辑器私有状态的基底来源之一
+- 参与 Draft↔Meta 比较，结合物理漂移派生三方主状态。
+- 确认真正的共享草稿是否存在，文件快照不替代此事实。
+- 保留独立的 `publishStatus` 发布进度。
+- 作为本地编辑器私有状态的基底来源之一。
 
 ### 4.3 已发布元数据 metadata
 
@@ -217,123 +203,43 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 
 ### 4.5 反向工程、撤销与发布
 
-| 请求                        | 触发阶段                     | 用途                               | 前提                             |
-| --------------------------- | ---------------------------- | ---------------------------------- | -------------------------------- |
-| `POST /res/meta/syncTables` | 选择冻结范围后点击“反向工程” | 更新元数据与正式基线，保留草稿正文 | 需要 `databaseId + tableNames[]` |
+| 请求                        | 触发阶段                     | 用途                     | 前提                             |
+| --------------------------- | ---------------------------- | ------------------------ | -------------------------------- |
+| `POST /res/meta/syncTables` | 选择冻结范围后点击“反向工程” | 更新元数据，保留草稿正文 | 需要 `databaseId + tableNames[]` |
 
 当前前端约束：
 
-- 只对 `schemaStatus in ('synced', 'different', 'physical_only')` 的表开放同步入口。
-- `metadata_only` 表不能调用这个接口。
+- 反向工程候选按物理漂移和发布进度判定；操作面板要求当前来源已核验且存在物理表或元数据。
+- 物理缺表且存在元数据时仍可反向工程，沿用服务端 W/N 待重建流程；不由前端创建物理表。
 - 反向工程后仅刷新实际执行的表；受保护目标返回跳过原因。确认写入后刷新失败保留成功语义。
 
-## 5. 三层模型与 compare 语义
+## 5. 三层模型与主状态
 
-### 5.1 三层语义
+| 业务概念 | 标准化模型               | 职责                                 |
+| -------- | ------------------------ | ------------------------------------ |
+| DB       | PhysicalDatabaseSnapshot | 当前实际物理结构                     |
+| Meta     | MetadataDatabaseSnapshot | 正式结构和业务配置                   |
+| Draft    | DraftDatabaseSnapshot    | 同库同表共享设计草稿，独立于文件布局 |
 
-| 业务概念     | 标准化模型                 | 当前说明                         |
-| ------------ | -------------------------- | -------------------------------- |
-| 真实表结构   | `PhysicalDatabaseSnapshot` | 真实数据库当前物理状态           |
-| 已发布元数据 | `MetadataDatabaseSnapshot` | 平台当前生效的表与字段定义       |
-| 表设计草稿   | `DraftDatabaseSnapshot`    | 表结构设计层数据，只保留辅助语义 |
+`compare.ts` 保留两组独立结果：Draft↔Meta 的设计差异，以及 `computePhysicalDrift` 的 DB↔Meta 物理差异。集中派生的 `structureStatus` 用于画布、图例与操作面板；底层 `compareKind`、字段 `displayStatus` 继续服务比较/编辑，不直接决定整表主色。
 
-### 5.2 当前主 compare
+六类主状态及完整存在组合见仓库根目录 [三方比对](../../../../../document/resource/Description/schema-comparison.md)。当前支持比对的结构一致才显示已一致；S 不掩盖物理漂移，W 不自动表示结构变化。
 
-当前主 compare 固定为：
+- 有 docId 的画布仅显示文档成员，DB-only 在既有反向工程候选范围发现，不自动加入画布。
+- 字段草稿增删改与 DB 字段漂移分别说明，拟删除不等于实际缺失。
+- 没有真实 Draft 时不能从文件快照补造三方一致；无效引用与无草稿分别诊断。
+- `readStatus=incomplete` 表示已有响应不能完成结构证明，包括物理详情失败退回浅表或已知分页截断；不为核验补扫更多表/字段。
+- 主状态不全面扩展业务配置比较，也不计算 Draft↔DB 第三关系。
 
-- `local = physical`
-- `remote = metadata`
-- `draft = 仅辅助，不再决定主 compare`
+## 6. 详情与操作规则
 
-因此：
+结构编辑/单边只读布局沿用现有底层比较规则；主状态和两条关系通过统一 helper 展示，不新增结构读取。
 
-- `SchemaStatus`
-  - `synced`
-  - `different`
-  - `physical_only`
-  - `metadata_only`
-- `DisplaySchemaStatus`
-  - `synced`
-  - `different`
-  - `out_of_sync`
-
-映射关系：
-
-| 主状态          | 显示状态      | 颜色 |
-| --------------- | ------------- | ---- |
-| `synced`        | `synced`      | 蓝色 |
-| `different`     | `different`   | 橙色 |
-| `physical_only` | `out_of_sync` | 灰色 |
-| `metadata_only` | `out_of_sync` | 灰色 |
-
-### 5.3 当前画布节点来源
-
-`syncDocumentWithSchemaBundle()` 当前固定优先级：
-
-1. `metadata.tables`
-2. `physical.tables`
-3. `draft.tables`
-
-这意味着：
-
-- 只要有元数据，就用元数据表来落 `.db` 文档基线
-- 没有元数据但有真实表，就用真实表
-- 只有在前两者都没有时，才用草稿表兜底
-
-`buildDisplayNodes()` 当前规则：
-
-- 现有文档节点按 `draft(/res/table/{tableId}) vs metadata(/res/meta/columns/{tableId})`
-  的 compare 状态着色
-- Diff 扫描会继续叠加 `metadata vs physical` 的字段级变化，用于展示物理库新增、
-  修改、删除字段
-- 仅 metadata 存在的表，投影成只读节点
-- 仅 physical 存在、draft/metadata 都不存在的表，投影成只读节点
-- 仅 draft 存在的表会参与主 compare，不再被 physical 差异覆盖
-
-### 5.4 草稿现在还保留什么
-
-草稿层当前仍然保留以下能力：
-
-- `publishStatus`
-- `hasDraftTable`
-- `.db` 文档里本地分组、位置、视口等编辑器状态
-
-草稿层会参与：
-
-- 主节点黄色差异
-- 主 Diff 统计
-- 主筛选条件
-
-## 6. 表抽屉与按钮规则
-
-### 6.1 表抽屉
-
-| 表状态          | 结构页       | 数据页                       | 建表语句 | 添加字段 | 同步按钮 |
-| --------------- | ------------ | ---------------------------- | -------- | -------- | -------- |
-| `synced`        | 有           | 有，前提是有元数据 `tableId` | 有       | 有       | 有       |
-| `different`     | 有           | 有，前提是有元数据 `tableId` | 有       | 有       | 有       |
-| `physical_only` | 只有结构视图 | 无                           | 无       | 无       | 有       |
-| `metadata_only` | 只有结构视图 | 无                           | 无       | 无       | 无       |
-
-### 6.2 同步按钮
-
-按钮位置分两种：
-
-- `physical_only`：单页结构抽屉右上角直接显示“同步”
-- `synced / different`：仍然允许“同步元数据”，但作为次级操作，不进入 `syncOnlyMode`
-
-### 6.3 数据预览
-
-当前数据预览逻辑：
-
-- `ErCanvas` 先从 `selectedCompareTable.metadataTableId` 取元数据 `tableId`
-- 再通过 host command `locode.database.readTableData`
-- host 层最终调用 `GET /res/data/{tableId}/list`
-
-如果 `metadataTableId` 缺失：
-
-- 不读数据
-- 不展示数据页签
+- 发布：前端提示对齐既有 DB↔Meta 前提，最终仍由后端预览/执行核对实时结构与指纹。
+- 数据库表缺失：仍先反向工程标记待重建，Meta W、有真实 Draft 且满足原条件时再预览重建；主状态在实际建表前保持缺失。
+- 反向工程：DB→Meta，保留 Draft；撤销：按既有物理可读条件 Meta→Draft，不改变后端恢复逻辑。
+- 发布进度、待重建与主状态分列；操作候选角标不是主状态数量。
+- 表数据入口仍通过 `resolveTableDataSource` 读取当前正式元数据 ID；所有数据请求使用正式 ID，不自动同步或发布结构。
 
 ## 7. 字段归一化与类型比较
 
@@ -429,18 +335,11 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 - `integer(32)` 和 `INT(32)` 不再误判
 - 真实结构确实不同的情况仍然会落到 `different`
 
-### 7.4 当前 compare 比较字段
+### 7.4 比较范围
 
-主 compare `physical vs metadata` 和 `physicalDrift` 当前比较同一组字段：
+Draft↔Meta 延用现有字段结构、名称说明及表业务属性比较；DB↔Meta 仅比较可对应的物理结构，不将中文名、说明、生成/引用/校验配置缺省值当作漂移。类型、长度/标度、默认值沿现有方言归一规则，索引/视图保留实时补充比较。
 
-- `name`
-- `type`
-- `isPrimaryKey`
-- `isForeignKey`
-- `notNull`
-- `autoIncrement`
-- `defaultValue`
-- `comment`
+首次状态修正没有全面补齐业务附加配置白名单，“已一致”不承诺所有配置全等。字段/表业务配置通过独立入口保存的现行语义不变。
 
 ## 8. 修改指北
 
@@ -458,7 +357,7 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 1. 先确认问题属于哪一层：`physical / metadata / draft / compare / UI`
 2. 如果颜色不对，先查：
    - `database-resources.ts` 的类型归一化
-   - `compare.ts` 的 `SchemaStatus -> DisplaySchemaStatus` 映射
+   - `compare.ts` 的两组比较事实及集中 `structureStatus` 派生
 3. 远端表始终提供数据页签；无法读取时检查 `resolveTableDataSource` 查询的当前资源元数据目录及真实表 ID，不以旧 `selectedCompareTable.metadataTableId` 决定入口是否存在
 4. 如果点“同步”后节点没刷新，先看：
    - `locode.database.syncTables`
@@ -467,14 +366,12 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 
 ## 9. 当前默认行为与限制
 
-- 首开资源时，先做 shallow physical 读取，再后台全量 authoritative 扫描
+- 设计文件首开按 docId 只读取成员表，成员身份/三层详情分别最多 8 张表并发；资源上下文的 shallow/authoritative 路径另行保留
 - 同一 `serviceId` 的 Diff 任务会去重
 - authoritative 成功后覆盖 shallow 成功缓存
 - authoritative 任一阶段失败时，不用半成品覆盖旧 bundle
 - 隐藏 `.db` 文件仍然存在，但它不是业务真相来源
-- 业务真相当前以后端三层快照为准：
-  - 主结构对齐：`physical vs metadata`
-  - 草稿：只做辅助信息
+- 业务真相以后端三层快照为准：主状态同时消费 Draft↔Meta、DB↔Meta 与存在性；布局快照不证明共享表存在
 
 ### 隐藏 AI 上下文的存在性
 
@@ -492,7 +389,7 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 
 ## V2 写入与编辑保护
 
-顶部使用新建、反向工程、撤销变更、发布；批量属性显式提交字段补丁，增删字段只修改草稿。撤销与发布必须先预览并提交指纹。正式基线独立存储，普通元数据列表及 Gateway 查询不读取基线正文。
+顶部使用新建、反向工程、撤销变更、发布；批量属性显式提交字段补丁，增删字段只修改草稿。撤销与发布必须先预览并提交指纹。撤销以正式元数据恢复草稿，并读取当前物理结构补充索引和视图等信息；物理结构缺失或不可完整读取时跳过，不依赖独立存储的历史基线。
 
 工作区专用 `DatabaseEditSessions` 保留非活动标签的结构/数据编辑缓冲，真实关闭释放。未保存、生成、保存中目标加入同源保护集合；维护锁包含文件及数据库/表身份，保存中的请求持有临时保护。切换工作区使旧请求失效。跨机器的内存编辑不在本地保护集合内，执行仍受服务端身份、权限与指纹校验约束。
 

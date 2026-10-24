@@ -17,6 +17,7 @@ import { compareDatabaseSchemas, computePhysicalDrift } from '../compare';
 import { serializeDesignDocument } from '../design-document-save';
 import { normalizeDatabaseDocument } from '../document';
 import { aggregateResourceBundles } from '../resource-partitions';
+import { buildTableOperationRows } from '../table-operations';
 import type {
   DatabaseDraftTableCreateInput,
   DatabaseDraftTableColumnsSaveInput,
@@ -114,20 +115,26 @@ function loaded(doc: DatabaseERDocument, fileId = 'file'): DatabaseResourceDraft
       draft: snapshot,
       metadata: snapshot,
       physical: snapshot,
+      physicalDrift: computePhysicalDrift(snapshot, snapshot),
     }),
   };
 }
 function context(
   doc: DatabaseERDocument,
-  execute: ReturnType<typeof vi.fn>,
+  execute: ReturnType<typeof vi.fn> | undefined,
   fileId = 'file',
 ): CanvasRendererRenderContext {
   return {
     file: { id: fileId, name: doc.name, type: 'db' },
     content: doc,
-    environment: {
-      pluginContext: { commands: { execute }, notifications: { warning: vi.fn(), error: vi.fn() } },
-    },
+    environment: execute
+      ? {
+          pluginContext: {
+            commands: { execute },
+            notifications: { warning: vi.fn(), error: vi.fn() },
+          },
+        }
+      : {},
     surface: {},
     canvasHost: { selection: {}, editing: {}, overlay: {}, interaction: {} },
     document: { markDirty: vi.fn(), replaceDocument: vi.fn(), reportUndoRedoState: vi.fn() },
@@ -182,6 +189,10 @@ function seedNewTableDesign() {
     },
     metadata: { id: 'resource', name: initial.name, tables: [] },
     physical: { id: 'resource', name: initial.name, tables: [] },
+    physicalDrift: computePhysicalDrift(
+      { id: 'resource', name: initial.name, tables: [] },
+      { tables: [] },
+    ),
   });
   useDatabaseErStore.getState().setDocument('file', initial);
   useDatabaseErStore.getState().setSelectedGroup('file', 'business');
@@ -212,6 +223,10 @@ function seedMissingSharedDraft() {
     draft: { id: 'resource', name: initial.name, tables: [] },
     metadata: { id: 'resource', name: initial.name, tables: [] },
     physical: { id: 'resource', name: initial.name, tables: [] },
+    physicalDrift: computePhysicalDrift(
+      { id: 'resource', name: initial.name, tables: [] },
+      { tables: [] },
+    ),
   });
   useDatabaseErStore.getState().setDocument('file', initial);
   useDatabaseErStore.getState().setCompareResult(
@@ -238,6 +253,79 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it.each(['absent', 'command-not-found'] as const)(
+    'keeps bound documents unverified on startup and Diff when the resource bridge is %s',
+    async (bridge) => {
+      const initial = { ...document('本地 PostgreSQL'), mockResourceKey: 'local-postgresql' };
+      const execute = vi.fn((_command: string) => {
+        throw new Error('Command not found: locode.database.openResourceDraft');
+      });
+      useDatabaseErStore.getState().setDocument('file', initial);
+      render(
+        <ERCanvasRenderer context={context(initial, bridge === 'absent' ? undefined : execute)} />,
+      );
+      const assertUnverified = () => {
+        const comparison = useDatabaseErStore.getState().compareResultsByFileId.file!;
+        expect(comparison.tables[0]?.structureStatus).toBe('unverified');
+        expect(comparison.physicalDrift.source).toBe('unverified');
+        expect(comparison.metadataSnapshot.tables).toEqual([]);
+        expect(buildTableOperationRows(comparison, 'publish').some((row) => row.eligible)).toBe(
+          false,
+        );
+        expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual(
+          normalizeDatabaseDocument(initial).nodes,
+        );
+        return comparison;
+      };
+      await waitFor(assertUnverified);
+      expect(await screen.findByRole('button', { name: '编辑 users' })).toBeInTheDocument();
+      const beforeDiff = assertUnverified();
+      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+      await waitFor(() => {
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(beforeDiff);
+        assertUnverified();
+      });
+      expect(screen.getByRole('button', { name: '发布', exact: true })).toBeDisabled();
+      expect(screen.getByRole('button', { name: '反向工程', exact: true })).toBeDisabled();
+      expect(
+        execute.mock.calls.some(([command]) => command === 'locode.database.publishTable'),
+      ).toBe(false);
+    },
+  );
+
+  it.each([undefined, 'local-postgresql'])(
+    'hydrates a real resource with a preset name without resetting its graph (marker: %s)',
+    async (mockResourceKey) => {
+      const initial: DatabaseERDocument = {
+        ...document('本地 PostgreSQL'),
+        databaseType: 'postgresql',
+        ...(mockResourceKey ? { mockResourceKey } : {}),
+      };
+      const pending = deferred<DatabaseResourceDraftOpenResult>();
+      const execute = vi.fn((command: string) =>
+        command === 'locode.database.openResourceDraft' ? pending.promise : undefined,
+      );
+      useDatabaseErStore.getState().setDocument('file', initial);
+      render(<ERCanvasRenderer context={context(initial, execute)} />);
+
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(
+          'locode.database.openResourceDraft',
+          expect.objectContaining({ fileId: 'file' }),
+        ),
+      );
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual(
+        normalizeDatabaseDocument(initial).nodes,
+      );
+      await act(async () => pending.resolve(loaded(initial)));
+      expect(await screen.findByRole('button', { name: '编辑 users' })).toBeInTheDocument();
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.locodeResource).toEqual(
+        initial.locodeResource,
+      );
+      expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toHaveLength(1);
+    },
+  );
+
   it('uses fresh resource dialects for forced Diff without replacing dirty fields or layout', async () => {
     const savedComment = 'string字段类型验收；外部改类型后保存草稿';
     const columns = [
@@ -362,6 +450,10 @@ describe('ER canvas startup feedback', () => {
 
   it('missing shared draft removes only the current file reference and incident edges', async () => {
     const { initial, opened } = seedMissingSharedDraft();
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file!.tables[0]).toMatchObject({
+      structureStatus: 'reference_missing',
+      hasDraftTable: false,
+    });
     initial.edges = [{ id: 'orphan-edge', source: 'users', target: 'other' }];
     useDatabaseErStore.getState().setDocument('other-file', initial);
     const execute = vi.fn((command: string) =>
@@ -482,6 +574,10 @@ describe('ER canvas startup feedback', () => {
       draft: { id: 'other-resource', name: '数据库二', tables: [] },
       metadata: { id: 'other-resource', name: '数据库二', tables: [] },
       physical: { id: 'other-resource', name: '数据库二', tables: [] },
+      physicalDrift: computePhysicalDrift(
+        { id: 'other-resource', name: '数据库二', tables: [] },
+        { tables: [] },
+      ),
     });
     const complete = aggregateResourceBundles(initial.id, initial.name, {
       resource: ownerBundle,

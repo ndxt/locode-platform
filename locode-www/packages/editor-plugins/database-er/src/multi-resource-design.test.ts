@@ -310,12 +310,12 @@ describe('multi-resource designs', () => {
     // Keeping a file reference does not turn its stale source into an authoritative shared draft.
     expect(
       comparison.byResource?.west?.tables.find((table) => table.tableName === 'ORDERS'),
-    ).toBeUndefined();
+    ).toMatchObject({ structureStatus: 'reference_missing', hasDraftTable: false });
     expect(
       buildTableOperationRows(comparison, 'publish').find(
         (row) => row.resourceId === 'west' && row.tableName === 'ORDERS',
       ),
-    ).toBeUndefined();
+    ).toMatchObject({ structureStatus: 'reference_missing', eligible: false });
     const complete = aggregateResourceBundles('doc', 'design', {
       east: bundle('east'),
       west: {

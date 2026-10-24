@@ -1,74 +1,97 @@
 import { describe, expect, it } from 'vitest';
 import { createEmptyDatabaseDocument } from './document';
 import { isMockDatabaseDocument, rehydrateMockDatabaseDocument } from './mock-data';
+import { compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
+import type { DatabaseERDocument } from './types';
+
+function populatedDocument(name = '本地 PostgreSQL'): DatabaseERDocument {
+  return {
+    ...createEmptyDatabaseDocument(name, 'postgresql'),
+    id: 'file-id',
+    groups: [{ id: 'business', name: '业务分组', order: 1 }],
+    nodes: [
+      {
+        id: 'table',
+        type: 'table',
+        position: { x: 100, y: 100 },
+        data: { tableName: 'USERS', columns: [{ name: 'ID', type: 'BIGINT' }] },
+      },
+    ],
+    edges: [{ id: 'relation', type: 'relation', source: 'table', target: 'table' }],
+  };
+}
 
 describe('mock database resources', () => {
-  it('rehydrates mock documents back to the blank code baseline while preserving file identity', () => {
-    const mutatedDocument = {
-      ...createEmptyDatabaseDocument('本地 PostgreSQL', 'postgresql'),
-      id: 'mock-file-id',
-      name: '本地 PostgreSQL',
-      groups: [{ id: 'legacy-group', name: '业务分组', order: 1 }],
-      edges: [],
-    };
+  it('rehydrates explicitly marked local mocks while preserving file identity', () => {
+    const document = { ...populatedDocument(), mockResourceKey: 'local-postgresql' };
+    const hydrated = rehydrateMockDatabaseDocument(document);
 
-    const hydratedDocument = rehydrateMockDatabaseDocument(mutatedDocument);
-
-    expect(hydratedDocument.id).toBe('mock-file-id');
-    expect(hydratedDocument.name).toBe('本地 PostgreSQL');
-    expect(hydratedDocument.groups).toEqual([]);
-    expect(hydratedDocument.nodes).toEqual([]);
-    expect(hydratedDocument.edges).toEqual([]);
+    expect(isMockDatabaseDocument(document)).toBe(true);
+    expect(hydrated.id).toBe('file-id');
+    expect(hydrated.mockResourceKey).toBe('local-postgresql');
+    expect(hydrated.groups).toEqual([]);
+    expect(hydrated.nodes).toEqual([]);
+    expect(hydrated.edges).toEqual([]);
+    expect(document.nodes).toHaveLength(1);
   });
 
-  it('rehydrates legacy production mysql documents into an empty test mysql baseline', () => {
-    const hydratedDocument = rehydrateMockDatabaseDocument({
-      ...createEmptyDatabaseDocument('生产 MySQL', 'mysql'),
-      id: 'mock-mysql-id',
-      name: '生产 MySQL',
-      mockResourceKey: undefined,
-      mockResourceVersion: undefined,
-      groups: [{ id: 'legacy-group', name: '组织架构', order: 10 }],
-      nodes: [
-        {
-          id: 'legacy-table',
-          type: 'table',
-          position: { x: 100, y: 100 },
-          data: {
-            tableName: 'LEGACY_TABLE',
-            groupIds: ['legacy-group'],
-            columns: [],
-          },
-        },
-      ],
-      edges: [
-        {
-          id: 'legacy-edge',
-          type: 'relation',
-          source: 'legacy-table',
-          target: 'legacy-table',
-        },
-      ],
-    });
+  it.each([
+    ['本地 PostgreSQL', 'postgresql'],
+    ['测试 MySQL', 'mysql'],
+    ['生产 MySQL', 'mysql'],
+    ['集成 Oracle', 'oracle'],
+  ] as const)(
+    'preserves a document named %s without an explicit mock marker',
+    (name, databaseType) => {
+      const document = { ...populatedDocument(name), databaseType };
+      expect(isMockDatabaseDocument(document)).toBe(false);
+      expect(rehydrateMockDatabaseDocument(document)).toBe(document);
+    },
+  );
 
-    expect(hydratedDocument.id).toBe('mock-mysql-id');
-    expect(hydratedDocument.name).toBe('测试 MySQL');
-    expect(hydratedDocument.mockResourceKey).toBe('production-mysql');
-    expect(hydratedDocument.mockResourceVersion).toBe('mock-db-v2');
-    expect(hydratedDocument.groups).toEqual([]);
-    expect(hydratedDocument.nodes).toEqual([]);
-    expect(hydratedDocument.edges).toEqual([]);
+  const bindings: Array<[string, Partial<DatabaseERDocument>]> = [
+    ['design identity', { docId: 'design' }],
+    ['resource identity', { locodeResource: { applicationId: 'app', serviceId: 'database' } }],
+    ['resource membership', { resources: [{ resourceId: 'database', resourceName: '数据库' }] }],
+    ['persisted design source', { tableDesignSource: { type: 'database-er-module-table-design' } }],
+    ...(['resourceId', 'draftTableId', 'metadataTableId'] as const).map(
+      (key): [string, Partial<DatabaseERDocument>] => [
+        `table ${key}`,
+        {
+          nodes: populatedDocument().nodes.map((node) => ({
+            ...node,
+            data: { ...node.data, [key]: 'server-identity' },
+          })),
+        },
+      ],
+    ),
+  ];
+
+  it.each(bindings)('preserves a bound document with %s even with a mock marker', (_, binding) => {
+    const document = {
+      ...populatedDocument(),
+      mockResourceKey: 'local-postgresql',
+      ...binding,
+    };
+    expect(isMockDatabaseDocument(document)).toBe(false);
+    expect(rehydrateMockDatabaseDocument(document)).toBe(document);
+    const comparison = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    expect(comparison.draftSnapshot.source).toBe('document');
+    expect(comparison.physicalDrift.source).toBe('unverified');
+    expect(comparison.tables.every((table) => table.structureStatus === 'unverified')).toBe(true);
   });
 
-  it('recognizes legacy mock documents by name and type even before mock metadata existed', () => {
-    const legacyDocument = {
-      ...createEmptyDatabaseDocument('生产 MySQL', 'mysql'),
-      name: '生产 MySQL',
-      mockResourceKey: undefined,
-      mockResourceVersion: undefined,
-    };
+  it('allows an explicitly created non-bound comparison fixture without a preset marker', () => {
+    const document = populatedDocument('comparison fixture');
+    const comparison = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    expect(comparison.draftSnapshot.source).toBe('mock');
+    expect(comparison.physicalDrift.source).toBe('mock');
+    expect(comparison.tables[0]?.structureStatus).toBe('synced');
+  });
 
-    expect(isMockDatabaseDocument(legacyDocument)).toBe(true);
-    expect(rehydrateMockDatabaseDocument(legacyDocument).mockResourceKey).toBeDefined();
+  it('preserves an unrecognized mock marker without falling back to its name', () => {
+    const document = { ...populatedDocument(), mockResourceKey: 'unknown-preset' };
+    expect(isMockDatabaseDocument(document)).toBe(false);
+    expect(rehydrateMockDatabaseDocument(document)).toBe(document);
   });
 });

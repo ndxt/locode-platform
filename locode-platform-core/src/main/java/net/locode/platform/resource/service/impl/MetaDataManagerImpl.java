@@ -406,7 +406,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         return new ImmutableTriple<>(insertList, updateList, delList);
     }
 
-    private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable, String tableId) {
+    private void addSyncSingleTable(String databaseCode, String recorder, SimpleTableInfo insertNewTable) {
         // 1. 查优先：用业务键 serviceId + tableName 检查元数据是否已存在（修复原防重检查 key 写错的问题）
         MetaTable existingTable = metaTableDao.getMetaTableByName(databaseCode, insertNewTable.getTableName());
         if (existingTable != null) {
@@ -441,7 +441,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
         for (SimpleTableInfo table : insertNewTables) {
-            addSyncSingleTable(databaseCode, recorder, table, null);
+            addSyncSingleTable(databaseCode, recorder, table);
         }
     }
 
@@ -454,10 +454,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (StringUtils.isBlank(metaColumn.getFieldLabelName())) {
             metaColumn.setFieldLabelName(metaColumn.getColumnName());
         }
-        // 添加 自动填充插件
-        /*if(syncDBPretreatment!=null){
-            syncDBPretreatment.pretreatmentColumn(metaColumn);
-        }*/
         metaColumn.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         metaColumnDao.saveNewObject(metaColumn);
         return metaColumn;

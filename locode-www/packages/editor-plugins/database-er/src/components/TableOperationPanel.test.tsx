@@ -10,7 +10,10 @@ const rows: TableOperationRow[] = ['orders', 'outside', 'already'].map((tableNam
   tableId: `draft-${tableName}`,
   label: `中文 ${tableName}`,
   pendingDraft: tableName !== 'already',
-  status: tableName === 'already' ? '已发布' : '待发布更新',
+  structureStatus: tableName === 'already' ? 'synced' : 'draft_changed',
+  status: tableName === 'already' ? '已一致' : '草稿有变更',
+  publicationStatus: tableName === 'already' ? 'S' : 'W',
+  pendingRebuild: false,
   eligible: tableName !== 'already',
   reason: tableName === 'already' ? '没有待发布变更' : '',
 }));
@@ -26,6 +29,59 @@ function host(): TableOperationService {
 afterEach(cleanup);
 
 describe('TableOperationPanel', () => {
+  it('keeps the structure status separate from publication progress', () => {
+    const drifted: TableOperationRow = {
+      ...rows[0]!,
+      structureStatus: 'db_meta_different',
+      status: '库与元数据不一致',
+      publicationStatus: 'S',
+      eligible: false,
+      reason: '请先处理物理表与元数据差异',
+    };
+    render(
+      <TableOperationPanel
+        operation="publish"
+        resourceName="测试库"
+        initialRows={[drifted]}
+        service={host()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('库与元数据不一致')).toHaveAttribute(
+      'title',
+      '数据库与元数据的物理结构不一致，请先核对并处理。',
+    );
+    expect(screen.getByRole('columnheader', { name: '发布标记/进度' })).toBeInTheDocument();
+    expect(screen.getByText('已发布')).toBeInTheDocument();
+    expect(screen.queryByText('已一致')).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '选择表 orders' })).toBeDisabled();
+  });
+
+  it('continues to show a missing database table after it is marked for rebuild', () => {
+    render(
+      <TableOperationPanel
+        operation="publish"
+        resourceName="测试库"
+        initialRows={[
+          {
+            ...rows[0]!,
+            structureStatus: 'db_missing',
+            status: '数据库表缺失',
+            publicationStatus: 'N',
+            pendingRebuild: true,
+          },
+        ]}
+        service={host()}
+        onClose={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('数据库表缺失')).toBeInTheDocument();
+    expect(screen.getByText('待重建')).toBeInTheDocument();
+    expect(screen.queryByText('草稿新增')).not.toBeInTheDocument();
+  });
+
   it('uses one publish dialog with tabs and preserves table previews while publishing relations', async () => {
     const service = host();
     const relation = {
@@ -254,7 +310,9 @@ describe('TableOperationPanel', () => {
         throw Object.assign(new Error('校验失败'), { status: 400 });
       Object.assign(state.find((r) => r.key === row.key)!, {
         eligible: false,
-        status: '已发布',
+        status: '已一致',
+        structureStatus: 'synced',
+        publicationStatus: 'S',
         completed: true,
         reason: '没有待发布变更',
       });
@@ -305,7 +363,7 @@ describe('TableOperationPanel', () => {
     expect(confirm).toBeDisabled();
     fireEvent.click(
       screen.getByRole('checkbox', {
-        name: '已了解：按物理结构更新元数据及正式基线，保留草稿正文',
+        name: '已了解：按物理结构更新元数据，保留草稿正文',
       }),
     );
     expect(confirm).toBeEnabled();

@@ -199,38 +199,6 @@ export function resolveDatabaseBrandDbtype(
   );
 }
 
-export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | undefined): string {
-  const normalized = normalizeBackendDatabaseType(dbtype);
-  if (!normalized) {
-    return erText('ui.unrecognized');
-  }
-
-  switch (normalized) {
-    case 'mysql':
-      return 'MySQL';
-    case 'postgresql':
-      return 'PostgreSQL';
-    case 'sqlserver':
-      return 'SQL Server';
-    case 'oracle':
-      return 'Oracle';
-    case 'clickhouse':
-      return 'ClickHouse';
-    case 'sqlite':
-      return 'SQLite';
-    case 'kingbase':
-      return 'Kingbase';
-    case 'dm':
-      return erText('ui.dm');
-    case 'h2':
-      return 'H2';
-    case 'shentong':
-      return erText('ui.shentong');
-    default:
-      return normalized.toUpperCase();
-  }
-}
-
 export function getDatabaseBrandMeta(dbtype: BackendDatabaseType | undefined): DatabaseBrandMeta {
   const normalized = normalizeBackendDatabaseType(dbtype);
   return normalized

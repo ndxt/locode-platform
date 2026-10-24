@@ -898,6 +898,9 @@ describe('TableManager', () => {
         schemaStatus: 'physical_only',
         displayStatus: 'out_of_sync',
         statusOrigin: 'physical',
+        structureStatus: 'physical_only',
+        physicalDriftStatus: 'physical_only',
+        draftMetadataStatus: 'unknown',
       },
     };
     const onSyncMetadata = vi.fn();
@@ -1624,6 +1627,10 @@ describe('TableManager', () => {
         schemaStatus: 'synced',
         displayStatus: 'synced',
         statusOrigin: 'both',
+        structureStatus: 'synced',
+        draftMetadataStatus: 'matched',
+        physicalDriftStatus: 'matched',
+        publishStatus: 'S',
       },
     };
     const onSaveColumns = vi.fn().mockResolvedValue(undefined);
@@ -1647,6 +1654,12 @@ describe('TableManager', () => {
     expect(rowIndexCell).toBeTruthy();
     fireEvent.click(rowIndexCell as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
+
+    expect(screen.getByLabelText('表结构状态')).toHaveTextContent('草稿↔元数据：一致');
+    expect(screen.getByLabelText('表结构状态')).toHaveTextContent('数据库↔元数据：一致');
+    expect(screen.getByTitle('草稿拟删除字段。')).toBeInTheDocument();
+    expect(screen.getByText('草稿拟删除字段：1')).toBeInTheDocument();
+    expect(screen.getByText('本地修改未保存')).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '发布' })).toBeDisabled();
@@ -1676,6 +1689,10 @@ describe('TableManager', () => {
     expect(screen.getByText('id').closest('.er-table-drawer__row')).not.toHaveClass(
       'er-table-drawer__row--edit-deleted',
     );
+    expect(screen.getByTitle('草稿拟删除字段。')).toBeInTheDocument();
+    expect(screen.getByText('草稿拟删除字段：1')).toBeInTheDocument();
+    expect(screen.queryByText('本地修改未保存')).not.toBeInTheDocument();
+    expect(screen.queryByText('数据库表缺失')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '发布' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: '发布' }));

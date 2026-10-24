@@ -497,16 +497,4 @@ public class MetaDataController extends BaseController {
         applicationResourcesManager.assertDataServicePower(
             tableInfo.getServiceId(), currentUser.getUserCode());
     }
-
-    private void assertTableListPower(List<MetaTable> tables, UserInfo currentUser) {
-        if (tables == null || tables.isEmpty()) {
-            return;
-        }
-        for (MetaTable table : tables) {
-            if (table != null && StringUtils.isNotBlank(table.getServiceId())) {
-                applicationResourcesManager.assertDataServicePower(
-                    table.getServiceId(), currentUser.getUserCode());
-            }
-        }
-    }
 }

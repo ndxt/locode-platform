@@ -88,9 +88,8 @@ public class TableStructManagerImpl implements TableStructManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.metadata.draft_conflict"));
         tableStruct.normalizeIdentifiersToUppercase();
-        boolean identityChanged = original != null
-                && (!StringUtils.equalsIgnoreCase(original.getTableName(), tableStruct.getTableName())
-                    || !StringUtils.equals(original.getServiceId(), tableStruct.getServiceId()));
+        boolean identityChanged = !StringUtils.equalsIgnoreCase(original.getTableName(), tableStruct.getTableName())
+                || !StringUtils.equals(original.getServiceId(), tableStruct.getServiceId());
         if (identityChanged && (!"N".equals(original.getPublishStatus())
                 || metaTableDao.getMetaTableByName(original.getServiceId(), original.getTableName()) != null)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -213,7 +212,6 @@ public class TableStructManagerImpl implements TableStructManager {
         }
 
         tableStruct.setTableColumns(newColumns.values());
-        //tableStructDao.saveNewObject(tableStruct);
         return tableStruct;
     }
 
@@ -223,7 +221,6 @@ public class TableStructManagerImpl implements TableStructManager {
         if(StringUtils.isBlank(createSql)){
             return tableStruct;
         }
-        //tableStruct.clearCreateSql();
         SimpleTableInfo tableInfo = GeneralDDLOperations.parseDDL(createSql);
         if(StringUtils.isNotBlank(tableInfo.getTableName()))
             tableStruct.setTableName(tableInfo.getTableName());
@@ -242,11 +239,9 @@ public class TableStructManagerImpl implements TableStructManager {
             col.setScale(column.getScale());
             col.setMandatory(column.isMandatory());
             col.setPrimaryKey(column.isPrimaryKey());
-            //col.set(col.getDefaultValue());
             table.addColumn(col);
         }
         tableStruct.setTableColumns(table.getColumns());
-        // tableStructDao.mergeObject(tableStruct);
         return tableStruct;
     }
 

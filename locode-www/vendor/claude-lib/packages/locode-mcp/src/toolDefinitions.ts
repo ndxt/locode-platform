@@ -977,7 +977,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_REVERT_TABLE_TOOL_NAME,
     description:
-      'Preview or restore a draft from metadata and the complete formal baseline. Never executes DDL. Requires the reviewed fingerprint and confirmWrite:true; draft-only tables are skipped.',
+      'Preview or restore a draft from formal metadata and complete current physical index/view details. Never executes DDL or requires a stored historical baseline. Requires the reviewed fingerprint and confirmWrite:true; draft-only tables and missing or unreadable physical tables are skipped.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -994,7 +994,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SYNC_METADATA_TOOL_NAME,
     description:
-      'Reverse-engineer physical tables into metadata and formal baselines without creating or overwriting drafts through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
+      'Reverse-engineer physical tables into formal metadata through /res/meta/syncTables. Preserves draft bodies and recalculates their publication status. Requires confirmWrite:true to write metadata.',
     inputSchema: {
       type: 'object',
       properties: {

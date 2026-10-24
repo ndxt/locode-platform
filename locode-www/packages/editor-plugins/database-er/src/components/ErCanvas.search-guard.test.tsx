@@ -949,11 +949,12 @@ describe('ER canvas search guard', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const legend = screen.getByRole('region', { name: 'ER 状态颜色图例' });
     const expectedItems = [
-      ['synced', '已一致', '草稿、元数据、真实库已对齐。'],
-      ['local_only', '草稿新增', '仅草稿存在，待发布到真实库。'],
-      ['different', '有差异', '表或字段结构存在差异。'],
-      ['out_of_sync', '未对齐', '真实库或元数据单边存在，需要同步处理。'],
-      ['deleted_intent', '删除/缺失', '删除意图或真实库缺失。'],
+      ['synced', '已一致', '草稿、元数据与数据库的可比较结构一致，无待发布变化。'],
+      ['draft_new', '草稿新增', '仅草稿存在，尚未发布到数据库和元数据。'],
+      ['draft_changed', '草稿有变更', '草稿相对元数据有变更，数据库与元数据一致。'],
+      ['db_meta_different', '库与元数据不一致', '数据库与元数据的物理结构不一致，请先核对并处理。'],
+      ['db_missing', '数据库表缺失', '元数据中有表，数据库中没有该表。'],
+      ['metadata_missing', '元数据缺失', '数据库与草稿中有表，尚无正式元数据。'],
     ] as const;
 
     for (const [status, label, description] of expectedItems) {
