@@ -1,6 +1,13 @@
 {
   "ui": {
     "design": "Design",
+    "incompleteDatabaseStructureRead": "Table structure reads failed or returned incomplete information: {{value1}}. Please retry.",
+    "databaseCommandsUnavailable": "Database commands are unavailable, so the actual table structures could not be read. Restore the connection and retry.",
+    "schemaReadSourcephysical": "Database (DB)",
+    "schemaReadSourcemetadata": "Metadata (Meta)",
+    "schemaReadSourcedraft": "Draft",
+    "schemaReadIncompleteSource": "Incomplete source information",
+    "schemaReadMoreTables": "{{value1}} tables in total",
     "selectATableOrRelationToEdit": "Select a table or relation to edit its design.",
     "failedToLoadPhysicalTablesRetryLater": "Failed to load physical tables. Retry later: {{value1}}",
     "publishTable": "Publish table",

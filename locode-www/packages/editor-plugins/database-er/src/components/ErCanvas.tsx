@@ -169,6 +169,7 @@ import {
   shouldRefreshLocodeResourceFromExternalContent,
   waitForErCanvasPaint,
   type ErCanvasResourceLoadState,
+  describeIncompleteSchemaRead,
 } from './er-canvas-startup';
 import { ErCanvasLoadStatus } from './ErCanvasLoadStatus';
 import '../styles/er.css';
@@ -1299,7 +1300,19 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
   const hydrateResourceDraft = useCallback(
     async (options?: ResourceHydrationOptions): Promise<ResourceHydrationResult> => {
-      if (!hasFileId || !commandAccess) {
+      if (!hasFileId) {
+        return { kind: 'not-resource' };
+      }
+      if (!commandAccess) {
+        setResourceLoadState({
+          fileId,
+          token: ++resourceLoadTokenRef.current,
+          status: 'error',
+          get message() {
+            return erText('ui.databaseCommandsUnavailable');
+          },
+          retry: { kind: 'members' },
+        });
         return { kind: 'not-resource' };
       }
 
@@ -1331,14 +1344,19 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           resourceLoadTokenRef.current === token;
         const updateLoadState = (
           status: ErCanvasResourceLoadState['status'],
-          message?: ErDisplayMessage | string,
+          message?: ErDisplayMessage | string | (() => string | undefined),
         ) => {
           if (!isCurrentRequest()) return;
-          const next: ErCanvasResourceLoadState = { fileId, token, status };
+          const next: ErCanvasResourceLoadState = {
+            fileId,
+            token,
+            status,
+            retry: { kind: 'members' },
+          };
           if (message)
             Object.defineProperty(next, 'message', {
               enumerable: true,
-              get: () => resolveErMessage(message),
+              get: () => (typeof message === 'function' ? message() : resolveErMessage(message)),
             });
           setResourceLoadState(next);
         };
@@ -1462,7 +1480,14 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               },
             );
             setCompareResult(result.fileId, nextCompareResult);
-            updateLoadState('ready');
+            const describeProblem = () =>
+              [
+                result.scanError,
+                describeIncompleteSchemaRead(schemaBundle, comparisonDocument.resources),
+              ]
+                .filter(Boolean)
+                .join('\n') || undefined;
+            updateLoadState(describeProblem() ? 'error' : 'ready', describeProblem);
             return {
               kind: 'hydrated',
               compareResult: nextCompareResult,
@@ -1483,7 +1508,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             return { kind: 'scan-failed' };
           }
           if (error instanceof Error && error.message.includes('Command not found')) {
-            updateLoadState('ready');
+            updateLoadState('error', erMessage('ui.databaseCommandsUnavailable'));
             return { kind: 'not-resource' };
           }
           updateLoadState(
@@ -1581,6 +1606,8 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const enqueueResourceDiffScan = useCallback(
     async (options?: {
       resourceId?: string;
+      resourceIds?: string[];
+      cacheResourceIds?: string[];
       tableName?: string;
       force?: boolean;
       notifyOnFailure?: boolean;
@@ -1593,36 +1620,69 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         return undefined;
       }
 
+      const lifecycle = rendererLifecycleRef.current;
+      const token = ++resourceLoadTokenRef.current;
+      const isCurrentRequest = () =>
+        rendererLifecycleRef.current === lifecycle && resourceLoadTokenRef.current === token;
+      const cacheResourceIds =
+        options?.cacheResourceIds ??
+        latestDocumentRef.current.resources?.map((ref) => ref.resourceId);
+      const resourceIds =
+        options?.resourceIds ?? (options?.resourceId ? [options.resourceId] : cacheResourceIds);
+      const boundResourceIds = latestDocumentRef.current.locodeResource?.serviceId
+        ? [latestDocumentRef.current.locodeResource.serviceId]
+        : undefined;
+      const retryResourceIds = resourceIds ?? boundResourceIds;
+      const retryCacheResourceIds = cacheResourceIds ?? boundResourceIds;
+      const retry: ErCanvasResourceLoadState['retry'] = {
+        kind: 'diff',
+        ...(retryResourceIds ? { resourceIds: [...retryResourceIds] } : {}),
+        ...(retryCacheResourceIds ? { cacheResourceIds: [...retryCacheResourceIds] } : {}),
+        ...(options?.tableName ? { tableName: options.tableName } : {}),
+      };
+      const updateReadState = (message?: string | (() => string | undefined)) => {
+        if (!isCurrentRequest()) return;
+        setResourceLoadState({
+          fileId,
+          token,
+          status: message ? 'error' : 'ready',
+          retry,
+          get message() {
+            return typeof message === 'function' ? message() : message;
+          },
+        });
+      };
+      const fail = (message: string) => {
+        if (!isCurrentRequest()) return;
+        updateReadState(message);
+        if (options?.notifyOnFailure ?? true) feedbackAccess?.notifications?.warning?.(message);
+      };
+      setResourceLoadState({ fileId, token, status: 'loading', retry });
+
       let scanResult: DatabaseDiffScanResult | undefined;
       try {
         scanResult = (await commandAccess.execute('locode.database.enqueueDiffScan', {
           fileId,
-          resourceIds: options?.resourceId
-            ? [options.resourceId]
-            : latestDocumentRef.current.resources?.map((ref) => ref.resourceId),
+          resourceIds,
           ...(options?.force ? { force: true } : {}),
         })) as DatabaseDiffScanResult | undefined;
       } catch (error) {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.databaseComparisonFailed', { value1: error.message })
-              : erText('ui.databaseComparisonFailed2'),
-          );
-        }
+        fail(
+          error instanceof Error && error.message
+            ? erText('ui.databaseComparisonFailed', { value1: error.message })
+            : erText('ui.databaseComparisonFailed2'),
+        );
         return undefined;
       }
+      if (!isCurrentRequest()) return undefined;
 
       if (!scanResult) {
+        fail(erText('ui.databaseComparisonFailed2'));
         return undefined;
       }
 
       if (scanResult.status !== 'success') {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            erText('ui.databaseComparisonFailed', { value1: scanResult.message }),
-          );
-        }
+        fail(erText('ui.databaseComparisonFailed', { value1: scanResult.message }));
         return undefined;
       }
 
@@ -1630,20 +1690,20 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       try {
         schemaBundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
           fileId,
-          resourceIds: latestDocumentRef.current.resources?.map((ref) => ref.resourceId),
+          resourceIds: cacheResourceIds,
         })) as DatabaseSchemaBundle | undefined;
       } catch (error) {
-        if (options?.notifyOnFailure ?? true) {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
-              : erText('ui.failedToLoadDatabaseComparisonResults2'),
-          );
-        }
+        fail(
+          error instanceof Error && error.message
+            ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
+            : erText('ui.failedToLoadDatabaseComparisonResults2'),
+        );
         return undefined;
       }
+      if (!isCurrentRequest()) return undefined;
 
       if (!schemaBundle) {
+        fail(erText('ui.failedToLoadDatabaseComparisonResults2'));
         return undefined;
       }
 
@@ -1673,12 +1733,16 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
       });
       if (!canCommitResult) {
+        updateReadState();
         return nextResult;
       }
       if (shouldSyncDocument) {
         setDocument(fileId, comparisonDocument);
       }
       setCompareResult(fileId, nextResult);
+      const describeProblem = () =>
+        describeIncompleteSchemaRead(schemaBundle, comparisonDocument.resources);
+      updateReadState(describeProblem() ? describeProblem : undefined);
       if (options?.updateFocus ?? true) {
         setFocusedCompareTable(fileId, options?.tableName);
       }
@@ -1773,6 +1837,8 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       if (!hasFileId) {
         return undefined;
       }
+      const lifecycle = rendererLifecycleRef.current;
+      const isCurrentFile = () => rendererLifecycleRef.current === lifecycle;
 
       const busyToken = beginCanvasBusy(
         tableName
@@ -1787,6 +1853,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
         if (!isMockDatabaseDocument(document)) {
           const hydrated = await hydrateResourceDraft();
+          if (!isCurrentFile()) return undefined;
           if (hydrated.kind !== 'not-resource') {
             updateCanvasBusy(
               busyToken,
@@ -1799,15 +1866,15 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
               ...(options?.forceRemoteScan ? { force: true } : {}),
               ...(options?.resourceId ? { resourceId: options.resourceId } : {}),
             });
+            if (!isCurrentFile()) return undefined;
             if (nextResult) {
               return nextResult;
             }
-            if (hydrated.kind === 'scan-failed') {
-              return undefined;
-            }
+            return undefined;
           }
         }
 
+        if (!isCurrentFile()) return undefined;
         const nextResult = buildFallbackComparison(document, compareResult);
         setCompareResult(fileId, nextResult);
         return nextResult;
@@ -4885,8 +4952,20 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           void (async () => {
             const token = beginCanvasBusy(erMessage('ui.reloadingDatabaseStructure'));
             try {
-              await hydrateResourceDraft({ force: true });
-              autoDiffFileIdsRef.current.add(fileId);
+              const retry =
+                resourceLoadState?.fileId === fileId ? resourceLoadState.retry : undefined;
+              if (retry?.kind === 'diff') {
+                await enqueueResourceDiffScan({
+                  ...(retry.resourceIds ? { resourceIds: retry.resourceIds } : {}),
+                  ...(retry.cacheResourceIds ? { cacheResourceIds: retry.cacheResourceIds } : {}),
+                  ...(retry.tableName ? { tableName: retry.tableName } : {}),
+                  force: true,
+                  preserveView: true,
+                });
+              } else {
+                await hydrateResourceDraft({ force: true });
+                autoDiffFileIdsRef.current.add(fileId);
+              }
             } finally {
               endCanvasBusy(token);
             }

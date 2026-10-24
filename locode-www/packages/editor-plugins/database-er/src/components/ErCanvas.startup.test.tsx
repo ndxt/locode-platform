@@ -253,6 +253,159 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it.each(['scan', 'cache'] as const)(
+    'preserves the comparison after a failed Diff %s and retries only the original scan',
+    async (failure) => {
+      const doc = {
+        ...document(),
+        resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+      };
+      const opened = loaded(doc);
+      let scanCount = 0;
+      let cacheCount = 0;
+      const execute = vi.fn((command: string) => {
+        if (command === 'locode.database.openResourceDraft') return opened;
+        if (command === 'locode.database.enqueueDiffScan') {
+          if (++scanCount === 1 && failure === 'scan') throw new Error('扫描连接超时');
+          return { status: 'success', message: 'ok' };
+        }
+        if (command === 'locode.database.readCachedSchemaBundle') {
+          if (++cacheCount === 1 && failure === 'cache') throw new Error('比较结果读取失败');
+          return opened.schemaBundle;
+        }
+        return undefined;
+      });
+      render(<ERCanvasRenderer context={context(doc, execute)} />);
+      await screen.findByRole('button', { name: '编辑 users' });
+      await waitFor(() =>
+        expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+      );
+      const before = useDatabaseErStore.getState().compareResultsByFileId.file;
+      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        failure === 'scan' ? '扫描连接超时' : '比较结果读取失败',
+      );
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBe(before);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(scanCount).toBe(1);
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      expect(scanCount).toBe(2);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(1);
+      const scans = execute.mock.calls.filter(
+        ([command]) => command === 'locode.database.enqueueDiffScan',
+      );
+      expect(scans[1]).toEqual(scans[0]);
+      expect(screen.getByTestId('canvas-nodes')).toHaveTextContent('users');
+    },
+  );
+
+  it('ignores a late Diff failure after another design has loaded', async () => {
+    const first = document();
+    const second = { ...document('第二个库'), id: 'second' };
+    const pending = deferred<{ status: string; message: string }>();
+    const execute = vi.fn((command: string, args?: { fileId: string }) => {
+      if (command === 'locode.database.openResourceDraft')
+        return loaded(args?.fileId === 'second' ? second : first, args?.fileId);
+      if (command === 'locode.database.enqueueDiffScan') return pending.promise;
+      return undefined;
+    });
+    const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await screen.findByRole('button', { name: '编辑 users' });
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
+    );
+    view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBeDefined(),
+    );
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.second;
+    await act(async () => pending.reject(new Error('旧设计扫描超时')));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBe(comparison);
+  });
+
+  it('does not start a stale scan when switching designs during the Diff member read', async () => {
+    const first = {
+      ...document(),
+      docId: 'first-design',
+      resources: [{ resourceId: 'resource', resourceName: '数据库' }],
+    };
+    delete first.locodeResource;
+    const pending = deferred<DatabaseResourceDraftOpenResult>();
+    let reads = 0;
+    const second = { ...document('第二个库'), id: 'second' };
+    const execute = vi.fn((command: string, args?: { fileId: string }) => {
+      if (command !== 'locode.database.openResourceDraft') return undefined;
+      if (args?.fileId === 'second') return loaded(second, 'second');
+      return ++reads === 1 ? loaded(first) : pending.promise;
+    });
+    const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitFor(() => expect(reads).toBe(2));
+    view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBeDefined(),
+    );
+    const comparison = useDatabaseErStore.getState().compareResultsByFileId.second;
+    await act(async () => pending.resolve(loaded(first)));
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+    expect(useDatabaseErStore.getState().compareResultsByFileId.second).toBe(comparison);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps the original single-resource retry scope after the current design adds a resource', async () => {
+    const doc = document();
+    const opened = loaded(doc);
+    let scans = 0;
+    const execute = vi.fn((command: string) => {
+      if (command === 'locode.database.openResourceDraft') return opened;
+      if (command === 'locode.database.enqueueDiffScan') {
+        if (++scans === 1) throw new Error('扫描超时');
+        return { status: 'success', message: 'ok' };
+      }
+      if (command === 'locode.database.readCachedSchemaBundle') return opened.schemaBundle;
+      return undefined;
+    });
+    render(<ERCanvasRenderer context={context(doc, execute)} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await screen.findByRole('alert');
+    act(() => {
+      const current = useDatabaseErStore.getState().documentsByFileId.file!;
+      useDatabaseErStore.getState().setDocument('file', {
+        ...current,
+        resources: [
+          { resourceId: 'resource', resourceName: '原数据库' },
+          { resourceId: 'added', resourceName: '新增数据库' },
+        ],
+      });
+    });
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        fileId: 'file',
+        resourceIds: ['resource'],
+      }),
+    );
+    expect(scans).toBe(2);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+  });
+
   it.each(['absent', 'command-not-found'] as const)(
     'keeps bound documents unverified on startup and Diff when the resource bridge is %s',
     async (bridge) => {
@@ -280,11 +433,11 @@ describe('ER canvas startup feedback', () => {
       await waitFor(assertUnverified);
       expect(await screen.findByRole('button', { name: '编辑 users' })).toBeInTheDocument();
       const beforeDiff = assertUnverified();
-      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
-      await waitFor(() => {
-        expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(beforeDiff);
-        assertUnverified();
-      });
+      await act(async () =>
+        fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true })),
+      );
+      assertUnverified();
+      expect(beforeDiff.tables[0]?.structureStatus).toBe('unverified');
       expect(screen.getByRole('button', { name: '发布', exact: true })).toBeDisabled();
       expect(screen.getByRole('button', { name: '反向工程', exact: true })).toBeDisabled();
       expect(

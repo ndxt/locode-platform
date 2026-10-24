@@ -3,24 +3,35 @@ import { erBatchFixture, erMultiBatchFixture, updateFixtureDrift } from './fixtu
 
 test.setTimeout(60_000);
 
-async function backend(
-  page: Page,
-  multi = false,
-  configure?: (bundle: ReturnType<typeof erBatchFixture>['bundle']) => void,
-) {
+type FixtureBundle = ReturnType<typeof erBatchFixture>['bundle'];
+interface CommandPayload {
+  tableName?: string;
+  tableId?: string;
+  resourceId?: string;
+  resourceIds?: string[];
+  force?: boolean;
+}
+
+async function backend(page: Page, multi = false, configure?: (bundle: FixtureBundle) => void) {
   await page.route('**/apis/**', (route) => route.abort());
   const { bundle, document } = multi ? erMultiBatchFixture() : erBatchFixture();
   configure?.(bundle);
   const state = {
     calls: [] as {
       command: string;
-      payload: { tableName?: string; tableId?: string; resourceId?: string };
+      payload: CommandPayload;
     }[],
     failOutside: true,
+    bundle,
+    scanError: undefined as string | undefined,
+    onCommand: undefined as
+      | ((command: string, payload: CommandPayload, bundle: FixtureBundle) => void)
+      | undefined,
   };
   await page.route('**/__er_fixture__/command', async (route) => {
     const { command, payload } = route.request().postDataJSON();
     state.calls.push({ command, payload });
+    state.onCommand?.(command, payload, bundle);
     if (command === 'locode.database.openResourceDraft')
       return route.fulfill({
         json: {
@@ -29,6 +40,7 @@ async function backend(
           document,
           schemaBundle: bundle,
           schemaBundleSource: 'module',
+          ...(state.scanError ? { scanError: state.scanError } : {}),
         },
       });
     if (command === 'locode.database.listResources')
@@ -89,6 +101,112 @@ async function backend(
   });
   return state;
 }
+
+function markPhysicalReadIncomplete(bundle: FixtureBundle, tableName: string, resourceId?: string) {
+  const part = resourceId ? bundle.byResource![resourceId]! : bundle;
+  const physical = part.physical.tables.find((table) => table.tableName === tableName)!;
+  physical.readStatus = 'incomplete';
+  const drift = part.physicalDrift.tables.find((table) => table.tableName === tableName)!;
+  drift.status = 'unknown';
+  drift.physicalTable = physical;
+}
+
+async function canvasPositions(page: Page) {
+  return page.locator('.react-flow__node').evaluateAll((nodes) =>
+    nodes
+      .map((node) => ({
+        id: node.getAttribute('data-id'),
+        position: (node as HTMLElement).style.transform,
+      }))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id))),
+  );
+}
+
+test('partial opening reports its concrete read error and retries once without an automatic scan', async ({
+  page,
+}) => {
+  const state = await backend(page);
+  const cleanBundle = structuredClone(state.bundle);
+  markPhysicalReadIncomplete(state.bundle, 'ALREADY');
+  state.scanError = '测试数据库 / ALREADY：读取物理表结构失败（模拟连接超时）\n'.repeat(30);
+  await page.goto('/er-batch-e2e.html');
+  const alert = page.locator('.er-canvas-load-status').getByRole('alert');
+  await expect(alert).toContainText('测试数据库 / ALREADY');
+  await expect(alert).toContainText('模拟连接超时');
+  await expect(alert.getByRole('button', { name: '重试', exact: true })).toBeInViewport();
+  const node = page.locator('.er-table-node[aria-label="ALREADY"]');
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('未核验');
+  const positions = await canvasPositions(page);
+  const readCalls = () =>
+    state.calls.filter((call) =>
+      [
+        'locode.database.openResourceDraft',
+        'locode.database.enqueueDiffScan',
+        'locode.database.readCachedSchemaBundle',
+      ].includes(call.command),
+    );
+  // Observe a quiet period to catch retries accidentally scheduled by rendering effects.
+  await page.waitForTimeout(600);
+  expect(readCalls().map((call) => call.command)).toEqual(['locode.database.openResourceDraft']);
+  state.onCommand = (command, _payload, bundle) => {
+    if (command === 'locode.database.openResourceDraft') {
+      Object.assign(bundle, structuredClone(cleanBundle));
+      state.scanError = undefined;
+    }
+  };
+  await alert.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  expect(readCalls().map((call) => call.command)).toEqual([
+    'locode.database.openResourceDraft',
+    'locode.database.openResourceDraft',
+  ]);
+  expect(await canvasPositions(page)).toEqual(positions);
+});
+
+test('partial Diff retry preserves its resource scope and does not reopen or retry automatically', async ({
+  page,
+}) => {
+  const state = await backend(page, true);
+  const cleanBundle = structuredClone(state.bundle);
+  await page.goto('/er-batch-e2e.html?multi=1');
+  await page.getByRole('button', { name: '数据库筛选', exact: true }).click();
+  await page.getByRole('menuitem', { name: '数据库 B', exact: true }).click();
+  const node = page.locator('.er-table-node[aria-label="ORDERS"]');
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  const openCount = () =>
+    state.calls.filter((call) => call.command === 'locode.database.openResourceDraft').length;
+  const opensBeforeDiff = openCount();
+  state.onCommand = (command, _payload, bundle) => {
+    if (command === 'locode.database.enqueueDiffScan')
+      markPhysicalReadIncomplete(bundle, 'ORDERS', 'db-b');
+  };
+  await page.getByRole('button', { name: 'Diff', exact: true }).click();
+  const alert = page.locator('.er-canvas-load-status').getByRole('alert');
+  await expect(alert).toContainText('表结构读取失败或信息不完整');
+  await expect(alert).toContainText('数据库 B');
+  await expect(alert).toContainText('ORDERS');
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('未核验');
+  const positions = await canvasPositions(page);
+  const scans = () =>
+    state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan');
+  expect(scans()).toHaveLength(1);
+  expect(scans()[0]!.payload).toMatchObject({ resourceIds: ['db-a', 'db-b'], force: true });
+  await page.waitForTimeout(600);
+  expect(scans()).toHaveLength(1);
+  expect(openCount()).toBe(opensBeforeDiff);
+  state.onCommand = (command, _payload, bundle) => {
+    if (command === 'locode.database.enqueueDiffScan')
+      Object.assign(bundle, structuredClone(cleanBundle));
+  };
+  await alert.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  expect(scans()).toHaveLength(2);
+  expect(scans()[1]!.payload).toEqual(scans()[0]!.payload);
+  expect(openCount()).toBe(opensBeforeDiff);
+  expect(await canvasPositions(page)).toEqual(positions);
+});
 
 test('physical drift has one status across the canvas, details and operation panel', async ({
   page,

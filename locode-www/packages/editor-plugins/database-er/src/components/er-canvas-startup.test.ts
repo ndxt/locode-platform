@@ -1,9 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import type { DatabaseCompareResult, DatabaseERDocument } from '../types';
+import type { DatabaseCompareResult, DatabaseERDocument, DatabaseSchemaBundle } from '../types';
+import { createDatabaseSchemaBundle } from '../adapters';
+import { aggregateResourceBundles } from '../resource-partitions';
+import { computePhysicalDrift } from '../compare';
 import {
   shouldDeferInitialCompareDisplay,
   shouldRefreshLocodeResourceFromExternalContent,
+  describeIncompleteSchemaRead,
 } from './er-canvas-startup';
+
+describe('incomplete schema read feedback', () => {
+  const empty = (): DatabaseSchemaBundle =>
+    createDatabaseSchemaBundle({
+      draft: { id: 'db', name: '数据库', tables: [] },
+      metadata: { id: 'db', name: '数据库', tables: [] },
+      physical: { id: 'db', name: '数据库', tables: [] },
+      physicalDrift: computePhysicalDrift({ id: 'db', name: '数据库', tables: [] }, { tables: [] }),
+    });
+  it('keeps confirmed empty sources distinct from failed or incomplete reads', () => {
+    expect(describeIncompleteSchemaRead(empty(), undefined)).toBeUndefined();
+    const bundle = empty();
+    bundle.draft.readStatus = 'incomplete';
+    const message = describeIncompleteSchemaRead(bundle, undefined);
+    expect(message).toContain('草稿（Draft）');
+    expect(message).toContain('来源信息不完整');
+    expect(message).not.toContain('缺失');
+  });
+  it('reports a failed member even when the response contains no table body', () => {
+    const bundle = empty();
+    bundle.metadata.tableReadStatus = { ORDERS: 'incomplete' };
+    expect(describeIncompleteSchemaRead(bundle, undefined)).toContain(
+      '数据库 / 元数据（Meta）：ORDERS',
+    );
+  });
+  it('reports incomplete physical verification even when only its shared quality flag exists', () => {
+    const bundle = empty();
+    delete bundle.physicalDrift.physicalReadStatus;
+    delete bundle.physicalDrift.metadataReadStatus;
+    bundle.physicalDrift.readStatus = 'incomplete';
+    expect(describeIncompleteSchemaRead(bundle, undefined)).toContain('数据库（DB）');
+  });
+  it.each([true, false])(
+    'isolates same-name tables by resource with byResource=%s',
+    (keepParts) => {
+      const first = empty();
+      const second = empty();
+      second.physicalDrift.physicalTableReadStatus = { ORDERS: 'incomplete' };
+      const bundle = aggregateResourceBundles('design', '设计', { first, second });
+      if (!keepParts) delete bundle.byResource;
+      const message = describeIncompleteSchemaRead(bundle, [
+        { resourceId: 'first', resourceName: '数据库 A' },
+        { resourceId: 'second', resourceName: '数据库 B' },
+      ]);
+      expect(message).toContain('数据库 B / 数据库（DB）：ORDERS');
+      expect(message).not.toContain('数据库 A');
+    },
+  );
+});
 
 function createDocument(overrides?: Partial<DatabaseERDocument>): DatabaseERDocument {
   return {

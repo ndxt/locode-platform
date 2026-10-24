@@ -6285,11 +6285,14 @@ describe('bounded table reads when opening a design', () => {
     expect(f.filesystem.createFile).not.toHaveBeenCalled();
   });
 
-  it('marks a failed member read unverified without creating sources or scanning outside the document', async () => {
+  it('does not retry failed members or widen reads and recovers on explicitly reopening the same design', async () => {
     const f = fixture();
     let failMember = true;
     const api = createApi({
-      listResources: vi.fn(async () => [f.resource]),
+      listResources: vi.fn(async () => [
+        f.resource,
+        { serviceId: `${f.resource.serviceId}-outside`, serviceName: 'Outside this design' },
+      ]),
       readSingleTableSchema: vi.fn(async (_resource, { tableName }) => {
         if (failMember && tableName === 'TABLE_3') throw new Error('member detail failed');
         return { draft: f.tables.find((table) => table.tableName === tableName)! };
@@ -6299,7 +6302,9 @@ describe('bounded table reads when opening a design', () => {
       docId: 'bounded-file',
       openTab: false,
     });
-    expect(result?.scanError).toContain('member detail failed');
+    expect(result?.scanError).toBe(
+      `${f.resource.serviceName}/TABLE_3: Error: member detail failed`,
+    );
     expect(
       result?.schemaBundle?.draft.tables.find((table) => table.tableName === 'TABLE_3'),
     ).toMatchObject({ id: 'draft-3', readStatus: 'incomplete' });
@@ -6313,6 +6318,10 @@ describe('bounded table reads when opening a design', () => {
     expect(result?.schemaBundle?.metadata.readStatus).not.toBe('incomplete');
     expect(result?.schemaBundle?.physical.readStatus).not.toBe('incomplete');
     expect(api.readSingleTableSchema).toHaveBeenCalledTimes(20);
+    const initialReads = [...vi.mocked(api.readSingleTableSchema).mock.calls];
+    expect(initialReads).toEqual(
+      f.tables.map((table) => [f.resource, { tableName: table.tableName }]),
+    );
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.syncTables).not.toHaveBeenCalled();
     expect(api.publishTable).not.toHaveBeenCalled();
@@ -6334,7 +6343,10 @@ describe('bounded table reads when opening a design', () => {
     expect(reopened?.schemaBundle?.metadata.tableReadStatus?.TABLE_3).toBe('complete');
     expect(reopened?.schemaBundle?.physical.tableReadStatus?.TABLE_3).toBe('complete');
     expect(api.readSingleTableSchema).toHaveBeenCalledTimes(40);
+    expect(vi.mocked(api.readSingleTableSchema).mock.calls.slice(20)).toEqual(initialReads);
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.syncTables).not.toHaveBeenCalled();
+    expect(api.publishTable).not.toHaveBeenCalled();
     expect(f.filesystem.writeFile).not.toHaveBeenCalled();
     expect(f.filesystem.createFile).not.toHaveBeenCalled();
   });

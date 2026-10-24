@@ -83,3 +83,21 @@ MySQL其它sql_mode、NO_BACKSLASH_ESCAPES、未测方言和合同外类型不�
 后端测试包括 `MetadataLayersH2Test`、`MetaDataManagerH2MetadataTest`、`MetaDataManagerImplColumnBehaviorTest`、`TableMetadataPropertiesTest`、`TableIndexPublishTest`、`MetadataPublishReceiptTest`、`MetaDataVerificationControllerTest`、`TableDesignDocumentWriteGuardTest`、`TableDdlDefaultsTest`、`TableIndexPlannerTest`、`JdbcTableVerificationTest`。最终 OpenAPI 说明更新后又完成 core 及其 reactor 依赖编译；编译结果不计为测试通过证据。
 
 本轮清理保持后端同步及恢复行为，不增加请求、扫描频率或读取范围。真实项目性能证据沿用上述 TestOnt01 同数据测量，不扩大到未测数据库、网络或规模。
+
+## 读取失败提示与手动重试补齐（2026-10-24）
+
+本次仅补齐 ER 读取反馈，复用现有提示条和“重试”按钮。部分快照伴随的具体错误不再被成功分支吞掉；已有质量标记按资源、DB/Meta/Draft 来源及表名显示读取失败或信息不完整。长错误可滚动查看，按钮保持可见。
+
+首开重试只重复成员读取；Diff 重试重复原扫描和缓存资源范围。首次读取参数保持原样，重试保存当时的有效资源范围，当前设计随后新增资源也不会被带入。无自动重试、补页或新定时器；整体失败保留原比较和画布，完整重读成功后清提示。切文件期间的旧读取不更新新画布或启动旧文件扫描。
+
+| 验证                        | 本次结果                                                                                         |
+| --------------------------- | ------------------------------------------------------------------------------------------------ |
+| ER 全量 Vitest              | 50 文件，535 项通过                                                                              |
+| Shell 读取/宿主/i18n Vitest | 3 文件，200 项通过                                                                               |
+| preview er-batch Playwright | 8 项通过，包含新增局部失败与同范围重试、长错误按钮可见性                                         |
+| TypeScript                  | ER、locode-shell、preview 通过                                                                   |
+| 静态检查                    | 受影响 TS 文件 ESLint、TS/TSX/JSON/CSS/MD Prettier、diff 空白检查通过；ESLint 现有配置不覆盖 TSX |
+
+请求回归验证物理详情失败或缺字段数组后，原七次扫描请求不自动重发；手动重读仍使用相同参数。草稿分页截断与元数据 500 列上限不补页。20 张成员表局部失败前后均只读原成员和资源，额外资源不读、不发全库扫描或写入。浏览器回归验证提示、手动恢复、等待期间无自动重试，以及画布节点与位置保留。
+
+本次没有修改后端或 Shell 生产读取实现，没有操作真实数据库，也没有重新进行真实项目性能测量；频率和范围约束由上述请求及交互回归验证。
