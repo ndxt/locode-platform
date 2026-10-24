@@ -103,7 +103,7 @@ function response(data: unknown): Response {
   return Response.json({ code: 0, data });
 }
 
-test('saved page preview resolves existing page and Gateway references without publishing', async () => {
+test('saved page preview reports the current definition without scanning reference targets', async () => {
   const f = fixture();
   const result = await f.service.publishArtifact({ fileId, fileType: 'page' });
   assert.equal(result.ok, true);
@@ -115,12 +115,18 @@ test('saved page preview resolves existing page and Gateway references without p
     kind: 'confirm_publish',
     input: { fileId, fileType: 'page', confirmPublish: true, expectedDraftDigest: digest },
   });
-  assert.ok(f.calls.some((call) => call.path === '/dde/info/draft/saved-api'));
-  assert.ok(f.calls.some((call) => call.path === '/page/info/draft/saved-child'));
+  assert.equal(
+    f.calls.some((call) => call.path === '/dde/info/draft/saved-api'),
+    false,
+  );
+  assert.equal(
+    f.calls.some((call) => call.path === '/page/info/draft/saved-child'),
+    false,
+  );
   assert.ok(f.calls.every((call) => call.method === 'GET'));
 });
 
-test('confirmed saved page revalidates references before one frozen publication and independent status', async () => {
+test('confirmed saved page preserves one frozen publication and independent status without reference scanning', async () => {
   const f = fixture();
   const result = await f.service.publishArtifact({
     fileId,
@@ -141,50 +147,29 @@ test('confirmed saved page revalidates references before one frozen publication 
   assert.equal(f.calls.at(-1)?.path, '/page/info/publication-status');
 });
 
-for (const reference of ['missing', 'forbidden', 'transport', 'other-application'] as const)
-  test(`saved publication rejects ${reference} reference context before any write`, async () => {
+for (const reference of ['missing', 'forbidden', 'transport', 'other-application'] as const) {
+  test(`saved publication does not fetch ${reference} cross-file diagnostic context`, async () => {
     const f = fixture(reference);
-    const pending = f.service.publishArtifact({
+    const result = await f.service.publishArtifact({
       fileId,
       fileType: 'page',
       confirmPublish: true,
       expectedDraftDigest: digest,
     });
-    if (reference !== 'missing') {
-      await assert.rejects(
-        pending,
-        reference === 'forbidden'
-          ? /reference forbidden/
-          : reference === 'transport'
-            ? /reference connection lost/
-            : /does not belong to the current application/,
-      );
-      assert.equal(f.calls.filter((call) => call.path === '/dde/info/draft/saved-api').length, 1);
-      assert.equal(
-        f.calls.filter((call) => call.path === '/page/info/draft/saved-child').length,
-        1,
-      );
-      assert.ok(f.calls.every((call) => call.method === 'GET'));
-      return;
-    }
-    const result = await pending;
-    assert.equal(result.ok, false);
-    assert.equal(result.validation?.ok, false);
-    assert.equal(result.writeAttempted, false);
-    assert.equal(result.requiresConfirmation, false);
-    assert.equal(result.nextAction, undefined);
-    assert.ok(
-      result.validation?.issues.some((issue) => issue.code === 'page-artifact-reference-missing'),
-    );
-    assert.ok(
-      result.validation?.issues.some(
-        (issue) => issue.code === 'gateway-artifact-reference-missing',
+    assert.equal(result.ok, true);
+    assert.equal(result.writeAttempted, true);
+    assert.equal(result.status?.publishedDigest, digest);
+    assert.equal(
+      f.calls.some(
+        (call) =>
+          call.path === '/dde/info/draft/saved-api' || call.path === '/page/info/draft/saved-child',
       ),
+      false,
     );
-    assert.ok(f.calls.every((call) => call.method === 'GET'));
   });
+}
 
-test('saved publication preserves Gateway method checks with reference context', async () => {
+test('publication does not query Gateway methods as an indirect definition gate', async () => {
   const f = fixture('saved', { gatewayMethod: 'P' });
   const result = await f.service.publishArtifact({
     fileId,
@@ -192,12 +177,12 @@ test('saved publication preserves Gateway method checks with reference context',
     confirmPublish: true,
     expectedDraftDigest: digest,
   });
-  assert.equal(result.ok, false);
-  assert.equal(result.writeAttempted, false);
-  assert.ok(
-    result.validation?.issues.some((issue) => issue.code === 'gateway-artifact-method-mismatch'),
+  assert.equal(result.ok, true);
+  assert.equal(result.writeAttempted, true);
+  assert.equal(
+    f.calls.some((call) => call.path === '/dde/info/draft/saved-api'),
+    false,
   );
-  assert.ok(f.calls.every((call) => call.method === 'GET'));
 });
 
 test('saved publication rejects unavailable workspace context before any write', async () => {

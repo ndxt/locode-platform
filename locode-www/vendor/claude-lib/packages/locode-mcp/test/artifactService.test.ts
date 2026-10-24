@@ -1,3 +1,4 @@
+import { validateDocument } from '@shenbi/schema';
 import { resourceWriteStateResponse, withResourceWriteState } from './resourceWriteState.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -4201,21 +4202,24 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   assert.equal(requests.filter((request) => request.pathname.includes('/operations/')).length, 1);
 });
 
-test('LocodeArtifactService rejects invalid api artifacts before stage', async () => {
+test('LocodeArtifactService reports malformed API definitions without making diagnostics an input gate', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
-    fetchImpl: async () => jsonResponse({ code: 0, data: {} }),
+    fetchImpl: async () => {
+      throw new Error('Definition checks perform no IO');
+    },
   });
-  const stage = await service.stageArtifacts([
-    { fileType: 'api', content: { id: 'bad00001', name: '错误接口', type: 'wrong' } },
+  const content = { id: 'bad00001', name: '错误接口', type: 'wrong' };
+  const result = service.validateArtifacts([{ fileType: 'api', content }]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'api', content }) },
   ]);
-  assert.equal(stage.ok, false);
-  assert.match(stage.issues[0]?.message ?? '', /api-gateway/);
-  assert.equal(stage.stageId, undefined);
 });
 
-test('LocodeArtifactService validates cross-artifact page and Gateway references', () => {
+test('LocodeArtifactService does not infer cross-file page or Gateway reference problems', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
@@ -4247,15 +4251,12 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
     { fileType: 'api', content: api },
     { fileType: 'page', content: page },
   ]);
-  assert.equal(invalid.ok, false);
-  assert.equal(
-    invalid.issues.some((issue) => issue.code === 'page-artifact-reference-missing'),
-    true,
-  );
-  assert.equal(
-    invalid.issues.some((issue) => issue.code === 'gateway-artifact-method-mismatch'),
-    true,
-  );
+  assert.equal(invalid.ok, true);
+  assert.deepEqual(invalid.issues, []);
+  assert.deepEqual(invalid.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'api', content: api }) },
+    { artifactIndex: 1, issues: validateDocument({ kind: 'page', content: page }) },
+  ]);
 
   const valid = service.validateArtifacts([
     { fileType: 'api', content: api },
@@ -4373,41 +4374,26 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
   assert.equal(stage.artifacts[0]?.fileType, 'page');
 });
 
-test('LocodeArtifactService does not invent missing references when shape errors skip reference reads', async () => {
+test('LocodeArtifactService retains malformed page diagnostics without reference IO or operation rejection', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
-    baseUrl: 'https://locode.example',
     fetchImpl: async () => {
-      throw new Error('Reference lookup not available');
+      throw new Error('Definition checks perform no IO');
     },
   });
-  const artifacts = [
-    {
-      fileId: 'bad-page',
-      fileType: 'page' as const,
-      content: {
-        id: 'bad-page',
-        name: 'Invalid form',
-        body: { id: 'root', component: 'Container' },
-        methods: { save: [{ type: 'callGateway', gatewayFileId: 'existing-api', method: 'POST' }] },
-      },
-    },
-  ];
-  for (const result of [
-    await service.validateArtifactsWithContext(artifacts),
-    await service.stageArtifacts(artifacts),
-  ]) {
-    assert.equal(result.ok, false);
-    assert.equal(
-      result.issues.some((issue) => issue.code === 'page-method-body-invalid'),
-      true,
-    );
-    assert.equal(
-      result.issues.some((issue) => issue.code === 'gateway-artifact-reference-missing'),
-      false,
-    );
-  }
+  const content = {
+    id: 'page',
+    name: 'Page',
+    body: { id: 'root', component: 'Container' },
+    methods: { save: [{ type: 'callGateway', gatewayFileId: 'external-api' }] },
+  };
+  const result = service.validateArtifacts([{ fileType: 'page', content }]);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(result.diagnostics, [
+    { artifactIndex: 0, issues: validateDocument({ kind: 'page', content }) },
+  ]);
 });
 
 test('LocodeArtifactService validates one page against existing application artifacts', async () => {
@@ -4482,111 +4468,6 @@ test('LocodeArtifactService validates one page against existing application arti
   assert.equal(validation.ok, true);
   assert.deepEqual(validation.issues, []);
 });
-
-for (const [acceptancePassed, cleanupPassed] of [
-  [true, true],
-  [false, true],
-  [true, false],
-  [false, false],
-]) {
-}
-
-for (const scenario of [
-  {
-    name: 'HTTP denial',
-    payload: { message: 'Denied' },
-    status: 403,
-    target: 'status',
-    expected: 403,
-    passed: true,
-  },
-  {
-    name: 'business denial',
-    payload: { code: 701 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    passed: true,
-  },
-  {
-    name: 'wrong denial',
-    payload: { code: 702 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    passed: false,
-  },
-  {
-    name: 'transport failure',
-    payload: undefined,
-    status: 500,
-    target: 'status',
-    expected: 500,
-    transport: true,
-    passed: false,
-  },
-  {
-    name: 'protocol failure',
-    payload: { code: 'invalid' },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    notEquals: true,
-    passed: false,
-  },
-  {
-    name: 'missing business code',
-    payload: { ok: true },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    notEquals: true,
-    passed: false,
-  },
-  {
-    name: 'actual created status',
-    payload: { id: 'new-id' },
-    status: 201,
-    target: 'status',
-    expected: 201,
-    passed: true,
-  },
-  {
-    name: 'raw response path',
-    payload: { id: 'new-id' },
-    status: 200,
-    target: '$.id',
-    expected: 'new-id',
-    passed: true,
-  },
-  {
-    name: 'no fabricated code',
-    payload: { id: 'new-id' },
-    status: 200,
-    target: '$.code',
-    expected: 0,
-    passed: false,
-  },
-  {
-    name: 'lifecycle business denial',
-    payload: { code: 701 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    lifecycle: true,
-    passed: true,
-  },
-  {
-    name: 'lifecycle wrong denial',
-    payload: { code: 702 },
-    status: 200,
-    target: '$.code',
-    expected: 701,
-    lifecycle: true,
-    passed: false,
-  },
-]) {
-}
 
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {
   const fetchImpl: typeof fetch = async (url) => {

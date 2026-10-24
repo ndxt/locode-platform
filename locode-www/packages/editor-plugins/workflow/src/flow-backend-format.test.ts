@@ -4,6 +4,25 @@ import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from './flow
 import type { FlowDocumentSchema } from './types';
 
 describe('flow backend format', () => {
+  it('rejects a lossy native conversion without changing or discarding the source elements', () => {
+    for (const source of [
+      { nodeList: [{}], transList: [] },
+      { nodeList: [], transList: [{}] },
+    ]) {
+      const original = structuredClone(source);
+      expect(() => backendFormatToFlowDocument(source)).toThrow('FLOW_NATIVE_GRAPH_UNSUPPORTED');
+      expect(source).toEqual(original);
+    }
+  });
+
+  it('retains an unknown native node kind through import and save', () => {
+    const source = { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] };
+    const document = backendFormatToFlowDocument(source);
+    expect(document.nodes).toMatchObject([{ id: 'n', type: 'UNKNOWN' }]);
+    expect(flowDocumentToBackendFormat(document).nodeList).toMatchObject(source.nodeList);
+    expect(source).toEqual({ nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] });
+  });
+
   it('preserves editor context when a legacy document first pins one node before any layout run', () => {
     const document: FlowDocumentSchema = {
       id: 'legacy-pin',

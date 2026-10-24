@@ -97,23 +97,23 @@ delegation is a chain-acceptance limitation, not a reason to block ordinary non-
 Paths below are relative to this skill. Resolve their actual indexed URI in the active adapter;
 Web uses `skill://locode-page/...`, not local filesystem paths or guessed resource names.
 
-| Task or field meaning | Required reference for that branch |
-| --- | --- |
-| Existing-page batch input audit, prefill or params repair | `references/recipes/context-schema.md` and `references/page-schema.md`; follow the batch readback and runtime checks |
-| Custom list query/paging/sorting | `references/recipes/list-shell.md`, `references/recipes/list-query-method.md`, `references/recipes/table-pagination.md` |
-| Search or reset | `references/recipes/list-search-form.md`; named Form/onFinish, explicit filters and pagination, no stale state after `setState` |
-| Row view/edit/delete | `references/recipes/table-row-actions.md`, `references/recipes/delete-confirm.md` |
-| Embedded form/detail | `references/recipes/dialog-model-form.md` / `references/recipes/drawer-model-detail.md`, plus `references/recipes/form-submit.md` / `references/recipes/detail-load.md` as needed |
-| Route form/detail, submit or edit echo | `references/recipes/form-submit.md` / `references/recipes/detail-load.md` |
-| Editable detail rows, line items, master/detail CRUD, child-table add/remove | `references/recipes/editable-detail-table.md`; SchemaNode cell renderers and named Form fields, never stringified render functions |
-| Explicit batch/multi-select | `references/recipes/batch-selection.md` |
-| Metadata references, dictionaries, platform people or organizations | `references/metadata-reference-fields.md` before selecting controls; read each selected Picker contract |
-| Business files, attachments, avatars, images or evidence upload | `references/components/data-entry/file-upload.md`; use `FileUpload` by default. Native `Upload` / `Upload.Dragger` require an explicit custom-backend, third-party or raw AntD upload need |
-| Download or Excel export | `references/recipes/runtime-context.md` file-response rules; use `downloadGateway`, with query `params` or POST/PUT body `data` |
-| Dates or Select fields | `references/components/data-entry/date-picker.md` / `references/components/data-entry/select.md` as applicable; preserve date formatting, primitive values and event argument contracts |
-| Business month calendar, attendance, scheduling, roster or booking | `references/recipes/calendar-cell-template.md` plus the Calendar contract |
-| Expressions or callback arguments; typed state/methods | `references/recipes/runtime-context.md`; add `references/recipes/context-schema.md` for typing |
-| Business assistant, AI chat or `AgentBubble` | `references/components/other/agent-bubble.md` and `references/recipes/agent-bubble.md`; new ordinary assistants use built-in `agentProfileId: "default"`, preserve existing profiles |
+| Task or field meaning                                                        | Required reference for that branch                                                                                                                                                         |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Existing-page batch input audit, prefill or params repair                    | `references/recipes/context-schema.md` and `references/page-schema.md`; follow the batch readback and runtime checks                                                                       |
+| Custom list query/paging/sorting                                             | `references/recipes/list-shell.md`, `references/recipes/list-query-method.md`, `references/recipes/table-pagination.md`                                                                    |
+| Search or reset                                                              | `references/recipes/list-search-form.md`; named Form/onFinish, explicit filters and pagination, no stale state after `setState`                                                            |
+| Row view/edit/delete                                                         | `references/recipes/table-row-actions.md`, `references/recipes/delete-confirm.md`                                                                                                          |
+| Embedded form/detail                                                         | `references/recipes/dialog-model-form.md` / `references/recipes/drawer-model-detail.md`, plus `references/recipes/form-submit.md` / `references/recipes/detail-load.md` as needed          |
+| Route form/detail, submit or edit echo                                       | `references/recipes/form-submit.md` / `references/recipes/detail-load.md`                                                                                                                  |
+| Editable detail rows, line items, master/detail CRUD, child-table add/remove | `references/recipes/editable-detail-table.md`; SchemaNode cell renderers and named Form fields, never stringified render functions                                                         |
+| Explicit batch/multi-select                                                  | `references/recipes/batch-selection.md`                                                                                                                                                    |
+| Metadata references, dictionaries, platform people or organizations          | `references/metadata-reference-fields.md` before selecting controls; read each selected Picker contract                                                                                    |
+| Business files, attachments, avatars, images or evidence upload              | `references/components/data-entry/file-upload.md`; use `FileUpload` by default. Native `Upload` / `Upload.Dragger` require an explicit custom-backend, third-party or raw AntD upload need |
+| Download or Excel export                                                     | `references/recipes/runtime-context.md` file-response rules; use `downloadGateway`, with query `params` or POST/PUT body `data`                                                            |
+| Dates or Select fields                                                       | `references/components/data-entry/date-picker.md` / `references/components/data-entry/select.md` as applicable; preserve date formatting, primitive values and event argument contracts    |
+| Business month calendar, attendance, scheduling, roster or booking           | `references/recipes/calendar-cell-template.md` plus the Calendar contract                                                                                                                  |
+| Expressions or callback arguments; typed state/methods                       | `references/recipes/runtime-context.md`; add `references/recipes/context-schema.md` for typing                                                                                             |
+| Business assistant, AI chat or `AgentBubble`                                 | `references/components/other/agent-bubble.md` and `references/recipes/agent-bubble.md`; new ordinary assistants use built-in `agentProfileId: "default"`, preserve existing profiles       |
 
 ## Validation and delivery
 
@@ -126,7 +126,7 @@ explicit gaps; static validation is not runtime acceptance.
 - Web/browser-only/IndexedDB or virtual `/workspace`: never run local validators or invoke an
   Agent solely to run them. Inspect available documents and report manual checks accurately.
 - Local cwd with real output files: run
-  `node <skill-dir>/scripts/validate-page-json.mjs <output-root>` and report its actual result.
+  `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>` and report its actual result.
 - If unsure, use Web mode. Required publish/runtime steps remain subject to their existing
   authorization; no validator result supplies that authority.
 

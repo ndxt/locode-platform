@@ -104,12 +104,6 @@ export function normalizeNodePorts(value: unknown): FlowNodePort[] | undefined {
   return ports.length > 0 ? ports : undefined;
 }
 
-function resolveNodeType(value: unknown): FlowNodeType {
-  return typeof value === 'string' && FLOW_NODE_TYPE_SET.has(value)
-    ? (value as FlowNodeType)
-    : 'commonly';
-}
-
 function getNodeLabel(type: FlowNodeType, properties: Record<string, unknown>): string {
   const nodeName = properties.nodeName;
   if (typeof nodeName === 'string' && nodeName.trim()) {
@@ -194,12 +188,8 @@ function normalizeDocumentNode(rawNode: unknown, index: number): FlowDocumentNod
   if (!isRecord(rawNode)) {
     return null;
   }
-  const type = resolveNodeType(rawNode.type);
-  const definition = FLOW_NODE_DEFINITION_BY_TYPE[type];
-  const id =
-    typeof rawNode.id === 'string' && rawNode.id.trim()
-      ? rawNode.id.trim()
-      : `${type}-${index + 1}`;
+  const type = rawNode.type as FlowNodeType;
+  const id = rawNode.id as string;
   const x =
     typeof rawNode.x === 'number' && Number.isFinite(rawNode.x)
       ? rawNode.x
@@ -216,10 +206,7 @@ function normalizeDocumentNode(rawNode: unknown, index: number): FlowDocumentNod
           typeof (rawNode.position as { y?: unknown }).y === 'number'
         ? Number((rawNode.position as { y: number }).y)
         : 160;
-  const properties = buildNodeProperties(type, cloneRecord(rawNode.properties));
-  if (!properties.label) {
-    properties.label = definition.label;
-  }
+  const properties = cloneRecord(rawNode.properties);
   return {
     id,
     type,
@@ -231,7 +218,7 @@ function normalizeDocumentNode(rawNode: unknown, index: number): FlowDocumentNod
   };
 }
 
-function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdge | null {
+function normalizeDocumentEdge(rawEdge: unknown): FlowDocumentEdge | null {
   if (!isRecord(rawEdge)) {
     return null;
   }
@@ -251,15 +238,7 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
         : typeof rawEdge.target === 'string'
           ? rawEdge.target
           : '';
-  if (!sourceNodeId || !targetNodeId) {
-    return null;
-  }
-  const id =
-    typeof rawEdge.id === 'string' && rawEdge.id.trim()
-      ? rawEdge.id.trim()
-      : typeof rawEdge.transId === 'string' && rawEdge.transId.trim()
-        ? rawEdge.transId.trim()
-        : `edge-${index + 1}`;
+  const id = rawEdge.id as string;
   return {
     id,
     startNodeId: sourceNodeId,
@@ -405,8 +384,7 @@ export function normalizeFlowDocument(
     return createDefaultFlowDocument(fallbackId, fallbackName);
   }
   const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId;
-  const name =
-    typeof input.name === 'string' && input.name.trim() ? input.name.trim() : fallbackName;
+  const name = typeof input.name === 'string' ? input.name : fallbackName;
   const rawAttrs = cloneRecord(input.attrs);
   const persistedLayout = normalizeWorkflowDocumentLayout(input.layout);
   const layoutDirection =
@@ -427,8 +405,11 @@ export function normalizeFlowDocument(
     .filter((node): node is FlowDocumentNode => Boolean(node));
   const rawEdges = Array.isArray(input.edges) ? input.edges : [];
   const edges = rawEdges
-    .map((edge, index) => normalizeDocumentEdge(edge, index))
+    .map(normalizeDocumentEdge)
     .filter((edge): edge is FlowDocumentEdge => Boolean(edge));
+  if (nodes.length !== rawNodes.length || edges.length !== rawEdges.length) {
+    throw new Error('FLOW_CANVAS_GRAPH_UNSUPPORTED');
+  }
   const variables = cloneRecordList<FlowVariable>(input.variables);
   const stages = cloneRecordList<FlowStage>(input.stages).map(normalizeFlowStage);
   const roles = cloneRecordList<FlowRole>(input.roles);
@@ -445,7 +426,7 @@ export function normalizeFlowDocument(
     name,
     type: FLOW_DOCUMENT_TYPE,
     attrs,
-    nodes: nodes.length > 0 ? nodes : createDefaultFlowDocument(id, name).nodes,
+    nodes,
     edges,
     groups,
     variables,
@@ -579,6 +560,8 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
           layout: node.layout,
           properties: node.properties,
         });
+        // Defaults belong to newly created nodes; imported required values stay absent.
+        canvasNode.data.properties = node.properties;
         canvasNode.data.layoutDirection =
           document.layout?.direction ?? document.attrs.layoutDirection;
         if (node.type !== 'branch') {

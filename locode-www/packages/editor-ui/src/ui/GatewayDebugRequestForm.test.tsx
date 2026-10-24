@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   DEFAULT_GATEWAY_DEBUG_DRAFT,
@@ -7,6 +7,7 @@ import {
   type GatewayDebugDraft,
   type GatewayDebugTarget,
 } from '../store/executionStore';
+import { i18n } from '@shenbi/i18n';
 import { ExecutionOutput } from './ExecutionOutput';
 import { GatewayDebugRequestForm } from './GatewayDebugRequestForm';
 
@@ -62,12 +63,14 @@ function ControlledDebugForm({
 }
 
 describe('GatewayDebugRequestForm', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('zh-CN');
     window.localStorage.clear();
     resetExecutionStore();
   });
 
   afterEach(() => {
+    cleanup();
     window.localStorage.clear();
     resetExecutionStore();
   });
@@ -75,33 +78,33 @@ describe('GatewayDebugRequestForm', () => {
   it('根据接口类型只展示对应参数区', async () => {
     const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
 
-    expect(await screen.findByLabelText('Query Params Key')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Body JSON')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('查询参数 键')).toBeInTheDocument();
+    expect(screen.queryByLabelText('请求体 JSON')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'URL Params' })).not.toBeInTheDocument();
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'P', method: 'POST' })} />);
-    expect(await screen.findByLabelText('Body JSON Key')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Timer Params')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('请求体 JSON 键')).toBeInTheDocument();
+    expect(screen.queryByLabelText('定时参数')).not.toBeInTheDocument();
 
     rerender(
       <ControlledDebugForm
         target={createTarget({ taskType: 'P', method: 'POST', requestBodyType: 'file' })}
       />,
     );
-    expect(screen.getByLabelText('File')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Body JSON Key')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('文件')).toBeInTheDocument();
+    expect(screen.queryByLabelText('请求体 JSON 键')).not.toBeInTheDocument();
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'T', method: 'TIMER' })} />);
-    expect(await screen.findByRole('button', { name: 'Timer Params' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Query Params' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '定时参数' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查询参数' })).not.toBeInTheDocument();
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'M', method: 'MESSAGE' })} />);
-    expect(await screen.findByRole('button', { name: 'Message JSON' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '消息 JSON' })).toBeInTheDocument();
 
     rerender(<ControlledDebugForm target={createTarget({ taskType: 'S', method: 'MODULE' })} />);
-    expect(await screen.findByRole('button', { name: 'Module Params' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Query Params' }));
-    expect(await screen.findByLabelText('Query Params Key')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '子路由参数' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查询参数' }));
+    expect(await screen.findByLabelText('查询参数 键')).toBeInTheDocument();
   });
 
   it('只校验当前接口可见输入', () => {
@@ -123,7 +126,7 @@ describe('GatewayDebugRequestForm', () => {
     expect(onRun).toHaveBeenCalledTimes(1);
   });
 
-  it('JSON 和 Key-Value 模式可以互转编辑', () => {
+  it('JSON 和 键值 模式可以互转编辑', () => {
     render(
       <ControlledDebugForm
         target={createTarget()}
@@ -134,29 +137,27 @@ describe('GatewayDebugRequestForm', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Key-Value' }));
-    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+    fireEvent.click(screen.getByRole('button', { name: '键值' }));
+    fireEvent.change(screen.getByLabelText('查询参数 值'), {
       target: { value: '2' },
     });
     fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
-    fireEvent.blur(screen.getAllByLabelText('Query Params Key')[1], {
+    fireEvent.blur(screen.getAllByLabelText('查询参数 键')[1], {
       target: { value: 'keyword' },
     });
-    fireEvent.change(screen.getAllByLabelText('Query Params Value')[1], {
+    fireEvent.change(screen.getAllByLabelText('查询参数 值')[1], {
       target: { value: 'demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
 
-    const queryValue = JSON.parse(
-      (screen.getByLabelText('Query Params') as HTMLTextAreaElement).value,
-    );
+    const queryValue = JSON.parse((screen.getByLabelText('查询参数') as HTMLTextAreaElement).value);
     expect(queryValue).toEqual({ page: 2, keyword: 'demo' });
   });
 
-  it('默认使用 Key-Value，并支持键盘连续录入', async () => {
+  it('默认使用 键值，并支持键盘连续录入', async () => {
     render(<ControlledDebugForm target={createTarget()} />);
 
-    const firstKeyInput = await screen.findByLabelText('Query Params Key');
+    const firstKeyInput = await screen.findByLabelText('查询参数 键');
     expect(firstKeyInput).toHaveValue('param1');
     await waitFor(() => {
       expect(document.activeElement).toBe(firstKeyInput);
@@ -165,7 +166,7 @@ describe('GatewayDebugRequestForm', () => {
     expect((firstKeyInput as HTMLInputElement).selectionEnd).toBe('param1'.length);
 
     fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
-    const keyInputs = await screen.findAllByLabelText('Query Params Key');
+    const keyInputs = await screen.findAllByLabelText('查询参数 键');
     await waitFor(() => {
       expect(document.activeElement).toBe(keyInputs[1]);
     });
@@ -173,7 +174,7 @@ describe('GatewayDebugRequestForm', () => {
     expect((keyInputs[1] as HTMLInputElement).selectionStart).toBe(0);
     expect((keyInputs[1] as HTMLInputElement).selectionEnd).toBe('param2'.length);
 
-    const valueInputs = screen.getAllByLabelText('Query Params Value');
+    const valueInputs = screen.getAllByLabelText('查询参数 值');
     valueInputs[0].focus();
     fireEvent.keyDown(valueInputs[0], { key: 'Tab' });
 
@@ -182,61 +183,61 @@ describe('GatewayDebugRequestForm', () => {
     });
   });
 
-  it('POST 和 PUT 支持 Request Body 与 FormData 切换', async () => {
+  it('POST 和 PUT 支持 请求体 与 FormData 切换', async () => {
     render(<ControlledDebugForm target={createTarget({ taskType: 'P', method: 'POST' })} />);
 
-    expect(await screen.findByLabelText('Body JSON Key')).toBeInTheDocument();
+    expect(await screen.findByLabelText('请求体 JSON 键')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'FormData' }));
-    expect(await screen.findByLabelText('FormData Key')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '表单数据' }));
+    expect(await screen.findByLabelText('表单数据 键')).toBeInTheDocument();
 
-    fireEvent.blur(screen.getByLabelText('FormData Key'), {
+    fireEvent.blur(screen.getByLabelText('表单数据 键'), {
       target: { value: 'name' },
     });
-    fireEvent.change(screen.getByLabelText('FormData Value'), {
+    fireEvent.change(screen.getByLabelText('表单数据 值'), {
       target: { value: 'demo' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'JSON' }));
 
     const formDataValue = JSON.parse(
-      (screen.getByLabelText('FormData') as HTMLTextAreaElement).value,
+      (screen.getByLabelText('表单数据') as HTMLTextAreaElement).value,
     );
     expect(formDataValue).toEqual({ name: 'demo' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Request Body' }));
-    expect(await screen.findByLabelText('Body JSON Key')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '请求体' }));
+    expect(await screen.findByLabelText('请求体 JSON 键')).toBeInTheDocument();
   });
 
-  it('Key-Value 键名未显式失焦时运行也会使用最新参数', async () => {
+  it('键值 键名未显式失焦时运行也会使用最新参数', async () => {
     const onRun = vi.fn();
     render(<ControlledDebugForm target={createTarget()} onRun={onRun} />);
 
-    fireEvent.change(await screen.findByLabelText('Query Params Key'), {
+    fireEvent.change(await screen.findByLabelText('查询参数 键'), {
       target: { value: 'sort' },
     });
-    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+    fireEvent.change(screen.getByLabelText('查询参数 值'), {
       target: { value: 'addTime' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
     await waitFor(() => {
-      expect(screen.getAllByLabelText('Query Params Key')).toHaveLength(2);
+      expect(screen.getAllByLabelText('查询参数 键')).toHaveLength(2);
     });
-    fireEvent.change(screen.getAllByLabelText('Query Params Key')[1], {
+    fireEvent.change(screen.getAllByLabelText('查询参数 键')[1], {
       target: { value: 'order' },
     });
-    fireEvent.change(screen.getAllByLabelText('Query Params Value')[1], {
+    fireEvent.change(screen.getAllByLabelText('查询参数 值')[1], {
       target: { value: 'desc' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: '添加参数' }));
     await waitFor(() => {
-      expect(screen.getAllByLabelText('Query Params Key')).toHaveLength(3);
+      expect(screen.getAllByLabelText('查询参数 键')).toHaveLength(3);
     });
-    fireEvent.change(screen.getAllByLabelText('Query Params Key')[2], {
+    fireEvent.change(screen.getAllByLabelText('查询参数 键')[2], {
       target: { value: 'pageNo' },
     });
-    fireEvent.change(screen.getAllByLabelText('Query Params Value')[2], {
+    fireEvent.change(screen.getAllByLabelText('查询参数 值')[2], {
       target: { value: '1' },
     });
 
@@ -253,10 +254,10 @@ describe('GatewayDebugRequestForm', () => {
   it('历史下拉支持选择、单条删除、清空，并按接口分组', async () => {
     const { rerender } = render(<ControlledDebugForm target={createTarget()} />);
 
-    fireEvent.blur(await screen.findByLabelText('Query Params Key'), {
+    fireEvent.blur(await screen.findByLabelText('查询参数 键'), {
       target: { value: 'id' },
     });
-    fireEvent.change(screen.getByLabelText('Query Params Value'), {
+    fireEvent.change(screen.getByLabelText('查询参数 值'), {
       target: { value: '1' },
     });
     fireEvent.click(screen.getByRole('button', { name: '保存历史' }));
@@ -294,7 +295,7 @@ describe('GatewayDebugRequestForm', () => {
     expect(screen.queryByRole('button', { name: '全部节点数据' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: '运行结果' })).toBeInTheDocument();
     expect(screen.getAllByRole('combobox', { name: '调试历史' })).toHaveLength(1);
-    expect(await screen.findByLabelText('Query Params Key')).toBeInTheDocument();
+    expect(await screen.findByLabelText('查询参数 键')).toBeInTheDocument();
   });
 
   it('成功结果可以发出应用 Response 类型事件', () => {

@@ -883,12 +883,43 @@ describe('createEditor', () => {
     expect(tabManager.getTab('demo')).toBeTruthy();
   });
 
-  it('schema.replace validates input', async () => {
+  it('schema.replace checks the command envelope and JSON object carrier', async () => {
     const editor = createEditor();
     await expect(editor.commands.execute('schema.replace', {})).rejects.toThrow('expects args');
-    await expect(
-      editor.commands.execute('schema.replace', { schema: { id: 1, body: [] } }),
-    ).rejects.toThrow('schema.id must be a string');
+    await expect(editor.commands.execute('schema.replace', { schema: [] })).rejects.toThrow(
+      'schema must be an object',
+    );
+  });
+
+  it.each([{ id: 1, name: false }, { body: null }, { body: [{}] }])(
+    'schema.replace and restore preserve incomplete page content: %j',
+    async (schema) => {
+      const editor = createEditor();
+      await editor.commands.execute('schema.replace', { schema });
+      expect(editor.state.getSchema()).toEqual(schema);
+      await editor.commands.execute('schema.restore', { schema });
+      expect(editor.state.getSchema()).toEqual(schema);
+    },
+  );
+
+  it('opens, edits and saves a page with definition issues without discarding its content', async () => {
+    const initial = { id: 'incomplete', name: 'Incomplete', body: [{}] };
+    const vfs = createMemoryVFS(initial as PageSchema);
+    const tabManager = new TabManager();
+    const editor = createEditor({ vfs, projectId: 'project-1', tabManager });
+    const write = vi.spyOn(vfs, 'writeFile');
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    expect(tabManager.getTab('demo')?.loadState).toBe('ready');
+    expect(editor.state.getSchema()).toEqual(initial);
+    const changed = { ...initial, body: null };
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: changed,
+      isDirty: true,
+    });
+    await editor.commands.execute('tab.save', { fileId: 'demo' });
+    expect(write).toHaveBeenCalledWith('project-1', 'demo', changed);
+    expect(await vfs.readFile('project-1', 'demo')).toEqual(changed);
   });
 
   it('schema.replace 会统一补齐缺失的组件节点 id', async () => {

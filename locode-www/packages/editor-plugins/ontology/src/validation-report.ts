@@ -1,14 +1,18 @@
+import type { ValidationIssue } from '@shenbi/schema';
 import type {
   DiagnosticProviderContribution,
-  EditorDiagnostic,
-  EditorDiagnosticFileContext,
+  ValidationFileContext,
   PluginBackendService,
   PluginFileSystemService,
 } from '@shenbi/editor-plugin-api';
-import { getFileOptionRuntimeId, projectWriteHeaders } from '@shenbi/editor-plugin-api';
+import {
+  getFileOptionRuntimeId,
+  getPluginStorageAccess,
+  projectWriteHeaders,
+} from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n/core';
 import { validateOntologyArtifacts, validateOntologySources } from '@shenbi/schema/ontology';
-import { ontologyText, OntologyUiError } from './i18n';
+import { OntologyUiError } from './i18n';
 import { record } from './model-graph';
 import {
   flattenModelFiles,
@@ -39,7 +43,7 @@ export interface OntologyValidationReport {
   sources: ModelSource[];
 }
 export interface OntologyValidationInput {
-  file: EditorDiagnosticFileContext;
+  file: ValidationFileContext;
   content?: object | string | undefined;
   backend?: PluginBackendService | undefined;
   filesystem?: PluginFileSystemService | undefined;
@@ -435,27 +439,17 @@ export function createOntologyValidationProvider(store: {
           file,
           content,
           backend: pluginContext?.backend,
-          filesystem: pluginContext?.filesystem,
+          filesystem: pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined,
         });
       controller.noteRefresh(refreshVersion);
       await controller.check();
       return fileDiagnostics(controller.getSnapshot().report, file.id).map(
-        (item, index): EditorDiagnostic => ({
-          id: `${file.id}:${item.code}:${item.localPath ?? item.path}:${index}`,
+        (item): ValidationIssue => ({
           level: item.severity,
           code: item.code,
-          message: item.message,
-          file,
-          schemaPath: item.localPath ?? item.path,
-          chain: {
-            get reference() {
-              return ontologyText('validation.modelStructure');
-            },
-            get scope() {
-              return ontologyText('validation.ontology');
-            },
-            page: file.name ?? file.id,
-          },
+          messageKey: 'validation.reportText',
+          params: { text: item.message },
+          target: { path: item.localPath ?? item.path ?? '' },
         }),
       );
     },

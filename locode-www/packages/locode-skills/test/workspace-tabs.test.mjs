@@ -56,48 +56,27 @@ test('form generation notifies its opener only after a successful save, before g
   assert.equal(JSON.stringify(legacy).includes('refreshTabs'), false);
 });
 
-test('portable offline validators accept new workspace actions and reject malformed declarations', () => {
+test('one portable definition checker reports reminders without rejecting authored workspace pages', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'locode-workspace-validator-'));
   const pagePath = path.join(dir, 'workspace.page.json');
-  const root = fileURLToPath(new URL('../../../', import.meta.url));
-  const run = (skill) =>
-    spawnSync(
-      process.execPath,
-      [
-        path.join(
-          root,
-          'skills',
-          skill,
-          'scripts',
-          skill === 'locode-page' ? 'validate-page-json.mjs' : 'validate-flow-json.mjs',
-        ),
-        pagePath,
-      ],
-      { encoding: 'utf8' },
-    );
+  const script = fileURLToPath(
+    new URL('../../../skills/locode/scripts/validate-locode-json.mjs', import.meta.url),
+  );
   try {
     const page = {
       id: 'workspace-example',
       name: 'Workspace example',
       workspace: { title: '{{ params.code }}', dirty: '{{ state.changed }}' },
       lifecycle: { onRefresh: [{ type: 'refreshTabs', target: { key: 'contracts' } }] },
-      body: { id: 'root', component: 'Container', children: [] },
+      body: { id: 'root', component: 'Container', if: false, children: [] },
     };
     fs.writeFileSync(pagePath, JSON.stringify(page));
-    for (const skill of ['locode-page', 'locode-flow']) {
-      const result = run(skill);
-      assert.equal(result.status, 0, result.stderr);
-    }
-    fs.writeFileSync(pagePath, JSON.stringify({ ...page, workspace: { dirty: 'yes' } }));
-    assert.notEqual(run('locode-page').status, 0);
-    fs.writeFileSync(
-      pagePath,
-      JSON.stringify({
-        ...page,
-        lifecycle: { onRefresh: [{ type: 'refreshTabs', target: { all: true } }] },
-      }),
-    );
-    assert.notEqual(run('locode-flow').status, 0);
+    const result = spawnSync(process.execPath, [script, pagePath], { encoding: 'utf8' });
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.files, 1);
+    assert.equal(report.reports[0].issues[0].code, 'page.nodeAlwaysHidden');
+    assert.equal(report.reports[0].issues[0].target.path, '/body/if');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

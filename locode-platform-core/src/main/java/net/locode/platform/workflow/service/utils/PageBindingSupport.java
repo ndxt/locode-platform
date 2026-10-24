@@ -67,30 +67,6 @@ public final class PageBindingSupport {
     }
 
     /**
-     * 流程发布时的 C 节点 optParam 格式校验（P2-1）。只做格式校验不做页面存在性——
-     * 存在性由前端发布诊断负责，维持工作流后端对页面引擎零依赖。
-     * approve 键（A2-1）同步校验枚举合法性与 W 模式参数形态，发布期拦截坏配置。
-     *
-     * @param optParam 节点 optParam（可为 null）
-     * @return 错误描述；null 表示格式合法（params 项缺 name 报错）
-     */
-    public static String validateFormat(JSONObject optParam) {
-        if (optParam == null) {
-            return null;
-        }
-        JSONArray mappings = optParam.getJSONArray("params");
-        if (mappings != null) {
-            for (int i = 0; i < mappings.size(); i++) {
-                JSONObject mapping = mappings.getJSONObject(i);
-                if (mapping == null || StringUtils.isBlank(mapping.getString("name"))) {
-                    return "params[" + i + "] 缺少参数名 name";
-                }
-            }
-        }
-        return validateApproveFormat(optParam.getJSONObject("approve"));
-    }
-
-    /**
      * 解析 optParam 的 approve 键为类型化审批规则（A2-1，workflow-approve-mode-plan §4.3）。
      *
      * @param optParam 节点 optParam（可为 null）
@@ -123,72 +99,6 @@ public final class PageBindingSupport {
             rule.setUrgeDailyLimit(dailyLimit == null || dailyLimit <= 0 ? null : dailyLimit);
         }
         return rule;
-    }
-
-    /**
-     * approve 键的发布期格式校验：mode 枚举（S/O/W/L/F）、reject 枚举
-     * （end/toStart/toPrev/route）、W 模式 param 必须为整数票数或 0-1 比率，
-     * L/F 串行模式 param 必填（L 为人员列表变量名、F 为首审人）。
-     *
-     * @param approve approve 键（可为 null）
-     * @return 错误描述；null 表示合法或未配置
-     */
-    public static String validateApproveFormat(JSONObject approve) {
-        if (approve == null) {
-            return null;
-        }
-        String mode = StringUtils.trimToNull(approve.getString("mode"));
-        if (mode == null) {
-            return "approve.mode 不能为空";
-        }
-        if (!StringUtils.equalsAny(mode, ApproveRule.MODE_COUNTERSIGN, ApproveRule.MODE_OR_SIGN,
-                ApproveRule.MODE_VOTE, ApproveRule.MODE_LAYER, ApproveRule.MODE_FREE_CHAIN)) {
-            return "approve.mode 非法：" + mode + "（合法值 S/O/W/L/F）";
-        }
-        String reject = approve.getString("reject");
-        if (reject != null && !StringUtils.equalsAny(StringUtils.trim(reject),
-                ApproveRule.REJECT_END, ApproveRule.REJECT_TO_PREV,
-                ApproveRule.REJECT_TO_START, ApproveRule.REJECT_ROUTE)) {
-            return "approve.reject 非法：" + reject + "（合法值 end/toStart/toPrev/route）";
-        }
-        if (ApproveRule.MODE_VOTE.equals(mode)) {
-            String param = StringUtils.trimToNull(approve.getString("param"));
-            if (param == null) {
-                return "approve.mode=W 时 param 不能为空（整数票数或 0-1 比率）";
-            }
-            // 十进制口径（与前端 mjs/面板校验对齐）：isCreatable 认 0x 十六进制
-            // 而 parseDouble 不认，'0x10' 会先过检后炸——统一 try-catch 安全解析
-            double value;
-            try {
-                value = Double.parseDouble(param);
-            } catch (NumberFormatException e) {
-                return "approve.param 非数字：" + param;
-            }
-            if (value <= 0 || value > 1 && value != Math.floor(value)) {
-                return "approve.param 非法：" + param + "（应为正整数票数或 0-1 之间的比率）";
-            }
-        }
-        if (ApproveRule.MODE_LAYER.equals(mode) || ApproveRule.MODE_FREE_CHAIN.equals(mode)) {
-            // A3-4：L 逐层 param 为人员列表变量名（有序数组），F 自由链 param 为首审人
-            //（人员/表达式/变量名）——串行模式链头必须有配置来源
-            if (StringUtils.trimToNull(approve.getString("param")) == null) {
-                return "approve.mode=" + mode + " 时 param 不能为空"
-                        + (ApproveRule.MODE_LAYER.equals(mode) ? "（人员列表变量名）" : "（首审人）");
-            }
-        }
-        Integer maxChainLength = approve.getInteger("maxChainLength");
-        if (maxChainLength != null && maxChainLength <= 0) {
-            return "approve.maxChainLength 必须为正整数";
-        }
-        // A5-2：催办限次 urge.dailyLimit 可选，配了必须为正整数
-        JSONObject urge = approve.getJSONObject("urge");
-        if (urge != null) {
-            Integer dailyLimit = urge.getInteger("dailyLimit");
-            if (dailyLimit != null && dailyLimit <= 0) {
-                return "approve.urge.dailyLimit 必须为正整数";
-            }
-        }
-        return null;
     }
 
     /**

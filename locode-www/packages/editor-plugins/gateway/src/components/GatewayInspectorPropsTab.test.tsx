@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { Inspector, useDiagnosticStore } from '@shenbi/editor-ui';
+import { formatValidationIssue, Inspector, useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   createGatewayInspectorLogicTab,
   createGatewayInspectorPropsTab,
@@ -291,19 +291,22 @@ describe('GatewayInspectorPropsTab', () => {
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
   });
 
-  it('接口静态诊断不显示字段错误，保留必填星号', () => {
+  it('接口属性仅在对应输入框下显示元信息字段错误，不显示聚合汇总', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
       gateway: [
         {
-          id: 'diag-route-url',
           level: 'error',
-          code: 'GW_META_ROUTE_REQUIRED',
-          message: 'HTTP 接口必须配置路由地址',
-          file: { id: 'api-1', name: 'demo.api.json' },
-          anchors: {
-            fileId: 'api-1',
-            fieldKey: 'routeUrl',
-          },
+          code: 'gateway.metaFieldRequired',
+          messageKey: 'validation.gateway.metaFieldRequired',
+          params: { field: 'routeUrl' },
+          target: { path: '/meta/routeUrl', fieldKey: 'routeUrl' },
+        },
+        {
+          level: 'error',
+          code: 'gateway.startNodeCount',
+          messageKey: 'validation.reportText',
+          params: { text: 'interface-wide-problem-only-in-console' },
+          target: { path: '/nodes' },
         },
       ],
     });
@@ -331,8 +334,11 @@ describe('GatewayInspectorPropsTab', () => {
     );
 
     expect(screen.getByTitle('routeUrl')).toHaveTextContent('路由地址 *');
-    expect(screen.getByRole('textbox', { name: 'routeUrl' })).not.toHaveClass('border-red-400/70');
-    expect(screen.queryByText('HTTP 接口必须配置路由地址')).not.toBeInTheDocument();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(1);
+    expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveClass('border-red-400/70');
+
+    const issues = useDiagnosticStore.getState().getFileDiagnostics('api-1');
+    expect(issues).toHaveLength(2);
+    expect(screen.getAllByText(formatValidationIssue(issues[0]!))).toHaveLength(1);
+    expect(screen.queryByText('interface-wide-problem-only-in-console')).not.toBeInTheDocument();
   });
 });

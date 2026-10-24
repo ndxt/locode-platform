@@ -7,7 +7,7 @@ import type {
   LLMRequest,
   LLMResponse,
 } from './types';
-import { validateSchema } from './validator';
+import { validateDocument } from '../../validation';
 import { readLocodeDevEnv } from '../../../../scripts/locode-dev-config.mjs';
 
 function resolveDefaultLLMConfig(): Pick<TestRunnerConfig, 'apiEndpoint' | 'apiKey' | 'model'> {
@@ -69,6 +69,7 @@ export class TestRunner {
       passed: false,
       generatedSchema: null,
       diagnostics: [],
+      validationIssues: [],
       duration: 0,
     };
 
@@ -111,8 +112,7 @@ export class TestRunner {
       result.generatedSchema = schema;
 
       // 验证 Schema
-      const validationDiagnostics = validateSchema(schema);
-      result.diagnostics.push(...validationDiagnostics);
+      result.validationIssues = validateDocument({ kind: 'page', content: schema });
 
       // 验证期望的组件
       if (testCase.expectedComponent) {
@@ -151,7 +151,9 @@ export class TestRunner {
       }
 
       // 判断是否通过
-      const hasErrors = result.diagnostics.some((d) => d.level === 'error');
+      const hasErrors =
+        result.diagnostics.some((d) => d.level === 'error') ||
+        result.validationIssues.some((issue) => issue.level === 'error');
       result.passed = !hasErrors;
 
       // 添加详细匹配信息
@@ -499,6 +501,7 @@ export class TestRunner {
       byLevel,
       results: this.results,
       diagnostics,
+      validationIssues: this.results.flatMap((result) => result.validationIssues),
     };
   }
 

@@ -11,6 +11,7 @@ import {
   emitAgentTrace,
   toAgentTraceError,
 } from '@local/claude-code-agent-runtime/browser';
+import { validateDocument } from '@shenbi/schema';
 import { LOCODE_PAGE_WRITER_AGENT } from './locodePageWriterAgent.js';
 import type { LocodeRuntimeIdentity } from './runtimeIdentity.js';
 import {
@@ -557,38 +558,10 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             name: { type: 'string', minLength: 1 },
-            description: {
-              type: 'string',
-              description: 'Business purpose and when to open the page.',
-            },
-            aliases: { type: 'array', items: { type: 'string' } },
             moduleId: { type: 'string', minLength: 1 },
             type: { const: 'page' },
-            body: { anyOf: [{ type: 'object' }, { type: 'array', items: { type: 'object' } }] },
-            viewport: { type: 'object', description: 'Page viewport configuration.' },
-            state: {
-              type: 'object',
-              description: 'Named StateFieldDef entries with type and default.',
-            },
-            methods: {
-              type: 'object',
-              description:
-                'Named MethodDef entries with a body ActionChain. Include every method called by the page.',
-            },
-            computed: { type: 'object', description: 'Named computed values used by bindings.' },
-            params: { type: 'object' },
-            paramsSchema: { type: 'object' },
-            dataSources: { type: 'object' },
-            watchers: { type: 'array', items: { type: 'object' } },
-            lifecycle: { type: 'object' },
-            lifecycleMeta: { type: 'object' },
-            dialogs: { type: 'array', items: { type: 'object' } },
-            templates: { type: 'object' },
-            syncToUrl: { type: 'array', items: { type: 'object' } },
-            debug: { type: 'object' },
-            surface: { type: 'string', enum: ['page', 'mobile'] },
           },
-          required: ['id', 'name', 'moduleId', 'type', 'body'],
+          required: ['id', 'name', 'moduleId', 'type'],
           additionalProperties: true,
         },
       },
@@ -796,6 +769,7 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
           submission: authorization.submissions,
           repairsRemaining: MAX_PAGE_SUBMISSIONS - authorization.submissions,
           postWriteWarnings: committed.postWriteWarnings,
+          diagnostics: validateDocument({ kind: 'page', content: pageResult.value }),
         },
         ...(refreshSkills ? { contextPatch: { refreshSkills: true } } : {}),
       };
@@ -1272,9 +1246,6 @@ function validateSubmittedPage(
   if (value.name !== workOrder.page.name) issues.push(`name must equal ${workOrder.page.name}`);
   if (value.moduleId !== workOrder.page.moduleId) {
     issues.push(`moduleId must equal ${workOrder.page.moduleId}`);
-  }
-  if (!isRecord(value.body) && !(Array.isArray(value.body) && value.body.every(isRecord))) {
-    issues.push('body must be a node object or an array of node objects');
   }
   return issues.length
     ? { ok: false, message: `PageSchema does not match its work order: ${issues.join('; ')}.` }

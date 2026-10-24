@@ -1,5 +1,6 @@
 import type { PageSchema } from '../../types/page';
-import type { Diagnostic } from '../types/contract';
+import type { Diagnostic } from '../../types/contract';
+import type { ValidationIssue } from '../../validation';
 
 /**
  * LLM 生成测试用例定义
@@ -50,6 +51,8 @@ export interface TestCaseResult {
   generatedSchema?: PageSchema | null;
   /** 验证错误列表 */
   diagnostics: Diagnostic[];
+  /** Shared document issues, preserved without severity or target conversion. */
+  validationIssues: ValidationIssue[];
   /** 运行时间（毫秒） */
   duration: number;
   /** 错误信息 */
@@ -116,6 +119,7 @@ export interface TestReport {
   results: TestCaseResult[];
   /** 诊断信息 */
   diagnostics: Diagnostic[];
+  validationIssues: ValidationIssue[];
 }
 
 /**

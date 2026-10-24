@@ -1,5 +1,9 @@
 import type { ContractPort } from '@shenbi/schema';
-import { normalizeGatewayApiDescription } from '@shenbi/schema';
+import {
+  gatewayContracts,
+  gatewayContractByKind,
+  normalizeGatewayApiDescription,
+} from '@shenbi/schema';
 import type {
   GatewayBranchCondition,
   GatewayDocumentMeta,
@@ -13,7 +17,6 @@ import {
   getContractInputs,
   getContractOutputs,
   getGatewayDefaultMeta,
-  getNodeContract,
 } from './types';
 
 export interface BackendOptFlowNode {
@@ -72,104 +75,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function kebabToCamel(value: string): string {
-  return value.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
-}
-
-function camelToKebab(value: string): string {
-  return value.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
-}
-
-const FRONTEND_TO_BACKEND_KIND: Partial<Record<GatewayNodeKind, string>> = {
+const NATIVE_CONTROL_TYPES: Record<string, string> = {
   end: 'results',
   'loop-start': 'cycle',
   'loop-end': 'finishCycle',
   'loop-break': 'jumpCycle',
   'loop-continue': 'jumpCycle',
-  'call-module': 'callModule',
-  'define-data': 'defineData',
   'job-submit': 'jobSubmit',
   'job-dependency': 'jobDependency',
   'job-run-query': 'jobRunQuery',
   'job-run-control': 'jobRunControl',
 };
 
-const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
-  htmlParse: 'htmlParse',
-  results: 'end',
-  cycle: 'loop-start',
-  finishCycle: 'loop-end',
-  callModule: 'call-module',
-  sqlQuery: 'sql-query',
-  sqlRun: 'sql-run',
-  sqlWrite: 'sql-write',
-  defineData: 'define-data',
-  interLine: 'inter-line',
-  crossTable: 'cross-table',
-  sortAsTree: 'sort-as-tree',
-  toTree: 'to-tree',
-  esQuery: 'es-query',
-  esWrite: 'es-write',
-  redisRead: 'redis-read',
-  redisWrite: 'redis-write',
-  excelIn: 'excel-in',
-  excelOut: 'excel-out',
-  markShade: 'mark-shade',
-  qrCode: 'qr-code',
-  fileLoad: 'file-load',
-  fileSave: 'file-save',
-  fileDelete: 'file-delete',
-  fileAuth: 'file-auth',
-  chartImage: 'chart-image',
-  toPdf: 'to-pdf',
-  ftpUpload: 'ftp-upload',
-  ftpDownload: 'ftp-download',
-  fileCheck: 'file-check',
-  fileMerge: 'file-merge',
-  csvRead: 'csv-read',
-  csvWrite: 'csv-write',
-  objRead: 'obj-read',
-  objWrite: 'obj-write',
-  sqliteOut: 'sqlite-out',
-  sqliteIn: 'sqlite-in',
-  createFlow: 'create-flow',
-  submitFlow: 'submit-flow',
-  taskList: 'task-list',
-  taskManager: 'task-manager',
-  flowRuntime: 'flow-runtime',
-  flowStatus: 'flow-status',
-  flowDispatch: 'flow-dispatch',
-  unitFilter: 'unit-filter',
-  userFilter: 'user-filter',
-  userManager: 'user-manager',
-  unitManager: 'unit-manager',
-  userRoleM: 'user-role-m',
-  userUnitM: 'user-unit-m',
-  userRoleQ: 'user-role-q',
-  userUnitQ: 'user-unit-q',
-  logWrite: 'log-write',
-  logQuery: 'log-query',
-  serialNumber: 'serial-number',
-  sessionData: 'session-data',
-  workCalendar: 'work-calendar',
-  jobSubmit: 'job-submit',
-  jobDependency: 'job-dependency',
-  jobRunQuery: 'job-run-query',
-  jobRunControl: 'job-run-control',
-};
+const BACKEND_TO_FRONTEND_KIND = Object.fromEntries(
+  gatewayContracts.map((contract) => [nativeContractType(contract.nodeType), contract.kind!]),
+);
+Object.assign(
+  BACKEND_TO_FRONTEND_KIND,
+  Object.fromEntries(Object.entries(NATIVE_CONTROL_TYPES).map(([kind, type]) => [type, kind])),
+);
 
 function gatewayKindToBackendType(kind: GatewayNodeKind): string {
-  return FRONTEND_TO_BACKEND_KIND[kind] ?? kebabToCamel(kind);
+  const contract = gatewayContractByKind[kind];
+  return NATIVE_CONTROL_TYPES[kind] ?? (contract ? nativeContractType(contract.nodeType) : kind);
+}
+
+function nativeContractType(nodeType: string): string {
+  return nodeType.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
 }
 
 function backendTypeToGatewayKind(
   type: string,
   callParams?: Record<string, unknown>,
 ): GatewayNodeKind {
-  if (type === 'jumpCycle') {
-    return callParams?.endType === 'break' ? 'loop-break' : 'loop-continue';
+  if (typeof type !== 'string' || !type.trim()) {
+    throw new Error(
+      'GATEWAY_NATIVE_NODE_UNSUPPORTED: A native node without an operator type cannot be converted without inventing one.',
+    );
   }
-  return BACKEND_TO_FRONTEND_KIND[type] ?? (camelToKebab(type) as GatewayNodeKind);
+  if (type === 'jumpCycle') return callParams?.endType === 'break' ? 'loop-break' : 'loop-continue';
+  return (BACKEND_TO_FRONTEND_KIND[type] ?? type) as GatewayNodeKind;
 }
 
 function sanitizeNodeConfigForBackend(
@@ -458,7 +403,8 @@ function buildEdgeLayout(
 }
 
 function getDefaultPortId(kind: GatewayNodeKind, direction: 'input' | 'output'): string {
-  const contract = getNodeContract(kind);
+  const contract = gatewayContractByKind[kind];
+  if (!contract) return '';
   const ports = direction === 'input' ? getContractInputs(contract) : getContractOutputs(contract);
   return ports[0]?.id ?? (direction === 'input' ? 'input' : 'output');
 }

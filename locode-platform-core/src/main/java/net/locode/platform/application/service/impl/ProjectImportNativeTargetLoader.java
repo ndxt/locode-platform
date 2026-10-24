@@ -408,7 +408,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             boolean valid = switch (key.kind()) {
                 case "page" -> PagePublicationDigest.hasDefinition(value.body().toJavaObject(PageDefine.class));
                 case "api" -> ApiPublicationDigest.hasDefinition(value.body().toJavaObject(OptApiInfo.class));
-                case "flow" -> FlowPublicationDigest.hasRunnableDefinition(value.body().toJavaObject(FlowInfo.class));
+                case "flow" -> FlowPublicationDigest.hasPublishedDefinition(value.body().toJavaObject(FlowInfo.class));
                 case "ontology" -> "published".equals(value.body().getString("publishState"));
                 default -> true;
             };

@@ -79,10 +79,11 @@ The backend stores it as `editorLayout` on the corresponding node/group/stage re
 edge geometry use their existing `layout`/`editorLayout` contract. Keep IDs out of layout values
 so publishing can remap record identities. See `flow-document-schema.md`.
 
-With a real filesystem, `node scripts/validate-flow-json.mjs <path>` checks shared geometry and
-topology; use `--existing` for geometry warnings on an existing definition. Browser/IndexedDB
-agents use tool validation instead of scripts against virtual `/workspace`. Structural success
-does not prove visual acceptance or successful backend persistence.
+With a real filesystem, `node <locode-skill-dir>/scripts/validate-locode-json.mjs <path>` runs
+the shared definition checks and reports all issues without blocking saving or publication.
+Geometry inspection belongs to the layout tool and its existing shared geometry module; it is
+not another definition validator. Browser/IndexedDB agents use host checks instead of scripts
+against virtual `/workspace`. Inspection completion is not visual or persistence acceptance.
 
 If the tool rejects these options or returns the old result shape, report a connected MCP/Skill
 version mismatch. Do not retry with a destructive legacy full-layout call or invent coordinates.

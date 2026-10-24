@@ -142,11 +142,11 @@ IDE 一级导航及主面板由当前插件贡献，宿主不内置“配置与�
 - State：保留 `type/default`，同时维护 `StateFieldDef.schema`。
 - Method：保留旧 `params` 顺序，同时维护 `paramSchema` 和 `returnSchema`。
 
-页面诊断使用结构化 schema 校验 `params.*`、`state.*`、Method 入参等引用路径。缺少结构化 schema 的旧数据会保留根级兼容，但无法提供精确子字段校验。
+页面、接口、流程的必要静态检查统一调用 schema 的 validateDocument；复杂类型推导、跨文件引用扫描、unused 与预留语义检查已删除，不保留兼容检查器。
 
 Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
 
-页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段及 Problems 面板统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
+宿主按当前文件/内容版本调度一次检查，useDiagnosticStore 保存一份报告；问题列表全量展示，节点、侧栏与属性从同一报告派生。隐藏层已删除；保存和发布不消费报告作为允许条件，检查失败也不阻断。定位复用真实选择/画布能力，不可直接显示的目标进入 JSON Pointer 对应的可编辑条目。轻量格式化入口为 @shenbi/editor-ui/validation，避免报告适配器加载整个宿主。
 
 ## 何时放进这个包
 

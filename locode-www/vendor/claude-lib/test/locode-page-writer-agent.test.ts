@@ -8,6 +8,7 @@ import type {
 } from '../packages/core/src/browser.js';
 import { admitRuntimeToolCall } from '../packages/core/src/browser.js';
 import { describe, expect, it, vi } from 'vitest';
+import { validateDocument } from '../../../packages/schema/validation';
 import {
   LOCODE_PAGE_WRITER_AGENT,
   createLocodePageWriterAgentProvider,
@@ -22,25 +23,18 @@ import {
 } from '../packages/locode-bridge/src/locodePageRuntimeTools.js';
 
 describe('Locode page writer agent', () => {
-  it('exposes optional PageSchema behavior fields to the model without requiring them on static pages', () => {
+  it('limits submit admission to the object envelope and bound identity', () => {
     const submit = createLocodePageRuntimeToolFactory()
       .createTools(undefined)
       .find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
     const pageSchema = submit.inputSchema.properties!.page as {
       properties: Record<string, unknown>;
       required: string[];
+      additionalProperties: boolean;
     };
-    for (const name of ['viewport', 'state', 'methods', 'computed', 'dataSources', 'lifecycle']) {
-      expect(pageSchema.properties[name]).toMatchObject({ type: 'object' });
-      expect(pageSchema.required).not.toContain(name);
-    }
-    expect(pageSchema.properties.watchers).toMatchObject({ type: 'array' });
-    expect(pageSchema.properties.description).toMatchObject({ type: 'string' });
-    expect(pageSchema.properties.aliases).toMatchObject({
-      type: 'array',
-      items: { type: 'string' },
-    });
-    expect(pageSchema.required).not.toContain('aliases');
+    expect(Object.keys(pageSchema.properties).sort()).toEqual(['id', 'moduleId', 'name', 'type']);
+    expect(pageSchema.required).toEqual(['id', 'name', 'moduleId', 'type']);
+    expect(pageSchema.additionalProperties).toBe(true);
   });
 
   it('registers an object-submission page writer without arbitrary research or external writes', async () => {
@@ -610,20 +604,20 @@ describe('Locode page writer agent', () => {
       ).toThrowError(expect.objectContaining({ code: 'TOOL_INPUT_SCHEMA_INVALID' }));
 
     reject({ page: JSON.stringify(basePage) });
-    reject({ page: { ...basePage, body: undefined } });
-    reject({ page: { ...basePage, body: ['invalid-node'] } });
     reject({ page: { ...basePage, type: 'api' } });
     reject({ path: '/workspace/账号.page.json', page: basePage });
-    expect(() =>
-      admitRuntimeToolCall(
-        {
-          id: 'valid-submit',
-          name: LOCODE_PAGE_SUBMIT_TOOL_NAME,
-          input: { page: { ...basePage, body: [{ component: 'Container' }] } },
-        },
-        [submit],
-      ),
-    ).not.toThrow();
+    for (const body of [undefined, null, ['invalid-node'], [{ component: 'Container' }]]) {
+      expect(() =>
+        admitRuntimeToolCall(
+          {
+            id: 'valid-submit',
+            name: LOCODE_PAGE_SUBMIT_TOOL_NAME,
+            input: { page: { ...basePage, body } },
+          },
+          [submit],
+        ),
+      ).not.toThrow();
+    }
   });
 
   it.each(['list', 'form', 'detail', 'dashboard', 'workbench', 'custom'] as const)(
@@ -936,9 +930,9 @@ describe('Locode page writer agent', () => {
       body: {},
     };
     for (let index = 0; index < 3; index += 1) {
-      expect(
-        (await runTool(submit, { page }, { ...options, agentId: 'child-1' })).isError,
-      ).not.toBe(true);
+      const result = await runTool(submit, { page }, { ...options, agentId: 'child-1' });
+      expect(result.isError).not.toBe(true);
+      expect(result.data?.diagnostics).toEqual(validateDocument({ kind: 'page', content: page }));
     }
     const exhausted = await runTool(submit, { page }, { ...options, agentId: 'child-1' });
     expect(exhausted).toMatchObject({

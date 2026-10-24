@@ -1,5 +1,5 @@
 import { firstString, isRecord } from './utils.js';
-import { normalizeGatewayApiDescription } from '@shenbi/schema';
+import { gatewayContractByKind, normalizeGatewayApiDescription } from '@shenbi/schema';
 import type { GatewayContractInferenceResult } from './gatewayContractInference.js';
 
 export interface LocodeGatewayDocument {
@@ -21,11 +21,10 @@ const FRONTEND_TO_BACKEND_KIND: Record<string, string> = {
   'loop-end': 'finishCycle',
   'loop-break': 'jumpCycle',
   'loop-continue': 'jumpCycle',
-  'call-module': 'callModule',
-  'define-data': 'defineData',
-  'sql-query': 'sqlQuery',
-  'sql-run': 'sqlRun',
-  'sql-write': 'sqlWrite',
+  'job-submit': 'jobSubmit',
+  'job-dependency': 'jobDependency',
+  'job-run-query': 'jobRunQuery',
+  'job-run-control': 'jobRunControl',
 };
 
 export function backendDraftToGatewayDocument(
@@ -112,11 +111,9 @@ export function gatewayDocumentToBackendFlow(
   document: LocodeGatewayDocument,
   previousFlow?: unknown,
 ): Record<string, unknown> {
-  const nodes = normalizeArray(document.nodes) ?? [];
-  const nodeById = new Map(
-    nodes.filter(isRecord).map((node) => [firstString(node, ['id']) ?? '', node]),
-  );
-  const edges = normalizeArray(document.edges) ?? [];
+  const nodes = nativeGraphRecords(document.nodes, 'nodes');
+  const nodeById = new Map(nodes.map((node) => [node.id, node]));
+  const edges = nativeGraphRecords(document.edges, 'edges');
   const previous = parseJsonLike(previousFlow);
   const previousNodes = isRecord(previous) ? (normalizeArray(previous.nodes) ?? []) : [];
   const previousById = new Map(previousNodes.filter(isRecord).map((node) => [node.id, node]));
@@ -128,16 +125,17 @@ export function gatewayDocumentToBackendFlow(
       : firstString(document, ['name'])
         ? { description: firstString(document, ['name']) }
         : {}),
-    nodes: nodes.filter(isRecord).map((node) => {
-      const kind = firstString(node, ['kind']) ?? firstString(node, ['type']) ?? 'script';
+    nodes: nodes.map((node) => {
+      const kind = node.kind;
+      const nativeType = typeof kind === 'string' ? gatewayKindToBackendType(kind) : kind;
       const config = isRecord(node.config) ? node.config : {};
       const previous = previousById.get(node.id);
-      const retained = previous?.type === gatewayKindToBackendType(kind) ? previous : {};
+      const retained = previous && previous.type === nativeType ? previous : {};
       const exceptionAsError = config.exceptionAsError ?? retained.exceptionAsError;
       const logLevel = config.logLevel ?? retained.logLevel;
       return {
-        id: firstString(node, ['id']) ?? createFallbackId('node'),
-        type: gatewayKindToBackendType(kind),
+        ...(Object.hasOwn(node, 'id') ? { id: node.id } : {}),
+        ...(Object.hasOwn(node, 'kind') ? { type: nativeType } : {}),
         name: firstString(node, ['label', 'name']) ?? kind,
         ...(typeof config.description === 'string' ? { description: config.description } : {}),
         ...(typeof exceptionAsError === 'boolean' ? { exceptionAsError } : {}),
@@ -146,16 +144,16 @@ export function gatewayDocumentToBackendFlow(
         position: isRecord(node.position) ? node.position : { x: 0, y: 0 },
       };
     }),
-    edges: edges.filter(isRecord).map((edge, index) => {
-      const source = firstString(edge, ['source']) ?? '';
-      const target = firstString(edge, ['target']) ?? '';
+    edges: edges.map((edge, index) => {
+      const source = edge.source;
+      const target = edge.target;
       const sourceNode = nodeById.get(source);
       const targetNode = nodeById.get(target);
       const branchInfo = getBranchEdgeInfo(edge, sourceNode, index);
       return {
-        id: firstString(edge, ['id']) ?? createFallbackId('edge'),
-        sourceNodeId: source,
-        targetNodeId: target,
+        ...(Object.hasOwn(edge, 'id') ? { id: edge.id } : {}),
+        ...(Object.hasOwn(edge, 'source') ? { sourceNodeId: source } : {}),
+        ...(Object.hasOwn(edge, 'target') ? { targetNodeId: target } : {}),
         stepOrder: branchInfo.stepOrder,
         edgeType: 'T',
         ...(branchInfo.label ? { label: branchInfo.label } : {}),
@@ -385,16 +383,18 @@ function normalizeArray(value: unknown): unknown[] | undefined {
   return Array.isArray(value) ? value : undefined;
 }
 
-function kebabToCamel(value: string): string {
-  return value.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase());
-}
-
 function gatewayKindToBackendType(kind: string): string {
-  return FRONTEND_TO_BACKEND_KIND[kind] ?? kebabToCamel(kind);
+  const contract = gatewayContractByKind[kind];
+  return (
+    FRONTEND_TO_BACKEND_KIND[kind] ??
+    (contract
+      ? contract.nodeType.replace(/-([a-z])/g, (_match, letter: string) => letter.toUpperCase())
+      : kind)
+  );
 }
 
 function sanitizeNodeConfigForBackend(
-  kind: string,
+  kind: unknown,
   config: Record<string, unknown>,
 ): Record<string, unknown> {
   const nextConfig = { ...config };
@@ -425,8 +425,7 @@ function getBranchEdgeInfo(
   sourceNode: Record<string, unknown> | undefined,
   edgeIndex: number,
 ): { label?: string; expression?: string; stepOrder: string } {
-  const sourceKind =
-    firstString(sourceNode ?? {}, ['kind']) ?? firstString(sourceNode ?? {}, ['type']) ?? '';
+  const sourceKind = sourceNode?.kind;
   if (sourceKind !== 'branch') {
     return { stepOrder: String(edgeIndex + 1) };
   }
@@ -485,8 +484,20 @@ function buildEdgeLayout(
   };
 }
 
-function createFallbackId(prefix: string): string {
-  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+function nativeGraphRecords(value: unknown, collection: string): Record<string, unknown>[] {
+  if (!Array.isArray(value)) {
+    throw new Error(
+      `GATEWAY_NATIVE_GRAPH_UNSUPPORTED: /${collection} cannot map to a native array.`,
+    );
+  }
+  return value.map((item, index) => {
+    if (!isRecord(item)) {
+      throw new Error(
+        `GATEWAY_NATIVE_GRAPH_UNSUPPORTED: /${collection}/${index} cannot map to a native object.`,
+      );
+    }
+    return item;
+  });
 }
 
 function pickDefined(source: Record<string, unknown>, keys: string[]): Record<string, unknown> {

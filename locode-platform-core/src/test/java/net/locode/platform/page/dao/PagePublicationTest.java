@@ -1,6 +1,7 @@
 package net.locode.platform.page.dao;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationDocument;
@@ -59,6 +60,18 @@ class PagePublicationTest {
         String source = PagePublicationDigest.digest(draft);
         draft.setPageDefinition(JSON.parseObject("{\"config\":{\"type\":\"react-page\",\"source\":\"const a = 2;\"}}"));
         Assertions.assertNotEquals(source, PagePublicationDigest.digest(draft));
+    }
+
+    @Test
+    void digestSerializesUnfinishedFieldsWithoutRunningDefinitionValidation() {
+        JSONObject content = JSONObject.of("pageDefinition", "unfinished-definition",
+                "dataStructure", JSONArray.of("unfinished-data"));
+        String original = content.toJSONString();
+        String digest = Assertions.assertDoesNotThrow(() -> PagePublicationDigest.digest(content));
+        Assertions.assertEquals(digest, PagePublicationDigest.digest(content));
+        Assertions.assertEquals(original, content.toJSONString());
+        content.put("pageDefinition", "another-unfinished-definition");
+        Assertions.assertNotEquals(digest, PagePublicationDigest.digest(content));
     }
 
     @Test
@@ -151,15 +164,16 @@ class PagePublicationTest {
     }
 
     @Test
-    void deletedAndEmptyDraftsCannotBePublished() {
+    void recycledDraftsCannotPublishButDefinitionDiagnosticsDoNotBlock() {
         draft.setDeleted(true);
         Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
         Assertions.assertTrue(manager.listPublicationStatus("app").isEmpty());
         draft.setDeleted(false); draft.setPageDefinition(null);
-        Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
-        Assertions.assertEquals("unpublished", manager.listPublicationStatus("app").get(0).status());
-        Mockito.verify(definitions, Mockito.never()).saveNewObject(Mockito.any(PageDefine.class));
-        Mockito.verify(definitions, Mockito.never()).updateObject(Mockito.any(PageDefine.class));
+        PageDefine published = manager.publishPageDraft("p1", "publisher");
+        Assertions.assertNull(published.getPageDefinition());
+        Mockito.verify(definitions).saveNewObject(published);
+        Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of(published));
+        Assertions.assertEquals("published", manager.listPublicationStatus("app").get(0).status());
     }
 
     @Test
@@ -174,5 +188,21 @@ class PagePublicationTest {
         draft.getPageDefinition().getJSONObject("config").getJSONObject("modules").put("x.ts", "export const x=2");
         Assertions.assertNotEquals(original, PagePublicationDigest.digest(draft));
         Assertions.assertEquals("react-page", manager.listPublicationStatus("app").get(0).fileType());
+    }
+
+    @Test
+    void malformedOrdinaryPageConfigIsPublishedWithoutAReactSourcePrecheck() {
+        JSONObject definition = new JSONObject();
+        definition.put("config", "{unfinished");
+        draft.setPageDefinition(definition);
+
+        PageDefine published = manager.publishPageDraft("p1", "publisher");
+
+        Assertions.assertEquals("{unfinished", published.getPageDefinition().getString("config"));
+        Mockito.verify(definitions).saveNewObject(published);
+        Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of(published));
+        PagePublicationStatus status = manager.listPublicationStatus("app").get(0);
+        Assertions.assertEquals("page", status.fileType());
+        Assertions.assertEquals("published", status.status());
     }
 }

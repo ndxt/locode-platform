@@ -10,6 +10,38 @@ import {
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
 
+it('does not invent an operator when a native node cannot be represented', () => {
+  const draft = { dataOptDescJson: { nodes: [{}], edges: [] } };
+  const original = structuredClone(draft);
+  expect(() => backendDraftToGatewayDocument(draft)).toThrow(/GATEWAY_NATIVE_NODE_UNSUPPORTED/);
+  expect(draft).toEqual(original);
+});
+
+it('preserves an unregistered native operator name without guessing its spelling', () => {
+  const document = backendDraftToGatewayDocument({
+    dataOptDescJson: {
+      nodes: [{ id: 'opaque', type: 'ExternalHTTPFormat', callParams: { retained: 1 } }],
+      edges: [],
+    },
+  });
+  expect(document.nodes[0]?.kind).toBe('ExternalHTTPFormat');
+  expect(gatewayDocumentToBackendFlow(document).nodes[0]?.type).toBe('ExternalHTTPFormat');
+});
+
+it.each([
+  ['sqlQuery', 'sql-query'],
+  ['flowQuery', 'flow-query'],
+])('preserves registered native operator %s through a visual edit', (type, kind) => {
+  const document = backendDraftToGatewayDocument({
+    dataOptDescJson: {
+      nodes: [{ id: 'registered', type, callParams: {} }],
+      edges: [],
+    },
+  });
+  expect(document.nodes[0]?.kind).toBe(kind);
+  expect(gatewayDocumentToBackendFlow(document).nodes[0]?.type).toBe(type);
+});
+
 it('keeps API display summaries aligned across editor save and independent native read', () => {
   const document = createBranchDocument();
   const description = 'x'.repeat(255) + '😀 full detail';

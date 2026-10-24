@@ -60,11 +60,12 @@ export function ModelEditor({
   const session = useMemo(() => store.acquire(fileId), [store, fileId]);
   const state = useSyncExternalStore(store.subscribe, session.get);
   const backend = environment?.pluginContext?.backend;
+  const storageAccess = environment?.pluginContext
+    ? getPluginStorageAccess(environment.pluginContext)
+    : undefined;
   const layout = useModelLayout(
     session,
-    environment?.pluginContext
-      ? getPluginStorageAccess(environment.pluginContext).persistence
-      : undefined,
+    storageAccess?.persistence,
     backend?.topUnit && backend.applicationId && backend.userCode
       ? JSON.stringify([backend.topUnit, backend.applicationId, backend.userCode, file.id])
       : undefined,
@@ -511,7 +512,7 @@ export function ModelEditor({
         isDirty={file.isDirty}
         readOnly={Boolean(surface.readOnly)}
         backend={backend}
-        filesystem={environment?.pluginContext?.filesystem}
+        filesystem={storageAccess?.filesystem}
         onBusy={setBusy}
         onReveal={onReveal}
         onRefresh={commands?.execute ? refresh : undefined}

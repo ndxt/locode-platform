@@ -11,20 +11,17 @@ import {
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
   getGatewayRouteUrl,
-  NODE_CONTRACTS,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
 import {
   backendFormatToFlowDocument,
   extractFlowAttrs,
   flowDocumentToBackendFormat,
-  FLOW_NODE_TYPES,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
-  validatePageStaticDocument,
   type PageSchema,
 } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
@@ -136,7 +133,6 @@ function ontologyDocument(value: unknown): NativeRecord {
   for (const key of ['objects', 'links', 'actions']) {
     if (!Array.isArray(doc[key]))
       throw shellError(() => shellText('messages.theOntologyJsonIsMissingDefinitionCollections'));
-    graphIds(doc[key] as unknown[], 'id');
   }
   for (const key of ['groups', 'lifecycles']) {
     if (doc[key] !== undefined) {
@@ -205,80 +201,6 @@ function sameValue(left: unknown, right: unknown): boolean {
   );
 }
 
-function graphIds(values: unknown[], key: string): Set<string> {
-  const ids = new Set<string>();
-  for (const value of values) {
-    const node = record(value);
-    if (
-      typeof node[key] !== 'string' ||
-      !(node[key] as string).trim() ||
-      ids.has(node[key] as string)
-    ) {
-      throw shellError(() => shellText('messages.jsonNodeOrEdgeIdsAreMissingOrDuplicated'));
-    }
-    ids.add(node[key] as string);
-  }
-  return ids;
-}
-function validateGraph(document: NativeRecord, kind: 'api' | 'flow'): NativeRecord {
-  const nodes = document.nodes as unknown[];
-  const edges = document.edges as unknown[];
-  if (!Array.isArray(nodes) || !Array.isArray(edges))
-    throw shellError(() => shellText('messages.theJsonIsMissingNodesOrEdges'));
-  if (kind === 'flow') {
-    for (const key of ['variables', 'stages', 'roles', 'organizes']) {
-      if (document[key] === undefined) continue;
-      if (!Array.isArray(document[key]))
-        throw shellError(() => shellText('messages.invalidWorkflowJsonContextFormat'));
-      for (const row of document[key] as unknown[]) record(row);
-    }
-  }
-  const ids = graphIds(nodes, 'id');
-  if (kind === 'flow' && Array.isArray(document.groups)) {
-    for (const id of graphIds(document.groups, 'id')) {
-      if (ids.has(id)) throw shellError(() => shellText('messages.duplicateJsonNodeOrGroupId'));
-      ids.add(id);
-    }
-  }
-  graphIds(edges, 'id');
-  for (const value of nodes) {
-    const node = record(value);
-    if (kind === 'api') {
-      if (
-        typeof node.kind !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(NODE_CONTRACTS, node.kind) ||
-        typeof node.label !== 'string' ||
-        !node.config ||
-        typeof node.config !== 'object' ||
-        Array.isArray(node.config)
-      ) {
-        throw shellError(() => shellText('messages.invalidApiJsonNodeFormat'));
-      }
-      const position = record(node.position);
-      if (!Number.isFinite(position.x) || !Number.isFinite(position.y))
-        throw shellError(() => shellText('messages.invalidApiJsonNodePosition'));
-    } else if (
-      typeof node.type !== 'string' ||
-      !(FLOW_NODE_TYPES as readonly string[]).includes(node.type) ||
-      !node.properties ||
-      typeof node.properties !== 'object' ||
-      Array.isArray(node.properties) ||
-      !Number.isFinite(node.x) ||
-      !Number.isFinite(node.y)
-    )
-      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeFormat'));
-  }
-  for (const value of edges) {
-    const edge = record(value);
-    const source = edge[kind === 'api' ? 'source' : 'startNodeId'];
-    const target = edge[kind === 'api' ? 'target' : 'endNodeId'];
-    if (typeof source !== 'string' || typeof target !== 'string') {
-      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
-    }
-  }
-  return document;
-}
-
 /** Decode only declared native JSON columns. Script/template strings stay opaque. */
 export function fileVersionToDocument<Kind extends FileVersionKind>(
   kind: Kind,
@@ -304,8 +226,6 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
       throw shellError(() => shellText('messages.thePageJsonHasNoBody'));
     }
     const doc = mergeLocodePageDraftToSchema(raw);
-    const validation = validatePageStaticDocument(doc, { checks: ['schema'] });
-    if (!validation.ok) throw shellError(() => shellText('messages.invalidPageJsonStructure'));
     return doc as unknown as Result;
   }
   if (kind === 'api') {
@@ -317,8 +237,6 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
     const flow = parseRecord(raw.dataOptDescJson);
     if (!Array.isArray(flow.nodes) || !Array.isArray(flow.edges))
       throw shellError(() => shellText('messages.theApiJsonIsMissingNodesOrEdges'));
-    graphIds(flow.nodes, 'id');
-    graphIds(flow.edges, 'id');
     const decoded = {
       ...raw,
       dataOptDescJson: flow,
@@ -327,10 +245,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
         : {}),
       ...('extProps' in raw && raw.extProps != null ? { extProps: parseRecord(raw.extProps) } : {}),
     };
-    return validateGraph(
-      backendDraftToGatewayDocument(decoded) as unknown as NativeRecord,
-      'api',
-    ) as Result;
+    return backendDraftToGatewayDocument(decoded) as unknown as Result;
   }
   if ('pageId' in raw || 'optApiId' in raw || raw.type === 'api-gateway' || 'body' in raw) {
     throw shellError(() => shellText('messages.theJsonObjectTypeDoesNotMatchTheCurrentWorkflow'));
@@ -352,27 +267,7 @@ export function fileVersionToDocument<Kind extends FileVersionKind>(
   if (!Array.isArray(data.nodeList) || !Array.isArray(data.transList)) {
     throw shellError(() => shellText('messages.theWorkflowJsonHasNoNodelistOrTranslist'));
   }
-  graphIds(data.nodeList, 'nodeId');
-  graphIds(data.transList, 'transId');
-  for (const value of data.nodeList) {
-    const node = record(value);
-    if (
-      typeof node.nodeType !== 'string' ||
-      !['A', 'C', 'D', 'S', 'E', 'F', 'R'].includes(node.nodeType)
-    ) {
-      throw shellError(() => shellText('messages.invalidWorkflowJsonNodeType'));
-    }
-  }
-  for (const value of data.transList) {
-    const edge = record(value);
-    if (typeof edge.startNodeId !== 'string' || typeof edge.endNodeId !== 'string') {
-      throw shellError(() => shellText('messages.jsonEdgeRequiresEndpointIds'));
-    }
-  }
-  return validateGraph(
-    backendFormatToFlowDocument(data) as unknown as NativeRecord,
-    'flow',
-  ) as Result;
+  return backendFormatToFlowDocument(data) as unknown as Result;
 }
 
 function documentFields(

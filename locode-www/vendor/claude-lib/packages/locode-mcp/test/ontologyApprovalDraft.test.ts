@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { generateOntologyApprovalDraft } from '../src/ontologyApprovalDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -67,8 +67,12 @@ const options = {
 
 test('approval graph is model-driven and validates against existing gateway contracts', () => {
   const result = generateOntologyApprovalDraft(model(), options);
-  const validation = validateGatewayApiStaticDocument(result.document);
-  assert.equal(validation.ok, true, JSON.stringify(validation));
+  const validation = validateGateway(result.document);
+  assert.equal(
+    validation.some((issue) => issue.level === 'error'),
+    false,
+    JSON.stringify(validation),
+  );
   const write = result.document.nodes.find((node) => node.id === 'writeState')!;
   assert.equal(write.config.runParams.targetState, 'accepted');
   assert.ok(write.config.runSql.includes('expense_record'));
@@ -92,7 +96,7 @@ test('approval graph is model-driven and validates against existing gateway cont
 test('fresh approval and recovery preserve guarded routes without resubmitting completed decisions', () => {
   for (const approvalResult of ['agree', 'reject'] as const) {
     const { document } = generateOntologyApprovalDraft(model(), { ...options, approvalResult });
-    assert.equal(validateGatewayApiStaticDocument(document).ok, true);
+    assert.equal(!validateGateway(document).some((issue) => issue.level === 'error'), true);
     const walk = (choices: Record<string, string>) => {
       const visited: string[] = [];
       let id = 'completedGate';
@@ -200,7 +204,7 @@ test('approval tool uses reviewed server model and preserves generation evidence
     const generated = (await executeLocodeArtifactTool(service, name, {
       moduleId: 'm',
       options,
-    })) as any;
+    })) as Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyApproval']>>;
     assert.equal(generated.designReviewId, 'r');
     assert.equal(generated.runnable, false);
     assert.equal(generated.document.id, options.apiId);

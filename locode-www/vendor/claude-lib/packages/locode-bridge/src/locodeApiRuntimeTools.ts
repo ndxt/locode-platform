@@ -19,11 +19,7 @@ import {
   type LocodeApiWriterContext,
 } from '@local/claude-code-agent-locode-mcp/browser';
 import { LOCODE_API_WRITER_AGENT } from './locodeApiWriterAgent.js';
-import {
-  normalizeGatewayApiDescription,
-  validateGatewayApiPersistedShape,
-  validateGatewayApiStaticDocument,
-} from '@shenbi/schema';
+import { normalizeGatewayApiDescription, validateDocument } from '@shenbi/schema';
 
 export const LOCODE_API_DELEGATE_TOOL_NAME = 'mcp__locode_api__delegate';
 export const LOCODE_API_CONTEXT_TOOL_NAME = 'mcp__locode_api__context';
@@ -419,30 +415,6 @@ export function createLocodeApiRuntimeToolFactory(
               (input as { api: Record<string, unknown> }).api,
             );
             await assertApi(api, bound.order);
-            const preflight = validateGatewayApiStaticDocument(api);
-            if (!preflight.ok) {
-              const errors = preflight.issues.filter((issue) => issue.severity === 'error');
-              return failure(
-                'API candidate failed static validation before the local write. Correct the reported rules and targets while preserving the bound identity and complete contract. Canonical validation/diff and runtime acceptance remain separate.',
-                'LOCODE_API_CANDIDATE_INVALID',
-                {
-                  ...receipt(bound),
-                  checkedCategories: preflight.checkedCategories,
-                  issueCount: errors.length,
-                  issuesTruncated: errors.length > 8,
-                  issues: errors.slice(0, 8).map((issue) => ({
-                    ruleId: issue.ruleId,
-                    category: issue.category,
-                    ...(issue.target ? { target: issue.target.slice(0, 512) } : {}),
-                    ...(typeof issue.expected === 'number' || typeof issue.expected === 'boolean'
-                      ? { expected: issue.expected }
-                      : typeof issue.expected === 'string'
-                        ? { expected: issue.expected.slice(0, 256) }
-                        : {}),
-                  })),
-                },
-              );
-            }
             const source = `${JSON.stringify(api, null, 2)}\n`;
             if (source.length > 2 * 1024 * 1024)
               return failure(
@@ -491,6 +463,7 @@ export function createLocodeApiRuntimeToolFactory(
                 ...receipt(bound),
                 repairsRemaining: 3 - bound.submissions,
                 postWriteWarnings: committed.postWriteWarnings,
+                diagnostics: validateDocument({ kind: 'api', content: api }),
               },
               ...(!committed.postWriteWarnings.some(
                 (warning) => warning.code === 'SKILL_REFRESH_FAILED',
@@ -600,8 +573,6 @@ function receipt(bound: BoundApi, runId?: string) {
 }
 
 async function assertApi(api: Record<string, unknown>, order: LocodeApiWriterWorkOrder) {
-  const shapeIssues = validateGatewayApiPersistedShape(api);
-  if (shapeIssues.length) throw new Error(shapeIssues[0]!.message);
   const meta = record(api.meta);
   if (
     !meta ||
@@ -612,15 +583,8 @@ async function assertApi(api: Record<string, unknown>, order: LocodeApiWriterWor
   )
     throw new Error('API identity/name/module differs from the bound work order.');
   const nodes = Array.isArray(api.nodes) ? api.nodes : [];
-  const starts = nodes.filter((node) => record(node)?.kind === 'start');
-  if (
-    starts.length !== 1 ||
-    nodes.some((node) => !order.nodeKinds.includes(String(record(node)?.kind)))
-  )
-    throw new Error('API contains an unselected node contract or has no unique start node.');
-  const config = record(record(starts[0])?.config);
-  if (!config || config.httpMethod !== order.request.method || config.path !== order.request.path)
-    throw new Error('API request method/path differs from the reviewed contract.');
+  if (nodes.some((node) => !order.nodeKinds.includes(String(record(node)?.kind))))
+    throw new Error('API contains a node contract outside the bound work order.');
   if (
     meta.routeUrl !== order.request.path ||
     meta.taskType !==

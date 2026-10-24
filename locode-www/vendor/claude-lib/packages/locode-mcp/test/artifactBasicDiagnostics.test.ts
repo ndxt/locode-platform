@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { validateDocument } from '@shenbi/schema';
 import type { LocodeArtifactInput } from '../src/types.js';
 
 function service() {
@@ -24,20 +25,21 @@ test('basic artifact errors locate the exact field without echoing or changing r
   const original = structuredClone(artifacts);
   const result = service().validateArtifacts(artifacts);
   assert.equal(result.ok, false);
-  for (const [artifactIndex, code, target] of [
-    [0, 'ARTIFACT_API_TYPE_INVALID', '/content/type'],
-    [1, 'ARTIFACT_PAGE_BODY_REQUIRED', '/content/body'],
-    [2, 'ARTIFACT_CONTENT_INVALID', '/content'],
-    [3, 'ARTIFACT_ID_REQUIRED', '/content/id'],
-    [3, 'ARTIFACT_NAME_REQUIRED', '/content/name'],
-    [4, 'ARTIFACT_FLOW_TYPE_INVALID', '/content/type'],
-  ] as const) {
-    assert.ok(
-      result.issues.some(
-        (issue) =>
-          issue.artifactIndex === artifactIndex && issue.code === code && issue.target === target,
-      ),
-      `${code} at ${target}`,
+  assert.ok(
+    result.issues.some(
+      (issue) =>
+        issue.artifactIndex === 2 &&
+        issue.code === 'ARTIFACT_CONTENT_INVALID' &&
+        issue.target === '/content',
+    ),
+  );
+  for (const [artifactIndex, artifact] of artifacts.entries()) {
+    assert.deepEqual(
+      result.diagnostics?.find((entry) => entry.artifactIndex === artifactIndex)?.issues,
+      validateDocument({
+        kind: artifact.fileType as 'api' | 'page' | 'mobile' | 'flow',
+        content: artifact.content,
+      }),
     );
   }
   assert.deepEqual(artifacts, original);
@@ -71,25 +73,32 @@ test('document and code-page basic errors retain their source and field distinct
   }
 });
 
-test('existing dedicated page and Gateway rules still keep their own codes and targets', () => {
-  const result = service().validateArtifacts([
+test('definition reports use the same shared issues and never change operation validity', () => {
+  const artifacts: LocodeArtifactInput[] = [
     {
       fileType: 'page',
       content: {
         id: 'page1',
         name: 'Page',
-        body: { id: 'body1', component: 'TextArea', props: {} },
+        body: { id: 'hidden', component: 'Container', if: false },
       },
     },
     {
       fileType: 'api',
       content: { id: 'api1', name: 'API', type: 'api-gateway', nodes: [], edges: [] },
     },
-  ]);
-  assert.ok(
-    result.issues.some((issue) => issue.code === 'component-textarea-standalone' && issue.target),
-  );
-  assert.ok(
-    result.issues.some((issue) => issue.code === 'start-node-count-invalid' && issue.target),
+  ];
+  const result = service().validateArtifacts(artifacts);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.issues, []);
+  assert.deepEqual(
+    result.diagnostics,
+    artifacts.map((artifact, artifactIndex) => ({
+      artifactIndex,
+      issues: validateDocument({
+        kind: artifact.fileType as 'page' | 'api',
+        content: artifact.content,
+      }),
+    })),
   );
 });

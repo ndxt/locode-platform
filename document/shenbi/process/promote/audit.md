@@ -112,7 +112,7 @@ Skill 当前只描述 [view-flow 参数](../../../../locode-www/skills/locode-ap
 
 [approval-flow.flow.json](../../../../locode-www/skills/locode-flow/references/examples/approval-flow.flow.json) 5–12 无 moduleId，50–52 有未经当前上下文证明的 `initiatorUnit`、非法原生角色类别 `R`、固定 `attendance-approver`；94/135/176 有 `hasRole(...)`。本轮未在原生流程表达式中找到相应函数，标为未验证示例，不能直接宣称可运行。
 
-[flow-document-schema.md](../../../../locode-www/skills/locode-flow/references/flow-document-schema.md) 62/153 有相同旧表达式/角色询问方式；[validate-flow-json.mjs](../../../../locode-www/skills/locode-flow/scripts/validate-flow-json.mjs) 211–225 只检查 roleType/字段存在，未核原生类别、真实编码与表达式语义。这解释了“Skill 校验通过”为什么仍可能带着错误示例。
+[flow-document-schema.md](../../../../locode-www/skills/locode-flow/references/flow-document-schema.md) 62/153 有相同旧表达式/角色询问方式；历史脚本 `validate-flow-json.mjs`（已删除）211–225 当时只检查 roleType/字段存在，未核原生类别、真实编码与表达式语义。这解释了历史“Skill 校验通过”为什么仍可能带着错误示例。当前 Skill 校验已统一调用 schema 规则产物，定义问题只作提醒。
 
 ## 精简 API 与专门场景
 
@@ -122,7 +122,7 @@ Skill 当前只描述 [view-flow 参数](../../../../locode-www/skills/locode-ap
 
 发现的其他漂移：[job-context 用法](../../../../locode-www/skills/locode-api/references/usage/gateway-data-hub/job-context.md) 16 使用 `dataSync` 例子，而 [DDE governance 说明](../../../dde/Description/governance.md) 173 明确未注册该算子；schema-inspect [用法](../../../../locode-www/skills/locode-api/references/usage/gateway-data-hub/schema-inspect.md) 的基础输出缺增强字段示例。governance 文档 152 的旧数量与本轮四源检查数量不一致，应标历史分母或引用检查入口。
 
-另有直接影响修错回路的冲突：[validate-api-json.mjs](../../../../locode-www/skills/locode-api/scripts/validate-api-json.mjs) 491 对 POST/PUT body 引用错误仍提示使用 upstream script node；[sql-query-base.md](../../../../locode-www/skills/locode-api/references/recipes/sql-query-base.md) 53–56 已要求优先原生 define-data/assignment。这种诊断与默认禁用 Script 的原则相矛盾，现有生成引用/内容检查没有检出，说明需要诊断语义回归。
+另有历史修错回路冲突：旧 `validate-api-json.mjs`（已删除）491 对 POST/PUT body 引用错误曾提示使用 upstream script node；[sql-query-base.md](../../../../locode-www/skills/locode-api/references/recipes/sql-query-base.md) 53–56 已要求优先原生 define-data/assignment。这种旧诊断与默认禁用 Script 的原则相矛盾，说明诊断语义也需要回归验证。
 
 工作流 API 和治理 API 宜先加入现有 recipes，避免顶层 Skill 膨胀和重复规则。是否拆独立 Skill 要由场景数量、发现准确性和上下文数据决定，不能只因“属于典型场景”就新增一套工具/引擎。
 

@@ -7,9 +7,20 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
 - In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
-- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report completion only after the command exits, and include every issue from its report.
 
-## Machine-Checked Rules
+## Shared machine checks
+
+The only executable definition checks are schema validateDocument, distributed in the locode Skill's
+`scripts/document-validation.mjs`. Run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <path>`.
+All issues are reported; no result is hidden and no issue prevents saving or publication. Exit 0 means
+the inspection completed, not that the report is empty. IO/JSON failures return a nonzero exit.
+No separate domain validator, rule switch or cross-file type-inference checker is maintained.
+
+## Manual authoring and runtime review
+
+The following guidance informs authored behavior and actual runtime review. It is not an additional
+list of machine-enforced rules. Follow the selected current component/node/action contract.
 
 - API JSON must parse.
 - API must be an object.

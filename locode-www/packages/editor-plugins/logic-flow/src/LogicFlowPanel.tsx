@@ -161,9 +161,9 @@ export interface ActionFlowDef {
 }
 
 export interface LogicFlowDiagnosticProjection {
-  methodErrorCount?: Record<string, number> | undefined;
-  actionErrorCount?: Record<string, Record<string, number>> | undefined;
-  fieldErrorCount?: Record<string, Record<string, Record<string, number>>> | undefined;
+  methodIssueCount?: Record<string, number> | undefined;
+  actionIssueCount?: Record<string, Record<string, number>> | undefined;
+  fieldIssueCount?: Record<string, Record<string, Record<string, number>>> | undefined;
   fieldFirstMessage?: Record<string, Record<string, Record<string, string>>> | undefined;
   firstActionPathByMethod?: Record<string, string> | undefined;
 }
@@ -1041,8 +1041,8 @@ function SubChainLane({
   isPrimary,
   flowId,
   parentActionPath,
-  actionErrorCountMap,
-  fieldErrorCountMap,
+  actionIssueCountMap,
+  fieldIssueCountMap,
   fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
@@ -1062,8 +1062,8 @@ function SubChainLane({
   isPrimary: boolean;
   flowId?: string | undefined;
   parentActionPath: string;
-  actionErrorCountMap?: Record<string, number> | undefined;
-  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  actionIssueCountMap?: Record<string, number> | undefined;
+  fieldIssueCountMap?: Record<string, Record<string, number>> | undefined;
   fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
@@ -1145,8 +1145,8 @@ function SubChainLane({
                           index={idx}
                           {...(flowId ? { flowId } : {})}
                           actionPath={actionPath}
-                          actionErrorCountMap={actionErrorCountMap}
-                          fieldErrorCountMap={fieldErrorCountMap}
+                          actionIssueCountMap={actionIssueCountMap}
+                          fieldIssueCountMap={fieldIssueCountMap}
                           fieldFirstMessageMap={fieldFirstMessageMap}
                           nested
                           isActive={selectedNestedActionPath === actionPath}
@@ -1270,14 +1270,14 @@ function InlineActionSetter({
   action,
   contract,
   onChange,
-  fieldErrorCount,
+  fieldIssueCount,
   fieldFirstMessage,
   pluginContext,
 }: {
   action: Action;
   contract: ActionContract | undefined;
   onChange: (newAction: Action) => void;
-  fieldErrorCount?: Record<string, number> | undefined;
+  fieldIssueCount?: Record<string, number> | undefined;
   fieldFirstMessage?: Record<string, string> | undefined;
   pluginContext?: PluginContext | undefined;
 }) {
@@ -1362,22 +1362,22 @@ function InlineActionSetter({
         const val = (action as any)[param.name] ?? param.default ?? '';
         const scopedSuggestions = getScopedSuggestions(action.type, param.name, schema);
         const useScopedSuggest = scopedSuggestions !== null;
-        const currentFieldErrorCount = fieldErrorCount?.[param.name] ?? 0;
-        const currentFieldErrorMessage = fieldFirstMessage?.[param.name];
-        const hasFieldError = currentFieldErrorCount > 0;
-        const fieldClassName = hasFieldError
+        const currentFieldIssueCount = fieldIssueCount?.[param.name] ?? 0;
+        const currentFieldIssueMessage = fieldFirstMessage?.[param.name];
+        const hasFieldIssue = currentFieldIssueCount > 0;
+        const fieldClassName = hasFieldIssue
           ? 'af-setter__field af-setter__field--error'
           : 'af-setter__field';
-        const inputErrorClass = hasFieldError ? 'af-setter__input--error' : '';
+        const inputErrorClass = hasFieldIssue ? 'af-setter__input--error' : '';
         return (
           <div key={param.name} className={fieldClassName}>
             <div className="af-setter__field-header">
               <span className="af-setter__field-label">{param.name}</span>
               {param.required && <span className="af-setter__field-required">*</span>}
               <span className="af-setter__field-desc">{param.description}</span>
-              {hasFieldError ? (
+              {hasFieldIssue ? (
                 <span className="af-setter__field-badge">
-                  {currentFieldErrorCount > 99 ? '99+' : currentFieldErrorCount}
+                  {currentFieldIssueCount > 99 ? '99+' : currentFieldIssueCount}
                 </span>
               ) : null}
             </div>
@@ -1396,7 +1396,7 @@ function InlineActionSetter({
               <select
                 value={String(val)}
                 onChange={(e) => onChange({ ...action, [param.name]: e.target.value } as Action)}
-                className={`af-setter__select${hasFieldError ? ' af-setter__select--error' : ''}`}
+                className={`af-setter__select${hasFieldIssue ? ' af-setter__select--error' : ''}`}
               >
                 {param.enum.map((opt) => (
                   <option key={String(opt.value)} value={String(opt.value)}>
@@ -1501,7 +1501,7 @@ function InlineActionSetter({
                 value={String(val)}
                 methods={Object.keys(schema?.methods ?? {})}
                 onChange={(methodName) => onChange({ ...action, name: methodName } as Action)}
-                className={`af-setter__expr-input${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
+                className={`af-setter__expr-input${hasFieldIssue ? ' af-setter__expr-input--error' : ''}`}
                 ariaLabel={`${action.type}.${param.name}`}
                 placeholder={param.description || param.name}
               />
@@ -1586,7 +1586,7 @@ function InlineActionSetter({
                 }}
                 singleLine={true}
                 placeholder={param.description || param.name}
-                className={`af-setter__expr-input ${ACTION_EXPRESSION_FOCUS_EXPAND_CLASS}${hasFieldError ? ' af-setter__expr-input--error' : ''}`}
+                className={`af-setter__expr-input ${ACTION_EXPRESSION_FOCUS_EXPAND_CLASS}${hasFieldIssue ? ' af-setter__expr-input--error' : ''}`}
               />
             ) : (
               <input
@@ -1607,8 +1607,8 @@ function InlineActionSetter({
                 placeholder={param.description || param.name}
               />
             )}
-            {hasFieldError && currentFieldErrorMessage ? (
-              <div className="af-setter__field-error-message">{currentFieldErrorMessage}</div>
+            {hasFieldIssue && currentFieldIssueMessage ? (
+              <div className="af-setter__field-error-message">{currentFieldIssueMessage}</div>
             ) : null}
           </div>
         );
@@ -1636,8 +1636,8 @@ function ActionCard({
   actionUid,
   flowId,
   actionPath,
-  actionErrorCountMap,
-  fieldErrorCountMap,
+  actionIssueCountMap,
+  fieldIssueCountMap,
   fieldFirstMessageMap,
   isBreakpoint,
   onToggleBreakpoint,
@@ -1660,8 +1660,8 @@ function ActionCard({
   actionUid?: string | undefined;
   flowId?: string | undefined;
   actionPath?: string | undefined;
-  actionErrorCountMap?: Record<string, number> | undefined;
-  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  actionIssueCountMap?: Record<string, number> | undefined;
+  fieldIssueCountMap?: Record<string, Record<string, number>> | undefined;
   fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   isBreakpoint?: ((actionKey: string) => boolean) | undefined;
   onToggleBreakpoint?: ((actionKey: string) => void) | undefined;
@@ -1684,8 +1684,8 @@ function ActionCard({
   const consoleLogActive = debugActionKey ? Boolean(isConsoleLogEnabled?.(debugActionKey)) : false;
   const executing = Boolean(debugActionKey && currentActionKey === debugActionKey);
   const resolvedActionPath = actionPath ?? String(index);
-  const errorCount = actionErrorCountMap?.[resolvedActionPath] ?? 0;
-  const hasError = errorCount > 0;
+  const issueCount = actionIssueCountMap?.[resolvedActionPath] ?? 0;
+  const hasIssue = issueCount > 0;
   const cssVars = { '--af-accent': meta.color } as React.CSSProperties;
 
   // Derive sub-chain mutation handlers from onChange so they work at ANY nesting depth.
@@ -1731,7 +1731,7 @@ function ActionCard({
   const cardClasses = [
     'af-card',
     isActive && 'af-card--active',
-    hasError && 'af-card--error',
+    hasIssue && 'af-card--error',
     executing && 'af-card--executing',
     nested && 'af-card--nested',
     isOverlay && 'af-card--overlay',
@@ -1767,8 +1767,8 @@ function ActionCard({
           </span>
           <span className="af-card__summary">{summary}</span>
         </div>
-        {hasError ? (
-          <span className="af-card__error-badge">{errorCount > 99 ? '99+' : errorCount}</span>
+        {hasIssue ? (
+          <span className="af-card__error-badge">{issueCount > 99 ? '99+' : issueCount}</span>
         ) : null}
         {debugActionKey && onToggleBreakpoint && !isOverlay && (
           <button
@@ -1826,7 +1826,7 @@ function ActionCard({
               action={action}
               contract={contract}
               onChange={onChange}
-              fieldErrorCount={fieldErrorCountMap?.[resolvedActionPath]}
+              fieldIssueCount={fieldIssueCountMap?.[resolvedActionPath]}
               fieldFirstMessage={fieldFirstMessageMap?.[resolvedActionPath]}
               pluginContext={pluginContext}
             />
@@ -1863,8 +1863,8 @@ function ActionCard({
                     onChangeAction={makeChangeAction?.(def.name)}
                     {...(flowId ? { flowId } : {})}
                     parentActionPath={actionPath ?? String(index)}
-                    actionErrorCountMap={actionErrorCountMap}
-                    fieldErrorCountMap={fieldErrorCountMap}
+                    actionIssueCountMap={actionIssueCountMap}
+                    fieldIssueCountMap={fieldIssueCountMap}
                     fieldFirstMessageMap={fieldFirstMessageMap}
                     isBreakpoint={isBreakpoint}
                     onToggleBreakpoint={onToggleBreakpoint}
@@ -1897,8 +1897,8 @@ export function SortableActionCard({
   onInsertInSubChain,
   onDeleteInSubChain,
   onChange,
-  actionErrorCountMap,
-  fieldErrorCountMap,
+  actionIssueCountMap,
+  fieldIssueCountMap,
   fieldFirstMessageMap,
   flowId,
   actionPath,
@@ -1918,8 +1918,8 @@ export function SortableActionCard({
   onInsertInSubChain?: ((subChainName: string, subIndex: number, type: string) => void) | undefined;
   onDeleteInSubChain?: ((subChainName: string, subIndex: number) => void) | undefined;
   onChange?: ((newAction: Action) => void) | undefined;
-  actionErrorCountMap?: Record<string, number> | undefined;
-  fieldErrorCountMap?: Record<string, Record<string, number>> | undefined;
+  actionIssueCountMap?: Record<string, number> | undefined;
+  fieldIssueCountMap?: Record<string, Record<string, number>> | undefined;
   fieldFirstMessageMap?: Record<string, Record<string, string>> | undefined;
   flowId?: string | undefined;
   actionPath: string;
@@ -1952,8 +1952,8 @@ export function SortableActionCard({
         onInsertInSubChain={onInsertInSubChain}
         onDeleteInSubChain={onDeleteInSubChain}
         onChange={onChange}
-        actionErrorCountMap={actionErrorCountMap}
-        fieldErrorCountMap={fieldErrorCountMap}
+        actionIssueCountMap={actionIssueCountMap}
+        fieldIssueCountMap={fieldIssueCountMap}
         fieldFirstMessageMap={fieldFirstMessageMap}
         {...(flowId ? { flowId } : {})}
         actionPath={actionPath}
@@ -2228,14 +2228,14 @@ export function LogicOverlay({
   );
   const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
   const selectedMethodKey = selectedFlow?.category === 'method' ? selectedFlow.name : undefined;
-  const selectedMethodErrorCount = selectedMethodKey
-    ? (diagnostics?.methodErrorCount?.[selectedMethodKey] ?? 0)
+  const selectedMethodIssueCount = selectedMethodKey
+    ? (diagnostics?.methodIssueCount?.[selectedMethodKey] ?? 0)
     : 0;
-  const selectedActionErrorCountMap = selectedMethodKey
-    ? (diagnostics?.actionErrorCount?.[selectedMethodKey] ?? {})
+  const selectedActionIssueCountMap = selectedMethodKey
+    ? (diagnostics?.actionIssueCount?.[selectedMethodKey] ?? {})
     : {};
-  const selectedFieldErrorCountMap = selectedMethodKey
-    ? (diagnostics?.fieldErrorCount?.[selectedMethodKey] ?? {})
+  const selectedFieldIssueCountMap = selectedMethodKey
+    ? (diagnostics?.fieldIssueCount?.[selectedMethodKey] ?? {})
     : {};
   const selectedFieldFirstMessageMap = selectedMethodKey
     ? (diagnostics?.fieldFirstMessage?.[selectedMethodKey] ?? {})
@@ -2495,13 +2495,13 @@ export function LogicOverlay({
           <div className="action-flow__header-left">
             <CategoryIcon category={selectedFlow.category} />
             <h3
-              className={`action-flow__header-title${selectedMethodErrorCount > 0 ? ' action-flow__header-title--error' : ''}`}
+              className={`action-flow__header-title${selectedMethodIssueCount > 0 ? ' action-flow__header-title--error' : ''}`}
             >
               {selectedFlow.name}
             </h3>
-            {selectedMethodErrorCount > 0 ? (
+            {selectedMethodIssueCount > 0 ? (
               <span className="action-flow__header-error-badge">
-                {selectedMethodErrorCount > 99 ? '99+' : selectedMethodErrorCount}
+                {selectedMethodIssueCount > 99 ? '99+' : selectedMethodIssueCount}
               </span>
             ) : null}
           </div>
@@ -2655,8 +2655,8 @@ export function LogicOverlay({
                             b[index] = newAction;
                             patchFlowBody(b);
                           }}
-                          actionErrorCountMap={selectedActionErrorCountMap}
-                          fieldErrorCountMap={selectedFieldErrorCountMap}
+                          actionIssueCountMap={selectedActionIssueCountMap}
+                          fieldIssueCountMap={selectedFieldIssueCountMap}
                           fieldFirstMessageMap={selectedFieldFirstMessageMap}
                           {...(debugFlowId ? { flowId: debugFlowId } : {})}
                           actionPath={String(index)}

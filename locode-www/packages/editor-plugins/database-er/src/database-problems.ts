@@ -1,5 +1,6 @@
+import type { ValidationIssue } from '@shenbi/schema';
 import { collectDraftTableDefinitionIssues, type DraftTableDefinitionIssue } from '@shenbi/schema';
-import type { DiagnosticProviderContribution, EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { DiagnosticProviderContribution } from '@shenbi/editor-plugin-api';
 import { erText } from './i18n';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import {
@@ -153,7 +154,7 @@ export function getDatabaseProblemDescription(problem: DatabaseTableProblem): st
     : getDatabaseProblemLabel(problem);
 }
 
-export function isDatabaseProblemDiagnostic(diagnostic: EditorDiagnostic): boolean {
+export function isDatabaseProblemDiagnostic(diagnostic: ValidationIssue): boolean {
   return diagnostic.code.startsWith(DIAGNOSTIC_CODE_PREFIX);
 }
 
@@ -221,19 +222,17 @@ export function createDatabaseProblemsProvider(
     provide: ({ file }) =>
       reports.getReport(file.id).tables.flatMap((table) =>
         table.problems.map(
-          (problem): EditorDiagnostic => ({
-            id: `${file.id}:${table.key}:${problem.code}:${'columnIndex' in problem ? problem.columnIndex : ''}`,
+          (problem): ValidationIssue => ({
             level: 'error',
             code: `${DIAGNOSTIC_CODE_PREFIX}${problem.code}`,
-            get message() {
-              return getDatabaseProblemDescription(problem);
+            messageKey: 'validation.reportText',
+            get params() {
+              return { text: getDatabaseProblemDescription(problem) };
             },
-            file,
-            anchors: { fileId: file.id, nodeId: table.nodeId },
-            chain: {
-              reference: table.tableName,
-              scope: table.resourceName,
-              page: file.name ?? file.id,
+            target: {
+              path: '',
+              nodeId: table.nodeId,
+              fieldKey: 'columnIndex' in problem ? String(problem.columnIndex ?? '') : problem.code,
             },
           }),
         ),

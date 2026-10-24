@@ -52,30 +52,20 @@ describe('StatusBar', () => {
 
   it('omits diagnostic summaries and background progress without removing their stored state', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
-      'provider.page': [
+      document: [
         {
-          id: 'diag-error',
+          code: 'error',
           level: 'error',
-          code: 'TEST_ERROR',
-          message: 'error',
-          file: { id: 'page-1', type: 'page', name: 'Page 1' },
-          chain: {
-            reference: 'state.loading',
-            scope: 'method:query',
-            page: 'Page 1',
-          },
+          messageKey: 'validation.reportText',
+          params: { text: 'error' },
+          target: { path: '' },
         },
         {
-          id: 'diag-warning',
+          code: 'warning',
           level: 'warning',
-          code: 'TEST_WARNING',
-          message: 'warning',
-          file: { id: 'page-1', type: 'page', name: 'Page 1' },
-          chain: {
-            reference: 'params.id',
-            scope: 'method:query',
-            page: 'Page 1',
-          },
+          messageKey: 'validation.reportText',
+          params: { text: 'warning' },
+          target: { path: '' },
         },
       ],
     });

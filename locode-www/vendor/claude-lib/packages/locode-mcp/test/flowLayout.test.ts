@@ -5,7 +5,6 @@ import { LocodeMultiApplicationRuntime } from '../src/multiApplicationRuntime.js
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from '../src/flowDraft.js';
 import { LOCODE_FLOW_LAYOUT_TOOL_NAME, LOCODE_TOOLS } from '../src/toolDefinitions.js';
-import { createStageRecord, MemoryStageRepository } from '../src/stageRepository.js';
 import {
   inspectWorkflowLayout,
   type WorkflowLayoutDocument,
@@ -21,29 +20,8 @@ for (const fixture of workflowLayoutCases) {
   test(`portable and MCP geometry agree: ${fixture.name}`, () => {
     assert.deepEqual(inspectWorkflowLayout(fixture.document), inspectPortable(fixture.document));
   });
-  if (fixture.codes.includes('FLOW_LAYOUT_EDGE_NODE_HIT')) {
-    test(`new draft validation rejects node penetration: ${fixture.name}`, () => {
-      const validation = service().validateArtifacts([
-        { fileType: 'flow', content: fixture.document },
-      ]);
-      assert.ok(
-        validation.issues.some(
-          (issue) => issue.code === 'FLOW_LAYOUT_EDGE_NODE_HIT' && issue.severity === 'error',
-        ),
-      );
-    });
-  }
   if (fixture.codes.includes('FLOW_LAYOUT_INVALID_ELEMENT_METADATA')) {
-    test(`MCP rejects invalid ownership: ${fixture.name}`, async () => {
-      const validation = service().validateArtifacts([
-        { fileType: 'flow', content: fixture.document },
-      ]);
-      assert.ok(
-        validation.issues.some(
-          (issue) =>
-            issue.code === 'FLOW_LAYOUT_INVALID_ELEMENT_METADATA' && issue.severity === 'error',
-        ),
-      );
+    test(`explicit flow_layout rejects invalid ownership: ${fixture.name}`, async () => {
       const runtime = new LocodeMultiApplicationRuntime({
         fetchImpl: async () => {
           throw new Error('Invalid ownership must not access the backend');
@@ -89,6 +67,7 @@ const document = () => ({
   ],
   layout: { version: 1 as const, direction: 'vertical' as const, engineVersion: 'fixture' },
 });
+
 const service = () =>
   new LocodeArtifactService({ applicationId: '__validation__', baseUrl: 'https://locode.example' });
 
@@ -330,88 +309,6 @@ test('tool schema rejects malformed ownership and unknown operations before trea
   }
 });
 
-test('new flow validation rejects overlapping nodes and missing paths instead of trusting layout hints', () => {
-  const good = document();
-  assert.equal(service().validateArtifacts([{ fileType: 'flow', content: good }]).ok, true);
-  const invalid = document();
-  invalid.nodes[1]!.x = 100;
-  invalid.nodes[1]!.y = 10;
-  const overlap = service().validateArtifacts([{ fileType: 'flow', content: invalid }]);
-  assert.ok(
-    overlap.issues.some(
-      (issue) => issue.code === 'FLOW_LAYOUT_NODE_OVERLAP' && issue.severity === 'error',
-    ),
-  );
-  const missing = { ...good, edges: good.edges.map((edge) => ({ ...edge, layout: undefined })) };
-  assert.ok(
-    service()
-      .validateArtifacts([{ fileType: 'flow', content: missing }])
-      .issues.some(
-        (issue) => issue.code === 'FLOW_LAYOUT_UNROUTED_EDGE' && issue.severity === 'error',
-      ),
-  );
-});
-
-test('context validation and staging gate new geometry but preserve existing drawings as warnings', async () => {
-  const invalid = document();
-  invalid.nodes[1]!.x = 100;
-  invalid.nodes[1]!.y = 10;
-  const before = JSON.stringify(invalid);
-  for (const existing of [false, true]) {
-    let writes = 0;
-    const host = new LocodeArtifactService({
-      projectGeneration: '7',
-      applicationId: 'app1',
-      baseUrl: 'https://locode.example',
-      fetchImpl: async (url, init) => {
-        if (init?.method && init.method !== 'GET') writes++;
-        const path = new URL(String(url)).pathname;
-        const file = {
-          id: 'workspace-file',
-          remoteId: 'flow1',
-          type: 'file',
-          fileType: 'flow',
-          name: '布局回归',
-          parentId: null,
-          createdAt: 1,
-          updatedAt: 1,
-        };
-        const data = path.endsWith('/snapshot')
-          ? {
-              mode: 'v2',
-              generation: '7',
-              revision: '1',
-              fileTree: {
-                version: 1,
-                applicationId: 'app1',
-                updatedAt: 1,
-                nodes: existing ? [file] : [],
-                tombstones: [],
-              },
-            }
-          : path.endsWith('/app/info/app1')
-            ? { generation: '7', applicationId: 'app1', topUnit: 'tenant' }
-            : [];
-        return new Response(JSON.stringify({ code: 0, data }), {
-          headers: { 'Content-Type': 'application/json' },
-        });
-      },
-    });
-    const artifacts = [{ fileType: 'flow' as const, fileId: 'flow1', content: invalid }];
-    const validation = await host.validateArtifactsWithContext(artifacts);
-    assert.equal(validation.ok, existing, JSON.stringify(validation));
-    const staged = await host.stageArtifacts(artifacts);
-    assert.equal(staged.ok, existing, JSON.stringify(staged));
-    assert.equal(Boolean(staged.stageId), existing);
-    assert.equal(
-      staged.issues.find((issue) => issue.code === 'FLOW_LAYOUT_NODE_OVERLAP')?.severity,
-      existing ? 'warning' : 'error',
-    );
-    assert.equal(writes, 0);
-  }
-  assert.equal(JSON.stringify(invalid), before);
-});
-
 test('backend transition layout and custom ports survive ID remapping without fabricating handles', () => {
   const source = document();
   const explicit = {
@@ -560,68 +457,4 @@ test('legacy container layout remains readable without materializing missing own
     { id: 'group-1', editorLayout: { version: 1, mode: 'auto', fixed: false } },
   ]);
   assert.deepEqual(rewritten.stages, backend.stages);
-});
-
-test('frozen create payload is geometrically checked while completed receipt replay stays idempotent', async () => {
-  const valid = document();
-  const invalid = document();
-  invalid.edges[0]!.layout.points = [
-    { x: 116, y: 32 },
-    { x: 116, y: 280 },
-  ];
-  assert.ok(inspectWorkflowLayout(invalid as never).edgeNodeHits > 0);
-  const repository = new MemoryStageRepository();
-  const record = createStageRecord({
-    id: 'frozen-layout',
-    kind: 'artifact',
-    applicationId: 'app1',
-    payload: [
-      {
-        input: { fileType: 'flow', content: valid },
-        fileId: 'flow1',
-        moduleId: 'business',
-        operation: 'create',
-      },
-    ],
-  });
-  record.preparedRequest = {
-    expectedGeneration: '7',
-    operations: [
-      {
-        kind: 'upsert',
-        fileType: 'flow',
-        draft: {
-          flowCode: 'flow1',
-          flowName: invalid.name,
-          moduleId: 'business',
-          flowJsonDesc: flowDocumentToBackendFormat(invalid),
-        },
-      },
-    ],
-  };
-  await repository.put(record);
-  let writes = 0;
-  const host = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    stageRepository: repository,
-    fetchImpl: async (_url, init) => {
-      if (init?.method && init.method !== 'GET') writes++;
-      return new Response(
-        JSON.stringify({
-          code: 0,
-          data: { generation: '7', applicationId: 'app1', topUnit: 'tenant' },
-        }),
-        { headers: { 'Content-Type': 'application/json' } },
-      );
-    },
-  });
-  await assert.rejects(() => host.commitStage(record.id), /FLOW_LAYOUT_EDGE_NODE_HIT/);
-  assert.equal(writes, 0);
-  record.state = 'completed';
-  record.result = { stageId: record.id, committed: [] };
-  await repository.update(record);
-  assert.equal((await host.commitStage(record.id)).replayed, true);
-  assert.equal(writes, 0);
 });

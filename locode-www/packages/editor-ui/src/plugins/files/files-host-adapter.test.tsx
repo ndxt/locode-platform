@@ -128,11 +128,14 @@ describe('files-host-adapter', () => {
     };
     const newBackend = {
       applicationId: 'new-app',
-      request: vi
-        .fn()
-        .mockResolvedValue([
-          { applicationId: 'new-app', moduleId: 'new-app_common', moduleName: '新应用通用模块' },
-        ]),
+      request: vi.fn().mockResolvedValue([
+        {
+          applicationId: 'new-app',
+          moduleId: 'new-app_common',
+          moduleName: '新应用通用模块',
+          moduleType: 'C',
+        },
+      ]),
     };
     const renderPanel = (backend: typeof newBackend | typeof oldBackend) => (
       <>{panel?.render({ environment: { pluginContext: { backend } } } as never)}</>
@@ -144,7 +147,12 @@ describe('files-host-adapter', () => {
     view.rerender(renderPanel(newBackend));
     await act(async () => {
       finishOldRequest([
-        { applicationId: 'old-app', moduleId: 'old-app_common', moduleName: '旧模块' },
+        {
+          applicationId: 'old-app',
+          moduleId: 'old-app_common',
+          moduleName: '旧模块',
+          moduleType: 'C',
+        },
       ]);
     });
     expect(screen.queryByLabelText('模型作用域模块')).not.toBeInTheDocument();

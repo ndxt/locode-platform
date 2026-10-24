@@ -182,7 +182,6 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.api.publication_state_changed"));
         }
-        ApiPublicationDigest.validate(apiDraft);
         String digest = ApiPublicationDigest.digest(apiDraft);
         if (expectedDraftDigest != null && !digest.equals(expectedDraftDigest)) {
             throw new ObjectException(409, I18nSupport.getMessage("error.api.publication_draft_changed"));

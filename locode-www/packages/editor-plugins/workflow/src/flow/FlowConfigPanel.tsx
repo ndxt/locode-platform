@@ -2,16 +2,14 @@ import { useCurrentLocale } from '@shenbi/i18n';
 import { workflowText, workflowErrorText, WorkflowUiError } from '../i18n';
 import { useEffect, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { CircleAlert, FileSliders } from 'lucide-react';
+import { FileSliders } from 'lucide-react';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { Field, SelectField } from '../components/FlowFields';
-import type { FlowValidationIssue } from '../types';
 
 interface FlowConfigPanelProps {
   pluginContext?: PluginContext | undefined;
   attrs: Record<string, unknown>;
   layoutDirection?: 'vertical' | 'horizontal' | undefined;
-  attrsIssues: FlowValidationIssue[];
   attrsIssueMap: Record<string, string>;
   onAttrsChange: (patch: Record<string, unknown>) => void;
   hasDocument: boolean;
@@ -32,28 +30,10 @@ const FLOW_LAYOUT_OPTIONS = [
   },
 ];
 
-function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
-  const locale = useCurrentLocale();
-  if (issues.length === 0) {
-    return null;
-  }
-  return (
-    <div className="flow-config__issues" role="status">
-      {issues.map((issue) => (
-        <div key={`${issue.field}-${issue.message}`} className="flow-config__issue">
-          <CircleAlert size={13} />
-          <span>{issue.message}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 export function FlowConfigPanel({
   attrs,
   layoutDirection,
   pluginContext,
-  attrsIssues,
   attrsIssueMap,
   onAttrsChange,
   hasDocument,
@@ -110,7 +90,6 @@ export function FlowConfigPanel({
         </div>
       </div>
       <div className="flow-inspector__section">
-        <InspectorIssueList issues={attrsIssues} />
         {Boolean(moduleError) && (
           <div role="alert">
             {workflowText('flowConfigPanel.FlowConfigPanel.failedToLoadBusinessModules2')}

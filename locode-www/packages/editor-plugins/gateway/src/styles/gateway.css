@@ -927,8 +927,7 @@
   white-space: nowrap;
 }
 
-.gateway-outline__badge,
-.gateway-context__badge {
+.gateway-outline__badge {
   min-width: 18px;
   height: 18px;
   padding: 0 5px;
@@ -954,10 +953,6 @@
   border-radius: 10px;
   background: var(--color-bg-panel);
   overflow: hidden;
-}
-
-.gateway-context__group--error {
-  border-color: color-mix(in srgb, #ef4444 38%, transparent);
 }
 
 .gateway-context__group-header {

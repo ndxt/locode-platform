@@ -1,7 +1,14 @@
+import { useDiagnosticStore } from '../store/diagnosticStore';
+import { formatValidationIssue } from '../diagnostics/validation-message';
 import { useTranslation } from '@shenbi/i18n';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import {
+  pointerSegments,
+  type ComponentContract,
+  type PageSchema,
+  type SchemaNode,
+} from '@shenbi/schema';
 import type {
   EventAssistNavigateTarget,
   EventAssistOpenRequest,
@@ -95,6 +102,20 @@ export function Inspector({
     return unsub;
   }, [pluginContext?.document]);
 
+  const validationFile = useDiagnosticStore((state) =>
+    activeFile?.id ? state.files[activeFile.id] : undefined,
+  );
+  const fieldErrors = useMemo(() => {
+    const errors: Record<string, string> = {};
+    if (!activeFile?.id || !selectedNode) return errors;
+    for (const issue of useDiagnosticStore.getState().getFileDiagnostics(activeFile.id)) {
+      if (issue.target.nodeId !== selectedNode.id || !issue.target.path.includes('/props/'))
+        continue;
+      const field = issue.target.fieldKey ?? pointerSegments(issue.target.path).at(-1);
+      if (field) errors[field] ??= formatValidationIssue(issue);
+    }
+    return errors;
+  }, [activeFile?.id, selectedNode, validationFile, t]);
   const renderContext = useMemo<InspectorTabRenderContext>(
     () => ({
       ...(activeFile ? { file: activeFile } : {}),
@@ -109,6 +130,7 @@ export function Inspector({
         ...(onSelectNode ? { onSelectNode } : {}),
       },
       editing: {
+        fieldErrors,
         ...(onPatchProps ? { onPatchProps } : {}),
         ...(onPatchChildren ? { onPatchChildren } : {}),
         ...(onPatchColumns ? { onPatchColumns } : {}),
@@ -125,6 +147,7 @@ export function Inspector({
     }),
     [
       activeFile,
+      fieldErrors,
       contract,
       eventAssistOpenRequest,
       handlePatchSchema,

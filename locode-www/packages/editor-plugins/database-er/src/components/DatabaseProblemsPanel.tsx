@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { ValidationIssue } from '@shenbi/schema';
+import { formatValidationIssue, validationIssueKey } from '@shenbi/editor-ui/validation';
 import { LocateFixed } from 'lucide-react';
 import { erText, useErLocale } from '../i18n';
 import {
@@ -19,7 +20,7 @@ export function DatabaseProblemsPanel({
 }: {
   reports: DatabaseProblems;
   fileId: string;
-  diagnostics?: readonly EditorDiagnostic[] | undefined;
+  diagnostics?: readonly ValidationIssue[] | undefined;
 }) {
   useErLocale();
   const report = useSyncExternalStore(
@@ -37,9 +38,7 @@ export function DatabaseProblemsPanel({
       requestId.current += 1;
     };
   }, [fileId, reports]);
-  const others = diagnostics.filter(
-    (diagnostic) => diagnostic.file.id === fileId && !isDatabaseProblemDiagnostic(diagnostic),
-  );
+  const others = diagnostics.filter((diagnostic) => !isDatabaseProblemDiagnostic(diagnostic));
   const locate = async (key: string) => {
     const request = ++requestId.current;
     setLocating(key);
@@ -136,9 +135,10 @@ export function DatabaseProblemsPanel({
         <div className="er-problems__file-issues">
           <strong>{erText('ui.tableProblemsOtherIssues', { count: others.length })}</strong>
           {others.map((diagnostic) => (
-            <p key={diagnostic.id}>
-              <span>{erText(`ui.tableProblemLevel_${diagnostic.level}`)}</span> {diagnostic.message}
-              {diagnostic.schemaPath ? <small>{diagnostic.schemaPath}</small> : null}
+            <p key={validationIssueKey(diagnostic)}>
+              <span>{erText(`ui.tableProblemLevel_${diagnostic.level}`)}</span>{' '}
+              {formatValidationIssue(diagnostic)}
+              {diagnostic.target.path ? <small>{diagnostic.target.path}</small> : null}
             </p>
           ))}
         </div>

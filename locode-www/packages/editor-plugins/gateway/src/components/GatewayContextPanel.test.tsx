@@ -12,25 +12,22 @@ afterEach(() => {
 });
 
 describe('GatewayContextPanel', () => {
-  it('hides static node diagnostics on context groups', () => {
+  it('shows context without repeating or regrouping the file problem report', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
       gateway: [
         {
-          id: 'diag-command-enum',
           level: 'error',
-          code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
-          message: '当前选择的数据不存在或无可用数据，请重新选择',
-          file: { id: 'api-1', type: 'api', name: 'demo.api.json' } as any,
-          anchors: {
-            fileId: 'api-1',
-            nodeId: 'query',
-            fieldKey: 'tableId',
-          },
-          chain: {
-            reference: 'api-1',
-            scope: 'gateway',
-            page: 'demo.api.json',
-          },
+          code: 'gateway.nodeConfigRequired',
+          messageKey: 'validation.gateway.nodeConfigRequired',
+          params: { node: 'query', field: 'tableId' },
+          target: { path: '/nodes/0/config/tableId', nodeId: 'query', fieldKey: 'tableId' },
+        },
+        {
+          level: 'error',
+          code: 'gateway.metaFieldRequired',
+          messageKey: 'validation.gateway.metaFieldRequired',
+          params: { field: 'routeUrl' },
+          target: { path: '/meta/routeUrl', fieldKey: 'routeUrl' },
         },
       ],
     });
@@ -60,6 +57,6 @@ describe('GatewayContextPanel', () => {
     expect(screen.getByText('在线节点上下文')).toBeInTheDocument();
     expect(document.querySelector('.gateway-context__badge')).toBeNull();
     expect(document.querySelector('.gateway-context__group--error')).toBeNull();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(1);
+    expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(2);
   });
 });

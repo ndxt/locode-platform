@@ -942,6 +942,7 @@ export interface FlowEdgeContextMenuState {
 }
 
 export interface FlowCanvasProps {
+  fileId?: string | undefined;
   layoutDirectionRequest?: { direction: FlowStageLayoutDirection; token: number } | undefined;
   documentSnapshot?: FlowDocumentSchema | undefined;
   nodes: FlowCanvasNode[];
@@ -969,7 +970,7 @@ export interface FlowCanvasProps {
     layout?: WorkflowDocumentLayout,
     canonicalDocument?: FlowDocumentSchema,
   ) => void;
-  onSelectElement: (selection: FlowSelection) => void;
+  onSelectElement: (selection: FlowSelection, reveal?: boolean) => void;
 }
 
 export interface FlowEdgeAddNodePayload {
@@ -980,6 +981,7 @@ export interface FlowEdgeAddNodePayload {
 }
 
 export interface FlowCanvasCallbacks {
+  fileId?: string | undefined;
   onEdgeRouteChange?: ((edgeId: string, points: FlowEdgeWaypoint[] | null) => void) | undefined;
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
@@ -992,6 +994,7 @@ export interface FlowCanvasCallbacks {
 }
 
 export interface FlowNodeConfigPanelProps {
+  fileId?: string | undefined;
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   selectedStage?: FlowStage | undefined;
@@ -1514,11 +1517,6 @@ export interface FlowInspectorState {
   onSelectedNodesDelete?: ((nodeIds: readonly string[]) => void) | undefined;
   onBranchRouteAdd?: ((branchNodeId: string) => void) | undefined;
   onBranchRouteRemove?: ((edgeId: string) => void) | undefined;
-}
-
-export interface FlowValidationIssue {
-  field: string;
-  message: string;
 }
 
 export interface FlowHistoryCacheEntry {

@@ -89,14 +89,12 @@ import {
   backendFormatToFlowDocument,
   extractFlowAttrs,
   flowDocumentToBackendFormat,
-  getFlowSaveBlockReason,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
   normalizeGatewayApiDescription,
-  validatePageStaticDocument,
   type PageSchema,
 } from '@shenbi/schema';
 import { LocodeApiClient, LocodeApiError } from './client';
@@ -1268,9 +1266,6 @@ function buildRecycleFile(
 }
 function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
   return isRecord(content) && content.type === 'api-gateway' && Array.isArray(content.nodes);
-}
-function isFlowDocument(content: unknown): content is FlowDocumentSchema {
-  return isRecord(content) && content.type === 'workflow-flow' && Array.isArray(content.nodes);
 }
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
   if (isRecord(content) && content.type === 'database-er-module-table-design') return node.name;
@@ -5865,24 +5860,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const scope = isRecord(model.scope) ? model.scope : {};
       let moduleId = scope.moduleId;
       if (!moduleId) {
-        const modules = await this.client.request<unknown>(
-          `/app/module/list/${encodeURIComponent(this.options.applicationId)}`,
-        );
-        if (!Array.isArray(modules))
-          throw shellError(() => shellText('messages.theApplicationModuleListHasAnInvalidFormat'));
-        const common = modules.filter(
-          (module) =>
-            isRecord(module) &&
-            module.applicationId === this.options.applicationId &&
-            module.moduleType === 'C' &&
-            typeof module.moduleId === 'string' &&
-            module.moduleId.trim(),
-        );
-        if (common.length !== 1)
-          throw shellError(() =>
-            shellText('messages.unableToIdentifyAUniqueGeneralModuleInThisApplication'),
-          );
-        moduleId = common[0]!.moduleId;
+        moduleId = await this.resolveCommonModuleId();
       }
       content = {
         $schema: 'locode.business-ontology/v1',
@@ -5902,6 +5880,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         'x-ontology-group': '',
       };
     }
+    if (fileType === 'flow') {
+      const flow = assertWorkflowFlowSaveIntent(content);
+      const attrs = flow.attrs as Record<string, unknown>;
+      const id = options?.id ?? (flow.id as string);
+      const moduleId =
+        typeof attrs.moduleId === 'string' && attrs.moduleId.trim()
+          ? attrs.moduleId
+          : await this.resolveCommonModuleId();
+      content = bindWorkflowFlowSaveIntent(flow, { id, moduleId });
+      options = { ...options, id };
+    }
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
       ...options,
       ...(isDocumentFileType(fileType)
@@ -5915,12 +5904,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return node;
     }
     if (isWorkspaceSyncedFileType(fileType)) {
-      if (
-        fileType === 'flow' &&
-        getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
-      ) {
-        return node;
-      }
       const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
         projectId,
@@ -5953,6 +5936,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     return node;
+  }
+  private async resolveCommonModuleId(): Promise<string> {
+    const modules = await this.client.request<unknown>(
+      `/app/module/list/${encodeURIComponent(this.options.applicationId)}`,
+    );
+    if (!Array.isArray(modules))
+      throw shellError(() => shellText('messages.theApplicationModuleListHasAnInvalidFormat'));
+    const common = modules.filter(
+      (module): module is Record<string, unknown> & { moduleId: string } =>
+        isRecord(module) &&
+        module.applicationId === this.options.applicationId &&
+        module.moduleType === 'C' &&
+        typeof module.moduleId === 'string' &&
+        Boolean(module.moduleId.trim()),
+    );
+    if (common.length !== 1)
+      throw shellError(() =>
+        shellText('messages.unableToIdentifyAUniqueGeneralModuleInThisApplication'),
+      );
+    return common[0]!.moduleId;
   }
   private loadRemoteWorkspaceFile(
     projectId: string,
@@ -6431,12 +6434,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
       content = normalizeGatewayApiDescription(content);
-    }
-    if (node?.type === 'file' && node.fileType === 'flow') {
-      const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
-      if (blockReason) {
-        throw new Error(blockReason);
-      }
     }
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
@@ -7029,17 +7026,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       if (renamedNode.type === 'file' && isWorkspaceSyncedFileType(renamedNode.fileType)) {
         const content = await this.baseVfs.readFile(projectId, nodeId);
-        const blockedFlow =
-          renamedNode.fileType === 'flow' &&
-          Boolean(getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined));
-        if (!blockedFlow) {
-          operation = await this.buildWorkspaceUpsertOperation(
-            projectId,
-            renamedNode,
-            content,
-            await this.loadDraftLink(projectId, nodeId),
-          );
-        }
+        operation = await this.buildWorkspaceUpsertOperation(
+          projectId,
+          renamedNode,
+          content,
+          await this.loadDraftLink(projectId, nodeId),
+        );
       }
       await this.queueWorkspaceOperations(projectId, [operation], { [nodeId]: localRevision });
       this.notifyWorkspace(projectId);
@@ -7121,12 +7113,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
         if (!isWorkspaceSyncedFileType(copiedNode.fileType)) continue;
         const content = await this.baseVfs.readFile(projectId, copiedNode.id);
-        if (
-          copiedNode.fileType === 'flow' &&
-          getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
-        ) {
-          continue;
-        }
         const pendingLink: LocodeDraftLink = {
           projectId,
           fileId: copiedNode.id,
@@ -8189,47 +8175,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       throw shellError(() => shellText('messages.onlyPagesOrApisCanBePublished'));
     }
     const content = await this.readFile(projectId, fileId);
-    if (node.fileType === 'api') {
-      const document = typeof content === 'string' ? JSON.parse(content) : content;
-      if (
-        !document ||
-        typeof document !== 'object' ||
-        Array.isArray(document) ||
-        Object.keys(document).length === 0
-      )
-        throw shellError(() =>
-          shellText('messages.theApiDefinitionIsEmptyOrIsNotAValidJsonObject'),
-        );
-      if ('type' in document && document.type === 'api-gateway' && !isGatewayDocument(document))
-        throw shellError(() => shellText('messages.theApiGraphHasNoNodeArray'));
-      if (isGatewayDocument(document)) {
-        if (!Array.isArray(document.edges))
-          throw shellError(() => shellText('messages.theApiGraphHasNoEdgeArray'));
-        if (document.nodes.length === 0)
-          throw shellError(() => shellText('messages.theApiGraphHasNoNodes'));
-        const ids = new Set(document.nodes.map((item) => item.id));
-        if (
-          ids.size !== document.nodes.length ||
-          document.nodes.some((item) => typeof item.id !== 'string' || !item.id.trim())
-        )
-          throw shellError(() => shellText('messages.apiNodeIdsAreMissingOrDuplicated'));
-        if (document.edges.some((edge) => !ids.has(edge.source) || !ids.has(edge.target)))
-          throw shellError(() => shellText('messages.anApiEdgeReferencesAMissingNode'));
-        gatewayDocumentToBackendFlow(document);
-      }
-      return;
-    }
-    if (isPageSchemaFileType(node.fileType)) {
-      const validation = validatePageStaticDocument(content, { checks: ['schema'] });
-      if (!validation.ok)
-        throw new Error(
-          validation.issues
-            .filter((issue) => issue.severity === 'error')
-            .map((issue) => issue.message)
-            .join('；'),
-        );
-      return;
-    }
+    if (node.fileType === 'api' || isPageSchemaFileType(node.fileType)) return;
     const project = await this.collectReactPageProjectFiles(projectId, node, content);
     if (!project.source.trim())
       throw shellError(() => shellText('messages.theReactPageHasNoEntrySource'));
@@ -9201,12 +9147,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           !['local-only', 'pending', 'syncing'].includes(currentState.status))
       )
         continue;
-      if (
-        node.fileType === 'flow' &&
-        getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
-      ) {
-        continue;
-      }
       const existingLink = linkById.get(node.id);
       const link: LocodeDraftLink = {
         ...(existingLink ?? {

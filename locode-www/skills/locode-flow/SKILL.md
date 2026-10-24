@@ -33,7 +33,7 @@ clarify missing or ambiguous organization data without inventing assignees or cr
 
 For generated definitions or ActionChains, check `references/checklist.md` and `references/validation-rules.md`. In Web/IndexedDB or virtual `/workspace`, inspect the real content inline; do not run shell/Node validators or delegate merely to run them. Report manual findings and unresolved checks explicitly.
 
-Only for a real local filesystem root, run `node <skill-dir>/scripts/validate-flow-json.mjs <output-root>`; report script success only after exit 0. A structural check does not verify assignment, branch behavior or terminal business state. Runtime diagnosis follows the instance guide instead of validating logs as definition files.
+Only for a real local filesystem root, run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>`; report script success only after exit 0. A structural check does not verify assignment, branch behavior or terminal business state. Runtime diagnosis follows the instance guide instead of validating logs as definition files.
 
 When ontology is part of the task, load `locode-ontology` and follow `skill://locode-ontology/references/context-generation.md`. Preserve reviewed transition mappings and source version; do not infer approval rules from table-state values. Without ontology, continue ordinary work.
 
@@ -52,7 +52,7 @@ does not set workflow ownership; see `references/definition-workflow.md`.
 
 For `.flow.json`, ordinary nodes (including start and approval C nodes) have at most one outgoing edge; end has none and start has no incoming edge. Multiple outgoing edges belong only to route nodes. Keep operation nodes intact and insert a branch after them for conditional outcomes. This rule does not apply to page ActionChains.
 
-Branch conditions must be non-empty; ELSE is optional and unique. Preserve existing conditions and targets during repair, including when no condition matches; never choose a fallback business destination without a requirement. Read `references/workflow-nodes/route.md` and `references/approval-flow-patterns.md` before changing topology. MCP validation/staging/commit enforce the shared topology rules; do not bypass a rejection by changing artifact identity.
+Branch conditions must be non-empty; ELSE is optional and unique. Preserve existing conditions and targets during repair, including when no condition matches; never choose a fallback business destination without a requirement. Read `references/workflow-nodes/route.md` and `references/approval-flow-patterns.md` before changing topology. MCP validation/staging/commit return the shared topology issues as visible reminders. Definition issues do not block saving or publication; retain the actual artifact identity throughout the operation.
 
 ## Standalone workflow layout
 
@@ -99,6 +99,6 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.
 
 For workspace tab navigation or refreshTabs notifications, read [navigation usage](references/usage/nav/navigate.md) and [refresh-tabs usage](references/usage/nav/refreshtabs.md). These are optional host capabilities, not workflow approval operations.

@@ -7,7 +7,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { resolveContractPresentation } from '@shenbi/schema';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
-import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
 import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
@@ -200,11 +200,11 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const outputHandlePosition = isVerticalLayout ? Position.Bottom : Position.Right;
   const diagnosticProjection =
     !readOnly && sidebarState.fileId
-      ? getPresentedFileProjection(sidebarState.fileId, 'api')
+      ? useDiagnosticStore.getState().getFileProjection(sidebarState.fileId)
       : undefined;
-  const errorCount =
-    id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
-  const firstErrorMessage =
+  const issueCount =
+    id && diagnosticProjection ? (diagnosticProjection.nodeIssueCount[id] ?? 0) : 0;
+  const firstIssueMessage =
     id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
 
   if (!contract) {
@@ -264,9 +264,9 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   return (
     <div
       ref={nodeRef}
-      className={`gateway-node gateway-node--layout-${layoutDirection} ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${errorCount > 0 ? 'gateway-node--error' : ''}`}
+      className={`gateway-node gateway-node--layout-${layoutDirection} ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${issueCount > 0 ? 'gateway-node--error' : ''}`}
       style={{ '--node-color': contract.color } as React.CSSProperties}
-      title={firstErrorMessage}
+      title={firstIssueMessage}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -315,12 +315,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
         />
       ) : null}
 
-      {errorCount > 0 ? (
+      {issueCount > 0 ? (
         <span
           className="gateway-node__error-badge"
-          aria-label={gatewayText('node.errors', { count: errorCount })}
+          aria-label={gatewayText('node.issues', { count: issueCount })}
         >
-          {errorCount > 9 ? '9+' : errorCount}
+          {issueCount > 9 ? '9+' : issueCount}
         </span>
       ) : null}
 

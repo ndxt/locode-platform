@@ -10,6 +10,39 @@ import {
 import { buildGatewayNodeHandles } from './types';
 
 describe('gateway-document', () => {
+  it('preserves an empty existing graph instead of inventing a valid replacement', () => {
+    const document = {
+      id: 'empty',
+      name: 'Empty',
+      type: 'api-gateway' as const,
+      nodes: [],
+      edges: [],
+    };
+    expect(gatewayDocumentToGraph(document)).toMatchObject({ nodes: [], edges: [] });
+    expect(document.nodes).toEqual([]);
+  });
+
+  it('keeps an unknown node available for document diagnostics and JSON editing', () => {
+    const document = {
+      id: 'unknown',
+      name: 'Unknown',
+      type: 'api-gateway',
+      nodes: [
+        {
+          id: 'broken',
+          kind: 'missing-operator',
+          label: 'Broken',
+          position: { x: 0, y: 0 },
+          config: { original: true },
+        },
+      ],
+      edges: [],
+    };
+    const graph = gatewayDocumentToGraph(document as Parameters<typeof gatewayDocumentToGraph>[0]);
+    expect(graph.nodes[0]?.data.config).toEqual({ original: true });
+    expect(graph.nodes[0]?.handles).toEqual([]);
+  });
+
   it('creates a default gateway document', () => {
     const document = createDefaultGatewayDocument('api-1', 'Order API');
 

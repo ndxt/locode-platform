@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest';
+import { validateGateway, validateGatewayConnection } from './gateway';
+
+function node(
+  id: string,
+  kind = 'script',
+  config: Record<string, unknown> = { scriptText: 'run' },
+) {
+  return { id, kind, label: id, position: { x: 0, y: 0 }, config };
+}
+
+function edge(
+  id: string,
+  source: string,
+  target: string,
+  sourceHandle = 'output',
+  targetHandle = 'input',
+) {
+  return { id, source, target, sourceHandle, targetHandle };
+}
+
+function document() {
+  return {
+    id: 'api',
+    name: 'API',
+    type: 'api-gateway',
+    meta: { taskType: 'G', routeUrl: '/test', requestBodyType: 'obj' },
+    nodes: [node('start', 'start', {}), node('script'), node('end', 'end', {})],
+    edges: [
+      edge('a', 'start', 'script', 'request'),
+      edge('b', 'script', 'end', 'output', 'result'),
+    ],
+  };
+}
+
+describe('validateGateway', () => {
+  it('keeps a valid document unchanged and emits no issues', () => {
+    const input = document();
+    const original = JSON.stringify(input);
+    expect(validateGateway(input)).toEqual([]);
+    expect(JSON.stringify(input)).toBe(original);
+  });
+
+  it('reports raw malformed values without normalizing them away', () => {
+    const issues = validateGateway({
+      type: 'api-gateway',
+      nodes: [null, { kind: 'unknown' }],
+      edges: [],
+    });
+    expect(issues.map((item) => item.target.path)).toEqual(
+      expect.arrayContaining(['/id', '/name', '/nodes/0', '/nodes/1/id', '/nodes/1/kind']),
+    );
+    expect(issues.some((item) => item.code === 'gateway.nodeUnreachable')).toBe(false);
+  });
+
+  it('uses contract required once and supplies the exact config path', () => {
+    const input = document();
+    input.nodes[1]!.config = {};
+    const issues = validateGateway(input).filter(
+      (item) => item.code === 'gateway.nodeConfigRequired',
+    );
+    expect(issues).toEqual([
+      expect.objectContaining({
+        target: { path: '/nodes/1/config/scriptText', nodeId: 'script', fieldKey: 'scriptText' },
+      }),
+    ]);
+  });
+
+  it('checks typed-value contents while treating false and zero as values', () => {
+    const input = document();
+    for (const value of [false, 0]) {
+      input.nodes[1]!.config = { scriptText: value };
+      expect(
+        validateGateway(input).some((item) => item.code === 'gateway.nodeConfigRequired'),
+      ).toBe(false);
+    }
+    input.nodes[1]!.config = { scriptText: { __type__: 'variable', value: '  ' } };
+    expect(validateGateway(input).some((item) => item.code === 'gateway.nodeConfigRequired')).toBe(
+      true,
+    );
+  });
+
+  it('reports isolated nodes and an isolated cycle without treating a reachable cycle as invalid', () => {
+    const input = document();
+    input.nodes.push(node('x'), node('y'));
+    input.edges.push(edge('xy', 'x', 'y'), edge('yx', 'y', 'x'));
+    expect(
+      validateGateway(input)
+        .filter((item) => item.code === 'gateway.nodeUnreachable')
+        .map((item) => [item.target.nodeId, item.level]),
+    ).toEqual([
+      ['x', 'warning'],
+      ['y', 'warning'],
+    ]);
+    const reachable = document();
+    reachable.nodes.push(node('join', 'join', {}), node('filter', 'filter', { data: 'join' }));
+    reachable.edges = [
+      edge('a', 'start', 'script', 'request'),
+      edge('entry', 'script', 'join', 'output', 'left'),
+      edge('forward', 'join', 'filter'),
+      edge('back', 'filter', 'join', 'output', 'right'),
+      edge('exit', 'filter', 'end', 'output', 'result'),
+    ];
+    const reachableIssues = validateGateway(reachable);
+    expect(reachableIssues.filter((item) => item.code.startsWith('gateway.edge'))).toEqual([]);
+    expect(reachableIssues.filter((item) => item.code === 'gateway.nodeUnreachable')).toEqual([]);
+  });
+
+  it.each([0, 2])('skips unreachable inference when there are %i start nodes', (count) => {
+    const input = document();
+    input.nodes = input.nodes.filter((item) => item.kind !== 'start');
+    input.edges = input.edges.filter((item) => item.source !== 'start');
+    for (let index = 0; index < count; index++)
+      input.nodes.push(node(`start-${index}`, 'start', {}));
+    const issues = validateGateway(input);
+    expect(issues.some((item) => item.code === 'gateway.startCountInvalid')).toBe(true);
+    expect(issues.some((item) => item.code === 'gateway.nodeUnreachable')).toBe(false);
+  });
+
+  it('does not treat a variable reference as an execution edge', () => {
+    const input = document();
+    input.nodes.push(node('orphan'));
+    input.nodes[1]!.config.scriptText = '{{ orphan }}';
+    expect(validateGateway(input).find((item) => item.target.nodeId === 'orphan')?.code).toBe(
+      'gateway.nodeUnreachable',
+    );
+  });
+
+  it('does not traverse beyond the terminating end node', () => {
+    const input = document();
+    input.nodes.push(node('after-end'));
+    input.edges.push(edge('after', 'end', 'after-end'));
+    expect(validateGateway(input).some((item) => item.code === 'gateway.edgePortMissing')).toBe(
+      true,
+    );
+  });
+
+  it('keeps duplicate identities and broken endpoints distinguishable by their raw paths', () => {
+    const input = document();
+    input.nodes.push(node('script'));
+    input.edges.push(edge('a', 'missing', 'script'));
+    const issues = validateGateway(input);
+    expect(issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'gateway.nodeIdDuplicate',
+          target: expect.objectContaining({ path: '/nodes/3/id' }),
+        }),
+        expect.objectContaining({
+          code: 'gateway.edgeIdDuplicate',
+          target: expect.objectContaining({ path: '/edges/2/id' }),
+        }),
+        expect.objectContaining({
+          code: 'gateway.edgeNodeMissing',
+          target: expect.objectContaining({ path: '/edges/2/source' }),
+        }),
+      ]),
+    );
+    expect(issues.some((item) => item.code === 'gateway.nodeUnreachable')).toBe(false);
+  });
+});
+
+describe('validateGatewayConnection', () => {
+  it('uses dynamic branch handles without evaluating conditions', () => {
+    const nodes = [
+      node('branch', 'branch', { conditions: [{ id: 'route', expression: 'false' }] }),
+      node('end', 'end', {}),
+    ];
+    expect(
+      validateGatewayConnection(
+        nodes,
+        [],
+        edge('e', 'branch', 'end', 'route', 'result'),
+        '/edges/0',
+      ),
+    ).toEqual([]);
+    expect(
+      validateGatewayConnection(
+        nodes,
+        [],
+        edge('e', 'branch', 'end', 'missing', 'result'),
+        '/edges/0',
+      ).some((item) => item.code === 'gateway.edgePortMissing'),
+    ).toBe(true);
+  });
+});

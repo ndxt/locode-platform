@@ -19,7 +19,6 @@ import {
 import { ProjectGenerationSession, validateProjectGeneration } from './projectGeneration.js';
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { frozenRecoveryIdentity, readRecoveryOutcome } from './workspaceUncertainRecovery.js';
-import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
 import type { LocodePageWorkspaceSummary } from './types.js';
@@ -42,13 +41,10 @@ import {
 } from './ontologyCandidateSelection.js';
 import {
   collectTableDesignStructureIssues,
-  collectFlowTopologyIssues,
   collectWorkflowFlowSaveIssues,
   bindWorkflowFlowSaveIntent,
   rekeyWorkflowFlowIntent,
-  normalizeWorkflowEdgeLayout,
-  validateGatewayApiStaticDocument,
-  validatePageStaticDocument,
+  validateDocument,
   type PageSchema,
   type SchemaNode,
 } from '@shenbi/schema';
@@ -1200,51 +1196,6 @@ export class LocodeArtifactService {
     });
   }
 
-  private async readReferencedArtifacts(
-    artifacts: LocodeArtifactInput[],
-  ): Promise<LocodeArtifactRef[]> {
-    const targets = collectArtifactReferenceTargets(artifacts);
-    const signal = this.client.requestSignal;
-    const results = await Promise.all(
-      targets.map(async (target) => {
-        let remainingWaitMs = 1_000;
-        for (let attempt = 0; ; attempt += 1) {
-          signal?.throwIfAborted();
-          try {
-            const read = await this.readFile(target);
-            if (target.fileType !== 'api' || !read.content) return read.ref;
-            const method = gatewayMethodFromArtifactInput({
-              fileType: 'api',
-              fileId: target.fileId,
-              content: read.content,
-            });
-            return {
-              ...read.ref,
-              raw: { ...read.ref.raw, ...(method ? { httpMethod: method } : {}) },
-            };
-          } catch (error) {
-            if (
-              error instanceof LocodeBackendError &&
-              (error.httpStatus === 404 ||
-                (error.failureKind === 'business' && error.businessCode === 404))
-            )
-              return undefined;
-            if (attempt >= 2 || !isTransientArtifactReferenceError(error)) throw error;
-            const delayMs = Math.max(
-              attempt === 0 ? 250 : 750,
-              error instanceof LocodeBackendError ? (error.retryAfterMs ?? 0) : 0,
-            );
-            // Do not shorten Retry-After or leave an invocation waiting on an oversized timer.
-            if (!Number.isFinite(delayMs) || delayMs > remainingWaitMs) throw error;
-            remainingWaitMs -= delayMs;
-            await waitForArtifactReferenceRetry(delayMs, signal);
-          }
-        }
-      }),
-    );
-    return results.filter((ref): ref is LocodeArtifactRef => Boolean(ref));
-  }
-
   private resolveArtifactModule(
     artifact: LocodeArtifactInput,
     existing?: LocodeArtifactRef,
@@ -1507,16 +1458,14 @@ export class LocodeArtifactService {
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
-      issues.push(...collectFlowLayoutValidationIssues(artifact, index, true));
     });
-    issues.push(...validateGatewayArtifactReferences(artifacts));
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...documentDiagnosticsReport(artifacts),
       contractAudit: auditBusinessContracts(artifacts),
     };
   }
-
   private async validateExistingDocumentTypes(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationIssue[]> {
@@ -1678,12 +1627,12 @@ export class LocodeArtifactService {
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
-    const validateStatic = createArtifactStaticValidator();
-    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
+    const validateInput = createArtifactInputValidator();
+    const repaired = await this.repairLegacyArtifactModules(artifacts, validateInput);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
-      issues.push(...validateStatic(artifact, index));
+      issues.push(...validateInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
@@ -1693,37 +1642,14 @@ export class LocodeArtifactService {
     }
     if (!issues.some((issue) => issue.severity === 'error')) {
       await this.validateNativeTableDesignSources(artifacts);
-      if (artifacts.some((artifact) => artifact.fileType === 'flow')) {
-        const nodes =
-          this.applicationId === '__validation__'
-            ? []
-            : (await this.readSharedFileTreeManifest()).manifest.nodes;
-        artifacts.forEach((artifact, index) => {
-          const reference = artifact.fileId ?? artifactIdFromContent(artifact);
-          const existing = nodes.some(
-            (node) =>
-              node.type === 'file' &&
-              node.fileType === 'flow' &&
-              (node.id === reference || node.remoteId === reference),
-          );
-          issues.push(...collectFlowLayoutValidationIssues(artifact, index, !existing));
-        });
-      }
     }
-    const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
-      ? await this.readReferencedArtifacts(artifacts)
-      : [];
-    if (!issues.some((issue) => issue.severity === 'error')) {
-      issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
-    }
-    const validation: LocodeArtifactValidationResult = {
+    return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...documentDiagnosticsReport(artifacts),
       contractAudit: auditBusinessContracts(artifacts),
     };
-    return validation;
   }
-
   async publishArtifact(
     input: LocodeArtifactPublicationInput,
     onReviewedVersion?: ((status: Readonly<LocodeArtifactPublicationStatus>) => void) | undefined,
@@ -2062,7 +1988,7 @@ export class LocodeArtifactService {
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
       );
     }
-    const validateStatic = createArtifactStaticValidator();
+    const validateStatic = createArtifactInputValidator();
     const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
@@ -2097,23 +2023,13 @@ export class LocodeArtifactService {
         };
       });
     }
-    const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
-      ? await this.readReferencedArtifacts(artifacts)
-      : [];
     const context = !issues.some((issue) => issue.severity === 'error')
       ? await this.getContext().catch(() => undefined)
       : undefined;
-    if (!issues.some((issue) => issue.severity === 'error')) {
-      issues.push(
-        ...validateGatewayArtifactReferences(artifacts, [
-          ...(context?.artifacts ?? []),
-          ...referencedArtifacts,
-        ]),
-      );
-    }
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...documentDiagnosticsReport(artifacts),
     };
     const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
     const directExistingArtifactKeys =
@@ -2218,15 +2134,6 @@ export class LocodeArtifactService {
           : 'create',
       };
     });
-    staged.forEach((artifact, index) => {
-      issues.push(
-        ...collectFlowLayoutValidationIssues(
-          artifact.input,
-          index,
-          artifact.operation === 'create',
-        ),
-      );
-    });
     validation.ok = !issues.some((issue) => issue.severity === 'error');
     if (!validation.ok) {
       return {
@@ -2298,26 +2205,6 @@ export class LocodeArtifactService {
                 : [],
             ),
           );
-        const flowIssues = stage.payload.flatMap((artifact) =>
-          artifact.input.fileType === 'flow'
-            ? collectFlowTopologyIssues(artifact.input.content)
-            : [],
-        );
-        if (flowIssues.length)
-          throw new Error(flowIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-        const layoutIssues = stage.payload
-          .flatMap((artifact, index) =>
-            collectFlowLayoutValidationIssues(
-              artifact.input,
-              index,
-              artifact.operation !== 'update',
-            ),
-          )
-          .filter((issue) => issue.severity === 'error');
-        if (layoutIssues.length)
-          throw new Error(
-            layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '),
-          );
         if (!stage.preparedRequest)
           throw new Error(
             'PROJECT_GENERATION_REQUIRED: stage has no frozen request; review and stage again.',
@@ -2331,7 +2218,6 @@ export class LocodeArtifactService {
         stage.updatedAt = new Date().toISOString();
         await this.stageRepository.update(stage);
         try {
-          assertFrozenFlowTopology(stage.preparedRequest, stage.payload);
           let response: Record<string, unknown>;
           const readingReceipt = stage.workspaceCommitPending === true;
           try {
@@ -4645,169 +4531,6 @@ export class LocodeArtifactService {
   }
 }
 
-function collectArtifactReferenceTargets(
-  artifacts: LocodeArtifactInput[],
-): Array<{ fileId: string; fileType: LocodeArtifactType }> {
-  const targets = new Map<string, { fileId: string; fileType: LocodeArtifactType }>();
-  for (const artifact of artifacts) {
-    if (artifact.fileType === 'page' || artifact.fileType === 'mobile') {
-      for (const node of walkPageNodes(artifact.content as unknown as PageSchema)) {
-        if (node.component !== 'Model') continue;
-        const fileId = firstString(node.props, ['fileId']);
-        if (fileId) targets.set(`page:${fileId}`, { fileId, fileType: 'page' });
-      }
-    }
-    if (
-      artifact.fileType !== 'page' &&
-      artifact.fileType !== 'mobile' &&
-      artifact.fileType !== 'flow'
-    ) {
-      continue;
-    }
-    walkGatewayActions(artifact.content, '', (action) => {
-      if (action.type !== 'callGateway' && action.type !== 'downloadGateway') return;
-      const fileId = normalizeString(action.gatewayFileId);
-      if (fileId) targets.set(`api:${fileId}`, { fileId, fileType: 'api' });
-    });
-  }
-  return [...targets.values()];
-}
-
-function validateGatewayArtifactReferences(
-  artifacts: LocodeArtifactInput[],
-  existingArtifacts: LocodeArtifactRef[] = [],
-): LocodeArtifactValidationIssue[] {
-  const availableGatewayMethods = new Map<string, string | undefined>();
-  for (const artifact of existingArtifacts.filter((item) => item.fileType === 'api')) {
-    availableGatewayMethods.set(artifact.fileId, gatewayMethodFromArtifactRef(artifact));
-  }
-  for (const artifact of artifacts.filter((item) => item.fileType === 'api')) {
-    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
-    if (id) availableGatewayMethods.set(id, gatewayMethodFromArtifactInput(artifact));
-  }
-  const availablePageIds = new Set<string>(
-    existingArtifacts
-      .filter(
-        (artifact) =>
-          artifact.fileType === 'page' ||
-          artifact.fileType === 'mobile' ||
-          artifact.fileType === REACT_PAGE_FILE_TYPE,
-      )
-      .map((artifact) => artifact.fileId),
-  );
-  for (const artifact of artifacts.filter(
-    (item) =>
-      item.fileType === 'page' ||
-      item.fileType === 'mobile' ||
-      item.fileType === REACT_PAGE_FILE_TYPE,
-  )) {
-    const id = artifactIdFromContent(artifact) ?? normalizeString(artifact.fileId);
-    if (id) availablePageIds.add(id);
-  }
-  const issues: LocodeArtifactValidationIssue[] = [];
-  artifacts.forEach((artifact, artifactIndex) => {
-    if (artifact.fileType === 'page' || artifact.fileType === 'mobile') {
-      const document = artifact.content as unknown as PageSchema;
-      for (const node of walkPageNodes(document)) {
-        if (node.component !== 'Model') continue;
-        const targetId = firstString(node.props, ['fileId']);
-        if (!targetId || availablePageIds.has(targetId)) continue;
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'page-artifact-reference-missing',
-          target: `Model.props.fileId`,
-          message: `Model 引用的页面文件不存在：${targetId}`,
-        });
-      }
-    }
-    if (
-      artifact.fileType !== 'page' &&
-      artifact.fileType !== 'mobile' &&
-      artifact.fileType !== 'flow'
-    )
-      return;
-    walkGatewayActions(artifact.content, '', (action, path) => {
-      if (action.type !== 'callGateway' && action.type !== 'downloadGateway') return;
-      const targetId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
-      if (!targetId) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-reference-missing',
-          target: `${path}.gatewayFileId`,
-          message: `${action.type} 必须配置 gatewayFileId`,
-        });
-        return;
-      }
-      if (!availableGatewayMethods.has(targetId)) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-reference-missing',
-          target: `${path}.gatewayFileId`,
-          message: `${action.type} 引用的 Gateway 文件不存在：${targetId}`,
-        });
-        return;
-      }
-      const expectedMethod = availableGatewayMethods.get(targetId);
-      const dynamicMethod = typeof action.method === 'string' && /\$\{|\{\{|^=/.test(action.method);
-      const configuredMethod = dynamicMethod
-        ? undefined
-        : (normalizeHttpMethod(action.method) ??
-          (typeof action.method === 'string' && action.method.trim()
-            ? action.method.trim().toUpperCase()
-            : 'GET'));
-      if (expectedMethod && configuredMethod && expectedMethod !== configuredMethod) {
-        issues.push({
-          artifactIndex,
-          severity: 'error',
-          code: 'gateway-artifact-method-mismatch',
-          target: `${path}.method`,
-          message: `${action.type} 的 method=${configuredMethod} 与 Gateway ${targetId} 的 method=${expectedMethod} 不一致`,
-        });
-      }
-    });
-  });
-  return issues;
-}
-
-function gatewayMethodFromArtifactRef(artifact: LocodeArtifactRef): string | undefined {
-  const taskType = firstString(artifact.raw, ['taskType']);
-  return (
-    normalizeHttpMethod(firstString(artifact.raw, ['method', 'httpMethod'])) ??
-    (taskType ? methodFromTaskType(taskType) : undefined)
-  );
-}
-
-function gatewayMethodFromArtifactInput(artifact: LocodeArtifactInput): string | undefined {
-  const document = isRecord(artifact.content) ? artifact.content : {};
-  const nodes = Array.isArray(document.nodes) ? document.nodes.filter(isRecord) : [];
-  const start = nodes.find((node) => getGatewayNodeKind(node as GatewayNodeRecord) === 'start');
-  const config = getGatewayNodeConfig(start as GatewayNodeRecord | undefined);
-  return (
-    normalizeHttpMethod(firstString(config, ['httpMethod', 'method'])) ??
-    methodFromTaskType(
-      firstString(isRecord(document.meta) ? document.meta : undefined, ['taskType']),
-    )
-  );
-}
-
-function walkGatewayActions(
-  value: unknown,
-  path: string,
-  visit: (action: Record<string, unknown>, path: string) => void,
-): void {
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => walkGatewayActions(item, `${path}[${index}]`, visit));
-    return;
-  }
-  if (!isRecord(value)) return;
-  if (typeof value.type === 'string') visit(value, path || 'action');
-  for (const [key, child] of Object.entries(value))
-    walkGatewayActions(child, path ? `${path}.${key}` : key, visit);
-}
-
 export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArtifactService {
   const applicationId = normalizeString(env.LOCODE_APPLICATION_ID);
   if (!applicationId) throw new Error('LOCODE_APPLICATION_ID is required.');
@@ -5061,39 +4784,21 @@ function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function isTransientArtifactReferenceError(error: unknown): boolean {
-  if (error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name)) return false;
-  if (error instanceof LocodeBackendError)
-    return error.failureKind === 'http' && [408, 429, 502, 503, 504].includes(error.httpStatus);
-  // Only recognized fetch transport failures qualify; codec/identity/programming errors do not.
-  return (
-    error instanceof TypeError &&
-    /^(?:fetch failed|failed to fetch|networkerror when attempting to fetch resource\.?|load failed)$/i.test(
-      error.message,
-    )
-  );
-}
-
-function waitForArtifactReferenceRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
-  signal?.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal!.reason);
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
+/** Definition diagnostics are advisory and retain the shared schema result verbatim. */
+function documentDiagnosticsReport(artifacts: LocodeArtifactInput[]) {
+  const diagnostics = artifacts.flatMap((artifact, artifactIndex) => {
+    const kind = artifact.fileType;
+    if (kind !== 'page' && kind !== 'mobile' && kind !== 'api' && kind !== 'flow') return [];
+    return [{ artifactIndex, issues: validateDocument({ kind, content: artifact.content }) }];
   });
+  return diagnostics.length ? { diagnostics } : {};
 }
 
-/** Pure static results belong only to this operation and the complete candidate at this index. */
-function createArtifactStaticValidator(): typeof validateArtifactInput {
+/** Transport-input results belong only to this operation and its complete candidate. */
+function createArtifactInputValidator(): typeof validateArtifactInput {
   const checked = new Map<number, { candidate: string; issues: LocodeArtifactValidationIssue[] }>();
   return (artifact, index) => {
-    const candidate = artifactStaticCandidateKey(artifact);
+    const candidate = artifactInputCandidateKey(artifact);
     const previous = checked.get(index);
     if (previous?.candidate === candidate) return previous.issues;
     const issues = validateArtifactInput(artifact, index);
@@ -5102,12 +4807,12 @@ function createArtifactStaticValidator(): typeof validateArtifactInput {
   };
 }
 
-function artifactStaticCandidateKey(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(artifactStaticCandidateKey).join(',')}]`;
+function artifactInputCandidateKey(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(artifactInputCandidateKey).join(',')}]`;
   if (isRecord(value))
     return `{${Object.keys(value)
       .sort()
-      .map((key) => `${JSON.stringify(key)}:${artifactStaticCandidateKey(value[key])}`)
+      .map((key) => `${JSON.stringify(key)}:${artifactInputCandidateKey(value[key])}`)
       .join(',')}}`;
   // Unlike a JSON-only digest, retain undefined versus null and negative zero as distinct values.
   return `${typeof value}:${Object.is(value, -0) ? '-0' : JSON.stringify(value)}`;
@@ -5241,44 +4946,6 @@ function validateArtifactInput(
     });
     return issues;
   }
-  const id = artifactIdFromContent(artifact);
-  const name = artifactNameFromContent(artifact) ?? artifact.name;
-  if (!id && !artifact.fileId) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_ID_REQUIRED',
-      target: '/content/id',
-      message: 'artifact content.id or fileId is required.',
-    });
-  }
-  if (!name) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_NAME_REQUIRED',
-      target: '/content/name',
-      message: 'artifact name or content.name is required.',
-    });
-  }
-  if (artifact.fileType === 'api' && artifact.content.type !== 'api-gateway') {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_API_TYPE_INVALID',
-      target: '/content/type',
-      message: 'api artifact content.type must be api-gateway.',
-    });
-  }
-  if (artifact.fileType === 'flow' && !isFlowDocumentSchema(artifact.content)) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_FLOW_TYPE_INVALID',
-      target: '/content/type',
-      message: 'flow artifact must be a workflow-flow document.',
-    });
-  }
   if (artifact.fileType === 'flow' && isFlowDocumentSchema(artifact.content)) {
     issues.push(
       ...collectWorkflowFlowSaveIssues(artifact.content).map((issue) => ({
@@ -5289,58 +4956,8 @@ function validateArtifactInput(
         message: issue.message,
       })),
     );
-    issues.push(
-      ...collectFlowTopologyIssues(artifact.content).map((issue) => ({
-        artifactIndex,
-        severity: 'error' as const,
-        code: issue.code,
-        target: `nodes.${issue.nodeId}`,
-        message: issue.message,
-      })),
-    );
   }
 
-  if (
-    (artifact.fileType === 'page' || artifact.fileType === 'mobile') &&
-    !isRecord(artifact.content.body) &&
-    !Array.isArray(artifact.content.body)
-  ) {
-    issues.push({
-      artifactIndex,
-      severity: 'error',
-      code: 'ARTIFACT_PAGE_BODY_REQUIRED',
-      target: '/content/body',
-      message: 'page/mobile artifact content.body is required.',
-    });
-  }
-  if (artifact.fileType === 'page' && isRecord(artifact.content)) {
-    const validation = validatePageStaticDocument({
-      ...artifact.content,
-      ...(artifact.content.id === undefined && artifact.fileId ? { id: artifact.fileId } : {}),
-      ...(artifact.content.name === undefined && artifact.name ? { name: artifact.name } : {}),
-    });
-    for (const issue of validation.issues) {
-      issues.push({
-        artifactIndex,
-        severity: issue.severity,
-        code: issue.ruleId,
-        ...(issue.target === undefined ? {} : { target: issue.target }),
-        message: issue.message,
-      });
-    }
-  }
-  if (artifact.fileType === 'api' && isRecord(artifact.content)) {
-    const validation = validateGatewayApiStaticDocument(artifact.content);
-    for (const issue of validation.issues) {
-      issues.push({
-        artifactIndex,
-        severity: issue.severity,
-        code: issue.ruleId,
-        ...(issue.target === undefined ? {} : { target: issue.target }),
-        message: issue.message,
-      });
-    }
-  }
   return issues;
 }
 
@@ -6504,84 +6121,5 @@ function normalizeCopiedFileOperationInput(
 }
 
 /** Revalidate the frozen bytes that will actually be sent, including pre-upgrade stages. */
-function assertFrozenFlowTopology(
-  request: Record<string, unknown>,
-  artifacts: StagedArtifact[],
-): void {
-  for (const operation of (Array.isArray(request.operations) ? request.operations : []).filter(
-    isRecord,
-  )) {
-    if (operation.kind !== 'upsert' || operation.fileType !== 'flow') continue;
-    const draft = isRecord(operation.draft) ? operation.draft : {};
-    const document = backendFormatToFlowDocument(
-      draft.flowJsonDesc,
-      String(draft.flowCode ?? ''),
-      String(draft.flowName ?? ''),
-    );
-    bindWorkflowFlowSaveIntent(document, {
-      id: String(draft.flowCode ?? ''),
-      ...(typeof draft.moduleId === 'string' ? { moduleId: draft.moduleId } : {}),
-    });
-    const issues = collectFlowTopologyIssues(document);
-    if (issues.length)
-      throw new Error(issues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-    const source = artifacts.find((artifact) => artifact.fileId === document.id);
-    const layoutIssues = collectFlowLayoutValidationIssues(
-      { fileType: 'flow', content: document },
-      0,
-      source?.operation !== 'update',
-    ).filter((issue) => issue.severity === 'error');
-    if (layoutIssues.length)
-      throw new Error(layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
-  }
-}
 
 /** Geometry never moves a document while validating, staging or replaying a frozen request. */
-function collectFlowLayoutValidationIssues(
-  artifact: LocodeArtifactInput,
-  artifactIndex: number,
-  isNew: boolean,
-): LocodeArtifactValidationIssue[] {
-  if (artifact.fileType !== 'flow' || !isFlowDocumentSchema(artifact.content)) return [];
-  if (
-    artifact.content.nodes.some(
-      (node) => !isRecord(node) || !Number.isFinite(node.x) || !Number.isFinite(node.y),
-    )
-  ) {
-    return [
-      {
-        artifactIndex,
-        code: 'FLOW_LAYOUT_INVALID_COORDINATE',
-        severity: isNew ? 'error' : 'warning',
-        target: 'nodes',
-        message: '节点坐标必须是有限数值；新流程请先调用 flow_layout。',
-      },
-    ];
-  }
-  const quality = inspectWorkflowLayout({
-    ...artifact.content,
-    edges: artifact.content.edges.filter(isRecord).map((edge) => ({
-      ...edge,
-      layout: normalizeWorkflowEdgeLayout(edge.layout),
-    })),
-  } as unknown as Parameters<typeof inspectWorkflowLayout>[0]);
-  return quality.issues.map((issue) => ({
-    artifactIndex,
-    code: issue.code,
-    severity:
-      isNew &&
-      [
-        'FLOW_LAYOUT_NODE_OVERLAP',
-        'FLOW_LAYOUT_EDGE_NODE_HIT',
-        'FLOW_LAYOUT_UNROUTED_EDGE',
-        'FLOW_LAYOUT_INVALID_ROUTE',
-        'FLOW_LAYOUT_INVALID_ELEMENT_METADATA',
-      ].includes(issue.code)
-        ? 'error'
-        : 'warning',
-    target: issue.nodeIds.length
-      ? `nodes.${issue.nodeIds.join(',')}`
-      : `edges.${issue.edgeIds.join(',')}`,
-    message: `${issue.message}${isNew ? ' 请先调用 flow_layout 并检查布局。' : ' 已有草稿保留当前位置；可显式执行自动布局。'}`,
-  }));
-}

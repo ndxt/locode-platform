@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { validateDocument } from '@shenbi/schema';
 import {
   backendDraftToGatewayDocument,
   gatewayDocumentToBackendFlow,
@@ -22,7 +23,10 @@ test('MCP saves one bounded summary in native fields and graph mirrors while pre
   const fields = gatewayDocumentToDraftFields(document, previousFlow);
   assert.equal(fields.optDesc, 'x'.repeat(255));
   assert.equal(fields.fakeData, detail);
-  const props = fields.schemaProps as Record<string, any>;
+  const props = fields.schemaProps as {
+    gatewayEditorDocument: typeof document;
+    meta: typeof document.meta;
+  };
   assert.equal(props.gatewayEditorDocument.meta.optDesc, fields.optDesc);
   assert.equal(props.meta.optDesc, fields.optDesc);
   assert.equal((fields.dataOptDescJson as Record<string, unknown>).description, detail);
@@ -150,3 +154,72 @@ test('gatewayDocumentToBackendFlow writes branch expressions and else markers', 
     })),
   );
 });
+
+test('native encoding preserves absent and invalid identity fields without inventing replacements', () => {
+  const document = {
+    id: 'incomplete',
+    name: 'Incomplete API',
+    type: 'api-gateway' as const,
+    nodes: [{}, { id: '', kind: '' }, { id: 0, kind: false }],
+    edges: [{}, { id: '', source: 0, target: null }],
+  };
+  const original = structuredClone(document);
+  const diagnostics = validateDocument({ kind: 'api', content: document });
+  const fields = gatewayDocumentToDraftFields(document);
+  const flow = fields.dataOptDescJson as Record<string, unknown[]>;
+  const nodes = flow.nodes as Record<string, unknown>[];
+  const edges = flow.edges as Record<string, unknown>[];
+  assert.equal(nodes.length, document.nodes.length);
+  assert.equal(Object.hasOwn(nodes[0]!, 'id'), false);
+  assert.equal(Object.hasOwn(nodes[0]!, 'type'), false);
+  assert.equal(nodes[1]!.id, '');
+  assert.equal(nodes[1]!.type, '');
+  assert.equal(nodes[2]!.id, 0);
+  assert.equal(nodes[2]!.type, false);
+  assert.equal(edges.length, document.edges.length);
+  assert.equal(Object.hasOwn(edges[0]!, 'id'), false);
+  assert.equal(Object.hasOwn(edges[0]!, 'sourceNodeId'), false);
+  assert.equal(Object.hasOwn(edges[0]!, 'targetNodeId'), false);
+  assert.equal(edges[1]!.id, '');
+  assert.equal(edges[1]!.sourceNodeId, 0);
+  assert.equal(edges[1]!.targetNodeId, null);
+  assert.deepEqual((fields.schemaProps as Record<string, unknown>).gatewayEditorDocument, original);
+  assert.deepEqual(validateDocument({ kind: 'api', content: document }), diagnostics);
+  assert.deepEqual(document, original);
+});
+
+test('native encoding maps registered operators and retains unknown kind spelling', () => {
+  const flow = gatewayDocumentToBackendFlow({
+    id: 'operator-types',
+    name: 'Operator types',
+    type: 'api-gateway',
+    nodes: [
+      { id: 'sql', kind: 'sql-query' },
+      { id: 'external', kind: 'External-HTTPFormat' },
+    ],
+    edges: [],
+  });
+  assert.deepEqual(
+    (flow.nodes as Record<string, unknown>[]).map((node) => node.type),
+    ['sqlQuery', 'External-HTTPFormat'],
+  );
+});
+
+for (const collection of ['nodes', 'edges'] as const) {
+  test(`native encoding explicitly rejects an unrepresentable ${collection} member without dropping it`, () => {
+    const document = {
+      id: 'unrepresentable',
+      name: 'Unrepresentable API',
+      type: 'api-gateway' as const,
+      nodes: [] as unknown[],
+      edges: [] as unknown[],
+    };
+    document[collection] = [null];
+    const original = structuredClone(document);
+    assert.throws(
+      () => gatewayDocumentToDraftFields(document),
+      new RegExp(`GATEWAY_NATIVE_GRAPH_UNSUPPORTED: /${collection}/0`),
+    );
+    assert.deepEqual(document, original);
+  });
+}

@@ -1,10 +1,12 @@
+import { jsonPointerRange } from '../utils/json-pointer-location';
 import { i18n, useCurrentLocale } from '@shenbi/i18n';
-import React, { useEffect, useCallback, useState } from 'react';
+import React, { useEffect, useCallback, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Copy, Check, FileJson, BoxSelect, Save, AlertCircle } from 'lucide-react';
 import type { SchemaNode, PageSchema } from '@shenbi/schema';
 
 export interface SchemaJsonViewerProps {
+  targetPath?: string | undefined;
   open: boolean;
   onClose: () => void;
   schema: PageSchema | undefined;
@@ -39,6 +41,7 @@ function isRootNode(node: SchemaNode | undefined, schema: PageSchema | undefined
 
 export function SchemaJsonViewer({
   open,
+  targetPath,
   onClose,
   schema,
   selectedNode,
@@ -47,6 +50,7 @@ export function SchemaJsonViewer({
   editable = true,
 }: SchemaJsonViewerProps) {
   useCurrentLocale();
+  const sourceInput = useRef<HTMLTextAreaElement>(null);
   const [copied, setCopied] = useState(false);
   const [editValue, setEditValue] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -68,6 +72,19 @@ export function SchemaJsonViewer({
       setCopied(false);
     }
   }, [open, originalJsonText]);
+
+  useEffect(() => {
+    if (!open || targetPath === undefined || editValue !== originalJsonText) return;
+    const frame = requestAnimationFrame(() => {
+      const input = sourceInput.current;
+      if (!input) return;
+      const [start, end] = jsonPointerRange(input.value, targetPath);
+      input.focus();
+      input.setSelectionRange(start, end);
+      input.scrollTop = Math.max(0, (input.value.slice(0, start).split('\n').length - 3) * 21);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [open, targetPath, originalJsonText, editValue]);
 
   const handleCopy = useCallback(async () => {
     try {
@@ -218,6 +235,7 @@ export function SchemaJsonViewer({
         {/* Body */}
         <div className="flex-1 min-h-0 flex flex-col relative">
           <textarea
+            ref={sourceInput}
             value={editValue}
             onChange={(e) => {
               setEditValue(e.target.value);

@@ -31,10 +31,6 @@ import {
 } from '../flow-host-adapter';
 import { buildFlowExportFileName } from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
-import {
-  getFlowCreateInstanceContextWarning,
-  getFlowSaveBlockReason,
-} from '../flow-save-validation';
 import { areFlowSelectionsEqual, deleteFlowSelectedNodes } from '../flow-selection';
 import {
   isParallelApproveMode,
@@ -44,7 +40,7 @@ import {
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
-  prepareFlowBranchRoutesForPersist,
+  normalizeFlowBranchRoutes,
 } from '../flow-branch-routes';
 import {
   applyFlowDesignLayout,
@@ -821,13 +817,6 @@ export function FlowEditor({
     await exportImageRef.current(getExportFileName());
   }, [getExportFileName]);
 
-  const validateSaveDocument = useCallback((nextDocument: FlowDocumentSchema) => {
-    const blockReason = getFlowSaveBlockReason(nextDocument);
-    if (blockReason) {
-      throw new Error(blockReason);
-    }
-  }, []);
-
   const syncFlowStagesWithHost = useCallback(async (nextDocument: FlowDocumentSchema) => {
     const pluginContext = pluginContextRef.current;
     if (!pluginContext?.commands?.execute) {
@@ -874,13 +863,6 @@ export function FlowEditor({
     }
   }, []);
 
-  const notifyCreateInstanceContextWarning = useCallback((nextDocument: FlowDocumentSchema) => {
-    const contextWarning = getFlowCreateInstanceContextWarning(nextDocument);
-    if (contextWarning) {
-      void pluginContextRef.current?.notifications?.warning?.(contextWarning);
-    }
-  }, []);
-
   useEffect(() => {
     if (!documentContext) {
       return undefined;
@@ -891,21 +873,13 @@ export function FlowEditor({
         edgesRef.current,
         history.document.attrs,
       );
-      const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
-      validateSaveDocument(normalizedDocument);
+      const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
       await syncFlowStagesWithHost(normalizedDocument);
       documentContext.replaceDocument?.(normalizedDocument as unknown as Record<string, unknown>);
       history.markSaved();
       publishFlowDocument(fileId ?? normalizedDocument.id, normalizedDocument);
     });
-  }, [
-    buildDocument,
-    documentContext,
-    fileId,
-    history,
-    syncFlowStagesWithHost,
-    validateSaveDocument,
-  ]);
+  }, [buildDocument, documentContext, fileId, history, syncFlowStagesWithHost]);
 
   useEffect(() => {
     if (!documentContext) {
@@ -960,10 +934,8 @@ export function FlowEditor({
             edgesRef.current,
             history.document.attrs,
           );
-          const normalizedDocument = prepareFlowBranchRoutesForPersist(nextDocument);
-          validateSaveDocument(normalizedDocument);
+          const normalizedDocument = normalizeFlowBranchRoutes(nextDocument);
           await syncFlowStagesWithHost(normalizedDocument);
-          notifyCreateInstanceContextWarning(normalizedDocument);
           await flowAdapter.saveDocument(normalizedDocument);
         }
         history.markSaved();
@@ -971,15 +943,7 @@ export function FlowEditor({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    buildDocument,
-    documentContext,
-    flowAdapter,
-    history,
-    notifyCreateInstanceContextWarning,
-    syncFlowStagesWithHost,
-    validateSaveDocument,
-  ]);
+  }, [buildDocument, documentContext, flowAdapter, history, syncFlowStagesWithHost]);
 
   const selectedNode = useMemo(
     () =>
@@ -1110,11 +1074,11 @@ export function FlowEditor({
   }, [focusRequest]);
 
   const handleSelectElement = useCallback(
-    (selection: FlowSelection) => {
+    (selection: FlowSelection, reveal = false) => {
       setSelectedElement((current) =>
         areFlowSelectionsEqual(current, selection) ? current : selection,
       );
-      if (selection.kind === 'document') {
+      if (reveal || selection.kind === 'document') {
         renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
       }
     },
@@ -1165,6 +1129,7 @@ export function FlowEditor({
   return (
     <div className="flow-editor">
       <FlowCanvas
+        fileId={fileId}
         documentSnapshot={history.document}
         layoutDirectionRequest={layoutDirectionRequest}
         nodes={nodes}

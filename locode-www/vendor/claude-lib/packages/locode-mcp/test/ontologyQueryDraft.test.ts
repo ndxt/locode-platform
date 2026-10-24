@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -9,6 +9,10 @@ import {
   LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
+
+type ReviewedQueryDraft = Awaited<
+  ReturnType<LocodeArtifactService['generateReviewedOntologyQuery']>
+>;
 
 const source = { kind: 'table', serviceId: 'db', tableId: 'expense-table' };
 function model() {
@@ -119,7 +123,7 @@ test('both query tool names load reviewed definitions twice and reject malformed
     const result = (await executeLocodeArtifactTool(service, name, {
       moduleId: 'm',
       options,
-    })) as any;
+    })) as ReviewedQueryDraft;
     assert.equal(result.designReviewId, 'r');
     assert.equal(result.runnable, false);
     assert.equal(result.trace.dataScope, 'session-owner-only');
@@ -135,10 +139,11 @@ test('both query tool names load reviewed definitions twice and reject malformed
         timeContract: 'server-local-calendar-date',
       },
     },
-  })) as any;
+  })) as ReviewedQueryDraft;
   assert.equal(complete.runnable, false);
   assert.equal(complete.designReviewId, 'r');
-  assert.equal(validateGatewayApiStaticDocument(complete.document).ok, true);
+  assert.ok('document' in complete);
+  assert.equal(!validateGateway(complete.document).some((issue) => issue.level === 'error'), true);
   assert.equal(reads, 6);
   for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
     await assert.rejects(

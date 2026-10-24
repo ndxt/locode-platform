@@ -1,3 +1,4 @@
+import { formatValidationIssue } from '../diagnostics/validation-message';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type {
   BottomPanelTabRenderContext,
@@ -43,12 +44,11 @@ describe('Console', () => {
 
   it('passes only existing current-file diagnostics to contributed problems content and badge', () => {
     const diagnostic = {
-      id: 'generic-file-error',
       level: 'error' as const,
       code: 'INVALID_FILE',
-      message: '保留的文件问题',
-      file: { id: 'db-1', type: 'db' },
-      chain: { reference: '', scope: 'file', page: 'db-1' },
+      messageKey: 'validation.reportText',
+      params: { text: '保留的文件问题' },
+      target: { path: '' },
     };
     useDiagnosticStore.getState().replaceFileDiagnostics('db-1', { generic: [diagnostic] });
     useDiagnosticStore.getState().replaceFileDiagnostics('other-db', {
@@ -61,7 +61,7 @@ describe('Console', () => {
       ],
     });
     const renderProblems = vi.fn((context: BottomPanelTabRenderContext) => (
-      <div>{context.diagnostics?.[0]?.message}</div>
+      <div>{context.diagnostics?.[0] ? formatValidationIssue(context.diagnostics[0]) : null}</div>
     ));
     const badgeCount = vi.fn(
       (context: BottomPanelTabRenderContext) => context.diagnostics?.length ?? 0,
@@ -142,44 +142,6 @@ describe('Console', () => {
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
   });
 
-  it('页面问题标签保持可见，静态诊断列表隐藏且原始诊断保留', () => {
-    useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
-      'provider.page': [
-        {
-          id: 'diag-1',
-          level: 'error',
-          code: 'SET_STATE_KEY_NOT_FOUND',
-          message: 'setState key does not exist: loadingX',
-          file: {
-            id: 'page-1',
-            type: 'page',
-            name: 'Page 1',
-          },
-          schemaPath: 'methods.query.body[0].key',
-          chain: {
-            reference: 'state.loadingX',
-            scope: 'method:query',
-            page: 'Page 1',
-          },
-        },
-      ],
-    });
-
-    render(
-      <Console
-        selectedTab="problems"
-        problemFocusTick={1}
-        activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }}
-      />,
-    );
-
-    expect(screen.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByText('setState key does not exist: loadingX')).not.toBeInTheDocument();
-    expect(screen.queryByText('methods.query.body[0].key')).not.toBeInTheDocument();
-    expect(screen.getByText('当前文件没有问题。')).toBeInTheDocument();
-    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(1);
-  });
-
   it('日志与状态页由插件展示后台日志，宿主不生成模拟记录', () => {
     const context = { file: { id: 'api-1', type: 'api', name: 'API 1' } };
     const renderLogs = vi.fn(() => <div>后台接口日志</div>);
@@ -229,4 +191,32 @@ describe('Console', () => {
     expect(screen.getByText('任务状态')).toBeInTheDocument();
     expect(listRuns).not.toHaveBeenCalledWith('local-api-file');
   });
+  it.each(['page', 'mobile', 'api', 'flow'])(
+    'shows every %s issue and routes its exact target',
+    async (type) => {
+      const issues = ['error', 'warning', 'info'].map((level, index) => ({
+        level: level as 'error' | 'warning' | 'info',
+        code: `rule.${index}`,
+        messageKey: 'validation.reportText',
+        params: { text: `problem ${index}` },
+        target: { path: `/nodes/${index}`, nodeId: `node-${index}` },
+      }));
+      useDiagnosticStore.getState().replaceFileDiagnostics('current', { document: issues });
+      useDiagnosticStore.getState().replaceFileDiagnostics('elsewhere', {
+        document: [{ ...issues[0]!, params: { text: 'unrelated' } }],
+      });
+      const locate = vi.fn();
+      render(
+        <Console
+          activeFile={{ fileId: 'current', fileType: type }}
+          selectedTab="problems"
+          onLocateDiagnostic={locate}
+        />,
+      );
+      expect(screen.getAllByRole('row')).toHaveLength(4);
+      expect(screen.queryByText('unrelated')).not.toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: '定位' })[1]!);
+      expect(locate).toHaveBeenCalledWith(issues[1]);
+    },
+  );
 });

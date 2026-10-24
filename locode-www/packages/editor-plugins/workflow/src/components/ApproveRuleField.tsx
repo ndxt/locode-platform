@@ -7,7 +7,6 @@ import { Field, SelectField } from './FlowFields';
 import {
   parseApproveRuleValue,
   serializeApproveRuleValue,
-  validateApproveRuleValue,
   type ApproveRuleMode,
   type ApproveRuleValue,
 } from '../approve-rule-value';
@@ -15,8 +14,7 @@ import {
 /**
  * 审批规则结构化编辑（A3-2，workflow-approve-mode-plan §4.3/§4.4/§4.5）：
  * optParam JSON 的 approve 键 —— {mode, param, reject, maxChainLength, urge}，
- * 与 viewPageId/params 同居（PageBinding JSON）。后端 PageBindingSupport
- * 发布时校验（W 票决参数形态 / L 列表变量名 / F 首审人必填）。
+ * 与 viewPageId/params 同居（PageBinding JSON）。
  * urge.dailyLimit 为催办限次：催办与系统超时预警同概念（同一定时提醒通道），
  * 该值是节点每日提醒合计上限，留空不限。
  */
@@ -148,8 +146,6 @@ export function ApproveRuleField({
     setDraft(next);
     onChange(next);
   };
-
-  const error = validateApproveRuleValue(draft);
 
   return (
     <div style={{ display: 'grid', gap: 8 }}>
@@ -344,7 +340,6 @@ export function ApproveRuleField({
           />
         </div>
       ) : null}
-      {error ? <div style={{ color: '#d46b08', fontSize: 12 }}>{error}</div> : null}
       <div style={{ color: 'var(--flow-field-hint, #98a2b3)', fontSize: 12 }}>
         {workflowText(
           'approveRuleField.ApproveRuleField.edgeConventionTheFirstEdgeDefaultsToApproval',

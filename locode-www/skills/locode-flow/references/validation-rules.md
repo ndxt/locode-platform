@@ -7,14 +7,24 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
 - In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
-- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report completion and every returned issue after the command exits.
 
-## Machine-Checked Rules
+## Shared machine checks
+
+Use the locode Skill's `scripts/validate-locode-json.mjs` for real local definition files.
+It invokes the generated schema validateDocument bundle, the same rules as the editor and MCP.
+All issues are visible reminders; saving and publication remain available even with errors or
+an incomplete inspection. Exit 0 means completed inspection, not an empty report. Standalone
+ActionChain fragments are reviewed in their owning page; there is no second flow-fragment checker.
+
+## Manual authoring and runtime review
+
+The following is domain guidance, not an additional executable check list.
 
 - JSON must parse.
 - Files ending in `.flow.json` or documents with `type: "workflow-flow"` are validated as standalone workflow documents.
-- Other workflow fragments are validated as ActionChain arrays or PageSchema embedded ActionChains.
-- Flow fragments must be an ActionChain array or an object with `body` as an ActionChain.
+- Review ActionChain fragments in their owning page definition.
+- Flow fragments use an ActionChain array or an object with `body` as an ActionChain.
 - Page methods must use `methods.<name>.body` arrays.
 - Lifecycle hooks, watcher handlers, and datasource callbacks must be ActionChain arrays when present.
 - Every action must be an object with a known `type`.
@@ -28,19 +38,19 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
 - `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
-- `.flow` `commonly` `optParam.approve` rules (same rules as backend publish validation): `mode` must be one of `S/O/W/L/F`; `W/L/F` require `param`; `W` `param` must parse as a decimal number, be `> 0`, and be an integer when `>= 1` (vote count or `0`–`1` ratio; `1.0`, `.5`, `2` pass; `abc`, `0`, negatives, and fractions between 1 and 2 fail); `reject` must be one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` must be positive integers.
+- `.flow` `commonly` `optParam.approve` authoring guidance: `mode` is one of `S/O/W/L/F`; `W/L/F` need `param`; `W` `param` is a decimal number that is `> 0` and an integer when `>= 1` (vote count or `0`–`1` ratio; `1.0`, `.5`, `2` are valid); `reject` is one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` are positive integers. The shared definition report contains reminders and does not block publication.
 - `.flow` `commonly` nodes with parallel `optParam.approve.mode` (`S/O/W`) must sit behind an `instance` node with `multiInstType: "U"` (an incoming edge from that router); serial modes (`L/F`) must not sit behind an `instance(U)` wrapper.
-- `.flow` `commonly` nodes with `optParam.approve` must declare a non-empty `properties.nodeCode`; any exit-edge condition referencing `_approveResult_<X>` must use the node's current nodeCode as `X` — after a rename, stale references silently evaluate to false and a PASS would fall to the `else` reject edge (the validator's error message includes the corrected condition text).
+- `.flow` `commonly` nodes with `optParam.approve` must declare a non-empty `properties.nodeCode`; any exit-edge condition referencing `_approveResult_<X>` must use the node's current nodeCode as `X` — after a rename, stale references silently evaluate to false and a PASS would fall to the `else` reject edge.
 - `.flow` `auto`, `child`, `synchro`, `instance`, and `converge` nodes are checked against the workflow plugin's required property rules.
 
 ## Known Limits
 
-Standalone workflow geometry uses the same checker as the editor/MCP. New definitions reject
+Geometry inspection is part of layout operations, separate from the shared definition report. Review
 `FLOW_LAYOUT_NODE_OVERLAP`, `FLOW_LAYOUT_EDGE_NODE_HIT`, and missing routes
 (`FLOW_LAYOUT_UNROUTED_EDGE`) or detached/non-orthogonal routes (`FLOW_LAYOUT_INVALID_ROUTE`),
 and malformed explicit node/group/stage ownership (`FLOW_LAYOUT_INVALID_ELEMENT_METADATA`);
-crossings and label collisions are diagnostics to review. Existing definitions (`--existing` offline, backend-resolved
-updates in MCP) retain geometry and report these issues as warnings. Layout validation never
+crossings and label collisions as layout diagnostics. Existing definitions (backend-resolved
+updates in MCP) retain geometry. Definition diagnostics never block saving or publication; layout inspection never
 rewrites business content or implicitly runs auto-layout.
 
 Candidate layout adds operation/scope protection checks. `blocked` preserves the source document;

@@ -43,7 +43,7 @@ function setup() {
 
 describe('local ontology validation report', () => {
   it('checks the current raw overlay with shared rules and makes no validation/network or save call', async () => {
-    const { controller, backend, filesystem, nodes } = setup();
+    const { controller, backend, filesystem } = setup();
     const raw = JSON.stringify({ ...content, displayName: '未保存修改' });
     controller.configure({ file, content: raw, backend, filesystem });
     const first = controller.check();
@@ -398,7 +398,13 @@ describe('local ontology validation report', () => {
       content: '{broken',
       pluginContext: { backend, filesystem },
     });
-    expect(diagnostics[0]).toMatchObject({ code: 'ONT-SCH-101', level: 'error', file });
+    expect(diagnostics[0]).toMatchObject({
+      code: 'ONT-SCH-101',
+      level: 'error',
+      messageKey: 'validation.reportText',
+      params: { text: expect.any(String) },
+      target: { path: expect.any(String) },
+    });
     expect(
       diagnosticOwners(
         {

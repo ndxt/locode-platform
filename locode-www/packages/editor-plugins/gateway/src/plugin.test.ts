@@ -1,10 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
-import type {
-  EditorDiagnosticFileContext,
-  PluginContext,
-  SidebarTabRenderContext,
-} from '@shenbi/editor-plugin-api';
+import type { PluginContext, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { createGatewayPlugin } from './plugin';
 
 describe('createGatewayPlugin', () => {
@@ -44,14 +40,6 @@ describe('createGatewayPlugin', () => {
     expect(tabs?.[0].fileTypes).toEqual(['api']);
     expect(tabs?.[1].id).toBe('gateway-logic');
     expect(tabs?.[1].fileTypes).toEqual(['api']);
-  });
-
-  it('registers gateway diagnostic provider', () => {
-    const plugin = createGatewayPlugin();
-    const providers = plugin.contributes?.diagnosticProviders;
-    expect(providers).toHaveLength(1);
-    expect(providers?.[0].id).toBe('shenbi.diagnostics.gateway');
-    expect(providers?.[0].fileTypes).toEqual(['api']);
   });
 
   it('resolves gateway schema with HTTP metadata for page callGateway actions', async () => {
@@ -110,27 +98,15 @@ describe('createGatewayPlugin', () => {
     });
   });
 
-  it('hides static node diagnostics from outline and context badges without removing them', () => {
-    const file: EditorDiagnosticFileContext = { id: 'api-1', type: 'api', name: 'demo.api.json' };
-
+  it('counts shared node issues in the outline without rechecking', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
       gateway: [
         {
-          id: 'diag-command-enum',
           level: 'error',
-          code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
-          message: '当前选择的数据不存在或无可用数据，请重新选择',
-          file,
-          anchors: {
-            fileId: 'api-1',
-            nodeId: 'query',
-            fieldKey: 'tableId',
-          },
-          chain: {
-            reference: 'api-1',
-            scope: 'gateway',
-            page: 'demo.api.json',
-          },
+          code: 'gateway.nodeConfigRequired',
+          messageKey: 'validation.gateway.nodeConfigRequired',
+          params: { node: 'query', field: 'tableId' },
+          target: { path: '/nodes/0/config/tableId', nodeId: 'query', fieldKey: 'tableId' },
         },
       ],
     });
@@ -150,7 +126,7 @@ describe('createGatewayPlugin', () => {
       environment: {},
     };
 
-    expect(outline?.badgeCount?.(badgeContext)).toBe(0);
+    expect(outline?.badgeCount?.(badgeContext)).toBe(1);
     expect(context?.badgeCount?.(badgeContext)).toBe(0);
     expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(1);
   });

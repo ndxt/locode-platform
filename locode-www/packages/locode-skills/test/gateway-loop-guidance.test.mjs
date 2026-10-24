@@ -83,9 +83,9 @@ test('collection examples initialize once and explicitly append to the writable 
   );
   assert.deepEqual(examples, [
     {
-      targetData: { __type__: 'leftValue', value: 'collected' },
-      assignType: 'assign',
-      data: [],
+      id: 'collected',
+      kind: 'define-data',
+      config: { jsonValue: [] },
     },
     {
       targetData: { __type__: 'leftValue', value: 'collected' },
@@ -94,7 +94,7 @@ test('collection examples initialize once and explicitly append to the writable 
     },
   ]);
   assert.match(content, /after` reads `collected`/);
-  assert.match(content, /for zero items it must remain the initialized empty collection/);
+  assert.match(content, /for zero items it remains the initialized empty\r?\ncollection/);
   const assignment = await read('usage/gateway-data-proc/assignment.md');
   assert.match(assignment, /collection selected by `targetData`/);
   assert.match(assignment, /`property` does not select the append destination/);

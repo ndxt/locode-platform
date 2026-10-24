@@ -35,9 +35,7 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) => {
           subscribe: problems.subscribe,
           badgeCount: ({ file, diagnostics }) =>
             databaseProblemCount(problems.getReport(file?.id ?? '')) +
-            (diagnostics?.filter(
-              (item) => item.file.id === file?.id && !isDatabaseProblemDiagnostic(item),
-            ).length ?? 0),
+            (diagnostics?.filter((item) => !isDatabaseProblemDiagnostic(item)).length ?? 0),
           render: ({ file, diagnostics }) =>
             file?.id ? (
               <DatabaseProblemsPanel

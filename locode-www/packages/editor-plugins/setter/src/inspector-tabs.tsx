@@ -42,6 +42,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="props"
+            {...(context.editing.fieldErrors ? { fieldErrors: context.editing.fieldErrors } : {})}
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
             {...(context.document?.onPatchSchema
               ? { onPatchSchema: context.document.onPatchSchema }

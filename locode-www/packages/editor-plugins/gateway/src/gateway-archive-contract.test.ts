@@ -30,28 +30,33 @@ describe('gateway editor and backend format contract', () => {
 
   it('keeps every generated node type and default port aligned with frontend contracts', () => {
     const contracts = Object.fromEntries(
-      Object.entries(NODE_CONTRACTS).map(([kind, contract]) => [
-        kind,
-        {
-          input: getContractInputs(contract)[0]?.id ?? 'input',
-          output: getContractOutputs(contract)[0]?.id ?? 'output',
-          backendType: gatewayDocumentToBackendFlow({
-            id: 'api',
-            name: 'API',
-            type: 'api-gateway',
-            nodes: [
-              {
-                id: 'node',
-                kind: kind as GatewayNodeKind,
-                label: 'Node',
-                position: { x: 0, y: 0 },
-                config: {},
-              },
-            ],
-            edges: [],
-          }).nodes[0]!.type,
-        },
-      ]),
+      Object.entries(NODE_CONTRACTS).map(([kind, contract]) => {
+        const backend = gatewayDocumentToBackendFlow({
+          id: 'api',
+          name: 'API',
+          type: 'api-gateway',
+          nodes: [
+            {
+              id: 'node',
+              kind: kind as GatewayNodeKind,
+              label: 'Node',
+              position: { x: 0, y: 0 },
+              config: {},
+            },
+          ],
+          edges: [],
+        });
+        const restored = backendDraftToGatewayDocument({ dataOptDescJson: backend });
+        expect(restored.nodes[0]?.kind, `native roundtrip for ${kind}`).toBe(kind);
+        return [
+          kind,
+          {
+            input: getContractInputs(contract)[0]?.id ?? 'input',
+            output: getContractOutputs(contract)[0]?.id ?? 'output',
+            backendType: backend.nodes[0]!.type,
+          },
+        ];
+      }),
     );
     expect({ defaults: getGatewayDefaultMeta(), contracts }).toEqual(contractData);
   });

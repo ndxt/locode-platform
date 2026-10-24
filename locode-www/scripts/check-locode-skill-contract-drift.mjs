@@ -3,6 +3,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { documentValidationContract } from '../packages/locode-skills/scripts/document-validation-contract.mjs';
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const generatedSets = [
@@ -45,12 +46,8 @@ export function compareGeneratedReferences(expectedRoot, actualRoot) {
   };
 }
 
-export function checkContractReferences() {
-  execFileSync(
-    process.execPath,
-    [join(root, 'scripts/generate-workflow-topology-contract.mjs'), '--check'],
-    { cwd: root, stdio: 'pipe' },
-  );
+export async function checkContractReferences() {
+  await documentValidationContract();
   const tempRoot = mkdtempSync(join(tmpdir(), 'locode-skill-drift-'));
   try {
     const results = generatedSets.map(([skill, script, directory]) => {
@@ -82,7 +79,7 @@ export function checkContractReferences() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     console.log(
-      `Locode Skill reference content matches: ${JSON.stringify(checkContractReferences())}`,
+      `Locode Skill reference content matches: ${JSON.stringify(await checkContractReferences())}`,
     );
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error));

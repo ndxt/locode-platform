@@ -4,10 +4,9 @@ import {
   type EditorPluginManifest,
   type InspectorTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { Activity, FileText, Network, Shield, SlidersHorizontal } from 'lucide-react';
-import { FlowEditor } from './flow/FlowEditor';
+import { WorkflowCanvasRenderer } from './flow/WorkflowCanvasRenderer';
 import { InstanceListView } from './instance/InstanceListView';
 import { InstanceGraphView } from './instance/InstanceGraphView';
 import { FlowPropsPanel } from './components/FlowPropsPanel';
@@ -17,10 +16,7 @@ import { FlowLogicPanel } from './components/FlowLogicPanel';
 import { FlowParamsPanel } from './components/FlowParamsPanel';
 import { FlowNodePanel } from './flow/FlowNodePanel';
 import { FlowCatalogsPanel } from './components/FlowCatalogsPanel';
-import { flowDiagnosticProvider } from './flow-diagnostics';
 import { getFlowInspectorState, subscribeFlowStore } from './flow-store';
-import { isFlowDocumentSchema } from './flow-document';
-import type { FlowDocumentSchema } from './types';
 import './styles/flow.css';
 
 function isFlowInspectorTabVisible(
@@ -48,7 +44,7 @@ function getFlowOutlineBadgeCount(fileId?: string): number {
   }
   const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
   return diagnostics.filter(
-    (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
+    (diagnostic) => diagnostic.level === 'error' && diagnostic.target.nodeId,
   ).length;
 }
 
@@ -177,34 +173,12 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: () => <FlowLogicPanel />,
         },
       ],
-      diagnosticProviders: [flowDiagnosticProvider],
       canvasRenderers: [
         {
           id: 'workflow-flow-canvas',
           fileTypes: ['flow'],
           order: 10,
-          matches: (context) => !context.content || isFlowDocumentSchema(context.content),
-          render: (context) => {
-            const interaction = context.canvasHost.interaction;
-            const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
-            return (
-              <FlowEditor
-                key={context.file.id}
-                documentSchema={content as FlowDocumentSchema | undefined}
-                fileId={context.file.id}
-                fileName={context.file.name}
-                pluginContext={context.environment.pluginContext}
-                renderContext={context}
-                readOnly={context.surface.readOnly}
-                activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
-                setActiveCanvasTool={
-                  interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined
-                }
-                onCanvasRuntimeReady={interaction.onRuntimeReady}
-                documentContext={context.document}
-              />
-            );
-          },
+          render: (context) => <WorkflowCanvasRenderer context={context} />,
         },
       ],
     },

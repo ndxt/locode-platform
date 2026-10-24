@@ -1,6 +1,6 @@
 import { acceptanceUserCode } from './acceptanceEnvironment.js';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { gatewayDocumentToBackendFlow, buildGatewayExtProps } from '../src/gatewayDraft.js';
 
 const root = new URL('../../../../../../', import.meta.url);
@@ -223,8 +223,8 @@ const document = {
     edge('createdGate', 'valid', 'end', 'result'),
   ],
 };
-const validation = validateGatewayApiStaticDocument(document);
-if (!validation.ok) throw new Error(JSON.stringify(validation));
+const validation = validateGateway(document);
+
 const output = new URL('locode-platform-core/target/ontology-generation/oil-outbound/', root);
 await mkdir(output, { recursive: true });
 await writeFile(new URL('ontOilSubmitV1.api.json', output), JSON.stringify(document, null, 2));

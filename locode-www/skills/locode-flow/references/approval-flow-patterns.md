@@ -68,7 +68,7 @@ interaction node:
 }
 ```
 
-`approve` fields (all validated at publish time):
+`approve` fields for authoring and runtime behavior. Definition diagnostics are reminders and do not block saving or publication:
 
 | Field              | Values / type                                    | Meaning                                                                                                                                                                                                                                                                          |
 | ------------------ | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

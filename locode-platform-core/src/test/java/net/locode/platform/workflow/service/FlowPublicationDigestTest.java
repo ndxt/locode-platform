@@ -19,6 +19,46 @@ import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 class FlowPublicationDigestTest {
+    @ParameterizedTest
+    @MethodSource("unfinishedDefinitions")
+    void definitionProblemsRemainDigestibleWithoutMutatingOrHidingTheirContent(Consumer<FlowInfo> change) {
+        FlowInfo flow = fixture(true);
+        String completeDigest = FlowPublicationDigest.digest(flow);
+        change.accept(flow);
+        String original = JSON.toJSONString(flow.getFlowJsonDesc());
+        String digest = Assertions.assertDoesNotThrow(() -> FlowPublicationDigest.digest(flow));
+        Assertions.assertEquals(64, digest.length());
+        Assertions.assertEquals(digest, FlowPublicationDigest.digest(flow));
+        Assertions.assertNotEquals(completeDigest, digest);
+        Assertions.assertEquals(original, JSON.toJSONString(flow.getFlowJsonDesc()));
+    }
+
+    static Stream<Consumer<FlowInfo>> unfinishedDefinitions() {
+        return Stream.of(
+                flow -> node(flow, 1).remove("nodeId"),
+                flow -> node(flow, 1).put("nodeId", "node-start"),
+                flow -> edge(flow, 0).put("endNodeId", "missing-node"),
+                flow -> edge(flow, 0).put("endNodeId", "node:0"),
+                flow -> flow.getFlowJsonDesc().getJSONArray("nodeList").add("unfinished-node"),
+                flow -> flow.getFlowJsonDesc().getJSONArray("transList").add(null),
+                flow -> flow.getFlowJsonDesc().put("nodeList", "unfinished-collection"),
+                flow -> flow.setFlowJsonDesc(null));
+    }
+
+    @Test
+    void publicationExistenceDoesNotRequireAnExecutableFirstNodeOrAnEnabledVersion() {
+        FlowInfo flow = new FlowInfo();
+        flow.setFlowVersion(1);
+        flow.setFlowState(FlowInfo.FLOW_STATE_FORBIDDEN);
+        flow.setFlowJsonDesc(JSONObject.of("nodeList", new JSONArray(), "transList", new JSONArray()));
+        Assertions.assertTrue(FlowPublicationDigest.hasPublishedDefinition(flow));
+        flow.setFlowVersion(0);
+        Assertions.assertFalse(FlowPublicationDigest.hasPublishedDefinition(flow));
+        flow.setFlowVersion(1);
+        flow.setDeleted(true);
+        Assertions.assertFalse(FlowPublicationDigest.hasPublishedDefinition(flow));
+    }
+
     @Test
     void generatedEditorHandlesAndTheirEndpointPortsSurviveNativeIdRebinding() {
         FlowInfo published = fixture(false);

@@ -19,7 +19,7 @@ import {
 } from 'react';
 import * as antd from 'antd';
 import { Eye } from 'lucide-react';
-import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import { type PageSchema } from '@shenbi/schema';
 import { useResourcePublication } from './hooks/useResourcePublication';
 import {
   ResourcePublicationBadge,
@@ -89,10 +89,7 @@ import {
   type JobStatusController,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
-import {
-  FLOW_HOST_COMMAND_IDS,
-  getFlowCreateInstanceContextWarning,
-} from '@shenbi/editor-plugin-workflow';
+import { FLOW_HOST_COMMAND_IDS } from '@shenbi/editor-plugin-workflow';
 import {
   createMcpActivityController,
   type McpActivityController,
@@ -1303,14 +1300,6 @@ function PreviewShellAppContent({
                 suppressNextRendererSaveNotifyRef.current = false;
               }
             }
-            if (activeDocumentTab.fileType === 'flow') {
-              const flowDocument = fileEditor.sessions?.getSession(activeDocumentTab.fileId)
-                ?.workingContent as Parameters<typeof getFlowCreateInstanceContextWarning>[0];
-              const contextWarning = getFlowCreateInstanceContextWarning(flowDocument);
-              if (contextWarning) {
-                messageApi.warning(contextWarning);
-              }
-            }
             if (activeDocumentTab.fileType !== 'db') {
               return;
             }
@@ -1420,16 +1409,6 @@ function PreviewShellAppContent({
         tabManager.getActiveTabId() === fileId && isPageSchemaFileType(tab.fileType)
           ? fileEditor.state.getSchema()
           : fileEditor.sessions?.getSession(fileId)?.workingContent;
-      if (isPageSchemaFileType(tab.fileType)) {
-        const validation = validatePageStaticDocument(content, { checks: ['schema'] });
-        if (!validation.ok)
-          throw new Error(
-            validation.issues
-              .filter((issue) => issue.severity === 'error')
-              .map((issue) => issue.message)
-              .join('；'),
-          );
-      }
       // Avoid the generic save notification dispatching a different renderer after a tab switch.
       const result = (await fileEditor.commands.execute('tab.saveFile', {
         fileId,

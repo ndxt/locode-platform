@@ -1567,9 +1567,12 @@ exports[`contract-keys snapshot > Modal keys snapshot 1`] = `
   ],
   "propKeys": [
     "centered",
+    "closable",
     "destroyOnClose",
     "destroyOnHidden",
     "footer",
+    "keyboard",
+    "mask",
     "maskClosable",
     "open",
     "title",

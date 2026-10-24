@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
-import type { CanvasRendererRenderContext, EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type { ValidationIssue } from '@shenbi/schema';
 import { OPEN_RESOURCE_EDITOR_COMMAND_ID } from './components/DatabaseResourceEditorHost';
 import { createDatabaseErPlugin, databaseErPlugin } from './plugin';
 import type { DatabaseProblems } from './database-problems';
@@ -69,23 +70,18 @@ describe('databaseErPlugin', () => {
       ],
     });
     expect(registry(second).getReport('file').tables).toEqual([]);
-    const other: EditorDiagnostic = {
-      id: 'other',
+    const other: ValidationIssue = {
       level: 'error',
       code: 'extension.issue',
-      message: 'external',
-      file: { id: 'file', type: 'db' },
-      chain: { reference: '', scope: '', page: '' },
+      messageKey: 'validation.reportText',
+      params: { text: 'external' },
+      target: { path: '' },
     };
     const tab = first.contributes!.bottomPanelTabs!.find((item) => item.id === 'problems')!;
     expect(
       tab.badgeCount?.({
         file: context.file,
-        diagnostics: [
-          other,
-          { ...other, id: 'own', code: 'database-er.problems.db_missing' },
-          { ...other, id: 'different-file', file: { id: 'elsewhere', type: 'db' } },
-        ],
+        diagnostics: [other, { ...other, code: 'database-er.problems.db_missing' }],
       }),
     ).toBe(3);
   });

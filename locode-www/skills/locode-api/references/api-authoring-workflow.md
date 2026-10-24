@@ -105,7 +105,7 @@ or an unknown contract path, select its exact category/path in
 - Apply the schema's complete node/edge and canonical metadata rules. Chinese business outputs
   use the business name plus operation suffix unless project/user naming differs. Use backend
   expressions, not PageSchema `{{...}}` or JS ternaries.
-- Local real files: run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`.
+- Local real files: run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>`.
   Web/IndexedDB/virtual `/workspace`: never run local validators. Use available artifact validation;
   for manual review or unresolved diagnostics, read the relevant rules in
   [checklist.md](checklist.md) and [validation-rules.md](validation-rules.md).

@@ -40,3 +40,11 @@ workspace.refreshRemote 成功必须返回 `{ refreshed: true }`，不能把空�
 固定 label/title/category/description 继续为 string 协议，用原生 getter 读取 owner namespace 的翻译键；聚合保留 getter，语言变化刷新投影而不重建插件/activate/cleanup。workbench useViewLabelForTab 仅投影固定平台标签，不能改文件名或业务标题。
 
 primary panel keepAlive 首次可见后保留挂载，未打开不预挂载，移除贡献或切换工作区清理。auxiliary panel floatable 由宿主负责应用内浮动布局与工作区持久化。consolePolicy 由工作台声明，不推导领域业务权限。
+
+## 页面、接口、流程的问题报告
+
+唯一规则入口为 schema/validation 的 validateDocument，统一输出 ValidationIssue；code、level、文案参数与 JSON Pointer target 在规则源确定，编辑器、MCP 和 Skill CLI 共用实现。旧静态/provider 检查、类型推导、unused、结果屏蔽与兼容分支已删除。宿主对当前文件版本检查一次，列表全量展示，属性/节点/大纲消费同一报告。
+
+控制台“问题”页签集中显示当前文件的全部问题；页面、接口、流程的属性页仅在对应输入框下显示字段提示，不再在属性页顶部汇总该组件、节点、连线或文件的全部问题。没有对应输入框的结构问题留在控制台，不重复增加属性页问题面板。直接删除旧汇总呈现，不保留显示/隐藏开关，也不删除或过滤统一报告中的条目。
+
+所有问题只提醒开发人员，不阻断保存和发布。检查失败或未完成也不禁用操作；发布前可显示摘要并允许继续。真实操作自身的失败仍按回执反馈。revealDiagnostic 只改变编辑器选择与视图，不修改正文、dirty 或历史；重复 ID 和无可视目标使用 JSON Pointer 精确定位。

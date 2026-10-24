@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { TestRunner, runFullTestSuite } from './runner';
-import type { TestCase, TestReport, PageSchema } from './types';
+import type { TestCase, TestReport } from './types';
+import type { PageSchema } from '../../types/page';
 import { componentCases, componentCasesL1, componentCasesL2 } from './cases/component-cases';
 import { actionCases, actionCasesL1, actionCasesL2 } from './cases/action-cases';
-import { validateSchema } from './validator';
+import { validateDocument } from '../../validation';
 
 /**
  * 模拟响应生成器
@@ -346,56 +347,21 @@ describe('LLM Generation Tests', () => {
       expect(result.generatedSchema).toBeDefined();
     });
 
-    it('should require Form.Item name when it wraps a value control', () => {
-      const diagnostics = validateSchema({
-        body: {
-          component: 'Form',
-          children: [
-            {
-              component: 'Form.Item',
-              props: { label: '用户名' },
-              children: [{ component: 'Input', props: { placeholder: '请输入用户名' } }],
-            },
-          ],
-        },
+    it('reports the same canonical document issues as the editor and MCP', async () => {
+      const schema = { body: [{ component: '' }] };
+      const runner = new TestRunner({ mode: 'mock' });
+      runner.registerMock('shared-validation', schema);
+      const result = await runner.runTestCase({
+        id: 'shared-validation',
+        name: 'Shared validation',
+        category: 'page',
+        level: 'L1',
+        prompt: 'Create a page',
       });
-
-      expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(true);
-    });
-
-    it('should allow layout-only Form.Item without name', () => {
-      const diagnostics = validateSchema({
-        body: {
-          component: 'Form',
-          children: [
-            {
-              component: 'Form.Item',
-              children: [
-                {
-                  component: 'Space',
-                  children: [
-                    { component: 'Button', props: { htmlType: 'submit' }, children: '提交' },
-                    { component: 'Button', children: '取消' },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
-      });
-
-      expect(diagnostics.some((item) => item.code === 'FORM_ITEM_MISSING_NAME')).toBe(false);
-    });
-
-    it('should require dialogs to be an array', () => {
-      const diagnostics = validateSchema({
-        body: { component: 'Container' },
-        dialogs: {
-          'result-modal': { component: 'Modal', props: { title: '结果' } },
-        },
-      });
-
-      expect(diagnostics.some((item) => item.code === 'DIALOGS_NOT_ARRAY')).toBe(true);
+      expect(result.validationIssues).toEqual(validateDocument({ kind: 'page', content: schema }));
+      expect(result.diagnostics).toEqual([]);
+      expect(result.generatedSchema).toEqual(schema);
+      expect(result.passed).toBe(false);
     });
   });
 });

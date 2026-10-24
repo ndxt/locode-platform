@@ -50,6 +50,15 @@ describe('authored flow intent projection', () => {
     input.nodes[0]!.properties.label = 'Custom';
     expect(firstNodeProperties(assertWorkflowFlowSaveIntent(input)).label).toBe('Custom');
   });
+  it('keeps definition diagnostics out of the lossless save codec', () => {
+    const input = source();
+    input.name = '';
+    input.nodes[0]!.id = '';
+    input.nodes[0]!.type = 'commonly';
+    input.nodes[0]!.properties.optParam = '{unfinished';
+    expect(firstNodeProperties(assertWorkflowFlowSaveIntent(input)).optParam).toBe('{unfinished');
+    expect(assertWorkflowFlowSaveIntent(input).name).toBe('');
+  });
   it('preserves presentation only while the independent formal parameter agrees', () => {
     const value = '{ "mode": "form", "params": [] }';
     const formal = workflowOptParamToBackend(value, 'C', 'C');

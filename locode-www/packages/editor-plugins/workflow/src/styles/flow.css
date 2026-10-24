@@ -1327,30 +1327,6 @@
   color: var(--color-text-primary, var(--text-primary, #142033));
 }
 
-.flow-config__issues {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  border: 1px solid color-mix(in srgb, #ef4444 38%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, #ef4444 10%, transparent);
-  padding: 8px;
-}
-
-.flow-config__issue {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 6px;
-  color: var(--color-danger, #ef4444);
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-.flow-config__issue svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
 .flow-config__notice {
   border: 1px solid var(--color-border-ide, #dbe3ef);
   border-radius: 4px;
@@ -2954,4 +2930,8 @@
 .flow-layout-preview-change .flow-edge__arrow {
   fill: #6366f1;
   stroke: #6366f1;
+}
+
+.flow-node__error-badge--warning {
+  background: #d97706;
 }

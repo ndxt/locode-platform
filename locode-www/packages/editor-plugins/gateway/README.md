@@ -20,7 +20,8 @@
   - `gateway-context.ts`
   - `components/GatewayContextPanel.tsx`
 - Gateway 诊断：
-  - `gateway-diagnostics.ts`
+  - 唯一规则来自 `packages/schema/validation/gateway.ts`，宿主检查当前正文并保存一份报告。
+  - 画布、属性和问题列表只消费同一报告；整份文件问题集中在 Console 展示，属性仅在对应输入框下显示字段错误，不重复汇总。节点与大纲保留问题角标，数据上下文不汇总问题；所有问题不阻断保存、发布。
 
 ## 文档 Schema 边界
 
@@ -52,7 +53,7 @@ Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页
 - Query 节点按 `tableId` 读取元数据表 schema。
 - `queryType=list` 输出 `array<object>`，其他查询输出 `object`。
 - End 节点返回 schema 从 `returnData` 引用解析。
-- 解析失败时降级为 `any` 或宽松 `object`，诊断继续给出引用来源问题。
+- 解析失败时使用 `any` 或宽松 `object` 展示编辑上下文；不据此推断配置错误或执行跨文件诊断。
 
 ## 元数据表 Schema 命令
 
@@ -70,7 +71,7 @@ locode.database.getMetadataTableSchema
 2. 新增上下文字段时优先复用 `ContextValueSchema`，不要在 Gateway 内部定义平行 schema 类型。
 3. 新增宿主能力优先走 `PluginContext.commands`，不要绕过插件协议直接依赖 shell 实现。
 4. 修改 `.api.json` 持久化结构时，同步检查 `gateway-document.ts`、`GatewayEditor.tsx` 和相关测试。
-5. 节点属性显隐、默认值和字段依赖优先写到 `packages/schema/contracts/gateway/` 对应领域文件，Gateway 面板只保留保存兼容和历史数据兜底。
+5. 节点属性显隐、默认值和字段依赖写到 `packages/schema/contracts/gateway/` 对应领域文件；必填检查来自共享校验，面板不另写规则。
 
 ## API 节点属性入口
 
@@ -83,8 +84,8 @@ API/Gateway 节点属性规范见 [`document/frontend/Description/setter-conditi
 - `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json`
 - `src/components/GatewayConfigPanel.tsx`
 - `src/components/GatewayConfigPanel.test.tsx`
-- `src/gateway-diagnostics.ts`
-- `src/gateway-diagnostics.test.ts`
+- `packages/schema/validation/gateway.ts`
+- `packages/schema/validation/gateway.test.ts`
 
 ## 参考
 

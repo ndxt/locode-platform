@@ -187,4 +187,4 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.

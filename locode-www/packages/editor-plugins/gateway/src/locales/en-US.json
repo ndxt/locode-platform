@@ -16,7 +16,7 @@
     "run": "Run this step",
     "more": "More actions",
     "unknown": "Unknown node",
-    "errors": "{{count}} errors",
+    "issues": "{{count}} issues",
     "else": "Otherwise"
   },
   "common": {

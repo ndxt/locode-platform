@@ -154,15 +154,11 @@ function SetterHelpTooltip({
   );
 }
 
-/** Host-only presentation context; parsing and command failures stay visible. */
-export const SetterDiagnosticPresentationContext = React.createContext(true);
-
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema;
   fieldErrors?: Record<string, string | undefined>;
-  showStaticDiagnostics?: boolean;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchChildren?: (children: unknown) => void;
@@ -188,7 +184,6 @@ export function SetterPanel({
   contract,
   schema,
   fieldErrors,
-  showStaticDiagnostics,
   onPatchSchema,
   onPatchProps,
   onPatchChildren,
@@ -218,7 +213,6 @@ export function SetterPanel({
     () => (contract ? resolveContractPresentation(contract, locale, displayDomain) : undefined),
     [contract, displayDomain, locale],
   );
-  const inheritedPresentation = React.useContext(SetterDiagnosticPresentationContext);
   let panel: React.ReactNode = null;
 
   if (activeTab === 'props') {
@@ -280,13 +274,7 @@ export function SetterPanel({
     );
   }
 
-  return panel ? (
-    <SetterDiagnosticPresentationContext.Provider
-      value={showStaticDiagnostics ?? inheritedPresentation}
-    >
-      <div className="shenbi-setter-panel h-full min-h-0">{panel}</div>
-    </SetterDiagnosticPresentationContext.Provider>
-  ) : null;
+  return panel ? <div className="shenbi-setter-panel h-full min-h-0">{panel}</div> : null;
 }
 
 function formatValue(value: unknown, fallback: unknown): string {
@@ -9941,23 +9929,7 @@ function PropertyField({
         ? t('props.commandEnumPlaceholder')
         : undefined
     : undefined;
-  const commandSelectionMissing =
-    isCommandSelect &&
-    !commandLoading &&
-    isEnumPrimitiveValue(value) &&
-    value !== '' &&
-    !commandResult.options.some((option) => areEnumValuesEqual(option.value, value));
-  const showStaticDiagnostics = React.useContext(SetterDiagnosticPresentationContext);
-  const derivedCommandError =
-    commandError ??
-    (!showStaticDiagnostics
-      ? undefined
-      : isCommandSelect && !commandLoading && required && commandResult.options.length === 0
-        ? t('errors.commandEnumRequiredOptionsEmpty')
-        : commandSelectionMissing
-          ? t('errors.commandEnumSelectedValueMissing')
-          : undefined);
-  const fieldError = error ?? derivedCommandError;
+  const fieldError = error ?? commandError;
   const useButtonGroup =
     controlType === 'select' &&
     preferButtonGroup &&

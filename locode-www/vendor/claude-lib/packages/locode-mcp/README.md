@@ -100,10 +100,11 @@ Native publication locks the draft and rejects stale digests. Runtime-generated 
 only for semantic comparison; role/page/condition/topology changes remain visible. A runnable
 published version is required for observed publication. Business dual terminal acceptance is separate.
 
-Saved publication validates the native draft with current application reference context, including
-existing page and Gateway targets and Gateway methods. Missing or unreadable references block
-preview and confirmation before any publication request; a successful read-only preview retains
-the same reviewed digest and independent status checks.
+Page/mobile/API/flow definition checks use the single schema `validateDocument` implementation.
+Validation and stage responses carry its unchanged issues in `diagnostics`, grouped by artifact
+index. These are reminders: their level and count never reject staging, committing or publishing.
+Publication keeps its reviewed native digest, identity and independent operation status checks;
+it does not scan cross-file references or run a second definition checker.
 
 Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
 external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
@@ -617,7 +618,7 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.
 
 ## Read-only approval acceptance
 

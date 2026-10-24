@@ -1,6 +1,7 @@
+import type { ValidationIssue } from '@shenbi/schema';
 import type React from 'react';
 import type { McpActivityFocusTarget } from '@shenbi/locode-mcp-activity';
-import type { ComponentContract, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import type { PluginContext, PluginFileSystemService } from './context';
 
 export interface OrderedContribution {
@@ -8,54 +9,11 @@ export interface OrderedContribution {
   order?: number;
 }
 
-export type EditorDiagnosticLevel = 'error' | 'warning' | 'info';
-
-export interface EditorDiagnosticFileContext {
+export interface ValidationFileContext {
   id: string;
   type: string;
   name?: string | undefined;
   path?: string | undefined;
-}
-
-export interface EditorDiagnosticChain {
-  reference: string;
-  scope: string;
-  page: string;
-}
-
-export interface EditorDiagnosticAnchor {
-  fileId?: string | undefined;
-  methodKey?: string | undefined;
-  actionPath?: string | undefined;
-  fieldKey?: string | undefined;
-  nodeId?: string | undefined;
-}
-
-export interface EditorDiagnosticTypeContext {
-  expected?: ContextValueSchema | undefined;
-  actual?: ContextValueSchema | undefined;
-  sourceFileId?: string | undefined;
-  sourcePath?: string | undefined;
-}
-
-export interface EditorDiagnosticFix {
-  id: string;
-  title: string;
-  kind?: 'replace' | 'patch' | 'delete' | 'custom' | undefined;
-  payload?: unknown;
-}
-
-export interface EditorDiagnostic {
-  id: string;
-  level: EditorDiagnosticLevel;
-  code: string;
-  message: string;
-  file: EditorDiagnosticFileContext;
-  schemaPath?: string | undefined;
-  anchors?: EditorDiagnosticAnchor | undefined;
-  typeContext?: EditorDiagnosticTypeContext | undefined;
-  fixes?: EditorDiagnosticFix[] | undefined;
-  chain: EditorDiagnosticChain;
 }
 
 export function mergeContributions<T extends OrderedContribution>(
@@ -207,6 +165,7 @@ interface InspectorTabSelectionContext {
 }
 
 interface InspectorTabEditingContext {
+  fieldErrors?: Record<string, string> | undefined;
   onPatchProps?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchChildren?: ((children: unknown) => void) | undefined;
   onPatchColumns?: ((columns: unknown[]) => void) | undefined;
@@ -255,7 +214,7 @@ export interface BottomPanelTabRenderContext {
   file?: FileContributionContext;
   environment?: PluginEnvironmentContext;
   /** Current file diagnostics already presented by the host; reading them never triggers validation. */
-  diagnostics?: readonly EditorDiagnostic[];
+  diagnostics?: readonly ValidationIssue[];
 }
 
 export interface BottomPanelTabContribution extends LabeledRenderContribution<BottomPanelTabRenderContext> {
@@ -349,6 +308,9 @@ export interface CanvasRendererHostRuntime {
     | ((
         target: CanvasRendererRevealTarget,
       ) => CanvasRendererRevealResult | Promise<CanvasRendererRevealResult>)
+    | undefined;
+  revealDiagnostic?:
+    | ((issue: ValidationIssue) => CanvasRendererRevealResult | Promise<CanvasRendererRevealResult>)
     | undefined;
   getScale?: (() => number) | undefined;
   exportImage?: ((fileName: string) => Promise<void>) | undefined;
@@ -509,10 +471,9 @@ export interface CanvasRendererContribution extends OrderedContribution {
 export interface DiagnosticProviderContext {
   /** Existing host save/renderer refresh version; domain report notifications do not change it. */
   refreshVersion?: string | undefined;
-  file: EditorDiagnosticFileContext;
+  file: ValidationFileContext;
   content?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext | undefined;
-  componentBindingRules?: ComponentBindingRuleContribution[] | undefined;
 }
 
 export interface DiagnosticProviderContribution extends OrderedContribution {
@@ -522,32 +483,7 @@ export interface DiagnosticProviderContribution extends OrderedContribution {
    * Optional file type filter. If omitted, the provider runs for every file type.
    */
   fileTypes?: string[] | undefined;
-  provide: (context: DiagnosticProviderContext) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
-}
-
-export interface ComponentBindingDiagnostic {
-  code: string;
-  message: string;
-  level?: EditorDiagnosticLevel | undefined;
-  nodePath: string;
-  fieldKey?: string | undefined;
-  expected?: ContextValueSchema | undefined;
-  actual?: ContextValueSchema | undefined;
-}
-
-export interface ComponentBindingCheckContext {
-  node: SchemaNode;
-  nodePath: string;
-  page: PageSchema;
-  contract?: ComponentContract | undefined;
-  resolveExpressionSchema: (value: unknown) => ContextValueSchema | undefined;
-  resolvePathSchema: (path: string) => ContextValueSchema | undefined;
-  nearestFormDataSchema?: ContextValueSchema | undefined;
-}
-
-export interface ComponentBindingRuleContribution extends OrderedContribution {
-  componentTypes?: string[] | undefined;
-  check: (context: ComponentBindingCheckContext) => ComponentBindingDiagnostic[];
+  provide: (context: DiagnosticProviderContext) => ValidationIssue[] | Promise<ValidationIssue[]>;
 }
 
 export interface MenuContribution extends OrderedContribution {

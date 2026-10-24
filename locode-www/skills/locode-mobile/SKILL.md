@@ -66,5 +66,6 @@ within authorization, independently read back, and verify the actual mobile cont
 Always read `references/checklist.md` and `references/validation-rules.md`. Web/IndexedDB/virtual
 `/workspace`, or uncertain filesystem access: inspect available files manually, report every issue
 and the checks still unverified; never run a local validator there. In real local cwd run
-`node <skill-dir>/scripts/validate-mobile-json.mjs <output-root>` if available; otherwise use the
-shared PageSchema and mobile rules manually. Label which validation actually ran.
+`node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>` from the locode Skill. It uses
+the shared mobile contract and reports all issues as reminders, without blocking saving or publication.
+A zero exit means inspection completed, not that the report is empty.

@@ -1,14 +1,14 @@
+import type { ValidationIssue } from '@shenbi/schema';
+import { formatValidationIssue, validationIssueKey } from '../diagnostics/validation-message';
 import React, { useState, useEffect } from 'react';
 import type {
   BottomPanelTabContribution,
   BottomPanelTabRenderContext,
-  EditorDiagnostic,
 } from '@shenbi/editor-plugin-api';
 import { getFileOptionRuntimeId, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { Maximize, Minimize, X } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { getPresentedFileDiagnostics } from '../diagnostics/diagnostic-presentation';
 import { getConsoleTabIds } from './console-tabs';
 import { JobStatusBar, type JobStatusController } from './JobStatusPanel';
 import { ExecutionOutput } from './ExecutionOutput';
@@ -31,7 +31,9 @@ export function Console({
   maximized,
   onMaximizedChange,
   onClose,
+  onLocateDiagnostic,
 }: {
+  onLocateDiagnostic?: (issue: ValidationIssue) => void | Promise<void>;
   tabs?: readonly BottomPanelTabContribution[];
   panelContext?: BottomPanelTabRenderContext;
   selectedTab?: string;
@@ -86,7 +88,7 @@ export function Console({
     if (!activeFile?.fileId) {
       return [];
     }
-    return getPresentedFileDiagnostics(activeFile.fileId, activeFile.fileType);
+    return useDiagnosticStore.getState().getFileDiagnostics(activeFile.fileId);
   }, [activeFile?.fileId, activeFile?.fileType, diagnosticFiles]);
   const problemCount = currentFileDiagnostics.length;
   const tabContext = React.useMemo(
@@ -214,6 +216,8 @@ export function Console({
         ) : activeTab === 'problems' ? (
           <ProblemsPanel
             diagnostics={currentFileDiagnostics}
+            onLocate={onLocateDiagnostic}
+            status={activeFile?.fileId ? diagnosticFiles[activeFile.fileId]?.status : undefined}
             hasActiveFile={Boolean(activeFile?.fileId)}
           />
         ) : activeTab === 'resources' ? (
@@ -243,51 +247,83 @@ export function Console({
 function ProblemsPanel({
   diagnostics,
   hasActiveFile,
+  onLocate,
+  status,
 }: {
-  diagnostics: EditorDiagnostic[];
+  diagnostics: ValidationIssue[];
   hasActiveFile: boolean;
+  onLocate?: ((issue: ValidationIssue) => void | Promise<void>) | undefined;
+  status?: 'checking' | 'ready' | 'error' | undefined;
 }) {
   const { t } = useTranslation('editorUi');
-  if (!hasActiveFile) {
-    return (
-      <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
-        {t('console.problemMessages.noActiveFile')}
-      </div>
-    );
-  }
-
-  if (diagnostics.length === 0) {
-    return (
-      <div className="h-full overflow-y-auto p-3 text-[12px] text-text-secondary bg-bg-panel">
-        {t('console.problemMessages.empty')}
-      </div>
-    );
-  }
-
+  const [message, setMessage] = React.useState('');
+  const locate = async (issue: ValidationIssue) => {
+    setMessage('');
+    try {
+      await onLocate?.(issue);
+    } catch {
+      setMessage(t('validation.locationFailed'));
+    }
+  };
   return (
-    <div className="h-full overflow-y-auto p-2 bg-bg-panel">
-      <div className="flex flex-col gap-2">
-        {diagnostics.map((diagnostic) => (
-          <div
-            key={diagnostic.id}
-            className="rounded border border-border-ide bg-bg-canvas p-2 text-[12px]"
-          >
-            <div className="font-mono text-[11px] text-red-500">
-              {diagnostic.level.toUpperCase()}
-            </div>
-            <div className="mt-1 text-text-primary">
-              {`${diagnostic.chain.reference} -> ${diagnostic.chain.scope} -> ${diagnostic.chain.page}`}
-            </div>
-            <div className="mt-1 text-text-secondary">{diagnostic.message}</div>
-            {diagnostic.schemaPath ? (
-              <div className="mt-1 font-mono text-[11px] text-text-muted">
-                {diagnostic.schemaPath}
-              </div>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </div>
+    <section className="h-full overflow-auto p-3 text-[12px]" aria-label={t('console.problems')}>
+      {!hasActiveFile ? (
+        <p>{t('console.problemMessages.noActiveFile')}</p>
+      ) : (
+        <>
+          {status === 'checking' && <p role="status">{t('validation.checking')}</p>}
+          {status === 'error' && <p role="status">{t('validation.checkFailed')}</p>}
+          {!diagnostics.length && status !== 'checking' && status !== 'error' && (
+            <p>{t('console.problemMessages.empty')}</p>
+          )}
+          {diagnostics.length > 0 && (
+            <table className="w-full text-left">
+              <thead>
+                <tr>
+                  <th>{t('validation.level')}</th>
+                  <th>{t('validation.target')}</th>
+                  <th>{t('validation.problem')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {diagnostics.map((issue) => (
+                  <tr key={validationIssueKey(issue)} className="border-b border-border-ide">
+                    <td
+                      className={
+                        issue.level === 'error'
+                          ? 'py-2 text-red-500'
+                          : issue.level === 'warning'
+                            ? 'py-2 text-amber-600'
+                            : 'py-2 text-text-secondary'
+                      }
+                    >
+                      {t(`validation.levels.${issue.level}`)}
+                    </td>
+                    <td className="break-all px-2">
+                      {issue.target.nodeId ?? issue.target.edgeId ?? issue.target.groupId ?? ''}
+                      <small className="block font-mono">{issue.target.path || '/'}</small>
+                    </td>
+                    <td>{formatValidationIssue(issue)}</td>
+                    <td className="pl-3">
+                      <button
+                        type="button"
+                        className="text-primary whitespace-nowrap"
+                        disabled={!onLocate || status === 'checking' || status === 'error'}
+                        onClick={() => void locate(issue)}
+                      >
+                        {t('validation.locate')}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          {message && <p role="status">{message}</p>}
+        </>
+      )}
+    </section>
   );
 }
 

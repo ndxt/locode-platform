@@ -1,7 +1,11 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererHostRuntime,
+  CanvasRendererRenderContext,
+  PluginContext,
+} from '@shenbi/editor-plugin-api';
 import { FlowEditor } from './FlowEditor';
 import { RendererDocumentProvider } from '@shenbi/editor-core';
 import { createDefaultFlowDocument } from '../flow-document';
@@ -9,6 +13,7 @@ import type { FlowDocumentSchema } from '../types';
 import { FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useMemo, useState } from 'react';
 import { backendFormatToFlowDocument } from '../flow-backend-format';
+import { getFlowInspectorState } from '../flow-store';
 
 afterEach(() => {
   cleanup();
@@ -24,6 +29,69 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('FlowEditor', () => {
+  it('reveals a diagnostic through the real canvas and editor selection without modifying content', async () => {
+    const initial = createDefaultFlowDocument('locate-draft', 'Locate draft');
+    initial.nodes.push({
+      id: 'isolated-task',
+      type: 'commonly',
+      x: 420,
+      y: 260,
+      properties: { nodeType: 'C', nodeName: 'Isolated task' },
+    });
+    const original = structuredClone(initial);
+    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const requestInspectorTab = vi.fn();
+    let runtime: CanvasRendererHostRuntime | null = null;
+    const onCanvasRuntimeReady = (value: CanvasRendererHostRuntime | null) => {
+      runtime = value;
+    };
+    const context = {
+      file: { id: initial.id, name: initial.name, type: 'flow' },
+      environment: {},
+      surface: {},
+      canvasHost: { interaction: { requestInspectorTab } },
+    } as unknown as CanvasRendererRenderContext;
+    render(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={initial}
+        documentContext={provider}
+        renderContext={context}
+        onCanvasRuntimeReady={onCanvasRuntimeReady}
+      />,
+    );
+    await waitFor(() => expect(runtime?.revealDiagnostic).toBeTypeOf('function'));
+    const beforeReveal = structuredClone(provider.getWorkingDocument());
+    await act(async () => {
+      expect(
+        await runtime!.revealDiagnostic!({
+          code: 'FLOW_REQUIRED_PROPERTY',
+          level: 'error',
+          messageKey: 'validation.workflow.required',
+          target: {
+            path: '/nodes/2/properties/optCode',
+            nodeId: 'isolated-task',
+            fieldKey: 'optCode',
+          },
+        }),
+      ).toBe('revealed');
+    });
+    expect(requestInspectorTab).toHaveBeenCalledWith('flow.props');
+    await waitFor(() => expect(getFlowInspectorState().selectedNode?.id).toBe('isolated-task'));
+    expect(provider.getWorkingDocument()).toEqual(beforeReveal);
+    expect(initial).toEqual(original);
+  });
+
+  it('saves an incomplete definition without using diagnostics as a gate', async () => {
+    const initial = createDefaultFlowDocument('unfinished', 'Unfinished draft');
+    initial.edges = [];
+    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    render(<FlowEditor fileId={initial.id} documentSchema={initial} documentContext={provider} />);
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ id: initial.id }));
+    await expect(act(async () => provider.save())).resolves.toBeUndefined();
+    expect(provider.getDocument()).toMatchObject({ id: initial.id, edges: [] });
+  });
+
   it('keeps the authored business title through filename changes and working-document save', async () => {
     const initial = createDefaultFlowDocument('flow-filename-title', 'Business title');
     initial.nodes.splice(1, 0, {

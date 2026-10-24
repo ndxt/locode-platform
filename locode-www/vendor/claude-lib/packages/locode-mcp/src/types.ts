@@ -1,3 +1,5 @@
+import type { ValidationIssue } from '@shenbi/schema';
+
 export type LocodeArtifactType =
   | 'page'
   | 'mobile'
@@ -90,6 +92,8 @@ export interface LocodeArtifactValidationIssue {
 export interface LocodeArtifactValidationResult {
   ok: boolean;
   issues: LocodeArtifactValidationIssue[];
+  /** Shared definition checks are reminders and never determine whether the operation is allowed. */
+  diagnostics?: Array<{ artifactIndex: number; issues: ValidationIssue[] }>;
   /** Advisory business metadata audit, separate from structural validity or runtime proof. */
   contractAudit?: import('./businessContractAudit.js').BusinessContractAudit[];
 }

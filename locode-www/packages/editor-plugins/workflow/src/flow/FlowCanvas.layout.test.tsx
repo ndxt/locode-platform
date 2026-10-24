@@ -179,6 +179,10 @@ describe('workflow layout preview transaction', () => {
         name: '整理选中部分',
       }),
     );
+    // Wait for the real layout computation before asserting its ready controls.
+    await act(async () => {
+      await vi.mocked(requestFlowLayout).mock.results.at(-1)!.value;
+    });
     const apply = await screen.findByRole('button', { name: '应用布局' });
     expect(apply).toBeEnabled();
     expect(screen.getByTestId('dirty')).toHaveTextContent('false');

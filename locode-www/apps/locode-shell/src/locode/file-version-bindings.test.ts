@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FILE_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
 import type { FileContent } from '@shenbi/editor-core';
+import { validateDocument } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
 import {
   createFileVersionCommandBindings,
@@ -471,18 +472,27 @@ describe('single file native version host', () => {
     });
   });
 
-  it('rejects malformed graph elements instead of dropping nodes or manufacturing a fallback graph', () => {
-    expect(() =>
-      fileVersionToDocument('flow', { flowJsonDesc: { nodeList: [{}], transList: [] } }),
-    ).toThrow('标识');
-    expect(() =>
-      fileVersionToDocument('flow', {
-        flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
-      }),
-    ).toThrow('节点类型');
-    expect(() =>
-      fileVersionToDocument('api', { dataOptDescJson: { nodes: [{}], edges: [] } }),
-    ).toThrow('标识');
+  it('retains unknown flow kinds for the shared report and rejects only lossy native conversion', () => {
+    const unrepresentable = { flowJsonDesc: { nodeList: [{}], transList: [] } };
+    const original = structuredClone(unrepresentable);
+    expect(() => fileVersionToDocument('flow', unrepresentable)).toThrow(
+      'FLOW_NATIVE_GRAPH_UNSUPPORTED',
+    );
+    expect(unrepresentable).toEqual(original);
+
+    const source = {
+      flowJsonDesc: { nodeList: [{ nodeId: 'n', nodeType: 'UNKNOWN' }], transList: [] },
+    };
+    const decoded = fileVersionToDocument('flow', source);
+    expect(decoded).toMatchObject({ nodes: [{ id: 'n', type: 'UNKNOWN' }] });
+    expect(validateDocument({ kind: 'flow', content: decoded })).toContainEqual(
+      expect.objectContaining({ target: expect.objectContaining({ path: '/nodes/0/type' }) }),
+    );
+    expect(source.flowJsonDesc.nodeList).toEqual([{ nodeId: 'n', nodeType: 'UNKNOWN' }]);
+
+    const api = { dataOptDescJson: { nodes: [{}], edges: [] } };
+    expect(() => fileVersionToDocument('api', api)).toThrow('GATEWAY_NATIVE_NODE_UNSUPPORTED');
+    expect(api).toEqual({ dataOptDescJson: { nodes: [{}], edges: [] } });
   });
 
   it('decodes unfinished graphs without imposing runnable or reference-closure rules', () => {

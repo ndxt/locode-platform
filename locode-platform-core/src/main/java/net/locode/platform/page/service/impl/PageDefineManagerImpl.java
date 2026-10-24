@@ -114,7 +114,14 @@ public class PageDefineManagerImpl implements PageDefineManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.page.publication_state_changed"));
         }
-        PagePublicationDigest.validate(pageDraft);
+        for (JSONObject definition : new JSONObject[]{pageDraft.getPageDefinition(), pageDraft.getAppPageDefinition()}) {
+            Object configValue = definition == null ? null : definition.get("config");
+            if (configValue instanceof JSONObject config && "react-page".equals(config.getString("type"))
+                    && StringUtils.isBlank(config.getString("source"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.page.publication_missing_source"));
+            }
+        }
         String draftDigest = PagePublicationDigest.digest(pageDraft);
         if (expectedDraftDigest != null && !draftDigest.equals(expectedDraftDigest)) {
             throw new ObjectException(409, I18nSupport.getMessage("error.page.publication_draft_changed"));

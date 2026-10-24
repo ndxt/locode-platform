@@ -50,6 +50,6 @@ export {
   PORT_TYPE_COLORS,
 } from './types';
 export type { PortDataType, ContractPort } from './types';
-export { isPortTypeCompatible, isValidConnection } from './validation';
+export { isValidConnection } from './validation';
 
 export { GatewayHistoryStore } from './hooks/useGatewayHistory';

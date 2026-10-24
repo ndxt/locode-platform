@@ -98,6 +98,10 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-ui/src/canvas-controls.ts',
       ),
+      '@shenbi/editor-ui/validation': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/diagnostics/validation-message.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(
         __dirname,

@@ -229,7 +229,7 @@ describe('plugin-owned database problem registry', () => {
     expect(diagnostics).toHaveLength(databaseProblemCount(registry.getReport('file')));
     expect(diagnostics[0]).toMatchObject({
       code: 'database-er.problems.missing_primary_key',
-      anchors: { fileId: 'file', nodeId: 'node-a' },
+      target: { nodeId: 'node-a' },
     });
     cleanup();
     expect(registry.getReport('file').tables).toEqual([]);

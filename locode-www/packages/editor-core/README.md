@@ -114,6 +114,10 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 
 `patchSchemaNodeProps/Children/Events/EventMeta/Style/Logic/Columns` 沿 `treeId` 复制变化路径；未修改子树保持引用，内容相同返回原 schema。路径覆盖 body、dialogs、children、slots、props 内嵌节点及 columns 的 render/editRender。调用方应将 schema 视为不可变数据，撤销快照可共享未变化分支。节点添加、删除和移动继续使用原有算法。
 
+页面文件只要求正文可作为 JSON 对象承载；打开、替换、恢复和保存不再检查定义必填或节点结构，
+这些问题由 schema `validateDocument` 统一报告。为支持实际组件选择，加载时仍为缺少 `id` 属性的
+组件生成稳定 ID；已有的显式 ID 原样保留，包括重复值和空白值，不能自动修复或掩盖问题。
+
 ### 外部写入后的同步
 
 `VirtualFileSystemAdapter.requestRemotePull(projectId, { fresh: true })` 用于已经成功的

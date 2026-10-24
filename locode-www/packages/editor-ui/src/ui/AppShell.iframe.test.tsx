@@ -1,6 +1,6 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
 
@@ -71,6 +71,41 @@ function AppShell(props: AppShellProps) {
   );
 }
 
+const getIframeDocument = Object.getOwnPropertyDescriptor(
+  HTMLIFrameElement.prototype,
+  'contentDocument',
+)!.get!;
+
+beforeEach(() => {
+  vi.spyOn(HTMLIFrameElement.prototype, 'contentDocument', 'get').mockImplementation(function (
+    this: HTMLIFrameElement,
+  ) {
+    const frameDocument = getIframeDocument.call(this) as Document | null;
+    if (frameDocument && !vi.isMockFunction(frameDocument.addEventListener)) {
+      vi.spyOn(frameDocument, 'addEventListener');
+    }
+    return frameDocument;
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+async function waitForSurfaceSelection(container: HTMLElement): Promise<HTMLIFrameElement> {
+  let readyIframe!: HTMLIFrameElement;
+  await waitFor(() => {
+    const iframe = container.querySelector('iframe');
+    expect(iframe?.contentDocument?.addEventListener).toHaveBeenCalledWith(
+      'click',
+      expect.any(Function),
+      true,
+    );
+    readyIframe = iframe!;
+  });
+  return readyIframe;
+}
 describe('AppShell iframe canvas mode', () => {
   it('内容高度模式会把画布内容挂载到 iframe 文档内，并同步为像素高度', async () => {
     const view = render(
@@ -99,7 +134,7 @@ describe('AppShell iframe canvas mode', () => {
       );
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const iframeRoot = iframe?.contentDocument?.getElementById('shenbi-iframe-root');
     const node = iframeRoot?.querySelector('[data-shenbi-node-id="node-1"]');
     expect(node).not.toBeNull();
@@ -123,7 +158,7 @@ describe('AppShell iframe canvas mode', () => {
       );
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const iframeNode = iframe?.contentDocument?.querySelector('[data-shenbi-node-id="node-1"]');
     Object.defineProperty(iframeNode ?? {}, 'getBoundingClientRect', {
       configurable: true,
@@ -166,7 +201,7 @@ describe('AppShell iframe canvas mode', () => {
       );
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const iframeNode = iframe?.contentDocument?.querySelector('[data-shenbi-node-id="node-1"]');
     expect(iframeNode).not.toBeNull();
 
@@ -199,7 +234,7 @@ describe('AppShell iframe canvas mode', () => {
       );
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const iframeButton = iframe?.contentDocument?.querySelector('[data-shenbi-node-id="node-1"]');
     expect(iframeButton).not.toBeNull();
 
@@ -273,7 +308,7 @@ describe('AppShell iframe canvas mode', () => {
       );
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const iframeNode = iframe?.contentDocument?.querySelector('[data-shenbi-node-id="node-1"]');
     Object.defineProperty(iframeNode ?? {}, 'getBoundingClientRect', {
       configurable: true,
@@ -324,7 +359,7 @@ describe('AppShell iframe canvas mode', () => {
     ) as HTMLButtonElement | null;
     expect(zoomButton?.textContent).toBe('100%');
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     fireEvent.wheel(iframe?.contentDocument as Document, {
       ctrlKey: true,
       deltaY: -120,
@@ -357,7 +392,7 @@ describe('AppShell iframe canvas mode', () => {
       expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')).not.toBeNull();
     });
 
-    const iframe = view.container.querySelector('iframe');
+    const iframe = await waitForSurfaceSelection(view.container);
     const input = iframe?.contentDocument?.querySelector(
       '[aria-label="iframe-editor-input"]',
     ) as HTMLInputElement | null;

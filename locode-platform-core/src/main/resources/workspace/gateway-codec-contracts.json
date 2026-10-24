@@ -505,7 +505,7 @@
     "data-definition": {
       "input": "input",
       "output": "output",
-      "backendType": "dataDefinition"
+      "backendType": "data-definition"
     },
     "basic-data-migration": {
       "input": "params",

@@ -1,34 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isPortTypeCompatible, isValidConnection } from './validation';
+import { isValidConnection } from './validation';
 import type { GatewayNode, GatewayEdge, GatewayNodeData } from './types';
-
-describe('isPortTypeCompatible', () => {
-  it('any is compatible with everything', () => {
-    expect(isPortTypeCompatible('any', 'string')).toBe(true);
-    expect(isPortTypeCompatible('string', 'any')).toBe(true);
-    expect(isPortTypeCompatible('any', 'any')).toBe(true);
-  });
-
-  it('same types are compatible', () => {
-    expect(isPortTypeCompatible('string', 'string')).toBe(true);
-    expect(isPortTypeCompatible('number', 'number')).toBe(true);
-    expect(isPortTypeCompatible('object', 'object')).toBe(true);
-    expect(isPortTypeCompatible('array', 'array')).toBe(true);
-  });
-
-  it('different types are incompatible', () => {
-    expect(isPortTypeCompatible('string', 'number')).toBe(false);
-    expect(isPortTypeCompatible('object', 'array')).toBe(false);
-    expect(isPortTypeCompatible('boolean', 'string')).toBe(false);
-  });
-
-  it('void is only compatible with void or any', () => {
-    expect(isPortTypeCompatible('void', 'any')).toBe(true);
-    expect(isPortTypeCompatible('void', 'void')).toBe(true);
-    expect(isPortTypeCompatible('void', 'string')).toBe(false);
-    expect(isPortTypeCompatible('string', 'void')).toBe(false);
-  });
-});
 
 describe('isValidConnection', () => {
   function makeNode(id: string, kind: string): GatewayNode {

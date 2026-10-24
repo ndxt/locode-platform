@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGatewayApiStaticDocument } from '@shenbi/schema';
+import { validateGateway } from '@shenbi/schema';
 import { createLocodeApiWriterSkeleton } from '../src/apiWriterSkeleton.js';
 import { createApiWriterPilotWorkOrder } from '../../../test/fixtures/locode-api-writer-pilot.js';
 
@@ -38,7 +38,7 @@ test('API skeleton binds reviewed identity, route and complete canonical contrac
   );
   assert.deepEqual(result.api.edges, []);
   assert.deepEqual((result.api.nodes[1] as { config: unknown }).config, {});
-  assert.equal(validateGatewayApiStaticDocument(result.api).ok, false);
+  assert.ok(validateGateway(result.api).some((issue) => issue.code === 'gateway.nodeUnreachable'));
 });
 
 test('API skeleton maps all current request methods without inferring execution effect from HTTP method', () => {

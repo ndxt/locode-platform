@@ -1774,7 +1774,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByRole('option', { name: '加载选项中...' })).not.toBeInTheDocument();
   });
 
-  it('commandEnum 属性在隐藏静态诊断时仍显示命令失败', async () => {
+  it('commandEnum 属性在加载选项失败时显示真实失败', async () => {
     const pluginContext = {
       commands: {
         execute: vi.fn(async () => {
@@ -1804,7 +1804,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(
       <SetterPanel
-        showStaticDiagnostics={false}
         selectedNode={selectedNode}
         contract={contract}
         pluginContext={pluginContext as any}
@@ -1856,113 +1855,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '暂无可选项' })).toBeInTheDocument();
     });
-  });
-
-  it('必填 commandEnum 在没有可选项时显示错误态', async () => {
-    const pluginContext = {
-      commands: {
-        execute: vi.fn(async () => ({ options: [] })),
-      },
-    };
-    const contract: ComponentContract = {
-      componentType: 'Gateway.Query',
-      version: '1.0.0',
-      props: defineContractProps({
-        tableId: {
-          type: 'string',
-          default: '',
-          required: true,
-          setter: {
-            type: 'commandEnum',
-            commandId: 'locode.database.listMetadataTableOptions',
-          },
-        },
-      }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'query-command-enum-required-empty',
-      component: 'Gateway.Query',
-      props: { tableId: '' },
-    };
-
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(
-        screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据'),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
-  });
-
-  it('commandEnum 属性会保留后端已存但当前选项列表里不存在的值，并显示错误态', async () => {
-    const pluginContext = {
-      commands: {
-        execute: vi.fn(async () => ({
-          options: [
-            {
-              value: 'meta-1',
-              label: '客户 (CUSTOMER)',
-            },
-          ],
-        })),
-      },
-    };
-    const contract: ComponentContract = {
-      componentType: 'Gateway.Query',
-      version: '1.0.0',
-      props: defineContractProps({
-        tableId: {
-          type: 'string',
-          default: '',
-          setter: {
-            type: 'commandEnum',
-            commandId: 'locode.database.listMetadataTableOptions',
-          },
-        },
-      }),
-    };
-    const selectedNode: SchemaNode = {
-      id: 'query-command-enum-3',
-      component: 'Gateway.Query',
-      props: { tableId: 'legacy-table' },
-    };
-
-    const { rerender } = render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-      />,
-    );
-
-    await waitFor(() => {
-      expect(screen.getByRole('option', { name: 'legacy-table' })).toBeInTheDocument();
-    });
-    expect(screen.getByText('当前选择的数据不存在或无可用数据，请重新选择')).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
-    rerender(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={contract}
-        pluginContext={pluginContext as any}
-        activeTab="props"
-        showStaticDiagnostics={false}
-      />,
-    );
-    expect(screen.getByRole('option', { name: 'legacy-table' })).toBeInTheDocument();
-    expect(
-      screen.queryByText('当前选择的数据不存在或无可用数据，请重新选择'),
-    ).not.toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'tableId' })).not.toHaveClass('border-red-400/70');
   });
 
   it('必填字段显示星号，外部字段错误会显示红框和错误文案', () => {

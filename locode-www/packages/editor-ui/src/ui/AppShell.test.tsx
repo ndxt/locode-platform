@@ -1,21 +1,17 @@
-﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell, resolveVisibleAuxiliaryPanels } from './AppShell';
 import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import {
-  defineEditorPlugin,
-  type CanvasRendererRenderContext,
-  type DiagnosticProviderContext,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
 import type { CanvasSurfaceHandle } from '../canvas/types';
 import {
   LocalWorkspacePersistenceAdapter,
   type WorkspacePersistenceAdapter,
 } from '../persistence/workspace-persistence';
-import type { ComponentContract } from '@shenbi/schema';
+import type { ComponentContract, PageSchema } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
-import { FILE_TYPE_EXTENSIONS } from '@shenbi/editor-core';
+import { EditorState, FILE_TYPE_EXTENSIONS, History } from '@shenbi/editor-core';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { i18n } from '@shenbi/i18n';
@@ -516,8 +512,14 @@ function fireCanvasPointerEvent(
 
 describe('AppShell', () => {
   beforeEach(async () => {
+    localStorage.clear();
     await i18n.changeLanguage('en-US');
-    localStorage.removeItem(COMPONENT_USAGE_STORAGE_KEY);
+    await new LocalWorkspacePersistenceAdapter(window.localStorage).setJSON(
+      'test-workspace',
+      'preferences',
+      'workbench',
+      { locale: 'en-US' },
+    );
     usePageDebugStore.setState({
       files: {},
       nextFocusToken: 1,
@@ -528,6 +530,7 @@ describe('AppShell', () => {
   });
 
   afterEach(async () => {
+    cleanup();
     await i18n.changeLanguage('zh-CN');
   });
 
@@ -816,9 +819,9 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByRole('alert')).toHaveTextContent('本地未保存修改仍被保留');
-    fireEvent.click(screen.getByRole('button', { name: '比较' }));
-    fireEvent.click(screen.getByRole('button', { name: '保留本地' }));
-    fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Compare' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Accept remote' }));
     expect(onCompare).toHaveBeenCalledTimes(1);
     expect(onKeepLocal).toHaveBeenCalledTimes(1);
     expect(onAcceptRemote).toHaveBeenCalledTimes(1);
@@ -1695,92 +1698,157 @@ describe('AppShell', () => {
     expect(document.querySelector('[data-shenbi-shortcut-area="activity-bar"]')).not.toBeNull();
     expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
     expect(document.querySelector('[data-shenbi-shortcut-area="inspector"]')).not.toBeNull();
-    expect(screen.getByText('Ready')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo', { name: 'Centit · Locode' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /[Ee]xport image|image export/ }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Locode IDE')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
   });
 
-  it('页面诊断继续生成但不会显示，手动打开 Console 仍可调试', async () => {
+  it('shows the current unified report when the console is opened', async () => {
     window.localStorage.clear();
-    const diagnosticProvider = vi.fn(({ file }: DiagnosticProviderContext) => [
-      {
-        id: 'diag-generated-problem',
-        level: 'error' as const,
-        code: 'GENERATED_PROBLEM',
-        message: 'Generated problem',
-        file,
-        schemaPath: 'body[0]',
-        chain: {
-          reference: 'schema',
-          scope: 'document',
-          page: file.name ?? file.id,
-        },
-      },
-    ]);
-    const diagnosticsPlugin = defineEditorPlugin({
-      id: 'plugin.console-diagnostics',
-      name: 'Console Diagnostics Plugin',
-      contributes: {
-        diagnosticProviders: [
-          {
-            id: 'plugin.console-diagnostics.provider',
-            fileTypes: ['page'],
-            provide: diagnosticProvider,
-          },
-        ],
-      },
-    });
-
+    await new LocalWorkspacePersistenceAdapter(window.localStorage).setJSON(
+      'diagnostic-console-workspace',
+      'preferences',
+      'workbench',
+      { locale: 'en-US' },
+    );
     render(
       <AppShell
         workspaceId="diagnostic-console-workspace"
         tabs={[createPageTab()]}
         activeTabId="page-1"
-        plugins={[diagnosticsPlugin]}
       >
         <div>Content</div>
       </AppShell>,
     );
-
-    await waitFor(() => {
-      expect(diagnosticProvider).toHaveBeenCalled();
-    });
-    await waitFor(() => {
-      expect(
-        useDiagnosticStore
-          .getState()
-          .getFileDiagnostics('page-1')
-          .some((diagnostic) => diagnostic.id === 'diag-generated-problem'),
-      ).toBe(true);
-    });
-
-    expect(screen.queryByText(/^(Problems|问题)$/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Generated problem')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
-
-    expect(await screen.findByTestId('host-bottom-panel')).toBeInTheDocument();
-    expect(screen.queryByText(/^(Problems|问题)$/)).not.toBeInTheDocument();
-    expect(screen.queryByText('Generated problem')).not.toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /^(Debug|调试)$/ })).toHaveAttribute(
-      'aria-selected',
-      'true',
+    await waitFor(() =>
+      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1').length).toBeGreaterThan(0),
     );
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
+    const problems = await screen.findByRole('tab', { name: /^Problems/ });
+    fireEvent.click(problems);
+    expect(await screen.findByText('Page body cannot be empty')).toBeInTheDocument();
   });
 
+  it('updates the page report after body edits, undo and redo with stable document and tab objects', async () => {
+    const initialSchema: PageSchema = { body: { id: 'root', component: 'Container' } };
+    const state = new EditorState(initialSchema);
+    const history = new History(initialSchema);
+    const pluginContext = {
+      document: {
+        getSchema: () => state.getSchema(),
+        replaceSchema: (schema: PageSchema) => {
+          history.push(schema);
+          state.setSchema(schema);
+        },
+        subscribe: (listener: (schema: PageSchema) => void) =>
+          state.subscribe((snapshot) => listener(snapshot.schema)),
+      },
+    };
+    const tabs = [{ ...createPageTab(), schema: initialSchema }];
+    render(
+      <AppShell tabs={tabs} activeTabId="page-1" pluginContext={pluginContext}>
+        <div>Content</div>
+      </AppShell>,
+    );
+    await waitFor(() =>
+      expect(useDiagnosticStore.getState().files['page-1']?.status).toBe('ready'),
+    );
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^Problems/ }));
+
+    // The host objects and tab schema remain unchanged while the actual document changes.
+    act(() => pluginContext.document.replaceSchema({ body: [] }));
+    expect(await screen.findByText('Page body cannot be empty')).toBeInTheDocument();
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toEqual([
+      expect.objectContaining({ code: 'page.bodyRequired', target: { path: '/body' } }),
+    ]);
+    expect(tabs[0].schema).toBe(initialSchema);
+
+    act(() => state.setSchema(history.undo()!));
+    await waitFor(() =>
+      expect(screen.queryByText('Page body cannot be empty')).not.toBeInTheDocument(),
+    );
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toEqual([]);
+
+    act(() => state.setSchema(history.redo()!));
+    expect(await screen.findByText('Page body cannot be empty')).toBeInTheDocument();
+  });
+  it('locates a method problem in JSON without opening its editor or writing the document', async () => {
+    const schema: PageSchema = {
+      body: { id: 'root', component: 'Container' },
+      methods: {
+        submit: { body: [{ type: 'callMethod', name: 'missingMethod' }] },
+      },
+    };
+    const originalJson = JSON.stringify(schema, null, 2);
+    const state = new EditorState(schema);
+    const replaceSchema = vi.fn((next: PageSchema) => {
+      state.setSchema(next);
+      state.setDirty(true);
+    });
+    const onSchemaChange = vi.fn();
+    const onDirtyChange = vi.fn();
+    const pluginContext = {
+      document: {
+        getSchema: () => state.getSchema(),
+        replaceSchema,
+        subscribe: (listener: (schema: PageSchema) => void) =>
+          state.subscribe((snapshot) => listener(snapshot.schema)),
+      },
+    };
+    render(
+      <AppShell
+        tabs={[{ ...createPageTab(), schema }]}
+        activeTabId="page-1"
+        pluginContext={pluginContext}
+        onCanvasDocumentSchemaChange={onSchemaChange}
+        onCanvasDocumentDirtyChange={onDirtyChange}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+    await waitFor(() =>
+      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toEqual([
+        expect.objectContaining({
+          code: 'page.methodNotFound',
+          target: { path: '/methods/submit/body/0/name' },
+        }),
+      ]),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^Problems/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Locate$/ }));
+
+    await waitFor(() =>
+      expect(document.querySelector('textarea[spellcheck="false"]')).toHaveValue(originalJson),
+    );
+    const input = document.querySelector('textarea[spellcheck="false"]') as HTMLTextAreaElement;
+    await waitFor(() =>
+      expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('"missingMethod"'),
+    );
+    expect(screen.queryByTestId('page-context-detail-panel')).not.toBeInTheDocument();
+    expect(replaceSchema).not.toHaveBeenCalled();
+    expect(onSchemaChange).not.toHaveBeenCalled();
+    expect(onDirtyChange).not.toHaveBeenCalled();
+    expect(state.getSchema()).toBe(schema);
+    expect(state.getIsDirty()).toBe(false);
+    expect(JSON.stringify(state.getSchema(), null, 2)).toBe(originalJson);
+  });
   it('refreshes shared provider results on notifications and unsubscribes on unmount', async () => {
     let notify: (() => void) | undefined;
     let message = 'First report';
     const unsubscribe = vi.fn();
-    const provider = vi.fn(({ file }: DiagnosticProviderContext) => [
+    const provider = vi.fn(() => [
       {
-        id: 'shared-report',
         level: 'warning' as const,
         code: 'SHARED',
-        message,
-        file,
-        chain: { reference: 'shared', scope: 'document', page: file.id },
+        messageKey: 'validation.reportText',
+        params: { text: message },
+        target: { path: '' },
       },
     ]);
     const plugin = defineEditorPlugin({
@@ -1811,16 +1879,22 @@ describe('AppShell', () => {
       </AppShell>,
     );
     await waitFor(() =>
-      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')[0]?.message).toBe(
-        'First report',
-      ),
+      expect(
+        useDiagnosticStore
+          .getState()
+          .getFileDiagnostics('page-1')
+          .find((issue) => issue.code === 'SHARED')?.params?.text,
+      ).toBe('First report'),
     );
     message = 'New shared report';
     act(() => notify?.());
     await waitFor(() =>
-      expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')[0]?.message).toBe(
-        'New shared report',
-      ),
+      expect(
+        useDiagnosticStore
+          .getState()
+          .getFileDiagnostics('page-1')
+          .find((issue) => issue.code === 'SHARED')?.params?.text,
+      ).toBe('New shared report'),
     );
     app.unmount();
     expect(unsubscribe).toHaveBeenCalledOnce();
@@ -1978,9 +2052,11 @@ describe('AppShell', () => {
 
     expect(screen.getByText(/No file open|无文件打开/)).toBeInTheDocument();
     expect(screen.getByText(/Open Command Palette|打开命令面板/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('toolbar', { name: 'Canvas Tools' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Canvas Zoom Controls')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /[Ee]xport image|image export/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Canvas tools' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Canvas zoom controls')).not.toBeInTheDocument();
   });
 
   it('renders contributed workbench views inside the main workspace area', () => {
@@ -2008,7 +2084,9 @@ describe('AppShell', () => {
 
     expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
     expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /[Ee]xport image|image export/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('renders a plugin-contributed settings workbench view inside the main workspace area', () => {
@@ -2053,7 +2131,9 @@ describe('AppShell', () => {
     );
 
     expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /[Ee]xport image|image export/ }),
+    ).toBeInTheDocument();
   });
 
   it('hides the workbench toolbar for dictionary file tabs', () => {
@@ -2063,7 +2143,9 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /[Ee]xport image|image export/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('passes the active workbench tab instance metadata into the workbench view renderer', () => {
@@ -3142,9 +3224,8 @@ describe('AppShell', () => {
 
     render(
       <AppShell
-        tabs={[createPageTab()]}
-        activeTabId="page-1"
         plugins={plugins}
+        initialWorkbenchModeId="admin"
         pluginContext={{
           commands: {
             execute,
@@ -3745,6 +3826,7 @@ describe('AppShell', () => {
   });
 
   it('allows toggling the sidebar off for grouped admin workbench tabs', async () => {
+    let executeHostCommand!: (command: string) => unknown;
     const resourceTab = {
       kind: 'workbench' as const,
       fileId: 'workbench:admin.resource.database',
@@ -3756,6 +3838,9 @@ describe('AppShell', () => {
       defineEditorPlugin({
         id: 'plugin.admin-layout-toggle-sidebar',
         name: 'Admin Layout Toggle Sidebar Plugin',
+        activate: (context) => {
+          executeHostCommand = (command) => context.commands?.execute(command);
+        },
         contributes: {
           activityBarItems: [
             {
@@ -3806,14 +3891,17 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
+    act(() => {
+      executeHostCommand('layout.toggleSidebar');
+    });
 
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
   });
 
-  it('keeps grouped admin workbench tabs maximized after hiding the sidebar', async () => {
+  it('supports maximize and restore commands for grouped admin workbench tabs', async () => {
+    let executeHostCommand!: (command: string) => unknown;
     const resourceTab = {
       kind: 'workbench' as const,
       fileId: 'workbench:admin.resource.database',
@@ -3825,6 +3913,9 @@ describe('AppShell', () => {
       defineEditorPlugin({
         id: 'plugin.admin-layout-maximize',
         name: 'Admin Layout Maximize Plugin',
+        activate: (context) => {
+          executeHostCommand = (command) => context.commands?.execute(command);
+        },
         contributes: {
           activityBarItems: [
             {
@@ -3875,13 +3966,20 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('Admin Resource Menu')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Maximize Center|最大化中心区域/ }));
+    act(() => {
+      executeHostCommand('layout.toggleMaximize');
+    });
 
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
 
-    expect(screen.getByRole('button', { name: /Restore Layout|恢复布局/ })).toBeInTheDocument();
+    act(() => {
+      executeHostCommand('layout.toggleMaximize');
+    });
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+    });
   });
 
   it('clicking an activity item with closeAuxiliaryOnSelect closes the assistant panel', async () => {
@@ -5343,7 +5441,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(error).toHaveBeenCalledWith('Plugin "Broken Plugin" activate failed: boom');
+    expect(error).toHaveBeenCalledWith('Plugin "Broken Plugin" failed to activate: boom');
     expect(healthyActivate).toHaveBeenCalledTimes(1);
   });
 
@@ -5373,7 +5471,7 @@ describe('AppShell', () => {
 
     await waitFor(() => {
       expect(error).toHaveBeenCalledWith(
-        'Plugin "Async Broken Plugin" activate failed: async boom',
+        'Plugin "Async Broken Plugin" failed to activate: async boom',
       );
     });
   });
@@ -6054,7 +6152,7 @@ describe('AppShell', () => {
 
     fireEvent.contextMenu(screen.getByText('Canvas Content'));
 
-    expect(screen.getByRole('menu', { name: 'Canvas Context Menu' })).toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Canvas context menu' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Save File' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeInTheDocument();
     expect(
@@ -6145,7 +6243,7 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Plugin Context Run' }));
 
     expect(pluginExecute).toHaveBeenCalledTimes(1);
-    expect(screen.queryByRole('menu', { name: 'Canvas Context Menu' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menu', { name: 'Canvas context menu' })).not.toBeInTheDocument();
   });
 
   it('插件声明的上下文菜单可以指定目标区域', () => {
@@ -6641,7 +6739,7 @@ describe('AppShell', () => {
 
     fireEvent.contextMenu(screen.getByText('Canvas Content'));
 
-    const menu = screen.getByRole('menu', { name: 'Canvas Context Menu' });
+    const menu = screen.getByRole('menu', { name: 'Canvas context menu' });
     expect(within(menu).getAllByRole('separator').length).toBeGreaterThanOrEqual(1);
   });
 
@@ -7000,7 +7098,9 @@ describe('AppShell', () => {
       await waitFor(() => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
         expect(document.querySelector('.selection-overlay__selected')).toBeNull();
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到 Button 后');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          'Drop after Button',
+        );
       });
       fireEvent(
         window,
@@ -7124,12 +7224,14 @@ describe('AppShell', () => {
         }),
       );
 
-      const parentCandidate = await screen.findByRole('button', { name: 'Container 内' });
-      expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Button');
-      expect(screen.queryByRole('button', { name: 'Button 内' })).toBeNull();
+      const parentCandidate = await screen.findByRole('button', { name: 'Inside Container' });
+      expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Drop into Button');
+      expect(screen.queryByRole('button', { name: 'Inside Button' })).toBeNull();
       fireEvent.pointerEnter(parentCandidate);
       await waitFor(() => {
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Container');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          'Drop into Container',
+        );
       });
 
       fireEvent(
@@ -7238,10 +7340,10 @@ describe('AppShell', () => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Container');
       });
       expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
-        '放到页面根节点',
+        'Drop at the page root',
       );
-      expect(screen.queryByRole('button', { name: 'Button 内' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Container 内' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Inside Button' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Inside Container' })).toBeNull();
 
       fireEvent(
         window,
@@ -7330,7 +7432,7 @@ describe('AppShell', () => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
       });
       expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
-        '放到页面根节点',
+        'Drop at the page root',
       );
       expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
 
@@ -7421,7 +7523,7 @@ describe('AppShell', () => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Container');
       });
       expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
-        '放到页面根节点',
+        'Drop at the page root',
       );
       expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
 
@@ -7524,7 +7626,9 @@ describe('AppShell', () => {
       );
 
       await waitFor(() => {
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          'Drop at the page root',
+        );
       });
 
       fireEvent(
@@ -7648,7 +7752,7 @@ describe('AppShell', () => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
       });
       expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
-        '放到页面根节点',
+        'Drop at the page root',
       );
       expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
 
@@ -7782,7 +7886,9 @@ describe('AppShell', () => {
 
       await waitFor(() => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          'Drop at the page root',
+        );
       });
 
       fireEvent(
@@ -7870,7 +7976,9 @@ describe('AppShell', () => {
       }
 
       await waitFor(() => {
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Container');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          'Drop into Container',
+        );
         expect(document.querySelector('.canvas-drop-indicator')).not.toBeNull();
       });
       fireEvent(
@@ -8050,8 +8158,8 @@ describe('AppShell', () => {
     fireEvent(window, new Event('resize'));
 
     await waitFor(() => {
-      expect(screen.getByRole('toolbar', { name: 'Selected Node Actions' })).toBeInTheDocument();
-      expect(screen.getByLabelText('拖拽移动')).toBeInTheDocument();
+      expect(screen.getByRole('toolbar', { name: 'Selected node actions' })).toBeInTheDocument();
+      expect(screen.getByLabelText('Drag to move')).toBeInTheDocument();
     });
 
     const selectedLabelButton = document.querySelector(
@@ -8064,7 +8172,7 @@ describe('AppShell', () => {
         'Container',
       );
     });
-    fireEvent.mouseEnter(screen.getByLabelText('拖拽移动'));
+    fireEvent.mouseEnter(screen.getByLabelText('Drag to move'));
     await waitFor(() => {
       expect(document.querySelector('.selection-overlay__dropdown-item')).toBeNull();
     });
@@ -8178,7 +8286,7 @@ describe('AppShell', () => {
         expect(screen.getByText('Table.Column')).toBeInTheDocument();
         expect(screen.getByText('attendanceType')).toBeInTheDocument();
       });
-      expect(screen.queryByRole('toolbar', { name: 'Selected Node Actions' })).toBeNull();
+      expect(screen.queryByRole('toolbar', { name: 'Selected node actions' })).toBeNull();
       expect(screen.queryByTitle('Copy')).toBeNull();
     } finally {
       document.body.removeChild(rootElement);
@@ -8304,10 +8412,10 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByRole('toolbar', { name: 'Canvas Tools' })).toBeInTheDocument();
+    expect(screen.getByRole('toolbar', { name: 'Canvas tools' })).toBeInTheDocument();
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
     expect(screen.getByTitle('Hand Tool (H)')).toBeInTheDocument();
-    expect(screen.getByLabelText('Canvas Zoom Controls')).toBeInTheDocument();
+    expect(screen.getByLabelText('Canvas zoom controls')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '100%' })).toBeInTheDocument();
   });
 
@@ -8400,7 +8508,7 @@ describe('AppShell', () => {
     expect(focusButton).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: '100%' }));
-    expect(screen.getByRole('menu', { name: 'Canvas Zoom Presets' })).toBeInTheDocument();
+    expect(screen.getByRole('menu', { name: 'Zoom presets' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '25%' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Fit' })).toBeInTheDocument();
   });

@@ -189,28 +189,9 @@ function isSchemaNode(value: unknown): boolean {
   return isRecord(value) && typeof value.component === 'string';
 }
 
-function validatePageSchema(schema: unknown): asserts schema is PageSchema {
+function assertSchemaObject(schema: unknown): asserts schema is PageSchema {
   if (!isRecord(schema)) {
     throw new Error('schema must be an object');
-  }
-  if (schema.id !== undefined && typeof schema.id !== 'string') {
-    throw new Error('schema.id must be a string');
-  }
-  if (schema.name !== undefined && typeof schema.name !== 'string') {
-    throw new Error('schema.name must be a string');
-  }
-  const isPage = !('type' in schema) || schema.type === 'page';
-  if (isPage) {
-    if (!('body' in schema)) {
-      throw new Error('schema.body is required');
-    }
-    const body = schema.body;
-    const isValidBody = Array.isArray(body)
-      ? body.every((item) => isSchemaNode(item))
-      : isSchemaNode(body);
-    if (!isValidBody) {
-      throw new Error('schema.body must be a schema node or schema node array');
-    }
   }
 }
 
@@ -222,7 +203,7 @@ function validateFileContent(fileType: FileType, content: unknown): asserts cont
     return;
   }
   if (isPageSchemaFileType(fileType)) {
-    validatePageSchema(content);
+    assertSchemaObject(content);
     return;
   }
   if (!isRecord(content)) {
@@ -245,7 +226,7 @@ function extractSchemaFromArgs(args: unknown): PageSchema {
     throw new Error('schema.replace expects args: { schema }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   return normalizePageSchemaNodeIds(schema);
 }
 
@@ -254,7 +235,7 @@ function extractRestoreArgs(args: unknown): { schema: PageSchema; isDirty?: bool
     throw new Error('schema.restore expects args: { schema, isDirty?: boolean }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   const normalizedSchema = normalizePageSchemaNodeIds(schema);
   if (Object.prototype.hasOwnProperty.call(args, 'isDirty')) {
     if (typeof args.isDirty !== 'boolean') {
@@ -275,7 +256,7 @@ function extractEditorSnapshotArgs(args: unknown): EditorStateSnapshot {
   }
 
   const schema = snapshot.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   const normalizedSchema = normalizePageSchemaNodeIds(schema);
 
   if (snapshot.selectedNodeId !== undefined && typeof snapshot.selectedNodeId !== 'string') {
@@ -536,7 +517,7 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
     throw new Error('file.writeSchema expects args: { fileId: string, schema: PageSchema }');
   }
   const schema = args.schema;
-  validatePageSchema(schema);
+  assertSchemaObject(schema);
   return {
     fileId: args.fileId.trim(),
     schema: normalizePageSchemaNodeIds(schema),
@@ -2049,7 +2030,7 @@ function registerTabCommands(
       return;
     }
 
-    validatePageSchema(session.workingContent);
+    assertSchemaObject(session.workingContent);
     const snapshot: EditorStateSnapshot = {
       schema: session.workingContent as PageSchema,
       currentFileId: tab.fileId,

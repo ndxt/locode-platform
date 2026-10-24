@@ -247,7 +247,7 @@ public class FlowDefineController extends BaseController {
     public JSONObject publicationStatus(@PathVariable String flowCode, HttpServletRequest request) {
         FlowInfo draft = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, false, null);
         FlowInfo latest = flowDefine.getLastVersionFlowInfo(flowCode);
-        boolean published = FlowPublicationDigest.hasRunnableDefinition(latest);
+        boolean published = FlowPublicationDigest.hasPublishedDefinition(latest);
         String draftDigest = FlowPublicationDigest.digest(draft);
         String publishedDigest = published ? FlowPublicationDigest.digest(latest) : null;
         JSONObject result = JSONObject.of("flowCode", flowCode, "applicationId", draft.getApplicationId(),

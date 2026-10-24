@@ -1,4 +1,5 @@
 import React from 'react';
+import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   mergeContributions,
   type SidebarTabContribution,
@@ -13,7 +14,6 @@ import { ComponentPanel } from '../panels/ComponentPanel';
 import { PagePanel } from '../panels/PagePanel';
 import { SchemaTree } from '../panels/SchemaTree';
 import { ModulePanel } from '../panels/ModulePanel';
-import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 
 export type { SidebarTabContribution, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 export type { CreateFilesSidebarTabOptions } from '@shenbi/editor-plugin-files';
@@ -30,23 +30,23 @@ function getProjectionFileId(context: SidebarTabRenderContext): string | undefin
   return schemaId || undefined;
 }
 
-function getComponentErrorCount(context: SidebarTabRenderContext): number {
+function getComponentIssueCount(context: SidebarTabRenderContext): number {
   const fileId = getProjectionFileId(context);
   if (!fileId) {
     return 0;
   }
-  const projection = getPresentedFileProjection(fileId, 'page');
-  return Object.values(projection.nodeErrorCount).reduce((sum, count) => sum + count, 0);
+  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  return Object.values(projection.nodeIssueCount).reduce((sum, count) => sum + count, 0);
 }
 
-function getContextErrorCount(context: SidebarTabRenderContext): number {
+function getContextIssueCount(context: SidebarTabRenderContext): number {
   const fileId = getProjectionFileId(context);
   if (!fileId) {
     return 0;
   }
-  const projection = getPresentedFileProjection(fileId, 'page');
-  const componentErrors = getComponentErrorCount(context);
-  return Math.max(0, projection.fileErrorCount - componentErrors);
+  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const componentIssues = getComponentIssueCount(context);
+  return Math.max(0, projection.fileIssueCount - componentIssues);
 }
 
 export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
@@ -72,7 +72,7 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
         return i18n.t('workbench.outline', { ns: 'editorUi' });
       },
       order: 20,
-      badgeCount: (context) => getComponentErrorCount(context),
+      badgeCount: (context) => getComponentIssueCount(context),
       render: (context) => {
         const fileId = getProjectionFileId(context);
         return (
@@ -126,7 +126,7 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
       },
       order: 30,
       allowOverflow: true,
-      badgeCount: (context) => getContextErrorCount(context),
+      badgeCount: (context) => getContextIssueCount(context),
       render: (context) => {
         const fileId = getProjectionFileId(context);
         return (

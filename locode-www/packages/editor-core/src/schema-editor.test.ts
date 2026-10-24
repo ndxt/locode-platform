@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import { validateDocument } from '@shenbi/schema';
 import {
   appendSchemaNode,
   buildEditorTree,
@@ -84,13 +85,16 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     expect((schema.body as SchemaNode).id).toBeUndefined();
   });
 
-  it('保留已有 id，重复 id 会按路径补成唯一 id', () => {
+  it('preserves explicit IDs, including duplicates and whitespace, for the shared problem report', () => {
     const schema: PageSchema = {
       id: 'duplicate-page',
       name: 'duplicate-page',
       body: [
         { id: 'duplicate-node', component: 'Container' },
         { id: 'duplicate-node', component: 'Button' },
+        { id: ' spaced-node ', component: 'Button' },
+        { id: '', component: 'Button' },
+        { component: 'Button' },
       ],
     };
 
@@ -98,7 +102,17 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     const body = normalized.body as SchemaNode[];
 
     expect(body[0]?.id).toBe('duplicate-node');
-    expect(body[1]?.id).toBe('__auto_body_1');
+    expect(body[1]?.id).toBe('duplicate-node');
+    expect(body[2]?.id).toBe(' spaced-node ');
+    expect(body[3]?.id).toBe('');
+    expect(body[4]?.id).toBe('__auto_body_4');
+    expect((schema.body as SchemaNode[])[4]?.id).toBeUndefined();
+    expect(validateDocument({ kind: 'page', content: normalized })).toContainEqual(
+      expect.objectContaining({
+        code: 'page.nodeIdDuplicate',
+        target: { path: '/body/1/id', nodeId: 'duplicate-node' },
+      }),
+    );
   });
 
   it('Calendar 日期格模板节点会同步显示在编辑器大纲树', () => {

@@ -16,7 +16,7 @@
     "run": "运行此步骤",
     "more": "更多操作",
     "unknown": "未知节点",
-    "errors": "{{count}} 个错误",
+    "issues": "{{count}} 个问题",
     "else": "否则"
   },
   "common": {

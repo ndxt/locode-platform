@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   FLOW_APPROVE_PASS_CONDITION,
   buildApprovePassCondition,
-  collectApproveExitCodeIssues,
   FLOW_APPROVE_REJECT_CONDITION,
   buildApproveEdgeDefaults,
   buildApproveMacroGraph,
@@ -12,11 +11,7 @@ import {
   switchApproveMacroStructure,
   type ApproveMacroIdFactory,
 } from './flow-approve-macro';
-import {
-  parseApproveRuleValue,
-  serializeApproveRuleValue,
-  validateApproveRuleValue,
-} from './approve-rule-value';
+import { parseApproveRuleValue, serializeApproveRuleValue } from './approve-rule-value';
 import type { FlowCanvasEdge, FlowCanvasNode } from './types';
 
 /** 确定性 id 工厂（快照测试可复现） */
@@ -197,63 +192,6 @@ describe('buildApproveEdgeDefaults（出线条件预填）', () => {
   });
 });
 
-describe('collectApproveExitCodeIssues（复审整改：环节代码改名漂移防护）', () => {
-  const approveNode = (nodeCode: string) => ({
-    id: 'n-approve',
-    type: 'commonly' as const,
-    x: 0,
-    y: 0,
-    properties: {
-      nodeCode,
-      nodeName: '部门会签',
-      optParam: JSON.stringify({ approve: { mode: 'S', reject: 'route' } }),
-    },
-  });
-  const docEdge = (startNodeId: string, transCondition: string) => ({
-    id: `e-${startNodeId}`,
-    type: 'flowEdge' as const,
-    startNodeId,
-    endNodeId: 'n-next',
-    properties: { transCondition },
-  });
-
-  it('条件引用与当前环节代码一致 → 不报', () => {
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN')],
-      edges: [docEdge('n-approve', "_approveResult_SIGN == 'agree'"), docEdge('n-approve', 'else')],
-    });
-    expect(issues).toEqual([]);
-  });
-
-  it('改名漂移 → 报错且附建议修复文本', () => {
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN')],
-      edges: [docEdge('n-approve', "_approveResult_OLD == 'agree'")],
-    });
-    expect(issues).toHaveLength(1);
-    expect(issues[0]!.approveNodeId).toBe('n-approve');
-    expect(issues[0]!.message).toContain("_approveResult_SIGN == 'agree'");
-  });
-
-  it('裸名兼容写法与非审批节点不报', () => {
-    const plain = {
-      id: 'n-plain',
-      type: 'commonly' as const,
-      x: 0,
-      y: 0,
-      properties: { nodeCode: 'PLAIN' },
-    };
-    const issues = collectApproveExitCodeIssues({
-      nodes: [approveNode('SIGN'), plain],
-      edges: [
-        docEdge('n-approve', "_approveResult == 'agree'"),
-        docEdge('n-plain', "_approveResult_SIGN == 'agree'"),
-      ],
-    });
-    expect(issues).toEqual([]);
-  });
-});
-
 describe('nodeHasApproveRule', () => {
   it('optParam JSON 带 approve 键的 C 节点识别为审批环节', () => {
     const node = {
@@ -297,16 +235,6 @@ describe('ApproveRule 序列化往返', () => {
     expect(parseApproveRuleValue({ mode: 'X' })).toBeNull();
     expect(parseApproveRuleValue([1, 2])).toBeNull();
   });
-
-  it('前端轻量校验与后端发布校验对齐', () => {
-    expect(validateApproveRuleValue({ mode: 'S', reject: 'end' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '0.67' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '3' })).toBeUndefined();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end', param: '1.5' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'W', reject: 'end' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'L', reject: 'end' })).toBeTruthy();
-    expect(validateApproveRuleValue({ mode: 'F', reject: 'end' })).toBeTruthy();
-  });
 });
 
 describe('approve.urge 催办限次往返（H1）', () => {
@@ -348,15 +276,6 @@ describe('approve.urge 催办限次往返（H1）', () => {
       urge: { dailyLimit: '3' },
     });
     expect(numericString?.urge).toEqual({ dailyLimit: 3 });
-  });
-
-  it('非法 dailyLimit 面板轻量校验给出提示', () => {
-    expect(
-      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 1.5 } }),
-    ).toBeTruthy();
-    expect(
-      validateApproveRuleValue({ mode: 'S', reject: 'end', urge: { dailyLimit: 2 } }),
-    ).toBeUndefined();
   });
 });
 

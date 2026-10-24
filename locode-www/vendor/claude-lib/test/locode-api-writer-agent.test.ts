@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { readSkillFile } from '../../../packages/locode-skills/dist/index.mjs';
+import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   AgentStreamEvent,
@@ -7,7 +7,6 @@ import type {
   ToolExecutionContext,
   ToolExecutionResult,
 } from '../packages/core/src/browser.js';
-import { admitRuntimeToolCall } from '../packages/core/src/browser.js';
 import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import { readCanonicalApiMetadata } from '../packages/locode-mcp/src/apiDocumentation.js';
@@ -30,12 +29,17 @@ import {
   LOCODE_API_SUBMIT_TOOL_NAME,
   LOCODE_API_VALIDATE_TOOL_NAME,
   LOCODE_API_DIFF_TOOL_NAME,
+  type LocodeApiRuntimeToolFactoryOptions,
 } from '../packages/locode-bridge/src/locodeApiRuntimeTools.js';
 import {
   createApiWriterPilotWorkOrder,
   createApiWriterPilotBackend,
   createApiWriterPilotWorkspace,
 } from './fixtures/locode-api-writer-pilot.js';
+
+const { readSkillFile } = createRequire(import.meta.url)(
+  '../../../packages/locode-skills/dist/index.mjs',
+) as typeof import('../../../packages/locode-skills/dist/index');
 
 describe('Locode API typed profile', () => {
   it.each(['delegate', 'submit'] as const)(
@@ -247,8 +251,13 @@ describe('Locode API typed profile', () => {
   it('registers a managed role with the exact child allowlist and existing bounded coordinator policy', async () => {
     const provider = createLocodeApiWriterAgentProvider({
       listAgents: async () => [
-        { name: LOCODE_API_WRITER_AGENT, prompt: 'unsafe', tools: ['Agent', 'Write'] },
-        { name: 'existing', prompt: 'ok' },
+        {
+          name: LOCODE_API_WRITER_AGENT,
+          description: 'Fixture with unsafe tools',
+          prompt: 'unsafe',
+          tools: ['Agent', 'Write'],
+        },
+        { name: 'existing', description: 'Existing fixture agent', prompt: 'ok' },
       ],
     });
     const agents = await provider.listAgents({ cwd: '/workspace', workspace: {} as never });
@@ -710,28 +719,28 @@ describe('Locode API typed profile', () => {
     expect(result.data).toMatchObject({ validationPassed: false });
   });
 
-  it('rejects an incomplete graph before writing while preserving the separate canonical validation requirement', async () => {
+  it('submits an incomplete graph with advisory shared diagnostics', async () => {
     const pilot = setup('create', true, undefined, true);
     const result = await pilot.delegate(async function* () {
       yield start();
       await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
-      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
+      const accepted = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
         api: { ...submitted(pilot.order), edges: [] },
       });
-      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
-      expect(rejected.data).toMatchObject({
-        issueCount: expect.any(Number),
-        issuesTruncated: false,
-        checkedCategories: expect.arrayContaining(['graph', 'control-flow']),
+      expect(accepted.isError).not.toBe(true);
+      expect(accepted.data).toMatchObject({
+        diagnostics: expect.arrayContaining([
+          expect.objectContaining({ code: 'gateway.nodeUnreachable', level: 'warning' }),
+        ]),
       });
-      expect(pilot.workspace.writes).toHaveLength(0);
+      expect(pilot.workspace.writes).toHaveLength(1);
+      await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
+      await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
       yield terminal();
-      return 'claims completion without an accepted candidate';
+      return 'submitted with the reported configuration issues';
     });
-    expect(pilot.workspace.writes).toHaveLength(0);
-    expect(pilot.canonicalChecks).toHaveLength(0);
-    expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
-    expect(result.data).toMatchObject({ validationPassed: false, nativeSaved: false });
+    expect(result.isError, JSON.stringify(result)).not.toBe(true);
+    expect(pilot.workspace.writes).toHaveLength(1);
   });
 
   it('normalizes an oversized display summary before the candidate write without changing logic or input', async () => {
@@ -771,9 +780,9 @@ describe('Locode API typed profile', () => {
       await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
       const checked = pilot.workspace.current();
       const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, {
-        api: { ...api, edges: [] },
+        api: { ...api, id: 'another-file' },
       });
-      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
+      expect(rejected.errorCode).toBe('LOCODE_API_SUBMIT_REJECTED');
       expect(pilot.workspace.current()).toEqual(checked);
       expect(pilot.workspace.writes).toHaveLength(1);
       await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
@@ -789,7 +798,7 @@ describe('Locode API typed profile', () => {
     });
   });
 
-  it('counts all static errors while returning only eight schema diagnostics and no actual expression values', async () => {
+  it('returns every shared diagnostic without blocking or returning expression values', async () => {
     const pilot = setup();
     const api = submitted(pilot.order);
     const expression = '{{ customer.password }}';
@@ -810,23 +819,19 @@ describe('Locode API typed profile', () => {
     await pilot.delegate(async function* () {
       yield start();
       await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
-      const rejected = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid });
-      const diagnostic = rejected.data as {
-        issueCount: number;
-        issues: unknown[];
-        issuesTruncated: boolean;
+      const accepted = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid });
+      const report = accepted.data as {
+        diagnostics: Array<{ code: string; target: { path: string } }>;
       };
-      expect(rejected.errorCode).toBe('LOCODE_API_CANDIDATE_INVALID');
-      expect(diagnostic.issueCount).toBeGreaterThan(8);
-      expect(diagnostic.issues).toHaveLength(8);
-      expect(diagnostic.issuesTruncated).toBe(true);
-      expect(diagnostic.issues.every((issue) => !Object.hasOwn(issue as object, 'actual'))).toBe(
-        true,
-      );
-      expect(JSON.stringify(rejected)).not.toContain(expression);
-      expect(pilot.workspace.writes).toHaveLength(0);
+      expect(accepted.isError).not.toBe(true);
+      expect(
+        report.diagnostics.filter((issue) => issue.code === 'gateway.edgeNodeMissing'),
+      ).toHaveLength(12);
+      expect(report.diagnostics.length).toBeGreaterThan(8);
+      expect(JSON.stringify(accepted)).not.toContain(expression);
+      expect(pilot.workspace.writes).toHaveLength(1);
       yield terminal();
-      return 'blocked';
+      return 'submitted with diagnostics';
     });
   });
 
@@ -894,8 +899,8 @@ function setup(
   const workspace = createApiWriterPilotWorkspace(
     mode === 'edit' ? JSON.stringify(submitted(order)) : undefined,
   );
-  const readContext = vi.fn((input: unknown, _signal?: AbortSignal) =>
-    readLocodeApiWriterContext(backend.client, order.applicationId, input),
+  const readContext = vi.fn<NonNullable<LocodeApiRuntimeToolFactoryOptions['readContext']>>(
+    (input) => readLocodeApiWriterContext(backend.client, order.applicationId, input),
   );
   const validation = { ok: true, issues: [] };
   const service = new LocodeArtifactService({
@@ -905,6 +910,7 @@ function setup(
   const canonicalChecks: ReturnType<LocodeArtifactService['validateArtifacts']>[] = [];
   const validate: RuntimeTool = {
     name: 'canonical-validate',
+    description: 'Validate the current fixture through the canonical artifact service.',
     inputSchema: { type: 'object' },
     async *execute(input) {
       expect(input).toEqual({ paths: [order.target.path] });
@@ -927,6 +933,7 @@ function setup(
   };
   const diff: RuntimeTool = {
     name: 'canonical-diff',
+    description: 'Return the current fixture diff against its native baseline.',
     inputSchema: { type: 'object' },
     async *execute(input) {
       expect(input).toEqual({ paths: [order.target.path] });

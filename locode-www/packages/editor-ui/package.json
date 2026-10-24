@@ -5,6 +5,7 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./validation": "./src/diagnostics/validation-message.ts",
     "./canvas-controls": "./src/canvas-controls.ts",
     ".": "./src/index.ts",
     "./canvas-preview": "./src/canvas-preview.ts",

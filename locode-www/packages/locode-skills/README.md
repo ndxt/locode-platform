@@ -104,6 +104,12 @@ environment 的虚拟清单缓存失效，不向当前页面传播 HMR。已打�
 
 ## 生成契约参考的维护
 
+页面、接口、流程及移动页面的定义检查统一调用 schema `validateDocument`。便携分发只有
+`skills/locode/scripts/validate-locode-json.mjs` 一个命令，读取同目录由唯一 schema 真源生成的
+`document-validation.mjs`，不维护各领域手写校验副本。`pnpm validation:generate` 更新生成产物，
+构建与 `skills:check` 校验其内容漂移。全部问题仅提醒，不阻断保存和发布；CLI 的零退出码表示
+检查执行完成，不表示没有问题。读取或 JSON 解析等实际检查失败使用非零退出码。
+
 在 `locode-www` 运行 `pnpm skills:check-contracts`。检查器在临时目录按当前 schema
 重新生成 Page、Gateway、Action 与 Mobile 参考，逐文件比较内容和路径，结束后清理临时目录。
 检查不写回工作区；字段、默认值、事件或路径变化不能再靠“数量相同”通过。

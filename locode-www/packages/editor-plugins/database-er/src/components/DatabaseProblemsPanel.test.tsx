@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { i18n } from '@shenbi/i18n';
-import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { ValidationIssue } from '@shenbi/schema';
 import { DatabaseProblems, type DatabaseProblemsReport } from '../database-problems';
 import { DatabaseProblemsPanel } from './DatabaseProblemsPanel';
 
@@ -53,13 +53,12 @@ describe('database problems panel', () => {
   it('updates eliminated problems, translates live labels and preserves other file diagnostics without duplicates', async () => {
     const reports = new DatabaseProblems();
     reports.updateReport('file', report());
-    const diagnostic: EditorDiagnostic = {
-      id: 'other',
+    const diagnostic: ValidationIssue = {
       level: 'warning',
       code: 'extension.problem',
-      message: 'external message',
-      file: { id: 'file', type: 'db' },
-      chain: { reference: 'table', scope: 'scope', page: '设计' },
+      messageKey: 'validation.reportText',
+      params: { text: 'external message' },
+      target: { path: '/nodes/0' },
     };
     render(
       <DatabaseProblemsPanel
@@ -69,9 +68,8 @@ describe('database problems panel', () => {
           diagnostic,
           {
             ...diagnostic,
-            id: 'own',
             code: 'database-er.problems.db_missing',
-            message: 'duplicate',
+            params: { text: 'duplicate' },
           },
         ]}
       />,

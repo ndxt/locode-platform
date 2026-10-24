@@ -11,6 +11,7 @@
 - 引擎相对独立：**流程不感知业务表单与页面**，业务交互靠少量约定字段（详见 §6 专题）。
 
 **架构原则**（收编自重构评审，仍然有效）：
+
 - Controller 负责 Web 会话到可信执行上下文的转换（`FlowOptAuthUtil` 统一授权与操作日志）；DDE Operation 是业务运行时入口（业务角色权限由 DDE 权限机制在入口处理）；**Controller 的 Web 权限与 DDE 的业务角色权限是两套机制，Service 层是租户隔离与状态不变式的最终边界**。
 - View/Query/Stats 是只读投影，不得先查全量再内存过滤租户。
 - 不为"整齐"重命名 REST URL；实施顺序永远是"修安全缺陷 → 建契约与测试 → 拆 Service → 优化 DAO → 最后删冗余"。
@@ -21,23 +22,23 @@
 
 ### 2.1 流程定义与版本
 
-- 可视化流程设计（前端 `editor-plugins/workflow` 插件，React Flow 画布）→ 保存为 `FlowInfo.flowJsonDesc`（草稿 version=0）→ 发布生成新版本（节点/流转复制、ID 重生成、图校验：首节点存在、业务流转路径唯一、路由条件配置等）。
+- 可视化流程设计（前端 `editor-plugins/workflow` 插件，React Flow 画布）→ 保存为 `FlowInfo.flowJsonDesc`（草稿 version=0）→ 发布生成新版本（节点/流转复制、ID 重生成）。首节点、业务流转路径、路由条件等定义问题由统一报告提醒，不阻断保存和发布。
 - 旧版本自动失效、回收站（禁用/恢复/删除）、流程复制、在办实例版本迁移（`FlowVersionMigrationService`：节点代码映射校验 + 实例版本升级）。
 - 模块级附加定义：角色定义、变量定义（含默认值）、阶段定义、机构定义四组 CRUD，支持"本模块 + 应用公共模块"聚合（`FlowModuleManager`）。
-- **业务交互节点的页面绑定配置**（2026-08 表单增强 Phase 1/2）：C 节点 optParam 结构化为 PageBinding JSON（打开方式 form/view、查看页、参数映射表——参数名下拉来自目标页 paramsSchema，映射来源支持 常量/任务上下文/流程实例字段）；一键"生成工作流办理页"脚手架（表单+校验提交动作链骨架自动回填）；发布时格式校验（后端）与页面存在性诊断（前端）。详见 §6 与 `workflow-engine-form-enhance.md`。
+- **业务交互节点的页面绑定配置**（2026-08 表单增强 Phase 1/2）：C 节点 optParam 结构化为 PageBinding JSON（打开方式 form/view、查看页、参数映射表——参数名下拉来自目标页 paramsSchema，映射来源支持 常量/任务上下文/流程实例字段）；一键"生成工作流办理页"脚手架（表单+校验提交动作链骨架自动回填）；定义问题通过统一报告提醒，不阻断保存和发布，真实页面加载与运行仍需验收。详见 §6 与 `workflow-engine-form-enhance.md`。
 - 设计器元数据：节点/操作类型、角色类型与列表、单位表达式下拉（`FlowDefinitionMetadataService`）。
 
 ### 2.2 流程执行（7 种节点类型）
 
-| nodeType | 名称 | 关键配置 | 说明 |
-| --- | --- | --- | --- |
-| A | 开始 | — | 每流程一个，firstNodeId |
-| C | 业务交互 | optType=A指定/B动态/C协同；optCode=页面；optParam=PageBinding JSON（页面绑定）与 approve 审批规则键（发布校验两者都查） | 人工任务节点 |
-| D | 自动 | optType=N哑元/S脚本/M消息/C调DDE API；optCode/optParam | 自动执行后自动提交 |
-| R | 路由 | optType=D分支/E汇聚/H并行/G多实例/R游离 | 流转控制 |
-| E | 同步 | optType=T时间/M消息 | 等待条件聚合 |
-| F | 结束 | — | — |
-| S | 子流程 | subFlowCode | 创建子流程实例，父节点置 W 等待 |
+| nodeType | 名称     | 关键配置                                                                                            | 说明                            |
+| -------- | -------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| A        | 开始     | —                                                                                                   | 每流程一个，firstNodeId         |
+| C        | 业务交互 | optType=A指定/B动态/C协同；optCode=页面；optParam=PageBinding JSON（页面绑定）与 approve 审批规则键 | 人工任务节点                    |
+| D        | 自动     | optType=N哑元/S脚本/M消息/C调DDE API；optCode/optParam                                              | 自动执行后自动提交              |
+| R        | 路由     | optType=D分支/E汇聚/H并行/G多实例/R游离                                                             | 流转控制                        |
+| E        | 同步     | optType=T时间/M消息                                                                                 | 等待条件聚合                    |
+| F        | 结束     | —                                                                                                   | —                               |
+| S        | 子流程   | subFlowCode                                                                                         | 创建子流程实例，父节点置 W 等待 |
 
 - 路由能力：条件分支（`FlowTransition.transCondition` 表达式，支持 else 兜底）、并行（全命中流转线同时展开）、汇聚（A全到/R按比例/L按最后/X票数等 convergeType）、多实例（按机构 D/人员 U 展开同构节点）、游离节点（知会类，不阻塞主流程）。
 - 调度操作（`FlowNodeDispatchService`）：回退 rollBackNode、撤回 reclaimNode、强制提交 forceCommit、重置到指定节点 resetFlowToThisNode、前置加签 createPrepNodeInst、游离节点创建、多实例节点复制、关闭其他分支。
@@ -105,21 +106,21 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 27 服务按职责分组（2026-08 审批专项后格局）：
 
-| 组 | 服务 |
-| --- | --- |
-| 引擎核心 | FlowExecutionService（创建/提交入口+流转递归内核，1057 行）、FlowNodeDispatchService（调度 10 法）、FlowRoutingService（出口选择+流转预判）、FlowAssigneeResolver（人员解析）、FlowScriptRuntime（脚本解释器） |
-| 审批 | FlowApproveService（审批模式判定矩阵/主动收敛/串行重开/摘要聚合，2026-08-27 新增）＋ utils 子包 ApproveSupport/PageBindingSupport |
-| 定义 | FlowDefine（392 行四合一：命令/查询/发布/回收）、FlowDefinitionMetadataService、FlowModuleManager、FlowVersionMigrationService |
-| 生命周期 | FlowInstanceLifecycleService（状态流转+节点联动+删除级联+实例维护，330 行） |
-| 任务 | FlowTaskQueryService、FlowTaskTransferService、RoleRelegateService |
-| 查询/统计/视图 | FlowQueryService（列表+统计）、FlowRuntimeQueryService（引擎内按 ID 取实体）、FlowLogQueryService、FlowViewService、FlowDiagramProjectionService（流程图着色算法） |
-| 支撑 | FlowVariableService、FlowTeamService、FlowOrganizeService、FlowEventManager、FlowTimedTask、FlowTimerControlService、FlowNodeMaintenanceService、CallDdeApi（自动节点→DDE） |
+| 组             | 服务                                                                                                                                                                                                           |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 引擎核心       | FlowExecutionService（创建/提交入口+流转递归内核，1057 行）、FlowNodeDispatchService（调度 10 法）、FlowRoutingService（出口选择+流转预判）、FlowAssigneeResolver（人员解析）、FlowScriptRuntime（脚本解释器） |
+| 审批           | FlowApproveService（审批模式判定矩阵/主动收敛/串行重开/摘要聚合，2026-08-27 新增）＋ utils 子包 ApproveSupport/PageBindingSupport                                                                              |
+| 定义           | FlowDefine（392 行四合一：命令/查询/发布/回收）、FlowDefinitionMetadataService、FlowModuleManager、FlowVersionMigrationService                                                                                 |
+| 生命周期       | FlowInstanceLifecycleService（状态流转+节点联动+删除级联+实例维护，330 行）                                                                                                                                    |
+| 任务           | FlowTaskQueryService、FlowTaskTransferService、RoleRelegateService                                                                                                                                             |
+| 查询/统计/视图 | FlowQueryService（列表+统计）、FlowRuntimeQueryService（引擎内按 ID 取实体）、FlowLogQueryService、FlowViewService、FlowDiagramProjectionService（流程图着色算法）                                             |
+| 支撑           | FlowVariableService、FlowTeamService、FlowOrganizeService、FlowEventManager、FlowTimedTask、FlowTimerControlService、FlowNodeMaintenanceService、CallDdeApi（自动节点→DDE）                                    |
 
-前端：`locode-www/packages/editor-plugins/workflow`（画布/属性面板/校验/管理面板/诊断），契约文件在 `packages/schema/contracts/gateway/`（nodes/*.ts + nodeCallParams/*.json，与后端 11 组件一一对应）。
+前端：`locode-www/packages/editor-plugins/workflow`（画布/属性面板/校验/管理面板/诊断），契约文件在 `packages/schema/contracts/gateway/`（nodes/_.ts + nodeCallParams/_.json，与后端 11 组件一一对应）。
 
 ### 3.2 核心实现机制（关键细节）
 
-**执行内核**：`FlowExecutionService.createInstance/submitOpt` 是唯一公开入口——参数校验 + 可信租户派生（topUnit 从 WorkflowExecutionContext 强制写入，options 无法注入）+ 重复实例判断（flowCode+instState=N+topUnit+optId/optTag）后进入 `submitOptInside` 递归内核：关闭当前节点 → 路由出口选择 → 生成下一批节点实例（业务/路由/自动/子流程/游离各自展开）→ 自动节点执行后自递归提交。流转展开原为两个 200+ 行长管道方法，2026-08（R3-1）已按分段拆为 12 个职责方法（路由 4 个 expand* + 业务节点 8 个步骤方法）。
+**执行内核**：`FlowExecutionService.createInstance/submitOpt` 是唯一公开入口——参数校验 + 可信租户派生（topUnit 从 WorkflowExecutionContext 强制写入，options 无法注入）+ 重复实例判断（flowCode+instState=N+topUnit+optId/optTag）后进入 `submitOptInside` 递归内核：关闭当前节点 → 路由出口选择 → 生成下一批节点实例（业务/路由/自动/子流程/游离各自展开）→ 自动节点执行后自递归提交。流转展开原为两个 200+ 行长管道方法，2026-08（R3-1）已按分段拆为 12 个职责方法（路由 4 个 expand\* + 业务节点 8 个步骤方法）。
 
 **路由求值**：`FlowTransition.transCondition` 用 `VariableFormula.calcFormula` 求值，变量翻译器同脚本引擎；表达式引擎挂载 FlowAssigneeResolver 扩展函数（如 calcUsers）。注意：`viewNextNode` 预判用的是提交参数里的临时变量而非持久变量。
 
@@ -137,7 +138,7 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 **多方言统计**：`buildDateGroupExpression` 按 DBType 生成日期分组表达式（MySQL date_format / H2 formatdatetime / Oracle·PG·达梦 to_char / SqlServer format / DB2 / SQLite / ClickHouse），H2 与真实 MySQL 均有集成测试。
 
-**flowJsonDesc 结构**：`{nodeList: NodeInfo[], transList: FlowTransition[], firstNodeId, 流程级 attrs}`。发布时 `toJavaObject(FlowInfo.class)` 反序列化 + 节点 UUID 重生成 + tag→id 映射 + moduleId/applicationId 继承 + 校验。前端 `flow-backend-format.ts` 同构转换（节点类型映射：start=A/commonly=C/auto=D/child=S/synchro=E/end=F，branch/parallel/instance/converge/youli 全部=R 由 optType 区分）。
+**flowJsonDesc 结构**：`{nodeList: NodeInfo[], transList: FlowTransition[], firstNodeId, 流程级 attrs}`。发布时 `toJavaObject(FlowInfo.class)` 反序列化 + 节点 UUID 重生成 + tag→id 映射 + moduleId/applicationId 继承 ，保留真实身份、归属和修订保护。定义规则统一提示，不作为发布门禁。前端 `flow-backend-format.ts` 同构转换（节点类型映射：start=A/commonly=C/auto=D/child=S/synchro=E/end=F，branch/parallel/instance/converge/youli 全部=R 由 optType 区分）。
 
 **运行参数总线**（`FlowOptParamOptions`，创建/提交/脚本共用）：userCode/unitCode/topUnit/flowOptName/flowOptId/flowOptTag、lockOptUser/workUserCode、variables/globalVariables、flowRoleUsers/flowOrganizes、nodeUnits/nodeOptUsers（按节点码指定后续机构/人员）、clientLocale/debugMode/sessionUser/loginInfo。`loadFromMap` 仅识别 5 个 key（lockOptUser/workUserCode/nodeUnits/debugMode/nodeOptUsers），**其余 key 静默丢弃**。
 
@@ -145,33 +146,33 @@ dde/engine/bizopt/workflow/   11 组件 + WorkflowDdeTenantGuard + 注册器（�
 
 ## 4. 数据模型（16 张表）
 
-| 表 | 用途 | 关键点 |
-| --- | --- | --- |
-| f_flow_define (FlowInfo) | 流程定义+版本 | version=0 草稿；flowJsonDesc 图 JSON；OPT_* 流程级时限/预警/超时 |
-| f_flow_node_info (NodeInfo) | 节点定义 | nodeType/optType/optCode/optParam；角色与机构表达式；多实例/汇聚/时限/超时/通知 |
-| f_flow_transition (FlowTransition) | 流转线 | transCondition 条件表达式、canIgnore |
-| f_flow_variable_define / f_flow_variable | 变量定义(默认值,按模块) / 运行变量(token 作用域) | 值字符串化，S/E 类型 |
-| f_flow_role_define / f_flow_organize_define / f_flow_stage_define | 模块级角色/机构/阶段定义 | 公共模块聚合 |
-| f_flow_instance (FlowInstance) | 流程实例 | flowOptId/Tag/Name 业务三字段；isSubInst/preInstId 子流程；deadline/warning/timerStatus；ARCHIVED 归档标记（R-D1，含 (INST_STATE,ARCHIVED) 索引） |
-| f_flow_node_instance (NodeInstance) | 节点实例 | nodeState/taskAssigned(S静态/D动态)/runToken/userCode/grantor/nodeOptTag/Desc/NODE_PARAM |
-| f_flow_work_team / f_flow_organize | 办件角色(人) / 流程机构 | 差量合并维护 |
-| f_flow_stage (FlowStage) | 阶段实例 | 阶段计时 |
-| f_flow_runtime_warning (FlowWarning) | 预警/运行告警记录 | 除三级时限预警外，同表承载 'R'（超时重试计数）、'D'（死信）、'W'（催办） |
-| f_flow_event_info (FlowEventInfo) | 事件队列 | OPT_STATE N/P/S/F/E（P=认领中）；主键 @ValueGenerator(UUID22)（M3 修复存量 NULL 主键插入必炸问题） |
-| role_relegate (RoleRelegate) | 委托规则 | grantor/grantee/有效期/机构角色匹配 |
+| 表                                                                | 用途                                             | 关键点                                                                                                                                            |
+| ----------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| f_flow_define (FlowInfo)                                          | 流程定义+版本                                    | version=0 草稿；flowJsonDesc 图 JSON；OPT\_\* 流程级时限/预警/超时                                                                                |
+| f_flow_node_info (NodeInfo)                                       | 节点定义                                         | nodeType/optType/optCode/optParam；角色与机构表达式；多实例/汇聚/时限/超时/通知                                                                   |
+| f_flow_transition (FlowTransition)                                | 流转线                                           | transCondition 条件表达式、canIgnore                                                                                                              |
+| f_flow_variable_define / f_flow_variable                          | 变量定义(默认值,按模块) / 运行变量(token 作用域) | 值字符串化，S/E 类型                                                                                                                              |
+| f_flow_role_define / f_flow_organize_define / f_flow_stage_define | 模块级角色/机构/阶段定义                         | 公共模块聚合                                                                                                                                      |
+| f_flow_instance (FlowInstance)                                    | 流程实例                                         | flowOptId/Tag/Name 业务三字段；isSubInst/preInstId 子流程；deadline/warning/timerStatus；ARCHIVED 归档标记（R-D1，含 (INST_STATE,ARCHIVED) 索引） |
+| f_flow_node_instance (NodeInstance)                               | 节点实例                                         | nodeState/taskAssigned(S静态/D动态)/runToken/userCode/grantor/nodeOptTag/Desc/NODE_PARAM                                                          |
+| f_flow_work_team / f_flow_organize                                | 办件角色(人) / 流程机构                          | 差量合并维护                                                                                                                                      |
+| f_flow_stage (FlowStage)                                          | 阶段实例                                         | 阶段计时                                                                                                                                          |
+| f_flow_runtime_warning (FlowWarning)                              | 预警/运行告警记录                                | 除三级时限预警外，同表承载 'R'（超时重试计数）、'D'（死信）、'W'（催办）                                                                          |
+| f_flow_event_info (FlowEventInfo)                                 | 事件队列                                         | OPT_STATE N/P/S/F/E（P=认领中）；主键 @ValueGenerator(UUID22)（M3 修复存量 NULL 主键插入必炸问题）                                                |
+| role_relegate (RoleRelegate)                                      | 委托规则                                         | grantor/grantee/有效期/机构角色匹配                                                                                                               |
 
 ---
 
 ### 8.1 术语表
 
-| 术语 | 含义 |
-| --- | --- |
-| topUnit | 租户（顶级机构），全部数据的租户键 |
-| runToken | 节点分支作用域标识（"T"全局；子分支为父 token 前缀；游离节点有 ISOLATED 前缀） |
-| 办件角色（FlowWorkTeam） | 某流程实例某角色码→具体办理人列表（运行时指定） |
-| 流程机构（FlowOrganize） | 流程实例的机构角色→机构列表 |
-| 游离节点 | 不阻塞主流程的知会/抄送类节点 |
-| 静态/动态分配（taskAssigned S/D） | 节点任务指定到人（S）还是按角色动态解析（D） |
-| 委托（RoleRelegate） | 用户间代办规则（配置态，查询 JOIN 生效） |
-| 工作日历 | WorkCalendarManager，时限计算剔除非工作日 |
-| DDE | 数据处理引擎（可视化 API 编排），工作流的业务宿主与回调目标 |
+| 术语                              | 含义                                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| topUnit                           | 租户（顶级机构），全部数据的租户键                                             |
+| runToken                          | 节点分支作用域标识（"T"全局；子分支为父 token 前缀；游离节点有 ISOLATED 前缀） |
+| 办件角色（FlowWorkTeam）          | 某流程实例某角色码→具体办理人列表（运行时指定）                                |
+| 流程机构（FlowOrganize）          | 流程实例的机构角色→机构列表                                                    |
+| 游离节点                          | 不阻塞主流程的知会/抄送类节点                                                  |
+| 静态/动态分配（taskAssigned S/D） | 节点任务指定到人（S）还是按角色动态解析（D）                                   |
+| 委托（RoleRelegate）              | 用户间代办规则（配置态，查询 JOIN 生效）                                       |
+| 工作日历                          | WorkCalendarManager，时限计算剔除非工作日                                      |
+| DDE                               | 数据处理引擎（可视化 API 编排），工作流的业务宿主与回调目标                    |

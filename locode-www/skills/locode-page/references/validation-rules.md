@@ -7,32 +7,43 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Web/browser-only/IndexedDB workspaces and virtual `/workspace` paths cannot be validated by local `node` scripts.
 - In Web mode, do not run `bash`, `node`, or bundled scripts; do not call Agent/subagent only to run validation.
 - In Web mode, inspect visible files directly and apply these rules manually. Report `Validation: manual Web check completed` plus every issue found, or explicitly say no issues were found.
-- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report `Validation: script passed` only after it exits successfully.
+- In cwd/local mode where Node can read the real filesystem output root, the bundled validator may be used. Report completion only after the command exits, and include every issue from its report.
 
-## Machine-Checked Rules
+## Shared machine checks
+
+The only executable definition checks are schema validateDocument, distributed in the locode Skill's
+`scripts/document-validation.mjs`. Run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <path>`.
+All issues are reported; no result is hidden and no issue prevents saving or publication. Exit 0 means
+the inspection completed, not that the report is empty. IO/JSON failures return a nonzero exit.
+No separate domain validator, rule switch or cross-file type-inference checker is maintained.
+
+## Manual authoring and runtime review
+
+The following guidance informs authored behavior and actual runtime review. It is not an additional
+list of machine-enforced rules. Follow the selected current component/node/action contract.
 
 - Page JSON must parse.
 - Page must be an object.
 - Page must not use `type: "api-gateway"`.
-- Page must include string `id` and `name`.
+- PageSchema `id` and `name` are optional. File identity and display name belong to the workspace file shell.
 - New standard list/table pages should include top-level `viewport` fixed at `1200 × 800`; new form/detail pages should include content viewport with `widthMode: "fill"` so editor height is `auto`. Legacy pages may omit `viewport` and rely on runtime defaults.
-- Page `id` must be unique in the checked output root, and static `Model.props.fileId` /
-  `callGateway.gatewayFileId` / `downloadGateway.gatewayFileId` references must be
-  actual target ids.
-- In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
+- When authoring `Model.props.fileId`, `callGateway.gatewayFileId`, and
+  `downloadGateway.gatewayFileId`, read the actual referenced resource and use its real identity.
+  The shared report checks the current document; cross-file behavior requires separate review.
+- When supplied, the page top-level `id` should match that file's actual `fileId`; preserve the saved identity instead of silently rewriting it.
 - Page must include `body`.
 - `methods.*.body` must be an array.
 - `watchers`, when present, must be an array; each enabled watcher needs a valid watch path (`watch` or `sourcePath`) and either `methodName` or a non-empty `handler` array.
 - `dialogs`, when present, must be an array.
 - `dialogs` must not be an object dictionary keyed by dialog id; each dialog id belongs in the dialog SchemaNode's `id` field.
-- Every component node must include `id`, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`.
+- Give a component a stable `id` when it is referenced by actions or selection, including nested nodes in `Table.columns[].render` and `Table.columns[].editRender`. Component ids are optional in the schema contract.
 - Component `id` values must be unique within the whole page document, including dialogs, slots, prop-node content, and table column renderers.
 - `callGateway` actions must include a string `gatewayFileId`.
   - `callGateway` defaults to GET. Actions with `data` must set `method` explicitly to `"POST"` or
     `"PUT"`; `GET`/`DELETE` request bodies are not sent by the runtime.
-- When the referenced Gateway API JSON is present in the same validation root, `callGateway.method` must match the API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls must declare the method; GET calls may omit it.
-- `downloadGateway` actions must include a string `gatewayFileId`; when the referenced API JSON is
-  present, its `method` must match the target Gateway API method. Use this action for file APIs.
+- Review `callGateway.method` against the actual API method derived from `meta.taskType` (`G/P/U/D` = `GET/POST/PUT/DELETE`). Non-GET API calls declare the method; GET calls may omit it. Verify the request against the real API during runtime acceptance.
+- `downloadGateway` actions include a string `gatewayFileId`; review its `method` against the
+  actual target Gateway API method. Use this action for file APIs.
   Use `params` for query strings and `data` only with `method: "POST"` or `"PUT"`.
 - Excel export must not be generated with browser-only data-uri/HTML-table downloads when a Gateway
   file API exists or is requested.
@@ -40,7 +51,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - `Model.events` custom child-event handlers must use `onXxx` keys. Child `emit("saved")` maps to
   `events.onSaved`; child `emit("openStockOut")` maps to `events.onOpenStockOut`. Bare keys such as
   `events.saved` or `events.openStockOut` are invalid.
-- `callModuleMethod.moduleNodeId` must match a `Model.id` in the same page JSON. The target Model must be mounted at runtime before the action runs; static validation catches missing ids, and review must catch inactive Tab / conditional / unopened-dialog targets.
+- Review `callModuleMethod.moduleNodeId` against the intended `Model.id`. Verify at runtime that the target Model is mounted before the action runs, including inactive Tab, conditional, and unopened-dialog cases.
 - `PageEmbed` is invalid. Embedded child pages must use `Model.props.fileId` and optional `Model.props.params`.
 - Generic `Chart` is invalid. Use a registered chart component such as `Chart.Line`,
   `Chart.Column`, `Chart.Bar`, `Chart.Area`, `Chart.Pie`, or `Chart.Gauge`.
@@ -113,4 +124,4 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Known Limits
 
-The validator checks page structure, common workflow conventions, and core admin layout rules. It does not prove every visual detail, component contract completeness, or API availability.
+The shared validator reports definite local configuration problems. Review layout, component behavior, cross-file references, and API availability in the actual application.

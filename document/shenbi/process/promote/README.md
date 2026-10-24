@@ -67,7 +67,7 @@ ShenBi 已具有完整的 Agent Harness 基本结构：两套模型执行循环�
 
 - `workflow/Description/approval.md` 按当前 `G → C → branch` 或 `C → branch` 更新，C 单出口；下游使用持久化 `_approveResult_<nodeCode>`，不使用钩子内的裸变量。
 - 修复 Flow 示例中的非法 `roleType:R`、缺 moduleId、未经证明的表达式和固定业务角色；静态验证增加原生类别与示例语义检查，真实编码仍依赖当前组织上下文。
-- 修复 `gateway-loop-guidance.test.mjs` 的旧初始化预期；清理 `dataSync` 误导例子、schema-inspect 输出说明和 DDE 当前数量的旧表述。API validator 的错误恢复提示也必须改成原生 define-data/assignment，不能在默认禁用 Script 的同时引导模型用 upstream script 取 body。
+- 修复 `gateway-loop-guidance.test.mjs` 的旧初始化预期；清理 `dataSync` 误导例子、schema-inspect 输出说明和 DDE 当前数量的旧表述。历史独立 API validator 已删除，当前统一校验和修错指导应使用原生 define-data/assignment，避免引导模型用 upstream script 取 body。
 - 精简 API 入口明确：平台已负责的鉴权、安全、通用幂等机制、格式/合法性校验不重复编排；默认不新增相应 guard、幂等表、Script 或包装子图。必须保留任务明确需要的业务条件、数据质量规则和所选组件必填参数。
 
 验收既看静态检查，也看最小 CRUD 不新增上述非功能图、审批路由不引用裸变量、示例能通过当前图和角色类别合同。不能为了测试通过而恢复错误示例。

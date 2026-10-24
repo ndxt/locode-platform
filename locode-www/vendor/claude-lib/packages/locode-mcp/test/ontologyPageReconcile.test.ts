@@ -76,14 +76,17 @@ test('removing a manually edited field raises a conflict; unchanged removal and 
   );
 });
 
-test('invalid merged schema and mismatched page identities cannot be accepted', () => {
+test('validation only reminds while mismatched page identities still reject merging', () => {
   const base = fixture(),
     edited = fixture(),
     next = fixture();
-  delete children(edited)[0].props!.name;
+  children(edited)[0].visible = false;
   const result = reconcileOntologyPageDraft(base, edited, next);
-  assert.equal(result.ready, false);
-  assert.equal(result.validation.ok, false);
+  assert.equal(result.ready, true);
+  assert.equal(
+    result.validation.some((issue) => issue.code === 'page.nodeFieldUnsupported'),
+    true,
+  );
   assert.throws(
     () => reconcileOntologyPageDraft(base, { ...edited, id: 'other' }, next),
     /同一页面/,

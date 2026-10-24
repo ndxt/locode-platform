@@ -1,3 +1,4 @@
+import { pointerSegments, valueAtPointer, type ValidationIssue } from '@shenbi/schema';
 import { useBottomPanel } from '../hooks/useBottomPanel';
 import React, { useCallback } from 'react';
 import { Button } from 'antd';
@@ -11,8 +12,7 @@ import {
   type CanvasRendererSidebarPointerDragRequest,
   type CanvasRendererRevealRequest,
   type CanvasRendererRevealTarget,
-  type EditorDiagnostic,
-  type EditorDiagnosticFileContext,
+  type ValidationFileContext,
   type InspectorTabRequestOptions,
   type CanvasRendererHostRuntime,
   type CanvasRendererHostContext,
@@ -67,15 +67,8 @@ import {
 } from '../hooks/useDockedAuxiliaryPanelSize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
-import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
-import { semanticDiagnosticProvider } from '../diagnostics/semanticDiagnosticProvider';
-import { invalidateGatewaySchema } from '../diagnostics/cross-file-schema-resolver';
+import { documentValidationProvider } from '../diagnostics/document-validation-provider';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import {
-  getPresentedFileErrorCountMap,
-  isDiagnosticPresentationEnabled,
-} from '../diagnostics/diagnostic-presentation';
-import { SetterDiagnosticPresentationContext } from '@shenbi/editor-plugin-setter';
 import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
@@ -1082,6 +1075,8 @@ export function AppShell({
   const currentWorkspaceIdRef = React.useRef(workspaceId);
   currentWorkspaceIdRef.current = workspaceId;
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
+  const [validationJsonTarget, setValidationJsonTarget] = React.useState<string | undefined>();
+  const validationRevealRequest = React.useRef(0);
   const [workbenchContentByTabId, setWorkbenchContentByTabId] = React.useState<
     Record<string, Record<string, unknown> | undefined>
   >({});
@@ -1228,16 +1223,8 @@ export function AppShell({
     return mergeContributions([], pluginContributes.workbenchViews);
   }, [pluginContributes.workbenchViews]);
   const diagnosticProviders = React.useMemo(
-    () =>
-      mergeContributions(
-        [pageSchemaDiagnosticProvider, semanticDiagnosticProvider],
-        pluginContributes.diagnosticProviders,
-      ),
+    () => mergeContributions([documentValidationProvider], pluginContributes.diagnosticProviders),
     [pluginContributes.diagnosticProviders],
-  );
-  const componentBindingRules = React.useMemo(
-    () => pluginContributes.componentBindingRules,
-    [pluginContributes.componentBindingRules],
   );
   const activityItems = React.useMemo(
     () => [...pluginContributes.activityBarItems, ...(activityBarProps?.items ?? [])],
@@ -1612,7 +1599,7 @@ export function AppShell({
     showFileContextPanel,
     showInspector,
   ]);
-  const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
+  const activeDiagnosticFile = React.useMemo<ValidationFileContext | undefined>(() => {
     if (!activeFileTab?.fileId || fileUnavailable) {
       return undefined;
     }
@@ -1680,7 +1667,7 @@ export function AppShell({
   ]);
   const hasOpenEditorTab = Boolean(activeEditorTab);
   const problemCountByFileId = React.useMemo(
-    () => getPresentedFileErrorCountMap(),
+    () => useDiagnosticStore.getState().getFileIssueCountMap(),
     [diagnosticFiles],
   );
   const activeFileProblemCount = activeFileTab?.fileId
@@ -2651,7 +2638,16 @@ export function AppShell({
     workbenchViews,
     workspaceId,
   ]);
-  const activePageDiagnosticContent = React.useMemo<Record<string, unknown> | undefined>(() => {
+  const subscribeActivePageDocument = React.useCallback(
+    (listener: () => void) => {
+      if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
+        return () => {};
+      }
+      return resolvedPluginContext.document?.subscribe?.(listener) ?? (() => {});
+    },
+    [activeDiagnosticFile?.id, activeDiagnosticFile?.type, resolvedPluginContext.document],
+  );
+  const getActivePageDocumentSchema = React.useCallback((): Record<string, unknown> | undefined => {
     if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
       return undefined;
     }
@@ -2660,25 +2656,15 @@ export function AppShell({
       return documentSchema;
     }
     const tabSchema = (activeFileTab as (TabState & { schema?: unknown }) | undefined)?.schema;
-    if (isRecord(tabSchema)) {
-      return tabSchema;
-    }
-    return undefined;
+    return isRecord(tabSchema) ? tabSchema : undefined;
   }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
-  const activePageSchema = React.useMemo<PageSchema | undefined>(() => {
-    if (!isPageSchemaFileType(activeFileTab?.fileType)) {
-      return undefined;
-    }
-    const documentSchema = resolvedPluginContext.document?.getSchema?.();
-    if (isPageSchema(documentSchema)) {
-      return documentSchema;
-    }
-    const tabSchema = (activeFileTab as (TabState & { schema?: unknown }) | undefined)?.schema;
-    if (isPageSchema(tabSchema)) {
-      return tabSchema;
-    }
-    return undefined;
-  }, [activeFileTab, resolvedPluginContext.document]);
+  const activePageDiagnosticContent = React.useSyncExternalStore(
+    subscribeActivePageDocument,
+    getActivePageDocumentSchema,
+  );
+  const activePageSchema = isPageSchema(activePageDiagnosticContent)
+    ? activePageDiagnosticContent
+    : undefined;
   React.useEffect(() => {
     const fileId = activeFileTab?.fileId;
     if (!fileId) return;
@@ -2912,6 +2898,84 @@ export function AppShell({
     },
     [recordRecentCommand, resolvedPluginContext.commands],
   );
+  const handleLocateDiagnostic = React.useCallback(
+    async (issue: ValidationIssue) => {
+      const fileId = activeFileTab?.fileId;
+      if (!fileId) return;
+      const request = ++validationRevealRequest.current;
+      const current = useDiagnosticStore.getState().files[fileId];
+      if (current?.status !== 'ready') return;
+      const isPage = isPageSchemaFileType(activeFileTab.fileType);
+      const content = isPage
+        ? resolvedPluginContext.document?.getSchema?.()
+        : canvasDocDispatchRef.current.getWorkingDocument();
+      const parts = pointerSegments(issue.target.path);
+      if (isPage && issue.target.nodeId) {
+        let ancestor = parts.slice();
+        let node: unknown;
+        while (ancestor.length) {
+          const path =
+            '/' + ancestor.map((p) => p.replace(/~/g, '~0').replace(/\//g, '~1')).join('/');
+          const candidate = valueAtPointer(content, path);
+          if (candidate && typeof candidate === 'object' && 'component' in candidate) {
+            node = candidate;
+            break;
+          }
+          ancestor.pop();
+        }
+        const repeatedId =
+          current &&
+          Object.values(current.providers)
+            .flat()
+            .some(
+              (item) =>
+                item.code === 'page.nodeIdDuplicate' && item.target.nodeId === issue.target.nodeId,
+            );
+        if (
+          !repeatedId &&
+          node &&
+          typeof node === 'object' &&
+          'id' in node &&
+          typeof node.id === 'string'
+        ) {
+          const treeId = ancestor.join('.');
+          onBreadcrumbSelect?.('__subview_root__');
+          if (treeId.startsWith('dialogs.'))
+            sidebarProps?.onEnterSubview?.(ancestor.slice(0, 2).join('.'));
+          sidebarProps?.onSelectNode?.(treeId);
+          onCanvasSelectNode?.(node.id);
+          setShowInspector(true);
+          const binding = canvasRuntimeBindingRef.current;
+          await binding?.runtime.revealTarget?.({ kind: 'schema-node', id: node.id });
+          if (!parts.some((p) => ['columns', 'slots', 'templates'].includes(p))) return;
+        }
+      }
+      const binding = canvasRuntimeBindingRef.current;
+      if (!isPage && binding?.fileId === fileId) {
+        const result = await binding.runtime.revealDiagnostic?.(issue);
+        if (request !== validationRevealRequest.current) return;
+        if (result === 'revealed') {
+          setShowInspector(true);
+          return;
+        }
+      }
+      setValidationJsonTarget(issue.target.path);
+      setShowJsonViewer(true);
+    },
+    [
+      activeFileTab,
+      resolvedPluginContext.document,
+      onCanvasSelectNode,
+      sidebarProps,
+      onBreadcrumbSelect,
+    ],
+  );
+  React.useEffect(() => {
+    validationRevealRequest.current += 1;
+    setValidationJsonTarget(undefined);
+    setShowJsonViewer(false);
+  }, [activeFileTab?.fileId, workspaceId]);
+
   const handleEventAssistNavigate = React.useCallback(
     (target: EventAssistNavigateTarget) => {
       if (target.type === 'subview') {
@@ -4083,8 +4147,6 @@ export function AppShell({
   }, [diagnosticProviders]);
 
   const diagnosticRefreshVersion = `${diagnosticSaveEpoch}:${rendererContentVersionValue}`;
-  const diagnosticRefreshVersionRef = React.useRef(diagnosticRefreshVersion);
-  diagnosticRefreshVersionRef.current = diagnosticRefreshVersion;
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {
@@ -4110,24 +4172,33 @@ export function AppShell({
     let disposed = false;
     const runProviders = () => {
       void (async () => {
-        const diagnosticsByProvider: Record<string, EditorDiagnostic[]> = {};
+        const diagnosticsByProvider: Record<string, ValidationIssue[]> = {};
+        let failed = false;
         for (const provider of availableProviders) {
           try {
             const diagnostics = await provider.provide({
               file: activeDiagnosticFile,
               content,
               pluginContext: resolvedPluginContext,
-              componentBindingRules,
               refreshVersion: diagnosticRefreshVersion,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {
-            diagnosticsByProvider[provider.id] = [];
+            failed = true;
+            diagnosticsByProvider[provider.id] =
+              useDiagnosticStore.getState().files[activeDiagnosticFile.id]?.providers[
+                provider.id
+              ] ?? [];
             console.error(`[diagnostics] provider "${provider.id}" failed`, error);
           }
         }
         if (!disposed) {
-          replaceFileDiagnostics(activeDiagnosticFile.id, diagnosticsByProvider);
+          replaceFileDiagnostics(
+            activeDiagnosticFile.id,
+            diagnosticsByProvider,
+            diagnosticRefreshVersion,
+          );
+          if (failed) useDiagnosticStore.getState().setFileStatus(activeDiagnosticFile.id, 'error');
         }
       })();
     };
@@ -4139,6 +4210,7 @@ export function AppShell({
         disposed = true;
       };
     }
+    useDiagnosticStore.getState().setFileStatus(activeDiagnosticFile.id, 'checking');
     const timeoutId = window.setTimeout(runProviders, debounceMs);
 
     return () => {
@@ -4149,7 +4221,6 @@ export function AppShell({
     activeDiagnosticFile,
     activePageDiagnosticContent,
     canvasRendererContent,
-    componentBindingRules,
     diagnosticSaveEpoch,
     diagnosticReportEpoch,
     diagnosticRefreshVersion,
@@ -4158,82 +4229,11 @@ export function AppShell({
     resolvedPluginContext,
   ]);
 
-  React.useEffect(() => {
-    if (!tabs || diagnosticSaveEpoch === 0) {
-      return;
-    }
-
-    let disposed = false;
-    void (async () => {
-      for (const tab of tabs) {
-        if (!isFileTabState(tab) || isFileTabUnavailable(tab)) {
-          continue;
-        }
-        const file: EditorDiagnosticFileContext = {
-          id: tab.fileId,
-          type: tab.fileType,
-          ...(tab.fileName ? { name: tab.fileName } : {}),
-          ...(tab.filePath ? { path: tab.filePath } : {}),
-        };
-        const rawContent = isPageSchemaFileType(tab.fileType)
-          ? isRecord((tab as TabState & { schema?: unknown }).schema)
-            ? (tab as TabState & { schema?: Record<string, unknown> }).schema
-            : undefined
-          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
-        const content = isRecord(rawContent) ? rawContent : undefined;
-        const availableProviders = diagnosticProviders.filter((provider) => {
-          if (!provider.fileTypes || provider.fileTypes.length === 0) {
-            return true;
-          }
-          return provider.fileTypes.includes(file.type);
-        });
-        if (availableProviders.length === 0) {
-          if (!disposed) {
-            replaceFileDiagnostics(file.id, {});
-          }
-          continue;
-        }
-        const diagnosticsByProvider: Record<string, EditorDiagnostic[]> = {};
-        for (const provider of availableProviders) {
-          try {
-            const diagnostics = await provider.provide({
-              file,
-              content,
-              pluginContext: resolvedPluginContext,
-              componentBindingRules,
-              refreshVersion: diagnosticRefreshVersionRef.current,
-            });
-            diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
-          } catch (error) {
-            diagnosticsByProvider[provider.id] = [];
-            console.error(`[diagnostics] provider "${provider.id}" failed`, error);
-          }
-        }
-        if (!disposed) {
-          replaceFileDiagnostics(file.id, diagnosticsByProvider);
-        }
-      }
-    })();
-
-    return () => {
-      disposed = true;
-    };
-  }, [
-    componentBindingRules,
-    diagnosticProviders,
-    diagnosticSaveEpoch,
-    getRendererContent,
-    replaceFileDiagnostics,
-    resolvedPluginContext,
-    tabs,
-  ]);
-
   // When the host saves a renderer-owned file (via tab.save), notify the
   // renderer so it can call history.markSaved().
   React.useEffect(() => {
     if (!onRendererSaveNotify) return undefined;
     return onRendererSaveNotify(() => {
-      invalidateGatewaySchema();
       setDiagnosticSaveEpoch((value) => value + 1);
       return canvasDocDispatchRef.current.save();
     });
@@ -5074,6 +5074,7 @@ export function AppShell({
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
                   <Console
+                    onLocateDiagnostic={handleLocateDiagnostic}
                     tabs={bottomPanel.tabs}
                     panelContext={bottomPanelContext}
                     selectedTab={bottomPanel.activeTab}
@@ -5185,15 +5186,28 @@ export function AppShell({
       {/* Schema JSON Viewer */}
       <SchemaJsonViewer
         open={showJsonViewer}
-        onClose={() => setShowJsonViewer(false)}
+        onClose={() => {
+          setShowJsonViewer(false);
+          setValidationJsonTarget(undefined);
+        }}
+        targetPath={validationJsonTarget}
         schema={activeJsonViewerData as any}
         selectedNode={
-          isPageSchemaFileType(activeFileTab?.fileType)
+          validationJsonTarget === undefined && isPageSchemaFileType(activeFileTab?.fileType)
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
         onSave={(newJson) => {
-          if (!isPageSchemaFileType(activeFileTab?.fileType)) return;
+          if (!isPageSchemaFileType(activeFileTab?.fileType)) {
+            canvasDocDispatchRef.current.replaceWorkingDocument(newJson);
+            setShowJsonViewer(false);
+            return;
+          }
+          if (validationJsonTarget !== undefined) {
+            resolvedPluginContext.document?.replaceSchema?.(newJson);
+            setShowJsonViewer(false);
+            return;
+          }
           const doc = resolvedPluginContext.document;
           const currentSchema = doc?.getSchema?.() as any;
           if (!currentSchema) return;
@@ -5236,16 +5250,12 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.(t('hostMessages.pageUpdated'));
         }}
-        editable={isPageSchemaFileType(activeFileTab?.fileType)}
+        editable={
+          isPageSchemaFileType(activeFileTab?.fileType) || validationJsonTarget !== undefined
+        }
         schemaName={activeFileTab?.fileName}
       />
     </div>
   );
-  return (
-    <SetterDiagnosticPresentationContext.Provider
-      value={isDiagnosticPresentationEnabled(activeFileTab?.fileType ?? 'page')}
-    >
-      {shell}
-    </SetterDiagnosticPresentationContext.Provider>
-  );
+  return shell;
 }

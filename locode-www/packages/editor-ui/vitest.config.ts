@@ -19,6 +19,10 @@ export default defineConfig({
         __dirname,
         './src/context-schema-editor.tsx',
       ),
+      '@shenbi/editor-ui/validation': path.resolve(
+        __dirname,
+        './src/diagnostics/validation-message.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, './src/index.ts'),
       '@shenbi/editor-plugin-api': path.resolve(__dirname, '../editor-plugins/api/src/index.ts'),
       '@shenbi/editor-plugin-files': path.resolve(

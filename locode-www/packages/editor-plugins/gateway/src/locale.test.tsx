@@ -2,8 +2,8 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { i18n } from '@shenbi/i18n';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { collectGatewayDiagnostics } from './gateway-diagnostics';
+import { formatValidationIssue, useDiagnosticStore } from '@shenbi/editor-ui';
+import { validateGateway } from '@shenbi/schema';
 import { buildGatewayPaletteAssets } from './components/gateway-palette-assets';
 import { GatewayDocumentConfigPanel } from './components/GatewayDocumentConfigPanel';
 import { createGatewayPlugin } from './plugin';
@@ -34,55 +34,27 @@ it('updates palette captions and stable contributions while retaining canonical 
   expect(panels[0]!.label).toBe('组件');
 });
 
-it('refreshes stored diagnostic getters and display projections with stable IDs and data', async () => {
+it('formats the same shared issue in the current language without rechecking', async () => {
   await i18n.changeLanguage('zh-CN');
   const document: GatewayDocumentSchema = {
     id: 'user-file',
     name: '用户接口',
     type: 'api-gateway',
     nodes: [
-      {
-        id: 'user-query',
-        kind: 'sql-query',
-        label: '用户查询名称',
-        position: { x: 0, y: 0 },
-        config: {},
-      },
+      { id: 'query', kind: 'query', label: '用户查询名称', position: { x: 0, y: 0 }, config: {} },
     ],
     edges: [],
   };
   const original = JSON.stringify(document);
-  const context = {
-    file: { id: document.id, type: 'api', name: document.name },
-    content: document,
-  };
-  const diagnostics = await collectGatewayDiagnostics(context);
-  const missing =
-    diagnostics.find((entry) => entry.code === 'GW_NODE_REQUIRED_PROP') ??
-    diagnostics.find((entry) => entry.anchors?.nodeId === 'user-query');
-  expect(missing).toBeDefined();
-  useDiagnosticStore.getState().replaceFileDiagnostics(document.id, { gateway: diagnostics });
-  const id = missing!.id;
-  expect(missing!.message).toContain('用户查询名称');
-  expect(missing!.message).toContain('必填');
+  const issues = validateGateway(document);
+  const missing = issues.find((issue) => issue.code === 'gateway.nodeConfigRequired')!;
+  useDiagnosticStore.getState().replaceFileDiagnostics(document.id, { document: issues });
+  expect(formatValidationIssue(missing)).toContain('用户查询名称');
+  expect(formatValidationIssue(missing)).toContain('必填');
   await i18n.changeLanguage('en-US');
-  expect(
-    useDiagnosticStore
-      .getState()
-      .getFileDiagnostics(document.id)
-      .find((entry) => entry.id === id),
-  ).toBe(missing);
-  expect(missing!.message).toContain('required configuration');
-  expect(
-    useDiagnosticStore.getState().getFileProjection(document.id).nodeFirstMessage['user-query'],
-  ).toContain('required configuration');
-  const recollected = await collectGatewayDiagnostics(context);
-  expect(recollected.map((entry) => entry.id).sort()).toEqual(
-    diagnostics.map((entry) => entry.id).sort(),
-  );
+  expect(useDiagnosticStore.getState().getFileDiagnostics(document.id)).toContain(missing);
+  expect(formatValidationIssue(missing)).toContain('required');
   expect(JSON.stringify(document)).toBe(original);
-  await i18n.changeLanguage('zh-CN');
-  expect(missing!.message).toContain('必填');
 });
 
 it('keeps an unsaved API settings draft and module request across language changes without writes', async () => {

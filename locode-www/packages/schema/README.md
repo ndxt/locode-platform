@@ -207,7 +207,7 @@ propEntry(
 
 ## 独立工作流拓扑
 
-`collectFlowTopologyIssues` 和 `getFlowNodeMaxOutgoing` 是工作流画布与 Locode MCP 共用的纯校验入口。普通节点最多一条出线，结束无出线、开始无入线；分支条件非空，ELSE 可选且最多一条。校验展开分组边界，但不修改输入或条件；不适用于页面 ActionChain。审批跨节点分流使用持久化的 `_approveResult_<nodeCode>`。
+页面、移动页面、Gateway 与独立工作流共用 `validateDocument`，唯一规则目录为 `validation/`，结果统一为 `ValidationIssue`（code/level/messageKey/params/JSON Pointer target）。各领域只维护一份必要规则；工作流复用分组展开，审批结果变量为 `_approveResult_<nodeCode>`。`getFlowNodeMaxOutgoing` 只提供实际画布连接能力，不是另一套文件检查。检查只提醒，不阻断保存发布，调用方不改级别、不隐藏结果。
 
 ### Authored flow save projection
 
@@ -244,7 +244,7 @@ operational node/transition tables do not expose presentation provenance.
 The host prepares expected content from authored workspace source through the same pure
 projection. Actual content comes from an independent native read and codec. No backend
 roundtrip supplies frozen expected content, and no readback difference is mirrored into intent.
-The standalone validator consumes generated workflow-flow-intent.mjs from this same source.
+The portable definition checker consumes the generated document-validation.mjs bundle from the shared schema validateDocument source. Diagnostics are reminders and do not block saving or publication.
 
 Current parameter semantics retain the existing MCP parsing of any remaining JSON object
 string after the D+S script, M event and D+C placeholder branches. Array and null literal

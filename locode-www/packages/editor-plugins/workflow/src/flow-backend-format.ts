@@ -17,7 +17,7 @@ import type {
   BackendFlowNode,
   BackendFlowTrans,
 } from './types';
-import { prepareFlowBranchRoutesForPersist } from './flow-branch-routes';
+import { normalizeFlowBranchRoutes } from './flow-branch-routes';
 import { compileFlowGroupsForPersist } from './flow-groups';
 
 function resolveFrontendType(nodeType: string, routerType?: string): FlowNodeType {
@@ -29,17 +29,17 @@ function buildBackendNode(node: FlowDocumentNode): BackendFlowNode {
     def = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
   const result: Record<string, unknown> = {
     nodeId: node.id,
-    nodeName: Object.hasOwn(props, 'nodeName') ? props.nodeName : def.label,
+    nodeName: Object.hasOwn(props, 'nodeName') ? props.nodeName : def?.label,
     editorLabel: props.label,
     nodeCode: Object.hasOwn(props, 'nodeCode') ? props.nodeCode : node.id,
-    nodeType: def.nodeType,
+    nodeType: def?.nodeType ?? props.nodeType ?? node.type,
     iconPos: { x: node.x, y: node.y },
   };
-  if (def.routerType) result.optType = def.routerType;
+  if (def?.routerType) result.optType = def.routerType;
   for (const key of WORKFLOW_FLOW_NODE_PROPERTY_KEYS)
     if (key !== 'optParam' && Object.hasOwn(props, key)) result[key] = props[key];
   if (Object.hasOwn(props, 'optParam')) {
-    result.optParam = workflowOptParamToBackend(props.optParam, def.nodeType, result.optType);
+    result.optParam = workflowOptParamToBackend(props.optParam, result.nodeType, result.optType);
     result.editorOptParam = props.optParam;
   }
   if (Object.hasOwn(node, 'layout')) result.editorLayout = node.layout;
@@ -62,7 +62,7 @@ function buildBackendTrans(edge: FlowDocumentEdge): BackendFlowTrans {
 }
 export function flowDocumentToBackendFormat(document: FlowDocumentSchema): BackendFlowDocument {
   const authored = assertWorkflowFlowSaveIntent(document) as unknown as FlowDocumentSchema;
-  const normalized = prepareFlowBranchRoutesForPersist(compileFlowGroupsForPersist(authored));
+  const normalized = normalizeFlowBranchRoutes(compileFlowGroupsForPersist(authored));
   const collections: Record<string, unknown> = {};
   for (const key of ['groups', 'stages', 'variables', 'roles', 'organizes'] as const)
     if (Object.hasOwn(authored, key)) {
@@ -167,7 +167,7 @@ export function backendFormatToFlowDocument(
   fallbackName = '工作流程',
 ): FlowDocumentSchema {
   if (!isRecord(data)) {
-    return createFallbackDocument(fallbackId, fallbackName);
+    throw new Error('FLOW_NATIVE_GRAPH_UNSUPPORTED');
   }
 
   const rawNodes = Array.isArray(data.nodeList) ? data.nodeList : [];
@@ -176,6 +176,10 @@ export function backendFormatToFlowDocument(
   const nodes = rawNodes.filter(isBackendFlowNode).map(buildFrontendNode);
 
   const edges = rawTransList.filter(isBackendFlowTrans).map(buildFrontendEdge);
+  // A codec may reject an unrepresentable native element, but must never drop it.
+  if (nodes.length !== rawNodes.length || edges.length !== rawTransList.length) {
+    throw new Error('FLOW_NATIVE_GRAPH_UNSUPPORTED');
+  }
 
   const flowName = typeof data.flowName === 'string' ? data.flowName : fallbackName;
 
@@ -233,35 +237,4 @@ export function backendFormatToFlowDocument(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function createFallbackDocument(id: string, name: string): FlowDocumentSchema {
-  return {
-    id,
-    name,
-    type: 'workflow-flow',
-    attrs: { flowName: name, expireOpt: 'O', flowDesc: '' },
-    nodes: [
-      {
-        id: 'start-1',
-        type: 'start' as FlowNodeType,
-        x: 120,
-        y: 120,
-        properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
-      },
-      {
-        id: 'end-1',
-        type: 'end' as FlowNodeType,
-        x: 120,
-        y: 420,
-        properties: { nodeName: '结束', nodeType: 'F', label: '结束' },
-      },
-    ],
-    edges: [],
-    groups: [],
-    variables: [],
-    stages: [],
-    roles: [],
-    organizes: [],
-  };
 }

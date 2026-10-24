@@ -491,17 +491,8 @@ writeJson(
 
 execFileSync(
   process.execPath,
-  [path.join(repoRoot, 'skills/locode-api/scripts/validate-api-json.mjs'), tmpDir],
-  {
-    stdio: 'inherit',
-  },
-);
-execFileSync(
-  process.execPath,
-  [path.join(repoRoot, 'skills/locode-page/scripts/validate-page-json.mjs'), tmpDir],
-  {
-    stdio: 'inherit',
-  },
+  [path.join(repoRoot, 'skills/locode/scripts/validate-locode-json.mjs'), tmpDir],
+  { stdio: 'inherit' },
 );
 
 console.log('CRUD generation test passed');
