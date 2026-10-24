@@ -82,7 +82,7 @@ class Stage1SchemaSyncIntegrationTest extends DdeMysqlIntegrationTestBase {
         JSONObject params = new JSONObject();
         params.put("databaseId", databaseId);
         // MySQL 将数据库名作为 catalog，TABLE_SCHEM 通常为 null。
-        params.put("catalog", "test");
+        params.put("catalog", mysqlCatalog(service));
         params.put("objectTypes", "TABLE");
         params.put("maxObjects", 200);
         params.put("includeColumns", true);

@@ -1,3 +1,9 @@
+import { LocodeFlowModuleContextService } from './flowModuleContextService.js';
+import type {
+  LocodeFlowAssignmentContextInput,
+  LocodeFlowModuleContextUpdateInput,
+  LocodeFlowOrganizationDictionaryUpdateInput,
+} from './types.js';
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
 import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
@@ -375,6 +381,7 @@ export class LocodeArtifactService {
     return this.state.researchSources;
   }
   private readonly databaseService: LocodeDatabaseService;
+  private readonly flowModuleContextService: LocodeFlowModuleContextService;
   private readonly flowRuntimeService: LocodeFlowRuntimeService;
   private readonly gatewayRuntimeService: LocodeGatewayRuntimeService;
   private get mcpActivityOutbox() {
@@ -466,6 +473,11 @@ export class LocodeArtifactService {
       authContextHash: this.stageAuthContextHash,
       projectGeneration: this.projectGeneration,
       getApplicationInfo: () => this.getApplicationInfo(),
+    });
+    this.flowModuleContextService = new LocodeFlowModuleContextService({
+      client: this.client,
+      applicationId: this.applicationId,
+      expectedGeneration: () => this.projectGeneration.require(),
     });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
     this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
@@ -3685,6 +3697,22 @@ export class LocodeArtifactService {
   async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
     const ref = await this.resolveArtifactRef({ fileId: input.fileId, fileType: 'api' });
     return await this.gatewayRuntimeService.run({ ...input, fileId: ref.fileId });
+  }
+
+  readFlowModuleContext(input: { moduleId: string }) {
+    return this.flowModuleContextService.readModuleContext(input);
+  }
+
+  updateFlowModuleContext(input: LocodeFlowModuleContextUpdateInput) {
+    return this.flowModuleContextService.updateModuleContext(input);
+  }
+
+  readFlowAssignmentContext(input: LocodeFlowAssignmentContextInput) {
+    return this.flowModuleContextService.readAssignmentContext(input);
+  }
+
+  updateFlowOrganizationDictionary(input: LocodeFlowOrganizationDictionaryUpdateInput) {
+    return this.flowModuleContextService.updateOrganizationDictionary(input);
   }
 
   async listFlowInstances(

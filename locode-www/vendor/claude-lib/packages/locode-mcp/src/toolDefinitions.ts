@@ -1,3 +1,13 @@
+import {
+  flowModuleContextReadSchema,
+  flowModuleContextUpdateSchema,
+  flowAssignmentContextReadSchema,
+  flowOrganizationDictionaryUpdateSchema,
+} from './flowModuleContextSchema.js';
+import {
+  LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
+  LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
+} from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
 import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
@@ -69,6 +79,13 @@ export const LOCODE_ARTIFACT_COMMIT_TOOL_NAME = 'mcp__locode_artifact__commit';
 export const LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME =
   'mcp__locode_artifact__resolve_uncertain';
 export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
+export const LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME = 'mcp__locode_flow__read_module_context';
+export const LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME =
+  'mcp__locode_flow__update_module_context';
+export const LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME =
+  'mcp__locode_flow__read_assignment_context';
+export const LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME =
+  'mcp__locode_flow__update_organization_dictionary';
 export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
 export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
 export const LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME = 'mcp__locode_flow__verify_approval';
@@ -1121,15 +1138,7 @@ const LOCODE_BASE_TOOLS: Array<{
               type: 'array',
               description:
                 'Reviewed non-body parameter descriptors, not debug defaults. paramIn permits only query/path/cookie/header. JSON body fields belong in requestBody.schema, never params. Each item uses paramName, type, required, description, etc.',
-              items: {
-                type: 'object',
-                properties: {
-                  paramName: { type: 'string', minLength: 1 },
-                  paramIn: { type: 'string', enum: ['query', 'path', 'cookie', 'header'] },
-                },
-                required: ['paramName'],
-                additionalProperties: true,
-              },
+              items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
             },
             requestBody: {
               type: ['object', 'null'],
@@ -1141,12 +1150,7 @@ const LOCODE_BASE_TOOLS: Array<{
               type: 'array',
               description:
                 'Reviewed canonical response descriptors with string statusCode and optional contentType, schema, example, description.',
-              items: {
-                type: 'object',
-                properties: { statusCode: { type: 'string', minLength: 1 } },
-                required: ['statusCode'],
-                additionalProperties: true,
-              },
+              items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
             },
             optDesc: { type: 'string' },
             fakeData: {
@@ -1256,6 +1260,30 @@ const LOCODE_BASE_TOOLS: Array<{
       required: ['fileId'],
       additionalProperties: false,
     },
+  },
+  {
+    name: LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+    description:
+      'Read native workflow module variables, stages, BJ business roles and organizations, including common-module definitions with their source moduleId and an opaque content fingerprint. Read this before designing flow assignments; .flow draft display fields do not set module definitions.',
+    inputSchema: flowModuleContextReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+    description:
+      'Preview or upsert selected native workflow module definitions. Requires the fingerprint from read_module_context; omitted rows and fields remain intact, and common-module rows cannot be overwritten via another module. New variables require varDesc/varType; stages require stageName; roles/organizations require roleName. Review diff, then confirmWrite with the same entries/fingerprint. Native project generation and CAS are checked, followed by independent readback. No delete or .flow display-field workaround.',
+    inputSchema: flowModuleContextUpdateSchema,
+  },
+  {
+    name: LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
+    description:
+      'Read native role types, current-tenant administrative-rank XZ (RT) and station GW (ST) codes, organization expressions, units and actual appointment candidates in an explicitly selected unit. A catalog entry is not an appointment. With no unitCode, no candidates are selected; multiple candidates remain unresolved. Results are appointment evidence, not final runtime formula/delegation approval.',
+    inputSchema: flowAssignmentContextReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
+    description:
+      'Preview or upsert selected user entries in the current application tenant fixed rank RT or station ST catalog. Supply its fingerprint from read_assignment_context and review diff before confirmWrite. Preserves all omitted entries and catalog metadata; protected framework/system entries, other tenants, arbitrary F/S catalogs, catalog creation/deletion and personnel appointments cannot be modified. Native resource-admin permission, project generation, catalog CAS and independent readback apply.',
+    inputSchema: flowOrganizationDictionaryUpdateSchema,
   },
   {
     name: LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,

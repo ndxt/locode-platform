@@ -19,9 +19,11 @@ Use the fewest nodes that express the confirmed business behavior through native
 metadata CRUD, `map`, `append`, `define-data`, `assignment`, branches and supported SQL. A semantic ontology
 action does not require a new API; reuse its actual native implementation or existing artifact.
 Do not recreate authentication, generic input checks, workflow state guards or transaction handling
-already enforced by the selected platform capability. Verify its actual boundary; keep project-specific
-rules, required access restrictions and honest handling of unknown results. Missing platform checks
-are a capability gap, not permission to omit them or claim they exist.
+already enforced by the selected platform capability. Do not add generic security branches, request
+idempotency keys/tables or format/legality-validation subgraphs by default. Keep confirmed business
+rules and selected components' required parameters, including stable synchronization keys, quality
+checks and scan-completeness gates. A missing native capability is a concrete gap to report, not
+a reason to invent extra platform infrastructure. Preserve honest handling of unknown results.
 
 New or replacement graph logic uses no `script` by default. Only an explicit developer request to
 use or edit Script permits selecting it; complex logic or an unsupported native expression is not
@@ -51,6 +53,9 @@ Read the [data-shaping recipe](references/recipes/data-shaping-define-assignment
   node/recipe selection, validation, draft save and independent readback. Load locode for the
   shared artifact workflow. Use locode-db for real metadata identity, locode-page for consumers,
   and locode-flow for standalone approval workflows.
+- **Workflow business integration or data integration/governance:** use the matching scene in
+  [api-authoring-workflow.md](references/api-authoring-workflow.md); load only that recipe and
+  the node contracts it actually uses.
 - **Inspect a particular node:** read only its advertised contract; use
   [nodes/index.md](references/nodes/index.md) when the exact category/path is unknown.
 - **Semantic/runtime acceptance:** read [semantic-acceptance.md](references/semantic-acceptance.md)

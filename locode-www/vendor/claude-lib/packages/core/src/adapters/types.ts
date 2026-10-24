@@ -204,6 +204,8 @@ export interface GrepMatch {
 }
 
 export interface WorkspaceAdapter {
+  /** Optional read-only host identity lookup, preserved by scoped workspace adapters. */
+  resolveFileIdentity?(path: string): Promise<{ id: string; path: string } | undefined>;
   readonly capabilities?: Readonly<{
     atomicWriteCas?: boolean;
     atomicCreateDirectoryCas?: boolean;

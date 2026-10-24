@@ -2,9 +2,8 @@
 
 Use this reference when the user explicitly needs approval, workflow approval, pending approval, or approval handling.
 
-**Prefer the declarative `approve` rule** (see below) for every approval step. The legacy
-"simple one-hop `commonly` node" pattern at the end of this document remains only as a
-fallback for single-step approval without convergence semantics.
+Use the declarative `approve` rule below for approval steps. An ordinary interaction node
+without `approve` is for a non-approval workflow task, not a compatibility alternative for approval.
 
 ## Required Business Files
 
@@ -29,7 +28,31 @@ Create DB metadata for custom business data by default unless the user rejects i
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.
 
+## Instance Participants and Organizational Approval
+
+Use native `BJ` work-item roles for participants whose identity belongs to the current instance:
+the applicant/initiator normally comes from the actual creator; owner/responsible participants
+come from confirmed creation inputs. Bind their real module role codes and user identities through
+`create-flow`/`submit-flow` workTeam. Saving a displayed roles array does not create native module
+roles. Read the actual module context; missing module/participant definitions are a capability or
+configuration gap, not permission to invent them.
+
+Use institution/department plus native `XZ`/`GW` for organizational approvers. A new dictionary
+entry is not a user's appointment; confirm the user–unit–post relation. Keep application menu/API
+authorization separate from who handles a workflow node.
+
 ## Resolve Approvers From Organization Data
+
+Read `mcp__locode_flow__read_module_context` for the actual module and inherited native
+variables/stages/participant roles/organizations. Use `mcp__locode_flow__read_assignment_context`
+to resolve intended units, XZ/GW categories/codes, actual appointments and candidate users.
+File display arrays are not proof that those module resources or appointments exist.
+
+When the current task includes configuration changes, use the preview and returned fingerprint
+of `mcp__locode_flow__update_module_context` for module resources. Native rank/station catalog
+entries use `mcp__locode_flow__update_organization_dictionary`; ordinary business dictionary
+updates do not write the tenant's fixed RT/ST catalogs. Reuse authorized scope, inspect the
+actual diff and independently reread. Adding a code does not assign a person to that post.
 
 For organizational approvals, first use the workflow engine's existing user–department
 associations, administrative posts and stations. Business participant names such as employee,
@@ -175,11 +198,10 @@ exit-line condition on the approve node itself).
   warnings — over the limit the backend rejects with error 666). Dynamically assigned
   nodes with no concrete handler cannot be urged (rejected, error 654).
 
-## Minimal Approval Workflow (legacy hand-assembled form)
+## Single Approval Step
 
-Use this graph only for a simple one-step approval without convergence semantics — it is
-the pre-`approve`-rule style kept as a fallback; a modern single-step approval is a
-`commonly` node with `approve.mode: "O"` (or-sign, first agreement passes):
+Use a `commonly` node with the requested declarative rule; a single-person/or-sign approval
+can use `approve.mode: "O"`. Append a result branch only when the requested outcome needs routing:
 
 ```text
 node-start(start) -> node-approve(commonly) -> node-end(end)

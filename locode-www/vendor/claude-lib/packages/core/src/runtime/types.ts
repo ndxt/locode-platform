@@ -85,9 +85,7 @@ export interface SubagentRuntimeOptions {
   maxDepth?: number;
   maxRunMs?: number;
   defaultAccess?: SubagentAccess;
-  roleModels?: Partial<
-    Record<'explore' | 'review' | 'test' | 'writer' | 'plan' | 'general-purpose', string>
-  >;
+  roleModels?: Partial<Record<'analyze' | 'implement' | 'verify', string>>;
   availableModels?: string[];
 }
 

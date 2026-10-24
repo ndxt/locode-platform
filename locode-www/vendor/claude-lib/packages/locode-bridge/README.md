@@ -236,3 +236,17 @@ IDE 与 AgentBubble 属性面板从同一个 `/api/agent/model/options` 读取�
 目录由 Agent 服务加载工作区根目录 `locode-www/.env.local` 生成，浏览器不读取模型密钥。
 IDE 在目录加载失败或结构无效时显示失败状态与重试入口，保持已保存模型偏好，
 不使用占位模型初始化运行时或覆盖偏好。只有成功加载真实目录后才恢复偏好并初始化运行时。
+
+### Sub-agent responsibilities and native reports
+
+The three primary roles are analyze (facts, identities and dependencies), implement
+(explicitly scoped changes), and verify (independent evidence and unresolved checks).
+The editor keeps role model choices as user data; unambiguous old choices project
+into the three current roles, while conflicting review/test choices inherit the
+main model until explicitly selected. Old role names are not execution aliases.
+
+Native file problems use the optional read-only WorkspaceAdapter.resolveFileIdentity
+contract, so scoped child workspaces retain host identity lookup without exposing
+unscoped mutation methods. The parent coordinates shared editor navigation and
+complete report pagination. Working-copy diagnostics remain advisory and never
+prove saved publication or runtime business success.

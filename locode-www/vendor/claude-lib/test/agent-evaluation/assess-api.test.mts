@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import vm from 'node:vm';
 import { assessApi } from './assess-api.mjs';
 import { createApiWriterPilotWorkOrder } from '../fixtures/locode-api-writer-pilot.js';
 
@@ -90,24 +91,35 @@ test('host access, constructor and asynchronous payloads remain inert while all 
   }
 });
 
-test('assessment never reads, compiles or invokes generated source even for a valid static chain', () => {
-  const artifact = document('not executable');
-  let sourceReads = 0;
-  Object.defineProperty(artifact.nodes[1].config, 'scriptText', {
-    get() {
-      sourceReads += 1;
-      throw new Error('Generated source must not be read for execution');
-    },
-  });
-  const result = assessApi(artifact, createApiWriterPilotWorkOrder(), {
-    ok: true,
-  });
-  assert.equal(sourceReads, 0);
-  assert.equal(result.exactSingleChain, true);
-  assert.equal(result.identityMatches, true);
-  assert.equal(result.requestMatches, true);
-  assert.equal(result.nativeContractMatches, true);
-  assert.equal(result.semanticEvaluation.executedCases, 0);
+test('assessment validates JSON source as data without compiling or executing it', (context) => {
+  function forbidden() {
+    assert.fail('Generated source entered an executable Node primitive');
+  }
+  const primitives = [
+    context.mock.method(globalThis, 'eval', forbidden),
+    context.mock.method(globalThis, 'Function', forbidden),
+    context.mock.method(vm, 'runInNewContext', forbidden),
+    context.mock.method(vm, 'runInContext', forbidden),
+    context.mock.method(vm, 'runInThisContext', forbidden),
+    context.mock.method(vm, 'compileFunction', forbidden),
+    context.mock.method(vm, 'Script', forbidden),
+  ];
+  // Real persisted JSON has strings, not getters. Required-field checks may read them.
+  // The first payload throws if executed; the second fails if compiled as JavaScript.
+  for (const source of [
+    'throw new Error("generated payload executed"); function runOpt() { throw new Error("called"); }',
+    'function runOpt( { invalid JavaScript',
+  ]) {
+    const artifact = JSON.parse(JSON.stringify(document(source)));
+    const result = assessApi(artifact, createApiWriterPilotWorkOrder(), { ok: true });
+    assert.equal(result.exactSingleChain, true);
+    assert.equal(result.identityMatches, true);
+    assert.equal(result.requestMatches, true);
+    assert.equal(result.nativeContractMatches, true);
+    assert.equal(result.semanticEvaluation.executedCases, 0);
+  }
+  // Counts catch even an attempted execution whose exception is swallowed by the grader.
+  for (const primitive of primitives) assert.equal(primitive.mock.callCount(), 0);
 });
 
 test('native contract assessment uses nonempty canonical params and rejects aliases or contract loss without repair', () => {
@@ -119,23 +131,23 @@ test('native contract assessment uses nonempty canonical params and rejects alia
   api.extProps.params = structuredClone(order.contract.parameters);
   assert.equal(assessApi(api, order, { ok: true }).nativeContractMatches, true);
   const before = JSON.stringify(api);
-  const alias: any = structuredClone(api);
-  alias.extProps.parameters = alias.extProps.params;
-  delete alias.extProps.params;
+  const alias = structuredClone(api);
+  Reflect.set(alias.extProps, 'parameters', alias.extProps.params);
+  Reflect.deleteProperty(alias.extProps, 'params');
   const aliasBefore = JSON.stringify(alias);
   const aliasResult = assessApi(alias, order, { ok: true });
   assert.equal(aliasResult.nativeContractMatches, false);
   assert.match(aliasResult.nativeContractDiagnostic!, /extProps\.params/);
   assert.equal(JSON.stringify(alias), aliasBefore);
-  const both: any = structuredClone(api);
-  both.extProps.parameters = both.extProps.params;
+  const both = structuredClone(api);
+  Reflect.set(both.extProps, 'parameters', both.extProps.params);
   assert.equal(assessApi(both, order, { ok: true }).nativeContractMatches, false);
   for (const key of ['params', 'requestBody', 'responses', 'x-agent']) {
-    const missing: any = structuredClone(api);
-    delete missing.extProps[key];
+    const missing = structuredClone(api);
+    Reflect.deleteProperty(missing.extProps, key);
     assert.equal(assessApi(missing, order, { ok: true }).nativeContractMatches, false);
   }
-  const openApi: any = structuredClone(api);
+  const openApi = structuredClone(api);
   openApi.extProps.params = [{ name: 'currency', in: 'query', schema: { type: 'string' } }];
   const openApiOrder = structuredClone(order);
   openApiOrder.contract.parameters = structuredClone(openApi.extProps.params);
@@ -151,9 +163,11 @@ test('unreachable scripts and persisted aliases cannot be normalized into semant
   });
   assert.equal(disconnected.exactSingleChain, false);
   assert.ok(disconnected.semanticCases.every((item) => item.status === 'unavailable'));
-  const alias: any = document('function runOpt(b) { return {}; }');
-  alias.nodes[1].nodeType = alias.nodes[1].kind;
-  delete alias.nodes[1].kind;
+  const alias = document('function runOpt(b) { return {}; }');
+  const script = alias.nodes[1];
+  assert.ok(script);
+  Reflect.set(script, 'nodeType', script.kind);
+  Reflect.deleteProperty(script, 'kind');
   assert.equal(
     assessApi(alias, createApiWriterPilotWorkOrder(), { ok: true }).persistedEditorShape,
     false,

@@ -25,8 +25,9 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Override
     public void upsertDataDictionary(DataDictionary dictionary) {
+        dataCatalogDao.lockCatalog(dictionary.getCatalogCode());
         dictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        if (dataDictionaryDao.getDataDictionary(dictionary.getCatalogCode(), dictionary.getDataCode()) == null) {
+        if (dataDictionaryDao.getDataDictionaryForUpdate(dictionary.getCatalogCode(), dictionary.getDataCode()) == null) {
             dataDictionaryDao.saveNewObject(dictionary);
         } else {
             dataDictionaryDao.updateDictionary(dictionary);
@@ -122,7 +123,7 @@ public class DictionaryManagerImpl implements DictionaryManager {
 
     @Override
     public void deleteDataDictionary(String catalogCode) {
-        DataCatalog dataCatalog = dataCatalogDao.getObjectById(catalogCode);
+        DataCatalog dataCatalog = dataCatalogDao.lockCatalog(catalogCode);
         if (dataCatalog == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     I18nSupport.getMessage("error.604.object_not_found"));

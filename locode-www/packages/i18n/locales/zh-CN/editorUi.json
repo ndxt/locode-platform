@@ -1362,6 +1362,7 @@
     "workflow": {
       "structure": "流程定义必须包含 workflow-flow 类型及 nodes/edges 数组",
       "required": "{{field}} 为必填项",
+      "roleType": "办理人类别 {{roleType}} 无效，请选择有效的原生办理人类别",
       "duplicateId": "{{kind}} 中 ID 重复：{{id}}",
       "idRequired": "{{kind}} 中对象缺少 ID",
       "groupEntry": "分组缺少有效入口节点",

@@ -3,6 +3,13 @@
 Use this reference only when a live Locode application needs a new tenant dictionary or an
 incremental change to one of its associated custom dictionaries.
 
+Native administrative ranks/stations are different: the tenant's fixed RT/ST catalogs drive
+workflow assignment. Use `locode-flow` and
+`skill://locode-flow/references/approval-flow-patterns.md`, discover actual organization data,
+and use `mcp__locode_flow__update_organization_dictionary` for an authorized entry change.
+Do not create a custom D catalog to imitate those native directories or infer appointments
+from dictionary entries.
+
 ## Preview, Confirm, Verify
 
 1. Select the exact application and inspect existing catalogs with

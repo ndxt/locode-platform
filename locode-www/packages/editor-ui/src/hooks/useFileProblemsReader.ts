@@ -147,15 +147,18 @@ export function useFileProblemsReader(options: FileProblemsReaderOptions) {
               stored?.updatedAt,
               reports.map(({ id, report }) => [id, report.revision]),
             ]),
-            details: providers.length
-              ? {
-                  providers: reports.map(({ id, report }) => ({
-                    id,
-                    status: report.status,
-                    ...report.details,
-                  })),
-                }
-              : { reason: 'no-problem-provider' },
+            details: {
+              ...(inputVersion ? { contentVersion: inputVersion } : {}),
+              ...(providers.length
+                ? {
+                    providers: reports.map(({ id, report }) => ({
+                      id,
+                      status: report.status,
+                      ...report.details,
+                    })),
+                  }
+                : { reason: 'no-problem-provider' }),
+            },
           },
         };
       },

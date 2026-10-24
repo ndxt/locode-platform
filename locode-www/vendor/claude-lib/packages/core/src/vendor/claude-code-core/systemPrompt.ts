@@ -86,8 +86,8 @@ export function buildSystemPrompt(input: {
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,
           '- Parallel Agent calls are useful for independent page, API, research, and validation work. Give each sub-agent explicit file or directory ownership so two agents do not write the same file.',
-          '- Prefer explore, review, and test for read-heavy delegation. They receive an isolated context and only their bounded summary returns here.',
-          '- Every Agent call must provide explicit access. Use writer only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
+          '- Use analyze for facts and dependencies, verify for independent evidence-backed checks, and implement for bounded changes. They receive an isolated context and only their bounded summary returns here.',
+          '- Every Agent call must provide explicit access. Use implement only for a clearly bounded implementation with access="write" plus least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically.',
           '- Use run_in_background only when useful parent work can continue independently; AgentWait is available when the result becomes a dependency.',
           '- Do not delegate simple work, tightly sequential reasoning, or a task whose shared mutable state cannot be separated safely.',
         ]

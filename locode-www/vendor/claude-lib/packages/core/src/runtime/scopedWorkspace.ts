@@ -93,6 +93,7 @@ export async function createScopedWorkspaceAdapter(
 
   return {
     capabilities: workspace.capabilities,
+    resolveFileIdentity: workspace.resolveFileIdentity?.bind(workspace),
     cwd: () => workspace.cwd(),
     resolvePath: (path, base) => workspace.resolvePath(path, base),
     isSamePath: workspace.isSamePath?.bind(workspace),

@@ -83,12 +83,9 @@ const TERMINAL = new Set<SubagentRunState>([
 ]);
 
 const DEFAULT_ROLE_TURNS: Record<string, number> = {
-  explore: 8,
-  review: 8,
-  test: 12,
-  writer: 16,
-  plan: 8,
-  'general-purpose': 16,
+  analyze: 8,
+  implement: 16,
+  verify: 12,
 };
 
 const FINAL_METRICS_DRAIN_MS = 100;

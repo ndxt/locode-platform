@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { AgentDefinition, AgentDefinitionProvider } from '@local/claude-code-agent-core';
-import { createBuiltInAgentDefinitions } from './builtInAgents.js';
+import { createBuiltInAgentDefinitions } from '@local/claude-code-agent-core';
 import { parseFrontmatter, stringArrayField, stringField } from './frontmatter.js';
 
 export function createFileSystemAgentProvider(): AgentDefinitionProvider {

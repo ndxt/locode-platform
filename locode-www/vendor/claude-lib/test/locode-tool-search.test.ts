@@ -51,6 +51,41 @@ function catalog(maxActivatedTools = 8) {
 }
 
 describe('Chinese Locode capability discovery', () => {
+  const gatewayRun = 'mcp__locode_gateway__run';
+
+  it.each(['执行API', '执行接口', '运行API', '测试接口'])(
+    'ranks the canonical Gateway runner first for %s without adding another execution name',
+    async (query) => {
+      const f = catalog(1);
+      await f.run({ query });
+      expect([...f.active]).toEqual([gatewayRun]);
+      expect(
+        f.tools.filter((tool) => tool.searchTerms?.includes(query)).map((tool) => tool.name),
+      ).toEqual([gatewayRun]);
+      expect(f.tools.some((tool) => tool.name === query)).toBe(false);
+    },
+  );
+
+  it('keeps Gateway execution phrases out of unrelated execution and testing searches', async () => {
+    for (const query of ['执行SQL', '执行流程', '测试页面', '执行', '测试']) {
+      const f = catalog();
+      await f.run({ query });
+      expect(f.active.has(gatewayRun), query).toBe(false);
+    }
+  });
+
+  it('preserves exact Gateway selection and already-active feedback after natural discovery', async () => {
+    const f = catalog(1);
+    await f.run({ query: '执行API' });
+    const again = await f.run({ query: '执行接口', names: [gatewayRun] });
+    expect(again.data).toMatchObject({ activated: [], available: [{ name: gatewayRun }] });
+    expect(again.content).toContain(`Already available; use directly: ${gatewayRun}`);
+    expect([...f.active]).toEqual([gatewayRun]);
+    const unavailable = await f.run({ query: '执行API', names: ['执行API'] });
+    expect(unavailable.data).toMatchObject({ activated: [], unavailable: ['执行API'] });
+    expect([...f.active]).toEqual([gatewayRun]);
+  });
+
   for (const [query, target] of queries) {
     it(`finds the existing ${target} for ${query}`, async () => {
       const f = catalog();
@@ -334,49 +369,58 @@ for (const engine of ['claude', 'pi'] as const) {
       }
     });
 
-    it('still requests execution permission after Chinese discovery of a confirmed native write', async () => {
-      let serviceAccesses = 0;
-      let approvals = 0;
-      const service = new Proxy(
-        {},
-        {
-          get() {
-            serviceAccesses++;
-            throw new Error('Native service must not be reached after permission denial');
+    it.each([
+      {
+        query: '创建数据字典',
+        toolName: 'mcp__locode_dictionary__create',
+        input: { catalogCode: 'Test', catalogName: 'Test', catalogType: 'L', confirmWrite: true },
+      },
+      {
+        query: '执行API',
+        toolName: 'mcp__locode_gateway__run',
+        input: { fileId: 'native-api', mode: 'draft' },
+      },
+    ])(
+      'still requests permission after discovering $toolName through $query',
+      async ({ query, toolName, input }) => {
+        let serviceAccesses = 0;
+        let approvals = 0;
+        const service = new Proxy(
+          {},
+          {
+            get() {
+              serviceAccesses++;
+              throw new Error('Native service must not be reached after permission denial');
+            },
           },
-        },
-      );
-      const tools = createLocodeArtifactRuntimeTools(service as never);
-      let step = 0;
-      const model = new ScriptedBrowserModel(async (request) => {
-        step++;
-        if (step === 1) return call({ query: '创建数据字典' });
-        if (step === 2) {
-          expect(request.tools.some((tool) => tool.name === 'mcp__locode_dictionary__create')).toBe(
-            true,
-          );
-          return call(
-            { catalogCode: 'Test', catalogName: 'Test', catalogType: 'L', confirmWrite: true },
-            'mcp__locode_dictionary__create',
-          );
+        );
+        const tools = createLocodeArtifactRuntimeTools(service as never);
+        let step = 0;
+        const model = new ScriptedBrowserModel(async (request) => {
+          step++;
+          if (step === 1) return call({ query });
+          if (step === 2) {
+            expect(request.tools.some((tool) => tool.name === toolName)).toBe(true);
+            return call(input, toolName);
+          }
+          return stopped();
+        });
+        const r = await runtime(model, tools, {
+          async decide() {
+            approvals++;
+            return { behavior: 'deny', message: 'Denied' };
+          },
+        });
+        try {
+          const s = await r.createSession({ cwd: '/workspace' });
+          await collectBrowserEvents(s.send('Discover then attempt denied write'));
+          expect(step).toBe(3);
+          expect(approvals).toBe(1);
+          expect(serviceAccesses).toBe(0);
+        } finally {
+          await r.dispose();
         }
-        return stopped();
-      });
-      const r = await runtime(model, tools, {
-        async decide() {
-          approvals++;
-          return { behavior: 'deny', message: 'Denied' };
-        },
-      });
-      try {
-        const s = await r.createSession({ cwd: '/workspace' });
-        await collectBrowserEvents(s.send('Discover then attempt denied write'));
-        expect(step).toBe(3);
-        expect(approvals).toBe(1);
-        expect(serviceAccesses).toBe(0);
-      } finally {
-        await r.dispose();
-      }
-    });
+      },
+    );
   });
 }

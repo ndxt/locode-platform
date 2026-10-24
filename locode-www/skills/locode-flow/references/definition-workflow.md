@@ -2,7 +2,10 @@
 
 For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` alongside its owning business pages/APIs/metadata, not a root technical-layer `flow/` folder unless requested. Web files use `fileType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
 
-Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
+Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The structural approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
+Its module/page/participant-role placeholders are not live identities. Replace them from current
+native context, supply the confirmed approver variables and run the normal layout/save workflow;
+passing structural validation does not prove that its users can handle the workflow.
 
 - Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Read the current application's business modules, select the owning module from the confirmed task scope, and set its real ID in `attrs.moduleId` before writing a new flow. Preserve the saved `attrs.moduleId` on update. Directories do not determine module ownership; a root `moduleId` or artifact-stage argument does not populate this field. If the owner is ambiguous, clarify only that dependent item rather than inventing or moving it to another module.
@@ -12,6 +15,10 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
   `approval-flow-patterns.md`. Read actual unit/category codes instead of treating business titles
   as application roles. Honor an explicitly confirmed different assignment rule; clarify only
   missing or ambiguous rules/mappings. `roleType: "NO"` requires an explicit no-role decision.
+- Read native module context through `mcp__locode_flow__read_module_context`, then use
+  `mcp__locode_flow__read_assignment_context` when unit/post/candidate evidence is required.
+  Save actual module resources through their dedicated preview/fingerprint update tool when
+  requested; a `.flow.json` roles/variables array does not perform that native configuration.
 - Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes; use the approval pattern's current contract instead of constructing a one-hop C node.
 - Built-in approval/workflow runtime metadata and APIs already exist. Do not recreate them. Custom Gateway workflow APIs belong to `locode-api` and its gateway-workflow contracts.
 - Do not create a menu for the workflow definition. Menus point to visible todo/list/handling pages; definitions open through the workflow panel/canvas.

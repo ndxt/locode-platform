@@ -1184,7 +1184,7 @@ describe('ClaudeCodeAgentRuntime', () => {
     const workspace = await createTempWorkspace();
     try {
       const model = new ScriptedModel(async (request) => {
-        if (request.metadata?.agentType === 'general-purpose') {
+        if (request.metadata?.agentType === 'analyze') {
           return streamEvents([
             { type: 'message_start', messageId: 'child_msg' },
             { type: 'text_delta', text: 'child done' },
@@ -1207,7 +1207,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'tool_agent',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work","access":"read"}',
+              '{"subagent_type":"analyze","description":"delegate","prompt":"do child work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1260,7 +1260,7 @@ describe('ClaudeCodeAgentRuntime', () => {
     let runtime: Awaited<ReturnType<typeof createClaudeCodeAgentRuntime>> | undefined;
     try {
       const model = new ScriptedModel(async (request) => {
-        if (request.metadata?.agentType === 'writer') {
+        if (request.metadata?.agentType === 'implement') {
           return streamEvents([
             { type: 'message_start', messageId: 'permission_timeout_child' },
             {
@@ -1283,7 +1283,7 @@ describe('ClaudeCodeAgentRuntime', () => {
               toolUseId: 'permission_timeout_agent',
               name: 'Agent',
               inputDelta: JSON.stringify({
-                subagent_type: 'writer',
+                subagent_type: 'implement',
                 description: 'wait for write permission',
                 prompt: 'Write pending.txt.',
                 access: 'write',
@@ -1632,7 +1632,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'role_mismatch_agent',
             name: 'Agent',
             inputDelta: JSON.stringify({
-              subagent_type: 'general-purpose',
+              subagent_type: 'analyze',
               description: 'incorrect write assignment',
               prompt: 'Create src/new.ts.',
               access: 'write',
@@ -1659,7 +1659,7 @@ describe('ClaudeCodeAgentRuntime', () => {
           (event) =>
             event.type === 'tool_result' &&
             event.isError === true &&
-            String(event.result).includes('Use the writer role'),
+            String(event.result).includes('Use the implement role'),
         ),
       ).toBe(true);
       expect(events.at(-1)).toMatchObject({
@@ -1681,7 +1681,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       const model = new ScriptedModel(async (request) => {
         const lastMessage = request.messages.at(-1);
         const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : '';
-        if (request.metadata?.agentType === 'general-purpose') {
+        if (request.metadata?.agentType === 'analyze') {
           return (async function* (): AsyncIterable<ModelStreamEvent> {
             const label = prompt.includes('first') ? 'first' : 'second';
             childStarts.push(label);
@@ -1706,7 +1706,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
+              '{"subagent_type":"analyze","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1714,7 +1714,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
+              '{"subagent_type":"analyze","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1777,7 +1777,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       const model = new ScriptedModel(async (request) => {
         const lastMessage = request.messages.at(-1);
         const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : '';
-        if (request.metadata?.agentType === 'general-purpose') {
+        if (request.metadata?.agentType === 'analyze') {
           return streamEvents([
             {
               type: 'message_start',
@@ -1802,7 +1802,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
+              '{"subagent_type":"analyze","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1817,7 +1817,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
+              '{"subagent_type":"analyze","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);
@@ -1856,7 +1856,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       const model = new ScriptedModel(async (request) => {
         const lastMessage = request.messages.at(-1);
         const prompt = typeof lastMessage?.content === 'string' ? lastMessage.content : '';
-        if (request.metadata?.agentType === 'general-purpose') {
+        if (request.metadata?.agentType === 'analyze') {
           return (async function* (): AsyncIterable<ModelStreamEvent> {
             const label = prompt.includes('first') ? 'first' : 'second';
             childStarts.push(label);
@@ -1872,7 +1872,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_first',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"first task","prompt":"do first work","access":"read"}',
+              '{"subagent_type":"analyze","description":"first task","prompt":"do first work","access":"read"}',
           },
           {
             type: 'tool_use_delta',
@@ -1880,7 +1880,7 @@ describe('ClaudeCodeAgentRuntime', () => {
             toolUseId: 'agent_second',
             name: 'Agent',
             inputDelta:
-              '{"subagent_type":"general-purpose","description":"second task","prompt":"do second work","access":"read"}',
+              '{"subagent_type":"analyze","description":"second task","prompt":"do second work","access":"read"}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ]);

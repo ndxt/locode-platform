@@ -56,6 +56,20 @@ export interface ToolLoopDiagnostic {
   observedResultChanges: number;
   previousToolUseId: string;
   retryAt: number;
+  observation?: ToolLoopObservation;
+}
+
+interface ToolLoopObservation {
+  toolName: string;
+  kind:
+    | 'failure'
+    | 'bookkeeping'
+    | 'new_evidence'
+    | 'unchanged_evidence'
+    | 'uncomparable'
+    | 'deferred';
+  targetRelation: 'registered' | 'not_registered' | 'unknown' | 'unscoped';
+  errorCode?: string;
 }
 
 export interface ToolLoopDecision {
@@ -73,11 +87,16 @@ export class ToolLoopGuard {
   private diagnosedAt?: number;
   private readonly observedOutcomes = new Set<string>();
   private taskSnapshot?: string;
+  private taskTargets = new Set<string>();
+  private lastObservation?: ToolLoopObservation;
 
   constructor(private readonly now: () => number = Date.now) {}
 
   /** Runtime-owned evidence only; todo text and observation times are not work progress. */
   observeTaskProgress(batch: BatchProgress | undefined): void {
+    this.taskTargets = new Set(
+      batch?.items.flatMap((item) => [item.path, ...(item.dependencies ?? [])]),
+    );
     if (!batch) return;
     const snapshot = this.semanticIdentity(
       batch.items.map((item) => ({
@@ -107,7 +126,8 @@ export class ToolLoopGuard {
         action: 'diagnose',
         callsWithoutProgress: this.noProgressCalls,
         message:
-          'Runtime loop check: recent tool calls produced no new substantive evidence or artifact progress. Use retained results to diagnose the cause once, change to a concrete independent ready task, or state one precise blocker. Repeating reads, validation, todo updates or changing arguments alone is not progress. Never retry an uncertain write; read its original receipt and preserve unfinished work.',
+          'Runtime loop check: recent tool calls produced no new substantive evidence or artifact progress. Use retained results to diagnose the cause once, change to a concrete independent ready task, or state one precise blocker. Repeating reads, validation, todo updates or changing arguments alone is not progress. Never retry an uncertain write; read its original receipt and preserve unfinished work.' +
+          this.observationSummary(),
       };
     }
     if (this.noProgressCalls - this.diagnosedAt < DIAGNOSIS_ALLOWANCE) return;
@@ -115,7 +135,8 @@ export class ToolLoopGuard {
       action: 'stalled',
       callsWithoutProgress: this.noProgressCalls,
       message:
-        'Task stalled: tool calls continued without substantive progress after a bounded diagnosis opportunity. Work remains incomplete; retained evidence and original uncertain operations are preserved. No write was retried automatically. Review the blocker or provide new information before continuing.',
+        'Task stalled: tool calls continued without substantive progress after a bounded diagnosis opportunity. Work remains incomplete; retained evidence and original uncertain operations are preserved. No write was retried automatically. Review the blocker or provide new information before continuing.' +
+        this.observationSummary(),
     };
   }
 
@@ -129,8 +150,28 @@ export class ToolLoopGuard {
     this.resetContinuation();
   }
 
+  private targetRelation(path: unknown): ToolLoopObservation['targetRelation'] {
+    if (!this.taskTargets.size) return 'unscoped';
+    if (typeof path !== 'string') return 'unknown';
+    return this.taskTargets.has(path) ? 'registered' : 'not_registered';
+  }
+
+  private observationSummary(): string {
+    const observation = this.lastObservation;
+    return observation
+      ? ` Last observation: ${observation.toolName}, ${observation.kind}, target=${observation.targetRelation}${observation.errorCode ? `, code=${observation.errorCode}` : ''}. Target relation is diagnostic only; an unregistered source may be a legitimate dependency.`
+      : '';
+  }
+
   private observe(call: RuntimeToolCall, result: ToolExecutionResult): void {
     this.noProgressCalls += 1;
+    const input = call.input as { path?: unknown } | null;
+    this.lastObservation = {
+      toolName: call.name,
+      kind: call.name === 'TodoWrite' ? 'bookkeeping' : 'failure',
+      targetRelation: this.targetRelation(input?.path),
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+    };
     if (
       call.name === 'TodoWrite' ||
       result.isError ||
@@ -153,6 +194,10 @@ export class ToolLoopGuard {
       evidence && typeof evidence === 'object' && !Array.isArray(evidence)
         ? (evidence as Record<string, unknown>)
         : undefined;
+    if (receipt?.file && typeof receipt.file === 'object')
+      this.lastObservation.targetRelation = this.targetRelation(
+        (receipt.file as { path?: unknown }).path,
+      );
     if (
       call.name === 'mcp__locode_artifact__commit' &&
       receipt?.status === 'completed' &&
@@ -163,7 +208,8 @@ export class ToolLoopGuard {
       evidence = {
         status: receipt.status,
         committed: receipt.committed.map((item) => {
-          const { result: _nativeReceipt, ...artifact } = item as Record<string, unknown>;
+          const artifact = { ...(item as Record<string, unknown>) };
+          delete artifact.result;
           return artifact;
         }),
       };
@@ -195,18 +241,20 @@ export class ToolLoopGuard {
             : undefined,
       }));
     }
-    const outcome = this.semanticIdentity(evidence);
+    const outcome = this.semanticIdentity(fileProblemsEvidence(call.name, evidence));
     // Unknown/oversized results cannot establish equality; preserve the existing conservative boundary.
     if (!outcome) {
+      this.lastObservation.kind = 'uncomparable';
       this.resetContinuation();
       return;
     }
     if (!this.observedOutcomes.has(outcome)) {
+      this.lastObservation.kind = 'new_evidence';
       this.observedOutcomes.add(outcome);
       if (this.observedOutcomes.size > MAX_ENTRIES * 8)
         this.observedOutcomes.delete(this.observedOutcomes.values().next().value!);
       this.markProgress();
-    }
+    } else this.lastObservation.kind = 'unchanged_evidence';
   }
 
   private semanticIdentity(value: unknown): string | undefined {
@@ -230,7 +278,8 @@ export class ToolLoopGuard {
           ['input-validation', 'contract-read', 'execution'].includes(receipt.failurePhase)
         ) {
           // Only the runtime envelope owns timing; nested business durations remain evidence.
-          const { duration: _duration, ...evidence } = receipt;
+          const evidence = { ...receipt };
+          delete evidence.duration;
           return evidence;
         }
       }
@@ -255,6 +304,11 @@ export class ToolLoopGuard {
       return undefined;
     }
     this.noProgressCalls += 1;
+    this.lastObservation = {
+      toolName: call.name,
+      kind: 'deferred',
+      targetRelation: this.targetRelation((call.input as { path?: unknown } | null)?.path),
+    };
     return {
       result: {
         isError: true,
@@ -294,7 +348,9 @@ export class ToolLoopGuard {
     }
     const outcome = this.semanticIdentity([
       result.errorCode ?? null,
-      failed ? this.failureEvidence(result.content) : (result.data ?? result.content),
+      failed
+        ? this.failureEvidence(result.content)
+        : fileProblemsEvidence(call.name, result.data ?? result.content),
       failed ? this.failureEvidence(result.data ?? null) : null,
     ]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
@@ -394,6 +450,7 @@ export class ToolLoopGuard {
       observedResultChanges: this.progress,
       previousToolUseId: entry.lastToolUseId,
       retryAt: entry.retryAt,
+      ...(this.lastObservation ? { observation: { ...this.lastObservation } } : {}),
     };
   }
 
@@ -463,6 +520,43 @@ export class ToolLoopGuard {
     const cutoff = this.now() - WINDOW_MS;
     for (const [key, entry] of this.entries) if (entry.seenAt <= cutoff) this.entries.delete(key);
   }
+}
+
+/** Report identity protects paging, but navigation alone is not task evidence. */
+function fileProblemsEvidence(name: string, value: unknown): unknown {
+  if (name !== 'mcp__locode_file__problems') return value;
+  let evidence = value;
+  if (typeof evidence === 'string') {
+    try {
+      evidence = JSON.parse(evidence);
+    } catch {
+      return value;
+    }
+  }
+  if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return value;
+  const report = evidence as Record<string, unknown>;
+  const file = report.file as Record<string, unknown> | undefined;
+  if (
+    !file ||
+    typeof file.id !== 'string' ||
+    typeof file.path !== 'string' ||
+    typeof file.type !== 'string' ||
+    !Array.isArray(report.issues) ||
+    !['ready', 'checking', 'incomplete', 'failed', 'stale'].includes(String(report.status)) ||
+    !['working', 'saved'].includes(String(report.source)) ||
+    typeof report.reportVersion !== 'string' ||
+    !Number.isSafeInteger(report.offset) ||
+    typeof report.complete !== 'boolean' ||
+    typeof report.hasMore !== 'boolean'
+  )
+    return value;
+  const content = { ...report };
+  delete content.reportVersion;
+  delete content.opened;
+  delete content.activated;
+  delete content.nextOffset;
+  if (!report.issues.length) delete content.offset;
+  return content;
 }
 
 function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined, input: unknown): boolean {

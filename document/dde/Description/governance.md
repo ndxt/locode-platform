@@ -21,6 +21,7 @@
 性能基线（`QuerySqlOperationPerformanceTest`/`WriteSqlOperationPerformanceTest`/`DdePerformanceGateTest`）：sqlQuery 分页扫 100K P95≈2.4s（约 43K rows/s）；sqlWrite 100K×3 内存 29.3–39.2MB 无线性累积；100 并发无连接/线程/上下文泄漏。
 
 **明确不具备**：
+
 - ❌ **日志级 CDC（binlog/logminer）**——跨阶段非目标，未实现任何位点管理/长连接反序列化/exactly-once；
 - ❌ `dataSync`/`cdcPull`/`ddlSync` 独立算子——门禁（两个真实项目失败证据）未触发，刻意不注册；能力由上述模板承担；
 - ❌ Schema 漂移自动处理（4 档 propagation 类）——`ddl-sync` 模板是"受控审批 DDL"，不是自动漂移适应；
@@ -37,6 +38,7 @@
 这是四轮研发投入最大、兑现最完整的域。
 
 **阶段 0（作业运行模型，M0.1–M0.7 完成，M0.8 以编辑器面板形态完成）**：
+
 - 作业实例一等对象：`JobRun` PO（dedupeKey/progressVersion/NEXT_RETRY_TIME）+ `JobRunDao`/`JobRunManagerImpl`（markRunning CAS、ON DUPLICATE KEY dedupe、FOR UPDATE rerun 原子性）；
 - 状态机：`JobRunState`（PENDING→RUNNING→SUCCESS/FAILED/CANCELLED，`dde/engine/JobRunState.java:8`）；
 - DAG 依赖 + 补数据：`JobExecutor.triggerDownstream`（hasSuccessRun 全依赖 barrier + 同租户）、`JobConfig.resolveBusinessDate`（T/T-N/日期）、`JobController.backfill`（区间反向校验+幂等）；
@@ -45,6 +47,7 @@
 - 业务日期/告警/管理 API：`JobController`（/dde/job/runs、/submit、/backfill、/rerun、/cancel）、`alertFailure`。
 
 **阶段 2（M2.0–M2.7 完成，验收报告口径"代码和本地测试完成，条件项未闭合"）**：
+
 - **跨进程 DB 协议**：控制面与 agent 不经 HTTP/MQ，只共享 `F_DDE_JOB_RUN`（PENDING 插入 → `JobRunPoller` 5s 轮询 `listPendingDue` → markRunning CAS 抢占 → 执行 → 终态 → triggerDownstream）；
 - **四个 hub 算子（生产注册）**：`jobSubmit`（只建 PENDING 立即返回）、`jobDependency`（check/wait sensor，READY/BLOCKED/FAILED/NOT_FOUND + TIMEOUT）、`jobRunQuery`（白名单过滤、租户隔离、pageSize 硬上限 200、progress 8KiB 截断）、`jobRunControl`（cancel 原子+终态幂等；rerun 仅终态且活动实例拒绝；明确拒绝 pause/resume）；
 - 公共规则层 `JobOrchestrationService`（MAX_DEPENDENCIES=50、MAX_VARIABLES=50 等常量上限）。
@@ -52,6 +55,7 @@
 **测试证据**（真实 MySQL）：`Stage2JobRunOrchestrationIntegrationTest`（dedupe/CAS/租户分页/端到端）、`Stage2CrossProcessE2EIntegrationTest` **6/6**（跨 JVM PENDING→SUCCESS、抢占前取消、RUNNING token 取消不计失败不重试、stale 回收、FAILED→RETRY）、`JobExecutorDagBarrierTest`（A+B→C barrier）、100K JobRun 分页 EXPLAIN 走 `idx_top_api_state_date`、双 JVM 控制面 jobSubmit→agent 消费 E2E、rerun 跨 service 并发只产出一个活动实例。
 
 **明确不具备 / 条件项**：
+
 - ❌ 多 agent 分片容错（DolphinScheduler 式去中心化 Failover）、lease/fencing、MQ 事件总线、Exactly-Once、跨库 XA——均为明确排除项（P6 单 agent 前提）；
 - ❌ pause/resume——契约固定"不支持"，无假接口；
 - 🟡 生产平台库迁移未执行（`p8_*.sql` 只在专用 test 库验证）；真实 ES 环境 CallApiLog↔runId 长链路、生产双部署单元验收未做。
@@ -69,6 +73,7 @@
 **底座**：`sqlAnalyze`（语句类型/源表/目标表/列/条件/命名参数，纯计算不连库；超长拒绝；不可解析不伪造）。
 
 **组合模板**：
+
 - **M3.2 采集**（`Stage34LineageCompositionIntegrationTest` 3 集成 + `SummaryGateExpressionTest` 6 单元）：7 条 SQL 矩阵（INSERT-SELECT/两源/UPDATE-FROM/MERGE/`*`/子查询/不可解析）→ 5 条 64 位 SHA-256 稳定键的 source×target 规范化表级边，重跑幂等；P1-4 摘要字节门（maxSummaryObjects/maxSummaryColumns 超限降级 null + 原始计数 + LINEAGE_SUMMARY_TRUNCATED warning，边级血缘不受影响）；并修复 fieldMap `=字段名` 致 JSON 列写 NULL 的既有缺陷；
 - **M3.3 查询**（`Stage34LineageQueryIntegrationTest` 5/5）：项目 `dmp_lineage_edge` 表上 MySQL 8 递归 CTE 上游/下游模板——方向/去环/深度（500 层深链 maxDepth 截断）/行数/空起点/注入值仅作参数；100K 单跳扇入边精确返回 100,000 行 <30s；16 路并发递归 0 错误、连接池活跃归零；
 - **影响分析**：`impact-analyze-downstream.json` 与 M3.3 同一表模型与 CTE 约束。
@@ -80,6 +85,7 @@
 **底座**：`check`（行级规则、失败明细、平台规则引用）+ `stat`（null/distinct/分位数/长度/采样 profile）+ `notice`（告警）+ `results:error`（错误门）。
 
 **组合模板（M4.1，`Stage34QualityCompositionIntegrationTest` 5/5）**：
+
 - `quality-job-bounded.json`：规则表 → defineData(JSON loop 生成 checkRules) → check → sqlWrite(dmp_quality_issue) → notice；
 - `quality-report-merge.json`：零失败规则补报告行 + 业务键 merge（dmp_quality_result 与 issue 两表模型分离，跨页键不覆盖）；
 - `quality-abort-gate.json`：报告落库后 `results:error` → `DataOptResult.hasErrors=true` → agent 状态机 FAILED/RETRY（`Stage2CrossProcessE2E` 6/6 证明非成功结果不触发下游、CANCELLED 不冒充 FAILED）；
@@ -109,18 +115,18 @@
 
 ### 5.1 十能力域覆盖度
 
-| # | 能力域 | locode 当前状态 | 对标差距要点 |
-| --- | --- | --- | --- |
-| 1 | 数据集成 | 🟡 离线批量（模板+真实库证据）；❌ CDC | 无 SeaTunnel/Airbyte 级连接器体系与日志 CDC；14 种 JDBC + 文件 + ES/Redis/HTTP 已够轻量场景 |
-| 2 | 湖仓存储 | ❌ 不做（定位决定，经 databaseId 接入） | 无 Iceberg/Hudi/Time Travel——非目标 |
-| 3 | 开发与计算 | ✅ 在线编排 + SQL 下推；🟡 批处理范式（页批模式） | 无 Spark/Flink 级分布式计算；内存集合算子仅小数据量 |
-| 4 | 任务调度编排 | 🟡 **最强兑现域**：DAG/补数据/重试/取消/跨进程协议/四 hub 算子 | 对标 DolphinScheduler 核心语义已具备；缺多 agent 容错、基线预警、Deferrable |
-| 5 | 建模与指标 | ❌ 指标体系不做；✅ 建模=页面编辑器+schemaInspect | 无 dbt 级自动血缘/物化策略 |
-| 6 | 元数据与血缘 | 🟡 有界扫描闭环 + SQL-only 表级血缘 + MySQL8 有界查询 | 对标 Atlas/数澜 AST：无字段级自动解析、无图存储、无 API 图血缘 |
-| 7 | 数据质量 | 🟡 有界质量作业 + 报告 + 错误门 | 对标 DataWorks 强弱规则：语义可组合实现，无独立熔断原语与真实通知渠道 |
-| 8 | 安全与权限 | ✅ 零件级齐全（脱敏/加密/签名/数据范围 P0） | 无 ABAC/标签策略/动态脱敏列存级 |
-| 9 | 服务/资产 | ✅ 服务发布（DDE API/MCP）；❌ 资产目录 | 服务是强项；目录不实施 |
-| 10 | MDM | ❌ goldenRecord 仅计划；✅ recordMatch 零件 | 无 Trust/XREF/黄金记录体系 |
+| #   | 能力域       | locode 当前状态                                                | 对标差距要点                                                                                |
+| --- | ------------ | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| 1   | 数据集成     | 🟡 离线批量（模板+真实库证据）；❌ CDC                         | 无 SeaTunnel/Airbyte 级连接器体系与日志 CDC；14 种 JDBC + 文件 + ES/Redis/HTTP 已够轻量场景 |
+| 2   | 湖仓存储     | ❌ 不做（定位决定，经 databaseId 接入）                        | 无 Iceberg/Hudi/Time Travel——非目标                                                         |
+| 3   | 开发与计算   | ✅ 在线编排 + SQL 下推；🟡 批处理范式（页批模式）              | 无 Spark/Flink 级分布式计算；内存集合算子仅小数据量                                         |
+| 4   | 任务调度编排 | 🟡 **最强兑现域**：DAG/补数据/重试/取消/跨进程协议/四 hub 算子 | 对标 DolphinScheduler 核心语义已具备；缺多 agent 容错、基线预警、Deferrable                 |
+| 5   | 建模与指标   | ❌ 指标体系不做；✅ 建模=页面编辑器+schemaInspect              | 无 dbt 级自动血缘/物化策略                                                                  |
+| 6   | 元数据与血缘 | 🟡 有界扫描闭环 + SQL-only 表级血缘 + MySQL8 有界查询          | 对标 Atlas/数澜 AST：无字段级自动解析、无图存储、无 API 图血缘                              |
+| 7   | 数据质量     | 🟡 有界质量作业 + 报告 + 错误门                                | 对标 DataWorks 强弱规则：语义可组合实现，无独立熔断原语与真实通知渠道                       |
+| 8   | 安全与权限   | ✅ 零件级齐全（脱敏/加密/签名/数据范围 P0）                    | 无 ABAC/标签策略/动态脱敏列存级                                                             |
+| 9   | 服务/资产    | ✅ 服务发布（DDE API/MCP）；❌ 资产目录                        | 服务是强项；目录不实施                                                                      |
+| 10  | MDM          | ❌ goldenRecord 仅计划；✅ recordMatch 零件                    | 无 Trust/XREF/黄金记录体系                                                                  |
 
 ### 5.2 五项核心能力（对标详表 C 节）逐项判定
 
@@ -132,31 +138,31 @@
 
 ### 5.3 八项特殊技术难点（对标详表 D 节）现状
 
-| 难点 | 现状 |
-| --- | --- |
-| 海量批处理 | 🟡 页批+项目累计+merge 模式（100K 全页/100K 边/100K JobRun 均有基线）；无分布式 shuffle |
-| CDC 增量 | ❌ 非目标；水位增量模板覆盖时间戳类增量 |
-| 血缘自动解析 | 🟡 sqlAnalyze SQL 解析（表级、不猜边）；无 AST 字段级/Hook 捕获 |
-| 湖仓格式 | ❌ 不做 |
-| 分布式 DAG 调度 | 🟡 单 agent 跨进程 DB 协议（CAS/dedupe/取消/stale 回收）；无 Master/Worker 去中心化 |
-| 列式/向量化 | ❌ 无（OLTP 为主，ClickHouse 仅作为可连数据源） |
-| Schema 漂移 | 🟡 ddl-sync 受控审批模式，无自动 4 档 propagation |
-| 元数据图存储+检索 | ❌ 关系表（项目 dmp_* 表 + 递归 CTE），无 JanusGraph/全文检索 |
+| 难点              | 现状                                                                                    |
+| ----------------- | --------------------------------------------------------------------------------------- |
+| 海量批处理        | 🟡 页批+项目累计+merge 模式（100K 全页/100K 边/100K JobRun 均有基线）；无分布式 shuffle |
+| CDC 增量          | ❌ 非目标；水位增量模板覆盖时间戳类增量                                                 |
+| 血缘自动解析      | 🟡 sqlAnalyze SQL 解析（表级、不猜边）；无 AST 字段级/Hook 捕获                         |
+| 湖仓格式          | ❌ 不做                                                                                 |
+| 分布式 DAG 调度   | 🟡 单 agent 跨进程 DB 协议（CAS/dedupe/取消/stale 回收）；无 Master/Worker 去中心化     |
+| 列式/向量化       | ❌ 无（OLTP 为主，ClickHouse 仅作为可连数据源）                                         |
+| Schema 漂移       | 🟡 ddl-sync 受控审批模式，无自动 4 档 propagation                                       |
+| 元数据图存储+检索 | ❌ 关系表（项目 dmp\_\* 表 + 递归 CTE），无 JanusGraph/全文检索                         |
 
 ---
 
 ## 6. 证据基线汇总
 
-| 范围 | 计数 | 说明 |
-| --- | --- | --- |
-| 生产算子 | 90 具体 + 7 控制 | manifest 四源零漂移（backend=90/runtime=97/gatewayContracts=98/fixtures=97/prompt=97） |
-| platform-core 全量 | 595/595 | 2026-08-13 全量重跑；首次 run 7 失败均为远程 MySQL 通信故障，恢复后 7/7 重跑通过 |
-| Stage34 专项 | 23 集成 + 6 单元 | M3.0 入口 6/6、M3.1 边界 4/4（含 10K 分片）、M3.2 3+6、M3.3 5/5、M4.1 5/5 |
-| SchemaInspect 契约 | 13/13 | 含 requiredCatalogs 默认兼容 mock 3 例 |
-| timed-task-agent | 12/12 | 含 Stage2CrossProcessE2E 6/6 |
-| background-apis | 24/24 | 沿用阶段 1 基线 |
-| 阶段 1 模板 | M1.0–M1.7 完成 | 5 个 Stage1* 测试类 + 性能门禁 7 项，真实 MySQL |
-| 前端 | gateway round-trip 16/16；schema 3311 项 | editor-ui 17 项/preview 1 项既有失败另立前端基线 |
+| 范围                 | 计数                                     | 说明                                                                                         |
+| -------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 生产算子（历史分母） | 2026-08-13：90 具体 + 7 控制             | 该行不作为当前数量；当前注册与四源对齐以 `locode-www` 的 `pnpm dde:operators:check` 输出为准 |
+| platform-core 全量   | 595/595                                  | 2026-08-13 全量重跑；首次 run 7 失败均为远程 MySQL 通信故障，恢复后 7/7 重跑通过             |
+| Stage34 专项         | 23 集成 + 6 单元                         | M3.0 入口 6/6、M3.1 边界 4/4（含 10K 分片）、M3.2 3+6、M3.3 5/5、M4.1 5/5                    |
+| SchemaInspect 契约   | 13/13                                    | 含 requiredCatalogs 默认兼容 mock 3 例                                                       |
+| timed-task-agent     | 12/12                                    | 含 Stage2CrossProcessE2E 6/6                                                                 |
+| background-apis      | 24/24                                    | 沿用阶段 1 基线                                                                              |
+| 阶段 1 模板          | M1.0–M1.7 完成                           | 5 个 Stage1\* 测试类 + 性能门禁 7 项，真实 MySQL                                             |
+| 前端                 | gateway round-trip 16/16；schema 3311 项 | editor-ui 17 项/preview 1 项既有失败另立前端基线                                             |
 
 关键代码位置：`AHubOperationRegister.java:52-62`（8 hub 算子）、`JobRunManagerImpl.java`（CAS/dedupe/rerun FOR UPDATE）、`JobExecutor.java`/`JobRunPoller.java`/`RunTaskJob.java`（agent 执行链）、`JobController.java:40`（控制面 REST）、`ApiLogsPanel.tsx`（编辑器任务状态区）。
 
@@ -165,17 +171,21 @@
 ## 7. 仅计划 / 明确不做清单（不得计入已有能力）
 
 **仅计划、零代码**：
+
 - 阶段 5 全部：`assetPublish`/`assetSearch`、`metricCompute`、`goldenRecord`（用户已决定不实施）；
 - M0.9 原计划的完整生产 E2E 验证矩阵（生产迁移、ES 长链路、agent 重启后 retry 消费）；
 - 多 agent 分片容错、lease/fencing、基线预警、Deferrable 长任务模型。
 
 **门禁裁决"不立项/不注册"（能力由组合模板承担，非平台算子）**：
+
 - `dataSync`/`cdcPull`/`ddlSync`、`metadataSync`、`lineageCollect`、`lineageQuery`、`impactAnalyze`、`qualityJob`、`assert`、`ruleSetEvaluate`——C2 门禁（两个独立真实项目失败证据）至今未触发。
 
 **明确非目标**：
+
 - 日志级 CDC、MQ 事件总线、Exactly-Once、跨库 XA、pause/resume、平台内置治理页面（监控仪表盘/血缘画布/质量看板，L3 自建）、字段级 100% AST 精度、湖仓格式、无上限图遍历。
 
 **条件阻塞项（等待外部输入，非代码工作）**：
+
 - 第二独立真实项目（不得用同一 MySQL 第二 catalog 或换前缀 fixture 冒充）；
 - 生产平台库迁移（`p8_*.sql` 由 DBA 执行）与生产双部署单元验收；
 - 真实 ES 环境 CallApiLog↔runId 关联、真实通知渠道；

@@ -399,13 +399,13 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
 
     private MetaTable readMetaTable(String name) throws SQLException {
         MetaTable table = new MetaTable(); table.setTableId(name); table.setTableName(name); table.setServiceId(PROJECT_ID);
-        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(project); ResultSet rs = connection.getMetaData().getColumns("test", null, name, "%")) {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(project); ResultSet rs = connection.getMetaData().getColumns(connection.getCatalog(), null, name, "%")) {
             while (rs.next()) {
                 String type = rs.getString("TYPE_NAME").toUpperCase();
                 table.addColumn(column(rs.getString("COLUMN_NAME"), type.contains("CHAR") || type.contains("TEXT") || type.contains("JSON") ? com.centit.support.database.utils.FieldType.TEXT : com.centit.support.database.utils.FieldType.STRING, false, null));
             }
         }
-        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(project); ResultSet rs = connection.getMetaData().getPrimaryKeys("test", null, name)) {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(project); ResultSet rs = connection.getMetaData().getPrimaryKeys(connection.getCatalog(), null, name)) {
             while (rs.next()) for (var c : table.getColumns()) if (c.getColumnName().equals(rs.getString("COLUMN_NAME"))) c.setPrimaryKey(true);
         }
         return table;

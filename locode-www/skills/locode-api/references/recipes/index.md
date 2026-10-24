@@ -4,6 +4,13 @@ Use this index when `api-authoring-workflow.md` does not identify the operation 
 matching recipes. Use `api-patterns.md` for unresolved node/metadata choices, not as a prerequisite
 for every recipe; graph authoring still follows `api-gateway-schema.md` and selected node contracts.
 
+- [workflow-business-integration.md](workflow-business-integration.md): whether to synchronize
+  business todos, full versus incremental synchronization, shared submodule and operation logs.
+- [metadata-governance.md](metadata-governance.md): bounded metadata scan, complete-scan gates,
+  immutable snapshots and retirement differences.
+- [sql-lineage.md](sql-lineage.md): provable SQL table-level lineage and bounded graph queries.
+- [quality-job.md](quality-job.md): paged quality evaluation, issue/report separation and strong-rule failure.
+- [data-integration.md](data-integration.md): full and watermark batches plus reviewed DDL synchronization.
 - `page-callgateway-map.md`: map page methods to query, detail, save, and delete API ids.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.

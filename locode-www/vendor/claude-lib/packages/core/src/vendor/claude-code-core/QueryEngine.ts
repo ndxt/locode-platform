@@ -1358,7 +1358,6 @@ export class QueryEngine {
         await turn?.return(undefined as never);
       } finally {
         if (!modelTerminalObserved) {
-          modelTerminalObserved = true;
           emitAgentTrace(this.container.adapters.trace, {
             source: 'core.runtime',
             level: 'warn',
@@ -1494,7 +1493,7 @@ export class QueryEngine {
     if (access === 'read' && requestedWriteScopes.length > 0) {
       throw new SubagentError(
         'AGENT_ROLE_ACCESS_MISMATCH',
-        'Read-only sub-agents cannot declare write_scopes. Use the writer role with access="write".',
+        'Read-only sub-agents cannot declare write_scopes. Use the implement role with access="write".',
       );
     }
     const writeScopes =
@@ -2340,6 +2339,7 @@ export class QueryEngine {
         runners.map((runner) => runner.iterator.return(undefined as never)),
       );
       const failed = closed.find((result) => result.status === 'rejected');
+      // eslint-disable-next-line no-unsafe-finally -- A failed host-I/O close must remain visible.
       if (failed?.status === 'rejected') throw failed.reason;
     }
 
@@ -2806,8 +2806,8 @@ function assertSubagentRoleAccess(definition: AgentDefinition, access: 'read' | 
   if (!definition.access || definition.access === access) return;
   const guidance =
     access === 'write'
-      ? 'Use the writer role with access="write" and explicit write_scopes.'
-      : 'The writer role must use access="write" and explicit write_scopes.';
+      ? 'Use the implement role with access="write" and explicit write_scopes.'
+      : 'The implement role must use access="write" and explicit write_scopes.';
   throw new SubagentError(
     'AGENT_ROLE_ACCESS_MISMATCH',
     `Sub-agent type "${definition.name}" requires access="${definition.access}". ${guidance}`,

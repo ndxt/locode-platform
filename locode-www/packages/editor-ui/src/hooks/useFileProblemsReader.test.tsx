@@ -86,6 +86,40 @@ it('remains readable after StrictMode effect cleanup and setup', async () => {
   });
 });
 
+it('exposes stable content identity across report refreshes and distinguishes real body changes', async () => {
+  let current = content;
+  const input = { ...options(), getContent: () => current };
+  const hook = renderHook(() => useFileProblemsReader(input));
+  const first = await hook.result.current({ fileId: 'file' });
+  expect(first.details?.contentVersion).toBe(fileProblemsInputVersion('scope', 'file', current));
+  act(() => {
+    useDiagnosticStore
+      .getState()
+      .replaceFileDiagnostics(
+        'file',
+        { document: [issue] },
+        'refreshed-report',
+        fileProblemsInputVersion('scope', 'file', current),
+      );
+  });
+  const refreshed = await hook.result.current({ fileId: 'file' });
+  expect(refreshed.details?.contentVersion).toBe(first.details?.contentVersion);
+  current = { body: { component: 'Select' } };
+  act(() => {
+    useDiagnosticStore
+      .getState()
+      .replaceFileDiagnostics(
+        'file',
+        { document: [issue] },
+        'edited-report',
+        fileProblemsInputVersion('scope', 'file', current),
+      );
+  });
+  const edited = await hook.result.current({ fileId: 'file' });
+  expect(edited.issues).toEqual(refreshed.issues);
+  expect(edited.details?.contentVersion).not.toBe(first.details?.contentVersion);
+});
+
 it('does not mistake an old ready report for a report of the edited input', async () => {
   vi.useFakeTimers();
   const input = options();
@@ -127,6 +161,7 @@ it('keeps native domain freshness and pending edits when the tab dirty flag has 
     hasMore: false,
   });
   expect(page.details).toEqual({
+    contentVersion: fileProblemsInputVersion('scope', 'file', content),
     providers: [
       {
         id: 'native',

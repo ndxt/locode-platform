@@ -28,6 +28,13 @@ public class DataCatalogDao extends BaseDaoImpl<DataCatalog, String>{
         return super.getObjectById(catalogCode);
     }
 
+    /** Lock the fixed tenant catalog before comparing and upserting individual entries. */
+    public DataCatalog lockCatalog(String catalogCode) {
+        List<DataCatalog> rows = listObjectsBySql(
+            "select * from F_DATA_CATALOG where CATALOG_CODE = ? for update", new Object[]{catalogCode});
+        return rows.isEmpty() ? null : rows.get(0);
+    }
+
     public void deleteCatalog(String catalogCode) {
         super.deleteObjectById(catalogCode);
     }

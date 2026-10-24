@@ -28,7 +28,9 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    execution/transaction policy and expression-safe IDs; do not infer handles from memory.
    Select the smallest sufficient native graph. Reuse checks and state/transaction protection
    actually enforced by the selected operators; add only confirmed business-specific rules or
-   necessary checks outside that coverage. Do not assume a platform guarantee from its name.
+   required component parameters. Do not generate additional generic security, idempotency-key/table
+   or input format/legality-validation nodes by default. Business quality/scan-completeness rules
+   and stable synchronization keys are part of the requested behavior, not extra request guards.
    For typed values or context expressions, read [value-expressions.md](value-expressions.md).
    Update affected contract fields with the graph using actual behavior and confirmed requirements.
 4. Validate the complete changed graph and business contract against the actual request, metadata
@@ -54,6 +56,15 @@ Common node contracts are [start](nodes/gateway-endpoints/start.md),
 or an unknown contract path, select its exact category/path in
 [nodes/index.md](nodes/index.md); never construct `nodes/<nodeType>.md`.
 
+- **Workflow-backed business APIs, todo synchronization or operation logs:** read
+  [workflow-business-integration.md](recipes/workflow-business-integration.md), then use
+  `locode-flow` for the actual workflow and assignment contract.
+- **Metadata scanning/governance:** read [metadata-governance.md](recipes/metadata-governance.md).
+- **SQL lineage/impact analysis:** read [sql-lineage.md](recipes/sql-lineage.md).
+- **Data quality jobs:** read [quality-job.md](recipes/quality-job.md).
+- **Full, watermark-incremental or reviewed DDL integration:** read
+  [data-integration.md](recipes/data-integration.md). These are compositions of registered nodes,
+  not new `dataSync`, `metadataSync` or `qualityJob` operators.
 - **Metadata list:** [metadata-query-base.md](recipes/metadata-query-base.md),
   [metadata-query-list.md](recipes/metadata-query-list.md), and the
   [basic](recipes/metadata-query-list-basic.md),

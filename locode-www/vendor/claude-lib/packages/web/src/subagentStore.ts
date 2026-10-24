@@ -200,7 +200,7 @@ export class BrowserSubagentRunStore {
             agentId,
             sessionId: stringValue(input.sessionId),
             rootSessionId: stringValue(input.rootSessionId),
-            agentType: stringValue(input.agentType) ?? 'general-purpose',
+            agentType: stringValue(input.agentType) ?? 'analyze',
             displayName: stringValue(input.displayName),
             description: stringValue(input.description) ?? 'Subagent task',
             access:
@@ -352,7 +352,7 @@ function projectSubagentRunRecord(
     engineId: context.engineId ?? existing?.engineId,
     displayName: identity.displayName,
     colorIndex: identity.colorIndex,
-    role: snapshot.agentType || existing?.role || 'general-purpose',
+    role: snapshot.agentType || existing?.role || 'analyze',
     description: snapshot.description || existing?.description || 'Subagent task',
     access: snapshot.access ?? existing?.access ?? 'read',
     writeScopes: snapshot.writeScopes ?? existing?.writeScopes ?? [],

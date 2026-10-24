@@ -174,7 +174,7 @@ describe('IDE model connection retries', () => {
       name: 'Write',
       inputDelta: '{"path":',
     },
-    { type: 'web_search_start', webSearchId: 'search-1', query: 'review' },
+    { type: 'web_search_start', webSearchId: 'search-1', query: 'verify' },
   ])('preserves the incomplete terminal after semantic $type without replay', async (semantic) => {
     const fetch = vi
       .fn()
@@ -246,7 +246,7 @@ describe('subagent network retry status', () => {
         {
           traceId: 'trace-network',
           rootRunId: 'root-network',
-          agentType: 'review',
+          agentType: 'verify',
           description: 'Review changes',
           prompt: 'Review changes',
           cwd: '/workspace',
@@ -297,7 +297,7 @@ describe('subagent network retry status', () => {
       {
         traceId: 'trace-network',
         rootRunId: 'root-network',
-        agentType: 'review',
+        agentType: 'verify',
         description: 'Review changes',
         prompt: 'Review changes',
         cwd: '/workspace',

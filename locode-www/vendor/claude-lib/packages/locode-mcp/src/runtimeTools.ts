@@ -32,6 +32,8 @@ import {
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
@@ -52,6 +54,7 @@ import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
 import { readLocodePartialWriteDetails } from './partialWrite.js';
+import { flowModuleContextFailure } from './flowModuleContextFailure.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 import { ontologyIntentNormalizer, ontologyWriteIntent } from './ontologyVerification.js';
 import { locodeToolSearchTerms } from './locodeToolSearchTerms.js';
@@ -411,7 +414,9 @@ export function createLocodeArtifactRuntimeTools(
           (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
             isRecord(input) &&
             input.confirmWrite === true) ||
-          (isDictionaryWriteTool(definition.name) && isRecord(input) && input.confirmWrite === true)
+          ((isDictionaryWriteTool(definition.name) || isFlowContextWriteTool(definition.name)) &&
+            isRecord(input) &&
+            input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
             requestId: `locode-${definition.name}-${Date.now()}`,
@@ -498,7 +503,7 @@ export function createLocodeArtifactRuntimeTools(
           )
             recordBusinessAcceptanceEvidence(service, result, context.services.appState);
           const confirmedDictionaryWriteSucceeded =
-            isDictionaryWriteTool(definition.name) &&
+            (isDictionaryWriteTool(definition.name) || isFlowContextWriteTool(definition.name)) &&
             isRecord(input) &&
             input.confirmWrite === true &&
             isRecord(result) &&
@@ -590,6 +595,9 @@ export function createLocodeArtifactRuntimeTools(
             });
           }
           const partial = readLocodePartialWriteDetails(error);
+          const contextFailure = flowModuleContextFailure(definition.name, error);
+          if (contextFailure)
+            return toolError(JSON.stringify(contextFailure, null, 2), { error: contextFailure });
           if (definition.name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME && partial) {
             const saved = isRecord(partial.result) ? partial.result : {};
             const diagnostic = {
@@ -1133,4 +1141,11 @@ function workspaceRelativeArtifactPath(workspaceRoot: string, resolved: string):
     : normalizedPath.startsWith(prefix);
   if (!inWorkspace) throw new Error('Artifact path is outside the workspace root.');
   return normalizedPath.slice(prefix.length);
+}
+
+function isFlowContextWriteTool(name: string): boolean {
+  return (
+    name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME
+  );
 }

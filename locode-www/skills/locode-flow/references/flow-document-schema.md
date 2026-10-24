@@ -58,8 +58,8 @@ A root `moduleId`, a workspace folder name, or a stage-tool argument does not se
     "expireOpt": "O",
     "optCode": "6e3d9a21a017",
     "optType": "A",
-    "roleType": "EN",
-    "powerExp": "hasRole('attendance-approver')"
+    "roleType": "BJ",
+    "roleCode": "<actual-module-participant-role-code>"
   }
 }
 ```
@@ -150,7 +150,10 @@ A minimal approval workflow contains exactly one `start`, at least one `commonly
 start -> commonly -> end
 ```
 
-The `commonly` node's `optCode` must point to the approval handling page. If the user did not specify the approver role, ask for it before generating the workflow.
+The `commonly` node's `optCode` must point to the actual approval handling page. Resolve the
+assignment from the business rule and current module/organization context first: BJ for
+instance participants, XZ/GW for organizational approval, RO only for an explicit permission-role
+rule. Clarify only missing or ambiguous mappings; never invent a role code from a business title.
 
 ### Authored flow save projection
 

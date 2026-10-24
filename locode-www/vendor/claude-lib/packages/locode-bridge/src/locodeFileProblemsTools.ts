@@ -1,14 +1,11 @@
-import type { RuntimeTool, WorkspaceAdapter } from '@local/claude-code-agent-runtime/browser';
+import type { RuntimeTool } from '@local/claude-code-agent-runtime/browser';
 import type { FileProblemsPage, ReadFileProblemsRequest } from '@shenbi/editor-plugin-api';
-import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 
 export const LOCODE_FILE_PROBLEMS_TOOL_NAME = 'mcp__locode_file__problems';
 
 export type LocodeFileProblemsReader = (
   request: ReadFileProblemsRequest,
 ) => Promise<FileProblemsPage>;
-
-type ProblemsWorkspace = Pick<LocodeWorkspaceAdapter, 'fileIdForPath' | 'toProjectRelativePath'>;
 
 interface ProblemsInput {
   path: string;
@@ -67,7 +64,7 @@ export function createLocodeFileProblemsTools(options: {
           return failure(error, 'FILE_PROBLEMS_INPUT_INVALID');
         }
         const workspace = context.services.workspace;
-        if (!options.readFileProblems || !hasFileResolver(workspace))
+        if (!options.readFileProblems || !workspace.resolveFileIdentity)
           return failure(
             'The editor file problems capability is unavailable in this host.',
             'FILE_PROBLEMS_UNAVAILABLE',
@@ -75,16 +72,15 @@ export function createLocodeFileProblemsTools(options: {
         try {
           const signal = context.services.abortSignal;
           signal.throwIfAborted();
-          const path = workspace.toProjectRelativePath(value.path);
-          const fileId = await workspace.fileIdForPath(path);
-          if (!fileId)
+          const identity = await workspace.resolveFileIdentity(value.path);
+          if (!identity)
             return failure(
               `No workspace file exists at ${value.path}; directories are not supported.`,
               'FILE_PROBLEMS_NOT_FOUND',
             );
           signal.throwIfAborted();
           const page = await options.readFileProblems({
-            fileId,
+            fileId: identity.id,
             offset: value.offset,
             limit: value.limit,
             reportVersion: value.reportVersion,
@@ -97,17 +93,6 @@ export function createLocodeFileProblemsTools(options: {
       },
     },
   ];
-}
-
-function hasFileResolver(
-  workspace: WorkspaceAdapter,
-): workspace is WorkspaceAdapter & ProblemsWorkspace {
-  return (
-    'fileIdForPath' in workspace &&
-    typeof workspace.fileIdForPath === 'function' &&
-    'toProjectRelativePath' in workspace &&
-    typeof workspace.toProjectRelativePath === 'function'
-  );
 }
 
 function parseInput(input: unknown): ProblemsInput {

@@ -20,6 +20,11 @@ Read the matching guide, then only its relevant contracts and smallest example:
 | Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`   |
 | Reviewed actual approval and business terminal state acceptance                      | `references/semantic-acceptance.md` |
 
+For workflow-backed APIs, business todo projections or operation history, use `locode-api` and
+`skill://locode-api/references/recipes/workflow-business-integration.md`. First decide whether a
+projection is needed; native task usage alone does not require another todo table. Keep full
+reconciliation separate from recent-update synchronization.
+
 For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save and independently reread the latest backend version. Update ordinary plan progress at agreed points when assigned. Generated/local files and successful tool calls alone do not establish runtime acceptance.
 
 For organizational approval assignment, prefer the workflow engine's existing user–department

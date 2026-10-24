@@ -278,20 +278,27 @@ export function formatToolInputValidationIssue(error: ErrorObject): string {
   }
   if (error.keyword === 'enum' && Array.isArray(error.params.allowedValues)) {
     const values: unknown[] = error.params.allowedValues;
-    const shortPrimitives =
-      values.length <= 8 &&
-      values.every(
-        (value) =>
-          value === null ||
-          typeof value === 'boolean' ||
-          (typeof value === 'number' && Number.isFinite(value)) ||
-          (typeof value === 'string' && value.length <= 80),
-      );
+    const shortPrimitives = values.length <= 8 && values.every(isShortSchemaPrimitive);
     const choices = shortPrimitives ? JSON.stringify(values) : undefined;
     if (choices && choices.length <= 256) return `${path} must be one of ${choices}`;
     return `${path} must match one of ${values.length} declared enum values; see the tool input schema`;
   }
+  if (error.keyword === 'const') {
+    const value: unknown = error.params.allowedValue;
+    const literal = isShortSchemaPrimitive(value) ? JSON.stringify(value) : undefined;
+    if (literal && literal.length <= 256) return `${path} must equal ${literal}`;
+    return `${path} must match the declared constant; see the tool input schema`;
+  }
   return `${path} ${error.message ?? `failed ${error.keyword} validation`}`;
+}
+
+function isShortSchemaPrimitive(value: unknown): boolean {
+  return (
+    value === null ||
+    typeof value === 'boolean' ||
+    (typeof value === 'number' && Number.isFinite(value)) ||
+    (typeof value === 'string' && value.length <= 80)
+  );
 }
 
 function readString(value: Record<string, unknown>, key: string): string | undefined {

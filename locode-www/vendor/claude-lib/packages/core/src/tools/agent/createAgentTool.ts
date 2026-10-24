@@ -7,14 +7,14 @@ export function createAgentTool(): RuntimeTool {
     name: 'Agent',
     effects: { workspace: 'none' },
     description:
-      'Starts a bounded sub-agent with an isolated context. Use read access for analysis roles and writer with write access plus explicit write_scopes for implementation. Set run_in_background to continue while it works.',
+      'Starts a bounded sub-agent with an isolated context. Use read access for analyze/verify roles and implement with write access plus explicit write_scopes for implementation. Set run_in_background to continue while it works.',
     inputSchema: {
       type: 'object',
       properties: {
         subagent_type: {
           type: 'string',
           description:
-            'Agent type to run. general-purpose/explore/review/test/plan are read-only; use writer for workspace changes.',
+            'Agent type to run. analyze and verify are read-only; use implement for workspace changes.',
         },
         description: {
           type: 'string',
@@ -30,7 +30,7 @@ export function createAgentTool(): RuntimeTool {
         access: {
           type: 'string',
           enum: ['read', 'write'],
-          description: 'Required explicit access. Only writer should use write.',
+          description: 'Required explicit access. Only implement should use write.',
         },
         write_scopes: {
           type: 'array',

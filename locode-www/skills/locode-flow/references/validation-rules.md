@@ -37,6 +37,8 @@ The following is domain guidance, not an additional executable check list.
 - `.flow` node types must be one of `start`, `commonly`, `auto`, `child`, `synchro`, `end`, `branch`, `parallel`, `instance`, `converge`, or `youli`.
 - `.flow` start nodes must appear exactly once; end nodes must appear at least once.
 - `.flow` edges must reference existing `startNodeId` and `endNodeId`.
+- `.flow` owns an actual business module through `attrs.moduleId`; required-owner and invalid-category findings are advisory report issues, not save/publish gates.
+- Native role categories are GW/XZ/BJ/RO/EN/SF (NO means intentionally no assignment). The presence of a category/code does not prove actual assignees or permissions.
 - `.flow` `commonly` nodes must include `optCode`, `optType`, and `roleType`; `roleType: "EN"` requires `powerExp`, and other non-`NO` role types require `roleCode`.
 - `.flow` `commonly` `optParam.approve` authoring guidance: `mode` is one of `S/O/W/L/F`; `W/L/F` need `param`; `W` `param` is a decimal number that is `> 0` and an integer when `>= 1` (vote count or `0`–`1` ratio; `1.0`, `.5`, `2` are valid); `reject` is one of `end/toStart/toPrev/route`; `maxChainLength` and `urge.dailyLimit` are positive integers. The shared definition report contains reminders and does not block publication.
 - `.flow` `commonly` nodes with parallel `optParam.approve.mode` (`S/O/W`) must sit behind an `instance` node with `multiInstType: "U"` (an incoming edge from that router); serial modes (`L/F`) must not sit behind an `instance(U)` wrapper.

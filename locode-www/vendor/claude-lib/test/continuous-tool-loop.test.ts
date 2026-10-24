@@ -11,6 +11,8 @@ for (const mode of [
   'queued-input',
   'artifact-churn',
   'artifact-content-change',
+  'file-problems-churn',
+  'file-problems-change',
 ] as const)
   it(`Max continuous loop: ${mode}`, async () =>
     verifyContinuousToolLoop((options) => new ClaudeCodeRuntime(options), mode));

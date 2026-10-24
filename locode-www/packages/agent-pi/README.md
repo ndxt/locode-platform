@@ -20,6 +20,14 @@ them uses the same host policy as Max. Locode business tools registered as brows
 RuntimeTools remain supported through `ToolSearch`. The dedicated API writer's
 pilot status does not determine general subagent support.
 
+The built-in responsibility roles are `analyze`, `implement`, and `verify`.
+Analysis and verification are read-only; implementation requires explicit write
+scopes, while native external mutations still follow their own authorization.
+All roles can consume permitted Skills and native read tools. Custom agent deny
+lists take precedence over allow lists, including after tool activation or Skill
+changes. A child completing does not establish business acceptance; verification
+reports actual evidence and checks not executed separately.
+
 The initial tool profile is deliberately small. Each ToolSearch selects at most
 eight matches by default (configurable); repeated searches can accumulate more
 active tools within the same user send. Context compaction starts at 70%

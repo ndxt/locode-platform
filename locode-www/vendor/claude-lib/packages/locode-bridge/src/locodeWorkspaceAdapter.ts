@@ -1021,6 +1021,12 @@ export function createLocodeWorkspaceAdapter({
         }))
         .sort(compareDirEntries);
     },
+    async resolveFileIdentity(path) {
+      const node = await findNodeByWorkspacePath(path);
+      return node?.type === 'file'
+        ? { id: node.id, path: toWorkspaceRelativePath(node.path) }
+        : undefined;
+    },
     async fileIdForPath(path) {
       const node = await findNodeByWorkspacePath(path);
       return node?.type === 'file' ? node.id : undefined;

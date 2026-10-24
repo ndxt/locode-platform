@@ -1,5 +1,8 @@
 import Ajv from 'ajv';
-import { readReviewedApiMetadata } from './apiDocumentation.js';
+import {
+  LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
+  LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
+} from './apiDocumentation.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
 /** Reviewed input to one local API writer; these versions never grant native writes. */
@@ -85,9 +88,18 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   }),
   contract: closed(
     {
-      parameters: { type: 'array', maxItems: 40, items: record },
+      parameters: {
+        type: 'array',
+        maxItems: 40,
+        items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
+      },
       requestBody: record,
-      responses: { type: 'array', minItems: 1, maxItems: 10, items: record },
+      responses: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 10,
+        items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
+      },
       effect: { type: 'string', enum: ['read', 'write'] },
     },
     ['parameters', 'responses', 'effect'],
@@ -135,13 +147,6 @@ export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWo
   if (!validate(input))
     throw new Error(`Incomplete API work order: ${validator.errorsText(validate.errors)}.`);
   const order = structuredClone(input);
-  readReviewedApiMetadata({
-    params: order.contract.parameters,
-    ...(order.contract.requestBody === undefined
-      ? {}
-      : { requestBody: order.contract.requestBody }),
-    responses: order.contract.responses,
-  });
   validateProjectGeneration(order.generation);
   if ((order.target.mode === 'edit') !== order.target.base.exists)
     throw new Error('API mode must match the reviewed native target existence.');
@@ -171,6 +176,7 @@ export function locodeApiWriterRelativePath(path: string): string {
   if (
     normalized.includes('//') ||
     /^[A-Za-z]:/.test(normalized) ||
+    // eslint-disable-next-line no-control-regex -- Workspace paths cannot contain control characters.
     /[\u0000-\u001f]/.test(normalized)
   )
     throw new Error('API target must be a normalized path inside the current workspace.');

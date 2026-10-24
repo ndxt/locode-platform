@@ -9,6 +9,8 @@ for (const mode of [
   'queued-input',
   'artifact-churn',
   'artifact-content-change',
+  'file-problems-churn',
+  'file-problems-change',
 ] as const)
   test(`Mini continuous loop: ${mode}`, async () =>
     verifyContinuousToolLoop(createPiAgentRuntime, mode));

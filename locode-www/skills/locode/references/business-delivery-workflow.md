@@ -42,6 +42,13 @@ Agent Bubble uses current-user/current-application business capabilities, not th
    slice can reveal missing contracts early; it never replaces the complete requirement denominator.
    Preserve actual module ownership through each domain's current schema and transport.
 
+For workflow business APIs or data integration/governance, use the matching scene in
+`skill://locode-api/references/api-authoring-workflow.md` rather than rediscovering an operator
+combination. Workflow projection is optional; if needed, distinguish complete reconciliation
+from windowed updates. Organization assignment still requires actual module roles, unit/post
+codes and appointments. Missing context remains an explicit dependent gap, not a reason to
+invent users, system roles or a substitute dictionary.
+
 ## Select page surfaces
 
 For each new page, reuse an explicit developer choice from the session, reviewed requirements or

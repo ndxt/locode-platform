@@ -3,6 +3,7 @@ import test from 'node:test';
 import type { RuntimeTool, ToolExecutionContext } from '@local/claude-code-agent-runtime/browser';
 import type { FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type { FileProblemsPage, ReadFileProblemsRequest } from '@shenbi/editor-plugin-api';
+import { createScopedWorkspaceAdapter } from '../../core/src/runtime/scopedWorkspace.js';
 import { createToolSearchTool } from '../../core/src/tools/toolSearch.js';
 import {
   createLocodeFileProblemsTools,
@@ -254,4 +255,33 @@ test('the shared registry exposes problems without artifactService in both modes
       assert.equal(active.has(LOCODE_FILE_PROBLEMS_TOOL_NAME), true, `${chatMode}: ${query}`);
     }
   }
+});
+
+test('scoped analysis and verification workspaces retain native problem identity without write access', async () => {
+  const state = fixture();
+  let reads = 0;
+  const [tool] = createLocodeFileProblemsTools({
+    readFileProblems: async () => {
+      reads++;
+      return report();
+    },
+  });
+  const scoped = await createScopedWorkspaceAdapter(
+    state.workspace,
+    state.workspace.cwd(),
+    'read',
+    [],
+    state.controller.signal,
+  );
+  assert.notEqual(scoped.writeTextAtomic, state.workspace.writeTextAtomic);
+  const context = { ...state.context, services: { ...state.context.services, workspace: scoped } };
+  const result = await run(tool!, { path: 'folder/report.arbitrary' }, context);
+  assert.equal(result.isError, undefined);
+  assert.equal(reads, 1);
+  await assert.rejects(
+    scoped.writeTextAtomic('/workspace/folder/report.arbitrary', '{}', {}),
+    /Read-only sub-agent/,
+  );
+  assert.equal(reads, 1);
+  state.workspace.dispose();
 });

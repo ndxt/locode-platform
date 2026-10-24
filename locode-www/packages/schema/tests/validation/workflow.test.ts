@@ -16,9 +16,57 @@ const flow = (
   nodes = [node('start', 'start'), node('end', 'end')],
   edges = [edge('next', 'start', 'end')],
   groups: unknown[] = [],
-) => ({ type: 'workflow-flow', nodes, edges, groups });
+) => ({ type: 'workflow-flow', attrs: { moduleId: 'test-module' }, nodes, edges, groups });
 
 describe('workflow definition reminders', () => {
+  it('reports an omitted workflow owner at its actual field', () => {
+    expect(
+      validateWorkflow({ ...flow(), attrs: {} }).find(
+        (issue) => issue.target.path === '/attrs/moduleId',
+      ),
+    ).toMatchObject({
+      code: 'FLOW_REQUIRED_PROPERTY',
+      level: 'error',
+      messageKey: 'validation.workflow.required',
+      target: { path: '/attrs/moduleId', fieldKey: 'moduleId' },
+      params: { field: 'moduleId' },
+    });
+  });
+
+  it('distinguishes native assignment categories from a fabricated role type', () => {
+    const document = flow([
+      node('start', 'start'),
+      node('work', 'commonly', {
+        optCode: 'page',
+        optType: 'S',
+        roleType: 'R',
+        roleCode: 'unresolved-role',
+      }),
+      node('end', 'end'),
+    ]);
+    expect(
+      validateWorkflow(document).filter((issue) => issue.code === 'FLOW_ROLE_TYPE'),
+    ).toMatchObject([
+      {
+        level: 'error',
+        target: { path: '/nodes/1/properties/roleType', nodeId: 'work', fieldKey: 'roleType' },
+        params: { roleType: 'R' },
+      },
+    ]);
+    for (const roleType of ['GW', 'XZ', 'BJ', 'RO', 'EN', 'SF', 'NO']) {
+      document.nodes[1]!.properties = {
+        optCode: 'page',
+        optType: 'S',
+        roleType,
+        roleCode: 'resolved-category-code',
+        powerExp: 'flowUser',
+      };
+      expect(validateWorkflow(document).some((issue) => issue.code === 'FLOW_ROLE_TYPE')).toBe(
+        false,
+      );
+    }
+  });
+
   it('returns a structure issue for a malformed document', () => {
     expect(validateWorkflow({})).toMatchObject([
       { code: 'FLOW_DOCUMENT_STRUCTURE', target: { path: '' } },

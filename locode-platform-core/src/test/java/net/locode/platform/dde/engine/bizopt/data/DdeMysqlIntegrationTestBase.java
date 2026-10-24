@@ -98,6 +98,13 @@ public abstract class DdeMysqlIntegrationTestBase {
         return mysqlDataService(serviceId, maxActive);
     }
 
+    /** JDBC metadata must follow the explicitly selected test database. */
+    protected String mysqlCatalog(DataService service) throws SQLException {
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(service)) {
+            return connection.getCatalog();
+        }
+    }
+
     /** 基于同一真实 MySQL URL 创建使用指定账号的独立 DataService。 */
     protected DataService newDataServiceWithCredentials(String serviceId, int maxActive,
                                                         String username, String password) {

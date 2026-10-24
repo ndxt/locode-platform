@@ -64,7 +64,7 @@ export function createSkillTool(): RuntimeTool {
       if (skill.context === 'fork') {
         let result = '';
         for await (const event of context.runSubagent({
-          agentType: skill.agent ?? 'general-purpose',
+          agentType: skill.agent ?? 'analyze',
           description: `Run skill ${name}`,
           prompt: skill.content,
           model: skill.model,

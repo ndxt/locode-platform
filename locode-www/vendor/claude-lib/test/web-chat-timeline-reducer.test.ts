@@ -21,7 +21,7 @@ describe('web chat timeline reducer', () => {
       {
         type: 'subagent_start',
         agentId: 'agent-curie',
-        agentType: 'explore',
+        agentType: 'analyze',
         description: 'Inspect the workspace',
         async: true,
         runId: 'run-curie',
@@ -129,7 +129,7 @@ describe('web chat timeline reducer', () => {
     const items = reduceTimelineEvent([], {
       type: 'subagent_start',
       agentId: 'agent-curie',
-      agentType: 'explore',
+      agentType: 'analyze',
       description: 'Inspect the workspace',
       async: false,
       runId: 'run-curie',
@@ -500,7 +500,7 @@ describe('web chat timeline reducer', () => {
       {
         type: 'subagent_start',
         agentId: 'agent_dir',
-        agentType: 'general-purpose',
+        agentType: 'analyze',
         description: 'Create directories',
         async: false,
         parentToolUseId: 'agent_parent',
@@ -799,7 +799,7 @@ function backgroundRun(overrides: Partial<SubagentRun>): SubagentRun {
     rootRunId: 'root-run',
     traceId: 'trace-1',
     agentId: 'agent-curie',
-    agentType: 'explore',
+    agentType: 'analyze',
     displayName: 'Curie',
     description: 'Inspect the workspace',
     access: 'read',

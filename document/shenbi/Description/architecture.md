@@ -1,6 +1,6 @@
 # ShenBi 开发运行时架构
 
-所属领域：shenbi。状态：当前实现；业务验收范围另见验证与遗留。更新日期/架构代码核验：2026-10-24，`15bfc1873a3c7e3a0b2f9f4a7c9919982ccc152b` 工作区；历史验收基线 `b9177d40d`。真源：[中立入口](../../../locode-www/packages/agent-runtime/src/index.ts)、[协议](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
+所属领域：shenbi。状态：当前源码实现；服务加载与业务验收另见 [本批进度](../process/promote/progress.md)。更新日期/架构代码核验：2026-10-25 工作区；历史验收基线 `b9177d40d`。真源：[中立入口](../../../locode-www/packages/agent-runtime/src/index.ts)、[协议](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
 
 ## 分层与执行链路
 
@@ -50,6 +50,10 @@ Max 为默认 `claude` 引擎，Mini 的 ID 为 `pi`。两者均支持通用子�
 
 Mini 的 Fork Skill 在关联父会话的内部隔离会话执行，不等同任意多层委派。专用 API writer 仍为显式 pilot；不能用通用子代理支持推断其业务质量或成本收益已经通过。
 
+内置子代理只有 `analyze / implement / verify`，定义由 Core 单处提供，Node 和两引擎复用；搜索归分析的方法，审查与测试证据归核验。父代理负责分工、业务写入测试、集成及最终判断，按需要委派。权限、最小输入与实际输出见 [子代理合同](contracts.md#三类子代理)。旧角色不再作为执行别名；历史模型偏好作为用户数据保留，冲突不会静默替用户选择。
+
+开启子代理且没有项目自定义定义时，界面代理目录可显示 5 项定义：3 个通用 built-in，加上现有 managed `locode-api-writer` 与 `locode-page-writer`。后两者是实现职责下的受限专业策略；目录项数不表示职责分类、并发数或必经阶段，API writer 的显式 pilot 边界保持。
+
 工具发现和执行分别检查当前任务、workspace policy 与许可。ToolSearch 使用共享排名，精确名称只选指定工具，已可见工具报告为已激活；宽泛关键词不补满无关候选。中文检索使用当前合法工具的关键词，不创建别名、不扩大权限。默认每次发现最多 8 个匹配，可配置；这不是一次 send 累计只能激活 8 项，Mini 会向当前 send 的激活集合累加。权限作用域和具体写前 gate 是实际调用合同，发现成功不产生执行授权。
 
 计划模式限定指定 Markdown 计划，禁止实现/后台写入及业务样本读取；支持已有只读 SQL 预览和退出计划模式。界面名称为“助手 / 计划”（Assistant / Plan），内部模式值仍为 `assistant / design`，不迁移历史偏好。助手模式仍可完成设计与开发；计划模式是可选的本轮规划约束。用户授权决定操作范围，领域 gate 仍检查对象和版本。
@@ -58,7 +62,7 @@ Mini 的 Fork Skill 在关联父会话的内部隔离会话执行，不等同任
 
 工具执行记录独立于 transcript，相关目标、约束、版本与未知写入不会因上下文压缩丢失。TodoWrite 对小组成果调用宿主独立 verifier，最终状态来自实际内容与范围检查，模型文字或勾选项不充当证明。来源变化只失效相关后继。
 
-两引擎使用同一个 `ToolLoopGuard`：相同失败 3 次、相同只读结果 5 次后退避；无实质进展 12 次先诊断，再 12 次仍无进展报 `task_stalled`。提交回执的技术版本、空页翻页和记账文字不能充当实际进展。新的成功读取仍可能被视为新观察，因此该机制不能独自证明目标相关性。模型断网重连采用可取消的 5/10/20 秒持续等待策略，无累计上限；这是用户确认保留的长期执行机制，不归为空跑缺陷。目标相关性诊断仍为[候选改进](../process/promote/README.md)，不应误停正常网络等待。
+两引擎使用同一个 `ToolLoopGuard`：相同失败 3 次、相同只读结果 5 次后退避；无实质进展 12 次先诊断，再 12 次仍无进展报 `task_stalled`。提交回执的技术版本、空页翻页和记账文字不能充当实际进展。原生文件问题报告按问题、正文身份和有效分页观察，刷新报告版本本身不算进展。诊断附最近工具、观察类型、目标/依赖关联与失败原因；关联仅用于解释，未登记来源仍可正常读取。模型断网重连采用可取消的 5/10/20 秒持续等待策略，无累计上限；这是用户确认保留的长期执行机制，不归为空跑缺陷。
 
 普通记账与技术存储不停止运行，不提供模型可调用的停止 checkpoint。按当前完整委托连续推进；历史账本不驱动无关新请求。用户停止或中断后仅新的用户 send 恢复。许可等待、模型流、退避和保存等待中的停止区分用户暂停、transport 中断、维护停止与 provider 错误。宿主刷新和重连不自动解除原暂停，也不重放未知写入。
 

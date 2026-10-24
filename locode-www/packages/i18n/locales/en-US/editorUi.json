@@ -1362,6 +1362,7 @@
     "workflow": {
       "structure": "Workflow requires workflow-flow type and nodes/edges arrays",
       "required": "{{field}} is required",
+      "roleType": "Invalid assignee category {{roleType}}; select a supported native category",
       "duplicateId": "Duplicate ID in {{kind}}: {{id}}",
       "idRequired": "An item in {{kind}} requires an ID",
       "groupEntry": "Group requires a valid entry node",

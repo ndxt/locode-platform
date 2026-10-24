@@ -3,6 +3,25 @@ import test from 'node:test';
 import { LocodeArtifactService } from '@local/claude-code-agent-locode-mcp/browser';
 import { createLocodeRuntimeToolRegistry } from '../src/runtimeHost.js';
 
+test('design registry exposes native workflow context reads while keeping both context writes unavailable', () => {
+  const service = new LocodeArtifactService({ applicationId: 'app1', moduleId: 'module1' });
+  const tools = createLocodeRuntimeToolRegistry({
+    chatMode: 'design',
+    locodeArtifactService: service,
+  }).createTools({ planMode: { enabled: true } } as never);
+  for (const suffix of ['read_module_context', 'read_assignment_context']) {
+    const tool = tools.find((candidate) => candidate.name === `mcp__locode_flow__${suffix}`);
+    assert.ok(tool, suffix);
+    assert.deepEqual(tool.effects, { workspace: 'none', external: 'read' });
+  }
+  for (const suffix of ['update_module_context', 'update_organization_dictionary'])
+    assert.equal(
+      tools.some((tool) => tool.name === `mcp__locode_flow__${suffix}`),
+      false,
+      suffix,
+    );
+});
+
 test('design mode exposes ontology discovery and diagnostics without enabling business writes', () => {
   const service = new LocodeArtifactService({ applicationId: 'app1', moduleId: 'module1' });
   for (const chatMode of ['design', 'assistant'] as const) {
@@ -171,7 +190,7 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     chatMode: 'design',
     locodeArtifactService: service,
   }).createTools({ planMode: { enabled: false } } as never);
-  const run = async (suffix: string, input: unknown) => {
+  const run = async <T>(suffix: string, input: unknown): Promise<T> => {
     const tool = tools.find((item) => item.name === `mcp__locode_ontology__${suffix}`)!;
     const iterator = tool.execute(input, {
       toolUseId: 'embedded-test',
@@ -179,6 +198,7 @@ test('embedded design tools forward scoped requests and preserve non-executing r
         sessionId: 'embedded-test',
         currentDirectory: '',
         permissionChannel: {
+          // eslint-disable-next-line require-yield -- Adapter requires an AsyncGenerator; this assertion only throws.
           async *request() {
             throw new Error('These tools must not request write approval');
           },
@@ -188,11 +208,13 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     let step = await iterator.next();
     while (!step.done) step = await iterator.next();
     assert.equal(step.value.isError, undefined);
-    return step.value.data as any;
+    return step.value.data as T;
   };
-  assert.equal((await run('candidates', {})).total, 0);
+  assert.equal((await run<{ total: number }>('candidates', {})).total, 0);
   assert.equal(requests[0]?.path, '/apis/app/ontology/candidates/app1/module1');
-  const draft = await run('transition_draft', {
+  const draft = await run<
+    Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyTransition']>>
+  >('transition_draft', {
     moduleId: 'module1',
     lifecycleId: 'lifecycle',
     transitionId: 'finish',
@@ -207,7 +229,12 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     requests.map((item) => item.method),
     ['GET', 'GET', 'GET'],
   );
-  const query = await run('query_draft', {
+  const query = await run<
+    Extract<
+      Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyQuery']>>,
+      { kind: 'sql-query' }
+    >
+  >('query_draft', {
     moduleId: 'module1',
     options: {
       objectId: 'record',

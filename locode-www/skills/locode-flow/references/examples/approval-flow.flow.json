@@ -1,14 +1,15 @@
 {
   "id": "4f8a91c2a00a",
-  "name": "考勤审批流程",
+  "name": "审批流程示例",
   "type": "workflow-flow",
   "attrs": {
-    "flowName": "考勤审批流程",
-    "flowTag": "attendance-approval",
+    "flowName": "审批流程示例",
+    "flowTag": "approval-example",
     "expireOpt": "O",
-    "flowDesc": "会签+逐层+自由链三段审批：第一段全员会签，第二段按 approverList 逐层审批，第三段首审人自由加签",
+    "flowDesc": "结构示例：保存前用真实模块、办理页、办件角色及人员变量替换占位值",
     "flowCode": "4f8a91c2a00a",
-    "layoutDirection": "vertical"
+    "layoutDirection": "vertical",
+    "moduleId": "<actual-business-module-id>"
   },
   "nodes": [
     {
@@ -47,9 +48,9 @@
         "nodeType": "R",
         "routerType": "G",
         "multiInstType": "U",
-        "unitExp": "initiatorUnit",
-        "roleType": "R",
-        "roleCode": "attendance-approver",
+        "unitExp": "flowUnit",
+        "roleType": "BJ",
+        "roleCode": "<actual-module-participant-role-code>",
         "type": "instance",
         "label": "多实例",
         "nodeCode": "node-sign-expand",
@@ -88,13 +89,13 @@
         "type": "commonly",
         "limitType": "N",
         "expireOpt": "O",
-        "optCode": "6e3d9a21a017",
+        "optCode": "<actual-approval-page-id>",
         "optType": "A",
-        "roleType": "EN",
-        "powerExp": "hasRole('attendance-approver')",
+        "roleType": "BJ",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
         "nodeCode": "SIGN",
-        "label": "交互操作"
+        "label": "交互操作",
+        "roleCode": "<actual-module-participant-role-code>"
       },
       "layout": {
         "version": 1,
@@ -129,13 +130,13 @@
         "type": "commonly",
         "limitType": "N",
         "expireOpt": "O",
-        "optCode": "6e3d9a21a017",
+        "optCode": "<actual-approval-page-id>",
         "optType": "A",
-        "roleType": "EN",
-        "powerExp": "hasRole('attendance-manager')",
+        "roleType": "BJ",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}",
         "nodeCode": "LAYER",
-        "label": "交互操作"
+        "label": "交互操作",
+        "roleCode": "<actual-module-participant-role-code>"
       },
       "layout": {
         "version": 1,
@@ -170,13 +171,13 @@
         "type": "commonly",
         "limitType": "N",
         "expireOpt": "O",
-        "optCode": "6e3d9a21a017",
+        "optCode": "<actual-approval-page-id>",
         "optType": "A",
-        "roleType": "EN",
-        "powerExp": "hasRole('attendance-final-approver')",
+        "roleType": "BJ",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}",
         "nodeCode": "FREE_CHAIN",
-        "label": "交互操作"
+        "label": "交互操作",
+        "roleCode": "<actual-module-participant-role-code>"
       },
       "layout": {
         "version": 1,

@@ -1015,3 +1015,81 @@ export interface LocodeFlowListLogsResult {
   kind: 'logs' | 'warnings' | 'node' | 'user';
   logs: Record<string, unknown>[];
 }
+
+export interface LocodeFlowModuleContext {
+  applicationId: string;
+  moduleId: string;
+  moduleName: string;
+  commonModuleId?: string | null;
+  fingerprint: string;
+  variables: Record<string, unknown>[];
+  stages: Record<string, unknown>[];
+  roles: Record<string, unknown>[];
+  organizes: Record<string, unknown>[];
+}
+
+export interface LocodeFlowAssignmentContextInput {
+  moduleId: string;
+  unitCode?: string;
+  roleType?: 'XZ' | 'GW';
+  roleCode?: string;
+}
+
+export interface LocodeFlowModuleContextUpdateInput {
+  moduleId: string;
+  kind: 'variable' | 'stage' | 'role' | 'organize';
+  entries: Record<string, unknown>[];
+  expectedFingerprint: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeFlowOrganizationDictionaryUpdateInput {
+  moduleId: string;
+  kind: 'rank' | 'station';
+  entries: LocodeFlowOrganizationDictionaryEntry[];
+  expectedFingerprint: string;
+  confirmWrite?: boolean;
+}
+
+export interface LocodeFlowOrganizationDictionaryEntry {
+  dataCode: string;
+  dataValue?: string;
+  parentCode?: string | null;
+  extraCode?: string | null;
+  dataStatus?: 'T' | 'F';
+  dataDesc?: string | null;
+  dataOrder?: number | null;
+}
+
+export interface LocodeFlowOrganizationDictionaryContext {
+  catalogCode: string;
+  topUnit: string;
+  catalogStyle: 'F';
+  catalogType: 'L' | 'T';
+  entries: Array<LocodeFlowOrganizationDictionaryEntry & { dataStyle?: string }>;
+  fingerprint: string;
+}
+
+export interface LocodeFlowAssignmentContext {
+  applicationId: string;
+  moduleId: string;
+  topUnit: string;
+  roleTypes: Record<string, string>;
+  insideUnitExpressions: Record<string, string>;
+  ranks: LocodeFlowOrganizationDictionaryContext;
+  stations: LocodeFlowOrganizationDictionaryContext;
+  units: Array<{ unitCode: string; unitName?: string; parentUnit?: string; unitStatus?: string }>;
+  unitCode?: string;
+  roleType?: 'XZ' | 'GW';
+  roleCode?: string;
+  candidates: Array<{
+    userUnitId: string;
+    userCode: string;
+    unitCode: string;
+    userRank?: string;
+    userStation?: string;
+    relType?: string;
+  }>;
+  requiresUnitSelection: boolean;
+  candidateEvidence: string;
+}

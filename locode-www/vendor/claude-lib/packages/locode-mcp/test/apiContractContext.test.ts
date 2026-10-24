@@ -11,6 +11,7 @@ import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
 import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
 import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
+import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import {
   createApiWriterPilotBackend,
   createApiWriterPilotWorkOrder,
@@ -28,6 +29,9 @@ test('typed API work-order context preserves nonempty native descriptors before 
     },
   ];
   const original = structuredClone(order);
+  assert.deepEqual(validateLocodeToolInput('mcp__locode_api__skeleton', { work_order: order }), {
+    work_order: original,
+  });
   assert.deepEqual(parseLocodeApiWriterWorkOrder(order), original);
   assert.equal(Object.hasOwn(order.contract, 'params'), false);
 
@@ -50,17 +54,27 @@ for (const invalidContract of [
   {
     name: 'OpenAPI name/in-only descriptors',
     parameters: [{ name: 'locale', in: 'query', schema: { type: 'string' } }],
-    expectedError: /params item requires paramName/,
+    expectedError: /paramName/,
   },
   {
     name: 'body-location descriptors',
     parameters: [{ paramName: 'locale', paramIn: 'body', type: 'string' }],
-    expectedError: /paramIn must be query, path, cookie, or header/,
+    expectedError: /paramIn/,
+  },
+  {
+    name: 'blank parameter names',
+    parameters: [{ paramName: '   ', paramIn: 'query' }],
+    expectedError: /paramName/,
   },
   {
     name: 'non-string response statusCode',
     responses: [{ statusCode: 200, schema: { type: 'object' } }],
-    expectedError: /requires a string statusCode/,
+    expectedError: /statusCode/,
+  },
+  {
+    name: 'blank response status codes',
+    responses: [{ statusCode: '   ' }],
+    expectedError: /statusCode/,
   },
 ]) {
   test(`typed API work-order context rejects ${invalidContract.name} before native IO`, async () => {
@@ -70,6 +84,10 @@ for (const invalidContract of [
     if ('responses' in invalidContract)
       order.contract.responses = structuredClone(invalidContract.responses);
     const original = structuredClone(order);
+    assert.throws(
+      () => validateLocodeToolInput('mcp__locode_api__skeleton', { work_order: order }),
+      /LOCODE_TOOL_INPUT_INVALID/,
+    );
     const backend = createApiWriterPilotBackend(order);
     const service = new LocodeArtifactService({
       applicationId: order.applicationId,

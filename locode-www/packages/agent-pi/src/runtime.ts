@@ -142,6 +142,8 @@ export interface PiAgentRuntimeOptions extends CreateRuntimeOptions {
 type PiLoopState = {
   activatedToolNames: Set<string>;
   allowedTools?: string[];
+  agentAllowedTools?: string[];
+  disallowedTools?: string[];
   strictAllowedTools?: boolean;
   activeSkillTools?: SkillToolDefinition[];
   model?: string;
@@ -2338,7 +2340,7 @@ export class PiAgentSession implements AgentSession {
     if (access === 'read' && requestedWriteScopes.length > 0) {
       throw new SubagentError(
         'AGENT_ROLE_ACCESS_MISMATCH',
-        'Read-only sub-agents cannot declare write_scopes. Use the writer role with access="write".',
+        'Read-only sub-agents cannot declare write_scopes. Use the implement role with access="write".',
       );
     }
     const writeScopes =
@@ -2432,6 +2434,8 @@ export class PiAgentSession implements AgentSession {
         const childState: PiLoopState = {
           activatedToolNames: new Set(),
           allowedTools: input.allowedTools ?? definition.tools,
+          agentAllowedTools: definition.tools,
+          disallowedTools: definition.disallowedTools,
           model: execution.run.model ?? parentState.model,
           effort: input.effort ?? parentState.effort,
           thinking: definition.thinking
@@ -2729,7 +2733,7 @@ export class PiAgentSession implements AgentSession {
   ): AsyncGenerator<AgentStreamEvent, string> {
     return yield* this.runForkSubagent(
       {
-        agentType: skill.agent ?? 'general-purpose',
+        agentType: skill.agent ?? 'analyze',
         description: `Run skill ${skill.name}`,
         prompt: skill.content,
         model: skill.model,
@@ -2951,6 +2955,9 @@ export class PiAgentSession implements AgentSession {
   }
 
   private isToolActive(tool: RuntimeTool, state: PiLoopState, includeInactive = false): boolean {
+    if (state.disallowedTools?.includes(tool.name)) return false;
+    if (state.agentAllowedTools?.length && !state.agentAllowedTools.includes(tool.name))
+      return false;
     if (state.strictAllowedTools) {
       return Boolean(state.allowedTools?.some((allowed) => toolNameMatches(allowed, tool.name)));
     }
@@ -3002,7 +3009,7 @@ export class PiAgentSession implements AgentSession {
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
       'External MCP resources are not available in Pi sessions. Do not invent MCP tool names.',
       hasAgentTool
-        ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Prefer explore/review/test/general-purpose for read-only work; use writer only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
+        ? `${subagentDelegationGuidance(this.runtimeOptions.subagents?.delegationMode)} Every Agent call must provide explicit access. Use analyze for read-only discovery and verify for independent checks; use implement only with access="write" and least-privilege write_scopes. write_scopes authorize the allowed area; actual conflicting file operations are serialized automatically. Multiple consecutive Agent calls may run in parallel, with at most three active children. Use run_in_background only when parent work can continue independently.`
         : undefined,
       (state.appState ?? this.appState).permissionMode === 'plan'
         ? `Plan mode is active. Write the plan to ${this.planMode.planFilePath} and avoid non-plan mutations until ExitPlanMode is approved.`
@@ -4124,8 +4131,8 @@ function assertPiSubagentRoleAccess(definition: AgentDefinition, access: 'read' 
   if (!definition.access || definition.access === access) return;
   const guidance =
     access === 'write'
-      ? 'Use the writer role with access="write" and explicit write_scopes.'
-      : 'The writer role must use access="write" and explicit write_scopes.';
+      ? 'Use the implement role with access="write" and explicit write_scopes.'
+      : 'The implement role must use access="write" and explicit write_scopes.';
   throw new SubagentError(
     'AGENT_ROLE_ACCESS_MISMATCH',
     `Sub-agent type "${definition.name}" requires access="${definition.access}". ${guidance}`,

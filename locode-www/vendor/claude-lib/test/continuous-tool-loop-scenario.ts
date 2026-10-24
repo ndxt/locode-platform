@@ -19,16 +19,21 @@ export async function verifyContinuousToolLoop(
     | 'unknown-write'
     | 'queued-input'
     | 'artifact-churn'
-    | 'artifact-content-change',
+    | 'artifact-content-change'
+    | 'file-problems-churn'
+    | 'file-problems-change',
 ) {
   if (mode === 'artifact-churn' || mode === 'artifact-content-change')
     return verifyArtifactTransportLoop(createRuntime, mode === 'artifact-content-change');
   let turn = 0;
   let writes = 0;
+  const fileProblems = mode === 'file-problems-churn' || mode === 'file-problems-change';
   const traces: AgentTraceEvent[] = [];
   let session: Awaited<ReturnType<AgentRuntime['createSession']>>;
   const model = new ScriptedBrowserModel(async (request) => {
     turn++;
+    const discoverProblems =
+      fileProblems && turn === 1 && request.tools.some((tool) => tool.name === 'ToolSearch');
     assert.ok(turn < 55, 'The continuous loop must terminate before the general turn limit.');
     const hasDiagnosis = request.messages.some((message) =>
       String(message.content).includes('Runtime loop check:'),
@@ -42,7 +47,10 @@ export async function verifyContinuousToolLoop(
     const queued = request.messages.some((message) =>
       String(message.content).includes('New instruction:'),
     );
-    if ((mode === 'research' && turn === 41) || (mode === 'queued-input' && queued))
+    if (
+      ((mode === 'research' || mode === 'file-problems-change') && turn === 41) ||
+      (mode === 'queued-input' && queued)
+    )
       return browserStreamEvents([
         { type: 'text_delta', text: 'Current assignment finished.' },
         { type: 'message_stop', stopReason: 'end_turn' },
@@ -52,27 +60,58 @@ export async function verifyContinuousToolLoop(
         type: 'tool_use_delta',
         index: 0,
         toolUseId: `continuous-${turn}`,
-        name:
-          mode === 'unknown-write' && turn === 1 ? 'SaveOnce' : turn % 2 ? 'InspectA' : 'InspectB',
-        inputDelta: JSON.stringify({ attempt: turn }),
+        name: fileProblems
+          ? discoverProblems
+            ? 'ToolSearch'
+            : 'mcp__locode_file__problems'
+          : mode === 'unknown-write' && turn === 1
+            ? 'SaveOnce'
+            : turn % 2
+              ? 'InspectA'
+              : 'InspectB',
+        inputDelta: JSON.stringify(
+          fileProblems
+            ? discoverProblems
+              ? { query: 'mcp__locode_file__problems', names: ['mcp__locode_file__problems'] }
+              : { path: '/target.api.json', limit: turn }
+            : { attempt: turn },
+        ),
       },
       { type: 'message_stop', stopReason: 'tool_calls' },
     ]);
   });
-  const reads = ['InspectA', 'InspectB'].map(
+  const reads = (fileProblems ? ['mcp__locode_file__problems'] : ['InspectA', 'InspectB']).map(
     (name): RuntimeTool => ({
       name,
       description: 'Inspect selected evidence',
       inputSchema: {
         type: 'object',
-        properties: { attempt: { type: 'number' } },
+        properties: fileProblems
+          ? { path: { type: 'string' }, limit: { type: 'integer' } }
+          : { attempt: { type: 'number' } },
         additionalProperties: false,
       },
       effects: { workspace: 'none', external: 'read' },
       async *execute() {
         yield* [];
-        const data =
-          mode === 'research'
+        const data = fileProblems
+          ? {
+              file: { id: 'target-api', path: '/target.api.json', type: 'api' },
+              reportVersion: `navigation-${turn}`,
+              source: 'saved',
+              status: 'ready',
+              issues: [
+                {
+                  code: 'TARGET',
+                  params: { value: mode === 'file-problems-change' && turn >= 18 ? turn : 1 },
+                },
+              ],
+              total: 1,
+              offset: 0,
+              complete: true,
+              hasMore: false,
+            }
+          : mode === 'research'
             ? {
                 sourceId: 'selected-source',
                 contentHash: `page-${turn}`,
@@ -124,15 +163,21 @@ export async function verifyContinuousToolLoop(
     const events = await collectBrowserEvents(
       session.send({
         text: 'Complete the current authorized assignment; retain unknown receipts.',
-        executionPolicy: { allowedTools: ['InspectA', 'InspectB', 'SaveOnce'] },
+        executionPolicy: {
+          allowedTools: [
+            ...reads.map((tool) => tool.name),
+            'SaveOnce',
+            ...(fileProblems ? ['ToolSearch'] : []),
+          ],
+        },
       }),
     );
     const final = events.filter((event) => event.type === 'result').at(-1)!;
-    if (mode === 'research' || mode === 'queued-input') {
+    if (mode === 'research' || mode === 'queued-input' || mode === 'file-problems-change') {
       assert.notEqual(final.stopReason, 'task_stalled');
       assert.equal(final.isError, false, JSON.stringify(final));
     } else {
-      assert.equal(final.stopReason, 'task_stalled');
+      assert.equal(final.stopReason, 'task_stalled', JSON.stringify(final));
       assert.equal(final.isError, true);
       assert.ok(turn < 40);
     }

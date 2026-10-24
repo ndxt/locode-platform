@@ -13,6 +13,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { type LocodeArtifactService } from './artifactService.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
+import { flowModuleContextFailure } from './flowModuleContextFailure.js';
 import {
   createLocodeMultiApplicationRuntimeFromEnv,
   LocodeMultiApplicationRuntime,
@@ -108,8 +109,14 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       await notifyProgress(0, '正在执行并持久化乐扣变更…');
       const execution =
         runtime instanceof LocodeMultiApplicationRuntime
-          ? await runtime.executeToolWithActivity(request.params.name, input, skillProvider, { sessionId: researchSessionId, signal: extra.signal })
-          : await executeSingleApplicationTool(runtime, request.params.name, input, skillProvider, { sessionId: researchSessionId, signal: extra.signal });
+          ? await runtime.executeToolWithActivity(request.params.name, input, skillProvider, {
+              sessionId: researchSessionId,
+              signal: extra.signal,
+            })
+          : await executeSingleApplicationTool(runtime, request.params.name, input, skillProvider, {
+              sessionId: researchSessionId,
+              signal: extra.signal,
+            });
       const failed = isLocodeExecutionFailure(request.params.name, execution.result);
       await notifyProgress(
         1,
@@ -152,9 +159,16 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
           structuredContent: { error: diagnostic },
         };
       }
+      const contextFailure = flowModuleContextFailure(request.params.name, error);
       return {
         isError: true,
-        content: [{ type: 'text', text: errorToMessage(error) }],
+        content: [
+          {
+            type: 'text',
+            text: contextFailure ? JSON.stringify(contextFailure, null, 2) : errorToMessage(error),
+          },
+        ],
+        ...(contextFailure ? { structuredContent: { error: contextFailure } } : {}),
       };
     }
   });
@@ -303,7 +317,13 @@ async function executeSingleApplicationTool(
     source: 'stdio',
     lastToolName: resolveLocodeToolWireName(name),
   });
-  return await executeLocodeArtifactToolWithActivity(service, name, input, skillProvider, hostContext);
+  return await executeLocodeArtifactToolWithActivity(
+    service,
+    name,
+    input,
+    skillProvider,
+    hostContext,
+  );
 }
 
 async function recordConnectionHeartbeat(runtime: LocodeServerRuntime): Promise<void> {

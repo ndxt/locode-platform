@@ -1,12 +1,12 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
-import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.FieldType;
-import net.locode.platform.dde.model.BizModel;
-import net.locode.platform.dde.model.OptNode;
-import net.locode.platform.framework.common.PageQueryResult;
-import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
+import net.locode.platform.dde.model.DataOptResult;
+import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -15,17 +15,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** M1.3 项目水位模板真实库验收：窗口、重叠和目标 merge 幂等。 */
+/** M1.3 项目水位模板真实库验收：窗口、重叠、失败水位保护和 merge 恢复。 */
 @Tag("middle-platform")
 class Stage1WatermarkCompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
 
@@ -35,39 +40,47 @@ class Stage1WatermarkCompositionIntegrationTest extends DdeMysqlIntegrationTestB
     private static final String TARGET_TABLE_ID = "dde_acc_stage1_wm_target_meta";
     private static final String TARGET_SERVICE_ID = "dde-acc-stage1-wm-target";
     private static final String PIPELINE = "stage1-watermark";
+    private static final DateTimeFormatter SQL_TIMESTAMP =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").withZone(ZoneOffset.UTC);
 
     private DataService targetService;
-    private QuerySqlOperation queryOperation;
-    private WriteSqlOperation writeOperation;
+    private BizOptFlowImpl flow;
 
     @BeforeEach
     void setUpTables() throws SQLException {
         targetService = newDataService(TARGET_SERVICE_ID, 20);
+        dataService().setTopUnit("system");
+        targetService.setTopUnit("system");
         dropTableIfExists(SOURCE_TABLE);
         dropTableIfExists(CHECKPOINT_TABLE);
         dropTable(targetService, TARGET_TABLE);
         executeDdl("CREATE TABLE " + SOURCE_TABLE
-            + " (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL, updated_at DATETIME NOT NULL)");
+            + " (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL, amount INT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL)");
         executeDdl("CREATE TABLE " + CHECKPOINT_TABLE
             + " (pipeline_key VARCHAR(128) PRIMARY KEY, last_watermark DATETIME NULL, expected_version BIGINT NOT NULL)");
         executeDdl(targetService, "CREATE TABLE " + TARGET_TABLE
-            + " (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL, updated_at DATETIME NOT NULL)");
+            + " (id BIGINT PRIMARY KEY, name VARCHAR(80) NOT NULL, amount INT NOT NULL DEFAULT 0, updated_at DATETIME NOT NULL)");
 
         Timestamp t0 = timestamp("2026-08-07T01:00:00Z");
         insertSource(1, "first", t0);
         insertSource(2, "second", Timestamp.from(t0.toInstant().plus(10, ChronoUnit.MINUTES)));
         insertCheckpoint(t0Instant().minus(1, ChronoUnit.HOURS), 0L);
 
-        queryOperation = inject(new QuerySqlOperation(), "metaDataCache",
+        QuerySqlOperation queryOperation = inject(new QuerySqlOperation(), "metaDataCache",
             singleTableCache(null, dataService()));
         inject(queryOperation, "messageSource", messageSource());
         MetaTable targetMeta = metaTable(TARGET_TABLE_ID, TARGET_TABLE, TARGET_SERVICE_ID,
             column("id", FieldType.LONG, true, null),
             column("name", FieldType.STRING, false, null),
+            column("amount", FieldType.INTEGER, false, null),
             column("updated_at", FieldType.DATETIME, false, null));
-        writeOperation = inject(new WriteSqlOperation(), "metaDataCache",
+        WriteSqlOperation writeOperation = inject(new WriteSqlOperation(), "metaDataCache",
             singleTableCache(targetMeta, targetService));
         inject(writeOperation, "messageSource", messageSource());
+        flow = inject(new BizOptFlowImpl(), "messageSource", messageSource());
+        flow.init();
+        flow.registerOperation("sqlQuery", queryOperation);
+        flow.registerOperation("sqlWrite", writeOperation);
     }
 
     @AfterEach
@@ -95,50 +108,56 @@ class Stage1WatermarkCompositionIntegrationTest extends DdeMysqlIntegrationTestB
             "错误版本推进水位必须失败");
     }
 
-    private void runWindow(Timestamp lower, Timestamp upper, long expectedVersion) throws Exception {
-        JSONObject params = new JSONObject();
-        params.put("databaseId", DEFAULT_SERVICE_ID);
-        params.put("querySql", "select id, name, updated_at from " + SOURCE_TABLE
-            + " where updated_at > :lowerWatermark and updated_at <= :upperWatermark order by updated_at, id");
-        JSONObject queryParams = new JSONObject();
-        queryParams.put("lowerWatermark", lower);
-        queryParams.put("upperWatermark", upper);
-        params.put("queryParams", queryParams);
-        params.put("isPaging", true);
-        params.put("isReturnPageInfo", true);
-        params.put("pageNo", 1);
-        params.put("pageSize", 100);
+    @Test
+    void targetWriteFailureKeepsCheckpointAndCanResumeWithoutDuplicates() throws Exception {
+        runWindow(readCheckpoint().lastWatermark, timestamp("2026-08-07T01:20:00Z"), 0);
+        assertEquals(2, countRows(targetService, TARGET_TABLE));
+        Checkpoint before = readCheckpoint();
+        insertSource(3, "third", timestamp("2026-08-07T01:30:00Z"));
+        insertSource(4, "blocked", timestamp("2026-08-07T01:31:00Z"));
+        executeDdl(targetService, "ALTER TABLE " + TARGET_TABLE
+            + " ADD CONSTRAINT ck_stage1_wm_name CHECK (name <> 'blocked')");
 
-        BizModel queryModel = new BizModel();
-        ResponseData queryResponse = runInScope(queryOperation, queryModel,
-            node("q", "sqlQuery", params), context());
-        assertEquals(ResponseData.RESULT_OK, queryResponse.getCode(), queryResponse::getMessage);
-        JSONObject page = (JSONObject) queryModel.getDataSet("q");
-        JSONArray values = page.getJSONArray(PageQueryResult.OBJECT_LIST_LABEL);
-        List<Map<String, Object>> rows = new ArrayList<>();
-        if (values != null) {
-            for (Object value : values) {
-                rows.add(new HashMap<>((Map<String, Object>) value));
-            }
-        }
-        BizModel writeModel = new BizModel();
-        writeModel.putDataSet("rows", rows);
-        ResponseData writeResponse = runInScope(writeOperation, writeModel, mergeNode(), context());
-        assertEquals(ResponseData.RESULT_OK, writeResponse.getCode(), writeResponse::getMessage);
-        assertEquals(1, casCheckpoint(upper, expectedVersion), "目标成功后水位应使用 CAS 推进");
+        Timestamp upper = timestamp("2026-08-07T02:00:00Z");
+        ObjectException failure = assertThrows(ObjectException.class,
+            () -> runWindow(before.lastWatermark, upper, before.expectedVersion));
+        assertTrue(failure.getMessage().contains("ck_stage1_wm_name"), failure::getMessage);
+        assertEquals(before, readCheckpoint(), "目标写入实际失败时，水位和 CAS 版本都不得前移");
+
+        executeDdl(targetService, "ALTER TABLE " + TARGET_TABLE + " DROP CHECK ck_stage1_wm_name");
+        runWindow(before.lastWatermark, upper, before.expectedVersion);
+        Checkpoint resumed = readCheckpoint();
+        assertEquals(upper, resumed.lastWatermark);
+        assertEquals(before.expectedVersion + 1, resumed.expectedVersion);
+        assertEquals(4, countRows(targetService, TARGET_TABLE));
+        runWindow(before.lastWatermark, upper, resumed.expectedVersion);
+        assertEquals(4, countRows(targetService, TARGET_TABLE), "补偿后同窗口重跑仍应按业务键合并");
     }
 
-    private OptNode mergeNode() {
-        JSONObject params = new JSONObject();
-        params.put("tableId", TARGET_TABLE_ID);
-        params.put("writeType", "merge");
-        params.put("saveAsWhole", true);
-        params.put("data", dataVariable("rows"));
-        params.put("fieldMap", listAsMap(
-            new String[]{"id", "id"},
-            new String[]{"name", "name"},
-            new String[]{"updated_at", "updatedAt"}));
-        return node("w", "sqlWrite", params);
+    private void runWindow(Timestamp lower, Timestamp upper, long expectedVersion) throws Exception {
+        String template;
+        try (InputStream resource = getClass().getResourceAsStream(
+            "/dde/integration/flows/watermark-increment.json")) {
+            assertNotNull(resource);
+            template = new String(resource.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        Map<String, String> values = Map.of(
+            "sourceDatabaseId", DEFAULT_SERVICE_ID, "sourceTable", SOURCE_TABLE,
+            "targetTableId", TARGET_TABLE_ID, "lowerWatermark", SQL_TIMESTAMP.format(lower.toInstant()),
+            "upperWatermark", SQL_TIMESTAMP.format(upper.toInstant()),
+            "pageNo", "1", "pageSize", "100", "batchSize", "100");
+        for (Map.Entry<String, String> value : values.entrySet()) {
+            template = template.replace("{{" + value.getKey() + "}}", value.getValue());
+        }
+        JSONObject document = JSON.parseObject(template);
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId(PIPELINE);
+        api.setTopUnit("system");
+        api.setDataOptDescJson(document);
+        api.setExitWhenError(true);
+        DataOptResult result = flow.run(api, context());
+        assertFalse(result.hasErrors(), () -> String.valueOf(result.getResultData()));
+        assertEquals(1, casCheckpoint(upper, expectedVersion), "目标成功后水位应使用 CAS 推进");
     }
 
     private Checkpoint readCheckpoint() throws SQLException {

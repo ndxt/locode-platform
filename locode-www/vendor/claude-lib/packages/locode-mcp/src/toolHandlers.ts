@@ -1,3 +1,7 @@
+import type {
+  LocodeFlowModuleContextUpdateInput,
+  LocodeFlowOrganizationDictionaryUpdateInput,
+} from './types.js';
 import type { LocodeArtifactService } from './artifactService.js';
 import { parseApprovalReadbackInput } from './approvalReadbackService.js';
 import type { BatchProgress } from '@local/claude-code-agent-core/browser';
@@ -56,6 +60,10 @@ import {
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
+  LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
@@ -180,7 +188,10 @@ export async function executeLocodeArtifactToolWithActivity(
     }
     if (
       activityContext &&
-      (resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
+      (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) ===
+          LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME ||
+        resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_CREATE_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_DICTIONARY_UPDATE_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME ||
         resolveLegacyLocodeToolName(name) === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME) &&
@@ -987,6 +998,47 @@ async function executeLocodeArtifactToolInternal(
         : {}),
       ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
     });
+  }
+  if (name === LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readFlowModuleContext({ moduleId: parsed.moduleId as string });
+  }
+  if (name === LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    return service.readFlowAssignmentContext({
+      moduleId: parsed.moduleId as string,
+      ...(typeof parsed.unitCode === 'string' ? { unitCode: parsed.unitCode } : {}),
+      ...(parsed.roleType === 'XZ' || parsed.roleType === 'GW'
+        ? { roleType: parsed.roleType }
+        : {}),
+      ...(typeof parsed.roleCode === 'string' ? { roleCode: parsed.roleCode } : {}),
+    });
+  }
+  if (
+    name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME ||
+    name === LOCODE_FLOW_UPDATE_ORGANIZATION_DICTIONARY_TOOL_NAME
+  ) {
+    const parsed = validateLocodeToolInput(name, input);
+    if (parsed.confirmWrite === true) {
+      const gate = await validateRequiredSkillReadiness(
+        ['locode', 'locode-flow'],
+        skillProvider,
+        true,
+      );
+      if (gate) return gate;
+    }
+    const mutation = {
+      moduleId: parsed.moduleId,
+      kind: parsed.kind,
+      entries: parsed.entries,
+      expectedFingerprint: parsed.expectedFingerprint,
+      confirmWrite: parsed.confirmWrite === true,
+    };
+    return name === LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME
+      ? service.updateFlowModuleContext(mutation as unknown as LocodeFlowModuleContextUpdateInput)
+      : service.updateFlowOrganizationDictionary(
+          mutation as unknown as LocodeFlowOrganizationDictionaryUpdateInput,
+        );
   }
   if (name === LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME) {
     return await service.listFlowInstances(isRecord(input) ? input : {});

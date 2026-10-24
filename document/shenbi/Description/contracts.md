@@ -1,6 +1,6 @@
 # 开发任务、验收与恢复契约
 
-所属领域：shenbi。状态：当前合同。更新日期/代码核验：2026-10-22；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+所属领域：shenbi。状态：当前源码合同。更新日期/代码核验：2026-10-25 工作区；实际加载和业务验收见 [本批进度](../process/promote/progress.md)。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
 
 ## 当前任务与真实目标
 
@@ -54,6 +54,22 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。
 
+## 三类子代理
+
+内置角色与执行权限由 [Core 定义](../../../locode-www/vendor/claude-lib/packages/core/src/providers/builtInAgents.ts) 和同一协调器提供。Max/Mini 均先应用角色工具准入与 deny，再应用 Skill 和实际工具保护；发现工具不授予执行权限。
+
+宿主还注册 managed `locode-api-writer`、`locode-page-writer`；开启子代理且没有项目自定义定义时，与 3 个通用 built-in 合计为界面目录中的 5 项可用定义。两种 writer 归实现职责，保留各自 typed work order、工具白名单和父代理集成边界，不增加第四、第五种通用职责。API writer 仍是显式 pilot，目录可见不代表本任务启用、实际业务或成本收益已验收；项目自定义可扩展目录，但不改变三类内置职责。
+
+| 角色           | 权限与输入                                                                        | 实际输出与协作边界                                                                                                                    |
+| -------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| analyze 分析   | 只读；具体问题、相关对象/来源和必要约束                                           | 返回事实、来源身份/版本、依赖、缺口及下一入口；搜索是常用方法，不修改成果或宣布交付通过                                               |
+| implement 实现 | 明确 `write_scopes` 内的工件修改；目标行为、原对象/版本或预分配新身份及预期不存在 | 返回真实变更、候选/已存/未知状态、原回执、自检及未完成项；文件范围不授权数据库、发布、角色或字典原生写入                              |
+| verify 核验    | 只读；待验目标、实际成果身份/版本、验收条件及原生证据                             | 独立返回有位置/触发条件的缺陷、通过依据、未执行检查及未知结果；只有现存获准只读工具才能执行测试，业务写入测试由父代理执行后再独立读回 |
+
+子代理不再委派下一层；父代理负责规划、写入测试、合并冲突和最终交付，不强制每项工作运行三类。子代理结束、零问题、结构通过均不代替父代理对业务结果的判断。旧 explore/review/test/writer 执行别名已删除；历史用户模型偏好仍保留，无歧义时投影到新角色，有冲突时继承主模型并在界面显示历史值，显式选择优先。
+
+原生 `mcp__locode_file__problems` 可在 scoped 只读 workspace 中通过中立 `resolveFileIdentity` 定位目标，不暴露原 workspace 的写方法。报告可能来自已存正文或未保存工作副本；需同一 reportVersion 从 offset 0 消费全部页才能称完整列表。父代理协调打开/激活，避免并行争抢导航。报告 advisory、非保存/发布 gate；reportVersion 不是 CAS，零问题不证明保存或业务成功。完整合同归 [宿主诊断](../../frontend/Description/contracts.md)。
+
 ## 普通 MD 计划指导与持续开发
 
 当前合同见 [SOP](../../sop/Description/contracts.md)。普通 plan 文档记录目标、工作安排、研发/审核/测试、进度与问题，开发者可以自行执行或明确委托 ShenBi。章节和编号可选，多份计划及正文 ID/链接关联保持；没有绑定、任务摘要校准、自动 MD 进度投影或自动双保存门槛。
@@ -72,11 +88,15 @@ Max/Mini 使用同一工具循环保护：新增实质资料、工件内容/校�
 
 artifact commit 的完成回执只用目标、操作和发布结果判断进展，存储版本、过期时间及重复的原生存储回执变化不续延运行。artifact diff 用拟提交正文摘要、目标、差异/读回状态及非空分页范围判断进展，后台基线元数据漂移和空页翻页不算新正文；真实新正文、读回状态变化和有内容的新分页保留继续机会。此比较仅作用于这两个工具的进展观察，普通业务版本字段、原始工具结果、失败退避、写后读回及未知提交保护不变。
 
+原生文件问题工具另用窄投影比较：报告根部 reportVersion、opened/activated、nextOffset 和空页 offset 不算新证据；问题正文、source/status/详情、总量/完整性、非空页范围及 details.contentVersion 保留。contentVersion 复用宿主正文 inputVersion，是不透明的观察身份，非写令牌；刷新报告稳定、正文改变则变化。仅比较副本被投影，原工具结果和其他业务同名字段保留。诊断记录最近工具、观察类型、已登记目标/依赖的关联和失败代码；不因未登记而禁止正常读来源，不设置新任务状态机。
+
 失败指纹同时比较原错误文本和结构化数据；JSON 错误文本在既有大小预算内解析为比较副本，排除已有时间戳/请求标识等技术字段。已有运行失败回执根层的 duration 是工具耗时，不参与错误相等判断；普通业务 duration、嵌套业务数据、错误文本/代码/阶段/HTTP状态变化仍区别。原始回执不裁剪或改写，纯文本错误保持原义；三次相同实际失败后的既有退避、参数校验、未知写入后读回及用户新轮次边界不变。
 
 Skills 按开发者委托选择已有直接 API 验证、页面人工验证或结构检查，分别说明结构、保存和实际运行的证据。已明确约定的验证义务不能静默删除或当通过，未取得证据仍报告未验收。
 
 UI 停止覆盖发送前附件检查、迁移/计划路径准备；每次异步准备后及 `session.send` 前检查原提交作用域。已取消作用域不能被新的 run controller 重置后继续发送。准备读取默认120秒、结束视图刷新15秒超时；清理和迟到读取不能重新启动任务。
+
+Stop 复用既有 permission_resolved 和 run/request tombstone，同步关闭本轮根/子请求的授权卡；陈旧授权事件不再进入 runtime。授权投影关闭不代表已派发的业务写入被撤销，实际 I/O 仍遵循原取消、CAS 和回执合同。
 
 普通工具、Page/API 专用代理、本体/DB/文档成果核验均将当前执行 signal 传到原生 fetch。原生请求默认120秒，范围包括响应正文；Word/PDF/网页抓取透传取消。请求作用域独立，已评审项目/共享资源基线、冲突失效和原 stage/回执共享，挂起 Promise 不跨作用域共享。文件 Write/Edit/Delete/Move/CreateDirectory 在异步检查、许可和 writer lease 后、实际写派发前再次检查取消。
 

@@ -69,3 +69,5 @@ AI 工具 `mcp__locode_file__problems` 通过当前项目真实目录解析 `pat
 后续修复仍走既有文件读写和实际版本校核。方案与验收见
 [实施记录](../process/ai-file-problems-design.md)。
 `ready` / `complete` 只表示报告与读取完整，不能代表问题已解决；必须同时核对实际条目。
+
+报告 `details.contentVersion` 透出宿主已有输入指纹，用于区分正文变化和单纯报告刷新/导航。它是只读内容观察，不是保存/CAS 令牌，不新增缓存或持久状态。Agent 的循环比较保留此正文身份及实际问题，只排除报告根部的导航/分页运输身份；单独末页的 complete 也不能证明之前各页已经消费。

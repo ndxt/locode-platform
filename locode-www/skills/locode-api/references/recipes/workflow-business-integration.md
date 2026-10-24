@@ -1,0 +1,63 @@
+# Workflow business integration
+
+Read for Gateway APIs that create/submit a workflow or synchronize its business projection.
+Use `locode-flow` for the definition, assignment and approval semantics. Use existing native
+workflow operations directly when no custom business orchestration is needed.
+
+## Decide the projection before adding nodes
+
+First determine whether the application uses native pending tasks directly, a business todo
+table, or an external todo consumer. Native tasks alone do not require a duplicate todo table.
+For a requested projection, confirm its actual table/resource identity, business key, visible
+states, actor/department fields and handling-page reference. Do not infer these from sample names.
+
+Separate three purposes: business flow summary, pending-task projection and business operation
+log. A workflow engine log is not automatically the application's business-operation history.
+Persist only the projections required by the confirmed business contract.
+
+## Shared synchronization submodule
+
+When projection is needed, implement one reusable API/submodule and invoke it after the native
+workflow operation succeeds. Creation and submission use the same projection contract; include
+other operations that change tasks, such as cancel, withdraw, rollback, assignment or convergence,
+when those operations are in the business scope. Read the actual resulting `flowInstId` rather
+than allocate a second instance or replay the workflow operation to repair synchronization.
+
+| Mode                | Source and write rule                                                                                                                                                                                                     | Absence means                                                                                          |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Full reconciliation | `view-flow` with `viewType: "nodeList"` reads the target instance's complete node list. Merge each node's actual state, then close only target-instance active projection rows absent from that successful full snapshot. | Eligible for reconciliation only after the complete read succeeds.                                     |
+| Incremental update  | `view-flow` with `viewType: "lastUpdateNode"` and the actual window reads only changed nodes. Merge returned explicit states; an empty result changes nothing.                                                            | Unknown; never close an absent local row. Use a separate full reconciliation to repair missed changes. |
+
+A recent-update window is not a complete active-task snapshot. Increasing the window or receiving
+HTTP 200 does not establish completeness. If a full read fails, is paged but not exhausted, or is
+otherwise partial, do not perform absence-based closure. Keep failed projection synchronization
+distinct from a workflow operation whose original receipt already succeeded or is uncertain.
+
+Use the actual node-instance identity as the stable projection key. In full mode, a `SYNC_BATCH`
+or equivalent batch marker supports reconciliation of that instance; it is business synchronization
+state, not an extra generic request-idempotency service. Derive visible tasks from the source's
+actual activity/assignment states, not from whether a row was returned this time.
+
+## Assignment and native boundaries
+
+Bind current-instance participants through the actual module `BJ` roles and create/submit
+`workTeam`. Organizational approval uses the intended unit and real `XZ`/`GW` codes plus actual
+appointments; permission roles do not automatically identify approvers. Read
+`skill://locode-flow/references/approval-flow-patterns.md` for the distinction.
+
+Read only the selected contracts: [create-flow](../nodes/gateway-workflow/create-flow.md),
+[submit-flow](../nodes/gateway-workflow/submit-flow.md),
+[view-flow](../nodes/gateway-workflow/view-flow.md),
+[sql-write](../nodes/gateway-database/sql-write.md),
+[sql-run](../nodes/gateway-database/sql-run.md) and the chosen submodule call contract.
+Author canonical `.api.json` `kind/config` and declared ports; backend test graphs with
+`type/callParams` are execution fixtures, not editor documents to copy verbatim.
+
+## Verify the behavior
+
+Check an activity unchanged outside the incremental window remains visible, explicit completion
+updates its projection, an empty incremental result preserves active tasks, full reconciliation
+closes true orphans, and parallel branches/repeated synchronization do not duplicate rows. Verify
+business summary and operation history independently when required. A successful graph save or
+zero editor problems is not evidence that actual users can handle tasks or that business and
+workflow terminal states match. Use the existing readback and semantic-acceptance routes.

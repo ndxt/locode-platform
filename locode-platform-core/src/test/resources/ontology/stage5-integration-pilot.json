@@ -616,7 +616,7 @@
     },
     {
       "path": "flows/todo-sync-demo.json",
-      "sha256": "3ac37f7ccfed48d1ffd7f26a32275e2b89eb3ff5e4d08c30a87550d3f80a51ac"
+      "sha256": "76461dd3b9b5c4d8d76e4e8e097089773c85b572f0900d8f12f7c3ce3390db2e"
     },
     {
       "path": "flows/flow-opt-log-demo.json",

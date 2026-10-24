@@ -3183,7 +3183,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
       assert.equal(request.messages.length, 1);
       assert.equal(request.metadata.priority, 'subagent');
       assert.equal(request.model, 'main-model');
-      assert.match(request.system, /read-only exploration sub-agent/);
+      assert.match(request.system, /analysis sub-agent/);
       const contextPack = JSON.parse(request.messages[0]!.content) as {
         referencedPaths?: string[];
         contextSummary?: string;
@@ -3213,7 +3213,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
           toolUseId: 'pi-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'inspect value',
             prompt: 'Inspect src/value.ts and report the exported value.',
             model: 'unknown-cross-provider-model',
@@ -3600,7 +3600,7 @@ test('Pi checkpoints a child assistant and tool batch before the next model turn
           toolUseId: 'checkpoint-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'checkpoint child progress',
             prompt: 'Read src/value.ts, then continue inspecting until canceled.',
             access: 'read',
@@ -3688,7 +3688,7 @@ test('Pi child checkpoint storage failures are traced without failing the parent
           toolUseId: 'checkpoint-failure-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'survive checkpoint failure',
             prompt: 'Return a concise result.',
             access: 'read',
@@ -3765,7 +3765,7 @@ test('Pi falls back when a configured role model is outside the provider model a
           toolUseId: 'pi-role-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'test role fallback',
             prompt: 'Inspect with the configured role model.',
             access: 'read',
@@ -3784,7 +3784,7 @@ test('Pi falls back when a configured role model is outside the provider model a
     subagents: {
       enabled: true,
       availableModels: ['main-model'],
-      roleModels: { explore: 'unavailable-role-model' },
+      roleModels: { analyze: 'unavailable-role-model' },
     },
     adapters: {
       model,
@@ -3844,7 +3844,7 @@ test('Claude runs the same typed sub-agent protocol and session controls', async
           toolUseId: 'claude-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'inspect value',
             prompt: 'Inspect src/value.ts and report the exported value.',
             access: 'read',
@@ -3930,7 +3930,7 @@ test('Pi cancels only the failed root background child and rejects its permissio
           toolUseId: 'pi-orphan-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for scoped write',
             prompt: 'Write src/orphan.txt after permission.',
             access: 'write',
@@ -4050,7 +4050,7 @@ test('Claude cancels a failed root background child and clears its permission wa
           toolUseId: 'claude-orphan-parent-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for scoped write',
             prompt: 'Write src/orphan.txt after permission.',
             access: 'write',
@@ -4198,7 +4198,7 @@ test('Pi child file-state cache is isolated from the parent read-before-write ca
           toolUseId: 'parent-writer-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'attempt scoped edit',
             prompt: 'Change value to 2 without reading the file first.',
             access: 'write',
@@ -4271,7 +4271,7 @@ test('Pi completion barrier cancels a timed-out background child and injects one
           toolUseId: 'background-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'slow background inspection',
             prompt: 'Inspect slowly.',
             access: 'read',
@@ -4376,7 +4376,7 @@ test('Claude hides a preliminary background answer and only presents the synthes
           toolUseId: 'claude-background-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: 'background inspection',
             prompt: 'Inspect in the background.',
             access: 'read',
@@ -4629,7 +4629,7 @@ for (const engine of ['pi', 'claude'] as const) {
             toolUseId: `${engine}-conflict-agent`,
             name: 'Agent',
             inputDelta: JSON.stringify({
-              subagent_type: 'writer',
+              subagent_type: 'implement',
               description: 'attempt conflicting write',
               prompt: 'Create src/conflict.ts once.',
               access: 'write',
@@ -4733,7 +4733,7 @@ for (const engine of ['pi', 'claude'] as const) {
             toolUseId: `${engine}-failed-child-agent`,
             name: 'Agent',
             inputDelta: JSON.stringify({
-              subagent_type: 'explore',
+              subagent_type: 'analyze',
               description: 'observe provider failure',
               prompt: 'Report after the provider responds.',
               access: 'read',
@@ -4820,7 +4820,7 @@ test('Claude iterator return cancels the current root background child before cl
         toolUseId: 'claude-return-parent-agent',
         name: 'Agent',
         inputDelta: JSON.stringify({
-          subagent_type: 'explore',
+          subagent_type: 'analyze',
           description: 'wait until consumer closes',
           prompt: 'Wait until canceled.',
           access: 'read',
@@ -4911,7 +4911,7 @@ test('Pi writer detects a file created while permission is pending and never ove
           toolUseId: 'permission-race-agent',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'permission race write',
             prompt: 'Create src/race.ts once.',
             access: 'write',
@@ -4978,7 +4978,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
   const model = new ScriptedBrowserModel(async (request) => {
     if (request.metadata?.subagent === true) {
       childTurns += 1;
-      assert.match(request.system, /read-only general research and debugging sub-agent/);
+      assert.match(request.system, /analysis sub-agent/);
       if (childTurns === 1) {
         assert.doesNotMatch(request.system, /Plan mode is active/);
         return browserStreamEvents([
@@ -5025,7 +5025,7 @@ test('Pi child role prompt, todo state, and plan permission mode are isolated fr
           toolUseId: 'isolated-state-agent-call',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'general-purpose',
+            subagent_type: 'analyze',
             description: 'mutate isolated child state',
             prompt: 'Set a todo and enter plan mode, then finish.',
             access: 'read',
@@ -5127,7 +5127,7 @@ test('Pi classifies a child permission lease timeout as incomplete in its termin
           toolUseId: 'pi-permission-timeout-agent',
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'writer',
+            subagent_type: 'implement',
             description: 'wait for write permission',
             prompt: 'Write pending.txt.',
             access: 'write',

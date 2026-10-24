@@ -12,7 +12,6 @@ import {
   type BusinessProgressEvidenceBinding,
   type BusinessProgressHostReceipt,
 } from '../packages/core/src/runtime/businessProgressEvidence.js';
-import { fingerprint } from '../packages/core/src/runtime/batchValues.js';
 
 function binding(): BusinessProgressEvidenceBinding {
   return {
@@ -41,7 +40,7 @@ function approval(): BusinessProgressApprovalExpectation {
   return {
     flowCode: 'flow-1',
     flowVersion: 3,
-    nodeCode: 'review',
+    nodeCode: 'verify',
     approvalResult: 'agree',
     reviewerUserCode: 'reviewer',
     applicantUserCode: 'applicant',
@@ -71,7 +70,7 @@ function flowReadback(): BusinessProgressApprovalReadback {
     node: {
       nodeInstId: 'review-instance-1',
       flowInstId: 'flow-instance-1',
-      nodeCode: 'review',
+      nodeCode: 'verify',
       nodeState: 'C',
       nodeOptTag: 'agree',
       userCode: 'reviewer',

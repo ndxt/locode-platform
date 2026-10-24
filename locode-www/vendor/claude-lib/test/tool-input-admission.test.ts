@@ -155,6 +155,41 @@ describe('runtime tool input admission', () => {
     );
   });
 
+  it('gives bounded schema const values without disclosing or coercing rejected input', () => {
+    const input = { value: 'private-rejected-value' };
+    for (const value of ['session', true, false, 0, null]) {
+      const tool = {
+        ...requiredValueTool,
+        inputSchema: { type: 'object', properties: { value: { const: value } } },
+      };
+      let rejection: ToolInputAdmissionError | undefined;
+      try {
+        admitRuntimeToolCall({ id: 'const', name: tool.name, input }, [tool]);
+      } catch (error) {
+        rejection = error as ToolInputAdmissionError;
+      }
+      expect(rejection?.issues).toEqual([`/value must equal ${JSON.stringify(value)}`]);
+      expect(toolInputRecoveryMessage(rejection!, 1, 1)).toContain(
+        `must equal ${JSON.stringify(value)}`,
+      );
+      expect(JSON.stringify(rejection)).not.toContain('private-rejected-value');
+    }
+    for (const value of ['x'.repeat(500), { kind: 'session' }, ['session']]) {
+      const tool = {
+        ...requiredValueTool,
+        inputSchema: { type: 'object', properties: { value: { const: value } } },
+      };
+      expect(() =>
+        admitRuntimeToolCall({ id: 'const', name: tool.name, input }, [tool]),
+      ).toThrowError(
+        expect.objectContaining({
+          issues: ['/value must match the declared constant; see the tool input schema'],
+        }),
+      );
+    }
+    expect(input.value).toBe('private-rejected-value');
+  });
+
   it('directs embedded Locode artifact recovery to short workspace paths', () => {
     const message = toolInputRecoveryMessage(
       new ToolInputAdmissionError({

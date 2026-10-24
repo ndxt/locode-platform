@@ -51,7 +51,7 @@ function fixture() {
       ],
       actions: [{ id: 'save', target: 'line', kind: 'create' }],
       links: [{ id: 'lines', source: 'header', target: 'line' }],
-      lifecycles: [{ id: 'review', object: 'line', transitions: [] }],
+      lifecycles: [{ id: 'verify', object: 'line', transitions: [] }],
       policies: [{ id: 'author', target: 'line' }],
       valueTypes: [
         { id: 'state', type: 'enum', values: [{ id: 'draft', label: '草稿' }] },
@@ -264,7 +264,7 @@ describe('Locode page model basis', () => {
       const ids = {
         actionIds: 'save',
         linkIds: 'lines',
-        lifecycleIds: 'review',
+        lifecycleIds: 'verify',
         policyIds: 'author',
       };
       basis[key] = [ids[key]];

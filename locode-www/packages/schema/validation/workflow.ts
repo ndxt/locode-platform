@@ -6,6 +6,7 @@ type Row = Record<string, unknown>;
 const record = (value: unknown): Row => (isRecord(value) ? value : {});
 const rows = (value: unknown): Row[] => (Array.isArray(value) ? value.map(record) : []);
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+const roleTypes = new Set(['GW', 'XZ', 'BJ', 'RO', 'EN', 'SF', 'NO']);
 const nodeTypes = new Set([
   'start',
   'end',
@@ -107,6 +108,10 @@ export function validateWorkflow(content: unknown): ValidationIssue[] {
   const role = (properties: Row, target: (field: string) => ValidationIssue['target']) => {
     requireFields(properties, ['roleType'], target);
     const roleType = text(properties.roleType);
+    if (roleType && !roleTypes.has(roleType)) {
+      add('FLOW_ROLE_TYPE', 'roleType', target('roleType'), { roleType });
+      return;
+    }
     if (roleType && roleType !== 'NO')
       requireFields(properties, [roleType === 'EN' ? 'powerExp' : 'roleCode'], target);
   };
@@ -168,6 +173,10 @@ export function validateWorkflow(content: unknown): ValidationIssue[] {
     deadline(properties, (field) => edgeTarget(index, field), true);
   });
   const attrs = record(document.attrs);
+  requireFields(attrs, ['moduleId'], (field) => ({
+    path: `/attrs/${field}`,
+    fieldKey: field,
+  }));
   const expireOpt = text(attrs.expireOpt);
   if (expireOpt && expireOpt !== 'O')
     requireFields(

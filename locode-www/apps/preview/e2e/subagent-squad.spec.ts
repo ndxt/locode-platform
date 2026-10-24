@@ -336,7 +336,7 @@ async function installAgentApiMocks(
           toolUseId: `agent-${index + 1}`,
           name: 'Agent',
           inputDelta: JSON.stringify({
-            subagent_type: 'explore',
+            subagent_type: 'analyze',
             description: task.description,
             prompt: task.prompt,
             access: 'read',

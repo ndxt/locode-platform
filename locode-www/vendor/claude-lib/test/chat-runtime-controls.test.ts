@@ -279,7 +279,7 @@ describe('ChatPanel runtime controls integration', () => {
     view.snapshot.subagentSquad!.thread = {
       runId: 'active',
       displayName: 'Curie',
-      role: 'explore',
+      role: 'analyze',
       messages: [{ id: 'message', role: 'assistant', text: 'Still working.' }],
     };
     await view.render();
@@ -302,7 +302,7 @@ describe('ChatPanel runtime controls integration', () => {
         view.snapshot.subagentSquad!.thread = {
           runId: 'active',
           displayName: 'Curie',
-          role: 'explore',
+          role: 'analyze',
           messages: [],
         };
       }
@@ -394,7 +394,7 @@ function childRun(state: AgentSubagentRunView['state'], runId: string): AgentSub
     agentId: `agent-${runId}`,
     displayName: 'Curie',
     colorIndex: 3,
-    role: 'explore',
+    role: 'analyze',
     description: `Task ${runId}`,
     access: 'read',
     writeScopes: [],

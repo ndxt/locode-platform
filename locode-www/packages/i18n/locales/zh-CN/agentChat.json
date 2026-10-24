@@ -283,15 +283,13 @@
       "limitDimension": "限制：{{dimension}}",
       "attempt": "第 {{attempt}} 次尝试",
       "queueWait": "排队 {{duration}}",
-      "metrics": "{{phase}} · {{turns}} 轮/{{requests}} 次请求/{{modelTime}} · Token {{input}}/{{cache}}缓存/{{output}}输出 · 上下文包 {{contextPack}} · 额外读取 {{resources}}（{{unique}} 唯一）· 提交 {{submits}}（拒绝 {{rejected}}）· 写入 {{writes}} · 校验 {{validates}} · Diff {{diffs}}"
+      "metrics": "{{phase}} · {{turns}} 轮/{{requests}} 次请求/{{modelTime}} · Token {{input}}/{{cache}}缓存/{{output}}输出 · 上下文包 {{contextPack}} · 额外读取 {{resources}}（{{unique}} 唯一）· 提交 {{submits}}（拒绝 {{rejected}}）· 写入 {{writes}} · 校验 {{validates}} · Diff {{diffs}}",
+      "previousRoleModels": "保留的原角色模型：{{choices}}。核验配置有冲突时默认继承主模型，可在上方重新选择。"
     },
     "roles": {
-      "explore": "搜索",
-      "review": "审查",
-      "test": "测试",
-      "writer": "实现",
-      "plan": "规划",
-      "general-purpose": "通用",
+      "analyze": "分析",
+      "implement": "实现",
+      "verify": "核验",
       "locode-page-writer": "Locode 页面"
     },
     "phases": {
