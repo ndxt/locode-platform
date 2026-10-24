@@ -1,5 +1,5 @@
 {
-  "save.externalConflict": "This file was updated in another tab or editor. Your unsaved changes are retained. Compare versions in Sync Recovery before continuing.",
+  "save.externalConflict": "Version conflict for “{{file}}”: the saved content or version no longer matches the editor session baseline. Your unsaved changes are retained. Compare versions in Sync Recovery; export the current content first if saving remains blocked.",
   "save.currentFileRequired": "Open a file or use Save As before saving the current content.",
   "save.saveAsUnsupported": "The current file adapter does not support Save As.",
   "fs.deleteUnsupported": "The current file adapter does not support deletion.",

@@ -1,9 +1,19 @@
 # 前端验证入口与范围
 
-所属领域：frontend。状态：现有验证方法和定向验证范围。更新日期与代码核验：2026-10-23。
+所属领域：frontend。状态：现有验证方法和定向验证范围。更新日期与代码核验：2026-10-24。
 代码真源：[工程测试规则](../../../locode-www/AGENTS.md)。
 
 从 locode-www 执行针对变更所属包的 test/type-check；插件协议变更同时执行 lint:plugin-context-boundaries 与 test:plugin-context-boundaries。页面执行变更查 engine + preview；保存/会话变更查 core + UI + 具体 renderer；后端同步变更查 shell adapter。历史报告不替代当前测试。
+
+## 文件同步、备份与恢复失败提示（2026-10-24）
+
+本轮沿用现有同步、备份和并发保护，仅补充失败步骤、文件、原因、下一步及执行状态，并在本体副本创建前核实原模块/分组占用。自动化入口：core `create-editor.test.ts`、Files `use-file-workspace.test.tsx`、宿主同步/恢复测试、Preview `WorkspaceRecoveryPanel.test.tsx`、shell 的备份恢复及 generation 恢复回归。后端新增 `OntologyBackupRestoreH2Test` 使用真实唯一性 Guard 与 H2。
+
+重点验证异步保存切换文件后仍报告原文件、明确 `saved:false` 不显示成功、旧比较失败不覆盖已应用恢复结果、同步失败不被后续刷新失败掩盖、批量操作列出全部相关文件、语言切换不重放动作、下载异常与已发起下载的边界。隔离浏览器 `workspace-recovery.spec.ts` 使用内存 VFS 验证各类型共享提示及打开已有本体，不访问真实项目；模拟适配器的 UI 验收与真实后端唯一性回归分别取证。
+
+本轮定向结果：core 保存/会话 125 项、Files 保存 14 项、恢复面板 56 项、宿主同步/恢复 117 项、shell 备份/工作区恢复 53 项，以及真实 H2/Guard 15 项通过。隔离浏览器 13 项均已通过，涵盖 11 种可独立处理的文件类型及本体占用、恢复后重载失败；React 派生模块继续按原整包合同处理。冷启动等待与下载按钮定位修正后只补跑失败项，截图另检查错误区域完整可见；没有通过修改真实业务模型取证。
+
+相关 core、Files、editor-ui、shell 与 Preview 的 TypeScript 检查、改动文件 ESLint/Prettier 检查及 Preview 生产构建通过；构建仍提示现有大体积 chunk。以上是本次定向验证，不代表全仓测试。
 
 ## 工作区同步恢复与 ER 加载（2026-10-23）
 

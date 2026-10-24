@@ -33,6 +33,11 @@ async function fixture() {
     { node: WorkspaceSyncManifestNode; draft: Record<string, unknown> }
   >();
   const commits: WorkspaceSyncCommitCommand[] = [];
+  const ontology = {
+    revisions: {} as unknown,
+    readError: undefined as unknown,
+    commitError: undefined as unknown,
+  };
   const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
     const version = {
       applicationId: projectId,
@@ -59,6 +64,10 @@ async function fixture() {
         },
       };
     if (path.endsWith('/changes')) return { ...version, resetRequired: false, changes: [] };
+    if (path.startsWith(`/app/ontology/draft/revisions/${projectId}/`)) {
+      if (ontology.readError) throw ontology.readError;
+      return structuredClone(ontology.revisions);
+    }
     if (path.endsWith('/contents:batch'))
       return {
         applicationId: projectId,
@@ -79,6 +88,8 @@ async function fixture() {
       const command = structuredClone(options!.body) as WorkspaceSyncCommitCommand;
       commits.push(command);
       for (const operation of command.operations) {
+        if (operation.draft?.docType === 'ontology' && ontology.commitError)
+          throw ontology.commitError;
         // ApplicationDocumentManagerImpl.saveWorkspaceDocument rejects new DOC_IDs
         // outside this exact contract before saving the workspace transaction.
         if (
@@ -94,7 +105,7 @@ async function fixture() {
           ...operation.node,
           id: operation.nodeId,
           remoteId: operation.remoteId,
-          remoteModuleId: '',
+          remoteModuleId: String(operation.draft?.moduleId ?? ''),
           nodeRevision: String(revision),
           contentRevision: String(revision),
         } as WorkspaceSyncManifestNode;
@@ -201,7 +212,19 @@ async function fixture() {
       updatedAt: 1,
     });
   await saveBackup();
-  return { adapter, base, backup, ownerId, moduleId, create, request, commits, saveBackup };
+  return {
+    adapter,
+    base,
+    backup,
+    ownerId,
+    moduleId,
+    create,
+    request,
+    commits,
+    saveBackup,
+    ontology,
+    remote,
+  };
 }
 
 it('restores a selected module working version as one fresh complete React bundle and retains it after a full pull', async () => {
@@ -276,7 +299,15 @@ it.each([
   { fileType: 'md' as const, docType: 'requirement', content: '' },
   { fileType: 'md' as const, docType: 'plan', content: '# Recovery plan' },
   { fileType: 'db' as const, docType: 'tableDesign', content: { tables: [], relations: [] } },
-  { fileType: 'ontology' as const, docType: 'ontology', content: { entities: [], version: {} } },
+  {
+    fileType: 'ontology' as const,
+    docType: 'ontology',
+    content: {
+      entities: [],
+      version: {},
+      scope: { applicationId: projectId, moduleId: 'ontology-module' },
+    },
+  },
 ])(
   'restores $docType under the backend UUID32 document contract',
   async ({ fileType, docType, content }) => {
@@ -318,6 +349,267 @@ it.each([
     ).toEqual(f.backup);
   },
 );
+
+async function ontologyBackup(
+  f: Awaited<ReturnType<typeof fixture>>,
+  options: { group?: string; nativeModuleId?: string; scope?: boolean } = {},
+) {
+  const fileId = 'old-ontology';
+  const content = {
+    $schema: 'locode.business-ontology/v1',
+    ontologyId: 'requirements',
+    ...(options.scope === false
+      ? {}
+      : { scope: { applicationId: projectId, moduleId: 'ontology-module' } }),
+    'x-ontology-group': options.group ?? '',
+    objects: [],
+    version: { number: 4, state: 'draft' },
+  };
+  f.backup.files.push({
+    fileId,
+    node: {
+      id: fileId,
+      name: 'Requirements model',
+      type: 'file',
+      fileType: 'ontology',
+      docType: 'ontology',
+      parentId: null,
+      path: '/Requirements.ontology.json',
+      createdAt: 1,
+      updatedAt: 1,
+      ...(options.nativeModuleId !== undefined ? { remoteModuleId: options.nativeModuleId } : {}),
+    },
+    local: content,
+  });
+  await f.saveBackup();
+  return { fileId, content };
+}
+
+it.each(['', 'sales'])(
+  'refuses an occupied ontology group %s including revision zero before creating a copy or queue',
+  async (group) => {
+    const f = await fixture();
+    const backup = await ontologyBackup(f, { group });
+    f.ontology.revisions = { [group]: 0 };
+    f.remote.set(backup.fileId, {
+      node: {
+        id: backup.fileId,
+        remoteId: backup.fileId,
+        name: 'Existing model',
+        type: 'file',
+        fileType: 'ontology',
+        docType: 'ontology',
+        remoteModuleId: 'ontology-module',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+        nodeRevision: '1',
+        contentRevision: '1',
+      },
+      draft: { docContent: JSON.stringify(backup.content) },
+    });
+    await expect(
+      f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+    ).rejects.toMatchObject({
+      code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+      applied: false,
+      existingFileId: backup.fileId,
+      moduleId: 'ontology-module',
+      group,
+    });
+    expect(await f.base.listTree(projectId)).toEqual([]);
+    expect(await f.base.listOutboxRecords(projectId)).toEqual([]);
+    expect(f.commits).toEqual([]);
+    expect(
+      (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+    ).toEqual(f.backup);
+  },
+);
+
+it('recovers a scope-less group with verified native module ownership without changing its body', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f, {
+    group: 'sales',
+    nativeModuleId: 'ontology-module',
+    scope: false,
+  });
+  await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local');
+  const operation = f.commits[0]!.operations[0]!;
+  expect(operation.draft).toMatchObject({ moduleId: 'ontology-module', docType: 'ontology' });
+  expect(JSON.parse(String(operation.draft!.docContent))).toEqual(backup.content);
+  expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(backup.content);
+  expect(
+    f.request.mock.calls.some(([path]) =>
+      path.endsWith(`/draft/revisions/${projectId}/ontology-module`),
+    ),
+  ).toBe(true);
+});
+
+it.each([undefined, ''])(
+  'does not guess a common module for a scope-less backup with native ownership %s',
+  async (nativeModuleId) => {
+    const f = await fixture();
+    const backup = await ontologyBackup(f, {
+      scope: false,
+      ...(nativeModuleId !== undefined ? { nativeModuleId } : {}),
+    });
+    await expect(
+      f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+    ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED', applied: false });
+    expect(f.request.mock.calls.some(([path]) => path.includes('/draft/revisions/'))).toBe(false);
+    expect(await f.base.listTree(projectId)).toEqual([]);
+    expect(await f.base.listOutboxRecords(projectId)).toEqual([]);
+  },
+);
+
+it('rejects a backup declaration that disagrees with native module ownership', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f, { nativeModuleId: 'another-module' });
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED' });
+  expect(f.commits).toEqual([]);
+  expect(await f.base.listTree(projectId)).toEqual([]);
+});
+
+it('uses native remote metadata to identify an occupied scope-less group from an older backup', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f, { scope: false, group: 'sales' });
+  f.ontology.revisions = { sales: 2 };
+  f.remote.set(backup.fileId, {
+    node: {
+      id: backup.fileId,
+      remoteId: backup.fileId,
+      name: 'Existing group',
+      type: 'file',
+      fileType: 'ontology',
+      docType: 'ontology',
+      remoteModuleId: 'ontology-module',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      nodeRevision: '1',
+      contentRevision: '1',
+    },
+    draft: { docContent: JSON.stringify(backup.content) },
+  });
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({
+    code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+    existingFileId: backup.fileId,
+  });
+  expect(await f.base.listTree(projectId)).toEqual([]);
+  expect(f.commits).toEqual([]);
+});
+
+it('does not interpret an invalid group-list response as an unoccupied module', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f);
+  f.ontology.revisions = { '': '2' };
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED' });
+  expect(await f.base.listTree(projectId)).toEqual([]);
+  expect(f.commits).toEqual([]);
+});
+
+it('does not read a different application declared by a backup', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f);
+  backup.content.scope!.applicationId = 'another-project';
+  await f.saveBackup();
+  const callsBefore = f.request.mock.calls.length;
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED' });
+  expect(f.request.mock.calls.length).toBe(callsBefore);
+  expect(f.commits).toEqual([]);
+});
+
+it('does not treat an unavailable current tenant as verification of the backup tenant', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f);
+  Object.assign(backup.content.scope!, { topUnit: 'declared-tenant' });
+  await f.saveBackup();
+  const callsBefore = f.request.mock.calls.length;
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED', applied: false });
+  expect(f.request.mock.calls.length).toBe(callsBefore);
+  expect(await f.base.listTree(projectId)).toEqual([]);
+});
+
+it('keeps a valid raw ontology backup unchanged while removing its old base revision only from the new submission', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f);
+  const raw = JSON.stringify(
+    {
+      ...backup.content,
+      version: { number: 7, baseVersion: 6 },
+      'x-tracking': {
+        nodeId: 'existing-node',
+        custom: ['keep', 42],
+        baseVersion: 99,
+        huge: 'UNROUNDED_INTEGER',
+      },
+    },
+    null,
+    2,
+  ).replace('"UNROUNDED_INTEGER"', '9007199254740993');
+  f.backup.files.find((file) => file.fileId === backup.fileId)!.local = raw;
+  await f.saveBackup();
+  await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local');
+  const operation = f.commits[0]!.operations[0]!;
+  const submittedText = String(operation.draft?.docContent);
+  const submitted = JSON.parse(submittedText);
+  expect(submitted.version).toEqual({ number: 7 });
+  expect(submitted['x-tracking']).toMatchObject({
+    nodeId: 'existing-node',
+    custom: ['keep', 42],
+    baseVersion: 99,
+  });
+  expect(submittedText).toContain('"huge": 9007199254740993');
+  expect(submittedText).toContain('"baseVersion": 99');
+  expect(await f.base.readFile(projectId, operation.nodeId)).toBe(raw);
+  expect(
+    (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+  ).toEqual(f.backup);
+});
+
+it.each([new LocodeApiError('Access denied', 403), new Error('Network unavailable')])(
+  'preserves the backup without creating a copy when the authoritative ontology check fails: %s',
+  async (reason) => {
+    const f = await fixture();
+    const backup = await ontologyBackup(f);
+    f.ontology.readError = reason;
+    await expect(
+      f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+    ).rejects.toMatchObject({ code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED', cause: reason });
+    expect(await f.base.listTree(projectId)).toEqual([]);
+    expect(await f.base.listOutboxRecords(projectId)).toEqual([]);
+    expect(f.commits).toEqual([]);
+    expect(
+      (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+    ).toEqual(f.backup);
+  },
+);
+
+it('reports an applied but unsynchronized ontology copy if the native uniqueness guard rejects a race', async () => {
+  const f = await fixture();
+  const backup = await ontologyBackup(f);
+  f.ontology.commitError = new LocodeApiError('该作用域已有模型', 409);
+  await expect(
+    f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
+  ).rejects.toMatchObject({ code: 'WORKSPACE_RECOVERY_PENDING', applied: true });
+  const restored = (await f.base.listTree(projectId)).find((node) => node.fileType === 'ontology')!;
+  expect(restored.id).not.toBe(backup.fileId);
+  expect(await f.base.readFile(projectId, restored.id)).toEqual(backup.content);
+  expect(
+    (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+  ).toEqual(f.backup);
+  expect(await f.base.listOutboxRecords(projectId)).not.toEqual([]);
+});
 
 it.each([
   { fileType: 'md' as const, docType: 'requirement', content: '' },

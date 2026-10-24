@@ -657,17 +657,106 @@ describe('useWorkspaceHost', () => {
     await act(async () => {
       await expect(view.result.current.handleRefreshWorkspaceSync()).rejects.toBe(failure);
     });
-    expect(view.result.current.workspaceSyncError).toBe(getEditorCoreDisplayMessage(failure));
+    expect(view.result.current.workspaceSyncError).toContain(getEditorCoreDisplayMessage(failure));
+    expect(view.result.current.workspaceSyncError).toContain('读取同步状态');
+    expect(view.result.current.workspaceSyncError).toContain('涉及文件：当前工作区');
     const count = details.mock.calls.length;
     const session = view.sessions.getSession('inactive');
     await act(async () => {
       await i18n.changeLanguage('en-US');
     });
-    expect(view.result.current.workspaceSyncError).toBe('File or directory not found: 用户节点');
+    expect(view.result.current.workspaceSyncError).toContain(
+      'File or directory not found: 用户节点',
+    );
+    expect(view.result.current.workspaceSyncError).toContain('Read synchronization status');
     expect(details).toHaveBeenCalledTimes(count);
     expect(view.sessions.getSession('inactive')).toBe(session);
     expect(view.tabManager.getHistorySnapshot('page-1')).toBe(view.history);
     expect(failure.message).toBe('Node not found: 用户节点');
+  });
+
+  it('retains the original synchronization cause when the follow-up status refresh also fails', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const failure = Object.assign(new Error('revision was rejected'), {
+      code: 'WORKSPACE_SYNC_REJECTED',
+      fileId: 'page-1',
+    });
+    Object.assign(view.vfs, {
+      retryWorkspaceSync: vi.fn(async () => {
+        throw failure;
+      }),
+    });
+    view.vfs.getSyncDetails.mockRejectedValueOnce(new Error('status is unavailable'));
+    const before = view.sessions.getSession('inactive');
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toBe(failure);
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('revision was rejected'),
+    );
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('/page-1.page'),
+    );
+    expect(view.sessions.getSession('inactive')).toBe(before);
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('does not report a fulfilled retry with remaining rejected files as complete', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const summary = {
+      ...cleanSyncDetails().summary,
+      failed: 1,
+      blocked: { code: 'FORBIDDEN', message: 'file is not writable', fileIds: ['page-1'] },
+    };
+    Object.assign(view.vfs, { retryWorkspaceSync: vi.fn(async () => summary) });
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toMatchObject({
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        fileIds: ['page-1'],
+      });
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('file is not writable'),
+    );
+    expect(view.options.notifications?.success).not.toHaveBeenCalled();
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('uses inspected failed file identities when the retry summary has no blocked list', async () => {
+    const details = cleanSyncDetails();
+    const view = renderWorkspaceReload(vi.fn(async () => details));
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    details.fileIssues = [
+      {
+        fileId: 'page-1',
+        code: 'REJECTED',
+        message: 'permission denied',
+        localContentAvailable: true,
+        remoteIdentityKnown: true,
+      },
+    ];
+    Object.assign(view.vfs, {
+      retryWorkspaceSync: vi.fn(async () => ({
+        ...details.summary,
+        failed: 1,
+        lastError: 'permission denied',
+      })),
+    });
+    await act(async () => {
+      await expect(view.result.current.handleRetryWorkspaceSync()).rejects.toMatchObject({
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        fileIds: ['page-1'],
+      });
+    });
+    expect(view.options.notifications?.error).toHaveBeenCalledWith(
+      expect.stringContaining('/page-1.page'),
+    );
+    expect(view.vfs.writeFile).not.toHaveBeenCalled();
+    view.unmount();
   });
 
   it('reloads a clean generation-blocked workspace after the version guard without mutating local content', async () => {

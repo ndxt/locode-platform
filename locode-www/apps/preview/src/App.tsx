@@ -3982,6 +3982,10 @@ function PreviewShellAppContent({
         }
         onResolve={handleResolveFileConflict}
         onResolveBatch={handleResolveFileConflicts}
+        onOpenFile={async (fileId) => {
+          await fileEditor.commands.execute('tab.open', { fileId });
+          workspaceState.handleCloseSyncRecovery();
+        }}
         onRetry={workspaceState.handleRetryWorkspaceSync}
         onClose={workspaceState.handleCloseSyncRecovery}
         onChanged={() => {

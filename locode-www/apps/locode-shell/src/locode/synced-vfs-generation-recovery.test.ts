@@ -1,4 +1,5 @@
 import { IndexedDBFileSystemAdapter, type WorkspaceOutboxRecord } from '@shenbi/editor-core';
+import * as editorCore from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
@@ -36,6 +37,7 @@ describe('project generation recovery', () => {
       preparingDelete?: boolean;
       fileType?: 'md' | 'db' | 'ontology';
       docType?: string;
+      ontologyRevisions?: Record<string, number>;
     } = {},
   ) {
     const projectId = 'generation-recovery';
@@ -151,6 +153,8 @@ describe('project generation recovery', () => {
     });
     let commitSignal: AbortSignal | undefined;
     const request = vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+      if (path.startsWith(`/app/ontology/draft/revisions/${projectId}/`))
+        return fixtureOptions.ontologyRevisions ?? {};
       if (path.endsWith('/snapshot')) {
         if (fixtureOptions.preparingDelete && !bootstrapSignal) bootstrapSignal = options?.signal;
         const response = {
@@ -692,7 +696,15 @@ describe('project generation recovery', () => {
     { fileType: 'md' as const, docType: 'requirement', working: '' },
     { fileType: 'md' as const, docType: 'plan', working: '# Recovered plan' },
     { fileType: 'db' as const, docType: 'tableDesign', working: { tables: [], relations: [] } },
-    { fileType: 'ontology' as const, docType: 'ontology', working: { entities: [], version: {} } },
+    {
+      fileType: 'ontology' as const,
+      docType: 'ontology',
+      working: {
+        entities: [],
+        version: {},
+        scope: { applicationId: 'generation-recovery', moduleId: 'ontology-module' },
+      },
+    },
   ])(
     'reopens a $docType copy under the backend UUID32 contract without replaying the archived job',
     async ({ fileType, docType, working }) => {
@@ -726,6 +738,8 @@ describe('project generation recovery', () => {
         },
       });
       expect(commits[0]!.operations[0]!.nodeId).not.toBe('local-copy');
+      if (fileType === 'ontology')
+        expect(commits[0]!.operations[0]!.draft?.moduleId).toBe('ontology-module');
       expect(backup.outbox).toEqual([f.record]);
       expect(await f.base.readFile(f.projectId, copy.id)).toEqual(working);
       expect(await f.base.getFileSyncState(f.projectId, copy.id)).toMatchObject({
@@ -814,5 +828,187 @@ describe('project generation recovery', () => {
       },
     });
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+  });
+
+  it('checks ontology uniqueness before a local workspace rebuild replaces the old cache', async () => {
+    const f = await fixture({
+      fileType: 'ontology',
+      docType: 'ontology',
+      ontologyRevisions: { '': 0 },
+    });
+    const before = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
+    const backupCount = (await f.base.listSyncRecoveryBackups(f.projectId)).length;
+    await expect(
+      f.adapter.recoverWorkspace(f.projectId, {
+        source: 'local',
+        fileIds: ['local-copy'],
+        localContents: {
+          'local-copy': {
+            scope: { applicationId: f.projectId, moduleId: 'ontology-module' },
+            version: {},
+          },
+        },
+      }),
+    ).rejects.toMatchObject({
+      code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+      applied: false,
+      fileId: 'local-copy',
+      moduleId: 'ontology-module',
+      group: '',
+    });
+    expect((await f.base.getWorkspaceSnapshot(f.projectId)).nodes).toEqual(before);
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
+    expect((await f.base.listSyncRecoveryBackups(f.projectId)).length).toBe(backupCount);
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+  });
+
+  it('refuses two selected ontology copies for the same unoccupied module and group before rebuilding', async () => {
+    const f = await fixture({ fileType: 'ontology', docType: 'ontology' });
+    const content = {
+      scope: { applicationId: f.projectId, moduleId: 'ontology-module' },
+      'x-ontology-group': 'sales',
+      objects: [],
+      version: {},
+    };
+    await f.base.createFile(f.projectId, null, 'Another model', 'ontology', content, {
+      id: 'another-copy',
+      docType: 'ontology',
+    });
+    const before = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
+    const backupCount = (await f.base.listSyncRecoveryBackups(f.projectId)).length;
+    await expect(
+      f.adapter.recoverWorkspace(f.projectId, {
+        source: 'local',
+        fileIds: ['local-copy', 'another-copy'],
+        localContents: { 'local-copy': content, 'another-copy': content },
+      }),
+    ).rejects.toMatchObject({
+      code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+      applied: false,
+      fileIds: ['local-copy', 'another-copy'],
+      moduleId: 'ontology-module',
+      group: 'sales',
+    });
+    expect((await f.base.getWorkspaceSnapshot(f.projectId)).nodes).toEqual(before);
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
+    expect((await f.base.listSyncRecoveryBackups(f.projectId)).length).toBe(backupCount);
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+  });
+
+  it('marks an error after committed workspace replacement as applied and retains its original error code', async () => {
+    const f = await fixture();
+    const failure = Object.assign(new Error('Reading the stored backup failed'), {
+      code: 'BACKUP_READ_FAILED',
+    });
+    const read = vi.spyOn(f.base, 'listSyncRecoveryBackups').mockRejectedValueOnce(failure);
+    await expect(
+      f.adapter.recoverWorkspace(f.projectId, {
+        source: 'remote',
+        localContents: { 'local-copy': 'preserved working text' },
+      }),
+    ).rejects.toMatchObject({
+      code: 'BACKUP_READ_FAILED',
+      applied: true,
+      backupId: expect.any(String),
+    });
+    expect(await f.base.getNode(f.projectId, 'local-copy')).toBeUndefined();
+    expect(await f.base.getNode(f.projectId, 'remote-node')).toBeDefined();
+    read.mockRestore();
+    expect(
+      (await f.base.listSyncRecoveryBackups(f.projectId))[0]?.files.find(
+        (file) => file.fileId === 'local-copy',
+      )?.working,
+    ).toBe('preserved working text');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+  });
+
+  it.each(['md', 'db', 'ontology'] as const)(
+    'identifies an unarchived current %s session and leaves its original body and queue intact',
+    async (fileType) => {
+      const f = await fixture({ fileType });
+      const registration = f.adapter.registerReconciliationProtection(f.projectId, () => ({
+        'local-copy': editorCore.EDITOR_UNSAVED_SESSION_REASON,
+      }));
+      disposables.push(registration);
+      const before = await f.base.getWorkspaceSnapshot(f.projectId);
+      const backupCount = (await f.base.listSyncRecoveryBackups(f.projectId)).length;
+      const error = await f.adapter
+        .recoverWorkspace(f.projectId, { source: 'remote' })
+        .catch((error) => error);
+      expect(error).toMatchObject({
+        code: 'WORKSPACE_RECOVERY_BLOCKED',
+        applied: false,
+        fileIds: ['local-copy'],
+        blockers: [
+          expect.objectContaining({
+            fileId: 'local-copy',
+            fileName: 'Local source',
+            source: 'current',
+          }),
+        ],
+      });
+      expect(error.message).toContain('Local source');
+      expect(error.message).toContain('归档');
+      expect(error.message).toContain('导出');
+      expect(error.message).toContain('尚未替换');
+      expect((await f.base.getWorkspaceSnapshot(f.projectId)).nodes).toEqual(before.nodes);
+      expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
+      expect((await f.base.listSyncRecoveryBackups(f.projectId)).length).toBe(backupCount);
+    },
+  );
+
+  it('still recovers an archived current dirty session', async () => {
+    const f = await fixture();
+    const registration = f.adapter.registerReconciliationProtection(f.projectId, () => ({
+      'local-copy': editorCore.EDITOR_UNSAVED_SESSION_REASON,
+    }));
+    disposables.push(registration);
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'remote',
+      localContents: { 'local-copy': 'current unsaved text' },
+    });
+    expect(backup.files.find((file) => file.fileId === 'local-copy')?.working).toBe(
+      'current unsaved text',
+    );
+    expect(await f.base.getNode(f.projectId, 'local-copy')).toBeUndefined();
+  });
+
+  it('does not exempt another editing context just because this context archived the same file', async () => {
+    const f = await fixture();
+    vi.spyOn(editorCore, 'readWorkspaceProtection').mockResolvedValue({
+      'local-copy': editorCore.EDITOR_UNSAVED_SESSION_REASON,
+    });
+    const error = await f.adapter
+      .recoverWorkspace(f.projectId, {
+        source: 'remote',
+        localContents: { 'local-copy': 'current copy' },
+      })
+      .catch((error) => error);
+    expect(error).toMatchObject({
+      code: 'WORKSPACE_RECOVERY_BLOCKED',
+      applied: false,
+      blockers: [expect.objectContaining({ fileId: 'local-copy', source: 'other' })],
+    });
+    expect(error.message).toContain('其他编辑会话');
+    expect(await f.base.readFile(f.projectId, 'local-copy')).toBe('unsynchronized source');
+  });
+
+  it('reports every blocking file and keeps an unknown editing source distinct from a file', async () => {
+    const f = await fixture();
+    vi.spyOn(editorCore, 'readWorkspaceProtection').mockResolvedValue({
+      'local-copy': '正在保存',
+      'unknown-file': '正在生成',
+      '*': '无法确认编辑状态',
+    });
+    const error = await f.adapter
+      .recoverWorkspace(f.projectId, { source: 'remote' })
+      .catch((error) => error);
+    expect(error.fileIds).toEqual(['local-copy', 'unknown-file', '*']);
+    expect(error.message).toContain('Local source');
+    expect(error.message).toContain('unknown-file');
+    expect(error.message).toContain('无法确认其他编辑会话状态');
+    expect(error.message).toContain('正在保存');
+    expect(error.message).toContain('正在生成');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([f.record]);
   });
 });

@@ -97,6 +97,7 @@ import {
   normalizeGatewayApiDescription,
   type PageSchema,
 } from '@shenbi/schema';
+import { applyEdits, modify } from 'jsonc-parser';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 import { draftDigest, draftDigestMigration, normalizeDraftDigest } from './draft-digest';
@@ -4206,6 +4207,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.workspaceSyncRetryAfterByProject.set(projectId, Number.POSITIVE_INFINITY);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     let applied = false;
+    let appliedBackupId: string | undefined;
     try {
       return await outbox.recover(
         async () => {
@@ -4225,17 +4227,67 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                   readWorkspaceProtection(scope),
                   readWorkspaceProtection(scope, { excludeLocalUnsaved: true }),
                 ]);
+                const blocked = new Map<
+                  string,
+                  { reason: string; source: 'current' | 'other' | 'unknown' }
+                >();
                 for (const [id, reason] of Object.entries(protection)) {
                   if (!isEditorUnsavedReason(reason) || options.localContents?.[id] === undefined)
-                    throw shellError(() =>
-                      shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
-                    );
+                    blocked.set(id, {
+                      reason,
+                      source:
+                        id === '*' || !isEditorUnsavedReason(reason)
+                          ? 'unknown'
+                          : external[id]
+                            ? 'other'
+                            : 'current',
+                    });
                 }
-                const reason = Object.values(external)[0];
-                if (reason)
-                  throw shellError(() =>
-                    shellText('messages.theWorkspaceIsNotCleanParameter', { value1: reason }),
-                  );
+                for (const [id, reason] of Object.entries(external))
+                  blocked.set(id, {
+                    reason,
+                    source: id !== '*' && isEditorUnsavedReason(reason) ? 'other' : 'unknown',
+                  });
+                if (!blocked.size) return;
+                const blockers = [...blocked].map(([fileId, item]) => {
+                  const node = nodes.get(fileId);
+                  return {
+                    fileId,
+                    ...(node ? { fileName: node.name, path: node.path } : {}),
+                    ...item,
+                  };
+                });
+                throw Object.assign(
+                  shellError(() =>
+                    shellText('messages.workspaceRecoveryBlocked', {
+                      files: blockers
+                        .map((item) => {
+                          const reason =
+                            item.source === 'current'
+                              ? shellText('messages.workspaceRecoveryWorkingNotArchived')
+                              : item.source === 'other'
+                                ? shellText('messages.workspaceRecoveryOtherWorking')
+                                : item.fileId === '*'
+                                  ? shellText('messages.workspaceRecoverySourceUnknown')
+                                  : shellText('messages.workspaceRecoveryProtectedFile', {
+                                      reason: item.reason,
+                                    });
+                          const file =
+                            item.fileId === '*'
+                              ? shellText('messages.workspaceRecoveryUnknownFile')
+                              : item.path || item.fileName || item.fileId;
+                          return `${file}: ${reason}`;
+                        })
+                        .join('\n'),
+                    }),
+                  ),
+                  {
+                    code: 'WORKSPACE_RECOVERY_BLOCKED',
+                    applied: false,
+                    fileIds: blockers.map((item) => item.fileId),
+                    blockers,
+                  },
+                );
               };
               const [local, states, records, conflicts, storedGeneration, revision, draftLinks] =
                 await Promise.all([
@@ -4347,6 +4399,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               });
               if (options.source === 'local') {
                 const requested = new Set(options.fileIds ?? []);
+                const ontologySelections = new Map<string, { fileId: string; path: string }>();
                 const owners = local.nodes.filter(
                   (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
                 );
@@ -4378,6 +4431,40 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     content === undefined
                   )
                     throw createLocalContentMissingError(fileId);
+                  const ontologyScope =
+                    original.fileType === 'ontology' || original.docType === 'ontology'
+                      ? await this.checkOntologyBackupRestore(
+                          projectId,
+                          { fileId, node: original },
+                          content,
+                          remote,
+                          options.signal,
+                        )
+                      : undefined;
+                  if (ontologyScope) {
+                    const key = JSON.stringify([ontologyScope.moduleId, ontologyScope.group]);
+                    const previous = ontologySelections.get(key);
+                    if (previous)
+                      throw Object.assign(
+                        shellError(() =>
+                          shellText('messages.ontologyBackupSelectionDuplicate', {
+                            file: original.path || original.name,
+                            previous: previous.path,
+                            module: ontologyScope.moduleId,
+                            group:
+                              ontologyScope.group || shellText('messages.ontologyBackupRootGroup'),
+                          }),
+                        ),
+                        {
+                          code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+                          applied: false,
+                          fileId,
+                          fileIds: [previous.fileId, fileId],
+                          ...ontologyScope,
+                        },
+                      );
+                    ontologySelections.set(key, { fileId, path: original.path || original.name });
+                  }
                   const now = Date.now();
                   const id = this.createWorkspaceArtifactId(original.fileType);
                   const name = `${original.name} (恢复副本-${id.slice(0, 8)})`;
@@ -4387,6 +4474,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     type: 'file',
                     fileType: original.fileType,
                     ...(original.docType ? { docType: original.docType } : {}),
+                    ...(ontologyScope ? { remoteModuleId: ontologyScope.moduleId } : {}),
                     parentId: null,
                     path: '/' + name + (FILE_TYPE_EXTENSIONS[original.fileType] ?? ''),
                     createdAt: now,
@@ -4447,6 +4535,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                 beforeApply: check,
               });
               applied = true;
+              appliedBackupId = backup.id;
               // This editor remains frozen. A cold reload creates sessions for the new baseline.
               this.workspaceGenerationSnapshotRequiredProjects.add(projectId);
               this.clearWorkspaceSyncBootstrapRetry(projectId);
@@ -4463,6 +4552,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           interrupt: true,
           ...(options.signal ? { signal: options.signal } : {}),
         },
+      );
+    } catch (cause) {
+      throw Object.assign(
+        cause instanceof Error ? cause : shellError(() => errorMessage(cause), { cause }),
+        { applied, ...(appliedBackupId ? { backupId: appliedBackupId } : {}) },
       );
     } finally {
       if (!applied) {
@@ -4492,6 +4586,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const content = selected?.content;
     if (content === undefined || !file?.node?.fileType)
       throw shellError(() => shellText('messages.theBackupHasNoRecoverableFileContent'));
+    const ontologyScope =
+      file.node.fileType === 'ontology' || file.node.docType === 'ontology'
+        ? await this.checkOntologyBackupRestore(projectId, file, content)
+        : undefined;
     const nodes = await this.baseVfs.listTree(projectId);
     const parentId =
       file.node.parentId && nodes.some((node) => node.id === file.node!.parentId)
@@ -4513,6 +4611,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       type: 'file',
       fileType: file.node.fileType,
       ...(file.node.docType ? { docType: file.node.docType } : {}),
+      ...(ontologyScope ? { remoteModuleId: ontologyScope.moduleId } : {}),
       parentId,
       path:
         (parentId ? (nodes.find((node) => node.id === parentId)?.path ?? '') : '') +
@@ -4608,6 +4707,127 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileIds: plan.affectedFileIds,
         },
       );
+  }
+
+  /** Inspect only when restoring, before creating a second document or enqueueing its draft. */
+  private async checkOntologyBackupRestore(
+    projectId: string,
+    file: WorkspaceSyncRecoveryBackup['files'][number],
+    content: FileContent,
+    inspectedRemote?: WorkspaceSyncSnapshotResponse,
+    signal?: AbortSignal,
+  ): Promise<{ moduleId: string; group: string }> {
+    const node = file.node!;
+    const fail = (reason: () => string, cause?: unknown) =>
+      Object.assign(
+        shellError(
+          () =>
+            shellText('messages.ontologyBackupRestoreUnverified', {
+              file: node.path || node.name || file.fileId,
+              reason: reason(),
+            }),
+          cause === undefined ? undefined : { cause },
+        ),
+        { code: 'ONTOLOGY_RESTORE_SCOPE_UNVERIFIED', applied: false, fileId: file.fileId },
+      );
+    let definition: unknown = content;
+    try {
+      if (typeof definition === 'string') definition = JSON.parse(definition);
+    } catch (cause) {
+      throw fail(() => shellText('messages.ontologyBackupIdentityInvalid'), cause);
+    }
+    if (
+      !isRecord(definition) ||
+      (definition.scope !== undefined && !isRecord(definition.scope)) ||
+      (isRecord(definition.scope) &&
+        definition.scope.moduleId !== undefined &&
+        typeof definition.scope.moduleId !== 'string') ||
+      (definition['x-ontology-group'] !== undefined &&
+        typeof definition['x-ontology-group'] !== 'string')
+    )
+      throw fail(() => shellText('messages.ontologyBackupIdentityInvalid'));
+    const scope = isRecord(definition.scope) ? definition.scope : undefined;
+    if (scope?.topUnit !== undefined && !this.options.getTopUnit?.())
+      throw fail(() => shellText('messages.ontologyBackupTenantUnknown'));
+    if (
+      projectId !== this.options.applicationId ||
+      (scope?.applicationId !== undefined && scope.applicationId !== projectId) ||
+      (scope?.topUnit !== undefined &&
+        this.options.getTopUnit?.() !== undefined &&
+        scope.topUnit !== this.options.getTopUnit?.())
+    )
+      throw fail(() => shellText('messages.ontologyBackupScopeMismatch'));
+    let remote: WorkspaceSyncSnapshotResponse;
+    try {
+      remote = inspectedRemote ?? (await this.readWorkspaceSyncSnapshotForInspection(signal));
+    } catch (cause) {
+      throw fail(() => errorMessage(cause), cause);
+    }
+    const originalId = node.remoteId ?? file.fileId;
+    const originals = remote.fileTree.nodes.filter(
+      (item) =>
+        item.type === 'file' &&
+        (item.fileType === 'ontology' || item.docType === 'ontology') &&
+        (item.id === file.fileId || item.remoteId === originalId),
+    );
+    const nativeModules = new Set(
+      originals.flatMap((item) =>
+        typeof item.remoteModuleId === 'string' ? [item.remoteModuleId] : [],
+      ),
+    );
+    if (typeof node.remoteModuleId === 'string') nativeModules.add(node.remoteModuleId);
+    if (nativeModules.size > 1) throw fail(() => shellText('messages.ontologyBackupScopeMismatch'));
+    const nativeModule = [...nativeModules][0];
+    const declaredModule = typeof scope?.moduleId === 'string' ? scope.moduleId : undefined;
+    if (
+      nativeModule !== undefined &&
+      declaredModule !== undefined &&
+      nativeModule !== declaredModule
+    )
+      throw fail(() => shellText('messages.ontologyBackupScopeMismatch'));
+    const moduleId = nativeModule ?? declaredModule;
+    if (typeof moduleId !== 'string' || !moduleId.trim())
+      throw fail(() => shellText('messages.ontologyBackupModuleUnknown'));
+    const group =
+      typeof definition['x-ontology-group'] === 'string' ? definition['x-ontology-group'] : '';
+    let revisions: unknown;
+    try {
+      revisions = await this.client.request<unknown>(
+        `/app/ontology/draft/revisions/${encodeURIComponent(projectId)}/${encodeURIComponent(moduleId)}`,
+        signal ? { signal } : undefined,
+      );
+    } catch (cause) {
+      throw fail(() => errorMessage(cause), cause);
+    }
+    if (
+      !isRecord(revisions) ||
+      Object.values(revisions).some(
+        (revision) => typeof revision !== 'number' || !Number.isInteger(revision) || revision < 0,
+      )
+    )
+      throw fail(() => shellText('messages.ontologyBackupRevisionInvalid'));
+    if (!Object.hasOwn(revisions, group)) return { moduleId, group };
+    // A document cannot change its group through ordinary writes. An unambiguous
+    // original native identity therefore provides a safe opening target without loading bodies.
+    const originalCandidates = originals.filter((item) => item.remoteModuleId === moduleId);
+    const existingFileId = originalCandidates.length === 1 ? originalCandidates[0]!.id : undefined;
+    throw Object.assign(
+      shellError(() =>
+        shellText('messages.ontologyBackupScopeOccupied', {
+          file: node.path || node.name || file.fileId,
+          module: moduleId,
+          group: group || shellText('messages.ontologyBackupRootGroup'),
+        }),
+      ),
+      {
+        code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+        applied: false,
+        fileId: file.fileId,
+        moduleId,
+        group,
+        ...(existingFileId ? { existingFileId } : {}),
+      },
+    );
   }
 
   async reconcileRemoteCopies(projectId: string, fileIds?: readonly string[]): Promise<string[]> {
@@ -8532,7 +8752,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node = { ...node, docType: node.docType ?? documentTypeForFile(node.fileType) };
       if (!node.docType)
         throw shellError(() => shellText('messages.theDocumentHasNoDoctypeAndCannotBeSaved'));
-      if (node.fileType === 'ontology' && isRecord(content)) {
+      const ontologyDocument = node.fileType === 'ontology' || node.docType === 'ontology';
+      if (ontologyDocument && typeof content === 'string') {
+        try {
+          const model: unknown = JSON.parse(content);
+          if (
+            isRecord(model) &&
+            isRecord(model.version) &&
+            Object.hasOwn(model.version, 'baseVersion')
+          )
+            content = applyEdits(
+              content,
+              modify(content, ['version', 'baseVersion'], undefined, {}),
+            );
+        } catch {
+          // Keep incomplete raw edits for the existing save/synchronization error path.
+        }
+      } else if (ontologyDocument && isRecord(content)) {
         // 文件并发以 workspace contentRevision 为准；领域修订由服务端推进。
         content = {
           ...content,
@@ -8546,6 +8782,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         docType: node.docType,
         docName: node.name,
         docContent: typeof content === 'string' ? content : JSON.stringify(content),
+        ...((node.fileType === 'ontology' || node.docType === 'ontology') && node.remoteModuleId
+          ? { moduleId: node.remoteModuleId }
+          : {}),
       };
     } else if (node.fileType === REACT_PAGE_FILE_TYPE) {
       const project =

@@ -1,5 +1,5 @@
 {
-  "save.externalConflict": "此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。",
+  "save.externalConflict": "文件「{{file}}」版本冲突：当前已保存内容或版本与编辑会话的基线不一致。未保存修改已保留。请在同步恢复中比较版本；保存仍受阻时，可先导出当前内容。",
   "save.currentFileRequired": "请先打开文件或另存为，再保存当前内容。",
   "save.saveAsUnsupported": "当前文件适配器不支持另存为。",
   "fs.deleteUnsupported": "当前文件适配器不支持删除。",

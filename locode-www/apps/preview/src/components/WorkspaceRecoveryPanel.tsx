@@ -15,7 +15,7 @@ import type {
   WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
-import { isWorkspaceSyncedFileType } from '@shenbi/editor-core';
+import { getEditorCoreDisplayMessage, isWorkspaceSyncedFileType } from '@shenbi/editor-core';
 import {
   listLocodeModules,
   type LocodeModuleInfo,
@@ -35,16 +35,20 @@ function download(name: string, value: unknown) {
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = name;
-  anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 0);
+  try {
+    anchor.click();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  }
 }
 
 function RecoveryBackupContents(props: {
   copy: WorkspaceSyncRecoveryBackup;
   busy: boolean;
   onRestore(fileId: string, version: (typeof recoveryVersions)[number]): void;
+  onDownload(copy: WorkspaceSyncRecoveryBackup): void;
 }) {
-  const { copy, busy, onRestore } = props;
+  const { copy, busy, onRestore, onDownload } = props;
   const nodes = copy.files.flatMap((file) => (file.node ? [file.node] : []));
   const ownedFiles = new Set(
     copy.files.flatMap((file) =>
@@ -57,7 +61,7 @@ function RecoveryBackupContents(props: {
   );
   return (
     <>
-      <Button onClick={() => download(`recovery-${copy.id}.json`, copy)}>
+      <Button onClick={() => onDownload(copy)}>
         {previewText('downloadCompleteRecoveryCopy')}
       </Button>
       {copy.files
@@ -88,7 +92,7 @@ function RecoveryBackupContents(props: {
                   version,
                   file,
                   content: undefined,
-                  error: String(cause instanceof Error ? cause.message : cause),
+                  error: failureReason(cause),
                 },
               ];
             }
@@ -151,6 +155,22 @@ interface BatchResult {
   cancelled?: boolean;
 }
 
+interface FailureContext {
+  step: DisplayMessage;
+  files: DisplayMessage;
+  nextStep: DisplayMessage;
+  outcome: 'unchanged' | 'applied' | 'unknown';
+  outcomeText?: DisplayMessage;
+}
+const display = (message: DisplayMessage) => (typeof message === 'function' ? message() : message);
+const errorRecord = (cause: unknown): Record<string, unknown> | undefined =>
+  cause !== null && typeof cause === 'object' ? (cause as Record<string, unknown>) : undefined;
+const failureReason = (cause: unknown) =>
+  getEditorCoreDisplayMessage(cause) ??
+  (typeof errorRecord(cause)?.message === 'string'
+    ? String(errorRecord(cause)!.message)
+    : String(cause));
+
 const recoveryFileIds = (details?: WorkspaceSyncDetails, retained: Iterable<string> = []) => [
   ...new Set([
     ...(details?.summary.blocked?.fileIds ?? []),
@@ -186,6 +206,7 @@ export function WorkspaceRecoveryPanel(props: {
   onClose(): void;
   onChanged(): void;
   onReload?(backup: WorkspaceSyncRecoveryBackup): void | Promise<void>;
+  onOpenFile?(fileId: string): void | Promise<void>;
 }) {
   usePreviewLocale();
   const { vfs, projectId, open, applicationId } = props;
@@ -206,12 +227,84 @@ export function WorkspaceRecoveryPanel(props: {
   const [modules, setModules] = useState<LocodeModuleInfo[]>([]);
   const [moduleId, setModuleId] = useState<string>();
   const [error, setError] = useDisplayMessageState();
+  const [failureContext, setFailureContext] = useState<FailureContext>();
+  const [existingFileId, setExistingFileId] = useState<string>();
   const [notice, setNotice] = useDisplayMessageState();
+  const [noticeType, setNoticeType] = useState<'success' | 'warning'>('success');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
+  // Messages from an earlier inspection must not replace the result of a later user action.
+  const feedbackVersion = useRef(0);
+  const operationMessageActive = useRef(false);
   const recoveryController = useRef<AbortController | undefined>(undefined);
   const backupSectionRef = useRef<HTMLDivElement>(null);
+  const failureRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) failureRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
+  }, [error]);
+  const fileNames = (ids: readonly string[] = selected ? [selected] : []): string =>
+    ids.length
+      ? ids
+          .map((id) => files.find((file) => file.value === id)?.label ?? id)
+          .join(previewText('listSeparator'))
+      : previewText('recoveryCurrentWorkspace');
+  const reportFailure = (
+    cause: unknown,
+    context: Omit<FailureContext, 'outcome'> & {
+      outcome?: FailureContext['outcome'];
+    },
+  ) => {
+    const metadata = errorRecord(cause);
+    setError(() => failureReason(cause));
+    setNotice('');
+    setFailureContext({
+      ...context,
+      outcome:
+        context.outcome === 'applied' || metadata?.applied === true
+          ? 'applied'
+          : metadata?.applied === false
+            ? 'unchanged'
+            : (context.outcome ?? 'unknown'),
+    });
+    setExistingFileId(
+      typeof metadata?.existingFileId === 'string' ? metadata.existingFileId : undefined,
+    );
+  };
+  const readFailure = (
+    cause: unknown,
+    step: DisplayMessage,
+    ids?: readonly string[],
+    expectedFeedback = feedbackVersion.current,
+  ) => {
+    if (operationMessageActive.current || expectedFeedback !== feedbackVersion.current) return;
+    reportFailure(cause, {
+      step,
+      files: () => fileNames(ids),
+      nextStep: () => previewText('recoveryReadFailureNextStep'),
+      outcome: 'unchanged',
+    });
+  };
+  const downloadCopy = (name: string, value: unknown, names: DisplayMessage) => {
+    feedbackVersion.current++;
+    operationMessageActive.current = true;
+    setError('');
+    setFailureContext(undefined);
+    setExistingFileId(undefined);
+    setNotice('');
+    try {
+      download(name, value);
+      setNoticeType('success');
+      setNotice(() => previewText('recoveryDownloadStarted'));
+    } catch (cause) {
+      reportFailure(cause, {
+        step: () => previewText('recoveryStepDownloadBackup'),
+        files: names,
+        nextStep: () => previewText('recoveryDownloadFailureNextStep'),
+        outcome: 'unchanged',
+      });
+    }
+  };
   useEffect(
     () => () => {
       recoveryController.current?.abort();
@@ -230,12 +323,16 @@ export function WorkspaceRecoveryPanel(props: {
   }, [open, projectId, vfs, props.fileId]);
   useEffect(() => {
     const current = ++epoch.current;
+    const feedback = ++feedbackVersion.current;
+    operationMessageActive.current = false;
     setSelected(undefined);
     setCheckedIds([]);
     setBatchResult(undefined);
     setComparison(undefined);
     setLocalVersions({});
     setError('');
+    setFailureContext(undefined);
+    setExistingFileId(undefined);
     setNotice('');
     setDetails(undefined);
     setFiles([]);
@@ -275,7 +372,7 @@ export function WorkspaceRecoveryPanel(props: {
         })
         .catch((cause) => {
           if (current === epoch.current)
-            setError(() => String(cause instanceof Error ? cause.message : cause));
+            readFailure(cause, () => previewText('recoveryStepReadFiles'), [], feedback);
         });
     }
     void Promise.resolve()
@@ -285,7 +382,7 @@ export function WorkspaceRecoveryPanel(props: {
       })
       .catch((cause) => {
         if (current === epoch.current)
-          setError(() => String(cause instanceof Error ? cause.message : cause));
+          readFailure(cause, () => previewText('recoveryStepReadBackups'), [], feedback);
       });
     void (async () => {
       const next = await vfs.getSyncDetails?.(projectId);
@@ -319,7 +416,7 @@ export function WorkspaceRecoveryPanel(props: {
       );
     })().catch((cause) => {
       if (current === epoch.current)
-        setError(() => String(cause instanceof Error ? cause.message : cause));
+        readFailure(cause, () => previewText('recoveryStepReadSyncStatus'), [], feedback);
     });
     return () => {
       epoch.current++;
@@ -327,6 +424,7 @@ export function WorkspaceRecoveryPanel(props: {
   }, [open, projectId, vfs, props.fileId, revision]);
   useEffect(() => {
     let active = true;
+    const feedback = feedbackVersion.current;
     setComparison(undefined);
     setModuleId(undefined);
     const preview = selected ? batchPreviews[selected]?.preview : undefined;
@@ -345,7 +443,8 @@ export function WorkspaceRecoveryPanel(props: {
       });
       if (active) setComparison(compared);
     })().catch((cause) => {
-      if (active) setError(() => String(cause instanceof Error ? cause.message : cause));
+      if (active)
+        readFailure(cause, () => previewText('recoveryStepCompareVersions'), [selected], feedback);
     });
     return () => {
       active = false;
@@ -353,6 +452,7 @@ export function WorkspaceRecoveryPanel(props: {
   }, [open, selected, projectId, vfs, batchPreviews]);
   useEffect(() => {
     let active = true;
+    const feedback = feedbackVersion.current;
     setBatchPreviews({});
     const ids = [...new Set([...(selected ? [selected] : []), ...checkedIds])];
     if (!open || !ids.length || !vfs.inspectSyncRecovery) return;
@@ -367,7 +467,7 @@ export function WorkspaceRecoveryPanel(props: {
             const preview = await vfs.inspectSyncRecovery!(projectId, id);
             return [id, { preview }] as const;
           } catch (cause) {
-            return [id, { error: String(cause instanceof Error ? cause.message : cause) }] as const;
+            return [id, { error: failureReason(cause) }] as const;
           }
         }),
       );
@@ -377,9 +477,9 @@ export function WorkspaceRecoveryPanel(props: {
       },
       (cause) => {
         if (active) {
-          const error = String(cause instanceof Error ? cause.message : cause);
+          const error = failureReason(cause);
           setBatchPreviews(Object.fromEntries(ids.map((id) => [id, { error }])));
-          setError(() => error);
+          readFailure(cause, () => previewText('recoveryStepInspectFiles'), ids, feedback);
         }
       },
     );
@@ -389,6 +489,7 @@ export function WorkspaceRecoveryPanel(props: {
   }, [open, selected, checkedIds, projectId, vfs, revision, details]);
   useEffect(() => {
     let active = true;
+    const feedback = feedbackVersion.current;
     setLocalVersions({});
     const ids = [...new Set([...(selected ? [selected] : []), ...checkedIds])];
     if (!open || !vfs.recoverWorkspace || !ids.length || !vfs.inspectSyncRecovery) return;
@@ -422,7 +523,8 @@ export function WorkspaceRecoveryPanel(props: {
         if (active) setLocalVersions(Object.fromEntries(versions));
       },
       (cause) => {
-        if (active) setError(() => String(cause instanceof Error ? cause.message : cause));
+        if (active)
+          readFailure(cause, () => previewText('recoveryStepReadLocalCopy'), ids, feedback);
       },
     );
     return () => {
@@ -478,6 +580,7 @@ export function WorkspaceRecoveryPanel(props: {
   );
   useEffect(() => {
     let active = true;
+    const feedback = feedbackVersion.current;
     if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
     void listLocodeModules(new LocodeApiClient(), { applicationId, force: true })
       .then((items) => {
@@ -491,7 +594,8 @@ export function WorkspaceRecoveryPanel(props: {
           );
       })
       .catch((cause) => {
-        if (active) setError(() => String(cause instanceof Error ? cause.message : cause));
+        if (active)
+          readFailure(cause, () => previewText('recoveryStepReadModules'), undefined, feedback);
       });
     return () => {
       active = false;
@@ -501,11 +605,23 @@ export function WorkspaceRecoveryPanel(props: {
     action: () => Promise<unknown>,
     success: DisplayMessage,
     resetComparison = false,
+    context: {
+      step?: DisplayMessage;
+      files?: DisplayMessage;
+      nextStep?: DisplayMessage;
+      syncStatusOnly?: boolean;
+    } = {},
   ) => {
     const current = epoch.current;
+    feedbackVersion.current++;
+    operationMessageActive.current = true;
     setBusy(true);
     setError('');
+    setFailureContext(undefined);
+    setExistingFileId(undefined);
     setNotice('');
+    let step = context.step ?? (() => previewText('recoveryStepApplyFile'));
+    let outcome: FailureContext['outcome'] = 'unknown';
     try {
       const result = await action();
       if (current !== epoch.current) return;
@@ -534,18 +650,15 @@ export function WorkspaceRecoveryPanel(props: {
         retainedFileIds.current.add(selected);
       }
       props.onChanged();
-      if (
-        result !== false &&
-        !batch?.cancelled &&
-        !batch?.skipped.length &&
-        !batch?.failed.length
-      ) {
-        setNotice(success);
-        if (resetComparison) setComparison(undefined);
-      }
+      if (result === false) outcome = 'unchanged';
+      else if (!context.syncStatusOnly && (!batch || batch.resolvedFileIds.length > 0))
+        outcome = 'applied';
+      step = () => previewText('recoveryStepReadSyncStatus');
       const next = await vfs.getSyncDetails?.(projectId);
+      step = () => previewText('recoveryStepReadBackups');
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
       const ids = recoveryFileIds(next, retainedFileIds.current);
+      step = () => previewText('recoveryStepReadFiles');
       const names = await Promise.all(
         ids.map(async (value) => ({
           value,
@@ -565,11 +678,46 @@ export function WorkspaceRecoveryPanel(props: {
         );
         setCheckedIds((previous) => previous.filter((id) => ids.includes(id)));
         setSelected((previous) => (previous && ids.includes(previous) ? previous : ids[0]));
+        if (
+          result !== false &&
+          !batch?.cancelled &&
+          !batch?.skipped.length &&
+          !batch?.failed.length
+        ) {
+          const remains =
+            next &&
+            (next.summary.pending ||
+              next.summary.syncing ||
+              next.summary.failed ||
+              next.summary.conflicts ||
+              next.summary.recoveryRequired ||
+              next.summary.blocked ||
+              next.fileIssues?.length);
+          setNoticeType(context.syncStatusOnly && remains ? 'warning' : 'success');
+          setNotice(
+            context.syncStatusOnly && remains
+              ? () =>
+                  previewText('recoverySyncStillPending', {
+                    files: fileNames(ids),
+                    reason:
+                      next.summary.blocked?.message ??
+                      next.summary.lastError ??
+                      previewText('recoverySyncCheckRemaining'),
+                  })
+              : success,
+          );
+          if (resetComparison) setComparison(undefined);
+        }
       }
     } catch (cause) {
       if (current === epoch.current) {
         if (resetComparison && selected) retainedFileIds.current.add(selected);
-        setError(() => String(cause instanceof Error ? cause.message : cause));
+        reportFailure(cause, {
+          step,
+          files: context.files ?? (() => fileNames()),
+          nextStep: context.nextStep ?? (() => previewText('recoveryApplyFailureNextStep')),
+          outcome,
+        });
         // A failed flush may have confirmed some files. Read its remaining issues even when
         // no recovery transaction was applied, retaining the actual operation error.
         props.onChanged();
@@ -626,14 +774,21 @@ export function WorkspaceRecoveryPanel(props: {
               'batchProcessingFinishedReviewEachResultRecoveredDraftsAreNotPublishedAutomatically',
             ),
       true,
+      { files: () => fileNames(checkedIds) },
     );
   const recoverWorkspace = async (source: 'local' | 'remote') => {
     const current = epoch.current;
+    feedbackVersion.current++;
+    operationMessageActive.current = true;
     const controller = new AbortController();
     recoveryController.current = controller;
     setBusy(true);
     setError('');
+    setFailureContext(undefined);
+    setExistingFileId(undefined);
     setNotice('');
+    let step: DisplayMessage = () => previewText('recoveryStepReadFiles');
+    let outcome: FailureContext['outcome'] = 'unchanged';
     try {
       const nodes = await vfs.listTree(projectId);
       controller.signal.throwIfAborted();
@@ -644,6 +799,7 @@ export function WorkspaceRecoveryPanel(props: {
       ]);
       const localContents: Record<string, FileContent> = {};
       const workingVersions = new Map<string, string | undefined>();
+      step = () => previewText('recoveryStepCaptureWorking');
       for (const id of ids) {
         const content = props.getWorkingContent(id);
         const snapshot = content === undefined ? undefined : structuredClone(content);
@@ -662,6 +818,8 @@ export function WorkspaceRecoveryPanel(props: {
           throw createDisplayError(() => previewText('workingContentChangedDuringRecovery'));
       };
       assertWorkingVersions();
+      step = () => previewText('recoveryStepBackupAndRebuild');
+      outcome = 'unknown';
       const backup = await vfs.recoverWorkspace!(projectId, {
         source,
         ...(source === 'local' ? { fileIds: localFallbackFileIds } : {}),
@@ -669,13 +827,23 @@ export function WorkspaceRecoveryPanel(props: {
         beforeApply: assertWorkingVersions,
         signal: controller.signal,
       });
+      outcome = 'applied';
       controller.signal.throwIfAborted();
       if (current !== epoch.current) return;
+      step = () => previewText('recoveryStepReloadWorkspace');
       if (props.onReload) await props.onReload(backup);
       else window.location.reload();
     } catch (cause) {
       if (current === epoch.current && !controller.signal.aborted)
-        setError(() => String(cause instanceof Error ? cause.message : cause));
+        reportFailure(cause, {
+          step,
+          files: () => previewText('recoveryCurrentWorkspace'),
+          outcome,
+          ...(outcome === 'applied'
+            ? { outcomeText: () => previewText('recoveryRebuildApplied') }
+            : {}),
+          nextStep: () => previewText('recoveryWorkspaceFailureNextStep'),
+        });
     } finally {
       if (recoveryController.current === controller) recoveryController.current = undefined;
       if (current === epoch.current) setBusy(false);
@@ -748,8 +916,70 @@ export function WorkspaceRecoveryPanel(props: {
           description={reason}
         />
       )}
-      {error && <Alert type="error" showIcon title={error} />}
-      {notice && <Alert type="success" showIcon title={notice} />}
+      {error && (
+        <div ref={failureRef}>
+          <Alert
+            type="error"
+            showIcon
+            title={
+              failureContext
+                ? previewText('recoveryFailureAtStep', { step: display(failureContext.step) })
+                : previewText('recoveryFailureTitle')
+            }
+            description={
+              <>
+                {failureContext && (
+                  <Typography.Paragraph>
+                    {previewText('recoveryFailureFiles', { files: display(failureContext.files) })}
+                  </Typography.Paragraph>
+                )}
+                <Typography.Paragraph style={{ whiteSpace: 'pre-line' }}>
+                  {error}
+                </Typography.Paragraph>
+                {failureContext && (
+                  <>
+                    <Typography.Paragraph>
+                      {failureContext.outcomeText
+                        ? display(failureContext.outcomeText)
+                        : previewText(
+                            failureContext.outcome === 'applied'
+                              ? 'recoveryOutcomeApplied'
+                              : failureContext.outcome === 'unchanged'
+                                ? 'recoveryOutcomeUnchanged'
+                                : 'recoveryOutcomeUnknown',
+                          )}
+                    </Typography.Paragraph>
+                    <Typography.Paragraph>{display(failureContext.nextStep)}</Typography.Paragraph>
+                  </>
+                )}
+                {existingFileId && props.onOpenFile && (
+                  <Button
+                    onClick={() => {
+                      const current = epoch.current;
+                      const feedback = ++feedbackVersion.current;
+                      operationMessageActive.current = true;
+                      void Promise.resolve()
+                        .then(() => props.onOpenFile!(existingFileId))
+                        .catch((cause) => {
+                          if (current === epoch.current && feedback === feedbackVersion.current)
+                            reportFailure(cause, {
+                              step: () => previewText('recoveryStepOpenExistingFile'),
+                              files: () => fileNames([existingFileId]),
+                              nextStep: () => previewText('recoveryReadFailureNextStep'),
+                              outcome: 'unchanged',
+                            });
+                        });
+                    }}
+                  >
+                    {previewText('openExistingOntology')}
+                  </Button>
+                )}
+              </>
+            }
+          />
+        </div>
+      )}
+      {notice && <Alert type={noticeType} showIcon title={notice} />}
       {workspaceRecoveryAvailable && (
         <Alert
           type="info"
@@ -789,8 +1019,16 @@ export function WorkspaceRecoveryPanel(props: {
         <Button
           disabled={busy}
           onClick={() =>
-            void run(props.onRetry, () =>
-              previewText('synchronizationRequirementsWereCheckedAgainReviewTheStatusBelow'),
+            void run(
+              props.onRetry,
+              () => previewText('synchronizationRequirementsWereCheckedAgainReviewTheStatusBelow'),
+              false,
+              {
+                step: () => previewText('recoveryStepRetrySync'),
+                files: () => fileNames(recoveryFileIds(details)),
+                nextStep: () => previewText('recoverySyncFailureNextStep'),
+                syncStatusOnly: true,
+              },
             )
           }
         >
@@ -844,7 +1082,15 @@ export function WorkspaceRecoveryPanel(props: {
         value={selected}
         options={files}
         disabled={busy}
-        onChange={setSelected}
+        onChange={(value) => {
+          feedbackVersion.current++;
+          operationMessageActive.current = false;
+          setError('');
+          setFailureContext(undefined);
+          setExistingFileId(undefined);
+          setNotice('');
+          setSelected(value);
+        }}
         style={{ width: '100%', marginBottom: 12 }}
       />
       {props.onResolveBatch && files.length > 0 && (
@@ -1097,10 +1343,7 @@ export function WorkspaceRecoveryPanel(props: {
         <Button
           disabled={busy || !selected || !comparison || comparison.local === undefined}
           onClick={() =>
-            void run(
-              async () => download(`${selected}-local.json`, comparison!.local),
-              () => previewText('localCopyExported'),
-            )
+            downloadCopy(`${selected}-local.json`, comparison!.local, () => fileNames())
           }
         >
           {previewText('exportLocalCopy')}
@@ -1162,6 +1405,13 @@ export function WorkspaceRecoveryPanel(props: {
               <RecoveryBackupContents
                 copy={copy}
                 busy={busy}
+                onDownload={() =>
+                  downloadCopy(`recovery-${copy.id}.json`, copy, () =>
+                    copy.files
+                      .map((file) => file.node?.name ?? file.fileId)
+                      .join(previewText('listSeparator')),
+                  )
+                }
                 onRestore={(fileId, version) =>
                   void run(
                     async () => {
@@ -1172,6 +1422,13 @@ export function WorkspaceRecoveryPanel(props: {
                       await vfs.restoreSyncRecoveryBackup(projectId, copy.id, fileId, version);
                     },
                     () => previewText('restoredAsASeparateWorkingCopyFindItInTheFileTree'),
+                    false,
+                    {
+                      step: () => previewText('recoveryStepRestoreBackup'),
+                      files: () =>
+                        copy.files.find((file) => file.fileId === fileId)?.node?.name ?? fileId,
+                      nextStep: () => previewText('recoveryBackupFailureNextStep'),
+                    },
                   )
                 }
               />

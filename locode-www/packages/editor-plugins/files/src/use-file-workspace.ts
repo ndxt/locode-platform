@@ -1,6 +1,6 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PrimaryPanelContribution, SidebarTabContribution } from '@shenbi/editor-plugin-api';
-import { i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { createDisplayError, i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
 import type { FilePanelFileItem } from './FilePanel';
 import { FilePanel } from './FilePanel';
@@ -67,7 +67,7 @@ type FileStatusState =
   | { kind: 'idle' }
   | { kind: 'saved'; fileId: string }
   | { kind: 'opened'; fileId: string }
-  | { kind: 'error'; translationKey: string; message?: string | (() => string) };
+  | { kind: 'error'; translationKey: string; message?: string | (() => string); file?: string };
 
 function getErrorMessage(error: unknown): string {
   const displayMessage = getEditorCoreDisplayMessage(error);
@@ -123,6 +123,8 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
 
   const commandsRef = useRef(commands);
   commandsRef.current = commands;
+  const storedFilesRef = useRef(storedFiles);
+  storedFilesRef.current = storedFiles;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
   const promptFileNameRef = useRef(promptFileName);
@@ -149,6 +151,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       return t('status.opened', { fileId: statusState.fileId });
     }
     return t(statusState.translationKey, {
+      file: statusState.file,
       message:
         typeof statusState.message === 'function'
           ? statusState.message()
@@ -156,16 +159,21 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     });
   }, [currentLocale, statusState, t]);
 
-  const reportError = useCallback((translationKey: string, error: unknown) => {
+  const reportError = useCallback((translationKey: string, error: unknown, file?: string) => {
     const nextStatus: FileStatusState = {
       kind: 'error',
       translationKey,
       message: () => getErrorMessage(error),
+      ...(file ? { file } : {}),
     };
     setStatusState(nextStatus);
     onErrorRef.current?.(
       String(
-        i18n.t(nextStatus.translationKey, { ns: 'pluginFiles', message: getErrorMessage(error) }),
+        i18n.t(nextStatus.translationKey, {
+          ns: 'pluginFiles',
+          message: getErrorMessage(error),
+          file,
+        }),
       ),
     );
   }, []);
@@ -218,16 +226,22 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   );
 
   const handleSave = useCallback(async () => {
+    const savingFileId = activeFileIdRef.current;
+    const savingFile =
+      storedFilesRef.current.find((file) => file.id === savingFileId)?.name ||
+      snapshotRef.current.schemaName ||
+      savingFileId ||
+      t('status.noActiveFile');
     if (mode === 'shell') {
       if (documentActionsRef.current) {
         try {
           await Promise.resolve(documentActionsRef.current.save());
-          if (activeFileIdRef.current) {
-            setStatusState({ kind: 'saved', fileId: activeFileIdRef.current });
+          if (savingFileId) {
+            setStatusState({ kind: 'saved', fileId: savingFileId });
           }
           refreshFiles();
         } catch (error) {
-          reportError('status.saveFailed', error);
+          reportError('status.saveFailed', error, savingFile);
         }
         return;
       }
@@ -238,11 +252,15 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
         return;
       }
       try {
-        await commandsRef.current.execute('tab.save');
-        setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+        const result = await commandsRef.current.execute('tab.save');
+        if (result && typeof result === 'object' && 'saved' in result && result.saved === false)
+          throw createDisplayError(() =>
+            String(i18n.t('status.saveNotConfirmed', { ns: 'pluginFiles' })),
+          );
+        setStatusState({ kind: 'saved', fileId: savingFileId! });
         refreshFiles();
       } catch (error) {
-        reportError('status.saveFailed', error);
+        reportError('status.saveFailed', error, savingFile);
       }
       return;
     }
@@ -253,10 +271,10 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     }
     try {
       await commandsRef.current.execute('file.saveSchema');
-      setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+      setStatusState({ kind: 'saved', fileId: savingFileId! });
       refreshFiles();
     } catch (error) {
-      reportError('status.saveFailed', error);
+      reportError('status.saveFailed', error, savingFile);
     }
   }, [mode, refreshFiles, reportError, requestSaveAs, t]);
 

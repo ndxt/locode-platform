@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
   FileContent,
@@ -65,21 +65,24 @@ function fixture() {
       name: id === 'api' ? '阻塞接口' : '业务页面',
     })),
     inspectSyncRecovery: vi.fn(
-      async (_projectId: string, fileId: string, _options?: { localOnly?: boolean }) => ({
-        fileId,
-        affectedFileIds: ['api', 'page'],
-        expectedLocalRevisions: { api: 1, page: 2 },
-        remoteRevisions,
-        restore: { allowed: true, reason: '远端目录和正文已核验' },
-        deletion: { allowed: false, reason: '文件仍在远端目录中，不能清理' },
-        localVersion: { available: true, updatedAt: 1000 },
-        remoteVersion: { available: true, updatedAt: 2000 },
-        localContent: { text: 'persisted-local' },
-        localContents: { api: { text: 'persisted-local' }, page: { text: 'persisted-local' } },
-        remoteContent: { text: 'server-version' },
-        conflicts: [],
-        unknownOperationIds: [],
-      }),
+      async (_projectId: string, fileId: string, options?: { localOnly?: boolean }) => {
+        void options;
+        return {
+          fileId,
+          affectedFileIds: ['api', 'page'],
+          expectedLocalRevisions: { api: 1, page: 2 },
+          remoteRevisions,
+          restore: { allowed: true, reason: '远端目录和正文已核验' },
+          deletion: { allowed: false, reason: '文件仍在远端目录中，不能清理' },
+          localVersion: { available: true, updatedAt: 1000 },
+          remoteVersion: { available: true, updatedAt: 2000 },
+          localContent: { text: 'persisted-local' },
+          localContents: { api: { text: 'persisted-local' }, page: { text: 'persisted-local' } },
+          remoteContent: { text: 'server-version' },
+          conflicts: [],
+          unknownOperationIds: [],
+        };
+      },
     ),
     readFile: vi.fn(async () => ({ text: 'persisted-local' })),
     readRemoteFile: vi.fn(async () => ({ text: 'server-version' })),
@@ -329,9 +332,39 @@ it('awaits the committed backup reload handoff and displays a host cleanup failu
   render(<WorkspaceRecoveryPanel {...f.props} onReload={onReload} />);
   fireEvent.click(await screen.findByRole('button', { name: '采用当前远端重新载入' }));
   await screen.findByText('working changed after backup');
+  expect(screen.getByText(/未完成步骤：恢复后重新载入编辑器/)).toBeInTheDocument();
+  expect(screen.getByText(/备份和缓存替换已经完成/)).toBeInTheDocument();
   expect(onReload).toHaveBeenCalledOnce();
   expect(f.vfs.recoverWorkspace).toHaveBeenCalledOnce();
   expect(f.working).toEqual({ api: { text: 'unsaved-editor' }, page: '' });
+});
+
+it('keeps the applied recovery result when an older inspection fails after reload was rejected', async () => {
+  const f = workspaceRebuildFixture();
+  const ordinaryInspect = f.vfs.inspectSyncRecovery.getMockImplementation()!;
+  let rejectInspection!: (cause: Error) => void;
+  const waiting = new Promise<never>((_resolve, reject) => {
+    rejectInspection = reject;
+  });
+  f.vfs.inspectSyncRecovery.mockImplementation((project, id, options) =>
+    options?.localOnly ? ordinaryInspect(project, id, options) : waiting,
+  );
+  const onReload = vi.fn(async () => {
+    throw new Error('reload retained a newer edit');
+  });
+  render(<WorkspaceRecoveryPanel {...f.props} onReload={onReload} />);
+  await waitFor(() => expect(f.vfs.inspectSyncRecovery).toHaveBeenCalled());
+  fireEvent.click(await screen.findByRole('button', { name: '采用当前远端重新载入' }));
+  await screen.findByText('reload retained a newer edit');
+  await act(async () => {
+    rejectInspection(new Error('late inspection failed'));
+    await waiting.catch(() => undefined);
+  });
+  expect(screen.getByText('reload retained a newer edit')).toBeInTheDocument();
+  expect(screen.getByText(/备份和缓存替换已经完成/)).toBeInTheDocument();
+  expect(screen.queryByText('late inspection failed')).not.toBeInTheDocument();
+  expect(screen.queryByText('本次操作未修改工作区内容。')).not.toBeInTheDocument();
+  expect(f.vfs.recoverWorkspace).toHaveBeenCalledOnce();
 });
 
 it('includes hidden dirty sessions in the complete fallback backup', async () => {
@@ -947,6 +980,114 @@ it('retains explicit failure details and never labels rejected recovery successf
   fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
   await screen.findByText('备份失败，未覆盖内容');
   expect(screen.queryByText('已接受远端，本地内容可在恢复副本中找回')).not.toBeInTheDocument();
+});
+
+it('keeps a structured failure reason and marks completion unknown when no outcome is reported', async () => {
+  const f = fixture();
+  f.props.onResolve.mockRejectedValue({ code: 'UNCONFIRMED', message: 'receipt is unavailable' });
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  await screen.findByText('本次涉及：阻塞接口、业务页面');
+  fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+  await screen.findByText('receipt is unavailable');
+  expect(screen.getByText(/尚未确认操作是否已完成/)).toBeInTheDocument();
+  expect(screen.queryByText('本次操作未修改工作区内容。')).not.toBeInTheDocument();
+});
+it.each(['page', 'api', 'flow', 'db', 'md', 'ontology'] as const)(
+  'explains failed %s recovery without hiding the original cause or claiming a write',
+  async (fileType) => {
+    const f = fixture();
+    f.vfs.getNode.mockImplementation(async (_p, id) => ({
+      ...backupNode,
+      id,
+      fileType,
+      name: '保留文件',
+    }));
+    f.props.onResolve.mockRejectedValue(
+      Object.assign(new Error('current session was not archived'), {
+        code: 'WORKSPACE_RECOVERY_BLOCKED',
+        applied: false,
+      }),
+    );
+    render(<WorkspaceRecoveryPanel {...f.props} />);
+    await screen.findByText('本次涉及：保留文件、保留文件');
+    fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+    await screen.findByText('current session was not archived');
+    expect(screen.getByText('未完成步骤：应用文件恢复选择')).toBeInTheDocument();
+    expect(screen.getByText('涉及文件：保留文件')).toBeInTheDocument();
+    expect(screen.getByText('本次操作未修改工作区内容。')).toBeInTheDocument();
+    expect(screen.getByText(/请按具体原因处理后重新比较版本/)).toBeInTheDocument();
+    expect(f.vfs.restoreSyncRecoveryBackup).not.toHaveBeenCalled();
+  },
+);
+
+it('distinguishes an applied recovery from an unconfirmed failure', async () => {
+  const f = fixture();
+  f.props.onResolve.mockRejectedValue(
+    Object.assign(new Error('remote synchronization is pending'), {
+      applied: true,
+    }),
+  );
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  await screen.findByText('本次涉及：阻塞接口、业务页面');
+  fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+  await screen.findByText('remote synchronization is pending');
+  expect(screen.getByText('本地更改已应用，远端同步结果仍需核对。')).toBeInTheDocument();
+  expect(screen.queryByText('本次操作未修改工作区内容。')).not.toBeInTheDocument();
+});
+
+it('retains downloads and offers the occupied ontology target without restoring over it', async () => {
+  const f = fixture();
+  f.vfs.restoreSyncRecoveryBackup.mockRejectedValue(
+    Object.assign(new Error('same group exists'), {
+      code: 'ONTOLOGY_RESTORE_SCOPE_OCCUPIED',
+      applied: false,
+      existingFileId: 'existing-model',
+    }),
+  );
+  const onOpenFile = vi.fn();
+  render(<WorkspaceRecoveryPanel {...f.props} onOpenFile={onOpenFile} />);
+  fireEvent.click(await screen.findByText(/1970.*api/));
+  fireEvent.click(await screen.findByRole('button', { name: '作为新草稿恢复并同步（本地版本）' }));
+  await screen.findByText('same group exists');
+  expect(screen.getByText('未完成步骤：从本机备份恢复新草稿')).toBeInTheDocument();
+  expect(screen.getByText('涉及文件：api')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '打开已有本体' }));
+  await waitFor(() => expect(onOpenFile).toHaveBeenCalledWith('existing-model'));
+  expect(screen.getByRole('button', { name: '下载完整恢复副本' })).toBeEnabled();
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+});
+
+it('reports backup download preparation failures without touching drafts or claiming a saved file', async () => {
+  const f = fixture();
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL(): string {
+        throw new Error('downloads are blocked');
+      }
+      static revokeObjectURL = vi.fn();
+    },
+  );
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  fireEvent.click(await screen.findByText(/1970.*api/));
+  fireEvent.click(screen.getByRole('button', { name: '下载完整恢复副本' }));
+  await screen.findByText('downloads are blocked');
+  expect(screen.getByText('未完成步骤：发起副本下载')).toBeInTheDocument();
+  expect(screen.getByText('涉及文件：api')).toBeInTheDocument();
+  expect(screen.getByText(/副本内容仍保留在浏览器中/)).toBeInTheDocument();
+  expect(screen.queryByText(/已发起下载/)).not.toBeInTheDocument();
+  expect(f.vfs.restoreSyncRecoveryBackup).not.toHaveBeenCalled();
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+});
+
+it('shows remaining synchronization work as a warning after a fulfilled retry', async () => {
+  const f = fixture();
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  await screen.findByText('本次涉及：阻塞接口、业务页面');
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  const notice = await screen.findByText(/同步检查已完成，仍有待处理内容/);
+  expect(notice.closest('.ant-alert')).toHaveClass('ant-alert-warning');
+  expect(screen.queryByText('同步条件已重新检查；请查看下方状态')).not.toBeInTheDocument();
 });
 it('keeps durable copies visible and restores into a new working copy', async () => {
   const f = fixture();

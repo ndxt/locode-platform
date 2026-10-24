@@ -78,7 +78,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function getErrorMessage(error: unknown): string {
   const displayMessage = getEditorCoreDisplayMessage(error);
   if (displayMessage !== undefined) return displayMessage;
-  return error instanceof Error && error.message
+  return isRecord(error) && typeof error.message === 'string' && error.message
     ? error.message
     : i18n.t('workspaceHost.unknownError', { ns: 'editorUi' });
 }
@@ -677,6 +677,44 @@ export function useWorkspaceHost({
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
   const fsTreeRef = useRef<FSTreeNode[]>([]);
+  const workspaceFailureMessage = useCallback(
+    (cause: unknown, stepKey: string, ids: readonly string[] = [], nextKey = 'syncFailureNext') => {
+      const metadata = isRecord(cause) ? cause : undefined;
+      const affected = [
+        ...new Set([
+          ...ids,
+          ...(typeof metadata?.fileId === 'string' ? [metadata.fileId] : []),
+          ...(Array.isArray(metadata?.fileIds)
+            ? metadata.fileIds.filter((id): id is string => typeof id === 'string')
+            : []),
+        ]),
+      ];
+      const nodes = flattenFsTree(fsTreeRef.current);
+      const files = affected.length
+        ? affected
+            .map((id) => {
+              const node = nodes.find((item) => item.id === id);
+              const tab = tabManager.getTab(id);
+              return (
+                node?.path ??
+                (tab?.kind === 'file' ? tab.filePath : undefined) ??
+                node?.name ??
+                tab?.fileName ??
+                id
+              );
+            })
+            .join(i18n.t('workspaceHost.separator', { ns: 'editorUi' }))
+        : i18n.t('workspaceHost.currentWorkspace', { ns: 'editorUi' });
+      return i18n.t('workspaceHost.operationFailure', {
+        ns: 'editorUi',
+        files,
+        step: i18n.t(`workspaceHost.${stepKey}`, { ns: 'editorUi' }),
+        reason: getErrorMessage(cause),
+        next: i18n.t(`workspaceHost.${nextKey}`, { ns: 'editorUi' }),
+      });
+    },
+    [tabManager],
+  );
   const [sharedFileTreeInspection, setSharedFileTreeInspection] = useState<
     SharedFileTreeInspectionResult | undefined
   >();
@@ -810,12 +848,7 @@ export function useWorkspaceHost({
       .catch((error) => {
         if (vfsInitializationGenerationRef.current === generation) {
           setVfsInitializationFailed(true);
-          notificationsRef.current.error(
-            i18n.t('workspaceHost.syncInitFailed', {
-              ns: 'editorUi',
-              value1: getErrorMessage(error),
-            }),
-          );
+          notificationsRef.current.error(workspaceFailureMessage(error, 'syncInitStep'));
         }
       });
     return () => {
@@ -823,7 +856,7 @@ export function useWorkspaceHost({
         vfsInitializationGenerationRef.current += 1;
       }
     };
-  }, [activeProjectId, vfs]);
+  }, [activeProjectId, vfs, workspaceFailureMessage]);
 
   const recycleBinSupported = Boolean(vfs.listRecycleFiles);
   const fsTreeRefreshInFlightRef = useRef(false);
@@ -1022,7 +1055,7 @@ export function useWorkspaceHost({
       })
       .catch((error) => {
         if (workspaceSyncGenerationRef.current === generation) {
-          setWorkspaceSyncError({ message: () => getErrorMessage(error) });
+          setWorkspaceSyncError({ message: () => workspaceFailureMessage(error, 'readSyncStep') });
         }
         throw error;
       })
@@ -1040,7 +1073,7 @@ export function useWorkspaceHost({
       });
     workspaceSyncInFlightRef.current = pending;
     return await pending;
-  }, [activeProjectId, vfs, vfsInitialized]);
+  }, [activeProjectId, vfs, vfsInitialized, workspaceFailureMessage]);
   refreshWorkspaceSyncRef.current = handleRefreshWorkspaceSync;
 
   const refreshChangedOpenTabs = useCallback(
@@ -2301,16 +2334,18 @@ export function useWorkspaceHost({
         } else
           notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
       } catch (error) {
-        notificationsRef.current.error(
-          i18n.t('workspaceHost.manifestSyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
-        );
+        notificationsRef.current.error(workspaceFailureMessage(error, 'manifestSyncStep'));
         throw error;
       }
     },
-    [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
+    [
+      fileEditor.commands,
+      handleInspectSharedFileTree,
+      refreshFsTree,
+      refreshRecycleBin,
+      vfs,
+      workspaceFailureMessage,
+    ],
   );
 
   const handleRetryWorkspaceSync = useCallback(async () => {
@@ -2318,12 +2353,66 @@ export function useWorkspaceHost({
       throw createDisplayError(() =>
         i18n.t('workspaceHost.reconnectUnsupported', { ns: 'editorUi' }),
       );
+    let failure: unknown;
+    let failed = false;
+    let step = 'retrySyncStep';
+    let affected: string[] = [];
     try {
-      await vfs.retryWorkspaceSync(activeProjectId);
-    } finally {
-      await handleRefreshWorkspaceSync();
+      const summary = await vfs.retryWorkspaceSync(activeProjectId);
+      if (summary.failed || summary.conflicts || summary.recoveryRequired || summary.blocked) {
+        failed = true;
+        failure = Object.assign(
+          createDisplayError(() =>
+            i18n.t('workspaceHost.retryIncomplete', {
+              ns: 'editorUi',
+              failed: summary.failed,
+              conflicts: summary.conflicts,
+              recovery: summary.recoveryRequired ?? 0,
+              reason:
+                summary.blocked?.message ??
+                summary.lastError ??
+                i18n.t('workspaceHost.syncDetailsHint', { ns: 'editorUi' }),
+            }),
+          ),
+          {
+            code: 'WORKSPACE_SYNC_INCOMPLETE',
+            fileIds: summary.blocked?.fileIds ?? [],
+          },
+        );
+      }
+    } catch (cause) {
+      failed = true;
+      failure = cause;
     }
-  }, [activeProjectId, vfs, handleRefreshWorkspaceSync]);
+    try {
+      const details = await handleRefreshWorkspaceSync();
+      affected = [
+        ...new Set([
+          ...(details?.summary.blocked?.fileIds ?? []),
+          ...(details?.fileIssues?.map((item) => item.fileId) ?? []),
+          ...(details?.conflicts.map((item) => item.fileId) ?? []),
+          ...(details?.operations.flatMap((item) => item.aggregateIds) ?? []),
+        ]),
+      ];
+    } catch (cause) {
+      // A failed status refresh cannot replace the original synchronization cause.
+      if (!failed) {
+        failed = true;
+        failure = cause;
+        step = 'readSyncStep';
+      }
+    }
+    if (failed) {
+      if (
+        isRecord(failure) &&
+        failure.code === 'WORKSPACE_SYNC_INCOMPLETE' &&
+        (!Array.isArray(failure.fileIds) || !failure.fileIds.length)
+      )
+        failure.fileIds = affected;
+      notificationsRef.current.error(workspaceFailureMessage(failure, step, affected));
+      throw failure;
+    }
+  }, [activeProjectId, vfs, handleRefreshWorkspaceSync, workspaceFailureMessage]);
 
   const beginRecovery = useCallback((fileIds: string[]) => {
     const { recoveringFileIds } = recoveryScopeRef.current;
@@ -2475,20 +2564,29 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.retryUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'retrySyncStep';
       try {
         await vfs.retrySyncOperation(activeProjectId, operationId);
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.retrySyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.operations.find((item) => item.id === operationId)?.aggregateIds,
+          ),
         );
         throw error;
       }
     },
-    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+    [
+      activeProjectId,
+      handleRefreshWorkspaceSync,
+      vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
+    ],
   );
 
   const handleDiscardSyncOperation = useCallback(
@@ -2497,20 +2595,29 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.discardUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'discardSyncStep';
       try {
         await vfs.discardSyncOperation(activeProjectId, operationId);
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.discardSyncFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.operations.find((item) => item.id === operationId)?.aggregateIds,
+          ),
         );
         throw error;
       }
     },
-    [activeProjectId, handleRefreshWorkspaceSync, vfs],
+    [
+      activeProjectId,
+      handleRefreshWorkspaceSync,
+      vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
+    ],
   );
 
   const handleResolveWorkspaceConflict = useCallback(
@@ -2523,6 +2630,7 @@ export function useWorkspaceHost({
         throw createDisplayError(() =>
           i18n.t('workspace.errors.conflictUnsupported', { ns: 'editorUi' }),
         );
+      let step = 'readSyncStep';
       try {
         const scope = recoveryScopeRef.current;
         const assertScope = () => {
@@ -2539,6 +2647,7 @@ export function useWorkspaceHost({
         const details = await vfs.getSyncDetails?.(activeProjectId);
         assertScope();
         const targetConflict = details?.conflicts.find((item) => item.id === conflictId);
+        step = 'resolveConflictStep';
         if (options) {
           if (!targetConflict)
             throw Object.assign(
@@ -2596,6 +2705,7 @@ export function useWorkspaceHost({
           });
           assertScope();
           refreshFsTree();
+          step = 'readSyncStep';
           await handleRefreshWorkspaceSync();
           return;
         }
@@ -2642,13 +2752,18 @@ export function useWorkspaceHost({
         }
         await vfs.resolveConflict(activeProjectId, conflictId, resolution);
         refreshFsTree();
+        step = 'readSyncStep';
         await handleRefreshWorkspaceSync();
       } catch (error) {
         notificationsRef.current.error(
-          i18n.t('workspaceHost.conflictFailed', {
-            ns: 'editorUi',
-            value1: getErrorMessage(error),
-          }),
+          workspaceFailureMessage(
+            error,
+            step,
+            workspaceSyncDetails?.conflicts
+              .filter((item) => item.id === conflictId)
+              .map((item) => item.fileId),
+            'recoveryFailureNext',
+          ),
         );
         throw error;
       }
@@ -2663,6 +2778,8 @@ export function useWorkspaceHost({
       refreshFsTree,
       tabManager,
       vfs,
+      workspaceFailureMessage,
+      workspaceSyncDetails,
     ],
   );
 

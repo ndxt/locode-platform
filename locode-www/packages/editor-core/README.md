@@ -101,6 +101,8 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 
 标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话与 dirty 状态；调用方可用 `expectedSessionRevision` 和 `expectedSessionDirty` 保护重载和关闭操作，强制重载也遵守显式守卫。dirty 守卫覆盖渲染器先报告编辑状态、尚未提交新正文而版本号未变的窗口。
 
+`WORKSPACE_SESSION_STALE` 的显示信息包含文件路径、会话基线冲突原因及比较/导出下一步，不再将所有冲突都归因于其他标签页。错误码、事件与保存保护不变；语言切换仅重新投影提示，不重放保存或修改工作副本。
+
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。
 
 `applyRemoteMetadataSnapshot({ recordConflicts: true })` 在应用目录的同一事务中记录文件冲突和本地/基线证据。冲突标识由双方文件身份、路径及文件版本组成，不能用整个工作区 revision；无关文件更新不会重复累计。`groupWorkspaceConflicts` 只合并展示，原记录继续供恢复事务备份和处理，摘要按涉及文件计数。提交回执仅清除与自身提交基线及返回版本完全匹配的观察记录。`readFileVersioned` 返回的节点身份、同步状态、远端版本和正文来自同一读取事务。

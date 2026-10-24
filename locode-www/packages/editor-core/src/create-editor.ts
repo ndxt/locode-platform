@@ -1921,12 +1921,13 @@ function registerTabCommands(
     );
   };
   const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
-    const message =
-      '此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。';
-    const error = Object.assign(createEditorCoreDisplayError(message, 'save.externalConflict'), {
-      code: 'WORKSPACE_SESSION_STALE',
-      fileId,
-    });
+    const tab = tabManager.getTab(fileId);
+    const file = tab && isFileTabState(tab) ? tab.filePath || tab.fileName || fileId : fileId;
+    const message = `文件「${file}」版本冲突：当前已保存内容或版本与编辑会话的基线不一致。未保存修改已保留。请在同步恢复中比较版本；保存仍受阻时，可先导出当前内容。`;
+    const error = Object.assign(
+      createEditorCoreDisplayError(message, 'save.externalConflict', { file }),
+      { code: 'WORKSPACE_SESSION_STALE', fileId },
+    );
     eventBus.emit(
       'file:externalConflict',
       copyEditorCoreDisplayMessage({ fileId, message }, error),

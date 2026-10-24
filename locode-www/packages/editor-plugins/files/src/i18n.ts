@@ -103,7 +103,9 @@ export const filesLocaleResources = {
       listLoadFailed: '文件列表加载失败: {{message}}',
       saveAsFailed: '另存失败: {{message}}',
       openFailed: '打开失败: {{message}}',
-      saveFailed: '保存失败: {{message}}',
+      saveFailed:
+        '保存文件「{{file}}」未完成。原因：{{message}}。请先核对该文件与同步状态；遇到版本冲突时比较版本，也可先导出当前内容再处理。',
+      saveNotConfirmed: '编辑器未确认本次保存完成',
       undoFailed: '撤销失败: {{message}}',
       redoFailed: '重做失败: {{message}}',
       createOrOpenFirst: '请先从文件树创建或打开文件',
@@ -490,7 +492,9 @@ export const filesLocaleResources = {
       listLoadFailed: 'Failed to load file list: {{message}}',
       saveAsFailed: 'Failed to save as: {{message}}',
       openFailed: 'Failed to open file: {{message}}',
-      saveFailed: 'Failed to save file: {{message}}',
+      saveFailed:
+        'Failed to save file “{{file}}”. Reason: {{message}}. Check this file and its sync status; compare versions for a conflict, or export the current content before proceeding.',
+      saveNotConfirmed: 'The editor did not confirm that this save completed',
       undoFailed: 'Undo failed: {{message}}',
       redoFailed: 'Redo failed: {{message}}',
       createOrOpenFirst: 'Create or open a file from the file tree first',

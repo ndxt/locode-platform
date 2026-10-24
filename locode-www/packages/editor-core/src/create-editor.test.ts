@@ -696,9 +696,15 @@ describe('createEditor', () => {
     const session = editor.sessions.getSession('demo');
     const reads = read.mock.calls.length;
     expect(getEditorCoreDisplayMessage(failure)).toContain('未保存');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('/demo');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('编辑会话的基线');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('导出当前内容');
+    expect(getEditorCoreDisplayMessage(failure)).not.toContain('已被其他标签页');
 
     await i18n.changeLanguage('en-US');
     expect(getEditorCoreDisplayMessage(failure)).toContain('Your unsaved changes are retained');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('editor session baseline');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('export the current content');
     expect(getEditorCoreDisplayMessage(payload)).toBe(getEditorCoreDisplayMessage(failure));
     expect((failure as Error).message).toBe(canonicalMessage);
     expect(payload.message).toBe(canonicalMessage);
