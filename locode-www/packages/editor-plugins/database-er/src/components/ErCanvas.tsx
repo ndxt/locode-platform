@@ -570,6 +570,13 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const tableFocusRequestIdRef = useRef(0);
   const rendererLifecycleRef = useRef(0);
   const resourceLoadTokenRef = useRef(0);
+  // Passive member refreshes must not replace an explicit Diff's result or retry scope.
+  // Retain ownership while its read is running or incomplete, until a successful Diff.
+  const resourceDiffRequestRef = useRef<{
+    fileId: string;
+    lifecycle: number;
+    pending: boolean;
+  } | null>(null);
   const contextFileIsDirty = context.file.isDirty === true;
   const previousFileDirtyPropRef = useRef(contextFileIsDirty);
   const latestFileDirtyRef = useRef(contextFileIsDirty);
@@ -823,6 +830,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     return () => {
       tableFocusRequestIdRef.current += 1;
       rendererLifecycleRef.current += 1;
+      resourceDiffRequestRef.current = null;
       tableDesignPersistPromiseRef.current = null;
     };
   }, [fileId]);
@@ -1304,15 +1312,16 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
         return { kind: 'not-resource' };
       }
       if (!commandAccess) {
-        setResourceLoadState({
-          fileId,
-          token: ++resourceLoadTokenRef.current,
-          status: 'error',
-          get message() {
-            return erText('ui.databaseCommandsUnavailable');
-          },
-          retry: { kind: 'members' },
-        });
+        if (!resourceDiffRequestRef.current)
+          setResourceLoadState({
+            fileId,
+            token: ++resourceLoadTokenRef.current,
+            status: 'error',
+            get message() {
+              return erText('ui.databaseCommandsUnavailable');
+            },
+            retry: { kind: 'members' },
+          });
         return { kind: 'not-resource' };
       }
 
@@ -1338,15 +1347,18 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       const request = (async (): Promise<ResourceHydrationResult> => {
         const lifecycleAtRequest = rendererLifecycleRef.current;
+        const pendingDiffAtRequest = resourceDiffRequestRef.current?.pending === true;
         const token = ++resourceLoadTokenRef.current;
         const isCurrentRequest = () =>
           rendererLifecycleRef.current === lifecycleAtRequest &&
           resourceLoadTokenRef.current === token;
+        const canCommitResult = () =>
+          isCurrentRequest() && !pendingDiffAtRequest && !resourceDiffRequestRef.current?.pending;
         const updateLoadState = (
           status: ErCanvasResourceLoadState['status'],
           message?: ErDisplayMessage | string | (() => string | undefined),
         ) => {
-          if (!isCurrentRequest()) return;
+          if (!canCommitResult() || resourceDiffRequestRef.current) return;
           const next: ErCanvasResourceLoadState = {
             fileId,
             token,
@@ -1371,7 +1383,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
             openTab: false,
           })) as DatabaseResourceDraftOpenResult | undefined;
 
-          if (!isCurrentRequest()) {
+          if (!canCommitResult()) {
             return { kind: 'scan-failed' };
           }
 
@@ -1395,7 +1407,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           // Cached commands can resolve synchronously. Paint the loading state before
           // comparing/projecting the full table and column set on the main thread.
           await waitForErCanvasPaint();
-          if (!isCurrentRequest()) return { kind: 'scan-failed' };
+          if (!canCommitResult()) return { kind: 'scan-failed' };
 
           locodeResourceFileIdsRef.current.add(result.fileId);
           setIsLocodeResourceFile(true);
@@ -1441,7 +1453,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
                   resourceIds,
                 },
               )) as DatabaseSchemaBundle | undefined;
-              if (!isCurrentRequest()) return { kind: 'scan-failed' };
+              if (!canCommitResult()) return { kind: 'scan-failed' };
               if (latestDocumentRef.current !== documentAtCommit) {
                 updateLoadState('ready');
                 return { kind: 'scan-failed' };
@@ -1504,7 +1516,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
           updateLoadState('ready');
           return { kind: 'draft-only' };
         } catch (error) {
-          if (!isCurrentRequest()) {
+          if (!canCommitResult()) {
             return { kind: 'scan-failed' };
           }
           if (error instanceof Error && error.message.includes('Command not found')) {
@@ -1574,6 +1586,15 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       return undefined;
     }
     externalResourceContentRef.current = context.content;
+    if (
+      lastHostEchoRef.current?.fileId === fileId &&
+      lastHostEchoRef.current.content ===
+        JSON.stringify(
+          workingDesignContent(normalizeDatabaseDocument(context.content, fallbackName)),
+        )
+    ) {
+      return undefined;
+    }
 
     let cancelled = false;
     const refreshResourceState = async () => {
@@ -1597,6 +1618,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     context.content,
     beginCanvasBusy,
     endCanvasBusy,
+    fallbackName,
     fileId,
     hasFileId,
     hydrateResourceDraft,
@@ -1622,8 +1644,10 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       const lifecycle = rendererLifecycleRef.current;
       const token = ++resourceLoadTokenRef.current;
+      const request = { fileId, lifecycle, pending: true };
+      resourceDiffRequestRef.current = request;
       const isCurrentRequest = () =>
-        rendererLifecycleRef.current === lifecycle && resourceLoadTokenRef.current === token;
+        rendererLifecycleRef.current === lifecycle && resourceDiffRequestRef.current === request;
       const cacheResourceIds =
         options?.cacheResourceIds ??
         latestDocumentRef.current.resources?.map((ref) => ref.resourceId);
@@ -1642,6 +1666,8 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
       };
       const updateReadState = (message?: string | (() => string | undefined)) => {
         if (!isCurrentRequest()) return;
+        request.pending = false;
+        if (!message) resourceDiffRequestRef.current = null;
         setResourceLoadState({
           fileId,
           token,
