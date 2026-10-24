@@ -269,6 +269,95 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER canvas startup feedback', () => {
+  it('retains a recovered design pan when hydrated source values do not round-trip through normalization', async () => {
+    const { initial: base } = seedNewTableDesign();
+    const initial: DatabaseERDocument = {
+      ...base,
+      docId: 'recovered-design-file',
+      name: '表结构设计（恢复副本）',
+      localRevision: 17,
+    };
+    // Shared-schema reads preserve source field order, explicit false values and extensions.
+    const columns = [
+      { name: 'ID', type: 'identity', isPrimaryKey: true, notNull: true },
+      {
+        name: 'TITLE',
+        type: 'string',
+        comment: '字段注释',
+        label: '中文标题',
+        fieldType: 'string',
+        isPrimaryKey: false,
+        isForeignKey: false,
+        autoIncrement: false,
+        propertyName: 'title',
+        defaultValue: '',
+        dictCode: 'TITLE_KIND',
+        raw: { columnName: 'TITLE', fieldLabelName: '中文标题' },
+      },
+      { name: 'EMPTY_LABEL', type: 'string', label: '', comment: '', notNull: false },
+    ];
+    const hydrated: DatabaseERDocument = {
+      ...initial,
+      nodes: initial.nodes.map((node) => ({ ...node, data: { ...node.data, columns } })),
+    };
+    const opened = loaded(hydrated);
+    useDatabaseErStore.getState().setDocument('file', initial);
+    const execute = vi.fn((command: string) =>
+      command === 'locode.database.openResourceDraft' ? opened : undefined,
+    );
+    const renderContext = {
+      ...context(initial, execute),
+      content: serializeDesignDocument(initial),
+    };
+    const view = render(<ERCanvasRenderer context={renderContext} />);
+    await waitFor(() =>
+      expect(useDatabaseErStore.getState().documentsByFileId.file?.nodes[0]?.data.columns).toEqual(
+        columns,
+      ),
+    );
+    const viewport = { x: 245.794, y: 190.336, zoom: 0.83 };
+    act(() => flowEvents.moveEnd!(undefined, viewport));
+    const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
+    const persisted = echo as ReturnType<typeof serializeDesignDocument>;
+    expect(persisted.graph.viewport).toEqual(viewport);
+    expect((persisted.tables[0]!.sources.draft as { columns: unknown[] }).columns).toEqual(columns);
+    expect(JSON.stringify(serializeDesignDocument(normalizeDatabaseDocument(echo)))).not.toBe(
+      JSON.stringify(echo),
+    );
+    view.rerender(
+      <ERCanvasRenderer
+        context={{ ...renderContext, content: JSON.parse(JSON.stringify(echo)) }}
+      />,
+    );
+    await act(waitForErCanvasPaint);
+    expect(
+      execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+    ).toHaveLength(1);
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toMatchObject({
+      docId: 'recovered-design-file',
+      localRevision: 17,
+      viewport,
+    });
+    expect(useDatabaseErStore.getState().documentsByFileId.file?.nodes[0]?.data.columns).toEqual(
+      columns,
+    );
+    expect(renderContext.document!.markDirty).not.toHaveBeenCalled();
+
+    const external = {
+      ...persisted,
+      graph: { ...persisted.graph, viewport: { x: 90, y: 130, zoom: 0.75 } },
+    };
+    view.rerender(<ERCanvasRenderer context={{ ...renderContext, content: external }} />);
+    await waitFor(() =>
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(2),
+    );
+    expect(
+      execute.mock.calls.some(([command]) => command === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+  });
+
   it('ignores its viewport echo while still refreshing different external design content', async () => {
     const { initial, bundle } = seedNewTableDesign();
     const cachedComparison = useDatabaseErStore.getState().compareResultsByFileId.file;
@@ -1420,18 +1509,23 @@ describe('ER canvas startup feedback', () => {
         ),
       );
       await waitFor(() => expect(renderContext.document!.replaceDocument).toHaveBeenCalled());
-      await waitFor(() =>
-        expect(
-          execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft')
-            .length,
-        ).toBeGreaterThan(1),
-      );
+      await act(waitForErCanvasPaint);
+      expect(
+        execute.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      ).toHaveLength(1);
       await waitFor(() => expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument());
       await act(waitForErCanvasPaint);
       expect(
         parseLocodeDatabaseModuleTableDesignContent(files.get('file')!.content)!.resources,
       ).toHaveLength(predeclared ? 2 : 1);
       const beforeFocus = useDatabaseErStore.getState().documentsByFileId.file!;
+      const comparedBeforeFocus = useDatabaseErStore.getState().compareResultsByFileId.file!;
+      expect(
+        comparedBeforeFocus.tables.find((table) => table.resourceId === 'resource-2'),
+      ).toMatchObject({ draftTableId: 'shared-second-users', structureStatus: 'draft_new' });
+      expect(
+        comparedBeforeFocus.draftSnapshot.tables.find((table) => table.resourceId === 'resource-2'),
+      ).toMatchObject({ id: 'shared-second-users', draftFingerprint: 'second-start' });
       expect(
         beforeFocus.nodes.map((node) => ({
           id: node.id,

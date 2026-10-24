@@ -122,6 +122,66 @@ async function canvasPositions(page: Page) {
   );
 }
 
+test('panning and moving a hydrated design survives host echo without rereading structures', async ({
+  page,
+}) => {
+  const state = await backend(page, true, (bundle) => {
+    for (const table of bundle.draft.tables) {
+      table.columns = table.columns.map((column) => ({
+        ...column,
+        comment: '真实来源字段顺序',
+        label: '',
+        notNull: false,
+        autoIncrement: false,
+      }));
+    }
+  });
+  await page.goto('/er-batch-e2e.html?multi=1&echo=1');
+  await expect(page.locator('.er-table-node')).toHaveCount(2);
+  await expect(page.locator('.er-canvas-load-status')).toHaveCount(0);
+  await page.getByRole('button', { name: '抓手工具（H）', exact: true }).click();
+  const readCalls = () =>
+    state.calls.filter((call) =>
+      [
+        'locode.database.openResourceDraft',
+        'locode.database.enqueueDiffScan',
+        'locode.database.readCachedSchemaBundle',
+      ].includes(call.command),
+    );
+  const beforeReads = structuredClone(readCalls());
+  const viewport = page.locator('.react-flow__viewport');
+  const beforeStyle = await viewport.getAttribute('style');
+  const pane = await page.locator('.react-flow__pane').boundingBox();
+  expect(pane).not.toBeNull();
+  const start = { x: pane!.x + pane!.width * 0.7, y: pane!.y + pane!.height * 0.3 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 70, start.y + 24, { steps: 10 });
+  await expect(viewport).not.toHaveAttribute('style', beforeStyle!);
+  const pannedStyle = await viewport.getAttribute('style');
+  await page.mouse.up();
+  await page.waitForTimeout(650);
+  await expect(viewport).toHaveAttribute('style', pannedStyle!);
+  await expect(page.locator('.er-canvas-load-status')).toHaveCount(0);
+  expect(readCalls()).toEqual(beforeReads);
+
+  await page.getByRole('button', { name: '选择工具（V）', exact: true }).click();
+  const beforePositions = await canvasPositions(page);
+  const header = await page
+    .locator('.react-flow__node[data-id="node-db-a"] .er-table-node__header')
+    .boundingBox();
+  expect(header).not.toBeNull();
+  await page.mouse.move(header!.x + 60, header!.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(header!.x + 124, header!.y + 44, { steps: 10 });
+  await page.mouse.up();
+  const movedPositions = await canvasPositions(page);
+  expect(movedPositions).not.toEqual(beforePositions);
+  await page.waitForTimeout(650);
+  expect(await canvasPositions(page)).toEqual(movedPositions);
+  expect(readCalls()).toEqual(beforeReads);
+});
+
 test('Problems groups current members and locates a hidden table without a structure read', async ({
   page,
 }) => {

@@ -908,18 +908,17 @@ export function ERCanvasRenderer({
     const replacementToken = workingReplacementTokenRef.current;
     void waitForErCanvasPaint().then(() => {
       if (cancelled || workingReplacementTokenRef.current !== replacementToken) return;
+      // Compare the payload sent to the host before normalization changes source fields or key order.
+      const ownEcho = lastHostEchoRef.current;
+      if (ownEcho?.fileId === fileId && ownEcho.content === JSON.stringify(context.content)) {
+        reportWorkingHistory(getWorkingHistory(ownEcho.content));
+        return;
+      }
       const normalized = normalizeDatabaseDocument(context.content, fallbackName);
       const stored = useDatabaseErStore.getState().documentsByFileId[fileId];
       const content = JSON.stringify(workingDesignContent(normalized));
       const historyAlreadyLoaded = workingHistoryRef.current?.fileId === fileId;
       const history = getWorkingHistory(content);
-      if (
-        lastHostEchoRef.current?.fileId === fileId &&
-        lastHostEchoRef.current.content === content
-      ) {
-        reportWorkingHistory(history);
-        return;
-      }
       if (historyAlreadyLoaded && history.getCurrent() !== content) history.clear(content);
       reportWorkingHistory(history);
       setDocument(fileId, {
@@ -1657,10 +1656,7 @@ export function ERCanvasRenderer({
     externalResourceContentRef.current = context.content;
     if (
       lastHostEchoRef.current?.fileId === fileId &&
-      lastHostEchoRef.current.content ===
-        JSON.stringify(
-          workingDesignContent(normalizeDatabaseDocument(context.content, fallbackName)),
-        )
+      lastHostEchoRef.current.content === JSON.stringify(context.content)
     ) {
       return undefined;
     }
