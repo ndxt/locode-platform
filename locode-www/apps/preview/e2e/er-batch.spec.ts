@@ -122,6 +122,83 @@ async function canvasPositions(page: Page) {
   );
 }
 
+test('Problems groups current members and locates a hidden table without a structure read', async ({
+  page,
+}) => {
+  const state = await backend(page, false, (bundle) => {
+    bundle.metadata.tables = bundle.metadata.tables.filter(
+      (table) => table.tableName !== 'OUTSIDE',
+    );
+    updateFixtureDrift(bundle);
+    const drift = bundle.physicalDrift.tables.find((table) => table.tableName === 'ALREADY')!;
+    drift.status = 'different';
+    bundle.draft.tables.find((table) => table.tableName === 'ORDERS')!.columns = [];
+  });
+  await page.goto('/er-batch-e2e.html');
+  const console = page.getByTestId('host-bottom-panel');
+  await expect(console.getByRole('tab', { name: '问题 3', exact: true })).toBeVisible();
+  const problems = console.getByRole('region', { name: '问题', exact: true });
+  await expect(problems).toContainText('3 张表，3 项问题');
+  await expect(problems.getByRole('row')).toHaveCount(4);
+  await expect(problems).toContainText('元数据缺失');
+  await expect(problems).toContainText('库与元数据不一致');
+  await expect(problems).toContainText('草稿没有字段');
+  await expect(problems).not.toContainText('PHYSICAL_ONLY');
+  await expect(page.locator('.er-table-node[aria-label="OUTSIDE"]')).toHaveCount(0);
+  const reads = () =>
+    state.calls.filter((call) =>
+      [
+        'locode.database.openResourceDraft',
+        'locode.database.enqueueDiffScan',
+        'locode.database.readCachedSchemaBundle',
+        'locode.database.listPhysicalTables',
+      ].includes(call.command),
+    );
+  const before = structuredClone(reads());
+  await problems
+    .getByRole('button', { name: '定位 测试数据库 中的表 OUTSIDE', exact: true })
+    .click();
+  await expect(console.getByRole('tab', { name: '设计', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(
+    page.locator('.react-flow__node.selected .er-table-node[aria-label="OUTSIDE"]'),
+  ).toBeVisible();
+  await console.getByRole('tab', { name: /^问题/ }).click();
+  await page.waitForTimeout(650);
+  expect(reads()).toEqual(before);
+});
+
+test('Problems observes a committed empty field input and clears after local repair', async ({
+  page,
+}) => {
+  const state = await backend(page);
+  await page.goto('/er-batch-e2e.html');
+  await page.locator('.react-flow__node').filter({ hasText: 'ORDERS' }).click();
+  const console = page.getByTestId('host-bottom-panel');
+  const before = state.calls.length;
+  await page.getByRole('button', { name: '新增字段', exact: true }).click();
+  const input = page.locator('.er-table-drawer__rdg input:not([type="checkbox"])');
+  await input.fill('');
+  await console.getByRole('tab', { name: /^问题/ }).click();
+  await expect(console).toContainText('第 2 个字段缺少名称');
+  await expect(console).toContainText('包含未保存修改');
+  await console.getByRole('tab', { name: '设计', exact: true }).click();
+  const emptyCell = page
+    .getByRole('row')
+    .filter({ has: page.getByRole('gridcell', { name: 'string', exact: true }) })
+    .getByRole('gridcell')
+    .nth(1);
+  await emptyCell.dblclick();
+  await input.fill('FIXED_NAME');
+  await console.getByRole('tab', { name: /^问题/ }).click();
+  await expect(console).toContainText('0 张表，0 项问题');
+  expect(
+    state.calls.slice(before).filter((call) => call.command.startsWith('locode.database.')),
+  ).toEqual([]);
+});
+
 test('partial opening reports its concrete read error and retries once without an automatic scan', async ({
   page,
 }) => {

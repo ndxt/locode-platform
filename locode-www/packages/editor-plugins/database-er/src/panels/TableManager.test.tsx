@@ -4,7 +4,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { TableManager } from './TableManager';
 import type { DisplayTableNode, TableNode } from '../types';
 import { DatabaseEditSession, DatabaseEditSessions } from '../edit-sessions';
-import { DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import { collectDraftTableDefinitionIssues, DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import { tableIdentityKey } from '../table-identity';
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
@@ -26,6 +27,66 @@ if (!globalThis.IntersectionObserver) {
 }
 
 describe('TableManager', () => {
+  it('retains incomplete unsaved structure diagnostics across panel unmount and clears after discard', async () => {
+    const sessions = new DatabaseEditSessions(
+      () => new Set(['file']),
+      () => {},
+    );
+    const session = sessions.acquire('file', 'db', 'T');
+    const node: TableNode = {
+      id: 't',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'T',
+        resourceId: 'db',
+        columns: [{ name: 'ID', type: 'long', isPrimaryKey: true }],
+      },
+    };
+    const display = withCompareKinds({
+      ...node,
+      data: {
+        ...node.data,
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+        })),
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    } as DisplayTableNode);
+    const props = {
+      documentNode: node,
+      displayNode: display,
+      editSession: session,
+      onUpdateColumns: () => {},
+      onUpdateTableName: () => {},
+    };
+    const view = render(<TableManager {...props} />);
+    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    const input = screen.getByDisplayValue('NEW_COLUMN');
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const key = tableIdentityKey('db', 'T');
+    await waitFor(() =>
+      expect(
+        collectDraftTableDefinitionIssues({ columns: sessions.getDraftEdits('file').get(key) }),
+      ).toContainEqual({ code: 'missing_column_name', columnIndex: 1 }),
+    );
+    view.unmount();
+    expect(session.structurePending).toBe(true);
+    expect(
+      collectDraftTableDefinitionIssues({ columns: sessions.getDraftEdits('file').get(key) }),
+    ).toContainEqual({ code: 'missing_column_name', columnIndex: 1 });
+    render(<TableManager {...props} />);
+    fireEvent.click(
+      within(screen.getByRole('row', { name: '2 string 100 NULL' })).getAllByRole('gridcell')[0]!,
+    );
+    fireEvent.click(screen.getByRole('button', { name: '撤销', exact: true }));
+    await waitFor(() => expect(sessions.getDraftEdits('file').size).toBe(0));
+  });
   it('opens the existing publish preview from DDL and requires saved structure first', async () => {
     const node: TableNode = {
       id: 'ddl',

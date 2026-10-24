@@ -10,6 +10,12 @@ import {
 import { serializeDesignDocument } from '../design-document-save';
 import type { DatabaseEditSessions } from '../edit-sessions';
 import {
+  buildDatabaseProblemsReport,
+  type DatabaseProblemLocateResult,
+  type DatabaseProblems,
+  type DatabaseTableProblems,
+} from '../database-problems';
+import {
   DatabaseDesignPortal,
   DATABASE_DESIGN_TAB_ID,
   type DatabaseDesignPanels,
@@ -27,7 +33,14 @@ import {
 } from './TableBatchPatchPanel';
 import { DesignResourcePicker } from './DesignResourcePicker';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from '../table-identity';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { Dropdown, Modal } from 'antd';
 import {
   ReactFlow,
@@ -176,6 +189,7 @@ import '../styles/er.css';
 
 export interface ERCanvasRendererProps {
   editSessions?: DatabaseEditSessions | undefined;
+  problems?: DatabaseProblems | undefined;
   designPanels: DatabaseDesignPanels;
   context: CanvasRendererRenderContext;
 }
@@ -189,6 +203,8 @@ const ER_EDGE_TYPES = {
 };
 
 const FIT_VIEW_MAX_ZOOM = 1;
+const subscribeToNoEdits = () => () => {};
+const noEditRevision = () => 0;
 
 function workingDesignContent(document: DatabaseERDocument): Record<string, unknown> {
   return document.docId || document.tableDesignSource
@@ -530,10 +546,22 @@ function validateNewDraftTableForm(
   return undefined;
 }
 
-export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanvasRendererProps) {
+export function ERCanvasRenderer({
+  context,
+  editSessions,
+  designPanels,
+  problems,
+}: ERCanvasRendererProps) {
   const locale = useErLocale();
   const fileId = context.file.id ?? '';
   const hasFileId = fileId.length > 0;
+  const activeProblemFileIdRef = useRef(fileId);
+  activeProblemFileIdRef.current = fileId;
+  const editRevision = useSyncExternalStore(
+    editSessions?.subscribe ?? subscribeToNoEdits,
+    editSessions?.getRevision ?? noEditRevision,
+    editSessions?.getRevision ?? noEditRevision,
+  );
   const fallbackName = context.file.name ?? '未命名数据库';
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const reactFlowInstance = useRef<ReactFlowInstance<
@@ -1001,6 +1029,47 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const isPreparingGraph =
     hasFileId && initializedGraphFileId !== fileId && !isMockDatabaseDocument(document);
   const deferDisplayNodes = shouldDeferDisplayCompare || isPreparingGraph;
+  const problemsReport = useMemo(() => {
+    if (!problems) return undefined;
+    const draftEdits = new Map<string, readonly unknown[]>(
+      [...(editSessions?.getDraftEdits(fileId) ?? [])].map(([key, rows]) => [
+        key,
+        rows.filter(
+          (row) =>
+            !row ||
+            typeof row !== 'object' ||
+            !('__editStatus' in row) ||
+            row.__editStatus !== 'deleted',
+        ),
+      ]),
+    );
+    const loadState = resourceLoadState?.fileId === fileId ? resourceLoadState : undefined;
+    return buildDatabaseProblemsReport({
+      document,
+      compareResult,
+      draftEdits,
+      readStatus:
+        loadState?.status === 'error'
+          ? 'error'
+          : deferDisplayNodes || loadState?.status === 'loading'
+            ? 'loading'
+            : 'ready',
+      message: loadState?.message,
+    });
+  }, [
+    problems,
+    document,
+    compareResult,
+    editSessions,
+    editRevision,
+    fileId,
+    resourceLoadState,
+    deferDisplayNodes,
+    locale,
+  ]);
+  useEffect(() => {
+    if (hasFileId && problemsReport) problems?.updateReport(fileId, problemsReport);
+  }, [fileId, hasFileId, problems, problemsReport]);
   const editableVisibleGraph = useMemo(
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
@@ -2401,7 +2470,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
   const focusTableNodeInVisibleArea = useCallback(
     async (
       nodeId: string,
-      options: { select?: boolean; requestId?: number } = {},
+      options: { select?: boolean; requestId?: number; canFocus?: () => boolean } = {},
     ): Promise<'focused' | 'not-found' | 'superseded'> => {
       const requestId = options.requestId ?? tableFocusRequestIdRef.current + 1;
       if (options.requestId === undefined) {
@@ -2423,7 +2492,7 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
 
       for (let frame = 0; frame < 16; frame += 1) {
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-        if (tableFocusRequestIdRef.current !== requestId) {
+        if (tableFocusRequestIdRef.current !== requestId || options.canFocus?.() === false) {
           return 'superseded';
         }
         if (selectedNodeIdRef.current !== nodeId) {
@@ -2474,6 +2543,58 @@ export function ERCanvasRenderer({ context, editSessions, designPanels }: ERCanv
     },
     [openDesignPanel, setViewportImmediately, viewportSize.height, viewportSize.width],
   );
+
+  const locateProblemTableRef = useRef<
+    (
+      table: DatabaseTableProblems,
+      ownerFileId: string,
+      lifecycle: number,
+    ) => Promise<DatabaseProblemLocateResult>
+  >(async () => 'unavailable');
+  locateProblemTableRef.current = async (table, ownerFileId, lifecycle) => {
+    if (
+      ownerFileId !== activeProblemFileIdRef.current ||
+      rendererLifecycleRef.current !== lifecycle
+    )
+      return 'cancelled';
+    const requestId = ++tableFocusRequestIdRef.current;
+    const isCurrent = () =>
+      ownerFileId === activeProblemFileIdRef.current &&
+      rendererLifecycleRef.current === lifecycle &&
+      tableFocusRequestIdRef.current === requestId;
+    const findNode = () => latestDocumentRef.current.nodes.find((node) => node.id === table.nodeId);
+    if (!findNode()) return 'not-found';
+    if (selectedNodeIdRef.current !== table.nodeId && dataLeaveGuard.current) {
+      if (!(await dataLeaveGuard.current()) || !isCurrent()) return 'cancelled';
+    }
+    if (!isCurrent()) return 'cancelled';
+    const node = findNode();
+    if (!node) return 'not-found';
+
+    // Local diagnostics already identify a document member. Reveal it without the
+    // external-target path, whose member refresh and Diff serve a different purpose.
+    setTableSearchText('');
+    setDatabaseFilter(node.data.resourceId ?? '');
+    setSelectedGroup(ownerFileId, ALL_DATABASE_GROUP_ID);
+    selectedNodeIdRef.current = node.id;
+    setSelectedNodeId(node.id);
+    setSelectedRelationEdgeId(null);
+    setFocusedCompareTable(ownerFileId, node.data.tableName);
+    const outcome = await focusTableNodeInVisibleArea(node.id, {
+      requestId,
+      canFocus: () => isCurrent() && Boolean(findNode()),
+    });
+    if (!isCurrent()) return 'cancelled';
+    if (!findNode() || outcome === 'not-found') return 'not-found';
+    return outcome === 'focused' ? 'located' : 'cancelled';
+  };
+  useEffect(() => {
+    if (!hasFileId || !problems) return;
+    const lifecycle = rendererLifecycleRef.current;
+    return problems.registerLocator(fileId, (table) =>
+      locateProblemTableRef.current(table, fileId, lifecycle),
+    );
+  }, [fileId, hasFileId, problems]);
 
   const handleHoverColumn = useCallback((nodeId: string, columnName: string | null) => {
     if (isCanvasInteractingRef.current) {

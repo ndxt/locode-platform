@@ -56,12 +56,19 @@ function cloneSchemaColumn<T extends Pick<SchemaColumnSnapshot, 'raw' | 'referen
 }
 
 export function cloneSchemaTable<
-  T extends { position: { x: number; y: number }; columns: SchemaColumnSnapshot[] },
+  T extends {
+    position: { x: number; y: number };
+    columns: SchemaColumnSnapshot[];
+    definitionIssues?: DraftTableSnapshot['definitionIssues'];
+  },
 >(table: T): T {
   return {
     ...table,
     position: { ...table.position },
     columns: table.columns.map(cloneSchemaColumn),
+    ...(table.definitionIssues
+      ? { definitionIssues: table.definitionIssues.map((issue) => ({ ...issue })) }
+      : {}),
   };
 }
 

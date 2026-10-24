@@ -3,6 +3,7 @@ import type { DatabaseDraftIndex } from '@shenbi/schema';
 import {
   normalizeDatabaseDraftIndexes,
   assertDatabaseDraftReadback,
+  collectDraftTableDefinitionIssues,
   DATABASE_FIELD_TYPES,
 } from '@shenbi/schema';
 import {
@@ -656,12 +657,11 @@ function normalizeColumnLength(
   return parseColumnTypeArgs(pickString(value, ['columnType', 'type', 'fieldType']))[0];
 }
 
-function normalizeSourceColumnBase(
+function readSourceColumnDefinition(
   value: Record<string, unknown>,
   source: 'physical' | 'metadata' | 'draft',
-  options: { includeBackendAliases?: boolean } = {},
+  includeBackendAliases = true,
 ) {
-  const includeBackendAliases = options.includeBackendAliases !== false;
   const name = pickString(
     value,
     includeBackendAliases ? ['columnName', 'name', 'propertyName', 'fieldName'] : ['name'],
@@ -673,6 +673,16 @@ function normalizeSourceColumnBase(
       : includeBackendAliases
         ? formatLogicalColumnType(value)
         : pickString(value, ['type']);
+  return { name, type };
+}
+
+function normalizeSourceColumnBase(
+  value: Record<string, unknown>,
+  source: 'physical' | 'metadata' | 'draft',
+  options: { includeBackendAliases?: boolean } = {},
+) {
+  const includeBackendAliases = options.includeBackendAliases !== false;
+  const { name, type } = readSourceColumnDefinition(value, source, includeBackendAliases);
   if (!name || !type) {
     return undefined;
   }
@@ -855,10 +865,12 @@ function cloneShallowPhysicalTable(table: PhysicalTableSnapshot): PhysicalTableS
   };
 }
 
-function extractTableStructColumns(value: Record<string, unknown>): unknown[] | undefined {
+function extractTableStructColumns(
+  value: Record<string, unknown>,
+): { columns: unknown[]; complete: boolean } | undefined {
   const metadataJson = pickRecord(value, ['metadataJson', 'metadata', 'tableJson']);
   const tableInfo = pickRecord(value, ['tableInfo']);
-  let emptyColumns: unknown[] | undefined;
+  let emptyColumns: { columns: unknown[]; complete: boolean } | undefined;
   for (const payload of [metadataJson?.columns, tableInfo?.columns, value.columns]) {
     const hasList =
       Array.isArray(payload) ||
@@ -866,8 +878,9 @@ function extractTableStructColumns(value: Record<string, unknown>): unknown[] | 
         ['list', 'objList', 'records'].some((key) => Array.isArray(payload[key])));
     if (!hasList) continue;
     const columns = extractList<unknown>(payload);
-    if (columns.length > 0) return columns;
-    emptyColumns = columns;
+    const result = { columns, complete: !isSchemaListIncomplete(payload, columns.length) };
+    if (columns.length > 0) return result;
+    emptyColumns = result;
   }
   return emptyColumns;
 }
@@ -924,7 +937,23 @@ function normalizeTableStructDetail(
   }
 
   const tableId = pickString(value, ['tableId', 'id']) ?? fallback.tableId;
-  const rawColumns = extractTableStructColumns(value);
+  const rawColumnRead = extractTableStructColumns(value);
+  const rawColumns = rawColumnRead?.columns;
+  const tableType = pickString(value, ['tableType']);
+  const definitionIssues = collectDraftTableDefinitionIssues({
+    columns: rawColumns?.map((column) =>
+      isRecord(column)
+        ? {
+            ...readSourceColumnDefinition(column, 'draft'),
+            // A property name is not evidence that the draft supplied a column code.
+            name: pickString(column, ['columnName', 'name']),
+            isPrimaryKey: pickBoolean(column, ['primaryKey', 'isPrimaryKey']),
+          }
+        : column,
+    ),
+    ...(tableType ? { tableType } : {}),
+    complete: rawColumnRead?.complete ?? false,
+  });
   const columns = (rawColumns ?? [])
     .map((column) => normalizeDraftColumn(column))
     .filter((column): column is DraftColumnSnapshot => Boolean(column));
@@ -965,6 +994,7 @@ function normalizeTableStructDetail(
     ...(tableComment ? { tableComment } : {}),
     position,
     columns,
+    definitionIssues,
     ...(publishStatus ? { publishStatus } : {}),
   };
 }

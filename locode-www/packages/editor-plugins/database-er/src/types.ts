@@ -1,5 +1,5 @@
 import type { DatabaseDesignResource } from './table-identity';
-import type { DatabaseDraftIndex } from '@shenbi/schema';
+import type { DatabaseDraftIndex, DraftTableDefinitionIssue } from '@shenbi/schema';
 import type { Edge, Node } from '@xyflow/react';
 import type {
   MetadataColumnAutoCreateCondition,
@@ -300,6 +300,7 @@ export interface TablePropertyValues extends TableBusinessProperties {
 
 export interface DraftTableSnapshot extends TableBusinessProperties {
   readStatus?: SchemaReadStatus;
+  definitionIssues?: DraftTableDefinitionIssue[];
   resourceId?: string;
   id: string;
   draftFingerprint?: string;

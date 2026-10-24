@@ -1227,6 +1227,7 @@ describe('database resources adapters', () => {
       tableLabelName: '用户表',
       position: { x: 80, y: 80 },
       publishStatus: 'W',
+      definitionIssues: [],
       columns: [
         expect.objectContaining({
           name: 'user_code',
@@ -1561,6 +1562,7 @@ describe('database resources adapters', () => {
           tableLabelName: '客户',
           tableComment: '客户草稿表',
           position: { x: 80, y: 80 },
+          definitionIssues: [],
           columns: [
             {
               name: 'CUSTOMER_ID',
@@ -1584,6 +1586,7 @@ describe('database resources adapters', () => {
           tableName: 'ORDERS',
           tableComment: '订单草稿表',
           position: { x: 440, y: 80 },
+          definitionIssues: [{ code: 'missing_primary_key' }],
           columns: [
             {
               name: 'ORDER_ID',
@@ -2445,6 +2448,7 @@ describe('database resources adapters', () => {
       );
       expect(table?.columns).toEqual([]);
       expect(table?.readStatus === 'incomplete').toBe(incomplete);
+      expect(table?.definitionIssues).toEqual(incomplete ? [] : [{ code: 'no_columns' }]);
       expect(request).toHaveBeenCalledTimes(2);
       expect(request).toHaveBeenNthCalledWith(1, '/res/table/list/quality-empty-draft', {
         captureDatabaseGeneration: 'quality-empty-draft',
@@ -2466,9 +2470,120 @@ describe('database resources adapters', () => {
         );
         expect(recovered?.readStatus).not.toBe('incomplete');
         expect(recovered?.columns).toEqual([]);
+        expect(recovered?.definitionIssues).toEqual([{ code: 'no_columns' }]);
         expect(request).toHaveBeenCalledTimes(4);
         expect(request.mock.calls.slice(2)).toEqual(request.mock.calls.slice(0, 2));
       }
+    },
+  );
+
+  it('retains raw draft definition errors before malformed columns are filtered without extra reads', async () => {
+    const rawColumns = [
+      { columnName: 'ID', fieldType: 'string', primaryKey: 'Y' },
+      { columnName: ' ', fieldType: 'string' },
+      { columnName: 'NO_TYPE' },
+      { columnName: 'id', fieldType: 'string' },
+      null,
+      { columnName: '', propertyName: 'PROPERTY_ALIAS', fieldType: 'string' },
+    ];
+    const before = JSON.stringify(rawColumns);
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ objList: [{ tableId: 'raw-draft', tableName: 'T' }] })
+      .mockResolvedValueOnce({
+        tableId: 'raw-draft',
+        tableName: 'T',
+        metadataJson: { columns: rawColumns },
+      });
+    const table = await readLocodeDatabaseDraftTableSchema(
+      { request } as unknown as LocodeApiClient,
+      { serviceId: 'quality-raw-draft', serviceName: 'quality' },
+      { tableName: 'T' },
+    );
+    expect(table?.columns.map((column) => column.name)).toEqual(['ID', 'id', 'PROPERTY_ALIAS']);
+    expect(table?.readStatus).toBe('incomplete');
+    expect(table?.definitionIssues).toEqual([
+      { code: 'missing_column_name', columnIndex: 1 },
+      { code: 'missing_column_type', columnIndex: 2, columnName: 'NO_TYPE' },
+      { code: 'duplicate_column_name', columnIndex: 3, columnName: 'id' },
+      { code: 'missing_column_name', columnIndex: 4 },
+      { code: 'missing_column_type', columnIndex: 4 },
+      { code: 'missing_column_name', columnIndex: 5 },
+    ]);
+    expect(JSON.stringify(rawColumns)).toBe(before);
+    expect(request.mock.calls).toEqual([
+      [
+        '/res/table/list/quality-raw-draft',
+        {
+          captureDatabaseGeneration: 'quality-raw-draft',
+          query: { tableName: 'T', pageNo: 1, pageSize: 10 },
+        },
+      ],
+      ['/res/table/raw-draft'],
+    ]);
+  });
+
+  it.each([
+    { columns: [], issues: [] },
+    { columns: [{ columnName: 'ID', fieldType: 'string' }], issues: [] },
+    {
+      columns: [{ columnName: 'NO_TYPE' }],
+      issues: [{ code: 'missing_column_type', columnIndex: 0, columnName: 'NO_TYPE' }],
+    },
+  ])(
+    'uses existing column pagination facts to avoid absent-definition claims: $columns',
+    async (entry) => {
+      const request = vi.fn().mockResolvedValue({
+        tableId: 'partial-definition',
+        tableName: 'T',
+        serviceId: 'quality-definitions',
+        metadataJson: {
+          columns: { objList: entry.columns, pageDesc: { pageNo: 1, totalRows: 2 } },
+        },
+      });
+      const result = await readLocodeDatabaseDraftTableById(
+        { request } as unknown as LocodeApiClient,
+        { tableId: 'partial-definition' },
+      );
+      expect(result?.draft.definitionIssues).toEqual(entry.issues);
+      expect(request.mock.calls).toEqual([
+        ['/res/table/partial-definition', { captureDatabaseGeneration: 'table-owner' }],
+      ]);
+    },
+  );
+
+  it.each([
+    { tableType: 'T', columns: [], issues: [{ code: 'no_columns' }] },
+    { tableType: 'V', columns: [], issues: [] },
+    {
+      tableType: 'T',
+      columns: [{ columnName: 'ID', fieldType: 'integer', autoIncrement: true }],
+      issues: [{ code: 'missing_primary_key' }],
+    },
+    {
+      tableType: 'V',
+      columns: [{ columnName: 'ID', fieldType: 'integer', autoIncrement: true }],
+      issues: [],
+    },
+  ])(
+    'derives actual draft definition facts for $tableType without metadata reads',
+    async (entry) => {
+      const request = vi.fn().mockResolvedValue({
+        tableId: 'definition-draft',
+        tableName: 'T',
+        serviceId: 'quality-definitions',
+        tableType: entry.tableType,
+        metadataJson: { columns: entry.columns },
+      });
+      const result = await readLocodeDatabaseDraftTableById(
+        { request } as unknown as LocodeApiClient,
+        { tableId: 'definition-draft' },
+      );
+      expect(result?.draft.definitionIssues).toEqual(entry.issues);
+      expect(result?.draft.readStatus).not.toBe('incomplete');
+      expect(request.mock.calls).toEqual([
+        ['/res/table/definition-draft', { captureDatabaseGeneration: 'table-owner' }],
+      ]);
     },
   );
 

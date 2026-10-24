@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { collectTableDesignStructureIssues } from './table-design-structure';
+import {
+  collectDraftTableDefinitionIssues,
+  collectTableDesignStructureIssues,
+} from './table-design-structure';
 
 const envelope = () => ({
   type: 'database-er-module-table-design',
@@ -28,6 +31,82 @@ const envelope = () => ({
     tableIds: ['local-canvas'],
   },
   extension: { untouched: true },
+});
+
+describe('draft table definition diagnostics', () => {
+  it('distinguishes confirmed empty tables from views and unread column collections', () => {
+    expect(collectDraftTableDefinitionIssues({ columns: [] })).toEqual([{ code: 'no_columns' }]);
+    expect(collectDraftTableDefinitionIssues({ columns: [], tableType: 'V' })).toEqual([]);
+    expect(collectDraftTableDefinitionIssues({ columns: [], complete: false })).toEqual([]);
+    for (const columns of [undefined, null, {}])
+      expect(collectDraftTableDefinitionIssues({ columns })).toEqual([]);
+  });
+
+  it('accepts composite primary keys but does not infer a primary key from identity generation', () => {
+    expect(
+      collectDraftTableDefinitionIssues({
+        columns: [
+          { name: 'TENANT', type: 'string', isPrimaryKey: true },
+          { name: 'ID', type: 'integer', isPrimaryKey: true },
+        ],
+      }),
+    ).toEqual([]);
+    const columns = [{ name: 'ID', type: 'integer', autoIncrement: true }];
+    expect(collectDraftTableDefinitionIssues({ columns })).toEqual([
+      { code: 'missing_primary_key' },
+    ]);
+    expect(collectDraftTableDefinitionIssues({ columns, tableType: 'V' })).toEqual([]);
+    expect(collectDraftTableDefinitionIssues({ columns, complete: false })).toEqual([]);
+  });
+
+  it('retains individual malformed row facts and normalized duplicates without rewriting input', () => {
+    const columns = [
+      { name: 'ID', type: 'string', isPrimaryKey: true },
+      { name: ' ', type: 'string' },
+      { name: 'MISSING_TYPE' },
+      { name: 'id', type: 'string' },
+      null,
+    ];
+    const before = JSON.stringify(columns);
+    const expected = [
+      { code: 'missing_column_name', columnIndex: 1 },
+      { code: 'missing_column_type', columnIndex: 2, columnName: 'MISSING_TYPE' },
+      { code: 'duplicate_column_name', columnIndex: 3, columnName: 'id' },
+      { code: 'missing_column_name', columnIndex: 4 },
+      { code: 'missing_column_type', columnIndex: 4 },
+    ];
+    expect(collectDraftTableDefinitionIssues({ columns })).toEqual(expected);
+    expect(collectDraftTableDefinitionIssues({ columns, complete: false, tableType: 'V' })).toEqual(
+      expected,
+    );
+    expect(JSON.stringify(columns)).toBe(before);
+  });
+
+  it('leaves the existing save gate and its canonical-column diagnostics unchanged', () => {
+    const value = envelope();
+    value.tables[0]!.sources.draft.columns = [];
+    expect(collectTableDesignStructureIssues(value)).toEqual([]);
+    value.tables[0]!.sources.draft.columns = [
+      { name: 'ID' },
+      { name: 'id', type: 'string' },
+      { name: 'ID', type: 'integer' },
+    ] as never;
+    expect(collectTableDesignStructureIssues(value)).toEqual([
+      {
+        code: 'TABLE_DESIGN_STRUCTURE_INVALID',
+        target: 'tables[0].sources.draft.columns[0]',
+        message:
+          'Source columns use canonical ColumnDef name/type; live input aliases are not snapshots.',
+      },
+      {
+        code: 'TABLE_DESIGN_STRUCTURE_INVALID',
+        target: 'tables[0].sources.draft.columns[2]',
+        message: 'Normalized column names must be unique.',
+      },
+    ]);
+    value.tables[0]!.sources.draft.columns = [{ name: 'ID', type: 'string' }] as never;
+    expect(collectTableDesignStructureIssues(value)).toEqual([]);
+  });
 });
 
 describe('current tableDesign source structure', () => {

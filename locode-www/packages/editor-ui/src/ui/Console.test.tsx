@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type {
+  BottomPanelTabRenderContext,
+  PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
 import { DEFAULT_GATEWAY_DEBUG_DRAFT, useExecutionStore } from '../store/executionStore';
@@ -36,6 +39,45 @@ function resetStores() {
 describe('Console', () => {
   beforeEach(() => {
     resetStores();
+  });
+
+  it('passes only existing current-file diagnostics to contributed problems content and badge', () => {
+    const diagnostic = {
+      id: 'generic-file-error',
+      level: 'error' as const,
+      code: 'INVALID_FILE',
+      message: '保留的文件问题',
+      file: { id: 'db-1', type: 'db' },
+      chain: { reference: '', scope: 'file', page: 'db-1' },
+    };
+    useDiagnosticStore.getState().replaceFileDiagnostics('db-1', { generic: [diagnostic] });
+    useDiagnosticStore.getState().replaceFileDiagnostics('other-db', {
+      generic: [
+        {
+          ...diagnostic,
+          id: 'other-error',
+          file: { id: 'other-db', type: 'db' },
+        },
+      ],
+    });
+    const renderProblems = vi.fn((context: BottomPanelTabRenderContext) => (
+      <div>{context.diagnostics?.[0]?.message}</div>
+    ));
+    const badgeCount = vi.fn(
+      (context: BottomPanelTabRenderContext) => context.diagnostics?.length ?? 0,
+    );
+    render(
+      <Console
+        activeFile={{ fileId: 'db-1', fileType: 'db' }}
+        panelContext={{ file: { id: 'db-1', type: 'db' } }}
+        selectedTab="problems"
+        tabs={[{ id: 'problems', label: '问题', render: renderProblems, badgeCount }]}
+      />,
+    );
+    expect(screen.getByRole('tab', { name: '问题 1' })).toBeInTheDocument();
+    expect(screen.getByText('保留的文件问题')).toBeInTheDocument();
+    expect(renderProblems.mock.calls.at(-1)?.[0].diagnostics).toEqual([diagnostic]);
+    expect(badgeCount.mock.calls.at(-1)?.[0].diagnostics).toEqual([diagnostic]);
   });
 
   it('没有活动文件和插件标签时只展示文件资源', () => {
@@ -150,7 +192,7 @@ describe('Console', () => {
       />,
     );
     expect(screen.getByText('后台接口日志')).toBeInTheDocument();
-    expect(renderLogs).toHaveBeenCalledWith(context);
+    expect(renderLogs).toHaveBeenCalledWith({ ...context, diagnostics: [] });
     expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
     expect(screen.queryByText('超时')).not.toBeInTheDocument();
   });

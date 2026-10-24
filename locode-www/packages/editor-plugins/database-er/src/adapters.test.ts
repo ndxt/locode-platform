@@ -1,9 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { createDatabaseSchemaBundle, syncDocumentWithSchemaBundle } from './adapters';
+import {
+  cloneDraftDatabaseSnapshot,
+  createDatabaseSchemaBundle,
+  syncDocumentWithSchemaBundle,
+} from './adapters';
 import { buildDisplayNodes, compareDatabaseSchemas } from './compare';
 import { createEmptyDatabaseDocument } from './document';
 
 describe('database schema adapters', () => {
+  it('isolates runtime draft definition facts when cloning a snapshot', () => {
+    const source = {
+      id: 'db',
+      name: 'db',
+      tables: [
+        {
+          id: 'draft',
+          tableName: 'BROKEN',
+          position: { x: 0, y: 0 },
+          columns: [],
+          definitionIssues: [{ code: 'missing_column_name' as const, columnIndex: 1 }],
+        },
+      ],
+    };
+    const snapshot = cloneDraftDatabaseSnapshot(source);
+    snapshot.tables[0]!.definitionIssues![0]!.columnIndex = 9;
+    expect(source.tables[0]!.definitionIssues[0]!.columnIndex).toBe(1);
+  });
+
   it('projects complete table properties and uppercase field codes without rewriting source values', () => {
     const table = {
       id: 'draft',

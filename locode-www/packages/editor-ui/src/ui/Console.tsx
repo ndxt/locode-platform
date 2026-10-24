@@ -89,6 +89,10 @@ export function Console({
     return getPresentedFileDiagnostics(activeFile.fileId, activeFile.fileType);
   }, [activeFile?.fileId, activeFile?.fileType, diagnosticFiles]);
   const problemCount = currentFileDiagnostics.length;
+  const tabContext = React.useMemo(
+    () => ({ ...panelContext, diagnostics: currentFileDiagnostics }),
+    [panelContext, currentFileDiagnostics],
+  );
   const previousExecution = React.useRef({
     isRunning: false,
     lastResult: null as typeof lastResult,
@@ -143,7 +147,7 @@ export function Console({
           {visibleTabIds.map((id) => {
             const contribution = tabs.find((tab) => tab.id === id);
             const label = contribution
-              ? [contribution.label, contribution.statusText?.(panelContext)]
+              ? [contribution.label, contribution.statusText?.(tabContext)]
                   .filter(Boolean)
                   .join(' · ')
               : i18n.t(`console.${id}`, { ns: 'editorUi' });
@@ -152,7 +156,7 @@ export function Console({
                 key={id}
                 label={label}
                 count={
-                  contribution?.badgeCount?.(panelContext) ??
+                  contribution?.badgeCount?.(tabContext) ??
                   (id === 'problems' ? problemCount : undefined)
                 }
                 active={activeTab === id}
@@ -197,7 +201,7 @@ export function Console({
             ) : null}
             <div className="min-h-0 flex-1">
               {contributed ? (
-                contributed.render(panelContext)
+                contributed.render(tabContext)
               ) : (
                 <div className="p-3 text-[12px] text-text-secondary">
                   {t('console.logsUnavailable')}
@@ -206,7 +210,7 @@ export function Console({
             </div>
           </div>
         ) : contributed ? (
-          contributed.render(panelContext)
+          contributed.render(tabContext)
         ) : activeTab === 'problems' ? (
           <ProblemsPanel
             diagnostics={currentFileDiagnostics}

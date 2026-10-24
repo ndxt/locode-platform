@@ -3,7 +3,9 @@
 .theme-light .er-design-details,
 .theme-webstorm-light .er-design-details,
 .theme-light .er-table-operations,
-.theme-webstorm-light .er-table-operations {
+.theme-webstorm-light .er-table-operations,
+.theme-light .er-problems,
+.theme-webstorm-light .er-problems {
   --er-node-bg: #ffffff;
   --er-node-border: #8ba7d8;
   --er-node-border-selected: #4f7dff;
@@ -97,7 +99,11 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-design-details,
 .theme-dark .er-table-operations,
 .theme-cursor .er-table-operations,
 .theme-webstorm-dark .er-table-operations,
-html:not(.theme-light):not(.theme-webstorm-light) .er-table-operations {
+html:not(.theme-light):not(.theme-webstorm-light) .er-table-operations,
+.theme-dark .er-problems,
+.theme-cursor .er-problems,
+.theme-webstorm-dark .er-problems,
+html:not(.theme-light):not(.theme-webstorm-light) .er-problems {
   --er-node-bg: #2b2f37;
   --er-node-border: #4f66a3;
   --er-node-border-selected: #76a0ff;

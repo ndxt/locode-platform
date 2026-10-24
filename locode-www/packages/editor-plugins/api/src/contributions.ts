@@ -254,6 +254,8 @@ export interface InspectorTabContribution extends LabeledRenderContribution<Insp
 export interface BottomPanelTabRenderContext {
   file?: FileContributionContext;
   environment?: PluginEnvironmentContext;
+  /** Current file diagnostics already presented by the host; reading them never triggers validation. */
+  diagnostics?: readonly EditorDiagnostic[];
 }
 
 export interface BottomPanelTabContribution extends LabeledRenderContribution<BottomPanelTabRenderContext> {

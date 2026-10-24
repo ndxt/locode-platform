@@ -5,11 +5,59 @@ export interface TableDesignStructureIssue {
   message: string;
 }
 
+export interface DraftTableDefinitionIssue {
+  code:
+    | 'no_columns'
+    | 'missing_primary_key'
+    | 'missing_column_name'
+    | 'missing_column_type'
+    | 'duplicate_column_name';
+  columnIndex?: number;
+  columnName?: string;
+}
+
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 function text(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0 && value === value.trim();
+}
+
+function inspectColumnDefinition(value: unknown, names: Set<string>) {
+  const name = record(value) && text(value.name) ? value.name : undefined;
+  const type = record(value) && text(value.type) ? value.type : undefined;
+  let duplicate = false;
+  // Only complete canonical definitions participate in the existing structure gate's uniqueness rule.
+  if (name && type) {
+    const normalizedName = name.toUpperCase();
+    duplicate = names.has(normalizedName);
+    names.add(normalizedName);
+  }
+  return { name, type, duplicate };
+}
+
+/** Draft diagnostics only; this does not change the document structure/save gate. */
+export function collectDraftTableDefinitionIssues(input: {
+  columns: unknown;
+  tableType?: string;
+  complete?: boolean;
+}): DraftTableDefinitionIssue[] {
+  if (!Array.isArray(input.columns)) return [];
+  const issues: DraftTableDefinitionIssue[] = [];
+  const names = new Set<string>();
+  input.columns.forEach((column, columnIndex) => {
+    const definition = inspectColumnDefinition(column, names);
+    const target = { columnIndex, ...(definition.name ? { columnName: definition.name } : {}) };
+    if (!definition.name) issues.push({ code: 'missing_column_name', ...target });
+    if (!definition.type) issues.push({ code: 'missing_column_type', ...target });
+    if (definition.duplicate) issues.push({ code: 'duplicate_column_name', ...target });
+  });
+  if (input.complete !== false && input.tableType?.trim().toUpperCase() !== 'V') {
+    if (input.columns.length === 0) issues.push({ code: 'no_columns' });
+    else if (!input.columns.some((column) => record(column) && column.isPrimaryKey === true))
+      issues.push({ code: 'missing_primary_key' });
+  }
+  return issues;
 }
 
 export function collectTableDesignStructureIssues(value: unknown): TableDesignStructureIssue[] {
@@ -78,16 +126,15 @@ export function collectTableDesignStructureIssues(value: unknown): TableDesignSt
       const names = new Set<string>();
       source.columns.forEach((column, columnIndex) => {
         const columnTarget = `${target}.sources.${kind}.columns[${columnIndex}]`;
-        if (!record(column) || !text(column.name) || !text(column.type)) {
+        const definition = inspectColumnDefinition(column, names);
+        if (!record(column) || !definition.name || !definition.type) {
           fail(
             columnTarget,
             'Source columns use canonical ColumnDef name/type; live input aliases are not snapshots.',
           );
           return;
         }
-        const name = column.name.toUpperCase();
-        if (names.has(name)) fail(columnTarget, 'Normalized column names must be unique.');
-        names.add(name);
+        if (definition.duplicate) fail(columnTarget, 'Normalized column names must be unique.');
         for (const alias of [
           'columnName',
           'fieldLabelName',
