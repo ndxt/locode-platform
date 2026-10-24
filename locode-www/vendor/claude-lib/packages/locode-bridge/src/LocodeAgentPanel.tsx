@@ -20,7 +20,7 @@ import {
   isAgentEngineId,
   type AgentEngineId,
 } from '@shenbi/agent-runtime';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { FileProblemsPage, PluginContext } from '@shenbi/editor-plugin-api';
 import { toWorkspaceRelativePath } from '@shenbi/editor-core';
 import {
   ChatPanel,
@@ -950,6 +950,11 @@ export function LocodeAgentPanel({
           await refreshWorkspaceFiles();
         },
         prepareArtifactStage: (scope) => workspace.prepareArtifactStage(scope),
+        readFileProblems: async (request) => {
+          const execute = pluginContextRef.current.commands?.execute;
+          if (!execute) throw new Error('Locode command service is unavailable.');
+          return (await execute('workspace.readProblems', request)) as FileProblemsPage;
+        },
         reconcileCommittedArtifacts: (fileIds) => workspace.reconcileCommittedArtifacts(fileIds),
         resolveArtifactReference: (path, source, requireSynced) =>
           workspace.resolveArtifactReference(path, source, requireSynced),

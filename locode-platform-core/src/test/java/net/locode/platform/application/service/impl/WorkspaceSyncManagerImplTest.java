@@ -30,6 +30,8 @@ class WorkspaceSyncManagerImplTest {
         manager = new WorkspaceSyncManagerImpl();
         WorkspaceGateTestFixture.attach(manager);
         documents = Mockito.mock(ApplicationDocumentManager.class);
+        Mockito.when(documents.saveWorkspaceDocument(Mockito.any(), Mockito.anyString()))
+                .thenAnswer(call -> call.getArgument(0));
         workspace = new ApplicationDocument();
         workspace.setDocContent("{\"workspaceSync\":{\"mode\":\"v2\",\"revision\":\"0\"}}");
         Mockito.when(documents.lockDocument("app", null, "workspace", null)).thenReturn(workspace);
@@ -215,6 +217,7 @@ class WorkspaceSyncManagerImplTest {
     void documentCommitSavesContentAndWorkspaceReferenceWithTheSameIdentity() {
         JSONObject result = manager.commit("app", command("requirement"), user);
         Assertions.assertEquals("committed", result.getString("status"));
+        Assertions.assertEquals("", result.getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
         ArgumentCaptor<ApplicationDocument> draft = ArgumentCaptor.forClass(ApplicationDocument.class);
         Mockito.verify(documents).saveWorkspaceDocument(draft.capture(), Mockito.eq("author"));
         Assertions.assertEquals("0123456789abcdef0123456789abcdef", draft.getValue().getDocId());
@@ -225,6 +228,34 @@ class WorkspaceSyncManagerImplTest {
         JSONObject node = JSON.parseObject(content.getValue()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0);
         Assertions.assertEquals(draft.getValue().getDocId(), node.getString("remoteId"));
         Assertions.assertEquals("requirement", node.getString("docType"));
+        Assertions.assertEquals("", node.getString("remoteModuleId"));
+    }
+
+    @Test
+    void documentReceiptUsesTheIndependentSavedEntityModuleWithoutChangingTheRequest() {
+        WorkspaceSyncCommitCommand request = command("ontology");
+        WorkspaceSyncOperation operation = request.getOperations().get(0);
+        operation.setFileType("ontology");
+        operation.getNode().put("fileType", "ontology");
+        operation.setDraft(JSONObject.of("docContent", "{\"scope\":{\"moduleId\":\"module-sales\"}}"));
+        ApplicationDocument saved = new ApplicationDocument();
+        saved.setDocId(operation.getRemoteId());
+        saved.setModuleId("module-sales");
+        Mockito.when(documents.saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"))).thenReturn(saved);
+        Mockito.doAnswer(call -> { workspace.setDocContent(call.getArgument(1)); return null; })
+                .when(documents).updateLockedDocument(Mockito.eq(workspace), Mockito.anyString(), Mockito.eq("author"), Mockito.any());
+
+        JSONObject committed = manager.commit("app", request, user);
+        Assertions.assertEquals("module-sales", committed.getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
+        Assertions.assertEquals("module-sales", committed.getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+        Assertions.assertEquals("module-sales", JSON.parseObject(workspace.getDocContent()).getJSONObject("fileTree")
+                .getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+        Assertions.assertFalse(operation.getDraft().containsKey("moduleId"));
+        Assertions.assertFalse(operation.getNode().containsKey("remoteModuleId"));
+        Assertions.assertTrue(manager.commit("app", request, user).getBooleanValue("idempotentReplay"));
+        Assertions.assertEquals("module-sales", manager.getOperationReceipt("app", request.getOperationId())
+                .getJSONObject("result").getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
+        Mockito.verify(documents).saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"));
     }
 
     @Test

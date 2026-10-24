@@ -57,6 +57,7 @@ describe('databaseErPlugin', () => {
         }>
       ).props.problems;
     registry(first).updateReport('file', {
+      unsavedTableCount: 0,
       tables: [
         {
           key: 'node',

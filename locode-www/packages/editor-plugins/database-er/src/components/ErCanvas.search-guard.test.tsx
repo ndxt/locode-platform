@@ -6,6 +6,7 @@ import type {
   CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
+import { getVisibleButton } from '../test/queries';
 import { compareDatabaseSchemas, computePhysicalDrift, createMockRemoteSnapshot } from '../compare';
 import { createDatabaseSchemaBundle } from '../adapters';
 import { useDatabaseErStore } from '../store';
@@ -3057,7 +3058,7 @@ describe('ER table data source integration', () => {
       fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
       await screen.findByText('原名称');
       if (operation === 'create') {
-        fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+        fireEvent.click(getVisibleButton('新增记录'));
         fireEvent.change(screen.getByLabelText('userId 值'), { target: { value: 'u2' } });
         fireEvent.keyDown(screen.getByLabelText('userId 值'), { key: 'Enter' });
       } else if (operation === 'update') {
@@ -3065,9 +3066,9 @@ describe('ER table data source integration', () => {
         fireEvent.change(screen.getByLabelText('name 值'), { target: { value: '新名称' } });
         fireEvent.keyDown(screen.getByLabelText('name 值'), { key: 'Enter' });
       } else {
-        fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+        fireEvent.click(getVisibleButton('删除记录'));
       }
-      fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+      fireEvent.click(getVisibleButton('保存修改'));
       await waitFor(() =>
         expect(commands.execute).toHaveBeenCalledWith(
           `locode.database.${operation}TableData`,

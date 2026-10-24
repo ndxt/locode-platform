@@ -78,6 +78,18 @@ Manifest 目录关系或用户正文。
 提示重试同步，不能将成功提交误报为失败并重复提交。
 
 内置工具使用 `paths`，外置 stdio MCP 使用独立的 `artifacts/localFiles` 契约。
+内嵌助手通过只读 `mcp__locode_file__problems({ path, offset?, limit?, reportVersion? })`
+读取页面、移动页面、接口、流程、表结构的控制台问题报告，以及本体的“校验与发布”原生报告。
+真实工作区路径解析成
+文件节点 ID，不按后缀推断类型或读取正文里的 ID；目录和不存在的路径明确失败。
+宿主 `workspace.readProblems` 决定工作副本/已保存来源、问题与状态，Bridge 不添加校验规则。
+此工具不依赖 `artifactService`，在助手和计划模式、Max 和 Mini 中使用同一注册入口。
+缺少宿主能力会返回 unavailable，不伪装为空报告；读取不发起写入授权。
+必须以同一 `reportVersion` 配合 `nextOffset` 读完所有 `hasMore` 页；报告变化时从零重读。
+只有 `status: ready` 且 `complete: true`、分页完整的报告才能用于判断全部问题。
+`checking/incomplete/failed/stale` 及本体正文/关联工件的分项状态均保留，不能当作零问题。
+修复与保存继续使用原文件工具；`reportVersion` 仅绑定报告，不能用作保存的 CAS 版本。
+
 内置 `artifact.stage` 在读取正文前通过 `prepareArtifactStage` 检查目标及父目录的现有同步状态、远端身份和版本，通过后只读拉取最新目录；它不等待或推动同步。错误显示已有同步状态及缺失条件，不输出原始同步错误正文。普通保存仍在同步时应等待原同步结果；冲突、错误或结果未知先核原同步错误/回执，不反复新建stage或重放提交。`resolveArtifactReference` 复核同次读取的正文和本地版本，不能用正文里的旧 `id` 或随后读取的新版本覆盖原基线；validate/diff不触发同步写入，后台提交继续使用冻结的原操作和版本校验。
 
 内置聊天关闭固定上下文摘要和事件数量文本，保留上下文计数、压缩及 `/context` 功能；浮动/停靠按钮由 editor-ui 标题栏呈现在最左侧。

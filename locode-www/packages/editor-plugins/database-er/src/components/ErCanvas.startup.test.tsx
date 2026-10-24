@@ -9,6 +9,7 @@ import type {
   SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { ERCanvasRenderer } from '../test/ErCanvasWithDesignPanel';
+import { findVisibleButton, getVisibleButton } from '../test/queries';
 import { waitForErCanvasPaint } from './er-canvas-startup';
 import { DatabaseGroupPanel } from '../panels/DatabaseGroupPanel';
 import { useDatabaseErStore } from '../store';
@@ -164,6 +165,19 @@ function deferred<T>() {
   });
   return { promise, resolve, reject };
 }
+
+async function waitForUsersTable() {
+  // Resource hydration deliberately yields to paint before and after its read.
+  // Wait for its result before querying controls in the full canvas.
+  await act(waitForErCanvasPaint);
+  await waitFor(() => {
+    expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined();
+    expect(screen.queryByText('正在加载数据库结构')).not.toBeInTheDocument();
+  });
+  return findVisibleButton('编辑 users');
+}
+
+const designPanel = () => within(screen.getByTestId('host-bottom-panel'));
 
 function seedNewTableDesign() {
   const source: DatabaseERDocument = {
@@ -367,7 +381,7 @@ describe('ER canvas startup feedback', () => {
     );
     const renderContext = context(initial, execute);
     const view = render(<ERCanvasRenderer context={renderContext} />);
-    await screen.findByRole('button', { name: '编辑 users' });
+    await waitForUsersTable();
     await waitFor(() =>
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(cachedComparison),
     );
@@ -422,12 +436,12 @@ describe('ER canvas startup feedback', () => {
         return undefined;
       });
       render(<ERCanvasRenderer context={context(doc, execute)} />);
-      await screen.findByRole('button', { name: '编辑 users' });
+      await waitForUsersTable();
       await waitFor(() =>
         expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
       );
       const before = useDatabaseErStore.getState().compareResultsByFileId.file;
-      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+      fireEvent.click(getVisibleButton('Diff'));
       expect(await screen.findByRole('alert')).toHaveTextContent(
         failure === 'scan' ? '扫描连接超时' : '比较结果读取失败',
       );
@@ -479,9 +493,9 @@ describe('ER canvas startup feedback', () => {
         return undefined;
       });
       render(<ERCanvasRenderer context={context(doc, execute)} />);
-      await screen.findByRole('button', { name: '编辑 users' });
+      await waitForUsersTable();
       const before = useDatabaseErStore.getState().compareResultsByFileId.file;
-      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+      fireEvent.click(getVisibleButton('Diff'));
       await waitFor(() =>
         expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
       );
@@ -537,8 +551,8 @@ describe('ER canvas startup feedback', () => {
         return undefined;
       });
       render(<ERCanvasRenderer context={context(doc, execute)} />);
-      await screen.findByRole('button', { name: '编辑 users' });
-      fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+      await waitForUsersTable();
+      fireEvent.click(getVisibleButton('Diff'));
       const warning = (await screen.findByRole('alert')).textContent;
       const comparison = useDatabaseErStore.getState().compareResultsByFileId.file;
       fireEvent(window, new Event('focus'));
@@ -604,8 +618,8 @@ describe('ER canvas startup feedback', () => {
     const runtimeReady = vi.fn<(runtime: CanvasRendererHostRuntime | null) => void>();
     renderContext.canvasHost.interaction.onRuntimeReady = runtimeReady;
     render(<ERCanvasRenderer context={renderContext} />);
-    await screen.findByRole('button', { name: '编辑 users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
     expect(await screen.findByRole('alert')).toHaveTextContent('原范围扫描失败');
     const runtime = runtimeReady.mock.calls
       .map(([value]) => value)
@@ -647,8 +661,8 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     const view = render(<ERCanvasRenderer context={context(first, execute)} />);
-    await screen.findByRole('button', { name: '编辑 users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
     );
@@ -686,8 +700,8 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     const view = render(<ERCanvasRenderer context={context(first, execute)} />);
-    await screen.findByRole('button', { name: '编辑 users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    await waitForUsersTable();
+    fireEvent.click(getVisibleButton('Diff'));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', expect.anything()),
     );
@@ -717,10 +731,11 @@ describe('ER canvas startup feedback', () => {
       return ++reads === 1 ? loaded(first) : pending.promise;
     });
     const view = render(<ERCanvasRenderer context={context(first, execute)} />);
+    await act(waitForErCanvasPaint);
     await waitFor(() =>
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    fireEvent.click(getVisibleButton('Diff'));
     await waitFor(() => expect(reads).toBe(2));
     view.rerender(<ERCanvasRenderer context={context(second, execute, 'second')} />);
     await waitFor(() =>
@@ -752,7 +767,7 @@ describe('ER canvas startup feedback', () => {
     await waitFor(() =>
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    fireEvent.click(getVisibleButton('Diff'));
     await screen.findByRole('alert');
     act(() => {
       const current = useDatabaseErStore.getState().documentsByFileId.file!;
@@ -802,11 +817,9 @@ describe('ER canvas startup feedback', () => {
         return comparison;
       };
       await waitFor(assertUnverified);
-      expect(await screen.findByRole('button', { name: '编辑 users' })).toBeInTheDocument();
+      expect(await waitForUsersTable()).toBeInTheDocument();
       const beforeDiff = assertUnverified();
-      await act(async () =>
-        fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true })),
-      );
+      await act(async () => fireEvent.click(getVisibleButton('Diff')));
       assertUnverified();
       expect(beforeDiff.tables[0]?.structureStatus).toBe('unverified');
       expect(screen.getByRole('button', { name: '发布', exact: true })).toBeDisabled();
@@ -842,7 +855,7 @@ describe('ER canvas startup feedback', () => {
         normalizeDatabaseDocument(initial).nodes,
       );
       await act(async () => pending.resolve(loaded(initial)));
-      expect(await screen.findByRole('button', { name: '编辑 users' })).toBeInTheDocument();
+      expect(await waitForUsersTable()).toBeInTheDocument();
       expect(useDatabaseErStore.getState().documentsByFileId.file!.locodeResource).toEqual(
         initial.locodeResource,
       );
@@ -942,7 +955,7 @@ describe('ER canvas startup feedback', () => {
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).toBeDefined(),
     );
     const beforeDiff = useDatabaseErStore.getState().documentsByFileId.file!;
-    fireEvent.click(screen.getByRole('button', { name: 'Diff', exact: true }));
+    fireEvent.click(getVisibleButton('Diff'));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
         fileId: 'file',
@@ -985,12 +998,12 @@ describe('ER canvas startup feedback', () => {
     );
     const renderContext = context(initial, execute);
     render(<ERCanvasRenderer context={renderContext} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
+    fireEvent.click(await waitForUsersTable());
     await screen.findByText('共享草稿不存在，当前表仅可查看。创建草稿后才能修改。');
     fireEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(screen.getByLabelText('中文名')).toBeDisabled();
-    expect(screen.getByRole('button', { name: '保存属性' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '移除当前文件引用' }));
+    expect(designPanel().getByRole('button', { name: '保存属性' })).toBeDisabled();
+    fireEvent.click(designPanel().getByRole('button', { name: '移除当前文件引用' }));
     await waitFor(() =>
       expect(useDatabaseErStore.getState().documentsByFileId.file!.nodes).toEqual([]),
     );
@@ -1011,11 +1024,11 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: /创建共享草稿/ }));
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    expect(designPanel().getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    fireEvent.click(designPanel().getByRole('button', { name: /创建共享草稿/ }));
     await act(async () => pending.reject(new Error('实时读取失败，没有创建')));
     await screen.findByText('实时读取失败，没有创建');
     const retained = useDatabaseErStore.getState().documentsByFileId.file!.nodes[0]!;
@@ -1044,22 +1057,24 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
-    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
-    const secondCreate = await screen.findByRole('button', { name: /创建共享草稿/ });
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
+    fireEvent.click(getVisibleButton('编辑 orders'));
+    const secondCreate = await designPanel().findByRole('button', { name: /创建共享草稿/ });
     expect(secondCreate).toBeDisabled();
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeDisabled();
     fireEvent.click(secondCreate);
     expect(
       execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
     ).toHaveLength(1);
-    fireEvent.click(screen.getByRole('button', { name: '编辑 users' }));
-    expect(screen.getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
+    fireEvent.click(getVisibleButton('编辑 users'));
+    expect(designPanel().getByRole('button', { name: /创建共享草稿/ })).toBeDisabled();
     await act(async () => pending.reject(new Error('创建读取未确认')));
     await screen.findByText('创建读取未确认');
-    fireEvent.click(screen.getByRole('button', { name: '编辑 orders' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    fireEvent.click(getVisibleButton('编辑 orders'));
+    await waitFor(() =>
+      expect(designPanel().getByRole('button', { name: '创建共享草稿' })).toBeEnabled(),
+    );
     expect(
       execute.mock.calls.filter(([command]) => command === 'locode.database.createDraftTable'),
     ).toHaveLength(1);
@@ -1121,16 +1136,18 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    const create = await screen.findByRole('button', { name: '创建共享草稿' });
+    fireEvent.click(await waitForUsersTable());
+    const create = await designPanel().findByRole('button', { name: '创建共享草稿' });
     expect(create).toBeDisabled();
-    expect(screen.getByRole('button', { name: '移除当前文件引用' })).toBeEnabled();
+    expect(designPanel().getByRole('button', { name: '移除当前文件引用' })).toBeEnabled();
     fireEvent.click(create);
     expect(
       execute.mock.calls.some(([command]) => command === 'locode.database.createDraftTable'),
     ).toBe(false);
-    fireEvent.click(screen.getByRole('button', { name: '编辑 other-users' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '创建共享草稿' })).toBeEnabled());
+    fireEvent.click(getVisibleButton('编辑 other-users'));
+    await waitFor(() =>
+      expect(designPanel().getByRole('button', { name: '创建共享草稿' })).toBeEnabled(),
+    );
     expect(
       useDatabaseErStore.getState().documentsByFileId.file!.nodes.map((item) => item.id),
     ).toEqual(['users', 'other-users']);
@@ -1168,8 +1185,8 @@ describe('ER canvas startup feedback', () => {
       return undefined;
     });
     render(<ERCanvasRenderer context={context(initial, execute)} />);
-    fireEvent.click(await screen.findByRole('button', { name: '编辑 users' }));
-    fireEvent.click(await screen.findByRole('button', { name: '创建共享草稿' }));
+    fireEvent.click(await waitForUsersTable());
+    fireEvent.click(await designPanel().findByRole('button', { name: '创建共享草稿' }));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: '创建共享草稿' })).not.toBeInTheDocument(),
     );
@@ -1203,7 +1220,7 @@ describe('ER canvas startup feedback', () => {
     fireEvent.click(screen.getByRole('tab', { name: '属性' }));
     expect(screen.getByLabelText('中文名')).toBeEnabled();
     fireEvent.change(screen.getByLabelText('中文名'), { target: { value: '创建后修改' } });
-    fireEvent.click(screen.getByRole('button', { name: '保存属性' }));
+    fireEvent.click(designPanel().getByRole('button', { name: '保存属性' }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         'locode.database.saveTableProperties',
@@ -1577,7 +1594,7 @@ describe('ER canvas startup feedback', () => {
       const secondNode = beforeFocus.nodes.find((node) => node.data.resourceId === 'resource-2')!;
       fireEvent.click(screen.getByRole('button', { name: `编辑 ${secondNode.id}`, exact: true }));
       expect(await screen.findByRole('button', { name: '发布', exact: true })).not.toBeDisabled();
-      fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+      fireEvent.click(getVisibleButton('新增字段'));
       expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '保存', exact: true })).not.toBeDisabled();
       fireEvent.click(screen.getByRole('button', { name: '保存', exact: true }));

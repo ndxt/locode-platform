@@ -1,6 +1,6 @@
 # 宿主与插件合同
 
-所属领域：frontend。状态：当前合同。更新日期与代码核验：2026-10-23。
+所属领域：frontend。状态：当前合同。更新日期与代码核验：2026-10-24。
 代码真源：[插件 API](../../../locode-www/packages/editor-plugins/api/README.md)、[contributions](../../../locode-www/packages/editor-plugins/api/src/contributions.ts)、[context](../../../locode-www/packages/editor-plugins/api/src/context.ts)、[宿主兑现](../../../locode-www/packages/editor-ui/README.md)。
 
 ## 生命周期与依赖
@@ -50,3 +50,22 @@ primary panel keepAlive 首次可见后保留挂载，未打开不预挂载，�
 控制台“问题”页签集中显示当前文件的全部问题；页面、接口、流程的属性页仅在对应输入框下显示字段提示，不再在属性页顶部汇总该组件、节点、连线或文件的全部问题。没有对应输入框的结构问题留在控制台，不重复增加属性页问题面板。直接删除旧汇总呈现，不保留显示/隐藏开关，也不删除或过滤统一报告中的条目。
 
 所有问题只提醒开发人员，不阻断保存和发布。检查失败或未完成也不禁用操作；发布前可显示摘要并允许继续。真实操作自身的失败仍按回执反馈。revealDiagnostic 只改变编辑器选择与视图，不修改正文、dirty 或历史；重复 ID 和无可视目标使用 JSON Pointer 精确定位。
+
+## AI 按路径读取文件问题
+
+AI 工具 `mcp__locode_file__problems` 通过当前项目真实目录解析 `path`，转发宿主命令
+`workspace.readProblems`。页面（含移动页面）、接口、流程复用当前工作副本的统一诊断；
+表结构读取同一 `DatabaseProblems` 原报告；本体读取“校验与发布”的原生报告及正文、关联
+检查状态。无需展开控制台或切到问题页签，不新增规则或独立后台检查器。
+
+目标未打开时正常打开独立普通标签，非活动时按需激活并等待原有报告更新。读取不得保存、
+发布、修改正文或历史，也不替换其他预览标签。全部级别的问题保留来源、字段路径和原有
+具体原因；本体跨文件诊断保留真实归属。尚未检查、加载中、失败或过期都明确返回，不能
+以空数组报告通过。本体关联检查未执行时返回 incomplete，不自动触发关联扫描或评审。
+
+分页绑定 `reportVersion`；正文、报告或会话改变后旧分页返回 stale，调用方从第一页重读。
+`hasMore` / `nextOffset` 明确是否需要继续；`complete` 仅在原生报告 ready 且取至最后一页
+时为 true。单条超过工具容量时明确报告不完整，不静默裁剪。报告版本不是写入凭据；AI
+后续修复仍走既有文件读写和实际版本校核。方案与验收见
+[实施记录](../process/ai-file-problems-design.md)。
+`ready` / `complete` 只表示报告与读取完整，不能代表问题已解决；必须同时核对实际条目。

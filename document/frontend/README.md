@@ -9,3 +9,5 @@
 包内 API 与实现细节优先查 [前端 README](../../locode-www/README.md)、[schema](../../locode-www/packages/schema/README.md)、[engine](../../locode-www/packages/engine/README.md)、[editor-core](../../locode-www/packages/editor-core/README.md)、[editor-ui](../../locode-www/packages/editor-ui/README.md)、[插件协议](../../locode-www/packages/editor-plugins/api/README.md)。
 
 已实施专项：[页面、接口、流程控制台问题页签设计与验收记录](process/editor-problems-design.md)。统一报告、定位和保存发布非阻断合同见 [宿主与插件合同](Description/contracts.md#页面接口流程的问题报告)。
+
+AI 读取当前文件报告见 [按路径读取问题的方案与验收](process/ai-file-problems-design.md)。页面、接口、流程、表结构与本体均复用原报告，未打开时正常打开；本体来源为“校验与发布”。

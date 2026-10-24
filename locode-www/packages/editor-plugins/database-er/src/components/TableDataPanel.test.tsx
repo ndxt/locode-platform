@@ -2,6 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ColumnDef } from '../types';
+import { findVisibleButton, getVisibleButton } from '../test/queries';
 import {
   TableDataPanel,
   type TableDataPanelProps,
@@ -56,7 +57,7 @@ function enter(field: string, value: string, index = 0) {
   fireEvent.change(control, { target: { value } });
   fireEvent.keyDown(control, { key: 'Enter' });
 }
-const save = () => fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+const save = () => fireEvent.click(getVisibleButton('保存修改'));
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => {
@@ -70,12 +71,12 @@ describe('TableDataPanel', () => {
     render(panel());
     expect(screen.getAllByText('姓名').length).toBeGreaterThan(0);
     expect(screen.getAllByText('NAME').length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole('button', { name: '查看记录' }));
+    fireEvent.click(getVisibleButton('查看记录'));
     const details = screen.getByRole('complementary', { name: '记录详情' });
     expect(within(details).getByText(row.id)).toBeInTheDocument();
     expect(within(details).getByText('NULL')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(getVisibleButton('关闭详情'));
     expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
   });
 
@@ -116,7 +117,7 @@ describe('TableDataPanel', () => {
     const onCreate = vi.fn().mockResolvedValue({ id: '9007199254740995', name: '新客户' });
     const onRefresh = vi.fn();
     render(panel({ onCreate, onRefresh }));
-    fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+    fireEvent.click(getVisibleButton('新增记录'));
     save();
     expect(onCreate).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('此字段必填');
@@ -138,11 +139,11 @@ describe('TableDataPanel', () => {
     const onDelete = vi.fn();
     const onCreate = vi.fn();
     render(panel({ onDelete, onCreate }));
-    fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+    fireEvent.click(getVisibleButton('新增记录'));
     fireEvent.click(screen.getAllByRole('button', { name: '删除记录' })[0]!);
     expect(onDelete).not.toHaveBeenCalled();
     expect(onCreate).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    expect(getVisibleButton('保存修改')).toBeDisabled();
   });
 
   it('stages deletion and undo restores an earlier edit', async () => {
@@ -150,10 +151,10 @@ describe('TableDataPanel', () => {
     const onDelete = vi.fn().mockResolvedValue(undefined);
     render(panel({ onUpdate, onDelete }));
     enter('name', '保留修改');
-    fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+    fireEvent.click(getVisibleButton('删除记录'));
     expect(cell('name').closest('tr')).toHaveClass('is-deleted');
     expect(onDelete).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: '撤销删除' }));
+    fireEvent.click(getVisibleButton('撤销删除'));
     expect(cell('name')).toHaveTextContent('保留修改');
     save();
     await waitFor(() =>
@@ -168,12 +169,12 @@ describe('TableDataPanel', () => {
     const onUpdate = vi.fn();
     render(panel({ onDelete, onUpdate }));
     enter('name', '稍后删除');
-    fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+    fireEvent.click(getVisibleButton('删除记录'));
     save();
     save();
     expect(onUpdate).not.toHaveBeenCalled();
     expect(onDelete).toHaveBeenCalledExactlyOnceWith({ id: row.id });
-    expect(screen.getByRole('button', { name: '刷新数据' })).toBeDisabled();
+    expect(getVisibleButton('刷新数据')).toBeDisabled();
     await act(async () => {
       pending.resolve();
       await pending.promise;
@@ -204,9 +205,7 @@ describe('TableDataPanel', () => {
     expect(onUpdate).toHaveBeenCalledTimes(2);
     expect(screen.getByRole('status')).toHaveTextContent('修改 2');
     expect(cell('name', 0)).toHaveTextContent('A');
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '保存修改' })).not.toHaveClass('ant-btn-loading'),
-    );
+    await waitFor(() => expect(getVisibleButton('保存修改')).not.toHaveClass('ant-btn-loading'));
     save();
     await waitFor(() => expect(onUpdate).toHaveBeenCalledTimes(4));
     expect(onUpdate.mock.calls.map(([keys]) => keys.id)).toEqual([
@@ -231,7 +230,7 @@ describe('TableDataPanel', () => {
     enter('name', '已经保存');
     save();
     await screen.findByText('修改已保存，读取最新数据失败，请刷新核对。');
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    expect(getVisibleButton('保存修改')).toBeDisabled();
     expect(cell('name')).toHaveTextContent('已经保存');
     expect(onUpdate).toHaveBeenCalledOnce();
   });
@@ -244,7 +243,7 @@ describe('TableDataPanel', () => {
     save();
     await screen.findByText(/写入结果尚未确认/);
     expect(cell('name')).toHaveTextContent('尚待核对');
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    expect(getVisibleButton('保存修改')).toBeDisabled();
     expect(
       screen.queryByRole('button', { name: '已核对：未执行，允许重试' }),
     ).not.toBeInTheDocument();
@@ -256,7 +255,7 @@ describe('TableDataPanel', () => {
     ).not.toBeInTheDocument();
     view.rerender(panel({ onUpdate, onRefresh }));
     fireEvent.click(await screen.findByRole('button', { name: '已核对：未执行，允许重试' }));
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeEnabled();
+    expect(getVisibleButton('保存修改')).toBeEnabled();
     expect(cell('name')).toHaveTextContent('尚待核对');
     expect(onUpdate).toHaveBeenCalledOnce();
   });
@@ -265,20 +264,20 @@ describe('TableDataPanel', () => {
     const onDelete = vi.fn().mockRejectedValue(new Error('网络中断'));
     const onRefresh = vi.fn();
     const view = render(panel({ onDelete, onRefresh }));
-    fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+    fireEvent.click(getVisibleButton('删除记录'));
     save();
     await screen.findByText(/写入结果尚未确认/);
     fireEvent.click(screen.getByRole('button', { name: '刷新核对' }));
     view.rerender(panel({ onDelete, onRefresh, result: { rows: [], pageNo: 1, pageSize: 20 } }));
     fireEvent.click(await screen.findByRole('button', { name: '已核对：修改已生效' }));
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    expect(getVisibleButton('保存修改')).toBeDisabled();
     expect(onDelete).toHaveBeenCalledOnce();
   });
 
   it('blocks editing stale results while loading', () => {
     render(panel({ loading: true }));
-    expect(screen.getByRole('button', { name: '编辑记录' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '删除记录' })).toBeDisabled();
+    expect(getVisibleButton('编辑记录')).toBeDisabled();
+    expect(getVisibleButton('删除记录')).toBeDisabled();
   });
   it('distinguishes loading from empty results', () => {
     render(panel({ loading: true, result: null }));
@@ -294,21 +293,21 @@ describe('TableDataPanel', () => {
     view.rerender(
       panel({ columns: columns.map((column) => ({ ...column, isPrimaryKey: false })) }),
     );
-    expect(screen.getByRole('button', { name: '编辑记录' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '删除记录' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: '查看记录' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: '新增记录' })).toBeEnabled();
+    expect(getVisibleButton('编辑记录')).toBeDisabled();
+    expect(getVisibleButton('删除记录')).toBeDisabled();
+    expect(getVisibleButton('查看记录')).toBeEnabled();
+    expect(getVisibleButton('新增记录')).toBeEnabled();
   });
   it('shows unknown fields read-only without metadata', () => {
     render(panel({ columns: [] }));
-    expect(screen.getByRole('button', { name: '新增记录' })).toBeDisabled();
+    expect(getVisibleButton('新增记录')).toBeDisabled();
     expect(screen.getByText('张三')).toBeInTheDocument();
   });
   it('honors read-only resources even through keyboard editing', () => {
     render(panel({ readOnly: true }));
     fireEvent.keyDown(cell('name'), { key: 'Enter' });
     expect(screen.queryByLabelText('name 值')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '编辑记录' })).toBeDisabled();
+    expect(getVisibleButton('编辑记录')).toBeDisabled();
   });
 
   it('uses date-time controls and preserves the backend format', async () => {
@@ -339,7 +338,7 @@ describe('TableDataPanel', () => {
     fireEvent.change(screen.getByLabelText('note 值方式'), { target: { value: 'value' } });
     fireEvent.change(screen.getByLabelText('note 值'), { target: { value: '第一行\n第二行' } });
     fireEvent.click(screen.getByRole('button', { name: '应用到表格' }));
-    fireEvent.click(screen.getByRole('button', { name: '关闭详情' }));
+    fireEvent.click(getVisibleButton('关闭详情'));
     expect(onUpdate).not.toHaveBeenCalled();
     save();
     await waitFor(() =>
@@ -391,7 +390,7 @@ describe('TableDataPanel', () => {
     render(panel({ onQueryChange, onUpdate }));
     enter('name', '不能离开');
     fireEvent.click(screen.getByTitle('2'));
-    fireEvent.click(await screen.findByRole('button', { name: '保存后离开' }));
+    fireEvent.click(await findVisibleButton('保存后离开'));
     await screen.findByText(/校验失败。请继续编辑/);
     expect(onQueryChange).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -408,18 +407,18 @@ describe('TableDataPanel', () => {
     act(() => {
       outcome = (register.mock.calls.at(-1)![0] as TableDataLeaveGuard)();
     });
-    fireEvent.click(screen.getByRole('button', { name: '保存后离开' }));
+    fireEvent.click(await findVisibleButton('保存后离开'));
     await expect(outcome).resolves.toBe(true);
     expect(onUpdate).toHaveBeenCalledWith({ id: row.id }, { name: '尚未结束输入' });
   });
   it('passes paging and LIKE filters to the host when clean', async () => {
     const onQueryChange = vi.fn();
     render(panel({ onQueryChange }));
-    fireEvent.click(screen.getByRole('button', { name: '筛选记录' }));
+    fireEvent.click(getVisibleButton('筛选记录'));
     fireEvent.change(screen.getByLabelText('筛选字段'), { target: { value: 'name' } });
     fireEvent.change(screen.getByLabelText('筛选条件'), { target: { value: 'like' } });
     fireEvent.change(screen.getByLabelText('筛选值'), { target: { value: '%张%' } });
-    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    fireEvent.click(getVisibleButton('应用筛选'));
     await waitFor(() =>
       expect(onQueryChange).toHaveBeenLastCalledWith({
         pageNo: 1,
@@ -433,7 +432,7 @@ describe('TableDataPanel', () => {
     const onDelete = vi.fn(() => pending.promise);
     const onRefresh = vi.fn();
     const view = render(panel({ onDelete, onRefresh }));
-    fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+    fireEvent.click(getVisibleButton('删除记录'));
     save();
     view.rerender(panel({ tableKey: 'other-table', onDelete, onRefresh }));
     await act(async () => {
@@ -447,9 +446,9 @@ describe('TableDataPanel', () => {
   it('inserts each new row at the top but saves in first-modification order', async () => {
     const onCreate = vi.fn().mockResolvedValue(undefined);
     render(panel({ onCreate }));
-    fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+    fireEvent.click(getVisibleButton('新增记录'));
     enter('name', '先添加');
-    fireEvent.click(screen.getByRole('button', { name: '新增记录' }));
+    fireEvent.click(getVisibleButton('新增记录'));
     enter('name', '后添加');
     expect(cell('name', 0)).toHaveTextContent('后添加');
     expect(cell('name', 1)).toHaveTextContent('先添加');
@@ -466,7 +465,7 @@ describe('TableDataPanel', () => {
     const view = render(
       panel({ ...options, result: { rows: [row], pageNo: 3, pageSize: 20, total: 41 } }),
     );
-    fireEvent.click(screen.getByRole('button', { name: '删除记录' }));
+    fireEvent.click(getVisibleButton('删除记录'));
     save();
     await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
     expect(onQueryChange).not.toHaveBeenCalled();

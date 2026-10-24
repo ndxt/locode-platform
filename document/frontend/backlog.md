@@ -1,6 +1,6 @@
 # 前端遗留工作
 
-所属领域：frontend。唯一遗留入口。更新日期：2026-10-24。FE-04 已实施并完成 TestDB 验收，记录见 [统一问题列表与定位](process/editor-problems-design.md#9-实施与验收记录2026-10-24)；以下其他条目保留 2026-10-14 的核验范围。
+所属领域：frontend。唯一遗留入口。更新日期：2026-10-24。FE-04 已实施并完成 TestDB 验收，记录见 [统一问题列表与定位](process/editor-problems-design.md#9-实施与验收记录2026-10-24)。FE-05 已完成局部测试修正、完整 ER 568 项回归及 TestDB 只读验收，见[修复记录](process/ai-file-problems-design.md#92-er-测试等待与查询稳定性)；以下其他条目保留 2026-10-14 的核验范围。
 
 ## FE-01 用户现场内存与完整IDE覆盖
 

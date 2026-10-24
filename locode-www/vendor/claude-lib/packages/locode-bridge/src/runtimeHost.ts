@@ -88,6 +88,11 @@ import { resolveLocodeSessionResearchOwner } from './locodeSessionOwner.js';
 import { restoreCurrentSessionId } from './currentSessionSelection.js';
 import type { LocodeWorkspaceAdapter } from './locodeWorkspaceAdapter.js';
 import {
+  createLocodeFileProblemsTools,
+  LOCODE_FILE_PROBLEMS_TOOL_NAME,
+  type LocodeFileProblemsReader,
+} from './locodeFileProblemsTools.js';
+import {
   createLocodePlanCreationTools,
   type LocodePlanDocumentCreator,
 } from './locodePlanCreationTools.js';
@@ -170,6 +175,7 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_DICTIONARY_READ_TOOL_NAME,
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_SEARCH_TOOL_NAME,
+  LOCODE_FILE_PROBLEMS_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -200,6 +206,7 @@ export interface LocodeRuntimeHost {
 }
 
 export interface LocodeRuntimeHostOptions {
+  readFileProblems?: LocodeFileProblemsReader | undefined;
   /** Explicit typed creation; never changes ordinary Markdown Write defaults. */
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   engineId?: AgentEngineId | undefined;
@@ -434,6 +441,7 @@ export async function createLocodeRuntimeHost(
     prepareArtifactStage: options.prepareArtifactStage,
     writeWorkspace: options.workspace,
     resolveArtifactReference: options.resolveArtifactReference,
+    readFileProblems: options.readFileProblems,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     chatMode,
     runtimeIdentity,
@@ -660,6 +668,7 @@ export async function createLocodeRuntimeHost(
 }
 
 export type LocodeRuntimeToolRegistryOptions = {
+  readFileProblems?: LocodeFileProblemsReader | undefined;
   databaseTargets?: LocodeDatabaseTargetStore;
   createPlanDocument?: LocodePlanDocumentCreator | undefined;
   writeWorkspace?: Pick<
@@ -791,6 +800,7 @@ export function createLocodeRuntimeToolRegistry(
           registryOptions.databaseTargets,
         ),
         ...createLocodeMenuMcpTools(registryOptions.locodeMenuMcpTools),
+        ...createLocodeFileProblemsTools({ readFileProblems: registryOptions.readFileProblems }),
         ...createLocodePlanCreationTools({
           createPlanDocument: registryOptions.createPlanDocument,
           ...(registryOptions.locodeArtifactService
@@ -847,6 +857,7 @@ function isRuntimeToolRegistryOptions(
   }
   return (
     'locodeDatabaseMcpTools' in value ||
+    'readFileProblems' in value ||
     'locodeMenuMcpTools' in value ||
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
@@ -1131,6 +1142,7 @@ function locodeActionInstructionBlock(): string {
   return [
     '## Locode artifact generation and Gateway invocation rules',
     '',
+    `- To read file problems by path, discover ${LOCODE_FILE_PROBLEMS_TOOL_NAME}. It reads the native editor problem report, including current working-copy problems: Console for page/mobile/API/workflow/database, Validation and Publication for ontology. Consume every hasMore page using nextOffset and the same reportVersion; restart at offset 0 when the report changes. Never claim all problems are solved from an incomplete, non-ready or partial report. For ontology, distinguish the model body from related artifact report states in host details; one ready section does not establish the other is ready. Repair and save through the existing file tools, then read a fresh complete report; reportVersion is not a write/CAS token.`,
     `- When page generation is selected for delegation, create a complete typed page work order and call ${LOCODE_PAGE_DELEGATE_TOOL_NAME} once per independent page. Small direct page edits may stay with the parent unless the user explicitly requires the page writer. Never launch delegated page generation through the generic Agent tool. If the page writer was explicitly requested, keep that route for local edits and report a failure instead of falling back to parent Write/Edit.`,
     '- A page work order must contain the application/module/file ids, target path and mode, page kind/components, exact API methods and request/response fields, business fields, primary key, features/actions, referenced pages, and acceptance criteria. If facts are missing, resolve them before delegation.',
     '- The runtime compiles Locode/page/theme references before the page child starts. The child submits a PageSchema object, then validates and diffs by path. The parent owns Stage, Commit, cross-page integration, and final acceptance.',

@@ -9,6 +9,7 @@ import {
   createOntologyValidationProvider,
   diagnosticOwners,
   OntologyValidationController,
+  type OntologyValidationState,
 } from './validation-report';
 
 const content = {
@@ -422,4 +423,150 @@ describe('local ontology validation report', () => {
       ),
     ).toBe('分组 / 当前');
   });
+
+  it('reads current report state without starting checks, artifact reads or writes', async () => {
+    const { controller, backend, filesystem } = setup();
+    const provider = createOntologyValidationProvider({
+      validation: () => controller,
+      subscribeValidation: () => () => {},
+    });
+    const context = { file };
+    const check = vi.spyOn(controller, 'check');
+    const artifacts = vi.spyOn(controller, 'checkArtifacts');
+    const initial = provider.readReport!(context);
+    expect(initial).toMatchObject({
+      status: 'incomplete',
+      issues: [],
+      details: { bodyStatus: 'unchecked', artifactStatus: 'unchecked' },
+    });
+    expect(provider.readReport!(context).revision).toBe(initial.revision);
+    const pending = controller.check();
+    await Promise.resolve();
+    expect(provider.readReport!(context).status).toBe('checking');
+    await pending;
+    const checked = provider.readReport!(context);
+    expect(checked).toMatchObject({
+      status: 'incomplete',
+      details: { bodyStatus: 'complete', artifactStatus: 'unchecked' },
+    });
+    expect(checked.revision).not.toBe(initial.revision);
+    await controller.checkArtifacts();
+    expect(provider.readReport!(context).status).toBe('ready');
+    check.mockClear();
+    artifacts.mockClear();
+    vi.mocked(filesystem.listTree!).mockClear();
+    vi.mocked(filesystem.readFile).mockClear();
+    const snapshot = controller.getSnapshot();
+    const ready = provider.readReport!(context);
+    expect(provider.readReport!(context).revision).toBe(ready.revision);
+    expect(controller.getSnapshot()).toBe(snapshot);
+    expect(check).not.toHaveBeenCalled();
+    expect(artifacts).not.toHaveBeenCalled();
+    expect(filesystem.listTree).not.toHaveBeenCalled();
+    expect(filesystem.readFile).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+    expect(backend.request).not.toHaveBeenCalled();
+    controller.invalidate();
+    expect(provider.readReport!(context)).toMatchObject({
+      status: 'stale',
+      details: { bodyStatus: 'stale', artifactStatus: 'stale' },
+    });
+  });
+
+  it('retains a failed report and exposes all module diagnostics with original ownership and levels', async () => {
+    const { controller } = setup();
+    await controller.check();
+    const state = controller.getSnapshot();
+    const native: OntologyValidationState = {
+      ...state,
+      status: 'failed',
+      artifactStatus: 'complete',
+      error: new Error('source unavailable'),
+      report: {
+        ...state.report!,
+        diagnostics: [
+          {
+            severity: 'error',
+            code: 'error',
+            message: '本地字段',
+            path: '$.objects[0]',
+            localPath: '$.objects[0].id',
+            fileId: 'file',
+          },
+          {
+            severity: 'warning',
+            code: 'warning',
+            message: '其他文件字段',
+            path: '$.objects[1]',
+            localPath: '$.objects[0].id',
+            fileId: 'group',
+            source: { details: ['对象字段结构原因', '保留未知实现关联'] },
+            related: [{ kind: 'ontology-file', id: 'file', localPath: '$.objects[1].id' }],
+          },
+          { severity: 'info', code: 'info', message: '模块提示', path: '$' },
+        ],
+      },
+    };
+    vi.spyOn(controller, 'getSnapshot').mockReturnValue(native);
+    const provider = createOntologyValidationProvider({
+      validation: () => controller,
+      subscribeValidation: () => () => {},
+    });
+    const result = provider.readReport!({ file: { ...file, path: '/orders.ontology.json' } });
+    expect(result.status).toBe('failed');
+    expect(result.issues.map((item) => [item.level, item.code, item.origin?.fileId])).toEqual([
+      ['error', 'error', 'file'],
+      ['warning', 'warning', 'group'],
+      ['info', 'info', undefined],
+    ]);
+    expect(result.issues[0]).toMatchObject({
+      target: { path: '$.objects[0].id' },
+      origin: { path: '/orders.ontology.json' },
+    });
+    expect(result.issues[1]?.origin?.path).toBeUndefined();
+    expect(result.issues[1]).toMatchObject({
+      message: '其他文件字段',
+      details: ['对象字段结构原因', '保留未知实现关联'],
+      related: [{ kind: 'ontology-file', id: 'file', localPath: '$.objects[1].id' }],
+    });
+    expect(result.details).toMatchObject({
+      bodyStatus: 'failed',
+      artifactStatus: 'complete',
+      error: 'source unavailable',
+      rulesVersion: native.report!.rulesVersion,
+      generation: '7',
+      scope: content.scope,
+      sourceCount: 1,
+      hasInputHash: true,
+    });
+    expect(result.details).not.toHaveProperty('inputHash');
+    expect(result.details).not.toHaveProperty('definition');
+    expect(result.details).not.toHaveProperty('sources');
+    expect(result.details).not.toHaveProperty('diagnostics');
+    expect(native.report!.diagnostics).toHaveLength(3);
+  });
+
+  it.each([
+    ['unchecked', 'incomplete'],
+    ['checking', 'checking'],
+    ['failed', 'failed'],
+    ['stale', 'stale'],
+    ['complete', 'ready'],
+  ] as const)(
+    'preserves artifact %s independently from a complete body check',
+    async (artifactStatus, status) => {
+      const { controller } = setup();
+      await controller.check();
+      const state = controller.getSnapshot();
+      vi.spyOn(controller, 'getSnapshot').mockReturnValue({ ...state, artifactStatus });
+      const provider = createOntologyValidationProvider({
+        validation: () => controller,
+        subscribeValidation: () => () => {},
+      });
+      expect(provider.readReport!({ file })).toMatchObject({
+        status,
+        details: { bodyStatus: 'complete', artifactStatus },
+      });
+    },
+  );
 });

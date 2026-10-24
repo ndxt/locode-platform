@@ -208,10 +208,10 @@ describe('plugin-owned database problem registry', () => {
     const locate = vi.fn().mockResolvedValue('located');
     registry.registerLocator('file', locate);
     const renamed = { ...initial.tables[0]!, tableName: 'RENAMED' };
-    registry.updateReport('file', { tables: [renamed] });
+    registry.updateReport('file', { tables: [renamed], unsavedTableCount: 0 });
     expect(await registry.locate('file', initial.tables[0]!.key)).toBe('located');
     expect(locate).toHaveBeenCalledWith(renamed);
-    registry.updateReport('file', { tables: [] });
+    registry.updateReport('file', { tables: [], unsavedTableCount: 0 });
     expect(await registry.locate('file', initial.tables[0]!.key)).toBe('not-found');
     expect(locate).toHaveBeenCalledTimes(1);
   });
@@ -234,5 +234,115 @@ describe('plugin-owned database problem registry', () => {
     cleanup();
     expect(registry.getReport('file').tables).toEqual([]);
     expect(await provider.provide({ file: { id: 'file', type: 'db' } })).toEqual([]);
+  });
+
+  it('keeps unavailable, loading and failed reads distinct from a ready empty report', () => {
+    const registry = new DatabaseProblems();
+    const provider = createDatabaseProblemsProvider(registry);
+    const context = { file: { id: 'file', type: 'db' } };
+    const initial = provider.readReport!(context);
+    expect(initial).toMatchObject({
+      status: 'incomplete',
+      issues: [],
+      details: { readStatus: 'unavailable' },
+    });
+    expect(provider.readReport!(context).revision).toBe(initial.revision);
+    registry.updateReport('file', { tables: [], unsavedTableCount: 0, readStatus: 'loading' });
+    const loading = provider.readReport!(context);
+    expect(loading.status).toBe('checking');
+    expect(loading.revision).not.toBe(initial.revision);
+    registry.updateReport('file', {
+      tables: [],
+      unsavedTableCount: 0,
+      readStatus: 'error',
+      message: 'database offline',
+    });
+    const failed = provider.readReport!(context);
+    expect(failed).toMatchObject({ status: 'failed', details: { message: 'database offline' } });
+    expect(failed.revision).not.toBe(loading.revision);
+    registry.updateReport('file', { tables: [], unsavedTableCount: 0, readStatus: 'ready' });
+    expect(provider.readReport!(context)).toMatchObject({ status: 'ready', issues: [] });
+    registry.clearReport('file');
+    expect(provider.readReport!(context).status).toBe('incomplete');
+  });
+
+  it('reads the same problems with field, resource and unsaved origins without locating or rebuilding', async () => {
+    const registry = new DatabaseProblems();
+    const provider = createDatabaseProblemsProvider(registry);
+    const locate = vi.fn();
+    registry.registerLocator('file', locate);
+    const native = buildDatabaseProblemsReport({
+      document: document(),
+      compareResult: comparison(),
+      draftEdits: new Map([[tableIdentityKey('a', 'ORDERS'), [{ name: 'VALUE', type: '' }]]]),
+      readStatus: 'ready',
+    });
+    registry.updateReport('file', native);
+    const context = { file: { id: 'file', path: '/orders.db.json', type: 'db' } };
+    const result = provider.readReport!(context);
+    const projected = await provider.provide(context);
+    expect(result.issues).toEqual(projected.map((issue) => expect.objectContaining(issue)));
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        code: 'database-er.problems.missing_column_type',
+        message: expect.any(String),
+        target: { path: '', nodeId: 'node-a', fieldKey: '0' },
+        origin: {
+          fileId: 'file',
+          path: '/orders.db.json',
+          resourceId: 'a',
+          resourceName: '数据库 a',
+          tableName: 'ORDERS',
+          unsaved: true,
+        },
+      }),
+    );
+    expect(result.details).toMatchObject({ tableCount: 1, unsavedTableCount: 1 });
+    expect(result.details).not.toHaveProperty('tables');
+    expect(registry.getReport('file')).toBe(native);
+    expect(locate).not.toHaveBeenCalled();
+    expect(provider.readReport!({ file: { id: 'other', type: 'db' } })).toMatchObject({
+      status: 'incomplete',
+      issues: [],
+    });
+  });
+
+  it('keeps pending member edits observable after the last problem is repaired and when no problem exists', () => {
+    const registry = new DatabaseProblems();
+    const provider = createDatabaseProblemsProvider(registry);
+    const doc = document();
+    const compared = comparison();
+    const context = { file: { id: 'file', type: 'db' } };
+    const edits = new Map([[tableIdentityKey('a', 'ORDERS'), validColumns]]);
+    const publishReport = () => {
+      registry.updateReport(
+        'file',
+        buildDatabaseProblemsReport({
+          document: doc,
+          compareResult: compared,
+          draftEdits: edits,
+          readStatus: 'ready',
+        }),
+      );
+      return provider.readReport!(context);
+    };
+    const pending = publishReport();
+    expect(pending).toMatchObject({
+      status: 'ready',
+      issues: [],
+      details: { unsavedTableCount: 1 },
+    });
+    edits.clear();
+    const saved = publishReport();
+    expect(saved).toMatchObject({ issues: [], details: { unsavedTableCount: 0 } });
+    expect(saved.revision).not.toBe(pending.revision);
+    edits.set(tableIdentityKey('outside', 'ORDERS'), validColumns);
+    expect(publishReport().details?.unsavedTableCount).toBe(0);
+    edits.set(tableIdentityKey('a', 'ORDERS'), []);
+    expect(publishReport().issues.length).toBeGreaterThan(0);
+    edits.set(tableIdentityKey('a', 'ORDERS'), validColumns);
+    const repaired = publishReport();
+    expect(repaired).toMatchObject({ issues: [], details: { unsavedTableCount: 1 } });
+    expect(repaired.revision).not.toBe(saved.revision);
   });
 });

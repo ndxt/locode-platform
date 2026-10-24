@@ -4,6 +4,7 @@ import type {
   ValidationFileContext,
   PluginBackendService,
   PluginFileSystemService,
+  FileProblemsStatus,
 } from '@shenbi/editor-plugin-api';
 import {
   getFileOptionRuntimeId,
@@ -427,11 +428,55 @@ export function createOntologyValidationProvider(store: {
   validation(fileId: string): OntologyValidationController;
   subscribeValidation(listener: () => void): () => void;
 }): DiagnosticProviderContribution {
+  const identities = new WeakMap<OntologyValidationState, number>();
+  let nextIdentity = 0;
   return {
     id: 'shenbi.diagnostics.ontology',
     order: 20,
     fileTypes: ['ontology'],
     subscribe: store.subscribeValidation,
+    readReport: ({ file }) => {
+      const state = store.validation(file.id).getSnapshot();
+      if (!identities.has(state)) identities.set(state, ++nextIdentity);
+      const report = state.report;
+      const scope = report?.definition.scope;
+      const review = report?.definition['x-design-review'];
+      return {
+        status: fileReportStatus(state),
+        revision: `ontology:${identities.get(state)}`,
+        issues:
+          report?.diagnostics.map((item) => ({
+            ...ontologyDiagnosticIssue(item),
+            message: item.message,
+            details: item.source?.details,
+            related: item.related,
+            origin: {
+              fileId: item.fileId,
+              path: item.fileId === file.id ? file.path : undefined,
+            },
+          })) ?? [],
+        details: {
+          bodyStatus: state.status,
+          artifactStatus: state.artifactStatus,
+          error: state.error?.message,
+          rulesVersion: report?.rulesVersion,
+          generation: report?.generation,
+          draftRevisions: report?.draftRevisions,
+          scope: record(scope)
+            ? {
+                applicationId: scope.applicationId,
+                moduleId: scope.moduleId,
+                topUnit: scope.topUnit,
+              }
+            : undefined,
+          sourceCount: report?.sources.length ?? 0,
+          hasInputHash: Boolean(report?.inputHash),
+          inputHashLength: report?.inputHash.length ?? 0,
+          inputHashFormat: 'canonical-sources',
+          designReviewStatus: record(review) ? review.status : undefined,
+        },
+      };
+    },
     provide: async ({ file, content, pluginContext, refreshVersion }) => {
       const controller = store.validation(file.id);
       if (!controller.hasDocument() && (content !== undefined || !controller.isConfigured()))
@@ -443,15 +488,25 @@ export function createOntologyValidationProvider(store: {
         });
       controller.noteRefresh(refreshVersion);
       await controller.check();
-      return fileDiagnostics(controller.getSnapshot().report, file.id).map(
-        (item): ValidationIssue => ({
-          level: item.severity,
-          code: item.code,
-          messageKey: 'validation.reportText',
-          params: { text: item.message },
-          target: { path: item.localPath ?? item.path ?? '' },
-        }),
-      );
+      return fileDiagnostics(controller.getSnapshot().report, file.id).map(ontologyDiagnosticIssue);
     },
   };
+}
+
+function ontologyDiagnosticIssue(item: OntologyDiagnostic): ValidationIssue {
+  return {
+    level: item.severity,
+    code: item.code,
+    messageKey: 'validation.reportText',
+    params: { text: item.message },
+    target: { path: item.localPath ?? item.path ?? '' },
+  };
+}
+
+function fileReportStatus(state: OntologyValidationState): FileProblemsStatus {
+  const statuses = [state.status, state.artifactStatus];
+  if (statuses.includes('failed')) return 'failed';
+  if (statuses.includes('checking')) return 'checking';
+  if (statuses.includes('stale')) return 'stale';
+  return state.report && statuses.every((status) => status === 'complete') ? 'ready' : 'incomplete';
 }

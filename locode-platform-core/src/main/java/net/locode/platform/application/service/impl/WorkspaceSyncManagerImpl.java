@@ -1399,10 +1399,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             draft.setApplicationId(applicationId);
             draft.setDocType(docType);
             draft.setDocName(operation.getNode().getString("name"));
-            applicationDocumentManager.saveWorkspaceDocument(draft, currentUser.getUserCode());
-            String moduleId = stored instanceof ApplicationDocument current
-                    ? current.getModuleId() : draft.getModuleId();
-            return StringUtils.defaultString(moduleId);
+            ApplicationDocument saved = applicationDocumentManager.saveWorkspaceDocument(draft, currentUser.getUserCode());
+            return StringUtils.defaultString(saved.getModuleId());
         }
         if (isPageType(fileType)) {
             PageDraft draft = draftData.toJavaObject(PageDraft.class);

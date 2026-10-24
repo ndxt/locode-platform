@@ -6,6 +6,7 @@ import type { DisplayTableNode, TableNode } from '../types';
 import { DatabaseEditSession, DatabaseEditSessions } from '../edit-sessions';
 import { collectDraftTableDefinitionIssues, DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import { tableIdentityKey } from '../table-identity';
+import { findVisibleButton, getVisibleButton } from '../test/queries';
 
 if (!Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = vi.fn();
@@ -65,7 +66,7 @@ describe('TableManager', () => {
       onUpdateTableName: () => {},
     };
     const view = render(<TableManager {...props} />);
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
     const input = screen.getByDisplayValue('NEW_COLUMN');
     fireEvent.change(input, { target: { value: '' } });
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -84,7 +85,7 @@ describe('TableManager', () => {
     fireEvent.click(
       within(screen.getByRole('row', { name: '2 string 100 NULL' })).getAllByRole('gridcell')[0]!,
     );
-    fireEvent.click(screen.getByRole('button', { name: '撤销', exact: true }));
+    fireEvent.click(getVisibleButton('撤销'));
     await waitFor(() => expect(sessions.getDraftEdits('file').size).toBe(0));
   });
   it('opens the existing publish preview from DDL and requires saved structure first', async () => {
@@ -126,7 +127,7 @@ describe('TableManager', () => {
     fireEvent.click(screen.getByRole('button', { name: '查看发布预览' }));
     expect(preview).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('tab', { name: '表结构' }));
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
     await screen.findByDisplayValue('NEW_COLUMN');
     fireEvent.click(screen.getByRole('tab', { name: 'DDL' }));
     expect(screen.getByRole('button', { name: '查看发布预览' })).toBeDisabled();
@@ -211,7 +212,7 @@ describe('TableManager', () => {
           onSaveColumns={save}
         />,
       );
-      fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+      fireEvent.click(getVisibleButton('新增字段'));
       await screen.findByDisplayValue('NEW_COLUMN');
       fireEvent.click(screen.getByText('string').closest('[role="gridcell"]')!);
       const select = await screen.findByRole('combobox');
@@ -221,7 +222,7 @@ describe('TableManager', () => {
           .map((option) => option.getAttribute('value')),
       ).toEqual(DATABASE_FIELD_TYPES);
       fireEvent.change(select, { target: { value: fieldType } });
-      fireEvent.click(screen.getByRole('button', { name: '保存' }));
+      fireEvent.click(getVisibleButton('保存'));
       await waitFor(() =>
         expect(save).toHaveBeenCalledWith(
           'new-type',
@@ -294,7 +295,7 @@ describe('TableManager', () => {
     expect(notNull).toBeDisabled();
     expect(autoIncrement).toBeChecked();
     fireEvent.click(primaryKey!);
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(getVisibleButton('保存'));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0]![1]).toEqual([
       expect.objectContaining({ fieldType: 'identity', autoIncrement: true, notNull: true }),
@@ -358,7 +359,7 @@ describe('TableManager', () => {
     const scaleInput = await screen.findByDisplayValue('2');
     fireEvent.change(scaleInput, { target: { value: '5' } });
     fireEvent.keyDown(scaleInput, { key: 'Enter' });
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(getVisibleButton('保存'));
     await waitFor(() => expect(save).toHaveBeenCalled());
     expect(save.mock.calls[0]![1]).toEqual([
       expect.objectContaining({ name: 'AMOUNT', fieldType: 'decimal', length: 20, scale: 5 }),
@@ -561,10 +562,10 @@ describe('TableManager', () => {
     const view = render(
       <TableManager {...props} documentNode={documentNode} displayNode={display(false)} />,
     );
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
     expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
+    fireEvent.click(getVisibleButton('保存'));
+    await waitFor(() => expect(getVisibleButton('保存')).toBeDisabled());
     view.rerender(
       <TableManager {...props} documentNode={documentNode} displayNode={display(true)} />,
     );
@@ -898,9 +899,9 @@ describe('TableManager', () => {
     );
 
     fireEvent.click(screen.getByRole('tab', { name: '表结构' }));
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
     await screen.findByDisplayValue('NEW_COLUMN');
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(getVisibleButton('保存'));
     await waitFor(() =>
       expect(props.onSaveColumns).toHaveBeenCalledWith(
         'missing-shared-draft',
@@ -1043,14 +1044,15 @@ describe('TableManager', () => {
     );
 
     fireEvent.click(screen.getByText('表数据'));
+    const dataPanel = within(screen.getByLabelText('USERS表数据'));
 
     expect(screen.queryByText('数据预览')).not.toBeInTheDocument();
     expect(screen.queryByText('SQL查询')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '刷新数据' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /USER_CODE/i })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
-    expect(screen.getByText('U0001')).toBeInTheDocument();
-    expect(screen.getByText('张三')).toBeInTheDocument();
+    expect(getVisibleButton('刷新数据')).toBeInTheDocument();
+    expect(dataPanel.getByRole('columnheader', { name: /USER_CODE/i })).toBeInTheDocument();
+    expect(dataPanel.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
+    expect(dataPanel.getByText('U0001')).toBeInTheDocument();
+    expect(dataPanel.getByText('张三')).toBeInTheDocument();
   });
 
   it('keeps the remote data filter and page when switching to structure or DDL and back', async () => {
@@ -1120,11 +1122,11 @@ describe('TableManager', () => {
     }
     render(<DataHost />);
     fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
-    fireEvent.click(await screen.findByRole('button', { name: '筛选记录' }));
+    fireEvent.click(await findVisibleButton('筛选记录'));
     fireEvent.change(screen.getByLabelText('筛选字段'), { target: { value: 'userCode' } });
     fireEvent.change(screen.getByLabelText('筛选条件'), { target: { value: 'like' } });
     fireEvent.change(screen.getByLabelText('筛选值'), { target: { value: 'U00%' } });
-    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    fireEvent.click(getVisibleButton('应用筛选'));
     await waitFor(() => expect(onQueryChange).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByTitle('2'));
     await waitFor(() =>
@@ -1197,14 +1199,14 @@ describe('TableManager', () => {
     );
     const view = render(make(true));
     fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
-    fireEvent.click(await screen.findByRole('button', { name: '编辑记录' }));
+    fireEvent.click(await findVisibleButton('编辑记录'));
     fireEvent.change(screen.getByLabelText('name 值'), { target: { value: '保留的修改' } });
     fireEvent.keyDown(screen.getByLabelText('name 值'), { key: 'Enter' });
     view.rerender(make(false));
     expect(screen.getByText('保留的修改')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    expect(getVisibleButton('保存修改')).toBeDisabled();
     view.rerender(make(true));
-    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+    fireEvent.click(getVisibleButton('保存修改'));
     await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ id: '1' }, { name: '保留的修改' }));
   });
 
@@ -1494,7 +1496,7 @@ describe('TableManager', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
 
     const nameInput = await screen.findByDisplayValue('NEW_COLUMN');
     expect(nameInput).toHaveFocus();
@@ -1618,9 +1620,9 @@ describe('TableManager', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '保存' })).toBeDisabled();
+    expect(getVisibleButton('保存')).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
+    fireEvent.click(getVisibleButton('新增字段'));
     expect(await screen.findByDisplayValue('NEW_COLUMN')).toBeInTheDocument();
     expect(onEditStateChange).toHaveBeenLastCalledWith({ dirty: true, saving: false });
     rerender(
@@ -1638,8 +1640,8 @@ describe('TableManager', () => {
 
     expect(onUpdateColumns).not.toHaveBeenCalled();
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(getVisibleButton('保存')).toBeEnabled());
+    fireEvent.click(getVisibleButton('保存'));
 
     await waitFor(() =>
       expect(onSaveColumns).toHaveBeenCalledWith(
@@ -1718,14 +1720,14 @@ describe('TableManager', () => {
 
     expect(screen.getByTitle('草稿拟删除字段。')).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
+    expect(getVisibleButton('保存')).toBeEnabled();
     expect(screen.getByRole('button', { name: '发布' })).toBeDisabled();
     expect(screen.getByRole('button', { name: '发布' })).toHaveAttribute(
       'title',
       '请先保存草稿改动',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '保存' }));
+    fireEvent.click(getVisibleButton('保存'));
 
     await waitFor(() =>
       expect(onSaveColumns).toHaveBeenCalledWith(
@@ -1738,7 +1740,7 @@ describe('TableManager', () => {
       expect.arrayContaining([expect.objectContaining({ name: 'id' })]),
     );
 
-    await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeDisabled());
+    await waitFor(() => expect(getVisibleButton('保存')).toBeDisabled());
     expect(screen.getByText('id')).toBeInTheDocument();
     expect(screen.getByText('id').closest('.er-table-drawer__row')).toHaveClass(
       'er-table-drawer__row--display-deleted_intent',
@@ -1924,8 +1926,8 @@ describe('TableManager', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '新增字段' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
+    expect(getVisibleButton('新增字段')).toBeInTheDocument();
+    expect(getVisibleButton('保存')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '发布' })).toBeInTheDocument();
   });
 });

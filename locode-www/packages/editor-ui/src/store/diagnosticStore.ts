@@ -7,6 +7,7 @@ interface DiagnosticFileState {
   updatedAt: number;
   status: 'checking' | 'ready' | 'error';
   revision?: string | undefined;
+  inputVersion?: string | undefined;
 }
 
 export interface DiagnosticSummary {
@@ -35,6 +36,7 @@ interface DiagnosticStoreState {
     fileId: string,
     providers: Record<string, ValidationIssue[]>,
     revision?: string,
+    inputVersion?: string,
   ) => void;
   setFileStatus: (fileId: string, status: DiagnosticFileState['status']) => void;
   clearFileDiagnostics: (fileId: string) => void;
@@ -99,11 +101,11 @@ function project(fileId: string, issues: ValidationIssue[]): DiagnosticFileProje
 
 export const useDiagnosticStore = create<DiagnosticStoreState>((set, get) => ({
   files: {},
-  replaceFileDiagnostics: (fileId, providers, revision) =>
+  replaceFileDiagnostics: (fileId, providers, revision, inputVersion) =>
     set((state) => ({
       files: {
         ...state.files,
-        [fileId]: { providers, revision, status: 'ready', updatedAt: Date.now() },
+        [fileId]: { providers, revision, inputVersion, status: 'ready', updatedAt: Date.now() },
       },
     })),
   setFileStatus: (fileId, status) =>

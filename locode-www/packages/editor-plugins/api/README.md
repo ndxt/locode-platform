@@ -54,6 +54,19 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
 
 ## Accessor 风格
 
+宿主命令 `workspace.readProblems` 接收公开的 `ReadFileProblemsRequest`，按真实 workspace
+`fileId` 读取当前编辑器报告，返回 `FileProblemsPage`。调用方负责把项目路径解析为文件节点；
+报告类型与分页合同唯一声明在 `src/file-problems.ts`。宿主按需正常打开/激活文件，不保存或
+发布。后续分页必须带同一 `reportVersion`；该值仅用于读取一致性，不能作为写入 CAS。
+
+`DiagnosticProviderContribution.readReport` 是可选的原生报告投影，只同步读取领域已经产生
+的报告。表结构复用 `DatabaseProblems`，本体复用“校验与发布”控制器；页面、接口、流程
+读取宿主现有统一诊断报告，不另跑规则。领域加载、失败、未检查和过期状态必须保留，不能
+把缺少报告当成无问题。`complete` 仅在原报告 ready 且到达最后一页时为 true；完整读取应
+沿 `nextOffset` 继续，版本失效则从第一页重新读取。问题的原生 details、关联对象和来源
+可以随条目投影，禁止把完整文档或重复 diagnostics 塞入 report details。
+`ready` / `complete` 表示报告和读取是否完整，不表示没有问题；必须另看 `total` 与条目。
+
 在线 shell 宿主提供可选命令 `commands.execute('workspace.refreshRemote')`，无参数。成功返回 `{ refreshed: true }`，不支持远端同步或同步失败时抛错；调用方不得将空返回视为成功。该命令复用 workspace 增量同步和干净标签重载，保留脏标签，不强制覆盖工作副本。插件不应绕过命令访问私有 VFS；领域操作后仍须重新读取并校验正文及修订，命令成功不代表领域评审或发布成功。
 
 从包根导出的 `PluginContext` helper 现在只保留聚合 accessor，不再继续暴露零散字段级 helper。

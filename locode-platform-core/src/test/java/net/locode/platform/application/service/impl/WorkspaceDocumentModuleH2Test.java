@@ -65,6 +65,11 @@ class WorkspaceDocumentModuleH2Test {
         return environment.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_TYPE='workspace'", String.class);
     }
 
+    private void assertManifestModule(String moduleId) {
+        Assertions.assertEquals(moduleId, JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree")
+                .getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+    }
+
     private void assertAbsent(String id, String workspaceBefore) {
         Assertions.assertEquals(0, environment.jdbc.queryForObject("select count(*) from F_APPLICATION_DOCUMENT where DOC_ID=?", Integer.class, id));
         Assertions.assertEquals(workspaceBefore, workspaceBody());
@@ -90,6 +95,7 @@ class WorkspaceDocumentModuleH2Test {
         Assertions.assertEquals("module-one", saved.getModuleId());
         Assertions.assertEquals("author", saved.getCreator());
         Assertions.assertEquals("Initial content", documents.getDocumentContent(id));
+        assertManifestModule("module-one");
         Assertions.assertEquals("1", JSONObject.parseObject(workspaceBody()).getJSONObject("workspaceSync").getString("revision"));
         environment.assertCounters(4, 7);
     }
@@ -98,8 +104,10 @@ class WorkspaceDocumentModuleH2Test {
     void ordinaryDocumentsWithoutAModuleRemainUnboundOnCreateAndUpdate() {
         ApplicationDocument saved = save("create", draft(null, null, "Unbound content"));
         Assertions.assertNull(saved.getModuleId());
+        assertManifestModule("");
         ApplicationDocument updated = save("update", draft(saved.getDocId(), null, "Updated unbound content"));
         Assertions.assertNull(updated.getModuleId());
+        assertManifestModule("");
         Assertions.assertEquals(saved.getDocId(), updated.getDocId());
         Assertions.assertEquals("Updated unbound content", documents.getDocumentContent(saved.getDocId()));
         environment.assertCounters(5, 7);
@@ -129,9 +137,11 @@ class WorkspaceDocumentModuleH2Test {
         ApplicationDocument original = save("create", draft(null, "module-one", "Original content"));
         ApplicationDocument omitted = save("update", draft(original.getDocId(), null, "Updated content"));
         Assertions.assertEquals("module-one", omitted.getModuleId());
+        assertManifestModule("module-one");
         ApplicationDocument unchanged = save("update", draft(original.getDocId(), "module-one", "Final content"));
         Assertions.assertEquals(original.getDocId(), unchanged.getDocId());
         Assertions.assertEquals("module-one", unchanged.getModuleId());
+        assertManifestModule("module-one");
         Assertions.assertEquals(original.getCreator(), unchanged.getCreator());
         Assertions.assertEquals("Final content", documents.getDocumentContent(original.getDocId()));
         environment.assertCounters(6, 7);

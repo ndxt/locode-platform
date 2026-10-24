@@ -16,6 +16,7 @@ afterEach(async () => {
 function report(): DatabaseProblemsReport {
   return {
     readStatus: 'ready',
+    unsavedTableCount: 1,
     tables: ['a', 'b'].map((resourceId) => ({
       key: `node-${resourceId}`,
       nodeId: `node-${resourceId}`,
@@ -79,7 +80,11 @@ describe('database problems panel', () => {
     expect(screen.queryByText('duplicate')).not.toBeInTheDocument();
     await act(async () => {
       await i18n.changeLanguage('en-US');
-      reports.updateReport('file', { readStatus: 'ready', tables: [report().tables[1]!] });
+      reports.updateReport('file', {
+        readStatus: 'ready',
+        tables: [report().tables[1]!],
+        unsavedTableCount: 0,
+      });
     });
     expect(screen.getByText('1 tables, 1 problems')).toBeInTheDocument();
     expect(screen.getByText('Metadata missing')).toBeInTheDocument();
@@ -89,19 +94,26 @@ describe('database problems panel', () => {
 
   it('does not present failed or pending reads as a verified clean result', () => {
     const reports = new DatabaseProblems();
-    reports.updateReport('file', { readStatus: 'error', message: '读取超时', tables: [] });
+    reports.updateReport('file', {
+      readStatus: 'error',
+      message: '读取超时',
+      tables: [],
+      unsavedTableCount: 0,
+    });
     render(<DatabaseProblemsPanel reports={reports} fileId="file" />);
     expect(screen.getByText('读取超时')).toBeInTheDocument();
     expect(screen.getByText('部分结构尚未完成核验，请先处理读取提示。')).toBeInTheDocument();
     expect(screen.queryByText('当前设计成员没有已确认的表结构问题。')).not.toBeInTheDocument();
-    act(() => reports.updateReport('file', { readStatus: 'loading', tables: [] }));
+    act(() =>
+      reports.updateReport('file', { readStatus: 'loading', tables: [], unsavedTableCount: 0 }),
+    );
     expect(screen.getByText('正在读取表结构，完成后更新问题列表。')).toBeInTheDocument();
   });
 
   it('silently accepts cancelled navigation and does not leak a previous file navigation result', async () => {
     const reports = new DatabaseProblems();
     reports.updateReport('first', report());
-    reports.updateReport('second', { tables: [] });
+    reports.updateReport('second', { tables: [], unsavedTableCount: 0 });
     let finish!: (value: 'unavailable') => void;
     reports.registerLocator('first', () => new Promise((resolve) => (finish = resolve)));
     const view = render(<DatabaseProblemsPanel reports={reports} fileId="first" />);

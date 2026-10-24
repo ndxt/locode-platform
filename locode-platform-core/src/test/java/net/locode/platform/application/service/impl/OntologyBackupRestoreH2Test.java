@@ -33,6 +33,40 @@ class OntologyBackupRestoreH2Test {
     private static final String ORIGINAL_ID = "11111111111111111111111111111111";
     private static final String COPY_ID = "22222222222222222222222222222222";
 
+    @Test
+    void creationFromBodyScopeKeepsTheImmediateReceiptManifestAndNativeModuleConsistent() {
+        Fixture fixture = new Fixture();
+        WorkspaceSyncCommitCommand command = fixture.command(COPY_ID, definition(""));
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        operation.getDraft().remove("moduleId");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject receipt = fixture.environment.workspace.commit("app", command, fixture.environment.user);
+            Assertions.assertEquals("module", fixture.module(COPY_ID));
+            Assertions.assertEquals("module", JSONObject.parseObject(fixture.body(COPY_ID))
+                    .getJSONObject("scope").getString("moduleId"));
+            Assertions.assertEquals("module", receipt.getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
+            Assertions.assertEquals("module", receipt.getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+            String persistedWorkspace = fixture.environment.jdbc.queryForObject(
+                    "select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_TYPE='workspace'", String.class);
+            Assertions.assertEquals("module", JSONObject.parseObject(persistedWorkspace).getJSONObject("fileTree")
+                    .getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+            Assertions.assertEquals("module", fixture.environment.workspace.getSnapshot("app").getJSONObject("fileTree")
+                    .getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+            Assertions.assertEquals("module", fixture.environment.workspace.getChanges("app", "0").getJSONArray("changes")
+                    .getJSONObject(0).getJSONArray("nodes").getJSONObject(0).getString("remoteModuleId"));
+            Assertions.assertFalse(operation.getDraft().containsKey("moduleId"));
+            Assertions.assertFalse(operation.getNode().containsKey("remoteModuleId"));
+
+            JSONObject replay = fixture.environment.workspace.commit("app", command, fixture.environment.user);
+            Assertions.assertTrue(replay.getBooleanValue("idempotentReplay"));
+            Assertions.assertEquals(receipt.getString("revision"), replay.getString("revision"));
+            Assertions.assertEquals("module", replay.getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
+            Assertions.assertEquals("module", fixture.environment.workspace.getOperationReceipt("app", command.getOperationId())
+                    .getJSONObject("result").getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
+            fixture.environment.assertCounters(4, 7);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "sales"})
     void occupiedModuleAndGroupRejectTheNewIdentityWithoutChangingTheOriginalOrWorkspace(String group) {

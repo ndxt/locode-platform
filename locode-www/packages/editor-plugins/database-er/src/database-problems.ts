@@ -1,6 +1,7 @@
 import type { ValidationIssue } from '@shenbi/schema';
 import { collectDraftTableDefinitionIssues, type DraftTableDefinitionIssue } from '@shenbi/schema';
 import type { DiagnosticProviderContribution } from '@shenbi/editor-plugin-api';
+import { i18n } from '@shenbi/i18n/core';
 import { erText } from './i18n';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from './table-identity';
 import {
@@ -27,11 +28,12 @@ export interface DatabaseTableProblems {
 
 export interface DatabaseProblemsReport {
   readonly tables: readonly DatabaseTableProblems[];
+  readonly unsavedTableCount: number;
   readonly readStatus?: 'loading' | 'ready' | 'error' | undefined;
   readonly message?: string | undefined;
 }
 
-const EMPTY_REPORT: DatabaseProblemsReport = { tables: [] };
+const EMPTY_REPORT: DatabaseProblemsReport = { tables: [], unsavedTableCount: 0 };
 const structureProblemCodes = new Set(['db_meta_different', 'db_missing', 'metadata_missing']);
 const problemOrder = (problem: DatabaseTableProblem) =>
   structureProblemCodes.has(problem.code)
@@ -65,6 +67,7 @@ export function buildDatabaseProblemsReport(input: {
 }): DatabaseProblemsReport {
   const { document, compareResult, draftEdits } = input;
   const tables: DatabaseTableProblems[] = [];
+  let unsavedTableCount = 0;
   for (const node of document.nodes) {
     const resourceId =
       node.data.resourceId ??
@@ -90,6 +93,7 @@ export function buildDatabaseProblemsReport(input: {
       resourceId && tableKey ? draftEdits?.get(tableIdentityKey(resourceId, tableName)) : undefined;
     const draft = draftForMember(comparison, tableName, resourceId);
     if (edits) {
+      unsavedTableCount++;
       const tableType = draft?.tableType ?? node.data.tableType;
       problems.push(
         ...collectDraftTableDefinitionIssues({
@@ -137,7 +141,7 @@ export function buildDatabaseProblemsReport(input: {
       problems: uniqueProblems,
     });
   }
-  return { tables, readStatus: input.readStatus, message: input.message };
+  return { tables, unsavedTableCount, readStatus: input.readStatus, message: input.message };
 }
 
 export function getDatabaseProblemLabel(problem: DatabaseTableProblem): string {
@@ -215,27 +219,72 @@ export class DatabaseProblems {
 export function createDatabaseProblemsProvider(
   reports: DatabaseProblems,
 ): DiagnosticProviderContribution {
+  const identities = new WeakMap<DatabaseProblemsReport, number>();
+  let nextIdentity = 0;
   return {
     id: DATABASE_PROBLEMS_PROVIDER_ID,
     fileTypes: ['db'],
     subscribe: reports.subscribe,
-    provide: ({ file }) =>
-      reports.getReport(file.id).tables.flatMap((table) =>
-        table.problems.map(
-          (problem): ValidationIssue => ({
-            level: 'error',
-            code: `${DIAGNOSTIC_CODE_PREFIX}${problem.code}`,
-            messageKey: 'validation.reportText',
-            get params() {
-              return { text: getDatabaseProblemDescription(problem) };
+    readReport: ({ file }) => {
+      const report = reports.getReport(file.id);
+      if (!identities.has(report)) identities.set(report, ++nextIdentity);
+      return {
+        status:
+          report.readStatus === 'ready'
+            ? 'ready'
+            : report.readStatus === 'loading'
+              ? 'checking'
+              : report.readStatus === 'error'
+                ? 'failed'
+                : 'incomplete',
+        revision: `database:${identities.get(report)}:${i18n.resolvedLanguage ?? i18n.language}`,
+        issues: report.tables.flatMap((table) =>
+          table.problems.map((problem) => ({
+            ...databaseProblemIssue(table, problem),
+            message: getDatabaseProblemDescription(problem),
+            origin: {
+              fileId: file.id,
+              path: file.path,
+              resourceId: table.resourceId,
+              resourceName: table.resourceName,
+              tableName: table.tableName,
+              tableLabelName: table.tableLabelName,
+              unsaved: table.unsaved,
             },
-            target: {
-              path: '',
-              nodeId: table.nodeId,
-              fieldKey: 'columnIndex' in problem ? String(problem.columnIndex ?? '') : problem.code,
-            },
-          }),
+          })),
         ),
-      ),
+        details: {
+          readStatus: report.readStatus ?? 'unavailable',
+          message: report.message,
+          tableCount: report.tables.length,
+          unsavedTableCount: report.unsavedTableCount,
+        },
+      };
+    },
+    provide: ({ file }) =>
+      reports
+        .getReport(file.id)
+        .tables.flatMap((table) =>
+          table.problems.map((problem) => databaseProblemIssue(table, problem)),
+        ),
+  };
+}
+
+function databaseProblemIssue(
+  table: DatabaseTableProblems,
+  problem: DatabaseTableProblem,
+): ValidationIssue {
+  return {
+    level: 'error',
+    code: `${DIAGNOSTIC_CODE_PREFIX}${problem.code}`,
+    messageKey: 'validation.reportText',
+    get params() {
+      return { text: getDatabaseProblemDescription(problem) };
+    },
+    target: {
+      path: '',
+      nodeId: table.nodeId,
+      fieldKey: 'columnIndex' in problem ? String(problem.columnIndex ?? '') : problem.code,
+    },
   };
 }

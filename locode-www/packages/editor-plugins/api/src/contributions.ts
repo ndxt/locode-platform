@@ -477,6 +477,10 @@ export interface DiagnosticProviderContext {
 }
 
 export interface DiagnosticProviderContribution extends OrderedContribution {
+  /** Read the same rich domain report as the UI, without rerunning rules or saving content. */
+  readReport?:
+    | ((context: DiagnosticProviderContext) => import('./file-problems').FileProblemsReport)
+    | undefined;
   /** Notify the host when a shared domain report changes outside a document edit. */
   subscribe?: ((listener: () => void) => () => void) | undefined;
   /**

@@ -13,6 +13,7 @@ import {
   type CanvasRendererRevealRequest,
   type CanvasRendererRevealTarget,
   type ValidationFileContext,
+  type FileProblemsPage,
   type InspectorTabRequestOptions,
   type CanvasRendererHostRuntime,
   type CanvasRendererHostContext,
@@ -68,6 +69,8 @@ import {
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
 import { documentValidationProvider } from '../diagnostics/document-validation-provider';
+import { fileProblemsInputVersion } from '../diagnostics/file-problems';
+import { useFileProblemsReader } from '../hooks/useFileProblemsReader';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
@@ -2552,13 +2555,18 @@ export function AppShell({
   }, []);
   // Command availability and tab callbacks change during ordinary host notifications.
   // Keep their current dispatchers in a ref rather than changing every plugin's context identity.
+  const readFileProblemsRef = React.useRef<
+    ((payload: unknown) => Promise<FileProblemsPage>) | undefined
+  >(undefined);
   const pluginCommandDispatchRef = React.useRef({
+    readFileProblemsRef,
     enqueueCanvasRevealTarget,
     hostCommandMap,
     pluginCommands: pluginContributes.commands,
     workbenchViews,
   });
   pluginCommandDispatchRef.current = {
+    readFileProblemsRef,
     enqueueCanvasRevealTarget,
     hostCommandMap,
     pluginCommands: pluginContributes.commands,
@@ -2576,6 +2584,11 @@ export function AppShell({
         current.workbenchViews.find((view) => view.id === payload.viewId)?.consolePolicy
       ) {
         setConsoleVisible(false);
+      }
+      if (commandId === 'workspace.readProblems') {
+        const read = current.readFileProblemsRef.current;
+        if (!read) throw new Error('Problem reading is not ready.');
+        return read(payload);
       }
       if (commandId === 'canvas.revealTarget') {
         return current.enqueueCanvasRevealTarget(payload);
@@ -4147,6 +4160,36 @@ export function AppShell({
   }, [diagnosticProviders]);
 
   const diagnosticRefreshVersion = `${diagnosticSaveEpoch}:${rendererContentVersionValue}`;
+  const diagnosticInputContent = isPageSchemaFileType(activeDiagnosticFile?.type)
+    ? activePageDiagnosticContent
+    : canvasRendererContent;
+  const problemsWorkspaceScope = JSON.stringify([
+    workspaceId,
+    resolvedPluginContext.backend?.applicationId,
+    resolvedPluginContext.backend?.topUnit,
+    resolvedPluginContext.backend?.userCode,
+  ]);
+  const diagnosticInputVersion = React.useMemo(
+    () =>
+      fileProblemsInputVersion(
+        problemsWorkspaceScope,
+        activeDiagnosticFile?.id ?? '',
+        diagnosticInputContent,
+      ),
+    [problemsWorkspaceScope, activeDiagnosticFile?.id, diagnosticInputContent],
+  );
+  readFileProblemsRef.current = useFileProblemsReader({
+    scope: problemsWorkspaceScope,
+    tabs,
+    activeTabId: activeEditorTab?.fileId,
+    providers: diagnosticProviders,
+    pluginContext: resolvedPluginContext,
+    refreshVersion: diagnosticRefreshVersion,
+    getContent: (tab) =>
+      tab.fileId === activeDiagnosticFile?.id
+        ? diagnosticInputContent
+        : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab)),
+  });
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {
@@ -4165,7 +4208,7 @@ export function AppShell({
     });
 
     if (availableProviders.length === 0) {
-      replaceFileDiagnostics(activeDiagnosticFile.id, {});
+      replaceFileDiagnostics(activeDiagnosticFile.id, {}, undefined, diagnosticInputVersion);
       return;
     }
 
@@ -4197,6 +4240,7 @@ export function AppShell({
             activeDiagnosticFile.id,
             diagnosticsByProvider,
             diagnosticRefreshVersion,
+            diagnosticInputVersion,
           );
           if (failed) useDiagnosticStore.getState().setFileStatus(activeDiagnosticFile.id, 'error');
         }
@@ -4224,6 +4268,7 @@ export function AppShell({
     diagnosticSaveEpoch,
     diagnosticReportEpoch,
     diagnosticRefreshVersion,
+    diagnosticInputVersion,
     diagnosticProviders,
     replaceFileDiagnostics,
     resolvedPluginContext,
