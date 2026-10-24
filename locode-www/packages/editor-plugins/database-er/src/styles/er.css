@@ -218,26 +218,6 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-table-operations {
   outline: 2px solid color-mix(in srgb, var(--er-node-border) 72%, transparent);
 }
 
-.er-table-node__structure-label {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 10px;
-  font-weight: 500;
-  opacity: 0.92;
-}
-
-.er-structure-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  flex-shrink: 0;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--er-node-row-border);
-  color: var(--er-node-body-text-muted);
-  font-size: 11px;
-}
-
 .er-structure-status {
   display: inline-block;
   font-size: 11px;

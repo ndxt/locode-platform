@@ -200,7 +200,10 @@ describe('TableNode', () => {
           getComputedStyle(regular.container.querySelector('.er-table-node__header')!).background,
         );
         expect(missingDeletedText.getAttribute('title')).toContain('草稿拟删除字段。');
-        expect(screen.getByText('数据库表缺失')).toBeInTheDocument();
+        expect(screen.getByLabelText('MISSING_WITH_DELETION')).toHaveAttribute(
+          'aria-description',
+          expect.stringContaining('数据库表缺失'),
+        );
       } finally {
         missing.unmount();
         regular.unmount();
@@ -657,7 +660,10 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    expect(screen.getByText('库与元数据不一致')).toBeInTheDocument();
+    expect(screen.getByLabelText('DRIFTED')).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('库与元数据不一致'),
+    );
     expect(container.querySelector('.er-table-node--structure-db_meta_different')).not.toBeNull();
     expect(container.querySelector('.er-table-node--structure-synced')).toBeNull();
     expect(screen.getByRole('button', { name: '同步到元数据' })).toBeInTheDocument();
@@ -684,7 +690,10 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    expect(screen.getByText('未核验')).toBeInTheDocument();
+    expect(screen.getByLabelText('UNVERIFIED')).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('未核验'),
+    );
     expect(container.querySelector('.er-table-node--structure-unverified')).not.toBeNull();
     expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
     expect(screen.getByTestId('table-title-unverified').getAttribute('title')).toContain(
@@ -716,13 +725,18 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    expect(screen.getByText('草稿有变更')).toBeInTheDocument();
+    expect(screen.getByLabelText('GOODS')).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('草稿有变更'),
+    );
     const field = screen.getByTestId('column-title-draft-delete-OLD_CODE');
     expect(field.getAttribute('title')).toContain('草稿拟删除字段。');
     expect(field.closest('.er-table-node__row')).toHaveClass(
       'er-table-node__row--display-deleted_intent',
     );
-    expect(screen.queryByText('数据库表缺失')).not.toBeInTheDocument();
+    expect(screen.getByTestId('table-title-draft-delete').getAttribute('title')).not.toContain(
+      '数据库表缺失',
+    );
   });
 
   it('does not describe metadata columns as deletions when the entire draft is absent', () => {
@@ -749,7 +763,10 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    expect(screen.getByText('无草稿')).toBeInTheDocument();
+    expect(screen.getByLabelText('EXISTING')).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('无草稿'),
+    );
     expect(screen.getByTestId('table-title-no-draft').getAttribute('title')).toContain(
       '草稿↔元数据：草稿不存在\n数据库↔元数据：一致',
     );

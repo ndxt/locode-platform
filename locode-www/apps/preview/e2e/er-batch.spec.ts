@@ -135,7 +135,7 @@ test('partial opening reports its concrete read error and retries once without a
   await expect(alert).toContainText('模拟连接超时');
   await expect(alert.getByRole('button', { name: '重试', exact: true })).toBeInViewport();
   const node = page.locator('.er-table-node[aria-label="ALREADY"]');
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('未核验');
+  await expect(node).toHaveAttribute('aria-description', /^未核验\n/);
   const positions = await canvasPositions(page);
   const readCalls = () =>
     state.calls.filter((call) =>
@@ -156,7 +156,7 @@ test('partial opening reports its concrete read error and retries once without a
   };
   await alert.getByRole('button', { name: '重试', exact: true }).click();
   await expect(alert).toHaveCount(0);
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  await expect(node).toHaveAttribute('aria-description', /^已一致\n/);
   expect(readCalls().map((call) => call.command)).toEqual([
     'locode.database.openResourceDraft',
     'locode.database.openResourceDraft',
@@ -173,7 +173,7 @@ test('partial Diff retry preserves its resource scope and does not reopen or ret
   await page.getByRole('button', { name: '数据库筛选', exact: true }).click();
   await page.getByRole('menuitem', { name: '数据库 B', exact: true }).click();
   const node = page.locator('.er-table-node[aria-label="ORDERS"]');
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  await expect(node).toHaveAttribute('aria-description', /^已一致\n/);
   const openCount = () =>
     state.calls.filter((call) => call.command === 'locode.database.openResourceDraft').length;
   const opensBeforeDiff = openCount();
@@ -186,7 +186,7 @@ test('partial Diff retry preserves its resource scope and does not reopen or ret
   await expect(alert).toContainText('表结构读取失败或信息不完整');
   await expect(alert).toContainText('数据库 B');
   await expect(alert).toContainText('ORDERS');
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('未核验');
+  await expect(node).toHaveAttribute('aria-description', /^未核验\n/);
   const positions = await canvasPositions(page);
   const scans = () =>
     state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan');
@@ -201,14 +201,14 @@ test('partial Diff retry preserves its resource scope and does not reopen or ret
   };
   await alert.getByRole('button', { name: '重试', exact: true }).click();
   await expect(alert).toHaveCount(0);
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('已一致');
+  await expect(node).toHaveAttribute('aria-description', /^已一致\n/);
   expect(scans()).toHaveLength(2);
   expect(scans()[1]!.payload).toEqual(scans()[0]!.payload);
   expect(openCount()).toBe(opensBeforeDiff);
   expect(await canvasPositions(page)).toEqual(positions);
 });
 
-test('physical drift has one status across the canvas, details and operation panel', async ({
+test('physical drift keeps canvas and operation status consistent without a repeated details summary', async ({
   page,
 }) => {
   const state = await backend(page, false, (bundle) => {
@@ -228,19 +228,14 @@ test('physical drift has one status across the canvas, details and operation pan
   await page.goto('/er-batch-e2e.html');
   await page.getByRole('textbox', { name: '搜索表', exact: true }).fill('already');
   const node = page.locator('.er-table-node[aria-label="ALREADY"]');
-  await expect(node.locator('.er-table-node__structure-label')).toHaveText('库与元数据不一致');
+  await expect(node).toHaveAttribute('aria-description', /^库与元数据不一致\n/);
   await expect(node).toHaveClass(/er-table-node--structure-db_meta_different/);
   const scanCount = () =>
     state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan').length;
   const scansBeforeInspecting = scanCount();
-  await expect(node.locator('.er-table-node__structure-label')).toHaveAttribute(
-    'title',
-    /草稿.*元数据.*一致/,
-  );
+  await expect(node).toHaveAttribute('aria-description', /草稿.*元数据.*一致/);
   await node.locator('.er-table-node__title-main').click();
-  const summary = page.getByRole('region', { name: '表详情' }).getByLabel('表结构状态');
-  await expect(summary).toContainText('库与元数据不一致');
-  await expect(summary).toContainText('已发布');
+  await expect(page.getByRole('region', { name: '表详情' })).toBeVisible();
   expect(scanCount()).toBe(scansBeforeInspecting);
   await page.getByRole('button', { name: '反向工程 (3)', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '批量反向工程表' });

@@ -25,7 +25,7 @@ export function getTablePublicationLabel(status?: DraftPublishStatus, pendingReb
         : '—';
 }
 
-export function getTableStructureRelationLabels(data: StructureStatusData) {
+function getTableStructureRelationLabels(data: StructureStatusData) {
   const draftRelation =
     data.structureStatus === 'reference_missing' || data.structureStatus === 'physical_only'
       ? erText('ui.structureRelationBothAbsent')
@@ -75,39 +75,4 @@ export function getTableStructureTooltip(data: StructureStatusData) {
         ]
       : []),
   ].join('\n');
-}
-
-export function TableStructureStatusSummary({
-  data,
-  draftDeletionCount = 0,
-  unsaved = false,
-}: {
-  data: StructureStatusData;
-  draftDeletionCount?: number;
-  unsaved?: boolean;
-}) {
-  const status = data.structureStatus ?? 'unverified';
-  return (
-    <div className="er-structure-summary" aria-label={erText('ui.structureStatusSummary')}>
-      <span
-        className={`er-structure-status er-structure-status--${status}`}
-        title={getTableStructureStatusDescription(status)}
-      >
-        {getTableStructureStatusLabel(status)}
-      </span>
-      {getTableStructureRelationLabels(data).map((relation) => (
-        <span key={relation}>{relation}</span>
-      ))}
-      {data.publishStatus || data.pendingRebuild ? (
-        <span>
-          {erText('ui.structurePublicationInfo')}：
-          {getTablePublicationLabel(data.publishStatus, data.pendingRebuild)}
-        </span>
-      ) : null}
-      {draftDeletionCount > 0 ? (
-        <span>{erText('ui.structureDraftDeletionCount', { value1: draftDeletionCount })}</span>
-      ) : null}
-      {unsaved ? <span>{erText('ui.structureUnsavedEdits')}</span> : null}
-    </div>
-  );
 }

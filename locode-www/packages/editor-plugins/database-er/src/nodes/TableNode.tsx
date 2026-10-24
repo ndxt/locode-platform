@@ -12,11 +12,10 @@ import {
   Upload,
 } from 'lucide-react';
 import { canPublishTable, canSyncMetadata, getPublishActionLabel } from '../compare-kind';
-import { getTableStructureStatusLabel } from '../table-structure-status';
 import {
   getColumnDraftChangeLabel,
   getTableStructureTooltip,
-} from '../components/TableStructureStatusSummary';
+} from '../components/table-structure-presentation';
 import { isColumnRelationHighlighted } from '../relation-highlight';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
@@ -248,6 +247,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
         .filter(Boolean)
         .join(' ')}
       aria-label={data.tableName}
+      aria-description={structureTooltip}
       data-nodeid={id}
     >
       <Handle type="target" position={Position.Top} className="er-table-node__handle" />
@@ -268,9 +268,6 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
             ) : null}
           </span>
         </div>
-        <span className="er-table-node__structure-label" title={structureTooltip}>
-          {getTableStructureStatusLabel(structureStatus)}
-        </span>
         {canPublishTableAction || canSyncMetadataAction ? (
           <div className="er-table-node__header-actions">
             {canPublishTableAction ? (

@@ -1655,11 +1655,7 @@ describe('TableManager', () => {
     fireEvent.click(rowIndexCell as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: '删除选中字段' }));
 
-    expect(screen.getByLabelText('表结构状态')).toHaveTextContent('草稿↔元数据：一致');
-    expect(screen.getByLabelText('表结构状态')).toHaveTextContent('数据库↔元数据：一致');
     expect(screen.getByTitle('草稿拟删除字段。')).toBeInTheDocument();
-    expect(screen.getByText('草稿拟删除字段：1')).toBeInTheDocument();
-    expect(screen.getByText('本地修改未保存')).toBeInTheDocument();
 
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled();
     expect(screen.getByRole('button', { name: '发布' })).toBeDisabled();
@@ -1690,9 +1686,6 @@ describe('TableManager', () => {
       'er-table-drawer__row--edit-deleted',
     );
     expect(screen.getByTitle('草稿拟删除字段。')).toBeInTheDocument();
-    expect(screen.getByText('草稿拟删除字段：1')).toBeInTheDocument();
-    expect(screen.queryByText('本地修改未保存')).not.toBeInTheDocument();
-    expect(screen.queryByText('数据库表缺失')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: '发布' })).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: '发布' }));

@@ -21,7 +21,7 @@ import {
   type TableOperationService,
 } from '../table-operations';
 import { RelationPublishPanel, type RelationPublishPanelProps } from './RelationPublishPanel';
-import { getTablePublicationLabel } from './TableStructureStatusSummary';
+import { getTablePublicationLabel } from './table-structure-presentation';
 import {
   getTableStructureStatusDescription,
   getTableStructureStatusLabel,
