@@ -1,35 +1,64 @@
 # ShenBi 开发运行时架构
 
-所属领域：shenbi。状态：当前实现。更新日期/代码核验：2026-10-14；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[AgentRuntime](../../../locode-www/packages/agent-runtime/README.md)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
+所属领域：shenbi。状态：当前实现；业务验收范围另见验证与遗留。更新日期/架构代码核验：2026-10-24，`15bfc1873a3c7e3a0b2f9f4a7c9919982ccc152b` 工作区；历史验收基线 `b9177d40d`。真源：[中立入口](../../../locode-www/packages/agent-runtime/src/index.ts)、[协议](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
 
 ## 分层与执行链路
 
 编辑器 Agent 插件提供消息、权限、附件、上下文来源、计划与停止状态。宿主只消费引擎中立的 `AgentRuntime`、`AgentSession`、能力描述和流事件；不通过引擎 ID 猜 UI 可用性。一个会话只属于一个引擎，不能在恢复时静默换引擎。
 
-| 层           | 职责与源码                                                                                               |
-| ------------ | -------------------------------------------------------------------------------------------------------- |
-| UI/宿主      | `packages/editor-plugins/agent`、`apps/preview` 注入实际应用/租户/用户/活动文件与选择；实现面板与许可    |
-| 中立协议     | `packages/agent-runtime` 定义会话、能力与引擎注册                                                        |
-| Max          | `vendor/claude-lib/packages/core` 的 ClaudeCodeRuntime 与运行引擎；通用服务、工具、持久存储与子代理协调  |
-| Mini         | `packages/agent-pi`；复用模型代理、VFS、权限、附件、LSP、WebFetch、Skills 与 RuntimeTools                |
-| Locode 适配  | `vendor/claude-lib/packages/locode-bridge` 把宿主命令、读取、原生身份和验收接入运行时                    |
-| 共用领域工具 | `vendor/claude-lib/packages/locode-mcp` 的定义/校验/handler/services；外部 stdio 与 Browser 共用领域语义 |
-| Node sidecar | `vendor/claude-lib/apps/web-api` 的模型代理、Skill 资源、上下文状态与应用业务助手服务                    |
-| Java         | 原生应用/资源/页面/DDE/流程权限、草稿与正式对象、事务和运行结果                                          |
+| 层            | 职责与源码                                                                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UI/宿主       | `packages/editor-plugins/agent` 是插件入口；实际 Panel、runtimeHost 在 `vendor/claude-lib/packages/locode-bridge`；`apps/preview` 注入应用/租户/用户/活动文件与选择   |
+| 中立入口/协议 | `packages/agent-runtime` 重导出协议，维护能力描述与懒加载注册；`AgentRuntime/AgentSession` 类型真源在 `vendor/claude-lib/packages/core/src/runtime/types.ts`          |
+| Max 特有循环  | `core/src/runtime/ClaudeCodeRuntime.ts` 装配/恢复会话；`core/src/vendor/claude-code-core/QueryEngine.ts` 执行主循环                                                   |
+| Mini 特有循环 | `packages/agent-pi/src/runtime.ts` 与 `src/upstream/agentHarness.ts`；管理 Pi 消息、工具激活、请求与压缩                                                              |
+| 共用通用机制  | `vendor/claude-lib/packages/core` 的工具准入、ToolSearch、Skills、PermissionChannel、ToolLoopGuard、任务账本、输入队列、子代理协调与请求投影；Mini 直接复用其中的实现 |
+| Locode 适配   | `vendor/claude-lib/packages/locode-bridge` 把宿主命令、读取、原生身份和验收接入运行时                                                                                 |
+| 共用领域工具  | `vendor/claude-lib/packages/locode-mcp` 的定义/校验/handler/services；外部 stdio 与 Browser 共用领域语义                                                              |
+| Node sidecar  | `vendor/claude-lib/apps/web-api` 的模型代理、Skill 资源、上下文状态与应用业务助手服务                                                                                 |
+| Java          | 原生应用/资源/页面/DDE/流程权限、草稿与正式对象、事务和运行结果                                                                                                       |
 
 浏览器开发 Agent 直接调用注册的 RuntimeTool，外部 MCP 使用 stdio 协议；工具名相似不表示浏览器经 stdio 转发。`/api/agent/mcp/resources` 是 Skill facade，`/dde/meta/mcp-tools` 是已发布业务 API 描述，两者也不是开发 stdio transport。
 
+```mermaid
+flowchart TD
+  UI[编辑器插件与 Bridge Panel] --> HOST[Bridge runtimeHost 与宿主适配]
+  HOST --> ENTRY[agent-runtime 中立入口]
+  ENTRY --> MAX[Max: ClaudeCodeRuntime / QueryEngine]
+  ENTRY --> MINI[Mini: Pi runtime / agentHarness]
+  MAX --> SHARED[core 共用工具、上下文、权限、任务、循环保护与协调器]
+  MINI --> SHARED
+  SHARED --> TOOLS[Bridge RuntimeTools / locode-mcp 领域服务]
+  TOOLS --> JAVA[Java 原生资源、草稿、发布与运行]
+  HOST --> SIDECAR[web-api 模型代理与 Skills 资源]
+  STDIO[外部 stdio MCP] --> TOOLS
+```
+
+Skills 是任务方法和按需知识，Schema/工具是可执行合同，Java/宿主提供实际结果；四者不能互相替代。应用的字段、角色编码与业务默认值从实际工件或上下文读取，不写入通用循环的业务特例。
+
 ## 两引擎与按需能力
 
-Max 为默认 `claude` 引擎；Mini 保持浏览器安全，支持 Locode RuntimeTools 和 ToolSearch，但不提供一般外部 MCP adapter 或普通多 Agent 编排。Mini 的 Fork Skill 是关联父会话的隔离内部会话。专用 API writer 有显式 pilot 接线，不能据此宣称 Mini 获得任意委派能力。
+Max 为默认 `claude` 引擎，Mini 的 ID 为 `pi`。两者均支持通用子代理；当前能力描述中的 `subagents` 均为 true。编辑器子代理偏好默认关闭，开启后共用 `runtimeHost` 配置：并发 3、排队 8、单根最多 12 个、深度 1、每个执行预算 10 分钟。许可等待暂停该预算并受独立租约限制，10 分钟不是总墙钟上限。支持、启用和专用 writer 的试点状态是三个不同事实。
 
-工具发现和执行分别检查当前任务、workspace policy 与许可。ToolSearch 使用共享排名，精确名称只选指定工具，已可见工具报告为已激活；宽泛关键词不补满无关候选。中文检索使用当前合法工具的关键词，不创建别名、不扩大权限；Mini 最多激活八项，生命周期由引擎管理。权限作用域和具体写前 gate 是实际调用合同，发现成功不产生执行授权。
+| 能力                                                 | Max                                                                                     | Mini                                                                                      |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Locode RuntimeTools、ToolSearch、Skills、Fork Skills | 支持                                                                                    | 支持；自行管理专用工具的激活生命周期                                                      |
+| 通用子代理、后台协调与父代理完成屏障                 | 支持；受当前开关/权限/范围约束                                                          | 支持；受同一宿主开关及单层/写范围约束                                                     |
+| 一般外部 MCP adapter                                 | 能力支持，仍需宿主配置                                                                  | 不提供；Locode 浏览器领域工具仍可用                                                       |
+| 持久任务、真实成果核验、用户补充队列、取消与循环保护 | 共用合同                                                                                | 共用合同                                                                                  |
+| 可选 per-send 执行策略                               | 支持请求数/时长上限、遇供应商输出上限停止、连续未变结果限制；普通发送不自动设置这些策略 | 对上述策略的已定义值报 `unsupported_execution_policy`，不静默忽略；undefined 保留普通发送 |
+
+Mini 的 Fork Skill 在关联父会话的内部隔离会话执行，不等同任意多层委派。专用 API writer 仍为显式 pilot；不能用通用子代理支持推断其业务质量或成本收益已经通过。
+
+工具发现和执行分别检查当前任务、workspace policy 与许可。ToolSearch 使用共享排名，精确名称只选指定工具，已可见工具报告为已激活；宽泛关键词不补满无关候选。中文检索使用当前合法工具的关键词，不创建别名、不扩大权限。默认每次发现最多 8 个匹配，可配置；这不是一次 send 累计只能激活 8 项，Mini 会向当前 send 的激活集合累加。权限作用域和具体写前 gate 是实际调用合同，发现成功不产生执行授权。
 
 计划模式限定指定 Markdown 计划，禁止实现/后台写入及业务样本读取；支持已有只读 SQL 预览和退出计划模式。界面名称为“助手 / 计划”（Assistant / Plan），内部模式值仍为 `assistant / design`，不迁移历史偏好。助手模式仍可完成设计与开发；计划模式是可选的本轮规划约束。用户授权决定操作范围，领域 gate 仍检查对象和版本。
 
 ## 持久工作与运行所有者
 
 工具执行记录独立于 transcript，相关目标、约束、版本与未知写入不会因上下文压缩丢失。TodoWrite 对小组成果调用宿主独立 verifier，最终状态来自实际内容与范围检查，模型文字或勾选项不充当证明。来源变化只失效相关后继。
+
+两引擎使用同一个 `ToolLoopGuard`：相同失败 3 次、相同只读结果 5 次后退避；无实质进展 12 次先诊断，再 12 次仍无进展报 `task_stalled`。提交回执的技术版本、空页翻页和记账文字不能充当实际进展。新的成功读取仍可能被视为新观察，因此该机制不能独自证明目标相关性。模型断网重连采用可取消的 5/10/20 秒持续等待策略，无累计上限；这是用户确认保留的长期执行机制，不归为空跑缺陷。目标相关性诊断仍为[候选改进](../process/promote/README.md)，不应误停正常网络等待。
 
 普通记账与技术存储不停止运行，不提供模型可调用的停止 checkpoint。按当前完整委托连续推进；历史账本不驱动无关新请求。用户停止或中断后仅新的用户 send 恢复。许可等待、模型流、退避和保存等待中的停止区分用户暂停、transport 中断、维护停止与 provider 错误。宿主刷新和重连不自动解除原暂停，也不重放未知写入。
 
