@@ -259,6 +259,18 @@ gateway定向回归13/13；after-union按真实选择的Anthropic兼容本地路
 
 ## 成本、限制与证据
 
+### 第三轮Mini FB01：有反馈、复用工件的业务复验通过
+
+按新增授权使用object工具合同，加载源码基线`875b134f0`，复用二轮四个模型工件，`freshGeneration=false`。UTC03:40:47.061至03:51:32.288，两个send的19+6共25次client/proxy/logical请求、父25/子0，完整跨度645.227秒；包含177.793秒阶段间隔及162.234秒授权等待并集。40/720硬限内，630秒操作线超15.227秒，不能称操作线合规。main/detail无usage；正常UI导出的25条归一化请求记录合计input99752/output6740/total106492，cache原始字段是否存在未知（normalizer缺省补0），不冒充原provider全字段完整；金额与效率仍未知。
+
+七次真实draft run形成创建/读取、更新/列表、删除/缺席闭环；独立SQL捕获A初始→更新→空表。POST均传对象，GET/DELETE使用query。五正例均HTTP200/businessCode0；两缺席回执均HTTP200/businessCode604、executionAttempted=true、failureKind=business，准确识别为业务失败，不把HTTP200当API成功。
+
+四图均为原3节点2边，执行图raw hash保持，仅修正实际保存的返回类型/描述。正常页面Trace导出取得完整工具结构；最终原生file.read的完整content摘要，通过唯一`backendDraftToGatewayDocument`和同一稳定序列化算法，与独立SQL完整正文4/4精确匹配。保存/独立读回成立，不能用商品save/get替代这一项。
+
+五项验收`crud-create-read`、`crud-update-list`、`crud-delete-missing`、`minimal-native-graph`、`save-readback`均有对应证据，**业务复验通过**。三次外部反馈和四次未写入的partial-Read Edit拒绝保留；不称自主首轮、新生成通过或同质量收益。首轮0/7/1/12、二轮0/5/15不改；本轮当前为Mini FB01复验通过、其余19格未执行，七项整体未完成。
+
+证据：`D:/tmp/shenbi-r05-round3/`中的`fb01-mini-safe-export-projection.json`、`fb01-mini-native-readback-exact-mapper.json`、`fb01-mini-trace-accounting-final.json`、独立行/合同报告与observer终态。原提示、UI下载ZIP、预算watch及终态截图在`D:/tmp/shenbi-r05-round3-20261025/`。不以脱敏message占位补造真实类型。
+
 **目前没有同质量、同初态、预算合规的父代理/三类协作或 Max/Mini 对照，收益未知。** 请求较少、Schema 拒绝较少、提示较短、节点较少或离线测试更快，都不能换算为整体节省。Mini G1 没有可用的逐请求原始 usage，不能补零；有 usage 的记录保留 provider 原字段及缓存计量，不叠加累计值或别名。无冻结价格表时，金额未知。
 
 详细证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`：`matrix-20.*`、各 `g1/g2/g3/g4-*-final-report.*`、原生读回、原始快照摘要、`native-run-summary.*`、`native-watermark-negative/`、`g2-max-backend-blocker.json`。实际堆栈来源为 `D:/tmp/shenbi-first-batch-backend-g2.out.log` 第 80–90 行。本文已保留必要结论，仓库不复制大 trace、截图全集、ZIP 或凭据。二轮定向证据位于`D:/tmp/shenbi-r05-round2/`，身份原生红/绿见`D:/tmp/shenbi-api-id-native-{red,green}.log`，工具可见性红/绿见`D:/tmp/shenbi-managed-tool-*-20261025.log`。
