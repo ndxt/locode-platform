@@ -1,3 +1,4 @@
+import { isInternalRecoveryPrompt } from '@local/claude-code-agent-runtime/browser';
 import type {
   ListSessionsOptions,
   RuntimeMessage,
@@ -99,12 +100,7 @@ function buildSessionSummary(
 ): StoredSessionSummary {
   const now = new Date().toISOString();
   const userPrompts = messages
-    .filter(
-      (message) =>
-        message.role === 'user' &&
-        message.metadata?.runtime !== 'max_output_tokens_recovery' &&
-        message.metadata?.runtime !== 'tool_input_recovery',
-    )
+    .filter((message) => message.role === 'user' && !isInternalRecoveryPrompt(message))
     .map((message) => trimPrompt(message.content))
     .filter(Boolean);
   const mergedMetadata: TranscriptMetadata = {

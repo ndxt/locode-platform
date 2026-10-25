@@ -1,3 +1,4 @@
+import { isInternalRecoveryPrompt } from '../runtime/modelRecoveryProjection.js';
 import type { RuntimeMessage } from '../protocol/events.js';
 import type {
   ListSessionsOptions,
@@ -63,12 +64,7 @@ function buildSessionSummary(
 ): StoredSessionSummary {
   const now = new Date().toISOString();
   const userPrompts = messages
-    .filter(
-      (message) =>
-        message.role === 'user' &&
-        message.metadata?.runtime !== 'max_output_tokens_recovery' &&
-        message.metadata?.runtime !== 'tool_input_rejected',
-    )
+    .filter((message) => message.role === 'user' && !isInternalRecoveryPrompt(message))
     .map((message) => trimPrompt(message.content))
     .filter(Boolean);
 

@@ -88,12 +88,18 @@ describe('createLocalStorageAdapter', () => {
           metadata: { runtime: 'max_output_tokens_recovery' },
         },
         {
-          id: 'tool-recovery',
+          id: 'tool-rejected',
           role: 'user',
           content: 'retry with corrected tool input',
-          metadata: { runtime: 'tool_input_recovery' },
+          metadata: { runtime: 'tool_input_rejected' },
         },
         { id: 'visible', role: 'user', content: 'visible prompt' },
+        {
+          id: 'later-rejection',
+          role: 'user',
+          content: 'correct the unavailable tool',
+          metadata: { runtime: 'tool_input_rejected' },
+        },
       ];
       const local = createLocalStorageAdapter({
         rootDir: path.join(workspace.cwd, '.agent-runtime', 'sessions'),
@@ -105,8 +111,11 @@ describe('createLocalStorageAdapter', () => {
         lastPrompt: 'visible prompt',
       });
 
+      await expect(local.readTranscript('local-recovery')).resolves.toEqual(messages);
+
       const memory = createMemoryStorageAdapter();
       await memory.writeTranscript!('memory-recovery', messages, { cwd: workspace.cwd });
+      await expect(memory.readTranscript!('memory-recovery')).resolves.toEqual(messages);
       await expect(memory.getLatestSession!({ cwd: workspace.cwd })).resolves.toMatchObject({
         firstPrompt: 'visible prompt',
         lastPrompt: 'visible prompt',

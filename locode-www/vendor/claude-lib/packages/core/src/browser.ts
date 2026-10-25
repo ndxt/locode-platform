@@ -1,4 +1,5 @@
 export {
+  isInternalRecoveryPrompt,
   createClaudeCodeAgentRuntime,
   createAnthropicCompatibleModelAdapter,
   createModelAdapter,

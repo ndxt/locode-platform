@@ -1,3 +1,4 @@
+export { isInternalRecoveryPrompt } from './runtime/modelRecoveryProjection.js';
 export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js';
 export { createAnthropicCompatibleModelAdapter } from './adapters/anthropicModel.js';
 export { createModelAdapter } from './adapters/modelFactory.js';

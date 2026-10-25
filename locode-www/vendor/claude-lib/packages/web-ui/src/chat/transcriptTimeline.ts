@@ -1,3 +1,4 @@
+import { isInternalRecoveryPrompt } from '@local/claude-code-agent-runtime/browser';
 import type { RuntimeAttachment, RuntimeMessage } from '@local/claude-code-agent-runtime/browser';
 import type { TimelineItem, ToolTimelineItem } from './types.js';
 import { toolResultStatus } from './toolResultStatus.js';
@@ -45,7 +46,7 @@ function appendUserMessage(
   createdAt: number,
 ): void {
   const runtime = runtimeMetadata(message);
-  if (runtime === 'max_output_tokens_recovery' || runtime === 'tool_input_recovery') return;
+  if (isInternalRecoveryPrompt(message)) return;
   if (runtime === 'compact_summary') {
     items.push({
       type: 'compact',

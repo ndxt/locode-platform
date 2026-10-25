@@ -1,6 +1,17 @@
 import { MODEL_MALFORMED_TOOL_CALL_CODE } from '../adapters/modelErrors.js';
 import type { RuntimeMessage } from '../protocol/events.js';
 
+/** Hide current host-authored recovery prompts from presentation, never from raw history. */
+export function isInternalRecoveryPrompt(
+  message: Pick<RuntimeMessage, 'role' | 'metadata'>,
+): boolean {
+  return (
+    message.role === 'user' &&
+    (message.metadata?.runtime === 'max_output_tokens_recovery' ||
+      message.metadata?.runtime === 'tool_input_rejected')
+  );
+}
+
 /** Project recovery history for inference and summaries without modifying the audit transcript. */
 export function projectModelRecoveryMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
   return messages.map((message) => {
