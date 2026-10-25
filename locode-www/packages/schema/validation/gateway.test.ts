@@ -35,6 +35,59 @@ function document() {
 }
 
 describe('validateGateway', () => {
+  it('reports actual and available port names for repairing a connection', () => {
+    const nodes = [node('start', 'start', {}), node('end', 'end', {})];
+    const issues = validateGatewayConnection(
+      nodes,
+      [],
+      edge('wrong', 'start', 'end', 'out', 'in'),
+      '/edges/0',
+    );
+    expect(issues).toMatchObject([
+      {
+        code: 'gateway.edgePortMissing',
+        params: { field: 'sourceHandle', actualPort: 'out', availablePorts: 'request' },
+        target: { path: '/edges/0/sourceHandle', nodeId: 'start' },
+      },
+      {
+        code: 'gateway.edgePortMissing',
+        params: { field: 'targetHandle', actualPort: 'in', availablePorts: 'result' },
+        target: { path: '/edges/0/targetHandle', nodeId: 'end' },
+      },
+    ]);
+  });
+
+  it('uses the current branch conditions when reporting available ports', () => {
+    const nodes = [
+      node('branch', 'branch', { conditions: [{ id: 'approved', name: 'Approved' }] }),
+      node('end', 'end', {}),
+    ];
+    expect(
+      validateGatewayConnection(
+        nodes,
+        [],
+        edge('wrong', 'branch', 'end', 'out', 'result'),
+        '/edges/0',
+      ),
+    ).toMatchObject([
+      {
+        code: 'gateway.edgePortMissing',
+        params: { actualPort: 'out', availablePorts: 'approved, else' },
+      },
+    ]);
+    expect(
+      validateGatewayConnection(
+        [
+          { ...nodes[0], config: { conditions: [{ id: 'approved' }], elseBranch: false } },
+          nodes[1],
+        ],
+        [],
+        edge('wrong', 'branch', 'end', 'out', 'result'),
+        '/edges/0',
+      ),
+    ).toMatchObject([{ code: 'gateway.edgePortMissing', params: { availablePorts: 'approved' } }]);
+  });
+
   it('accepts the actual submit array at the declared submodule execution input', () => {
     const inputPort = getGatewayContractByKind('call-module')?.ports.inputs?.[0]?.id;
     expect(inputPort).toBeTruthy();

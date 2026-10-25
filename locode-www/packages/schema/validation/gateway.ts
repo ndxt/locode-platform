@@ -81,26 +81,32 @@ export function validateGatewayConnection(
   const sourceKind = text(source.kind);
   const targetKind = text(target.kind);
   if (!gatewayContractByKind[sourceKind] || !gatewayContractByKind[targetKind]) return issues;
-  const sourcePort = getGatewayPorts(
+  const sourcePorts = getGatewayPorts(
     sourceKind,
     isRecord(source.config) ? source.config : undefined,
     'outputs',
-  ).find((port) => port.id === edge.sourceHandle);
-  const targetPort = getGatewayPorts(
+  );
+  const targetPorts = getGatewayPorts(
     targetKind,
     isRecord(target.config) ? target.config : undefined,
     'inputs',
-  ).find((port) => port.id === edge.targetHandle);
-  for (const [key, port, node] of [
-    ['sourceHandle', sourcePort, source],
-    ['targetHandle', targetPort, target],
+  );
+  const sourcePort = sourcePorts.find((port) => port.id === edge.sourceHandle);
+  const targetPort = targetPorts.find((port) => port.id === edge.targetHandle);
+  for (const [key, port, node, available] of [
+    ['sourceHandle', sourcePort, source, sourcePorts],
+    ['targetHandle', targetPort, target, targetPorts],
   ] as const) {
     if (!port) {
       issues.push(
         issue(
           'edgePortMissing',
           { ...anchor, path: pointer(path, key), nodeId: text(node.id), fieldKey: key },
-          { field: key },
+          {
+            field: key,
+            actualPort: text(edge[key]),
+            availablePorts: available.map((item) => item.id).join(', '),
+          },
         ),
       );
     }

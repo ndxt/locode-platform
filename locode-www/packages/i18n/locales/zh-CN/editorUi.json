@@ -1352,7 +1352,7 @@
       "edgeIdDuplicate": "连线 ID 重复：{{id}}",
       "edgeNodeMissing": "连线的 {{field}} 节点不存在",
       "edgeSelfLoop": "连线不能连接同一节点",
-      "edgePortMissing": "连线的 {{field}} 端口不存在",
+      "edgePortMissing": "连线的 {{field}} 端口 {{actualPort}} 不存在，可用端口：{{availablePorts}}",
       "edgePortTypeMismatch": "连线端口类型不匹配",
       "edgeInputMultiple": "同一输入端口连接多条线",
       "startCountInvalid": "接口需要一个开始节点，当前 {{count}} 个",

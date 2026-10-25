@@ -319,3 +319,7 @@ FB05环境另已就绪：仅在业务库建立两张隔离待办表并经唯一�
 末段9次skeleton参数拒绝（child1/父8）均发生在handler前，非9次native业务失败；公开raw原卡已逐条保留。模型用新建骨架工具查询现有节点配置，随后逐层猜完整内部工单；其错误每次仅反馈前4项，出现4/16、4/27等。下一步仅据真实字段用途简化只读合同与反馈，并提前执行已有范围检查，保留写工单、权限和最终CAS；不重复本整轮凑绿。
 
 本格未通过，第三轮当前为**2格CRUD业务复验通过、2格未通过、16格未执行**，首/二轮不改。证据`D:/tmp/shenbi-r05-round3/fb02-mini-final-report.json`及review/matrix；原页、18条skeleton原卡、正常UI ZIP、native前后快照和最终截图在`D:/tmp/shenbi-r05-round3-20261025/`。真实父子request分母49不以UI选中run子集替代。
+
+### 原生端口诊断直接给修复事实
+
+针对两轮实际out/in误用，唯一Gateway连接校验继续使用当前节点合同与动态branch条件，仅在既有edgePortMissing问题的params及双语消息中补actualPort/availablePorts；未增加规则或放宽合法端口。UI与问题工具共用同份报告，模型可直接看到request/result等真实允许值，不必为查端口构造新建骨架。2红/26通过→28/28，Schema TSC、2文件ESLint/格式与60组双语资源检查通过。证据`D:/tmp/shenbi-gateway-port-feedback-*-20261025.log`；尚未计新业务验收。
