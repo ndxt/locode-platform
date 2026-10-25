@@ -5,29 +5,18 @@ import {
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LocodeArtifactService,
+  LocodeBackendClient,
   executeLocodeArtifactTool,
 } from '../src/index.js';
 import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
 import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
-import {
-  parseLocodeApiWriterWorkOrder,
-  type LocodeApiWriterWorkOrder,
-} from '../src/apiWriterWorkOrder.js';
-import { validateLocodeToolInput } from '../src/toolInputValidation.js';
+import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
+import { readLocodeApiWriterContext } from '../src/apiWriterContext.js';
 import {
   createApiWriterPilotBackend,
   createApiWriterPilotWorkOrder,
 } from '../../../test/fixtures/locode-api-writer-pilot.js';
-
-function authoringInput(order: LocodeApiWriterWorkOrder) {
-  return {
-    moduleId: order.moduleId,
-    target: { fileId: order.target.fileId, name: order.target.name },
-    request: order.request,
-    contract: order.contract,
-  };
-}
 
 test('typed API work-order context preserves nonempty native descriptors before fresh reads', async () => {
   const order = createApiWriterPilotWorkOrder();
@@ -41,10 +30,6 @@ test('typed API work-order context preserves nonempty native descriptors before 
     },
   ];
   const original = structuredClone(order);
-  assert.deepEqual(
-    validateLocodeToolInput('mcp__locode_api__skeleton', authoringInput(order)),
-    authoringInput(original),
-  );
   assert.deepEqual(parseLocodeApiWriterWorkOrder(order), original);
   assert.equal(Object.hasOwn(order.contract, 'params'), false);
 
@@ -97,10 +82,6 @@ for (const invalidContract of [
     if ('responses' in invalidContract)
       order.contract.responses = structuredClone(invalidContract.responses);
     const original = structuredClone(order);
-    assert.throws(
-      () => validateLocodeToolInput('mcp__locode_api__skeleton', authoringInput(order)),
-      /LOCODE_TOOL_INPUT_INVALID/,
-    );
     const backend = createApiWriterPilotBackend(order);
     const service = new LocodeArtifactService({
       applicationId: order.applicationId,
@@ -749,3 +730,54 @@ function jsonResponse(payload: unknown): Response {
     headers: { 'content-type': 'application/json' },
   });
 }
+
+function nativeDraftEnvelopeFixture(code: number, mode: 'create' | 'edit' = 'create') {
+  const order = createApiWriterPilotWorkOrder(mode);
+  const backend = createApiWriterPilotBackend(order);
+  const reads: string[] = [];
+  const client = new LocodeBackendClient({
+    baseUrl: 'https://native-envelope.invalid',
+    fetchImpl: async (input, init) => {
+      const path = new URL(String(input)).pathname.replace(/^\/locode2\/api/, '');
+      assert.equal(init?.method, 'GET');
+      reads.push(path);
+      if (path === `/dde/info/draft/${order.target.fileId}`)
+        return new Response(JSON.stringify({ code, message: 'Native draft read result' }), {
+          status: 200,
+        });
+      return new Response(JSON.stringify({ code: 0, data: await backend.client.request(path) }));
+    },
+  });
+  return { order, client, reads };
+}
+
+test('bound writer still checks draft absence with both fresh scope reads', async () => {
+  const { order, client, reads } = nativeDraftEnvelopeFixture(404);
+  await readLocodeApiWriterContext(client, order.applicationId, order);
+  assert.equal(reads.filter((path) => path.endsWith(`/draft/${order.target.fileId}`)).length, 2);
+});
+
+for (const code of [401, 403, 500]) {
+  test(`native HTTP200/business${code} is rejected rather than treated as draft absence`, async () => {
+    const { order, client } = nativeDraftEnvelopeFixture(code);
+    await assert.rejects(
+      readLocodeApiWriterContext(client, order.applicationId, order),
+      (error: unknown) => {
+        assert.ok(
+          error && typeof error === 'object' && 'businessCode' in error && 'failureKind' in error,
+        );
+        assert.equal(error.businessCode, code);
+        assert.equal(error.failureKind, 'business');
+        return true;
+      },
+    );
+  });
+}
+
+test('native HTTP200/business404 cannot replace a bound existing edit target', async () => {
+  const { order, client } = nativeDraftEnvelopeFixture(404, 'edit');
+  await assert.rejects(
+    readLocodeApiWriterContext(client, order.applicationId, order),
+    /native API edit target identity or module/,
+  );
+});

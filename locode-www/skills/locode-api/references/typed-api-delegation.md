@@ -1,8 +1,10 @@
-# Typed API delegation
+# Typed HTTP API delegation
 
-Use the available `mcp__locode_api__delegate` route when it suits the task, or this reference when
-already running as its bound API writer. Other API work uses ordinary authoring. Delegation is
-optional; it does not expand the user's authorized targets or native write scope.
+Use the available `mcp__locode_api__delegate` route for a suitable HTTP API (GET, POST, PUT or DELETE),
+or this reference when already running as its bound API writer. Non-HTTP `S`/`T`/`M` APIs use
+[ordinary authoring](api-authoring-workflow.md) with their native metadata; do not invent an HTTP
+method for them. Delegation is optional; it does not expand the user's authorized targets or native
+write scope.
 
 ## Parent
 

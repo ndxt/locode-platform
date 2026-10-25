@@ -9,7 +9,6 @@ import {
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
 } from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
-import { LOCODE_API_AUTHORING_INPUT_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import {
   researchExtractSchema,
@@ -69,7 +68,6 @@ export const LOCODE_DICTIONARY_UPDATE_TOOL_NAME = 'mcp__locode_dictionary__updat
 export const LOCODE_FILE_READ_TOOL_NAME = 'mcp__locode_file__read';
 export const LOCODE_FILE_SEARCH_TOOL_NAME = 'mcp__locode_file__search';
 export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
-export const LOCODE_API_SKELETON_TOOL_NAME = 'mcp__locode_api__skeleton';
 export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
   'mcp__locode_api__save_contract_metadata';
 export const LOCODE_ARTIFACT_DIFF_TOOL_NAME = 'mcp__locode_artifact__diff';
@@ -1100,12 +1098,6 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
-    name: LOCODE_API_SKELETON_TOOL_NAME,
-    description:
-      'Build start/end nodes and supplied metadata for a new API only. Supply moduleId, target:{fileId,name}, request:{method,path}, and contract:{parameters,responses,effect,requestBody?}. request describes the HTTP route only; a JSON body schema belongs in contract.requestBody.schema. For edits or node properties/ports, read skill://locode-api/references/nodes/index.md and the exact node contract, then edit the existing graph. This pure authoring constructor performs no native reads, saves, publication or execution. Business logic and edges remain pending; input metadata is not proof of native identity, permission or runtime acceptance.',
-    inputSchema: LOCODE_API_AUTHORING_INPUT_SCHEMA,
-  },
-  {
     name: LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
     description:
       'Read one Locode Gateway API draft with canonicalMetadata and infer request/response schemas from its nodes, request references, SQL, and database metadata. Inference is advisory, not a saved contract: review nodeSchemas, schemaSources, unresolvedNodes, and warnings before submitting explicit reviewedMetadata. Published documentation is derived by the backend from canonical fields.',
@@ -1457,7 +1449,6 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
@@ -1471,7 +1462,6 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
   LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,

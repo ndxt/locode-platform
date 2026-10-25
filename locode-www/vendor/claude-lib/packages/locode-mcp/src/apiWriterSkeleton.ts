@@ -1,4 +1,4 @@
-import type { LocodeApiAuthoringInput } from './apiWriterWorkOrder.js';
+import type { LocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
 import type { LocodeGatewayDocument } from './gatewayDraft.js';
 
 export interface LocodeApiWriterSkeleton {
@@ -10,9 +10,9 @@ export interface LocodeApiWriterSkeleton {
   pendingFields: string[];
 }
 
-/** Pure constructor; callers validate authoring input or the complete managed work order. */
+/** Pure compiler for an already validated, reviewed managed work order. */
 export function createLocodeApiWriterSkeleton(
-  order: LocodeApiAuthoringInput,
+  order: LocodeApiWriterWorkOrder,
 ): LocodeApiWriterSkeleton {
   const rootType = order.contract.requestBody?.schema;
   const bodyType =

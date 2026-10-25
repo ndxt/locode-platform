@@ -86,7 +86,6 @@ import {
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
@@ -130,10 +129,7 @@ export async function executeLocodeArtifactTool(
   if (hostContext?.signal) service = service.withRequestSignal(hostContext.signal);
   // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
   // here would silently remove fields (e.g. a variable named "token") before the next stage.
-  if (
-    resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
-    resolveLegacyLocodeToolName(name) === LOCODE_API_SKELETON_TOOL_NAME
-  )
+  if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)
     return await executeLocodeArtifactToolInternal(
       service,
       name,
@@ -239,10 +235,6 @@ async function executeLocodeArtifactToolInternal(
   hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
-  if (name === LOCODE_API_SKELETON_TOOL_NAME) {
-    const parsed = validateLocodeToolInput(name, input);
-    return await service.createApiSkeleton(parsed);
-  }
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
     const { layoutWorkflow } = await import('@shenbi/workflow-layout');

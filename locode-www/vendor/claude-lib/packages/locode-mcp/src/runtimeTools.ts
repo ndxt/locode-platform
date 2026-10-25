@@ -22,7 +22,6 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_PERMISSION_COMMIT_TOOL_NAME,
@@ -420,17 +419,14 @@ export function createLocodeArtifactRuntimeTools(
             await options.beforeConfirmedWrite?.(definition.name, input, context);
             context.services.abortSignal.throwIfAborted();
           }
-          const runtimeInput =
-            definition.name === LOCODE_API_SKELETON_TOOL_NAME
-              ? input
-              : await hydrateRuntimeArtifactsFromPaths(
-                  definition.name,
-                  input,
-                  context.services?.workspace,
-                  context.services?.currentDirectory ?? '',
-                  options.allowReactPageFiles === true,
-                  options,
-                );
+          const runtimeInput = await hydrateRuntimeArtifactsFromPaths(
+            definition.name,
+            input,
+            context.services?.workspace,
+            context.services?.currentDirectory ?? '',
+            options.allowReactPageFiles === true,
+            options,
+          );
           const batchProgress = context.services.appState?.get().batchProgress;
           const result = await executeLocodeArtifactTool(
             service,

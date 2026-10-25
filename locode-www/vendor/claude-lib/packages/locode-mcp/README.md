@@ -33,16 +33,12 @@ For draft column saves, copy `expectedFingerprint` only from `db_read_context`'s
 projection omits `rawTable.draftFingerprint`: catalog rows may omit lazy draft content, so that
 computed value is not a valid editing baseline. Internal raw reads and stale-save rejection remain.
 
-`mcp__locode_api__skeleton` creates only the start/end nodes and supplied metadata for a new API.
-Its input is `{moduleId, target: {fileId, name}, request: {method, path}, contract}`; the canonical
-contract requires `parameters`, `responses` and `effect`, with optional `requestBody`. It does not
-accept the managed writer's `work_order`, generation, CAS baseline or dependency/acceptance records.
-Browser RuntimeTool and MCP use the same pure compiler without application discovery or native I/O.
-`authoringOnly: true`, `nativeSaved: false` and `businessLogic: "pending"` remain explicit; no identity,
-permission or runtime acceptance is proved by this output. For existing graph edits or node
-properties/ports, read `skill://locode-api/references/nodes/index.md` and the exact node contract.
-The managed writer uses the same compiler after its complete work-order/native-context validation;
-its actual target binding, scope, generation, dependency versions and write CAS remain separate.
+The managed HTTP API writer receives start/end scaffolding from its internal compiler after
+complete work-order/native-context validation. Its actual target binding, scope, generation,
+dependency versions and write CAS remain separate; business nodes, edges and output remain pending.
+Ordinary API creation and edits use the existing workspace/artifact authoring tools and exact node
+contracts at `skill://locode-api/references/nodes/index.md`. Non-HTTP task types such as shared
+submodule `S` use their native document metadata rather than a fabricated HTTP method.
 
 Development plans are ordinary editable Markdown documents (`docType: plan`). Use the
 existing file read/write, artifact stage/commit and native CAS operations. Planning does not

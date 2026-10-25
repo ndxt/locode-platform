@@ -6,28 +6,25 @@ import {
 } from './apiDocumentation.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
-/** Fields consumed by the pure API authoring compiler; no execution authority. */
-export interface LocodeApiAuthoringInput {
+/** Reviewed input to one local API writer; these versions never grant native writes. */
+export interface LocodeApiWriterWorkOrder {
+  applicationId: string;
+  generation: string;
   moduleId: string;
-  target: { fileId: string; name: string };
+  objective: string;
+  target: {
+    fileId: string;
+    name: string;
+    path: string;
+    mode: 'create' | 'edit';
+    base: { exists: false } | { exists: true; nodeRevision: string; contentRevision: string };
+  };
   request: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string };
   contract: {
     parameters: Record<string, unknown>[];
     requestBody?: Record<string, unknown>;
     responses: Record<string, unknown>[];
     effect: 'read' | 'write';
-  };
-}
-
-/** Reviewed input to one local API writer; these versions never grant native writes. */
-export interface LocodeApiWriterWorkOrder extends LocodeApiAuthoringInput {
-  applicationId: string;
-  generation: string;
-  objective: string;
-  target: LocodeApiAuthoringInput['target'] & {
-    path: string;
-    mode: 'create' | 'edit';
-    base: { exists: false } | { exists: true; nodeRevision: string; contentRevision: string };
   };
   nodeKinds: string[];
   artifactDependencies: Array<{
@@ -80,13 +77,6 @@ const contract = closed(
   },
   ['parameters', 'responses', 'effect'],
 );
-
-export const LOCODE_API_AUTHORING_INPUT_SCHEMA = closed({
-  moduleId: text,
-  target: closed(targetIdentity),
-  request,
-  contract,
-});
 
 export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   applicationId: text,
@@ -151,19 +141,6 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
 
 const validator = new Ajv({ allErrors: true, strict: false });
 const validate = validator.compile<LocodeApiWriterWorkOrder>(LOCODE_API_WRITER_WORK_ORDER_SCHEMA);
-const validateAuthoring = validator.compile<LocodeApiAuthoringInput>(
-  LOCODE_API_AUTHORING_INPUT_SCHEMA,
-);
-
-export function parseLocodeApiAuthoringInput(input: unknown): LocodeApiAuthoringInput {
-  if (!validateAuthoring(input))
-    throw new Error(
-      `Invalid API authoring input: ${validator.errorsText(validateAuthoring.errors)}.`,
-    );
-  assertRequestPath(input.request.path);
-  return structuredClone(input);
-}
-
 export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWorkOrder {
   if (!validate(input))
     throw new Error(`Incomplete API work order: ${validator.errorsText(validate.errors)}.`);

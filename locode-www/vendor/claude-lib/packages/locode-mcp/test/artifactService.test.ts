@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
-  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
@@ -47,6 +46,31 @@ import {
   executeLocodeArtifactTool,
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
+import { createApiWriterPilotWorkOrder } from '../../../test/fixtures/locode-api-writer-pilot.js';
+
+test('unknown and retired tools cannot dispatch native operations', async () => {
+  let nativeCalls = 0;
+  const service = new LocodeArtifactService({
+    applicationId: 'app-test',
+    client: new LocodeBackendClient({
+      baseUrl: 'https://native-unavailable.invalid',
+      fetchImpl: async () => {
+        nativeCalls++;
+        throw new Error('Unknown tools must not access native data');
+      },
+    }),
+  });
+  const { moduleId, target, request, contract } = createApiWriterPilotWorkOrder();
+  const input = {
+    moduleId,
+    target: { fileId: target.fileId, name: target.name },
+    request,
+    contract,
+  };
+  for (const name of ['unregistered_backend_action', 'mcp__locode_api__skeleton'])
+    await assert.rejects(executeLocodeArtifactTool(service, name, input), /Unknown Locode tool/);
+  assert.equal(nativeCalls, 0);
+});
 
 test('database publish tools distinguish draft table IDs from metadata table IDs', () => {
   for (const name of [
@@ -253,7 +277,6 @@ test('Locode MCP tool list includes menu management tools', () => {
       LOCODE_DICTIONARY_CREATE_TOOL_NAME,
       LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
       LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-      LOCODE_API_SKELETON_TOOL_NAME,
       'mcp__locode_flow__verify_approval',
       LOCODE_PERMISSION_READ_CONTEXT_TOOL_NAME,
       LOCODE_PERMISSION_STAGE_TOOL_NAME,
@@ -264,7 +287,6 @@ test('Locode MCP tool list includes menu management tools', () => {
 
 test('all application-scoped MCP tools expose applicationId', () => {
   const applicationIndependentTools = new Set([
-    LOCODE_API_SKELETON_TOOL_NAME,
     'application_list',
     'skill_list',
     'skill_read',

@@ -44,7 +44,7 @@ Read the [data-shaping recipe](references/recipes/data-shaping-define-assignment
 - **Review or enrich an existing API's metadata:** read
   [api-contract-workflow.md](references/api-contract-workflow.md) and its canonical metadata reference.
   For a requested batch add [batch-contract-audit.md](references/batch-contract-audit.md).
-- **Available typed API delegation chosen for the task, or an already bound writer child:** read
+- **Available typed HTTP API delegation chosen for the task, or an already bound writer child:** read
   [typed-api-delegation.md](references/typed-api-delegation.md). The parent reads the work-order
   route and required live evidence; the child reads its selected graph contracts. Do not preload
   the authoring workflow, graph schema and every node reference in the delegating parent.

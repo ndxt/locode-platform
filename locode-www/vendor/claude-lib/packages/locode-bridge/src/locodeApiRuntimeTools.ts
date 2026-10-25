@@ -117,7 +117,7 @@ export function createLocodeApiRuntimeToolFactory(
         ],
         managedDelegation: true,
         description:
-          'Delegates one Gateway API from application/generation/module/target versions and dependency contracts. Saves and publication remain parent-owned.',
+          'Delegates one HTTP Gateway API (GET, POST, PUT or DELETE) from application/generation/module/target versions and dependency contracts. Non-HTTP S/T/M APIs use ordinary workspace/artifact authoring with native metadata. Saves and publication remain parent-owned.',
         effects: { workspace: 'none', external: 'read' },
         inputSchema: {
           type: 'object',

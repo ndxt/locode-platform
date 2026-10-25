@@ -56,9 +56,11 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。
 
-## API 骨架与写工单
+## API 编排与写工单
 
-公开 `mcp__locode_api__skeleton` 是纯构造工具，裸输入为四组：`moduleId`、`target:{fileId,name}`、`request:{method,path}`、`contract:{parameters,requestBody?,responses,effect}`。它只生成新 API 的 start/end 与明确提供的元数据，不查询现有节点配置或端口；修改已有图应读取 `skill://locode-api/references/nodes/index.md` 及对应节点合同。公开输入不再使用完整 `work_order`，不要求生成代次、CAS 基线、依赖或验收记录，也不读取原生上下文、输出原生 freshness 证明或授予保存权限。内部 managed writer 仍验证完整工单、真实目标和依赖，再复用同一编译器；写范围、权限、代次及最终 CAS 保持。字段规则共用[唯一输入合同](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/apiWriterWorkOrder.ts)，不保留旧公开输入别名。
+Gateway 图通过现有工作区 Write/Edit 或工件编排能力创建、修改，读取适用的 API Skill 与真实节点合同。公开 `mcp__locode_api__skeleton` 及其独立输入、解析和运输特例已删除：它只提供 start/end 空图，没有仓库业务调用方，重复了现有编排入口。没有旧名别名或替代包装工具。
+
+内部 managed HTTP writer 仍验证[完整写工单](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/apiWriterWorkOrder.ts)、原生上下文、真实目标及依赖，再调用唯一骨架编译器；写范围、权限、代次及最终 CAS 保持。该 writer 的 method 合同只覆盖 HTTP G/P/U/D；原生 S 子模块及 T/M 等非 HTTP 接口按其真实元数据使用普通编排入口，不为取得模板伪装成 POST。
 
 ## 三类子代理
 

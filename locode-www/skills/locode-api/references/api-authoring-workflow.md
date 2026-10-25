@@ -11,11 +11,11 @@ another full index scan. Preserve its ID, ownership, permissions and unrelated m
 APIs use the actual native common moduleType C record, not an ID derived from applicationId. Missing
 or ambiguous ownership blocks that binding only.
 
-When using `mcp__locode_api__skeleton` for a new API, supply the four root fields `moduleId`,
-`target: { fileId, name }`, `request: { method, path }`, and `contract`.
-`request` describes the HTTP route; body fields belong in `contract.requestBody.schema`, while
-`contract.parameters`, `contract.responses`, and `contract.effect` carry the canonical metadata.
-The returned skeleton still needs its business graph and actual saving/runtime evidence.
+Create or edit the canonical Gateway document through the existing workspace/artifact tools and
+selected node contracts. Optional managed HTTP API delegation supplies its own internal scaffold
+from the reviewed work order; see [typed-api-delegation.md](typed-api-delegation.md). Non-HTTP shared
+submodules use native `meta.taskType: "S"` and their actual component contract, not a fabricated
+HTTP method or route merely to obtain a template.
 
 For metadata CRUD, resolve the actual resource/table and public `propertyName` keys with the DB
 context tools when those facts are missing. Reuse current verified metadata, not screenshots or

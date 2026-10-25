@@ -6,8 +6,6 @@ import type {
 } from './types.js';
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
-import { parseLocodeApiAuthoringInput } from './apiWriterWorkOrder.js';
-import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
 import {
   businessProgressEvidenceBindingFromBatch,
   businessProgressArtifactFingerprint,
@@ -510,11 +508,6 @@ export class LocodeArtifactService {
   /** Host-only API profile context; no native writes or cached application inference. */
   readApiWriterContext(workOrder: unknown) {
     return readLocodeApiWriterContext(this.client, this.applicationId, workOrder);
-  }
-
-  /** Pure authoring; no native scope observation or execution authority. */
-  async createApiSkeleton(input: unknown) {
-    return createLocodeApiWriterSkeleton(parseLocodeApiAuthoringInput(input));
   }
 
   async extractResearchSource(

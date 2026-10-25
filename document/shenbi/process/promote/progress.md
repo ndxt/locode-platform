@@ -16,7 +16,7 @@
 | A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                 | 真实协作中的目标相关性与未知回执反例未完整触发                                        |
 | B      | R04 模块/组织工具 | Java20/20；新模块、RT/ST条目及公共角色继承已真机读回，XZ/GW与实际任职核对；原生4项范围/权限拒绝未改数据 | 负责人/办件机构配置、确认过期写反例、BJ实例绑定及实际办理完整链路待验                 |
 | B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                        | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环                          |
-| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、3未通过、1环境受阻、14未执行；自主协作与同质量收益未证明，整体尚未完成 |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、4未通过、1环境受阻、13未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -388,3 +388,15 @@ Max FB04实际启动UTC06:53:07.448（trace_44bc474d-d12e-426a-8af0-c19c00248178
 原卡与正常ZIP逐项SHA一致：四次schema反馈完整为2/4/7/11条，trace最多4条仅是摘要采样。先误加roleType: BJ，随后模型已纠正并真实保存；另一次organize误用unitCode/unitName。skeleton两次分别只给target、再补错误request/contract形状。四输入各异，不能称同参数空跑；均执行前拒绝，不是四次native业务执行失败。已见参数进展与配置成果照实保留，整格仍未通过。证据 `D:/tmp/shenbi-r05-round3/fb04-mini-final-report.json`、review/matrix，正常UI/raw/SQL位于round3-20261025目录。第三轮当前 **2复验通过／3未通过／1环境受阻／14未执行**。
 
 据真实歧义只补四文件指导：模块role隐含BJ，organize为办件机构角色；用既有Skill段说明可写字段及实例绑定，API骨架明确request是method/path、正文schema在contract.requestBody。Schema、权限、CAS、native/runtime、转换与别名均未改。引用7/7、描述Lint与格式通过；统一重生既有document-validation产物后Skills11与合同引用漂移均通过，Skills/MCP/CLI/Bridge/Agent API五包构建成功。尚未重启加载或新复验，不回填本轮结果。此次guard实测一次精确终止服务后，页面仍能正常取消；它属于评测防护，非产品断网硬上限。
+
+### Max FB05：编排前失败与冗余公开工具删除
+
+source `ca4a6f037` 已重新加载后运行独立 FB05 阶段1，parent/子代理关闭、GLM5.3medium。输入为独立核验的两分支流程、已发布处理页、办件角色和空待办表，不计模型成果。两份流程经原生保存/发布及完整读回核验，布局和6节点6边有效；流程与表均无本例实例/待办。阶段1要求生成共享同步子模块及创建/提交入口，实际进入并行A/B、重复全量同步并办理B；窗口反例留待后续阶段，同一用例不重置预算。
+
+UTC08:24:48.141开始，正常UI Stop于08:29:21.458，终态273.372秒；23次client/proxy请求、无权限等待，测试guard未触发，API未被终止。四次公开骨架准入失败后继续检索合同，另有两次缺target的合同读取失败；无Write/Edit/run。独立SQL确认四个计划API、实例、待办行和工作区成果均0，预置流程/角色不变，六项业务反例均未执行，整格未通过。第三轮当前 **2复验通过／4未通过／1环境受阻／13未执行**，不回写旧轮或用预算内终止代替质量通过。
+
+常规UI ZIP保留803事件；四条完整schema错误均可由metadata stack首行核对，SHA与反馈一致。首条7问题包括缺request、三个paramName、responses非array及effect类型/枚举；后三条均只缺responses。四个输入hash不同，不能称同参数机械循环。输入正文因HMR后的RAW镜像丢失及ZIP脱敏仍缺全文，聊天卡片仅为摘要，不能据此推定完整payload、wire schema丢失或平台/模型单因。证据为 `D:/tmp/shenbi-r05-round3/fb05-max-final-report.json` 与 round3-20261025 中正常ZIP、可见卡片、预算、最终SQL快照；不私读浏览器存储补证。
+
+独立职责与caller审查确认：公开skeleton仅生成start/end空图，无仓库业务调用方；普通Write/Edit和工件编排已覆盖。现删除公开注册、DTO/schema/parser/service、导出、检索词及运输特例，净删约220行，不增加别名或替代工具。内部managed writer继续直接调用唯一完整工单编译器，原生上下文、依赖、写范围、权限及最终CAS保持；其HTTP合同不表达S，原生S子模块按真实元数据普通编排。保留角色/机构指导，删除公开骨架指导；这项架构简化不反推本次失败成因或收益。
+
+实际源回归135/135（内部writer28、MCP104、registry/unknown/scope3），MCP/Bridge noEmit、14TS文件lint、17现存文件格式通过。公开transport测试删除前，其5项真实native-context反例已移入现有context测试，未删原生404双读/401/403/500拒绝与edit不存在保护。Skills11、合同漂移、Shell noEmit、package exports smoke及Skills/MCP/CLI/Bridge/Agent API五包构建通过，均非新的业务通过。下一次复验独立记录，不覆盖本次23请求失败及成本。
