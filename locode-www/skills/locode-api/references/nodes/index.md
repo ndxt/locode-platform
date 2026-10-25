@@ -52,7 +52,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 - `commit` -> `gateway-database/commit.md` - 手动事务操作，支持提交或回滚数据库操作; ports: input:in:any, output:out:any
 - `query` -> `gateway-database/query.md` - 根据元数据对象查询，支持单个对象查询和列表查询; ports: params:in:object, result:out:any
-- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询；rows 数据集默认是数组，firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据; ports: params:in:object, rows:out:any
+- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询；默认数组结果直接保存到当前节点 ID 的数据集，typed variable 的 value 使用节点 ID（如 node_sql），不要追加 .rows；rows 只是连线输出端口，不是结果属性。firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据; ports: params:in:object, rows:out:any
 - `sql-run` -> `gateway-database/sql-run.md` - 执行 SQL，返回 {affectedRows, sql, parameters}；sql 为实际 JDBC SQL，parameters 为按占位符顺序绑定的参数数组。批量执行时 affectedRows 为合计，sql 和 parameters 为逐次执行的对应数组。错误走平台异常通道。; ports: params:in:object, result:out:object
 - `sql-write` -> `gateway-database/sql-write.md` - 将指定的数据写入到关系型数据库的特定表中; ports: data:in:array, result:out:object
 - `update` -> `gateway-database/update.md` - 根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象; ports: data:in:object, result:out:object

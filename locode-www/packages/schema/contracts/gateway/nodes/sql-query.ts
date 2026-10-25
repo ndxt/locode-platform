@@ -176,7 +176,7 @@ export const sqlQueryContract: GatewayNodeContract = {
   icon: 'Database',
   color: '#f59e0b',
   description:
-    '执行 SQL 查询；rows 数据集默认是数组，firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据',
+    '执行 SQL 查询；默认数组结果直接保存到当前节点 ID 的数据集，typed variable 的 value 使用节点 ID（如 node_sql），不要追加 .rows；rows 只是连线输出端口，不是结果属性。firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: sqlQueryProps,
   ports: {
