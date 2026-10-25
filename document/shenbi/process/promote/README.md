@@ -1,7 +1,7 @@
 # ShenBi Agent 复核与改进建议
 
 所属领域：shenbi。范围：Max/Mini 架构、Skills、数据集成、工作流、API 生成与无效空跑。
-状态：第一批七项源码与八根有限评测已执行，整体业务验收尚未收口；逐项证据见 [实施进度](progress.md)及[评测记录](evaluation.md)。R07 保留持续重连，不实施累计上限。
+状态：第一批原范围代码与资料收尾完成，相关构建及服务加载已核验，进入集中业务验收；七项整体业务尚未通过。逐项证据见 [实施进度](progress.md)、[评测记录](evaluation.md)和[独立验收问题清单](acceptance-issues.md)。R07 保留持续重连，不实施累计上限。
 更新/代码核验：2026-10-24；基线 `15bfc1873a3c7e3a0b2f9f4a7c9919982ccc152b` 及本地工作区。
 证据与检索范围见 [复核依据](audit.md)；当前结构见 [架构](../../Description/architecture.md)。
 
