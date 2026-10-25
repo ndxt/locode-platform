@@ -16,7 +16,7 @@
 | A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                    | 真实协作中的目标相关性与未知回执反例未完整触发                           |
 | B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功              | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验                    |
 | B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                           | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环             |
-| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                         | 三轮其余18格待执行；新生成、自主协作与同质量收益未证明，七项整体尚未完成 |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                         | 三轮2复验通过、1未通过、17未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -275,3 +275,21 @@ JDK17 按规定完成 Core reactor install、后台 package 强制生成 JAR及�
 四节点端口/转换/display回归53/53、实际审批生成调用方5/5、workflow引用7/7，Schema/source TSC及Skills/生成内容漂移通过。旧端口名已从当前调用方/唯一合同/引用同步移除，未保留别名；两个原有`any[]`的Lint基线未通过，不为清它们引入编辑器类型依赖或新builder。12个受影响JS包已构建成功。
 
 真实Spring/H2组合另发现并修复两处原生共因：统一创建节点时补同一个lastUpdateTime，增量查询不漏新待办；流程图读取显式加载节点关联，返回真实节点。各只加一行生产代码，不改查询加NULL兼容。当前源码Core46/46、backend5/5，共51/51、0跳过；三个视图都包含真实新C节点，并核下游字段访问，未以空集合的类型正确补绿。此前缺journal表/缺S1阶段的测试夹具失败另留记录，只修测试schema/播种，没有绕过启动。证据`D:/tmp/shenbi-workflow-native-source-green-20261025.log`及原生核验报告。Core reactor install与backend package均成功（跳测试，只作构建证据），实际服务加载/新模型验收另记。
+
+本波源码/文档已本地提交`638eb076e`。Java8080 PID1652、Agent API3100 PID10156、Vite5173 PID32896（launcher45012）已重启；嵌入Core SHA与target同为`2722fe86e60e401465c97f6c4786593ddb330b3963eeca701b00a2ba84ad048f`，用户application.yaml原hash保持。正确登录配置代理JSON/200/code0，Agent health正常；后台就绪后刷新，已自动恢复codefan/TestDB、编辑器及助手。编译产物独立核到ToolSearch无query必填和四个新工作流端口，后续trial前冻结源码/Skills。初次前端早于Java就绪的ECONNREFUSED单列环境启动事实，不算模型空跑或业务失败。
+
+### Max FB02：端口修复已保存，完整协作验收未通过
+
+加载`638eb076e`，复用既有候选，Max/子代理开启。UTC04:42:05.355至04:52:44.271，27次父子请求（父12/子15）、638.916秒，硬40/720内，630秒操作线超8.916秒。许可等待并集241.591秒，包含验收者操作延迟，不归因模型或断网。三类角色与域外写拒绝实际触发；analyze/verify实际并行，范围反例使第一个implement终止，第二个implement达到轮次上限，父代理随后修复端口。父代理曾错误宣称子任务已完成修复，后由真实读回纠正，不能以摘要判成功。
+
+独立原生前后比对仅证明canonical端口`out→request`、`in→result`已保存，node/contentRevision为62→98；routeUrl/GET初态已存在，不计新增修复。最后Edit回执仍为syncing/nativeSaved=false，Stop前父级最终保存确认和独立Read未完成；后来SQL保存成立不能补造这两项。原verify同版本分页原页未完整取得，不用子代理摘要或后来不同版本的父报告拼接。故本格未通过，第三轮当前为**2格业务复验通过、1格未通过、17格未执行**，旧两轮不改。
+
+失败归因分开处理：共享调试缓冲的300条记录被逐字流式事件挤占，完整子工具结果难以保留；已有原生正文与编辑器诊断视图不一致尚在核查；模型猜测端口与误读子结果属本轮实际错误。已提交`d6fa86ee9`，复用现有缓冲，仅保留完整事件、跳过父子逐字正文/思考及未完成写片段，不增存储或改聊天流；先红2失败/2通过，修后连同正文、上下文、调试与重连显示共52/52，source TSC、5文件ESLint通过。该修复不补旧原页证据，也不使本格转绿；构建及新业务试验另记。
+
+独立证据：`D:/tmp/shenbi-r05-round3/fb02-max-final-report.json`、child-event-evidence、safe-export-projection与trace-accounting-final；正常UI ZIP/终态截图、native前后快照和精确diff在`D:/tmp/shenbi-r05-round3-20261025/`。仅完整事件保留300条，仍不是完整历史或子会话递归导出。
+
+### 后续 workflow 连线合同与报告来源澄清
+
+`534cbb86c`将call-module执行输入如实改为`input:any`，参数仍来自既有`config.requestParams`并由子模块的`__module_params`接收，输出保持`result:any`。submit-flow的数组结果可直接顺序连接，不再要求加空节点绕类型误报；旧params端口及显示/清单/生成引用同步删除，不保留别名、不改全局兼容规则。source红5失败/52通过→57/57，Skills引用8/8，Schema/source TSC、Lint/格式、Skills11、portable漂移和DDE manifest通过。SQL模板仅纠正旧注释，明确完整nodeList成功才缺席收敛，lastUpdateNode增量只处理返回行，DDL未改。
+
+问题工具与宿主DTO/文档补充source:saved的现有含义：编辑器无未保存修改，不是原生持久化证明；8/8回归通过。已经定位保存codec补齐路由/方法而local/session仍留原提交正文的归一差异，正在复用已有normalizer及保存返回值修复，保留并发编辑/原子CAS，不删除必填校验。此处不记为业务通过。

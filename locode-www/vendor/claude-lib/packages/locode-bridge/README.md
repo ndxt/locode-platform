@@ -83,6 +83,7 @@ Manifest 目录关系或用户正文。
 真实工作区路径解析成
 文件节点 ID，不按后缀推断类型或读取正文里的 ID；目录和不存在的路径明确失败。
 宿主 `workspace.readProblems` 决定工作副本/已保存来源、问题与状态，Bridge 不添加校验规则。
+`source:saved` 表示编辑器正文没有未保存修改，不证明后台同步完成或独立原生读回。
 此工具不依赖 `artifactService`，在助手和计划模式、Max 和 Mini 中使用同一注册入口。
 缺少宿主能力会返回 unavailable，不伪装为空报告；读取不发起写入授权。
 必须以同一 `reportVersion` 配合 `nextOffset` 读完所有 `hasMore` 页；报告变化时从零重读。

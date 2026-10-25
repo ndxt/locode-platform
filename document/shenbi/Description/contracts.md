@@ -76,7 +76,7 @@ API/Page 的 `context/read_target/submit/validate/diff` 只对持有对应原生
 
 协调器保留完整 `run.result`，列表、等待与后台完成通知只投影有界预览，并标明摘要截断或省略条目。父代理按提示使用 `AgentWait` 的 `run_ids`、`result_offset`、`result_limit` 续读同一报告，偏移和长度均按 Unicode 码点计数；分页只读取当前活跃根任务中的一个已结束子任务，不重新委派，也不保证刷新或重启后的恢复。原始结果与使用量、指标不因预览预算而裁剪；单页按实际模型结果预算缩小，预算不足时明确报错。
 
-原生 `mcp__locode_file__problems` 可在 scoped 只读 workspace 中通过中立 `resolveFileIdentity` 定位目标，不暴露原 workspace 的写方法。报告可能来自已存正文或未保存工作副本；需同一 reportVersion 从 offset 0 消费全部页才能称完整列表。父代理协调打开/激活，避免并行争抢导航。报告 advisory、非保存/发布 gate；reportVersion 不是 CAS，零问题不证明保存或业务成功。完整合同归 [宿主诊断](../../frontend/Description/contracts.md)。
+原生 `mcp__locode_file__problems` 可在 scoped 只读 workspace 中通过中立 `resolveFileIdentity` 定位目标，不暴露原 workspace 的写方法。报告可能来自已存正文或未保存工作副本；`source:saved` 仅表示编辑器正文无未保存修改，不证明后台同步或独立原生读回。需同一 reportVersion 从 offset 0 消费全部页才能称完整列表。父代理协调打开/激活，避免并行争抢导航。报告 advisory、非保存/发布 gate；reportVersion 不是 CAS，零问题不证明保存或业务成功。完整合同归 [宿主诊断](../../frontend/Description/contracts.md)。
 
 ## 普通 MD 计划指导与持续开发
 

@@ -44,6 +44,7 @@ export interface ReadFileProblemsRequest {
 export interface FileProblemsPage {
   file: { id: string; path: string; type: string; name?: string | undefined };
   status: FileProblemsStatus;
+  /** Editor dirty-state provenance; saved does not certify native persistence or readback. */
   source: 'working' | 'saved';
   /** Report identity only. Never substitute it for an editor/VFS save revision. */
   reportVersion: string;

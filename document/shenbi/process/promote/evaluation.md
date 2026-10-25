@@ -286,3 +286,11 @@ gateway定向回归13/13；after-union按真实选择的Anthropic兼容本地路
 详细证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`：`matrix-20.*`、各 `g1/g2/g3/g4-*-final-report.*`、原生读回、原始快照摘要、`native-run-summary.*`、`native-watermark-negative/`、`g2-max-backend-blocker.json`。实际堆栈来源为 `D:/tmp/shenbi-first-batch-backend-g2.out.log` 第 80–90 行。本文已保留必要结论，仓库不复制大 trace、截图全集、ZIP 或凭据。二轮定向证据位于`D:/tmp/shenbi-r05-round2/`，身份原生红/绿见`D:/tmp/shenbi-api-id-native-{red,green}.log`，工具可见性红/绿见`D:/tmp/shenbi-managed-tool-*-20261025.log`。
 
 第一轮8根有限试验已结束，该轮12个未执行格保持。第二轮0通过、5格尝试未通过、15未执行及停止后功能诊断均保留；第三轮当前两格CRUD业务复验通过，明确工件复用、反馈与预算偏差。完整问题分页与修复/父集成、待办审批、治理集成及目标相关性等仍待验。不据离线或原生回归宣布整体业务验收完成，实现就绪和业务验收完成分别报告。
+
+### 第三轮Max FB02：部分机制成立，完整用例未通过
+
+源码`638eb076e`，freshGeneration=false；UTC04:42:05.355至04:52:44.271，27次请求（父12/子15）、638.916秒，硬40/720内，630秒操作线超8.916秒。许可等待并集241.591秒包含验收者操作延迟。正常ZIP归一化input158718/output15000/total173718；cache原字段存在性未知，不计算金额或同质量收益。
+
+三类与域外拒绝真实成立；analyze/verify实际并行，首个implement越界终止，第二个达轮次上限，父级最后修正端口。SQL精确前后差异只有canonical `out→request`、`in→result`，版本62→98；路由/GET初态已有，原执行图未变，未发布、域外探针缺席。保存结果成立不等于父集成通过：最后Edit回执为syncing/nativeSaved=false，Stop前无最终父Read；原verify双页完整结构未采集。不同版本父报告、子摘要与最终SQL不拼成原始完整分页证据。
+
+本格未通过，第三轮**2复验通过/1未通过/17未执行**。旧两轮及两CRUD结论不变。根因与通用修复见[进度](progress.md#max-fb02端口修复已保存完整协作验收未通过)。证据在`D:/tmp/shenbi-r05-round3/fb02-max-final-report.json`及所列正常导出、只读快照、精确diff；不以离线回归补记模型验收。

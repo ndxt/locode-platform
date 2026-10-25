@@ -25,7 +25,8 @@ export function createLocodeFileProblemsTools(options: {
         'page, API, workflow, database or ontology. Page/mobile/API/workflow/database read the ' +
         'Console report; ontology reads its native Validation and Publication report. ' +
         'Uses the current editor working copy when ' +
-        'available and preserves host status, messages and issue targets. Read every hasMore page ' +
+        'available and preserves host status, messages and issue targets. source=saved means a clean ' +
+        'editor document, not confirmed native persistence or independent readback. Read every hasMore page ' +
         'using nextOffset and the original reportVersion: offset > 0 requires reportVersion. ' +
         'Restart from offset 0 if the report changes. ' +
         'Only ready, complete reports establish the full problem list. This read does not save, ' +
