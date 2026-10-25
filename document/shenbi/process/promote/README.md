@@ -68,7 +68,7 @@ ShenBi 已具有完整的 Agent Harness 基本结构：两套模型执行循环�
 
 **本次纠正旧排序依据：** [第二轮记录](evaluation.md)已记载目标表先解析、从原生详情取得`relations/parents`，1/17/103表替身场景均为6次内部读取、0次全库关系请求；[当前实现](../../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/databaseService.ts)和[对应回归](../../../../locode-www/vendor/claude-lib/packages/locode-mcp/test/databaseSelectedContext.test.ts)一致。此前“先做R09以修全库关系放大”的建议已过时。请求数固定不代表总字节量或HTTP耗时固定；现有metadata/draft目录仍用于目标身份、名称关联及新鲜编辑基线，不能直接删除。
 
-后续已按用户批准实施R10小范围验收与R11；第一批完成状态和历史评测不变。R08、R09剩余优化和广泛拆分仍暂缓。扩展检查暴露的旧测试迁移单列在问题记录，不恢复过度约束求全绿。
+后续已按用户批准实施R10小范围验收与R11；第一批完成状态和历史评测不变。2026-10-26进一步[复核并迁移旧测试](acceptance-issues.md#2026-10-26测试必要性与真实问题复核)，删除废弃断言，修复实际提示展示/终端事件遗漏。R08、R09剩余优化和广泛拆分仍暂缓，不恢复过度约束求全绿。
 
 ### 第一批范围与内部推进顺序
 

@@ -8,6 +8,45 @@
 
 2026-10-25 用户追加的[约束必要性审计](constraint-simplification.md)已实施。body 类型约束已按后续运行证据纠正：字符串虽可被组件解析后写库，但节点输出和字段读取不等价；按用户确认，工具 body 统一 object，删除额外动态校验，不删除基本类型声明。第三轮 Max/Mini CRUD 的五项业务复验均已通过，属于复用原工件、有反馈的修复验证，不是自主首轮或新生成质量通过。旧拒绝仍记当时未执行，首轮与二轮记录保持。最新验证见本页末节。
 
+## 后续检查：必要测试与真实问题已复核（2026-10-26）
+
+基线`e7ca1add5`。用户要求删除无意义测试、验证必要测试及真实遗留问题；逐项分类见[问题清单](acceptance-issues.md#2026-10-26测试必要性与真实问题复核)。原20项用例仍有实际行为价值，保留用例并删除settled、合成终态、强制续轮和启动账本门禁等废弃断言；恢复与协作直接核身份、原写次数、独立读回及实际文件成果。没有恢复旧约束、提高测试超时或skip失败。
+
+确认并修复两处实际消费端缺陷：此前更换纠错标记时Node/Web摘要与历史时间线漏同步；CLI遗漏排队输入事件。内部提示识别归现有Core投影模块，四处复用，原始transcript与真实用户输入不改。另清理两引擎旧目标登记提示、无用导入/绑定和无效lint注释，补完整ResizeObserver测试替身；没有修改产品视口、后台null政策或增加新框架。
+
+| 检查 | 结果与边界 |
+| --- | --- |
+| vendor根`pnpm test` | **156文件、1902/1902通过**；包括原7文件20失败、内部提示/CLI回归、5000条完整Trace导出。未将这套测试升级为真实模型/业务全覆盖 |
+| Mini共享恢复矩阵 | **14/14**；与Max使用同一恢复场景，显式意图为预置输入，不冒充自动保存机制或真实HTTP故障 |
+| workflow官方配置 | **6/6**，视口1＋语言5；旧临时runner翻译报错不复现，真正修复的是ResizeObserver替身缺字段 |
+| Trace定向 | 本地导出/确认与重试**8/8**、真实服务端导出/磁盘故障隔离**3/3**；本地组在全套中有重叠。两次5000条导出阶段约10.5/10.9秒，原30秒时限不变，不承诺实际浏览器容量 |
+| Java17＋H2定向 | **3/3，0失败/错误/跳过**：根null的604、对象内null、delete state无输入回显。未改生产Java或使用业务MySQL写入 |
+| 构建与公开接线 | `pnpm -r build`（scope51）通过；串行递归check、Core/Node浏览器安全检查、built公共exports及CLI直接`--help`通过 |
+| 定向源码检查 | A/B修改的测试严格类型通过；实际TSX匹配的workflow/CLI lint通过。3个既有测试空generator触发require-yield，不影响执行，未添加无意义yield或修改生产合同来迎合该规则 |
+
+必要命令（除注明外在`locode-www/vendor/claude-lib`）：
+
+```powershell
+pnpm -r build
+pnpm -r --workspace-concurrency=1 check
+pnpm check:browser
+pnpm test:exports
+pnpm test
+node --import tsx apps/cwd/src/basic-chat.ts --help
+# locode-www
+pnpm --filter @shenbi/editor-plugin-workflow exec vitest run src/flow/FlowEditor.viewport.test.tsx src/locale.test.tsx
+# 仓库根目录
+mvn -pl locode-platform-core test '-DskipTests=false' '-Dtest=MetadataCrudReturnCompositionTest#directNullableGetStillUsesTheNativeMissingReturnError+aNonNullObjectCanContainTheNullableGetWithoutAnotherNode+deleteStateDoesNotEchoRequestDataForExistingOrAlreadyMissingRows' -B
+```
+
+原始过程也保留：默认递归check在多个嵌套build并发时缺导出，串行复验通过；根代理随后把包含重建的导出检查与全套测试并行，造成43文件加载失败、已执行1150项通过，这次准备错误不计产品失败。待所有构建结束后，最终完整156文件1902项通过。规定CLI smoke的`-- --help`在pnpm11透传了多余`--`，直接调用当前CLI的`--help`通过，无模型请求。没有隐藏这些失败或重复无变化模型trial。
+
+日志统一在`D:/tmp/shenbi-test-review-20261026-*`：最终全套`vendor-tests-final.log`、构建`build.log`、串行类型`check-serial.log`、浏览器`browser.log`、导出`exports.log`、CLI `cli-help-final.log`及三组审核`a.md/b.md/c.md`。未重启业务或Agent服务、未发送真实模型、未改变第一批/后续现场验收分母；本轮交付为源码、构建及确定性验证。用户YAML和两个无关未跟踪文件保留。
+
+剩余无需立即实施：旧Trace镜像pending/500根因、复杂任务自主生成/同质量效率收益、根null政策。前两项需自然现场的新证据，后者已有对象容器兜底；不为清空问题列表反复试跑或增加约束。
+
+本轮代码提交：`c1f6ce391`统一内部提示投影；`8f13a685b`补CLI输入事件；`8c5747400`修正视口测试并清理死代码；`46572a7d3`迁移必要测试及旧提示/文档。真实缺陷与测试迁移分开提交，沿既有评审分支交付。
+
 ## 后续 R10/R11：限定范围已完成（2026-10-25）
 
 用户已批准[重新排序后的范围](README.md#第一批之后)。第一批A01–A07完成状态保持；本轮只做R10短链恢复验收和R11共用审批宏，不启动R08/R09剩余优化或广泛文件拆分。起点`cc8091f43`。
