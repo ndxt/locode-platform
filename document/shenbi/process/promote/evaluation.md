@@ -1,6 +1,6 @@
 # 第一批评测记录
 
-更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮8根终态，20格为0通过、7失败、1受环境干扰未完成、12未执行；第二轮独立记账为0通过、4格尝试未通过、16未执行。三类角色/guard拒绝和模型4API保存已有真实分项证据，完整业务验收仍未通过，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
+更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮8根终态，20格为0通过、7失败、1受环境干扰未完成、12未执行；第二轮独立记账为0通过、5格尝试未通过、15未执行，另有停止后功能诊断。三类角色/guard拒绝和Max/Mini各4API保存已有真实分项证据，完整业务验收仍未通过，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
 ## 冻结范围与验收口径
 
@@ -217,9 +217,45 @@ trial停止后，root使用正常原生调试UI，对模型原样4API手工完�
 
 新 `MetadataCrudReturnCompositionTest` 使用真实H2、metadata CRUD算子和Return组合，3项加既有Return两类6项共9/9、0跳过。证明缺席get直接返回根null仍被原生604保护，数据库及原行正常，旧“找不到正确数据源”是返回分支误导文案；非空对象内的`item:null`可正常序列化，delete改用state不回显注入上下文。生产仅对唯一data/raw根null错误分支改用双语 `dde.604.return_data_not_found`，保留604，并未全局允许null成功。
 
-配方/唯一合同已纠正：标准delete仍3节点，显式PK输入投影、end走state且无returnData，不承诺无原生依据的deletedCount；默认get保持成功平面记录，不承诺根null成功。确需nullable记录时采用非空`{item:typedVariable}`容器，caller按item读取。相关Update合同、双语display、Skills与refs/portable同步；原真实4图及SHA未改。新增3反例先红后绿，JS组合9/9、Schema30/30，Skills11/漂移/格式/lint通过；不将这些分母与Java9项相加。本次修复正在构建，尚无加载或修正后模型通过证据。
+配方/唯一合同已纠正：标准delete仍3节点，显式PK输入投影、end走state且无returnData，不承诺无原生依据的deletedCount；默认get保持成功平面记录，不承诺根null成功。确需nullable记录时采用非空`{item:typedVariable}`容器，caller按item读取。相关Update合同、双语display、Skills与refs/portable同步；原真实4图及SHA未改。新增3反例先红后绿，JS组合9/9、Schema30/30，Skills11/漂移/格式/lint通过；不将这些分母与Java9项相加。本次修复随后已加载，仍无修正后模型业务通过证据。
 
-当前差距收敛为四类：**平台合同已修**的逐项核加载并以新trial验证；**模型参数误用**保留published/body原拒绝，不误判执行引擎；**评测limit1放大**按11问题与10轮的实际成本修执行包装，不放宽产品预算；**未执行**的模型完整业务与反例继续留缺口。二轮0/4/16、首轮0/7/1/12及冻结SHA不变，不以native修复追认旧model通过。证据见`D:/tmp/shenbi-crud-return-native-message-green-20261025.log`及`shenbi-crud-response-{green,contracts,skills-final,drift-final}-20261025.log`。
+当前差距收敛为四类：**平台合同已修**的逐项核加载并以新trial验证；**调用参数不匹配**保留published/body原拒绝，实际GLM本地构造/解析/执行展示已证保型，provider/model内部单因仍未证明；**评测limit1放大**按11问题与10轮的实际成本修执行包装，不放宽产品预算；**未执行**的模型完整业务与反例继续留缺口。本次源码修复启动时二轮为0/4/16，后续结果见下；首轮0/7/1/12及冻结SHA不变，不以native修复追认旧model通过。证据见`D:/tmp/shenbi-crud-return-native-message-green-20261025.log`及`shenbi-crud-response-{green,contracts,skills-final,drift-final}-20261025.log`。
+
+源码本地提交`c4d76b204`、文档`06a7fd7c0`。Core install/backend package与Schema+Skills构建exit0；Java30932、API41956、Vite21088（launcher33948）已加载，嵌入Core与target SHA一致且含新key。刷新自动恢复codefan/TestDB，正常同源GET缺席记录已实际返回code604/message“未找到接口返回数据。”，证据`crud-new-backend-native-missing.*`；这仍是native加载证明，不回填model。GitLab SSH22推送超时且HTTPS443只读也不可达，当前只有本地提交，未推送成功。二轮0/4/16保持，等待独立Mini trial，期间不改源码/Skills或输入。
+
+### 第二轮Mini FB01：交付产物保存，业务调用未到达
+
+源码c4d76b204已加载，Mini parent独立trial UTC01:37:07.431至01:44:29.932，442.501秒；32次client/proxy/logical、父32/子0。硬40/12合规，30操作线超2；连续1秒watch已给28/30提醒，单次授权4次共123.093秒计入墙钟。独立原生终态为4精确ID草稿/workspace API4、发布0、商品0行；各图3节点2边、canonical结构诊断0。没有Gateway run，全部CRUD/缺席业务及HTTP200业务错误反例未执行。
+
+实际delete已按新合同生成PK模板投影、end state且无returnData；get仍为平面记录，response.data.type为object，但description残留“商品对象或null”，不是item容器，也不能因结构0问题当语义一致。完整原文与这一差异保留，未人工修候选。
+
+| 请求阶段                            | 次数 | 核对边界                                                         |
+| ----------------------------------- | ---- | ---------------------------------------------------------------- |
+| 1–19：准备/发现/合同及初次Todo      | 19   | 含14次Skill资源工具调用；不凭数量断言无关                        |
+| 20–23：四次Write                    | 4    | 已正式保存；授权等待另列                                         |
+| 24–27：四次普通VFS Read             | 4    | 可评审被后续同身份/版本native批读替代；目前仅候选省量            |
+| 28：批量native file.read            | 1    | 同次provider请求读取4文件；独立原生保存证明必须保留              |
+| 29：Todo；30–31：validate；32：Stop | 4    | 没有diff；validate结果长度不同，不能推定相同检查重复或report有效 |
+
+不能把“逐文件validate/diff”作为本轮已证冗余。普通Read指导收敛为同轮批读4文件，理论将4次模型请求合为1次、最多省3次；仍保留独立native保存读回，不能当实测净收益。二轮现为**0通过、5格尝试未通过、15未执行**，证据为`fb01-r2-mini-final-report.json`、固定snapshot、native-final、4原图/diagnostics、return-contract-review与matrix；首轮与冻结集不变。
+
+### Mini停止后独立功能诊断：未通过，不回填原trial
+
+本波第二及最后入口复用同会话已有合法上下文/工具，只核原4图业务，不重生成。UTC01:50:07.535至01:52:34.743，147.208秒、4次client/proxy/logical、父4/子0；本stage硬18请求/8分钟、12提醒/15Stop均未触及。首run纯input-validation、executionAttempted=false；第二次可见输入仍为字符串body，root在授权前主动Stop，未执行native业务，不算两次已经执行的相同错误。后续已由真实trace及白名单环境确认GLM走Anthropic兼容协议，Mini不使用Zod。provider构造/解析2项mock和Mini→handler/UI六类JSON均保型，未发现本地stringify/coerce证据；这收束了本地链路疑问，仍不能证明provider内部或model单因，也未声称provider bug。
+
+独立只读SQL仍0行，4API共8个关键存储字段与原trial逐字/SHA相同。七个CRUD/缺席调用未完成，diff也未做，功能诊断未通过。保留原32请求/442.501秒和model矩阵0/5/15；累计36请求，两段墙钟589.709秒，阶段间337.603秒另列，完整跨度927.312秒。拆入口不重置原case预算，不能记原预算内完整通过或效率改善；原方案的同质量比较仍无合格基线。本波结束，不追加模型。证据为`fb01-mini-functional-probe-final-report.json`、snapshot及native-final。
+
+### body JSON声明补齐的证明边界
+
+经用户授权，新源码将body明确声明为object/array/string/number/boolean/null六种JSON类型，并增加`{"body":{"value":1}}`对象正例，补齐原无type声明的歧义。optional、mode及合法string行为保持；不把JSON字符串自动parse成对象，也不放宽目标接口root校验。因此没有静态禁止合法字符串，也不能保证真实模型不再向对象端点误传字符串。
+
+gateway定向回归13/13；after-union按真实选择的Anthropic兼容本地路径构造→proxy→adapter→fake响应→Mini解析2/2，Mini→handler/event/UI六类保型6/6；未走Zod、未发现本地stringify/coerce。strict TSC、ESLint/Prettier/diff及Skills11通过。上述均为源码/mock证据，0外部模型/网络/浏览器调用；不是对provider内部/model单因的证明。随后b0dd2dd96已提交、MCP+Skills构建并重启加载，再运行下面的单次协议探针；不改0/5/15。证据为`D:/tmp/shenbi-gateway-body-json-contract-{green,tsc,eslint}-20261025.log`、`shenbi-mini-gateway-provider-chain-after-union-20261025.log`和`shenbi-mini-runtime-body-ui-handler-after-union-20261025.log`。
+
+### 一次真实协议探针：对象调用通过，整体case不补绿
+
+源码b0dd2dd96的fresh Mini探针UTC02:09:57.184至02:10:29.985自然end_turn，32.801秒、client/proxy/logical各3，父3/子0；3请求提醒已记录，未触4请求Stop或硬6请求/240秒。唯一gateway run在正常UI确认为object body，目标root校验expectedTypes=[object]、passed/issues0，executionAttempted=true、HTTP200/businessCode0；未重试。独立SQL确认BODY_TYPE_CHECK/类型探针/12.50唯一行，4图共8个关键存储字段逐字/SHA未变。
+
+记录后仅按root明确授权以WHERE id=BODY_TYPE_CHECK AND name=类型探针精确清理，affected1；独立新连接只读确认全表0行。before/cleanup/after及原trial证据各自保留。此为一次真实定向通过，支持当前声明被真实provider接受并产生对象调用；源码/输入均不同于旧失败trial，不能推定union唯一因果、通用保证或净效率收益，不填原FB01完整model格，矩阵仍0/5/15。证据见`json-body-protocol-probe-final-report.json`、固定snapshot及三阶段native记录。
 
 ## 成本、限制与证据
 
@@ -227,4 +263,4 @@ trial停止后，root使用正常原生调试UI，对模型原样4API手工完�
 
 详细证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`：`matrix-20.*`、各 `g1/g2/g3/g4-*-final-report.*`、原生读回、原始快照摘要、`native-run-summary.*`、`native-watermark-negative/`、`g2-max-backend-blocker.json`。实际堆栈来源为 `D:/tmp/shenbi-first-batch-backend-g2.out.log` 第 80–90 行。本文已保留必要结论，仓库不复制大 trace、截图全集、ZIP 或凭据。二轮定向证据位于`D:/tmp/shenbi-r05-round2/`，身份原生红/绿见`D:/tmp/shenbi-api-id-native-{red,green}.log`，工具可见性红/绿见`D:/tmp/shenbi-managed-tool-*-20261025.log`。
 
-第一轮8根有限试验已结束，不追加该轮场景或重开旧会话；该轮12个未执行格保持。新增授权的第二轮现为0通过、4格尝试未通过、16未执行，已真实触发三类协作/域外guard并保存4份CRUD API；完整问题分页与修复/父集成、CRUD全正反例、待办审批及目标相关性等仍待验。不能据分项、离线或原生回归宣布整体业务验收完成。实现就绪和业务验收完成分别报告。
+第一轮8根有限试验已结束，不追加该轮场景或重开旧会话；该轮12个未执行格保持。新增授权的第二轮现为0通过、5格尝试未通过、15未执行，已真实触发三类协作/域外guard并保存Max/Mini各4份CRUD API；完整问题分页与修复/父集成、CRUD全正反例、待办审批及目标相关性等仍待验。停止后功能诊断单列且未通过，不据分项、离线或原生回归宣布整体业务验收完成。实现就绪和业务验收完成分别报告。

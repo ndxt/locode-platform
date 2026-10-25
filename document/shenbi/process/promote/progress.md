@@ -6,15 +6,15 @@
 
 ## 逐项状态
 
-| 子批次 | 任务              | 实施与已验证结果                                                                                           | 尚未证明的范围                                               |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                                    | Agent 生成并运行跨窗口业务尚未完成                           |
-| A      | R12 三类子代理    | Core 唯一 analyze/implement/verify；真实三类角色、实现范围及域外guard拒绝已触发；结果续读171项源码回归通过 | 完整同版问题分页、修复及父级最终集成链路仍未通过             |
-| A      | R02 知识纠错      | 模型4图正式保存/读回及停止后native正例分项成立；删除返回边界/缺席查询配方已纠错，源码与H2定向验证通过      | 修正后model CRUD闭环与审批双终态待验；本次新修复待加载       |
-| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                    | 真实协作中的目标相关性与未知回执反例未完整触发               |
-| B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功              | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验        |
-| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                           | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环 |
-| A–C    | R05 分层评测      | 冻结 10 任务；原生选定 14 方法通过，另新增 1 个水位写失败方法通过；Max/Mini 各四根已执行                   | 部分工件不计通过；完整业务质量门未过，同质量收益未知         |
+| 子批次 | 任务              | 实施与已验证结果                                                                                           | 尚未证明的范围                                                                       |
+| ------ | ----------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                                    | Agent 生成并运行跨窗口业务尚未完成                                                   |
+| A      | R12 三类子代理    | Core 唯一 analyze/implement/verify；真实三类角色、实现范围及域外guard拒绝已触发；结果续读171项源码回归通过 | 完整同版问题分页、修复及父级最终集成链路仍未通过                                     |
+| A      | R02 知识纠错      | Max/Mini各4图正式保存/读回；Mini已生成PK投影+state删除图，源码/H2合同修复已加载                            | model CRUD闭环/审批双终态待验；get说明残留null承诺；body对象单次协议探针通过不补整格 |
+| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                    | 真实协作中的目标相关性与未知回执反例未完整触发                                       |
+| B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功              | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验                                |
+| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                           | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环                         |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首轮8根与二轮5格独立trial分别记账，另有停止后功能诊断                | 二轮0通过/5尝试未通过/15未执行；分项不填完整业务质量门，收益未知                     |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -126,22 +126,48 @@ parent模式且子代理关闭，UTC01:08:02.362至01:14:46.620，404.258秒；2
 
 同时发现两个未通过边界：删除响应透传原生query request Map，包含运行时注入的认证上下文字段；未保存该敏感响应/截图，也未复制任何凭据值。缺席A与NO_SUCH_R05查询均HTTP604“找不到正确数据源”。因此不是全CRUD绿，归因及修复由对应owner处理，此处不填预期。新证据为`fb01-native-qualification-{create,update,delete}-readback.json`和summary，旧轮及二轮0/4/16不变。
 
-### CRUD返回合同：定向修复通过，待加载与新模型验收
+### CRUD返回合同：定向修复及加载通过，新模型业务待验
 
 新真实H2 `MetadataCrudReturnCompositionTest` 3项加既有Return两类6项，共9/9、0跳过：直接返回缺席get的根null仍为604，数据库连接和原行正常；三节点非空对象中`item:null`可正确序列化，delete的state出口不回显输入上下文。唯一data/raw根null分支仅改双语key `dde.604.return_data_not_found`为“未找到接口返回数据。/Interface return data was not found.”，保留604保护，没有放开全局null或修改业务图。
 
-标准delete配方保持3节点，投影声明的PK输入并用state出口、不设returnData、不臆造deletedCount；get保留成功时的平面记录，撤销根null成功承诺。确需空记录容器时显式采用`{item:typedVariable}`，调用方按item读取。唯一Update合同、双语display、相关Skills/refs/portable同步，旧真实4图未改。新增3反例先红后绿；JS组合9/9、Schema30/30、Skills11及漂移/格式/lint通过，与Java9/9分开记账。此处均为源码/原生定向证明，root正在构建，**尚未记本次修复已加载或model通过**。
+标准delete配方保持3节点，投影声明的PK输入并用state出口、不设returnData、不臆造deletedCount；get保留成功时的平面记录，撤销根null成功承诺。确需空记录容器时显式采用`{item:typedVariable}`，调用方按item读取。唯一Update合同、双语display、相关Skills/refs/portable同步，旧真实4图未改。新增3反例先红后绿；JS组合9/9、Schema30/30、Skills11及漂移/格式/lint通过，与Java9/9分开记账。此处为源码/原生定向证明；随后本次修复已加载，仍未取得修正后model业务通过。
 
 当前差距按四类处理，不再将所有未通过统称引擎空跑：
 
 | 类别           | 已确认事实与边界                                                                                            |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | 平台合同已修   | 已复现的身份/工具范围/端口/摘要/续页及本次CRUD返回合同有定向修复；按各自加载和新trial继续验证，旧失败不覆盖 |
-| 模型参数误用   | FB01默认published及字符串body被准确拒绝、未发业务执行，不能归为运行引擎故障                                 |
+| 调用参数不匹配 | published/字符串body被准确拒绝；实际GLM本地路径已证保型，provider/model内部单因仍未证明                     |
 | 评测limit1放大 | 11问题逐页读取加发现/报告超出10轮包装；调整后续包装，不提高产品预算或跳过问题                               |
 | 未执行         | 模型完整CRUD、分页修复/父集成及其余业务正反例继续保留待验；native分项不填model格                            |
 
-二轮model仍0/4/16，首轮及冻结集不变。Java证据`shenbi-crud-return-native-message-green-20261025.log`、JS/Schema/Skills证据`shenbi-crud-response-*-20261025.log`均在`D:/tmp/`。
+本次源码修复启动时二轮为0/4/16，后续结果见下；首轮及冻结集不变。Java证据`shenbi-crud-return-native-message-green-20261025.log`、JS/Schema/Skills证据`shenbi-crud-response-*-20261025.log`均在`D:/tmp/`。
+
+本次源码已本地提交`c4d76b204`，文档提交`06a7fd7c0`。Core install/backend package及Schema+Skills构建exit0；当前Java30932、API41956、Vite21088（launcher33948），嵌入Core SHA与target一致，并核到新错误key。刷新已自动恢复codefan/TestDB；正常同源原生GET对缺席记录实际返回code604及“未找到接口返回数据。”，证明加载后的文案生效，不填model通过。GitLab SSH22推送超时，HTTPS443只读检查也不可达，**仅本地提交，尚未推送成功**。本次补记后等待新trial，期间冻结源码/Skills及输入。
+
+### 二轮独立Mini FB01：交付分项成立，业务未执行
+
+已加载c4d76b204后，Mini parent独立trial UTC01:37:07.431至01:44:29.932，442.501秒、32次client/proxy/logical、父32/子0；硬40/12合规，30操作线超2。连续1秒watch有28/30提醒，四次单次授权等待123.093秒计入墙钟。独立原生读回4份草稿/workspace API4、发布0、商品0行，原图均3节点2边、canonical结构诊断各0；未发生Gateway run。
+
+Mini delete确实生成PK模板投影及state出口、无returnData；get为平面成功记录，schema.data为object，但description仍写“商品对象或null”，存在模型产物的文字承诺不一致。请求1–19为准备/发现，20–23为Write，24–27为普通Read，28批读4份native文件，29为Todo，30–31为validate，32由Stop中断。没有diff；两次validate输出不同，不能仅按工具名判重复。普通Read指导改为同轮批读4文件，理论由4次模型请求降为1次、最多省3次；仍保留独立native保存证明，未实测收益。二轮现为**0通过、5格尝试未通过、15未执行**。
+
+### 停止后的Mini功能诊断：参数拒绝，未增加业务覆盖
+
+本波第二及最后入口沿用原上下文/4图，不重生成；UTC01:50:07.535至01:52:34.743，147.208秒、4请求，未触本stage18请求/8分钟与12/15操作线。首run为input-validation、executionAttempted=false；第二次可见输入仍是字符串body，root在授权前Stop拒绝，不算第二次已执行错误或native业务失败。后续已从真实trace及白名单环境确认GLM使用Anthropic兼容协议，Mini不走Zod；provider构造/解析2项mock及Mini→handler/UI六类JSON保型复核均未发现本地stringify/coerce。provider内部与模型各自原因仍未证明，不能据本地保型指定单因。
+
+独立SQL仍0行，4图8存储字段与原trial逐字/SHA一致。原32/442.501和0/5/15不覆盖；累计36请求、两段墙钟589.709秒，另有阶段间337.603秒，完整跨度927.312秒，不能当原连续预算通过或效率改善。新阶段不重置case预算，功能也未通过；本波不追加模型。证据为`fb01-r2-mini-final-report.json`、return-contract-review、native-final及`fb01-mini-functional-probe-final-report.json`/snapshot/只读终态。
+
+### body JSON类型声明补齐：源码及一次定向协议探针通过
+
+经用户授权，gateway run的body显式声明object/array/string/number/boolean/null六种JSON类型并给出对象正例，消除原先未声明type的歧义；参数仍optional，合法string保留，不自动JSON.parse或coerce，对象端点仍由既有root合同校验拒绝字符串。本地证据不保证真实模型此后不再误用。
+
+定向gateway回归13/13；按实际Anthropic兼容路径的构造/解析mock2/2，Mini→handler/event/UI六类JSON保型6/6。strict TSC、ESLint/格式/diff及Skills11通过；这些均无外部模型/网络/浏览器请求，provider/model内部单因仍未证明。随后b0dd2dd96已提交并完成MCP+Skills构建/重启加载，单次真实协议探针见下；0/5/15不补绿；日志为`shenbi-gateway-body-json-contract-*`及两个`*-after-union-20261025.log`。
+
+### 一次真实body协议探针：通过，不回填FB01
+
+新源b0dd2dd96加载后，fresh Mini单次协议探针UTC02:09:57.184至02:10:29.985自然end_turn，32.801秒、3次client/proxy/logical、父3/子0，未触4请求Stop或6请求/4分钟硬限。唯一gateway run实际body为object，root合同expectedTypes=[object]、passed/issues0，executionAttempted=true、HTTP200/code0。独立SQL读回唯一BODY_TYPE_CHECK/类型探针/12.50，4图8存储字段SHA保持；随后按明确授权仅以id+name精确删除该行，affected1，再以新连接只读核全表0行。
+
+这只证明本源/输入下一次真实对象调用通过；与旧trial源码及输入不同，不证明union为唯一成因、以后不再误用或效率改善，也不补FB01或0/5/15。旧final未覆盖，证据为`json-body-protocol-probe-final-report.json`、snapshot、before/cleanup/after三份独立记录。
 
 ## 加载、检查与保护
 
