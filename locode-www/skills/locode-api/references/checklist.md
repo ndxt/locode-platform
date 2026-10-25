@@ -43,8 +43,8 @@ Use this checklist before finalizing Gateway API JSON.
 
 - Except for `branch`, no node has more than one outgoing edge; normal multi-step logic is
   connected serially.
-- No two edges connect into the same `target + targetHandle`; data is merged upstream before a
-  single downstream input edge.
+- Distinct paths may share one target input; no identical connection is repeated. Node data
+  sources remain explicit.
 - Current session fields use `__session_user` / `__session_login` directly; no legacy
   `__session.*` references remain.
 - APIs that write backend-owned operator/creator fields do not trust frontend body values. They

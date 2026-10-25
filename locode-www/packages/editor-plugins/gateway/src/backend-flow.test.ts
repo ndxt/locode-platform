@@ -13,6 +13,52 @@ import {
   type BackendOptFlowDocument,
 } from './backend-flow';
 
+it('preserves the native mutually exclusive branches that converge on one result node', () => {
+  const native = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../../../locode-platform-core/src/test/resources/flows/tc102_branch_multi.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as BackendOptFlowDocument;
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'branch-convergence',
+    optName: 'Branch convergence',
+    taskType: 'P',
+    routeUrl: '/branch-convergence',
+    dataOptDescJson: native,
+  });
+  expect(document.edges.filter((edge) => edge.target === 'results')).toHaveLength(4);
+  expect(validateGateway(document)).toEqual([]);
+  const converted = gatewayDocumentToBackendFlow(document);
+  expect(
+    converted.edges.map(({ sourceNodeId, targetNodeId, edgeType, expression }) => ({
+      sourceNodeId,
+      targetNodeId,
+      edgeType,
+      expression,
+    })),
+  ).toEqual(
+    native.edges.map(({ sourceNodeId, targetNodeId, edgeType, expression }) => ({
+      sourceNodeId,
+      targetNodeId,
+      edgeType,
+      expression,
+    })),
+  );
+  expect(
+    converted.edges
+      .filter((edge) => edge.sourceNodeId === 'branch1')
+      .map(({ targetNodeId, expression, stepOrder }) => ({ targetNodeId, expression, stepOrder })),
+  ).toEqual(
+    native.edges
+      .filter((edge) => edge.sourceNodeId === 'branch1')
+      .map(({ targetNodeId, expression, stepOrder }) => ({ targetNodeId, expression, stepOrder })),
+  );
+});
+
 it('round-trips workflow execution edges without treating ports as business ID fields', () => {
   const operation = (id: string, type: string, callParams = {}) => ({
     id,

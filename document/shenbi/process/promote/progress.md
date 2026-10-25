@@ -1,6 +1,6 @@
 # 第一批七项实施进度
 
-更新：2026-10-25。范围为用户批准的 **R01、R12、R02、R06、R04、R03、R05**，按 A 基础修正、B 工具与配方、C 有限评测推进。起始提交 `011f93da4`；原范围代码与资料收尾完成，构建及服务加载已核验，进入集中业务验收。历轮真实模型会话与独立trial分别记账，**七项整体业务验收尚未通过**。完成标准保持[原方案](README.md#第一批最终完成标准)，未因结果不佳删任务或降低标准。
+更新：2026-10-25。范围为用户批准的 **R01、R12、R02、R06、R04、R03、R05**，按 A 基础修正、B 工具与配方、C 有限评测推进。起始提交 `011f93da4`；原范围代码与资料收尾完成，构建及服务加载已核验，进入集中业务验收。历轮真实模型会话与独立trial分别记账，**现已按用户重定的A01–A07必要目标收口，复杂自主生成与效率收益仍未证明**。当前必要验收按用户新要求收敛为[按目标验收方案](acceptance-plan.md) A01–A07；原20格及失败保留历史，不再作为全组合收口门槛。
 
 当前架构与权限以 [architecture](../../Description/architecture.md)、[contracts](../../Description/contracts.md) 为准；冻结分母、逐轮结果与证明边界见[评测记录](evaluation.md)。本页只维护实施状态，不重复保存完整轨迹和历史统计。
 
@@ -8,7 +8,29 @@
 
 2026-10-25 用户追加的[约束必要性审计](constraint-simplification.md)已实施。body 类型约束已按后续运行证据纠正：字符串虽可被组件解析后写库，但节点输出和字段读取不等价；按用户确认，工具 body 统一 object，删除额外动态校验，不删除基本类型声明。第三轮 Max/Mini CRUD 的五项业务复验均已通过，属于复用原工件、有反馈的修复验证，不是自主首轮或新生成质量通过。旧拒绝仍记当时未执行，首轮与二轮记录保持。最新验证见本页末节。
 
-## 逐项状态
+## 当前：按目标验收已收口
+
+重新阅读confirmation与promote过程后，按用户要求采用[按目标验收方案](acceptance-plan.md)。本批必要目标A01–A07全部有对应证据；历史第三轮2/7/1/10保持原样，不再作为当前全组合收口门槛。逐个问题及非阻断后续见[问题清单](acceptance-issues.md)。
+
+| 范围 | 本轮实际结果 | 证明范围 |
+| --- | --- | --- |
+| A01/A02，V01/V02 | 1次真实Max父子修复，13请求/387.704秒，自然end_turn；工作区revision113、HTTP200/business0、完整非空记录；夹具删1后独立0 | 实现代理只改授权单文件，父独立读回/运行，另有SQL核对；不是从零生成、不回填旧模型格；许可109.192秒含操作者时间 |
+| A03/A04，V03/V04 | SubmitOptIntegrationTest 7/7（新增2例），真实组织任职/BJ组→实例绑定/办理，create/submit/结束复用同一当前同步图 | 私有H2真实服务、DAO、图调度及SQL；资源元信息为测试提供；不称用户在线API权限或旧S候选通过 |
+| A05，V05 | 原审批同意/拒绝2例通过，另补当前宏整链2例通过，0跳过；与前项共11个不同方法/参数化case，不叠加复跑7例 | 真实G(U)由BJ组展开，C静态授权/单出口，agree经branch COMPLETE；默认reject:end FORCE且兄弟关闭，持久结果分别正确 |
+| A06，V06 | 共享规则/拖拽/转换87/87、原生BizOptFlowBranchTest3/3；唯一派生/Skills11及引用漂移检查通过，源码类型/lint通过 | 同一tc102 fixture的canonical转换与真实原生运行。允许不同分支汇合，仅禁止完全重复连接，不加merge语义/第二套校验 |
+| A07与复用证据 | 公开工具可用回执与完整ZIP核对；ToolSearch5/5、Trace保留/ack3/3 | 5000条导出既有fixture30秒超时保留非阻断后续；旧镜像未宣称全部补齐，不为补日志新开模型 |
+
+复用R01原8个DAO+DDE用例、R06最终119项、治理/血缘/质量/集成原14方法及独立水位失败反例1、双引擎角色/分页/取消证据。上述已有结果不重复运行或累加为本轮新增数。空集合沿既有真实查询证据，不虚构本轮同图空表运行。
+
+V03/V04/V05仅改两个既有测试类：SubmitOptIntegrationTest、ApproveConvergenceIntegrationTest。首轮9例为6通过/3夹具错误，分别为缺USER_TYPE与旧S1阶段定义；补齐测试数据后9/9。随后直接构造DefineDataOperation、隔离resource ID用合法32字符，受影响SubmitOpt7例再次通过。最后发现旧审批fixture不能代表当前宏，新增当前G→C→branch两参数case并实际2/2通过；没有生产Java改动或为过测试放宽规则。新增用例复用原生图与既有测试环境，不新建测试框架。
+
+V06修改唯一schema校验、双语废文案与三处Skills，并由现有generator更新portable校验。手写11文件格式通过；生成的压缩mjs以生成器逐字drift为准，不手工格式化派生。Schema→Skills→MCP→Agent API及portable MCP构建成功（构建不是测试）；终态/公开导出后于UTC14:10:36加载新Agent API。构建bundle含edgeDuplicate且无edgeInputMultiple；8080及5173保持，登录配置/代理/Agent健康通过，浏览器刷新自动恢复codefan/TestDB及同一完成会话。无活动模型或观察器，没有重放旧操作、安装个人Skills或改用户YAML。
+
+复验入口：前端三个既有测试文件为schema/validation/gateway.test.ts、gateway/src/validation.test.ts、gateway/src/backend-flow.test.ts；原生分支运行`mvn -f locode-platform-core/pom.xml test -DskipTests=false -Dtest=BizOptFlowBranchTest -B`。工作流运行`mvn -f locode-background-apis/pom.xml test -DskipTests=false -Dtest=SubmitOptIntegrationTest -B`，审批选择`ApproveConvergenceIntegrationTest#countersign_allAgree_flowsThroughConditionalPassExit+countersign_secondReject_closesRemainingSiblingsAndForcesFlow+approvalMacro_userExpansionSingleExitBranchPersistsOutcome`。Java17；均本机隔离H2或无数据库，不连接默认远程库。
+
+证据入口：`D:/tmp/shenbi-acceptance-targeted-20261025/`（公开ZIP、实际输入、初末SQL、清理、终报和加载），`D:/tmp/shenbi-v06-final-source-report-20261025.md`，`D:/tmp/shenbi-v01-v03-v04-v05-native-acceptance-20261025.md`，`D:/tmp/shenbi-v05-current-macro-native-20261025.log`。测试代码与本页保留可复验入口，机器专属原始日志不作为产品资源。
+
+## 调整验收前的逐项状态（历史）
 
 | 子批次 | 任务              | 实施与已验证结果                                                                                        | 尚未证明的范围                                                                        |
 | ------ | ----------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -20,7 +42,7 @@
 | B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                        | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环                          |
 | A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、7未通过、1环境受阻、10未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
-R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
+R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；历史20格及文件的 saved/working、原生运行事实按 evaluation 记账；新目标单元另行记录，不混合统计。
 
 ## 本次实施收尾与验收入口
 

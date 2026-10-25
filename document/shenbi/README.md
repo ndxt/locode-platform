@@ -1,6 +1,6 @@
 # ShenBi 开发助手
 
-所属领域：shenbi。范围：编辑器开发 Agent、任务账本、上下文、Skills 与委派。状态：第一批源码与有限评测已执行，整体业务验收尚未收口。架构入口更新/核验：2026-10-25 工作区；历史清理基线 `b9177d40d`。
+所属领域：shenbi。范围：编辑器开发 Agent、任务账本、上下文、Skills 与委派。状态：第一批源码与按目标必要验收已收口；复杂任务自主生成及效率收益保持覆盖限制。架构入口更新/核验：2026-10-25 工作区；历史清理基线 `b9177d40d`。
 
 ShenBi 帮助开发者从需求形成表、页面、API 与工作流，支持已有工件修改、校验、草稿保存、发布核对和后续验收。Max 与 Mini 共用领域工具与 Skills；应用用户的办理入口见[业务助手](../business-assistant/README.md)，外部 stdio 接入见[MCP](../mcp/README.md)。
 
@@ -15,7 +15,7 @@ ShenBi 帮助开发者从需求形成表、页面、API 与工作流，支持已
 | 修改代码、Skills、工具及文档                 | [开发与维护](Description/development.md)                                                                                  |
 | 分层测试、第一/第二轮验收范围                | [验证](Description/testing.md)                                                                                            |
 | API 专用子代理、1/2/3 并发及冻结反例         | [评测](Description/evaluation.md)                                                                                         |
-| 本轮能力复核、Harness 对照、排序与第一批进度 | [改进方案](process/promote/README.md)、[实施进度](process/promote/progress.md)、[评测记录](process/promote/evaluation.md) |
+| 本轮能力复核、Harness 对照、排序与第一批进度 | [改进方案](process/promote/README.md)、[按目标验收](process/promote/acceptance-plan.md)、[实施进度](process/promote/progress.md)、[评测记录](process/promote/evaluation.md) |
 | 未交付、待验、外部条件及恢复身份             | [唯一遗留工作](backlog.md)                                                                                                |
 | 约束必要性、已删门槛与保留边界               | [约束简化审计](process/promote/constraint-simplification.md)                                                              |
 | 集中验收未通过问题、原因分析与复验条件       | [独立验收问题清单](process/promote/acceptance-issues.md)                                                                   |

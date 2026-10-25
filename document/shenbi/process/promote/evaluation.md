@@ -1,10 +1,12 @@
 # 第一批评测记录
 
-更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、7未通过、1环境受阻、10未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
+更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、7未通过、1环境受阻、10未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明。当前按用户重定的A01–A07必要目标已收口，不能把该结论改写成旧20格或复杂自主生成通过。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
 后续按“实施收尾→集中验收→问题清单→逐项改进”推进；当前反复未通过问题及 null 简化讨论见[验收问题清单](acceptance-issues.md)。FB03 Mini 第二次 trial 的原生保存和空表返回已证，但模型结束后的非空资格检查返回 `[null]`，因此仍未通过。旧失败及 20 格分母保持，未启动第三次 trial。
 
-## 冻结范围与验收口径
+用户本次要求调整低收益验收条件，当前使用[按目标验收方案](acceptance-plan.md)。以下20格、旧预算及试验事实保持原样；不再要求全部格真实模型重跑。新的小交付链按A01–A07单独登记，既不补绿旧格，也不将原生测试计成自主模型成果。
+
+## 历史冻结范围与验收口径
 
 冻结输入为代码目录中的 [10 项任务](../../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch-cases.json)，SHA256：`274f3a90343377c96e2ccc811b863b3d9ac29b2dbe09889a4f31f2e20bb30178`。任务与失败反例没有因执行结果删减。运行及 grader 说明见 [first-batch.md](../../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)。
 
@@ -372,3 +374,16 @@ UTC12:44:47.188开始，12:51:40.437正常Stop请求，12:51:41.354实际root er
 唯一真实R06摘要为calls35/invoked35、new33/none2、write0、unscoped35、unknown失败2；实际新证据不等于业务成果。源码复核另发现V06多入边禁令：三处Skill、共享validator与拖拽均有此旧约束，原生T边及既有分支fixture支持互斥汇合。只读版本核对确认第一批起点前即存在，未新增/收紧；本轮没有改源或新跑该native测试，也不把此项作为本格未交付的唯一原因。处理建议见[独立清单](acceptance-issues.md)。
 
 正常UI ZIP、终态UI、原输入和计量为 `D:/tmp/shenbi-r05-round3-20261025/fb07-r3-max-*`，独立初末SQL及23组对照见 `fb07-environment/max-readonly-{before-send,after-stop,after-stop-comparison}-20261025.json`。公开导出已包含终态及R06摘要，镜像500/待同步15的采集状态另记，不作业务归因。第三轮最新 **2复验通过/7未通过/1环境受阻/10未执行**；矩阵改前快照保留、其余19格逐值不变，旧轮与冻结SHA不动。
+
+
+## 按目标验收：A01/A02真实父子修复闭环
+
+此为用户重新确认验收范围后的独立小交付链，不是原FB02/FB03冻结题目的第三次原样重跑，不修改原20格。模型输入只给既有目标、`[null]`现象、业务期望与一条预置非空记录，没有给正确引用或修复图。实际Max/GLM5.3/medium、子代理开启；父代理读当前文件后委派一个implement，唯一write_scope为`/workspace/r05_n2_mini_fb02_1025/实现区/问题闭环.api.json`。
+
+真实root `run_41a3c5e1-222e-44cd-8b22-c4b43268ea33`，trace `trace_c65664bb-e52a-433a-9175-4d4774efe9a9`。UTC13:57:21.845开始、14:03:49.549自然end_turn，387.704秒；13次实际请求（父6/子7）、12个logical ID。一次模型传输错误后继续；两次许可等待63.196/45.996秒（共109.192），含验收者响应，全部计入墙钟。没有常规kill或人工Stop，不建立成本收益对照。
+
+子代理只Edit一次，将end变量`sql_query_1.rows`改为`sql_query_1`；父级独立file.read确认原ID与保存内容，独立SQL确认工作区revision113，再运行draft/POST/body对象。公开原回执HTTP200/business0、executionAttempted=true，真实data为`[{id:"r05_a02_1025",name:"targeted-api-result",amount:12.5}]`。独立SQL同样确认draft1/published0、原路径/模块/路由/SQL保留、保存正文一致、预置记录未改。因此A01短协作交付与A02非空查询结果通过；不能据此称原复合题或复杂任务自主生成已通过。
+
+空数组语义复用已有真实`QuerySqlEmptyFiltersH2Test#anEmptyQueryResultIsARealEmptyArray`及历史现场证据，本轮没有另跑同图空表或将它说成新模型结果。预置行由验收环境创建，终态后按精确三字段删除1行并独立确认0行，修复工件保留。
+
+公开ZIP、可见Agent输入、初态/末态SQL与清理证据位于`D:/tmp/shenbi-acceptance-targeted-20261025/a01-a02-*`。引擎Core沿已加载96bd4df6e；仓库基线83b403be3加本轮V06规则/Skills修改，相关源均早于模型开始冻结。V06与本次三节点图无关；其最终Agent API bundle在本轮终态和公开导出后才重建加载，不能把随后加载记成本次模型所用版本。

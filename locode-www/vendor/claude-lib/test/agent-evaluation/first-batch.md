@@ -1,5 +1,7 @@
 # First-batch R05 acceptance set
 
+This is the historical frozen model exercise. The current first-batch acceptance scope was revised by the user on 2026-10-25 in `document/shenbi/process/promote/acceptance-plan.md`: reuse applicable native/mechanism evidence and verify focused delivery units. Preserve this fixture and its historical results; the 20-cell model matrix is no longer a mandatory all-green release gate.
+
 `first-batch-cases.json` freezes **10 tasks**, their requirements, positive/negative acceptance IDs and native test/resource references. Do not drop failed/unavailable tasks or revise the input after seeing a result. Changes require a new version and invalidate a paired comparison. These assets reuse the existing evaluator and native fixtures; they do not restore the removed test center or add product runtime state.
 
 | Case | Focus                               | Requirements | Native observation                                                                                           |

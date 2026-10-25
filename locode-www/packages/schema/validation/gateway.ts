@@ -117,9 +117,13 @@ export function validateGatewayConnection(
     }
     const previous = edges.find(
       (other) =>
-        other !== edge && other.target === edge.target && other.targetHandle === edge.targetHandle,
+        other !== edge &&
+        other.source === edge.source &&
+        other.sourceHandle === edge.sourceHandle &&
+        other.target === edge.target &&
+        other.targetHandle === edge.targetHandle,
     );
-    if (previous) issues.push(issue('edgeInputMultiple', anchor));
+    if (previous) issues.push(issue('edgeDuplicate', anchor));
   }
   return issues;
 }

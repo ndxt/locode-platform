@@ -99,7 +99,7 @@ describe('isValidConnection', () => {
     expect(result).toBe(false);
   });
 
-  it('rejects duplicate input edge on same target handle', () => {
+  it('allows distinct predecessors to converge on the same target handle', () => {
     const existingEdge: GatewayEdge = {
       id: 'e1',
       source: 'start-1',
@@ -112,7 +112,39 @@ describe('isValidConnection', () => {
       [startNode, sqlNode, dataDefNode],
       [existingEdge],
     );
-    expect(result).toBe(false);
+    expect(result).toBe(true);
+  });
+
+  it('rejects the same connection twice, even with a different edge id', () => {
+    const connection = {
+      source: 'start-1',
+      target: 'sql-1',
+      sourceHandle: 'request',
+      targetHandle: 'params',
+    };
+    expect(
+      isValidConnection(connection, [startNode, sqlNode], [{ id: 'existing', ...connection }]),
+    ).toBe(false);
+  });
+
+  it('allows different condition ports of one branch to share a target input', () => {
+    const branch = makeNode('choice', 'branch');
+    branch.data.config = { conditions: [{ id: 'selected', expression: '=true' }] };
+    expect(
+      isValidConnection(
+        { source: branch.id, sourceHandle: 'else', target: endNode.id, targetHandle: 'result' },
+        [branch, endNode],
+        [
+          {
+            id: 'selected-end',
+            source: branch.id,
+            sourceHandle: 'selected',
+            target: endNode.id,
+            targetHandle: 'result',
+          },
+        ],
+      ),
+    ).toBe(true);
   });
 
   it('rejects invalid port ids', () => {

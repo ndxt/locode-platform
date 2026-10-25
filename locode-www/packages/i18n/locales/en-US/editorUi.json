@@ -1354,7 +1354,7 @@
       "edgeSelfLoop": "An edge cannot connect a node to itself",
       "edgePortMissing": "Edge {{field}} port {{actualPort}} does not exist; available ports: {{availablePorts}}",
       "edgePortTypeMismatch": "Edge port types do not match",
-      "edgeInputMultiple": "Multiple edges connect to the same input port",
+      "edgeDuplicate": "The same source and target port connection is repeated",
       "startCountInvalid": "API requires one start node; found {{count}}",
       "endRequired": "API requires an end node",
       "metaFieldRequired": "API requires {{field}}",

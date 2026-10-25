@@ -36,6 +36,40 @@ function document() {
 }
 
 describe('validateGateway', () => {
+  it('allows mutually exclusive branches to share a downstream input', () => {
+    const input = {
+      ...document(),
+      nodes: [
+        node('start', 'start', {}),
+        node('choice', 'branch', {
+          conditions: [{ id: 'selected', expression: '=true' }],
+        }),
+        node('selected'),
+        node('otherwise'),
+        node('end', 'end', { resultType: 'state' }),
+      ],
+      edges: [
+        edge('enter', 'start', 'choice', 'request', 'condition'),
+        edge('yes', 'choice', 'selected', 'selected', 'input'),
+        edge('no', 'choice', 'otherwise', 'else', 'input'),
+        edge('yes-end', 'selected', 'end', 'output', 'result'),
+        edge('no-end', 'otherwise', 'end', 'output', 'result'),
+      ],
+    };
+    expect(validateGateway(input)).toEqual([]);
+  });
+
+  it('reports a repeated connection rather than rejecting distinct incoming paths', () => {
+    const input = document();
+    input.edges.push({ ...input.edges[0]!, id: 'duplicate-connection' });
+    expect(validateGateway(input)).toContainEqual(
+      expect.objectContaining({
+        code: 'gateway.edgeDuplicate',
+        target: expect.objectContaining({ edgeId: 'duplicate-connection' }),
+      }),
+    );
+  });
+
   it('reports actual and available port names for repairing a connection', () => {
     const nodes = [node('start', 'start', {}), node('end', 'end', {})];
     const issues = validateGatewayConnection(

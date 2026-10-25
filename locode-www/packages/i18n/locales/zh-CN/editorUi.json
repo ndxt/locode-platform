@@ -1354,7 +1354,7 @@
       "edgeSelfLoop": "连线不能连接同一节点",
       "edgePortMissing": "连线的 {{field}} 端口 {{actualPort}} 不存在，可用端口：{{availablePorts}}",
       "edgePortTypeMismatch": "连线端口类型不匹配",
-      "edgeInputMultiple": "同一输入端口连接多条线",
+      "edgeDuplicate": "同一源端口与目标端口的连接重复",
       "startCountInvalid": "接口需要一个开始节点，当前 {{count}} 个",
       "endRequired": "接口缺少结束节点",
       "metaFieldRequired": "接口缺少必要配置 {{field}}",

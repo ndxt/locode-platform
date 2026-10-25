@@ -178,7 +178,6 @@
     "selfLoop": "{{label}} contains an invalid self-loop",
     "edgePortMissing": "Edge {{edgeId}} uses a port that does not exist",
     "edgeTypeMismatch": "The port types on the edge from {{source}} to {{target}} are incompatible",
-    "multipleInputEdges": "The input port of {{label}} accepts only one upstream edge",
     "inputTypeMismatch": "{{label}} has an invalid {{field}} type: {{reason}}",
     "incompatibleType": "Incompatible types",
     "row": "Row {{index}}{{key}}",

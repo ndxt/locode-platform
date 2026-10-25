@@ -55,8 +55,8 @@ list of machine-enforced rules. Follow the selected current component/node/actio
 
 - Except for `branch`, a node must not have multiple outgoing edges. Use serial execution such as
   `A -> B -> C`, or add an explicit `branch` node when the flow must split by condition.
-- Multiple edges must not connect to the same `target + targetHandle`; a downstream input handle
-  receives one upstream edge, with any merge/build logic done before it.
+- Distinct paths may converge on one input; avoid duplicate identical connections. See the
+  [edge rules](api-gateway-schema.md#edge-rules) for execution versus data-source semantics.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, should set
   `meta.exitWhenError: true`. Use `false` only when continuing after node errors is intentional.
 - `end.config.returnData` variable values must use the upstream node `id` only. A value like

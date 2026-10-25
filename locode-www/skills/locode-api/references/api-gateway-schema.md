@@ -138,10 +138,9 @@ its `config` follow the listed props, port ids, and max-instance limits; do not 
   `sourceHandle` to a condition id or `else`; do not put `expression` on edges.
 - Except for `branch`, a node has at most one outgoing edge. For normal multi-step logic, connect
   nodes serially, for example `start -> query -> map -> end`.
-- Do not connect multiple edges to the same `target + targetHandle`. If two upstream values are
-  needed, assemble them with native `map` / `define-data` / `assignment`, then connect one edge
-  to the downstream input handle. Report a concrete native capability gap when those cannot
-  express the requirement; use supported Script when appropriate.
+- Mutually exclusive branch paths may converge on the same downstream input. Edges schedule
+  execution; they do not automatically merge upstream values. Configure the node's data sources
+  explicitly. Do not repeat an identical `source + sourceHandle + target + targetHandle` connection.
 - When `end.config.returnData` uses `{ "__type__": "variable" }` to return an upstream node result, `value` is the upstream node `id` only, for example `node_query`. Do not write `node_query.result`; output handles belong on edges.
 
 ## Context Root Access

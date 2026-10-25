@@ -1,11 +1,17 @@
 package net.locode.platform.workflow.integration;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.FieldType;
 import net.locode.platform.config.IdePlatformApplication;
 import net.locode.platform.dde.engine.bizopt.workflow.CreateFlowOperation;
 import net.locode.platform.dde.engine.bizopt.workflow.SubmitFlowOperation;
 import net.locode.platform.dde.engine.bizopt.workflow.ViewFlowOperation;
+import net.locode.platform.dde.engine.bizopt.data.RunSqlOperation;
+import net.locode.platform.dde.engine.bizopt.data.WriteSqlOperation;
+import net.locode.platform.dde.engine.bizopt.logic.DefineDataOperation;
+import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -13,8 +19,19 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.po.MetaColumn;
+import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.transaction.AbstractDBConnectPools;
+import net.locode.platform.system.dao.UnitInfoDao;
+import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserUnitDao;
 import net.locode.platform.system.po.LoginInfo;
+import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
 import net.locode.platform.workflow.dao.*;
@@ -24,14 +41,23 @@ import net.locode.platform.workflow.po.*;
 import net.locode.platform.workflow.service.FlowExecutionService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.context.support.ResourceBundleMessageSource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -96,6 +122,14 @@ class SubmitOptIntegrationTest {
     private SubmitFlowOperation submitFlowOperation;
     @Autowired
     private ViewFlowOperation viewFlowOperation;
+    @Autowired
+    private UserInfoDao userInfoDao;
+    @Autowired
+    private UnitInfoDao unitInfoDao;
+    @Autowired
+    private UserUnitDao userUnitDao;
+    @Autowired
+    private FlowWorkTeamDao flowWorkTeamDao;
 
     @BeforeEach
     void setUp() {
@@ -352,17 +386,242 @@ class SubmitOptIntegrationTest {
             "不变式 4：错误码应为 IncorrectNodeState(654)，实际=" + ex.getExceptionCode());
     }
 
+    @Test
+    void nativeRoleCandidatesBindBjXzAndGwAndTheirHandlersCompleteTheFlow() {
+        seedFlowDefine();
+        String bjUser = "test-submit-bj";
+        String xzUser = "test-submit-xz";
+        String gwUser = "test-submit-gw";
+        UnitInfo unit = new UnitInfo();
+        unit.setUnitCode(UNIT_CODE);
+        unit.setTopUnit(TOP_UNIT);
+        unit.setUnitName("Native assignment unit");
+        unit.setUnitStatus("T");
+        unitInfoDao.mergeObject(unit);
+        for (String userCode : List.of(bjUser, xzUser, gwUser)) {
+            UserInfo user = new UserInfo();
+            user.setUserCode(userCode);
+            user.setUserName(userCode);
+            user.setLoginName(userCode);
+            user.setUserType("P");
+            user.setUserStatus("T");
+            userInfoDao.mergeObject(user);
+            UserUnit appointment = new UserUnit();
+            appointment.setUserUnitId(userCode);
+            appointment.setUserCode(userCode);
+            appointment.setUnitCode(UNIT_CODE);
+            appointment.setTopUnit(TOP_UNIT);
+            appointment.setRelType("T");
+            appointment.setUserRank(xzUser.equals(userCode) ? "TEST_XZ" : "OTHER");
+            appointment.setUserStation(gwUser.equals(userCode) ? "TEST_GW" : "OTHER");
+            userUnitDao.mergeObject(appointment);
+        }
+        CodeRepositoryCache.evictCache("UserInfo", TOP_UNIT);
+        CodeRepositoryCache.evictCache("UnitInfo", TOP_UNIT);
+        CodeRepositoryCache.evictCache("UserUnit", TOP_UNIT);
+
+        NodeInfo bj = nodeInfoDao.getObjectById(NODE_C_ID);
+        bj.setRoleType("BJ");
+        bj.setRoleCode("reviewer");
+        bj.setOptType(NodeInfo.OPT_RUN_TYPE_NORMAL);
+        nodeInfoDao.updateObject(bj);
+        NodeInfo xz = assignmentNode("node-submit-xz", "XZ", "TEST_XZ");
+        NodeInfo gw = assignmentNode("node-submit-gw", "GW", "TEST_GW");
+        FlowTransition afterBj = flowTransitionDao.getObjectById("trans-submit-c-f-00002");
+        afterBj.setEndNodeId(xz.getNodeId());
+        flowTransitionDao.updateObject(afterBj);
+        saveTransition("trans-submit-xz-gw", xz.getNodeId(), gw.getNodeId());
+        saveTransition("trans-submit-gw-end", gw.getNodeId(), NODE_F_ID);
+
+        Map<String, String> nodeUnits = Map.of(NODE_C_ID, UNIT_CODE,
+            xz.getNodeId(), UNIT_CODE, gw.getNodeId(), UNIT_CODE);
+        CreateFlowOptions create = CreateFlowOptions.create().flow(FLOW_CODE).version(FLOW_VERSION);
+        create.setUserCode(USER_CODE);
+        create.setUnitCode(UNIT_CODE);
+        create.setFlowOptId("native-roles-biz");
+        create.setFlowRoleUsers(Map.of("applicant", List.of(USER_CODE), "reviewer", List.of(bjUser)));
+        create.setNodeUnits(nodeUnits);
+        FlowInstance instance = flowExecutionService.createInstance(create, buildContext());
+        assertTrue(flowWorkTeamDao.listObjectsByProperties(Map.of("flowInstId", instance.getFlowInstId()))
+            .stream().anyMatch(row -> "reviewer".equals(row.getRoleCode()) && bjUser.equals(row.getUserCode())));
+        String current = findFirstNodeInstance(instance.getFlowInstId()).getNodeInstId();
+        String actor = USER_CODE;
+        for (String expected : List.of(bjUser, xzUser, gwUser)) {
+            SubmitOptOptions submit = buildSubmitOptions(current);
+            submit.setUserCode(actor);
+            submit.setNodeUnits(nodeUnits);
+            current = flowExecutionService.submitOpt(submit, buildContext(actor)).get(0);
+            NodeInstance assigned = nodeInstanceDao.getObjectById(current);
+            assertEquals(expected, assigned.getUserCode(), "The native candidate must become the actual handler");
+            assertEquals(UNIT_CODE, assigned.getUnitCode());
+            assertEquals(NodeInstance.TASK_ASSIGN_TYPE_STATIC, assigned.getTaskAssigned());
+            if (!gwUser.equals(expected)) {
+                SubmitOptOptions wrong = buildSubmitOptions(current);
+                ObjectException denied = assertThrows(ObjectException.class,
+                    () -> flowExecutionService.submitOpt(wrong, buildContext()));
+                assertEquals(WorkflowException.WithoutPermission, denied.getExceptionCode());
+                assertEquals(NodeInstance.NODE_STATE_NORMAL,
+                    nodeInstanceDao.getObjectById(current).getNodeState());
+            }
+            actor = expected;
+        }
+        // GW uses the existing dynamic-claim policy. This test proves candidate binding and
+        // the selected user's completion; it does not invent an additional GW authorization rule.
+        SubmitOptOptions finish = buildSubmitOptions(current);
+        finish.setUserCode(gwUser);
+        assertEquals(List.of("0"), flowExecutionService.submitOpt(finish, buildContext(gwUser)));
+        assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+            flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+    }
+
+    @Test
+    void createAndSubmitReuseTheSameNativeTodoSyncGraph() throws Exception {
+        seedFlowDefine();
+        FlowInstance instance = createInstanceAndGet();
+        String tableName = "native_todo_sync";
+        DataService service = new DataService();
+        service.setServiceId(UUID.randomUUID().toString().replace("-", ""));
+        service.setServiceName(service.getServiceId());
+        service.setServiceType(DataService.TYPE_DATABASE);
+        service.setServiceUrl("jdbc:h2:mem:" + service.getServiceId()
+            + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1");
+        service.setUsername("sa");
+        service.setPassword("");
+        service.setExtProps(JSONObject.of("minIdle", 0, "maxActive", 2));
+        SingleConnectionDataSource database = new SingleConnectionDataSource(service.getServiceUrl(), "sa", "", true);
+        JdbcTemplate jdbc = new JdbcTemplate(database);
+        try {
+            jdbc.execute("create table " + tableName + " (NODE_INST_ID varchar(32) primary key,"
+                + " FLOW_INST_ID varchar(32), NODE_NAME varchar(200), USER_CODE varchar(32), UNIT_CODE varchar(32),"
+                + " ROLE_TYPE varchar(10), ROLE_CODE varchar(100), TASK_ASSIGNED varchar(1), GRANTOR varchar(32),"
+                + " NODE_STATE varchar(1), CREATE_TIME timestamp, DEADLINE_TIME timestamp, TIMER_STATUS varchar(1),"
+                + " OPT_PARAMS varchar(4096), SYNC_BATCH varchar(64), BUSINESS_NOTE varchar(200))");
+            BizOptFlowImpl engine = todoSyncEngine(service, tableName);
+            // Reuse the actual R01 graph; only resolve its environment/input placeholders once.
+            String body = Files.readString(Path.of("../locode-platform-core/src/test/resources/workflow/business-integration/flows/todo-sync-demo.json"));
+            JSONObject graph = JSON.parseObject(body.replace("{{todoTableId}}", tableName)
+                .replace("{{todoTable}}", tableName).replace("{{todoServiceId}}", service.getServiceId())
+                .replace("{{flowInstId}}", instance.getFlowInstId()).replace("{{syncBatch}}", "same-sync"));
+            OptApiInfo api = new OptApiInfo();
+            api.setOptApiId("native-shared-todo-sync");
+            api.setTopUnit(TOP_UNIT);
+            api.setApplicationId(APPLICATION_ID);
+            api.setModuleId(MODULE_ID);
+            api.setDataOptDescJson(graph);
+            String firstId = findFirstNodeInstance(instance.getFlowInstId()).getNodeInstId();
+            runTodoSync(engine, api);
+            assertEquals("N", jdbc.queryForObject("select NODE_STATE from " + tableName + " where NODE_INST_ID=?", String.class, firstId));
+            jdbc.update("update " + tableName + " set BUSINESS_NOTE='keep business extension' where NODE_INST_ID=?", firstId);
+            String nextId = flowExecutionService.submitOpt(buildSubmitOptions(firstId), buildContext()).get(0);
+            runTodoSync(engine, api);
+            assertEquals("C", jdbc.queryForObject("select NODE_STATE from " + tableName + " where NODE_INST_ID=?", String.class, firstId));
+            assertEquals("审批", jdbc.queryForObject("select NODE_NAME from " + tableName + " where NODE_INST_ID=?", String.class, nextId));
+            assertEquals("N", jdbc.queryForObject("select NODE_STATE from " + tableName + " where NODE_INST_ID=?", String.class, nextId));
+            assertEquals("keep business extension", jdbc.queryForObject("select BUSINESS_NOTE from " + tableName + " where NODE_INST_ID=?", String.class, firstId));
+            assertEquals(List.of("0"), flowExecutionService.submitOpt(buildSubmitOptions(nextId), buildContext()));
+            runTodoSync(engine, api);
+            assertEquals(0, jdbc.queryForObject("select count(*) from " + tableName + " where NODE_STATE in ('N','W','T','P','S')", Integer.class));
+            assertEquals(nodeInstanceDao.listObjectsByProperties(Map.of("flowInstId", instance.getFlowInstId())).size(),
+                jdbc.queryForObject("select count(*) from " + tableName, Integer.class));
+        } finally {
+            AbstractDBConnectPools.delDataSource(service);
+            jdbc.execute("shutdown");
+            database.destroy();
+        }
+    }
+
+    private BizOptFlowImpl todoSyncEngine(DataService service, String tableName) {
+        ResourceBundleMessageSource messages = new ResourceBundleMessageSource();
+        messages.setBasename("i18n/dde");
+        messages.setDefaultEncoding("UTF-8");
+        BizOptFlowImpl engine = new BizOptFlowImpl();
+        ReflectionTestUtils.setField(engine, "messageSource", messages);
+        engine.init();
+        engine.registerOperation("viewFlow", viewFlowOperation);
+        DefineDataOperation define = new DefineDataOperation();
+        ReflectionTestUtils.setField(define, "messageSource", messages);
+        engine.registerOperation("defineData", define);
+        MetaDataCache cache = Mockito.mock(MetaDataCache.class);
+        MetaTable table = new MetaTable();
+        table.setTableId(tableName);
+        table.setTableName(tableName);
+        table.setTableLabelName(tableName);
+        table.setServiceId(service.getServiceId());
+        for (String name : List.of("NODE_INST_ID", "FLOW_INST_ID", "NODE_NAME", "USER_CODE", "UNIT_CODE",
+            "ROLE_TYPE", "ROLE_CODE", "TASK_ASSIGNED", "GRANTOR", "NODE_STATE", "CREATE_TIME",
+            "DEADLINE_TIME", "TIMER_STATUS", "OPT_PARAMS", "SYNC_BATCH")) {
+            MetaColumn column = new MetaColumn();
+            column.setColumnName(name);
+            column.setFieldType(name.endsWith("TIME") ? FieldType.DATETIME : FieldType.STRING);
+            column.setPrimaryKey("NODE_INST_ID".equals(name));
+            table.addColumn(column);
+        }
+        Mockito.when(cache.getDataService(service.getServiceId())).thenReturn(service);
+        Mockito.when(cache.getTableInfo(tableName)).thenReturn(table);
+        Mockito.when(cache.getTableInfoAll(tableName)).thenReturn(table);
+        Mockito.when(cache.getTableInfoWithRelations(tableName)).thenReturn(table);
+        Mockito.when(cache.getTableInfoWithParents(tableName)).thenReturn(table);
+        WriteSqlOperation write = new WriteSqlOperation();
+        ReflectionTestUtils.setField(write, "metaDataCache", cache);
+        ReflectionTestUtils.setField(write, "messageSource", messages);
+        engine.registerOperation("sqlWrite", write);
+        RunSqlOperation run = new RunSqlOperation();
+        ReflectionTestUtils.setField(run, "metaDataCache", cache);
+        ReflectionTestUtils.setField(run, "messageSource", messages);
+        engine.registerOperation("sqlRun", run);
+        return engine;
+    }
+
+    private void runTodoSync(BizOptFlowImpl engine, OptApiInfo api) throws Exception {
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setOptApiInfo(api);
+        var result = engine.run(api, context);
+        assertFalse(result.hasErrors(), () -> JSON.toJSONString(result));
+    }
+
+    private NodeInfo assignmentNode(String id, String roleType, String roleCode) {
+        NodeInfo node = new NodeInfo();
+        node.setNodeId(id);
+        node.setNodeCode(id);
+        node.setNodeName(roleType + " assignment");
+        node.setFlowCode(FLOW_CODE);
+        node.setFlowVersion(FLOW_VERSION);
+        node.setNodeType(NodeInfo.NODE_TYPE_OPT);
+        node.setOptType(NodeInfo.OPT_RUN_TYPE_NORMAL);
+        node.setRoleType(roleType);
+        node.setRoleCode(roleCode);
+        node.setStageCode("S1");
+        node.setApplicationId(APPLICATION_ID);
+        node.setModuleId(MODULE_ID);
+        nodeInfoDao.saveNewObject(node);
+        return node;
+    }
+
+    private void saveTransition(String id, String start, String end) {
+        FlowTransition transition = new FlowTransition();
+        transition.setTransId(id);
+        transition.setFlowCode(FLOW_CODE);
+        transition.setFlowVersion(FLOW_VERSION);
+        transition.setStartNodeId(start);
+        transition.setEndNodeId(end);
+        flowTransitionDao.saveNewObject(transition);
+    }
+
     // ===================== 辅助方法 =====================
 
     private WorkflowExecutionContext buildContext() {
+        return buildContext(USER_CODE);
+    }
+
+    private WorkflowExecutionContext buildContext(String userCode) {
         // submitOptInside 末尾 OperationLogCenter.log 会调用 loginInfo.getLoginIp()，必须非空
         LoginInfo loginInfo = new LoginInfo();
-        loginInfo.setUserCode(USER_CODE);
+        loginInfo.setUserCode(userCode);
         loginInfo.setLoginSource("WEB");
         loginInfo.setLoginIp("127.0.0.1");
 
         UserInfo operator = new UserInfo();
-        operator.setUserCode(USER_CODE);
+        operator.setUserCode(userCode);
 
         return WorkflowExecutionContext.builder()
             .topUnit(TOP_UNIT)

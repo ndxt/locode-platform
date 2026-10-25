@@ -2,6 +2,7 @@ package net.locode.platform.workflow.integration;
 
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.config.IdePlatformApplication;
+import net.locode.platform.system.dao.UserInfoDao;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowExecutionContext;
@@ -13,6 +14,8 @@ import net.locode.platform.workflow.service.FlowExecutionService;
 import net.locode.platform.workflow.service.FlowRuntimeQueryService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
@@ -71,6 +74,12 @@ class ApproveConvergenceIntegrationTest {
     @Autowired
     private FlowVariableDao flowVariableDao;
     @Autowired
+    private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowStageDefineDao flowStageDefineDao;
+    @Autowired
+    private UserInfoDao userInfoDao;
+    @Autowired
     private net.locode.platform.framework.notification.NotificationCenter notificationCenter;
 
     /** 捕获通知发送（E-2 被收敛人"无需审批"通知验证） */
@@ -81,6 +90,8 @@ class ApproveConvergenceIntegrationTest {
         flowVariableDao.deleteObjectsByProperties(new HashMap<>());
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
@@ -134,6 +145,9 @@ class ApproveConvergenceIntegrationTest {
         assertEquals(FlowInstance.FLOW_STATE_FORCE,
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState(),
                 "一票否决 + end 策略应终止流程");
+        assertEquals("reject", flowVariableDao.getFlowVariableById(
+                instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue(),
+                "The rejection conclusion must be persisted independently of the returned status");
         List<NodeInstance> all = listNodeInstances(instance.getFlowInstId());
         NodeInstance third = findByToken(all, "1.3");
         assertEquals(NodeInstance.NODE_STATE_FORCE, third.getNodeState(),
@@ -416,15 +430,122 @@ class ApproveConvergenceIntegrationTest {
                 flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"agree", "reject"})
+    void approvalMacro_userExpansionSingleExitBranchPersistsOutcome(String outcome) {
+        seedFlowDefine("S", null, "end");
+        String expandId = "node-appr-macro-expand";
+        String branchId = "node-appr-macro-result";
+        List<String> approvers = List.of("macro-u1", "macro-u2");
+        for (String userCode : List.of("macro-creator", "macro-u1", "macro-u2")) {
+            UserInfo user = new UserInfo();
+            user.setUserCode(userCode);
+            user.setLoginName(userCode);
+            user.setUserName(userCode);
+            user.setUserType("P");
+            user.setUserStatus("T");
+            userInfoDao.mergeObject(user);
+        }
+        seedNode(expandId, "EXPAND", "审批人展开", NodeInfo.NODE_TYPE_ROUTE, null);
+        NodeInfo expand = nodeInfoDao.getObjectById(expandId);
+        expand.setOptType(NodeInfo.ROUTER_TYPE_MULTI_INST);
+        expand.setMultiInstType(NodeInfo.ROUTER_MULTI_TYPE_USER);
+        expand.setRoleType("BJ");
+        expand.setRoleCode("macro-reviewers");
+        nodeInfoDao.updateObject(expand);
+        seedNode(branchId, "APPROVE_RESULT", "审批结果", NodeInfo.NODE_TYPE_ROUTE, null);
+        NodeInfo branch = nodeInfoDao.getObjectById(branchId);
+        branch.setOptType(NodeInfo.ROUTER_TYPE_BRANCH);
+        nodeInfoDao.updateObject(branch);
+        NodeInfo approve = nodeInfoDao.getObjectById(NODE_C_ID);
+        approve.setOptType(NodeInfo.OPT_RUN_TYPE_NORMAL);
+        approve.setRoleType("BJ");
+        approve.setRoleCode("macro-reviewers");
+        nodeInfoDao.updateObject(approve);
+        FlowTransition startToExpand = flowTransitionDao.getObjectById("trans-appr-a-c-00001");
+        startToExpand.setEndNodeId(expandId);
+        flowTransitionDao.updateObject(startToExpand);
+        seedTransition("trans-appr-expand-c", "展开→审批", expandId, NODE_C_ID, null);
+        FlowTransition approveToBranch = flowTransitionDao.getObjectById("trans-appr-c-f-00002");
+        approveToBranch.setEndNodeId(branchId);
+        approveToBranch.setTransCondition(null);
+        flowTransitionDao.updateObject(approveToBranch);
+        FlowTransition rejectExit = flowTransitionDao.getObjectById("trans-appr-c-n2-0003");
+        rejectExit.setStartNodeId(branchId);
+        flowTransitionDao.updateObject(rejectExit);
+        seedTransition("trans-appr-result-end", "审批通过", branchId, NODE_F_ID,
+            "_approveResult_APPROVE == 'agree'");
+        assertEquals(1, flowTransitionDao.listObjectsByProperties(Map.of("startNodeId", NODE_C_ID)).size());
+
+        CreateFlowOptions create = CreateFlowOptions.create().flow(FLOW_CODE).version(FLOW_VERSION);
+        create.setUserCode("macro-creator");
+        create.setUnitCode(UNIT_CODE);
+        create.setFlowOptId("native-current-macro-" + outcome);
+        create.setFlowRoleUsers(Map.of("macro-reviewers", approvers));
+        FlowInstance instance = flowExecutionService.createInstance(create, buildContext("macro-creator"));
+        NodeInstance start = listNodeInstances(instance.getFlowInstId()).stream()
+            .filter(node -> NODE_A_ID.equals(node.getNodeId())).findFirst().orElseThrow();
+        SubmitOptOptions enter = SubmitOptOptions.create().nodeInst(start.getNodeInstId());
+        enter.setUserCode("macro-creator");
+        enter.setUnitCode(UNIT_CODE);
+        List<String> expandedIds = flowExecutionService.submitOpt(enter, buildContext("macro-creator"));
+        List<NodeInstance> expanded = listNodeInstances(instance.getFlowInstId()).stream()
+            .filter(node -> NODE_C_ID.equals(node.getNodeId())).toList();
+        assertEquals(2, expanded.size(), "G(U) must actually create the two approval instances");
+        assertEquals(Set.copyOf(approvers), Set.copyOf(expanded.stream().map(NodeInstance::getUserCode).toList()));
+        assertEquals(Set.copyOf(expandedIds), Set.copyOf(expanded.stream().map(NodeInstance::getNodeInstId).toList()));
+        for (NodeInstance node : expanded) {
+            assertEquals(NodeInstance.TASK_ASSIGN_TYPE_STATIC, node.getTaskAssigned());
+            assertEquals(node.getUserCode(), flowVariableDao.getFlowVariableById(
+                instance.getFlowInstId(), node.getRunToken(), "cu_EXPAND").getVarValue());
+        }
+        NodeInstance first = expanded.stream().filter(node -> "macro-u1".equals(node.getUserCode())).findFirst().orElseThrow();
+        SubmitOptOptions firstVote = SubmitOptOptions.create().nodeInst(first.getNodeInstId());
+        firstVote.setUserCode(first.getUserCode());
+        firstVote.setUnitCode(UNIT_CODE);
+        firstVote.setNodeOptTag(outcome);
+        flowExecutionService.submitOpt(firstVote, buildContext(first.getUserCode()));
+        NodeInstance second = expanded.stream().filter(node -> "macro-u2".equals(node.getUserCode())).findFirst().orElseThrow();
+        if ("agree".equals(outcome)) {
+            assertEquals(FlowInstance.FLOW_STATE_NORMAL,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+            assertEquals(NodeInstance.NODE_STATE_NORMAL, nodeInstanceDao.getObjectById(second.getNodeInstId()).getNodeState());
+            SubmitOptOptions lastVote = SubmitOptOptions.create().nodeInst(second.getNodeInstId());
+            lastVote.setUserCode(second.getUserCode());
+            lastVote.setUnitCode(UNIT_CODE);
+            lastVote.setNodeOptTag("agree");
+            assertEquals(List.of("0"), flowExecutionService.submitOpt(lastVote, buildContext(second.getUserCode())));
+            assertEquals(FlowInstance.FLOW_STATE_COMPLETE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+            assertTrue(listNodeInstances(instance.getFlowInstId()).stream()
+                .anyMatch(node -> NODE_F_ID.equals(node.getNodeId()) && NodeInstance.NODE_STATE_COMPLETE.equals(node.getNodeState())),
+                "The single C exit must reach the result branch and choose the nodeCode-based agree exit");
+        } else {
+            // The macro's default reject:end terminates in the approval hook, before its result branch.
+            assertEquals(FlowInstance.FLOW_STATE_FORCE,
+                flowInstanceDao.getObjectById(instance.getFlowInstId()).getInstState());
+            assertEquals(NodeInstance.NODE_STATE_FORCE, nodeInstanceDao.getObjectById(second.getNodeInstId()).getNodeState());
+            assertNull(nodeInstanceDao.getObjectById(second.getNodeInstId()).getNodeOptTag());
+        }
+        assertEquals(outcome, flowVariableDao.getFlowVariableById(
+            instance.getFlowInstId(), NodeInstance.RUN_TOKEN_GLOBAL, "_approveResult_APPROVE").getVarValue());
+        assertTrue(listNodeInstances(instance.getFlowInstId()).stream().noneMatch(NodeInstance::checkIsInRunning));
+        assertTrue(listNodeInstances(instance.getFlowInstId()).stream().noneMatch(node -> NODE_N2_ID.equals(node.getNodeId())));
+    }
+
     // ===================== 辅助方法 =====================
 
     private WorkflowExecutionContext buildContext() {
+        return buildContext("approver");
+    }
+
+    private WorkflowExecutionContext buildContext(String userCode) {
         LoginInfo loginInfo = new LoginInfo();
-        loginInfo.setUserCode("approver");
+        loginInfo.setUserCode(userCode);
         loginInfo.setLoginSource("WEB");
         loginInfo.setLoginIp("127.0.0.1");
         UserInfo operator = new UserInfo();
-        operator.setUserCode("approver");
+        operator.setUserCode(userCode);
         return WorkflowExecutionContext.builder()
                 .topUnit(TOP_UNIT)
                 .applicationId(APPLICATION_ID)
@@ -462,6 +583,11 @@ class ApproveConvergenceIntegrationTest {
     }
 
     private void seedFlowDefine(String mode, String param, String reject, JSONObject extraApproveProps) {
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(MODULE_ID);
+        stage.setStageCode("S1");
+        stage.setStageName("审批阶段");
+        flowStageDefineDao.saveNewObject(stage);
         FlowInfo flowInfo = new FlowInfo();
         flowInfo.setFlowCode(FLOW_CODE);
         flowInfo.setFlowVersion(FLOW_VERSION);
