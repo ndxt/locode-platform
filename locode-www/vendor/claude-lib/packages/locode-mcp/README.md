@@ -230,6 +230,13 @@ response body in `data` exactly once. `failureKind` distinguishes HTTP, business
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is
 replayed to classify a result. No HTTP response means `status: null`, never a fabricated 500/422;
 an attempted request does not prove delivery or committed side effects.
+The development tool defaults to the saved draft. When `method` is omitted, it reads only the
+selected draft/published native definition and derives the HTTP method from its task type. Select
+`mode:"published"` explicitly for a published-version test; no failure switches versions. An explicit
+method executes directly under the existing native rules without an additional definition read.
+A failed target read leaves `executionAttempted:false`, `status:null` and `method:null`; its
+`failurePhase` is `contract-read`. Business-assistant and application runtime calls retain their
+independent published execution paths.
 ShenBi's `mcp__locode_gateway__run` accepts an optional JSON object `body`, for example
 `{"body":{"value":1,"rows":[{"id":1}]}}`. Arrays can be nested in object fields; omit `body` when
 unused. Top-level arrays, strings, numbers, booleans and null are rejected by the shared tool
@@ -503,8 +510,9 @@ request uncertain. Later invocations only read the native operation receipt; a m
 receipt resolves it without another POST. Unknown, denied or mismatched receipts stay unresolved.
 The exact request and original identities are retained; this does not automatically publish drafts.
 
-Created business modules use a stable nonempty `moduleId` of at most 32 characters without leading
-or trailing whitespace. UUID22 is a default generation strategy, not a required input length.
+Supplied business `moduleId` and parent references are trimmed before the native 32-character
+capacity check. Preview, creation and readback use that same canonical ID. The module target is
+required; UUID22 is a default generation strategy, not a required input length.
 
 Workspace paths are independent of business modules. Page modules remain optional; an explicitly
 selected module or the existing page's recorded owner is retained in its native draft. APIs keep their

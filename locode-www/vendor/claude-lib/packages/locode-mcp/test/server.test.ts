@@ -553,6 +553,8 @@ test('invalid artifact diagnostics preserve totals while bounding entries and ha
           artifacts?: Array<{ contentHashBudgetExceeded?: boolean }>;
           artifactsTruncated?: boolean;
           issues?: string[];
+          issueCount?: number;
+          issuesTruncated?: boolean;
         };
       }
     ).error;
@@ -563,7 +565,11 @@ test('invalid artifact diagnostics preserve totals while bounding entries and ha
       diagnostic?.artifacts?.some((artifact) => artifact.contentHashBudgetExceeded === true),
       true,
     );
-    assert.ok((diagnostic?.issues?.length ?? 0) <= 4);
+    assert.equal(diagnostic?.issuesTruncated, false);
+    assert.equal(diagnostic?.issues?.length, diagnostic?.issueCount);
+    for (let index = 0; index < 12; index++)
+      assert.ok(diagnostic?.issues?.some((issue) => issue.includes(`/artifacts/${index}/content`)));
+    assert.equal(JSON.stringify(diagnostic).includes('x'.repeat(128)), false);
     assert.equal(stageCalls, 0);
   } finally {
     await client.close();

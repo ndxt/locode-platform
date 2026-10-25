@@ -190,6 +190,62 @@ class FlowModuleContextManagerImplTest {
     }
 
     @Test
+    void paddedModuleAnd32ColumnDefinitionIdentitiesPersistAsCanonicalValues() {
+        Assertions.assertEquals(manager.readModuleContext("module"), manager.readModuleContext(" module "));
+        String boundary = "S".repeat(32);
+        JSONObject stage = mutation("stage", manager.readModuleContext("module").getString("fingerprint"),
+            JSONObject.of("stageCode", " " + boundary + " ", "stageName", "Stage", "expireCallApi", " callback "));
+        stage.put("confirmWrite", true);
+        JSONObject written = transaction.execute(status -> manager.updateModuleContext(" module ", stage, "developer"));
+        Assertions.assertEquals("module", written.getJSONObject("after").getString("moduleId"));
+        Assertions.assertEquals(boundary, jdbc.queryForObject("select STAGE_CODE from F_FLOW_STAGE_DEFINE", String.class));
+        Assertions.assertEquals("callback", jdbc.queryForObject("select EXPIRE_CALL_API from F_FLOW_STAGE_DEFINE", String.class));
+        JSONObject organize = mutation("organize", written.getJSONObject("after").getString("fingerprint"),
+            JSONObject.of("roleCode", " ownerUnit ", "roleName", "Owner unit"));
+        organize.put("confirmWrite", true);
+        transaction.execute(status -> manager.updateModuleContext(" module ", organize, "developer"));
+        Assertions.assertEquals("ownerUnit", jdbc.queryForObject("select ROLE_CODE from F_FLOW_ORGANIZE_DEFINE", String.class));
+        String longBusinessCode = "R".repeat(80);
+        JSONObject role = mutation("role", manager.readModuleContext("module").getString("fingerprint"),
+            JSONObject.of("roleCode", longBusinessCode, "roleName", "Long role"));
+        role.put("confirmWrite", true);
+        transaction.execute(status -> manager.updateModuleContext("module", role, "developer"));
+        Assertions.assertEquals(longBusinessCode, jdbc.queryForObject("select ROLE_CODE from F_FLOW_ROLE_DEFINE", String.class));
+        JSONObject duplicate = mutation("stage", manager.readModuleContext("module").getString("fingerprint"),
+            JSONObject.of("stageCode", " duplicated ", "stageName", "One"));
+        duplicate.getJSONArray("entries").add(JSONObject.of("stageCode", "duplicated", "stageName", "Two"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateModuleContext("module", duplicate, "developer"));
+        JSONObject oversized = mutation("stage", manager.readModuleContext("module").getString("fingerprint"),
+            JSONObject.of("stageCode", "S".repeat(33), "stageName", "Oversized"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateModuleContext("module", oversized, "developer"));
+        Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from F_FLOW_STAGE_DEFINE", Integer.class));
+    }
+
+    @Test
+    void directNativeDefinitionCrudUsesTheSame32ColumnIdentityBoundary() {
+        FlowModuleManagerImpl definitions = (FlowModuleManagerImpl) ReflectionTestUtils.getField(manager, "flowModuleManager");
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(" module "); stage.setStageCode(" review "); stage.setStageName("Review"); stage.setExpireCallApi(" callback ");
+        definitions.saveFlowStageDefine(stage);
+        Assertions.assertEquals("module", stage.getModuleId()); Assertions.assertEquals("review", stage.getStageCode());
+        Assertions.assertEquals("callback", jdbc.queryForObject("select EXPIRE_CALL_API from F_FLOW_STAGE_DEFINE", String.class));
+        Assertions.assertEquals(1, definitions.listFlowStageDefinesForMap(" module ").size());
+        stage.setModuleId(" module "); stage.setStageCode(" review "); stage.setStageName("Updated");
+        definitions.updateFlowStageDefine(stage);
+        Assertions.assertEquals("Updated", jdbc.queryForObject("select STAGE_NAME from F_FLOW_STAGE_DEFINE", String.class));
+        definitions.deleteFlowStageDefineById(" module ", " review ");
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_FLOW_STAGE_DEFINE", Integer.class));
+        FlowOrganizeDefine organize = new FlowOrganizeDefine(); organize.setModuleId(" module ");
+        organize.setRoleCode(" owner "); organize.setRoleName("Owner");
+        definitions.saveFlowOrganizeDefine(organize);
+        Assertions.assertEquals("owner", jdbc.queryForObject("select ROLE_CODE from F_FLOW_ORGANIZE_DEFINE", String.class));
+        definitions.deleteFlowOrganizeDefineById(" module ", " owner ");
+        organize.setRoleCode("R".repeat(33));
+        Assertions.assertThrows(ObjectException.class, () -> definitions.saveFlowOrganizeDefine(organize));
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_FLOW_ORGANIZE_DEFINE", Integer.class));
+    }
+
+    @Test
     void roleCatalogAloneNeverSelectsAnApproverAndExactUnitReturnsAllAppointments() {
         jdbc.update("insert into F_DATA_DICTIONARY(CATALOG_CODE,DATA_CODE,DATA_VALUE,DATA_STYLE,DATA_STATUS) values('tenant-RT','rank-code','Rank','U','T')");
         JSONObject unselected = manager.readAssignmentContext("module", null, "XZ", "rank-code");

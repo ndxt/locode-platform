@@ -9,6 +9,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
@@ -68,6 +69,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
     @Transactional(readOnly = true)
     public JSONObject readModuleContext(String moduleId) {
         ModuleInfo module = requireModule(moduleId);
+        moduleId = module.getModuleId();
         ModuleInfo common = moduleInfoDao.getCommonModule(module.getApplicationId());
         JSONObject result = JSONObject.of("applicationId", module.getApplicationId(), "moduleId", moduleId,
             "moduleName", module.getModuleName(), "commonModuleId", common == null ? null : common.getModuleId(),
@@ -83,6 +85,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
     public JSONObject updateModuleContext(String moduleId, JSONObject input, String userCode) {
         assertFields(input, List.of("kind", "entries", "expectedFingerprint", "confirmWrite"));
         ModuleInfo module = requireModule(moduleId);
+        moduleId = module.getModuleId();
         String kind = input.getString("kind");
         if (kind == null || !FIELDS.containsKey(kind)) throw invalid("kind");
         JSONObject before = readModuleContext(moduleId);
@@ -97,7 +100,11 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
         for (Object value : changes) {
             JSONObject patch = object(value);
             assertFields(patch, FIELDS.get(kind));
+            if ("stage".equals(kind) || "organize".equals(kind)) identity(patch, key);
             String code = required(patch, key);
+            if ("stage".equals(kind) && patch.containsKey("expireCallApi")) {
+                identity(patch, "expireCallApi");
+            }
             if (!identities.add(code)) throw invalid(key);
             JSONObject existing = find(proposedRows, key, code, moduleId);
             JSONObject merged = existing == null ? JSONObject.of("moduleId", moduleId) : JSON.parseObject(existing.toJSONString());
@@ -136,6 +143,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
     @Transactional(readOnly = true)
     public JSONObject readAssignmentContext(String moduleId, String unitCode, String roleType, String roleCode) {
         ModuleInfo module = requireModule(moduleId);
+        moduleId = module.getModuleId();
         String topUnit = application(module).getTopUnit();
         if (StringUtils.isNotBlank(roleType) && !Set.of("XZ", "GW").contains(roleType)) throw invalid("roleType");
         if (StringUtils.isNotBlank(roleCode) && StringUtils.isBlank(roleType)) throw invalid("roleType");
@@ -171,6 +179,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
     public JSONObject updateOrganizationDictionary(String moduleId, JSONObject input) {
         assertFields(input, List.of("kind", "entries", "expectedFingerprint", "confirmWrite"));
         ModuleInfo module = requireModule(moduleId);
+        moduleId = module.getModuleId();
         String topUnit = application(module).getTopUnit();
         String kind = input.getString("kind");
         String catalogCode = catalogCode(topUnit, kind);
@@ -244,7 +253,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
     }
 
     private ModuleInfo requireModule(String moduleId) {
-        ModuleInfo module = moduleInfoDao.getModuleById(moduleId);
+        ModuleInfo module = moduleInfoDao.getModuleById(ArtifactIdentity.normalize(moduleId));
         if (module == null) throw invalid("moduleId");
         return module;
     }
@@ -309,6 +318,14 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
 
     private static void assertFields(JSONObject input, List<String> fields) {
         if (!fields.containsAll(input.keySet())) throw invalid("entries");
+    }
+
+    private static String identity(JSONObject input, String field) {
+        Object value = input.get(field);
+        if (value != null && !(value instanceof String)) throw invalid(field);
+        String normalized = ArtifactIdentity.normalize((String) value);
+        input.put(field, normalized);
+        return normalized;
     }
 
     private static String required(JSONObject input, String field) {

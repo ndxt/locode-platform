@@ -340,15 +340,15 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MODULE_CREATE_TOOL_NAME,
     description:
-      'Preview or create one ordinary business module in the current application. Supply a stable nonempty moduleId of at most 32 characters without leading or trailing whitespace; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
+      'Preview or create one ordinary business module in the current application. Supply moduleId; surrounding whitespace is trimmed before checking its 32-character capacity and resolving the parent. Default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the returned canonical ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
     inputSchema: {
       type: 'object',
       properties: {
         moduleId: {
           type: 'string',
           minLength: 1,
-          maxLength: 32,
-          not: { pattern: '^\\s|\\s$' },
+          description:
+            'Required target identity; trimmed before the native 32-character capacity check.',
         },
         moduleName: { type: 'string', minLength: 1 },
         moduleDesc: { type: 'string' },
@@ -1221,17 +1221,22 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      'Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Native components validate the actual input. executionAttempted/failurePhase distinguish local transport checks from execution. status is actual HTTP status or null without a response; businessCode/failureKind are separate. data is the original response body, not an invented success envelope. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.',
+      'Run a saved Locode Gateway API for development validation. Default draft calls /dde/runDraft/{fileId}; select published explicitly for /dde/run/{fileId}. Omit method to derive it from the selected native taskType. An explicit method executes directly under native rules without an extra definition-read permission. Both modes may change business data and use existing confirmation. Failures never switch versions or replay execution. Native components validate business input. executionAttempted/failurePhase distinguish target reads and input checks from execution. status is the actual execution HTTP status or null without a response; businessCode/failureKind are separate, and data is the original execution response body. Draft success does not prove published permissions.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        method: {
+          type: 'string',
+          enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+          description:
+            'Normally omit: derive from the selected native taskType. An explicit method preserves the requested native HTTP call, including native method-mismatch errors.',
+        },
         mode: {
           type: 'string',
           enum: ['published', 'draft'],
           description:
-            'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
+            'Default draft. Select published only to execute the published version. A missing or failed selected version never falls back to the other version.',
         },
         query: { type: 'object' },
         body: {

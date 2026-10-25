@@ -1337,7 +1337,7 @@
     },
     "gateway": {
       "documentObjectRequired": "接口定义必须为对象",
-      "apiIdInvalid": "接口 ID 必须为非空稳定标识，长度不超过 {{maxLength}} 个字符，且首尾不含空白",
+      "apiIdInvalid": "接口 ID 必须为字符串，去除首尾空白后不超过 {{maxLength}} 个字符",
       "documentFieldRequired": "接口缺少必填属性 {{field}}",
       "documentTypeInvalid": "接口类型必须为 api-gateway",
       "arrayRequired": "{{field}} 必须为数组",

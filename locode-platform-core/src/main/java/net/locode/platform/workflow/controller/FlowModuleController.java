@@ -10,6 +10,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
@@ -45,8 +46,10 @@ public class FlowModuleController extends BaseController {
     @WrapUpResponseBody
     public JSONObject readModuleContext(@PathVariable String moduleId, @RequestParam String applicationId,
                                         HttpServletRequest request) {
-        assertContextScope(moduleId, applicationId, request, false);
-        return flowModuleContextManager.readModuleContext(moduleId);
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        assertContextScope(targetModuleId, targetApplicationId, request, false);
+        return flowModuleContextManager.readModuleContext(targetModuleId);
     }
 
     @Operation(summary = "预览或增改选定流程模块上下文条目")
@@ -55,15 +58,17 @@ public class FlowModuleController extends BaseController {
     @Transactional
     public JSONObject updateModuleContext(@PathVariable String moduleId, @RequestParam String applicationId,
                                           @RequestBody JSONObject input, HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
         if (!Boolean.TRUE.equals(input.getBoolean("confirmWrite"))) {
-            assertContextScope(moduleId, applicationId, request, true);
-            return flowModuleContextManager.updateModuleContext(moduleId, input, SessionDataUtils.assertGetSessionUser(request).getUserCode());
+            assertContextScope(targetModuleId, targetApplicationId, request, true);
+            return flowModuleContextManager.updateModuleContext(targetModuleId, input, SessionDataUtils.assertGetSessionUser(request).getUserCode());
         }
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        return projectWriteGateManager.execute(applicationId, ProjectWriteTargetResolver.expectedGeneration(request),
+        return projectWriteGateManager.execute(targetApplicationId, ProjectWriteTargetResolver.expectedGeneration(request),
             user, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
-                assertContextScope(moduleId, applicationId, request, true);
-                return flowModuleContextManager.updateModuleContext(moduleId, input, user.getUserCode());
+                assertContextScope(targetModuleId, targetApplicationId, request, true);
+                return flowModuleContextManager.updateModuleContext(targetModuleId, input, user.getUserCode());
             });
     }
 
@@ -75,8 +80,10 @@ public class FlowModuleController extends BaseController {
                                              @RequestParam(required = false) String roleType,
                                              @RequestParam(required = false) String roleCode,
                                              HttpServletRequest request) {
-        assertContextScope(moduleId, applicationId, request, false);
-        return flowModuleContextManager.readAssignmentContext(moduleId, unitCode, roleType, roleCode);
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
+        assertContextScope(targetModuleId, targetApplicationId, request, false);
+        return flowModuleContextManager.readAssignmentContext(targetModuleId, unitCode, roleType, roleCode);
     }
 
     @Operation(summary = "预览或增改当前租户固定职务岗位字典的用户条目")
@@ -85,14 +92,16 @@ public class FlowModuleController extends BaseController {
     @Transactional
     public JSONObject updateOrganizationDictionary(@PathVariable String moduleId, @RequestParam String applicationId,
                                                     @RequestBody JSONObject input, HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
         if (!Boolean.TRUE.equals(input.getBoolean("confirmWrite"))) {
-            assertOrganizationDictionaryScope(moduleId, applicationId, request);
-            return flowModuleContextManager.updateOrganizationDictionary(moduleId, input);
+            assertOrganizationDictionaryScope(targetModuleId, targetApplicationId, request);
+            return flowModuleContextManager.updateOrganizationDictionary(targetModuleId, input);
         }
-        return projectWriteGateManager.executeResourceConfiguration(applicationId,
+        return projectWriteGateManager.executeResourceConfiguration(targetApplicationId,
             ProjectWriteTargetResolver.expectedGeneration(request), SessionDataUtils.assertGetSessionUser(request), () -> {
-                assertOrganizationDictionaryScope(moduleId, applicationId, request);
-                return flowModuleContextManager.updateOrganizationDictionary(moduleId, input);
+                assertOrganizationDictionaryScope(targetModuleId, targetApplicationId, request);
+                return flowModuleContextManager.updateOrganizationDictionary(targetModuleId, input);
             });
     }
 

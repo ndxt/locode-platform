@@ -23,7 +23,7 @@ import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.utils.ApiDescription;
-import net.locode.platform.dde.utils.ApiIdentity;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
@@ -78,10 +78,10 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft createOptApiDraft(OptApiDraft apiDraft) {
+        apiDraft.setOptApiId(ArtifactIdentity.normalize(apiDraft.getOptApiId()));
         if (apiDraft.getOptApiId() == null || apiDraft.getOptApiId().isEmpty()) {
             apiDraft.setOptApiId(UuidOpt.getUuidAsString22());
         }
-        ApiIdentity.requireValid(apiDraft.getOptApiId());
         ApiDescription.normalize(apiDraft);
         apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), apiDraft.getModuleId()));
         Date now = DatetimeOpt.currentUtilDate();
@@ -102,7 +102,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft updateOptApiDraft(OptApiDraft apiDraft) {
-        ApiIdentity.requireValid(apiDraft.getOptApiId());
+        apiDraft.setOptApiId(ArtifactIdentity.normalize(apiDraft.getOptApiId()));
         ApiDescription.normalize(apiDraft);
         OptApiDraft existing = optApiDraftDao.getObjectById(apiDraft.getOptApiId());
         if (existing == null || !java.util.Objects.equals(existing.getApplicationId(), apiDraft.getApplicationId())) {

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { MemoryStageRepository } from '../src/stageRepository.js';
 import type { LocodeArtifactInput } from '../src/types.js';
+import { isRecord } from '../src/utils.js';
 
 const emptyDesign = () => ({
   type: 'database-er-module-table-design',
@@ -210,7 +211,7 @@ for (const [fileType, docType] of [
     assert.equal(operation.draft.moduleId, moduleId);
     assert.equal(operation.draft.applicationId, 'app1');
     assert.equal(operation.draft.docType, docType);
-    assert.match(operation.draft.docId, /^[a-f0-9]{32}$/);
+    assert.ok(operation.draft.docId.length > 0 && operation.draft.docId.length <= 32);
     artifact.moduleId = 'caller-changed-after-review';
     assert.equal(
       (await repository.get(result.stageId))!.preparedRequest!.operations instanceof Array,
@@ -226,6 +227,41 @@ for (const [fileType, docType] of [
       ).length,
       0,
     );
+  });
+}
+
+for (const explicitFileId of [undefined, '  normalized-api  ']) {
+  test(`API staging binds its trimmed native identity across envelope and body (${explicitFileId === undefined ? 'body' : 'envelope'})`, async () => {
+    const { service, repository } = fixture();
+    const artifact: LocodeArtifactInput = {
+      fileType: 'api',
+      ...(explicitFileId === undefined ? {} : { fileId: explicitFileId }),
+      moduleId,
+      content: {
+        id: explicitFileId === undefined ? '  normalized-api  ' : 'different-body-id',
+        name: 'Normalized API',
+        type: 'api-gateway',
+        nodes: [],
+        edges: [],
+      },
+    };
+    const original = structuredClone(artifact);
+    const stage = await service.stageArtifacts([artifact]);
+    assert.equal(stage.ok, true, JSON.stringify(stage.issues));
+    assert.equal(stage.artifacts[0]!.fileId, 'normalized-api');
+    const record = await repository.get(stage.stageId!);
+    const operations = record!.preparedRequest!.operations;
+    assert.ok(Array.isArray(operations));
+    const operation: unknown = operations.find((item) => isRecord(item) && item.kind === 'upsert');
+    assert.ok(isRecord(operation));
+    assert.equal(operation.nodeId, 'normalized-api');
+    assert.equal(operation.remoteId, 'normalized-api');
+    assert.ok(isRecord(operation.draft));
+    assert.equal(operation.draft.optApiId, 'normalized-api');
+    assert.ok(isRecord(operation.draft.schemaProps));
+    assert.ok(isRecord(operation.draft.schemaProps.gatewayEditorDocument));
+    assert.equal(operation.draft.schemaProps.gatewayEditorDocument.id, 'normalized-api');
+    assert.deepEqual(artifact, original);
   });
 }
 
@@ -345,16 +381,13 @@ for (const action of ['copy', 'rename'] as const) {
   });
 }
 
-for (const field of ['optApiId', 'applicationId'] as const) {
-}
-
 test('native identity equality does not normalize padded IDs into the requested artifact', async () => {
   const draft = fixture().readApiDraft();
   draft.optApiId = ` ${apiId} `;
   const invalid = fixture({ apiDraft: draft });
   await assert.rejects(
     () => invalid.service.readFile({ fileId: apiId, fileType: 'api' }),
-    /Native artifact identity or application/,
+    /Native API identity or application/,
   );
   assert.equal(
     invalid.requests.filter(
@@ -402,7 +435,9 @@ for (const [fileType, idField, endpoint] of [
       });
       await assert.rejects(
         () => service.readFile({ fileId: 'exact-native-id', fileType }),
-        /Native artifact identity or application/,
+        fileType === 'api'
+          ? /Native API identity or application/
+          : /Native artifact identity or application/,
       );
       assert.equal(requests.length, 2);
       assert.equal(

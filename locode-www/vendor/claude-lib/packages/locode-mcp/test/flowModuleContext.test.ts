@@ -30,6 +30,28 @@ const mutation = {
   expectedFingerprint: beforeFingerprint,
 };
 
+test('module target trimming is shared by reads, preview, confirmation and independent readback', async () => {
+  const f = fixture();
+  const context = await f.service.readModuleContext({ moduleId: ' module ' });
+  assert.equal(context.moduleId, 'module');
+  const assignment = await f.service.readAssignmentContext({ moduleId: '\tmodule\n' });
+  assert.equal(assignment.moduleId, 'module');
+  const supplied = {
+    ...mutation,
+    moduleId: ' module ',
+    entries: [{ roleCode: 'applicant', roleName: '  keep label  ' }],
+  };
+  const original = structuredClone(supplied);
+  await f.service.updateModuleContext(supplied);
+  const saved = await f.service.updateModuleContext({ ...supplied, confirmWrite: true });
+  assert.equal((saved as { moduleId: string }).moduleId, 'module');
+  assert.ok(f.calls.every((call) => call.path.endsWith('/module')));
+  for (const call of f.calls.filter((call) => call.method === 'POST')) {
+    assert.deepEqual((call.body as { entries: unknown }).entries, supplied.entries);
+  }
+  assert.deepEqual(supplied, original);
+});
+
 test('large module and organization batches are admitted without an independent entry quota', () => {
   validateLocodeToolInput(UPDATE, {
     ...mutation,

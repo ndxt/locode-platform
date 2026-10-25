@@ -45,8 +45,11 @@ is needed when requested or when the current receipt does not establish the save
 do not duplicate an already observed readback. Unknown writes recover their original operation,
 not another save or new identity.
 
-Draft saving does not publish. For authorized tests use `gateway_run mode:"draft"` on an unpublished
-API with its actual method. The ShenBi run tool's optional `body` is a JSON object, for example
+Draft saving does not publish. Authorized `gateway_run` tests default to the saved draft and derive
+the HTTP method from that selected native definition when omitted. Select `mode:"published"` only
+to test the published version; failures never switch versions or replay execution. An explicit
+method keeps the requested native call without adding a development-definition read. The ShenBi
+run tool's optional `body` is a JSON object, for example
 `{"body":{"value":1,"rows":[]}}`; nested arrays are supported. Omit `body` when unused; top-level
 arrays, strings, numbers, booleans and null are not supported by this tool. Do not stringify the object
 or automatically parse strings. Let native components handle parameter formats and field validation;

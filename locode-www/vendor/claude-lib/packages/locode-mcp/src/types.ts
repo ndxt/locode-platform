@@ -872,7 +872,8 @@ export interface LocodeGatewayRunInput {
 export interface LocodeGatewayRunResult {
   fileId: string;
   mode?: 'published' | 'draft';
-  method: string;
+  /** Null when no method was supplied and the selected native definition could not resolve one. */
+  method: string | null;
   /** Actual execution HTTP status; null when no execution response was received. */
   status: number | null;
   businessCode?: number;
@@ -882,7 +883,7 @@ export interface LocodeGatewayRunResult {
   error?: unknown;
   /** True once execution was attempted; does not prove delivery or side effects. */
   executionAttempted: boolean;
-  failurePhase?: 'input-validation' | 'execution';
+  failurePhase?: 'contract-read' | 'input-validation' | 'execution';
 }
 
 export interface LocodeApiContractContextInput {
@@ -895,12 +896,12 @@ export interface LocodeApiContractContextResult {
   api: {
     fileId: string;
     name: string;
-    method: string;
+    method: string | null;
     path: string;
     taskType?: string;
     requestBodyType?: string;
   };
-  requestRoot: 'query' | 'body';
+  requestRoot: 'query' | 'body' | null;
   requestParams: Record<string, unknown>;
   requestSchema: Record<string, unknown>;
   responseSchema: Record<string, unknown>;
@@ -940,7 +941,7 @@ export interface LocodeApiContractSaveResult {
   stageId: string;
   path?: string;
   revision?: string;
-  method: string;
+  method: string | null;
   routePath: string;
   canonicalMetadata: Record<string, unknown>;
   savedTo: 'draft';

@@ -24,6 +24,8 @@ import {
   isWorkspaceSyncedFileType,
   type WorkspaceSyncedFileType,
   IndexedDBFileSystemAdapter,
+  createWorkspaceArtifactId,
+  normalizeCopiedFileContent,
   hasWorkspaceSyncPersistence,
   isPageSchemaFileType,
   groupWorkspaceConflicts,
@@ -95,6 +97,7 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
+  normalizeGatewayApiId,
   type PageSchema,
 } from '@shenbi/schema';
 import { applyEdits, modify } from 'jsonc-parser';
@@ -594,6 +597,14 @@ function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
           : content,
     }),
   );
+}
+function normalizeRecoveredFileContent(node: FSNodeMetadata, content: FileContent): FileContent {
+  if (
+    (node.fileType === 'api' && isGatewayDocument(content)) ||
+    (node.fileType === 'flow' && isRecord(content) && content.type === 'workflow-flow')
+  )
+    return normalizeCopiedFileContent(content, node)!;
+  return content;
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -4466,7 +4477,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     ontologySelections.set(key, { fileId, path: original.path || original.name });
                   }
                   const now = Date.now();
-                  const id = this.createWorkspaceArtifactId(original.fileType);
+                  const id = createWorkspaceArtifactId();
                   const name = `${original.name} (恢复副本-${id.slice(0, 8)})`;
                   const copy: FSNodeMetadata = {
                     id,
@@ -4492,7 +4503,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                             contents,
                           }),
                         }).upserts
-                      : [{ node: copy, content }];
+                      : [{ node: copy, content: normalizeRecoveredFileContent(copy, content) }];
                   for (const entry of entries)
                     files.push({
                       fileId: entry.node.id,
@@ -4603,7 +4614,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.syncPersistence.applyWorkspaceRecovery)
       throw shellError(() => shellText('messages.theCurrentCacheDoesNotSupportSafeRecovery'));
     await this.ensureWorkspaceSyncReady(projectId);
-    const id = this.createWorkspaceArtifactId(file.node.fileType);
+    const id = createWorkspaceArtifactId();
     const now = Date.now();
     const node: FSNodeMetadata = {
       id,
@@ -4629,7 +4640,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       isRecord(content.modules)
         ? (content as unknown as ReactPageRecoveryProject)
         : undefined;
-    const restoredContent = project?.source ?? content;
+    const restoredContent = normalizeRecoveredFileContent(node, project?.source ?? content);
     const plan = project
       ? buildReactPageRecoveryPlan({ nodes, owner: node, project })
       : { upserts: [{ node, content: restoredContent }], affectedFileIds: [id] };
@@ -5583,7 +5594,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             );
           let operationFileId = id;
           if (knownRemoteDeleted) {
-            operationFileId = this.createWorkspaceArtifactId(local.fileType);
+            operationFileId = createWorkspaceArtifactId();
             const name = local.name + ' (恢复副本-' + operationFileId.slice(0, 8) + ')';
             const parentId =
               local.parentId && manifestNodes.get(local.parentId)?.type === 'directory'
@@ -5649,7 +5660,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               path: parentPath + name + suffix,
             };
           }
-          const content = contentById.get(id);
+          const sourceContent = contentById.get(id);
+          const content =
+            knownRemoteDeleted && sourceContent !== undefined
+              ? normalizeRecoveredFileContent(node, sourceContent)
+              : sourceContent;
           const state: WorkspaceFileSyncState = {
             ...currentState,
             fileId: operationFileId,
@@ -6112,13 +6127,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       options = { ...options, id };
     }
     if (fileType === 'api' && isGatewayDocument(content)) {
-      content = { ...applyGatewayMetaToDocument(content) };
+      const id =
+        normalizeGatewayApiId(options?.id ?? content.id ?? '') || createWorkspaceArtifactId();
+      content = { ...applyGatewayMetaToDocument(content), id };
+      options = { ...options, id };
     }
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
       ...options,
       ...(isDocumentFileType(fileType)
         ? {
-            id: options?.id ?? this.createWorkspaceArtifactId(fileType),
+            id: options?.id ?? createWorkspaceArtifactId(),
             docType: options?.docType ?? documentTypeForFile(fileType),
           }
         : {}),
@@ -6656,7 +6674,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
-      content = { ...applyGatewayMetaToDocument(content) };
+      content = { ...applyGatewayMetaToDocument(content), id: node.remoteId ?? node.id };
     }
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
@@ -8832,7 +8850,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       } satisfies PageDraftPayload;
     } else if (node.fileType === 'api') {
       const gatewayDocument = isGatewayDocument(content)
-        ? applyGatewayMetaToDocument(content)
+        ? { ...applyGatewayMetaToDocument(content), id: remoteId }
         : undefined;
       let previousSchemaProps: Record<string, unknown> = {};
       const remoteExists =
@@ -9479,11 +9497,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       updatedAt: Date.now(),
     });
     return clientId;
-  }
-  private createWorkspaceArtifactId(fileType: FileType | undefined): string {
-    return isDocumentFileType(fileType)
-      ? crypto.randomUUID().replace(/-/g, '')
-      : this.createWorkspaceOperationId();
   }
   private createWorkspaceOperationId(): string {
     return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'

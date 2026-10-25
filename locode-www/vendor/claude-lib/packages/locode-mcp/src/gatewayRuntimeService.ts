@@ -1,6 +1,7 @@
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
 import type { LocodeGatewayRunInput, LocodeGatewayRunResult } from './types.js';
 import { isRecord, normalizeString } from './utils.js';
+import { gatewayMethodFromTaskType, readNativeApiDefinition } from './apiDocumentation.js';
 
 export class LocodeGatewayRuntimeService {
   constructor(
@@ -11,13 +12,56 @@ export class LocodeGatewayRuntimeService {
   async run(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
-    const mode = input.mode ?? 'published';
+    const mode = input.mode ?? 'draft';
     if (mode !== 'published' && mode !== 'draft')
       throw new Error('mode must be published or draft.');
-    const method = normalizeMethod(input.method);
-    if (mode === 'draft' && method === 'PATCH')
-      throw new Error('Draft execution does not support PATCH.');
     const startedAt = Date.now();
+    let method = normalizeMethod(input.method);
+    if (method === null) {
+      try {
+        const definition = await readNativeApiDefinition(
+          this.client,
+          fileId,
+          mode,
+          this.applicationId,
+        );
+        method = gatewayMethodFromTaskType(definition.taskType);
+        if (method === null)
+          throw Object.assign(
+            new Error(
+              'The selected native taskType does not declare an HTTP method; no execution was attempted.',
+            ),
+            { failureKind: 'protocol' },
+          );
+      } catch (error) {
+        return {
+          fileId,
+          mode,
+          method: null,
+          status: null,
+          data: undefined,
+          duration: Date.now() - startedAt,
+          executionAttempted: false,
+          failurePhase: 'contract-read',
+          failureKind:
+            error instanceof LocodeBackendError
+              ? error.failureKind
+              : isRecord(error) && error.failureKind === 'protocol'
+                ? 'protocol'
+                : 'transport',
+          error:
+            error instanceof LocodeBackendError
+              ? {
+                  message: error.message,
+                  status: error.httpStatus,
+                  ...(error.businessCode !== undefined ? { businessCode: error.businessCode } : {}),
+                }
+              : error instanceof Error
+                ? error.message
+                : String(error),
+        };
+      }
+    }
     const base = { fileId, mode, method };
     if ((method === 'GET' || method === 'DELETE') && input.body !== undefined) {
       return {
@@ -78,9 +122,9 @@ export class LocodeGatewayRuntimeService {
   }
 }
 
-function normalizeMethod(value: unknown): string {
+function normalizeMethod(value: unknown): string | null {
   const method = normalizeString(value)?.toUpperCase();
-  if (!method) return 'GET';
+  if (!method) return null;
   if (['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) return method;
   throw new Error(`Unsupported Gateway run method: ${method}`);
 }

@@ -3,12 +3,14 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -125,7 +127,11 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     private ApplicationDocument saveOrdinaryDocument(ApplicationDocument input, String userCode, boolean editorWrite) {
-        if (StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId())
+        input.setDocId(ArtifactIdentity.normalize(input.getDocId()));
+        if (input.getDocId() == null || input.getDocId().isEmpty()) {
+            input.setDocId(UuidOpt.getUuidAsString22());
+        }
+        if (StringUtils.isBlank(input.getApplicationId())
                 || StringUtils.isBlank(input.getDocType())
                 || ApplicationDocument.isSingletonDocType(input.getDocType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "workspace 仅能保存有明确身份的普通文档");
@@ -150,9 +156,6 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
             fillContent(existing, editorWrite ? guardContent(existing, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
             applicationDocumentDao.updateDocumentContent(existing);
             return existing;
-        }
-        if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");
         }
         if (editorWrite) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
         ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),

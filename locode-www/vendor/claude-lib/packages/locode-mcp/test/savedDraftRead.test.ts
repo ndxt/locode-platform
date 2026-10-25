@@ -28,7 +28,9 @@ test('missing native drafts fail instead of converting null into an ID-only save
       });
       await assert.rejects(
         service.readFile({ fileId: 'missing', fileType }),
-        /native artifact draft is unavailable/,
+        fileType === 'api'
+          ? /native API definition is unavailable/
+          : /native artifact draft is unavailable/,
       );
       const [diff] = await service.diffArtifacts({
         artifacts: [{ fileId: 'missing', fileType, content: { id: 'missing' } }],

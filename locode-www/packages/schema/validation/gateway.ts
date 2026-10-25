@@ -2,7 +2,7 @@ import { gatewayContractByKind } from '../contracts/gateway';
 import type { ComponentContract, ContractPort, PortDataType } from '../types/contract';
 import { isMissingValue, isRecord, missingContractProps, pointer } from './shared';
 import type { ValidationIssue } from './types';
-import { GATEWAY_API_ID_MAX_LENGTH, isGatewayApiId } from '../types/gateway-api-identity';
+import { GATEWAY_API_ID_MAX_LENGTH, normalizeGatewayApiId } from '../types/gateway-api-identity';
 
 type GatewayRecord = Record<string, unknown>;
 
@@ -128,14 +128,14 @@ export function validateGatewayConnection(
 export function validateGateway(content: unknown): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
   if (!isRecord(content)) return [issue('documentObjectRequired', { path: '' })];
-  for (const field of ['id', 'name']) {
-    if (!text(content[field]).trim()) {
-      issues.push(
-        issue('documentFieldRequired', { path: pointer('', field), fieldKey: field }, { field }),
-      );
-    }
+  if (!text(content.name).trim()) {
+    issues.push(
+      issue('documentFieldRequired', { path: '/name', fieldKey: 'name' }, { field: 'name' }),
+    );
   }
-  if (text(content.id).trim() && !isGatewayApiId(content.id)) {
+  try {
+    normalizeGatewayApiId(content.id);
+  } catch {
     issues.push(
       issue(
         'apiIdInvalid',

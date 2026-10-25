@@ -90,14 +90,16 @@ async function fixture() {
       for (const operation of command.operations) {
         if (operation.draft?.docType === 'ontology' && ontology.commitError)
           throw ontology.commitError;
-        // ApplicationDocumentManagerImpl.saveWorkspaceDocument rejects new DOC_IDs
-        // outside this exact contract before saving the workspace transaction.
+        // Match the native persisted identity capacity, independently of generation strategy.
         if (
           ['md', 'db', 'ontology', 'document'].includes(operation.fileType ?? '') &&
           !remote.has(operation.remoteId!) &&
-          !/^[0-9a-fA-F]{32}$/.test(String(operation.draft?.docId ?? ''))
+          (typeof operation.draft?.docId !== 'string' ||
+            !operation.draft.docId ||
+            operation.draft.docId.length > 32 ||
+            operation.draft.docId !== operation.draft.docId.trim())
         )
-          throw new LocodeApiError('新文档 DOC_ID 必须为 UUID32', 611);
+          throw new LocodeApiError('Invalid native document identity', 611);
       }
       revision++;
       const nodes = command.operations.map((operation) => {
@@ -309,7 +311,7 @@ it.each([
     },
   },
 ])(
-  'restores $docType under the backend UUID32 document contract',
+  'restores $docType under the native identity capacity',
   async ({ fileType, docType, content }) => {
     const f = await fixture();
     f.backup.files.push({
@@ -347,6 +349,233 @@ it.each([
     expect(
       (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
     ).toEqual(f.backup);
+  },
+);
+
+it.each(['backup', 'remote-deletion'] as const)(
+  'binds a new API %s copy to one artifact identity without rewriting its source',
+  async (source) => {
+    const f = await fixture();
+    const oldId = '11111111-1111-4111-8111-111111111111';
+    const sourceNativeId = 'old-native-api-target';
+    const content = {
+      id: oldId,
+      name: 'Original API',
+      type: 'api-gateway',
+      meta: { routeUrl: '/original', taskType: 'G', moduleId: 'common' },
+      nodes: [
+        { id: 'start', kind: 'start', position: { x: 0, y: 0 }, config: {} },
+        { id: 'end', kind: 'end', position: { x: 200, y: 0 }, config: { resultType: 'state' } },
+      ],
+      edges: [
+        {
+          id: 'edge',
+          source: 'start',
+          sourceHandle: 'request',
+          target: 'end',
+          targetHandle: 'result',
+        },
+      ],
+    };
+    const original = structuredClone(content);
+    const node = {
+      id: oldId,
+      name: 'Original API',
+      type: 'file' as const,
+      fileType: 'api' as const,
+      parentId: null,
+      path: '/Original API.api.json',
+      createdAt: 1,
+      updatedAt: 1,
+      remoteId: sourceNativeId,
+      remoteNodeRevision: '9',
+      remoteContentRevision: '11',
+    };
+    if (source === 'backup') {
+      f.backup.files.push({ fileId: oldId, node, local: content });
+      await f.saveBackup();
+      await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, oldId, 'local');
+    } else {
+      await f.base.createFile(projectId, null, node.name, 'api', content, { id: oldId });
+      await f.base.putFileSyncState(projectId, {
+        fileId: oldId,
+        fileType: 'api',
+        remoteId: sourceNativeId,
+        remoteNodeRevision: '1',
+        remoteContentRevision: '1',
+        localRevision: 2,
+        status: 'recovery',
+        updatedAt: 1,
+      });
+      await f.adapter.resolveFileConflict(projectId, oldId, 'keep-local');
+    }
+    expect(f.commits).toHaveLength(1);
+    const command = f.commits[0]!;
+    const operation = command.operations[0]!;
+    const copy = await f.base.getNode(projectId, operation.nodeId);
+    expect(operation.nodeId).not.toBe(oldId);
+    expect(operation.nodeId.length).toBeGreaterThan(0);
+    expect(operation.nodeId.length).toBeLessThanOrEqual(32);
+    expect(command.operationId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(command.operationId).not.toBe(operation.nodeId);
+    expect(operation.remoteId).not.toBe(sourceNativeId);
+    expect(operation.expectedNodeRevision).toBeUndefined();
+    expect(operation.expectedContentRevision).toBeUndefined();
+    expect(operation).toMatchObject({
+      remoteId: operation.nodeId,
+      draft: {
+        optApiId: operation.nodeId,
+        schemaProps: {
+          gatewayEditorDocument: { id: operation.nodeId, name: copy!.name, edges: original.edges },
+        },
+      },
+    });
+    expect(await f.base.readFile(projectId, operation.nodeId)).toMatchObject({
+      id: operation.nodeId,
+      name: copy!.name,
+      edges: original.edges,
+    });
+    expect(content).toEqual(original);
+    const backups = await f.base.listSyncRecoveryBackups(projectId);
+    expect(
+      backups.some((backup) =>
+        backup.files.some(
+          (file) =>
+            file.fileId === oldId && JSON.stringify(file.local) === JSON.stringify(original),
+        ),
+      ),
+    ).toBe(true);
+    expect(await f.base.getFileSyncState(projectId, operation.nodeId)).toMatchObject({
+      status: 'clean',
+    });
+    expect(await f.base.listOutboxRecords(projectId)).toEqual([]);
+  },
+);
+
+it('uses the shared artifact allocator while retaining an explicit 32-character document identity', async () => {
+  const f = await fixture();
+  const allocated = await f.adapter.createFile(projectId, null, 'Allocated', 'md', '# allocated');
+  expect(allocated.id.length).toBeGreaterThan(0);
+  expect(allocated.id.length).toBeLessThanOrEqual(32);
+  const explicitId = 'a'.repeat(32);
+  const explicit = await f.adapter.createFile(projectId, null, 'Explicit', 'md', '# explicit', {
+    id: explicitId,
+  });
+  await f.adapter.flushPendingChanges(projectId);
+  expect(explicit.id).toBe(explicitId);
+  expect(await f.base.readFile(projectId, explicitId)).toBe('# explicit');
+  const operations = f.commits.flatMap((command) => command.operations);
+  expect(operations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        nodeId: allocated.id,
+        remoteId: allocated.id,
+        draft: expect.objectContaining({ docId: allocated.id }),
+      }),
+      expect.objectContaining({
+        nodeId: explicitId,
+        remoteId: explicitId,
+        draft: expect.objectContaining({ docId: explicitId }),
+      }),
+    ]),
+  );
+});
+
+it('restores a flow with one root, attrs mirror and native identity while preserving business values', async () => {
+  const f = await fixture();
+  const oldId = 'original-flow';
+  const source = {
+    id: oldId,
+    name: 'Original flow',
+    type: 'workflow-flow',
+    attrs: {
+      flowCode: oldId,
+      flowName: 'Original flow',
+      moduleId: 'common',
+      businessReference: oldId,
+      businessExpression: "value == 'original-flow'",
+    },
+    nodes: [{ id: 'start', type: 'start', x: 0, y: 0, properties: {} }],
+    edges: [],
+  };
+  const original = structuredClone(source);
+  f.backup.files.push({
+    fileId: oldId,
+    node: {
+      id: oldId,
+      name: source.name,
+      type: 'file',
+      fileType: 'flow',
+      parentId: null,
+      path: '/Original flow.flow.json',
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    local: source,
+  });
+  await f.saveBackup();
+  await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, oldId, 'local');
+  expect(f.commits).toHaveLength(1);
+  const operation = f.commits[0]!.operations[0]!;
+  expect(operation.nodeId).not.toBe(oldId);
+  expect(operation).toMatchObject({
+    remoteId: operation.nodeId,
+    draft: {
+      flowCode: operation.nodeId,
+      flowJsonDesc: {
+        attrs: {
+          flowCode: operation.nodeId,
+          businessReference: oldId,
+          businessExpression: source.attrs.businessExpression,
+        },
+      },
+    },
+  });
+  expect(await f.base.readFile(projectId, operation.nodeId)).toMatchObject({
+    id: operation.nodeId,
+    attrs: {
+      flowCode: operation.nodeId,
+      businessReference: oldId,
+      businessExpression: source.attrs.businessExpression,
+    },
+  });
+  expect(source).toEqual(original);
+  expect(
+    (await f.base.listSyncRecoveryBackups(projectId)).find((backup) => backup.id === f.backup.id),
+  ).toEqual(f.backup);
+});
+
+it.each([undefined, '  supplied-api  ', `  ${'a'.repeat(32)}  `, '   '])(
+  'creates an API with one normalized or allocated native identity from %j',
+  async (id) => {
+    const f = await fixture();
+    const source = {
+      ...(id === undefined ? {} : { id }),
+      name: 'New API',
+      type: 'api-gateway',
+      nodes: [],
+      edges: [],
+    };
+    const original = structuredClone(source);
+    const created = await f.adapter.createFile(projectId, null, 'New API', 'api', source);
+    await f.adapter.flushPendingChanges(projectId);
+    expect(created.id.length).toBeGreaterThan(0);
+    expect(created.id.length).toBeLessThanOrEqual(32);
+    if (id?.trim()) expect(created.id).toBe(id.trim());
+    expect(await f.base.readFile(projectId, created.id)).toMatchObject({ id: created.id });
+    expect(f.commits.flatMap((command) => command.operations)).toContainEqual(
+      expect.objectContaining({
+        nodeId: created.id,
+        remoteId: created.id,
+        draft: expect.objectContaining({
+          optApiId: created.id,
+          schemaProps: expect.objectContaining({
+            gatewayEditorDocument: expect.objectContaining({ id: created.id }),
+          }),
+        }),
+      }),
+    );
+    expect(source).toEqual(original);
   },
 );
 

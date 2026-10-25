@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.application.dao.ApplicationInfoDao;
@@ -22,6 +23,7 @@ import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.utils.ApiFakeDataCodec;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
@@ -252,7 +254,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         LockedWorkspace locked = lockWorkspace(applicationId);
         JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
-        String remoteId = operation.getRemoteId();
+        String remoteId = ArtifactIdentity.normalize(operation.getRemoteId());
         Object existing = readDraft(applicationId, operation.getFileType(), remoteId);
         boolean recycled = "restore".equals(action) || "purge".equals(action);
         JSONObject node = null;
@@ -267,7 +269,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             if (existing != null || node != null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工件已存在");
             }
-            remoteId = StringUtils.defaultIfBlank(remoteId, UUID.randomUUID().toString().replace("-", ""));
+            remoteId = StringUtils.defaultIfBlank(remoteId, UuidOpt.getUuidAsString22());
             node = deepCopy(object(operation.getNode()));
             node.put("id", remoteId);
             node.put("remoteId", remoteId);
@@ -955,6 +957,16 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                         I18nSupport.getMessage("error.611.workspace_manifest_missing"));
             }
             return;
+        }
+        String nativeFileType = StringUtils.defaultIfBlank(operation.getFileType(),
+                operation.getNode() == null ? null : operation.getNode().getString("fileType"));
+        if ("api".equals(nativeFileType) || isDocumentType(nativeFileType)) {
+            operation.setRemoteId(ArtifactIdentity.normalize(operation.getRemoteId()));
+            if (operation.getNode() != null) {
+                operation.getNode().put("remoteId", ArtifactIdentity.normalize(operation.getNode().getString("remoteId")));
+            }
+        } else {
+            operation.setRemoteId(StringUtils.trim(operation.getRemoteId()));
         }
         String nodeId = operationNodeId(operation);
         if (StringUtils.isBlank(nodeId)) {

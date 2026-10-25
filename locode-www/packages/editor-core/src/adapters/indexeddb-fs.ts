@@ -49,7 +49,7 @@ import type {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function generateId(): string {
+export function createWorkspaceArtifactId(): string {
   const timePart = Date.now().toString(36);
   const randomPart = Math.random().toString(36).slice(2, 8);
   return `${timePart}${randomPart}`;
@@ -66,7 +66,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function normalizeCopiedFileContent(
+export function normalizeCopiedFileContent(
   content: FileContent | undefined,
   node: FSNodeMetadata,
 ): FileContent | undefined {
@@ -79,6 +79,7 @@ function normalizeCopiedFileContent(
   if (node.fileType === 'flow' && isPlainRecord(nextContent.attrs)) {
     nextContent.attrs = {
       ...nextContent.attrs,
+      flowCode: node.id,
       flowName: node.name,
     };
   }
@@ -893,9 +894,9 @@ export class IndexedDBFileSystemAdapter
     const db = await this.getDB(projectId);
     const now = Date.now();
     const requestedId = normalizeRequestedNodeId(options?.id);
-    let nodeId = requestedId ?? generateId();
+    let nodeId = requestedId ?? createWorkspaceArtifactId();
     while (!requestedId && (await this.getNode(projectId, nodeId))) {
-      nodeId = generateId();
+      nodeId = createWorkspaceArtifactId();
     }
     if (requestedId && (await this.getNode(projectId, requestedId))) {
       throw createEditorCoreDisplayError(
@@ -1089,9 +1090,9 @@ export class IndexedDBFileSystemAdapter
     const db = await this.getDB(projectId);
     const now = Date.now();
     const requestedId = normalizeRequestedNodeId(options?.id);
-    let nodeId = requestedId ?? generateId();
+    let nodeId = requestedId ?? createWorkspaceArtifactId();
     while (!requestedId && (await this.getNode(projectId, nodeId))) {
-      nodeId = generateId();
+      nodeId = createWorkspaceArtifactId();
     }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
     const path = `${parentPath}/${name}`;
@@ -1459,9 +1460,9 @@ export class IndexedDBFileSystemAdapter
     const existingIds = new Set(allNodes.map((node) => node.id));
     const idMap = new Map<string, string>();
     for (const source of sourceNodes) {
-      let copiedId = generateId();
+      let copiedId = createWorkspaceArtifactId();
       while (existingIds.has(copiedId) || idMapHasValue(idMap, copiedId)) {
-        copiedId = generateId();
+        copiedId = createWorkspaceArtifactId();
       }
       idMap.set(source.id, copiedId);
     }
@@ -4081,7 +4082,7 @@ export class IndexedDBFileSystemAdapter
     // Build old-ID → new-ID mapping
     const idMap = new Map<string, string>();
     for (const node of allNodes) {
-      idMap.set(node.id, generateId());
+      idMap.set(node.id, createWorkspaceArtifactId());
     }
 
     // Build content lookup

@@ -149,7 +149,8 @@ class WorkspaceSyncManagerImplTest {
         draft.setDocContent("initial");
         ApplicationDocument created = (ApplicationDocument) manager.commitArtifact("app",
                 WorkspaceSyncOperation.document("create", draft, "folder"), user);
-        Assertions.assertTrue(created.getDocId().matches("[0-9a-f]{32}"));
+        Assertions.assertNotNull(created.getDocId());
+        Assertions.assertTrue(created.getDocId().length() <= 32);
         WorkspaceSyncOperation update = WorkspaceSyncOperation.document("update", created, null);
         update.getNode().remove("name");
         update.getDraft().put("docContent", "changed");
@@ -229,6 +230,62 @@ class WorkspaceSyncManagerImplTest {
         Assertions.assertEquals(draft.getValue().getDocId(), node.getString("remoteId"));
         Assertions.assertEquals("requirement", node.getString("docType"));
         Assertions.assertEquals("", node.getString("remoteModuleId"));
+    }
+
+    @Test
+    void version2CommitNormalizesNativeAndManifestRemoteIdentityBeforeSaving() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        String id = "D".repeat(32);
+        operation.setRemoteId(" " + id + " ");
+        operation.getNode().put("remoteId", "  " + id + "  ");
+        JSONObject result = manager.commit("app", command, user);
+        Assertions.assertEquals(id, result.getJSONArray("artifacts").getJSONObject(0).getString("remoteId"));
+        Assertions.assertEquals(id, result.getJSONArray("nodes").getJSONObject(0).getString("remoteId"));
+        ArgumentCaptor<ApplicationDocument> saved = ArgumentCaptor.forClass(ApplicationDocument.class);
+        Mockito.verify(documents).saveWorkspaceDocument(saved.capture(), Mockito.eq("author"));
+        Assertions.assertEquals(id, saved.getValue().getDocId());
+        Assertions.assertEquals("file-doc", operation.getNodeId());
+        Assertions.assertEquals("operation-1", command.getOperationId());
+        Assertions.assertEquals("transaction-1", command.getTransactionId());
+    }
+
+    @Test
+    void version2DeleteWithoutFileTypeTrimsRemoteIdAndStillRejectsAnotherNativeIdentity() {
+        workspace.setDocContent("{\"workspaceSync\":{\"mode\":\"v2\",\"revision\":\"0\"},"
+            + "\"fileTree\":{\"nodes\":[{\"id\":\"file-doc\",\"remoteId\":\"native-doc\","
+            + "\"type\":\"file\",\"fileType\":\"md\",\"docType\":\"requirement\",\"name\":\"Design\"}]}}");
+        ApplicationDocument existing = new ApplicationDocument();
+        existing.setDocId("native-doc"); existing.setApplicationId("app"); existing.setDocType("requirement");
+        Mockito.when(documents.getDocumentById("native-doc")).thenReturn(existing);
+        WorkspaceSyncCommitCommand command = command("requirement");
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        operation.setKind("delete"); operation.setFileType(null); operation.setNode(null); operation.setDraft(null);
+        operation.setRemoteId(" native-doc ");
+        JSONObject result = manager.commit("app", command, user);
+        Assertions.assertEquals("native-doc", operation.getRemoteId());
+        Assertions.assertEquals("committed", result.getString("status"));
+        ArgumentCaptor<String> persisted = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), persisted.capture(), Mockito.eq("author"), Mockito.any());
+        Assertions.assertEquals("native-doc", JSON.parseObject(persisted.getValue()).getJSONObject("fileTree")
+            .getJSONArray("tombstones").getJSONObject(0).getString("remoteId"));
+        Mockito.verify(documents).deleteDocument("native-doc");
+        Mockito.clearInvocations(documents);
+        command.setOperationId("other-operation"); command.setTransactionId("other-transaction");
+        operation.setRemoteId(" another-doc ");
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        Mockito.verify(documents, Mockito.never()).deleteDocument(Mockito.anyString());
+        Mockito.verify(documents, Mockito.never()).updateLockedDocument(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
+    }
+
+    @Test
+    void version2OverlongRemoteIdentityFailsBeforeNativeWrite() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        command.getOperations().get(0).setRemoteId(" " + "D".repeat(33) + " ");
+        command.getOperations().get(0).getNode().put("remoteId", "D".repeat(33));
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+        Mockito.verify(documents, Mockito.never()).updateLockedDocument(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
     }
 
     @Test

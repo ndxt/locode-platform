@@ -2,6 +2,53 @@ import type { LocodeApiReviewedMetadata } from './types.js';
 import Ajv from 'ajv';
 import { truncateGatewayApiDescription } from '@shenbi/schema';
 import { isRecord, parseOptionalJsonObject } from './utils.js';
+import type { LocodeBackendClient } from './client.js';
+
+/** The native HTTP task types; other triggers do not declare an HTTP method. */
+export function gatewayMethodFromTaskType(
+  value: unknown,
+): 'GET' | 'POST' | 'PUT' | 'DELETE' | null {
+  switch (typeof value === 'string' ? value.toUpperCase() : undefined) {
+    case 'G':
+      return 'GET';
+    case 'P':
+      return 'POST';
+    case 'U':
+      return 'PUT';
+    case 'D':
+      return 'DELETE';
+    default:
+      return null;
+  }
+}
+
+/** Reads one chosen native definition, without contract inference or input validation. */
+export async function readNativeApiDefinition(
+  client: LocodeBackendClient,
+  fileId: string,
+  mode: 'draft' | 'published',
+  applicationId?: string,
+): Promise<Record<string, unknown>> {
+  const definition = await client.request<unknown>(
+    `/dde/info/${mode}/${encodeURIComponent(fileId)}`,
+    applicationId ? { resourceScope: { applicationId, kind: 'resource' } } : {},
+  );
+  if (!isRecord(definition) || Object.keys(definition).length === 0)
+    throw Object.assign(new Error('Selected native API definition is unavailable.'), {
+      failureKind: 'protocol',
+    });
+  if (
+    definition.optApiId !== fileId ||
+    typeof definition.applicationId !== 'string' ||
+    !definition.applicationId ||
+    (applicationId !== undefined && definition.applicationId !== applicationId)
+  )
+    throw Object.assign(
+      new Error('Native API identity or application differs from the requested API.'),
+      { failureKind: 'protocol' },
+    );
+  return definition;
+}
 
 const nonblankText = { type: 'string', minLength: 1, pattern: '\\S' };
 

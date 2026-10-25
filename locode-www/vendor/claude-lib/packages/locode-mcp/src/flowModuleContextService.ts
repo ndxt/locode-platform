@@ -20,13 +20,11 @@ export class LocodeFlowModuleContextService {
   ) {}
 
   async readModuleContext(input: { moduleId: string }): Promise<LocodeFlowModuleContext> {
-    const result = await this.options.client.request<unknown>(
-      this.path('context', input.moduleId),
-      {
-        query: { applicationId: this.options.applicationId },
-      },
-    );
-    this.assertScope(result, input.moduleId);
+    const moduleId = input.moduleId.trim();
+    const result = await this.options.client.request<unknown>(this.path('context', moduleId), {
+      query: { applicationId: this.options.applicationId },
+    });
+    this.assertScope(result, moduleId);
     if (
       !isRecord(result) ||
       typeof result.fingerprint !== 'string' ||
@@ -39,7 +37,7 @@ export class LocodeFlowModuleContextService {
   async readAssignmentContext(
     input: LocodeFlowAssignmentContextInput,
   ): Promise<LocodeFlowAssignmentContext> {
-    const { moduleId } = input;
+    const moduleId = input.moduleId.trim();
     const result = await this.options.client.request<unknown>(
       this.path('assignment-context', moduleId),
       {
@@ -99,7 +97,8 @@ export class LocodeFlowModuleContextService {
     input: LocodeFlowModuleContextUpdateInput | LocodeFlowOrganizationDictionaryUpdateInput,
     readback: () => Promise<{ fingerprint?: unknown }>,
   ) {
-    const { moduleId, ...body } = input;
+    const { moduleId: suppliedModuleId, ...body } = input;
+    const moduleId = suppliedModuleId.trim();
     const expectedGeneration =
       input.confirmWrite === true ? this.options.expectedGeneration() : undefined;
     let receiptReceived = false;
@@ -164,7 +163,7 @@ export class LocodeFlowModuleContextService {
   }
 
   private path(route: string, moduleId: string) {
-    if (!moduleId.trim()) throw new Error('moduleId is required.');
+    if (!moduleId) throw new Error('moduleId is required.');
     return `/flow/module/${route}/${encodeURIComponent(moduleId)}`;
   }
 

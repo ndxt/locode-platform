@@ -125,9 +125,13 @@ for (const moduleId of [
   'R05_max_g2_1025_flw01',
   input.moduleId,
   'm'.repeat(32),
+  ' padded',
+  'padded ',
+  '\tpadded\n',
+  `  ${'m'.repeat(32)}  `,
   '业务 模块.1',
 ]) {
-  test(`module handler preserves a valid ${moduleId.length}-character native identity`, async () => {
+  test(`module handler normalizes ${moduleId.length} input characters to ${moduleId.trim().length} native characters`, async () => {
     const f = fixture();
     const result = await executeLocodeArtifactTool(
       {
@@ -140,7 +144,7 @@ for (const moduleId of [
     assert.ok(isRecord(result));
     assert.ok(isRecord(result.module));
     assert.equal(result.outcome, 'created');
-    assert.equal(result.module.moduleId, moduleId);
+    assert.equal(result.module.moduleId, moduleId.trim());
     assert.equal(result.readback, true);
     assert.deepEqual(
       f.requests.map(({ method }) => method),
@@ -153,34 +157,72 @@ for (const moduleId of [
       '7',
     );
     assert.equal(existing.outcome, 'existing');
-    assert.equal(existing.module.moduleId, moduleId);
+    assert.equal(existing.module.moduleId, moduleId.trim());
     assert.equal(f.posts().length, 1);
   });
 }
 
-for (const moduleId of ['m'.repeat(33), '', ' ', ' padded', 'padded ', '\tpadded', 'padded\n']) {
+for (const moduleId of ['m'.repeat(33), '', ' ']) {
   test(`module handler and service reject invalid native identity ${JSON.stringify(moduleId)}`, async () => {
     const f = fixture();
-    let called = false;
     await assert.rejects(
       executeLocodeArtifactTool(
         {
-          createBusinessModule: async () => {
-            called = true;
-          },
+          createBusinessModule: (value: Parameters<typeof createBusinessModule>[2]) =>
+            createBusinessModule(f.client, 'app1', value, '7'),
         } as never,
         LOCODE_MODULE_CREATE_TOOL_NAME,
         { ...input, moduleId, confirmWrite: true },
       ),
-      /LOCODE_TOOL_INPUT_INVALID/,
-    );
-    assert.equal(called, false);
-    await assert.rejects(
-      createBusinessModule(f.client, 'app1', { ...input, moduleId, confirmWrite: true }, '7'),
     );
     assert.equal(f.requests.length, 0);
   });
 }
+
+test('module preview, parent lookup, confirmation and readback use one trimmed identity', async () => {
+  const f = fixture();
+  f.seed([{ applicationId: 'app1', moduleId: 'parent', moduleType: 'O' }]);
+  const supplied = {
+    ...input,
+    moduleId: ' child ',
+    preModuleId: '\tparent\n',
+    moduleDesc: '  keep description  ',
+  };
+  const original = structuredClone(supplied);
+  const preview = await createBusinessModule(f.client, 'app1', supplied, '7');
+  assert.equal(preview.module.moduleId, 'child');
+  assert.equal(preview.module.preModuleId, 'parent');
+  assert.equal(preview.module.moduleDesc, supplied.moduleDesc);
+  assert.equal(f.posts().length, 0);
+  const confirmed = await createBusinessModule(
+    f.client,
+    'app1',
+    { ...supplied, confirmWrite: true },
+    '7',
+  );
+  assert.equal(confirmed.module.moduleId, 'child');
+  assert.equal(confirmed.module.preModuleId, 'parent');
+  assert.equal(confirmed.readback, true);
+  assert.equal(f.posts().length, 1);
+  const existing = await createBusinessModule(
+    f.client,
+    'app1',
+    { ...supplied, confirmWrite: true },
+    '7',
+  );
+  assert.equal(existing.outcome, 'existing');
+  assert.equal(f.posts().length, 1);
+  assert.deepEqual(supplied, original);
+  await assert.rejects(
+    createBusinessModule(
+      f.client,
+      'app1',
+      { ...input, moduleId: ' self ', preModuleId: 'self' },
+      '7',
+    ),
+    /own parent/,
+  );
+});
 
 test('module tool rejects extra security fields before backend access', async () => {
   let called = false;
@@ -212,6 +254,7 @@ test('module creation runtime permission denial never reaches the service', asyn
     services: {
       sessionId: 'session',
       permissionChannel: {
+        // eslint-disable-next-line require-yield -- Immediate denial deliberately emits no prompt event.
         async *request() {
           return { behavior: 'deny', message: 'denied' };
         },

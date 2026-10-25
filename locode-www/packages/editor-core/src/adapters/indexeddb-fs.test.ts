@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
 import type { WorkspaceFileSyncState } from '../workspace-sync';
+import { assertWorkflowFlowSaveIntent } from '@shenbi/schema';
 
 describe('IndexedDBFileSystemAdapter', () => {
   beforeEach(() => {
@@ -461,22 +462,30 @@ describe('IndexedDBFileSystemAdapter', () => {
   it('recursively copies nodes and rewrites copied JSON file identity fields', async () => {
     const adapter = new IndexedDBFileSystemAdapter();
     const dir = await adapter.createDirectory('project-copy', null, '流程目录', { id: 'dir-1' });
-    const source = await adapter.createFile(
-      'project-copy',
-      dir.id,
-      '审批流程',
-      'flow',
-      {
-        id: 'old-flow-id',
-        name: '审批流程',
-        type: 'workflow-flow',
-        attrs: {
-          flowName: '审批流程',
-        },
-        nodes: [],
+    const content = {
+      id: 'flow-1',
+      name: '审批流程',
+      type: 'workflow-flow',
+      attrs: {
+        flowCode: 'flow-1',
+        flowName: '审批流程',
+        businessReference: 'flow-1',
       },
-      { id: 'flow-1' },
-    );
+      nodes: [
+        {
+          id: 'child',
+          type: 'child',
+          x: 0,
+          y: 0,
+          properties: { subFlowCode: 'child-target', powerExp: "value == 'flow-1'" },
+        },
+      ],
+      edges: [],
+    };
+    const original = structuredClone(content);
+    const source = await adapter.createFile('project-copy', dir.id, '审批流程', 'flow', content, {
+      id: 'flow-1',
+    });
 
     const result = await adapter.copy('project-copy', dir.id, null);
     const copiedFile = result.nodes.find((node) => node.type === 'file' && node.id !== source.id);
@@ -495,9 +504,20 @@ describe('IndexedDBFileSystemAdapter', () => {
       expect.objectContaining({
         id: copiedFile!.id,
         name: '审批流程',
-        attrs: expect.objectContaining({ flowName: '审批流程' }),
+        attrs: expect.objectContaining({
+          flowCode: copiedFile!.id,
+          flowName: '审批流程',
+          businessReference: 'flow-1',
+        }),
+        nodes: original.nodes,
       }),
     );
+    expect(assertWorkflowFlowSaveIntent(copiedContent)).toMatchObject({
+      id: copiedFile!.id,
+      attrs: { flowCode: copiedFile!.id },
+    });
+    expect(await adapter.readFile('project-copy', source.id)).toEqual(original);
+    expect(content).toEqual(original);
   });
 
   it.each(['node', 'project'] as const)(

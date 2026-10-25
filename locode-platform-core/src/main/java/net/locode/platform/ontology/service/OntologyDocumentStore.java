@@ -3,6 +3,7 @@ package net.locode.platform.ontology.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
@@ -88,7 +89,7 @@ public class OntologyDocumentStore {
         ApplicationDocument row = find(app, module, type, key);
         if (row != null) return documents.getDocumentForUpdate(row.getDocId());
         row = new ApplicationDocument();
-        row.setDocId(UUID.randomUUID().toString().replace("-", ""));
+        row.setDocId(UuidOpt.getUuidAsString22());
         row.setApplicationId(app);
         row.setModuleId(module);
         row.setDocType(type);

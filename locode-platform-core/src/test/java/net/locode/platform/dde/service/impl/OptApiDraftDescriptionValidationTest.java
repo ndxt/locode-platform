@@ -143,4 +143,48 @@ class OptApiDraftDescriptionValidationTest {
         Assertions.assertEquals(full, incoming.getSchemaProps().getJSONObject("gatewayEditorDocument")
                 .getJSONObject("nodes").getString("scriptText"));
     }
+    @Test
+    void normalizedIdentityRoundTripsThroughTheNativeCapacity() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:api_identity_capacity")) {
+            connection.createStatement().execute("create table F_OPT_API_DRAFT(OPT_API_ID varchar(32) primary key)");
+            Mockito.doAnswer(call -> {
+                OptApiDraft value = call.getArgument(0);
+                try (PreparedStatement insert = connection.prepareStatement("insert into F_OPT_API_DRAFT values(?)")) {
+                    insert.setString(1, value.getOptApiId());
+                    Assertions.assertEquals(1, insert.executeUpdate());
+                }
+                return null;
+            }).when(drafts).saveNewObject(Mockito.any());
+            for (String supplied : new String[]{"short", "a".repeat(22), "Z".repeat(32), "  " + "Q".repeat(32) + "  ", null, " \t "}) {
+                OptApiDraft value = draft("Identity capacity");
+                value.setOptApiId(supplied);
+                manager.createOptApiDraft(value);
+                String expected = supplied == null || supplied.trim().isEmpty()
+                        ? value.getOptApiId() : supplied.trim();
+                Assertions.assertEquals(expected, value.getOptApiId());
+                try (PreparedStatement read = connection.prepareStatement("select OPT_API_ID from F_OPT_API_DRAFT where OPT_API_ID=?")) {
+                    read.setString(1, expected);
+                    try (var rows = read.executeQuery()) {
+                        Assertions.assertTrue(rows.next());
+                        Assertions.assertEquals(expected, rows.getString(1));
+                    }
+                }
+            }
+            OptApiDraft tooLong = draft("Not stored");
+            tooLong.setOptApiId("  " + "x".repeat(33) + "  ");
+            Assertions.assertThrows(ObjectException.class, () -> manager.createOptApiDraft(tooLong));
+        }
+    }
+
+    @Test
+    void updateLooksUpAndStoresTheTrimmedExistingIdentity() {
+        OptApiDraft input = draft("Updated");
+        input.setOptApiId("  api  ");
+        manager.updateOptApiDraft(input);
+        Assertions.assertEquals("api", input.getOptApiId());
+        Mockito.verify(drafts).getObjectById("api");
+        Mockito.verify(drafts).updateObject(input);
+        Mockito.verify(drafts, Mockito.never()).getObjectById("  api  ");
+    }
+
 }

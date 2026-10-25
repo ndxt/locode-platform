@@ -541,6 +541,7 @@ test('Locode contract MCP tools expose inference but save and independently read
   let storedDraft: Record<string, unknown> = {
     optApiId: 'api-save',
     applicationId: 'app1',
+    taskType: 'P',
     optName: '保存接口',
     moduleId: 'mod1',
     routeUrl: '/save',
@@ -781,3 +782,54 @@ test('native HTTP200/business404 cannot replace a bound existing edit target', a
     /native API edit target identity or module/,
   );
 });
+
+for (const [taskType, method, requestRoot] of [
+  [undefined, null, null],
+  ['unknown', null, null],
+  ['S', null, null],
+  ['T', null, null],
+  ['M', null, null],
+  ['P', 'POST', 'body'],
+  ['D', 'DELETE', 'query'],
+] as const) {
+  test(`contract context reports native ${String(taskType)} without an editor GET fallback`, async () => {
+    const reads: string[] = [];
+    const service = new LocodeArtifactService({
+      applicationId: 'app1',
+      baseUrl: 'https://context.fixture',
+      fetchImpl: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        reads.push(path);
+        assert.equal(init?.method, 'GET');
+        if (path.endsWith('/snapshot'))
+          return jsonResponse({
+            code: 0,
+            data: { mode: 'v2', generation: '7', revision: '1', fileTree: emptyFileTree() },
+          });
+        if (path.endsWith('/dde/info/draft/api-save'))
+          return jsonResponse({
+            code: 0,
+            data: {
+              optApiId: 'api-save',
+              applicationId: 'app1',
+              ...(taskType === undefined ? {} : { taskType }),
+              schemaProps: {
+                gatewayEditorDocument: {
+                  id: 'api-save',
+                  type: 'api-gateway',
+                  name: 'API',
+                  nodes: [{ id: 'start', kind: 'start', config: { httpMethod: 'GET' } }],
+                  edges: [],
+                },
+              },
+            },
+          });
+        throw new Error(`Unexpected context read: ${path}`);
+      },
+    });
+    const context = await service.readApiContractContext({ fileId: 'api-save' });
+    assert.equal(context.api.method, method);
+    assert.equal(context.requestRoot, requestRoot);
+    assert.equal(reads.filter((path) => path.includes('/dde/info/draft/')).length, 1);
+  });
+}

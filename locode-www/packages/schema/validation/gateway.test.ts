@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { validateGateway, validateGatewayConnection } from './gateway';
 import { getGatewayContractByKind } from '../contracts/gateway';
+import { normalizeGatewayApiId } from '../types/gateway-api-identity';
 
 function node(
   id: string,
@@ -224,6 +225,31 @@ describe('validateGateway', () => {
       ),
     ).toBe(false);
   });
+
+  it.each([
+    'short',
+    'a'.repeat(22),
+    'a'.repeat(32),
+    `  ${'a'.repeat(32)}  `,
+    '  padded  ',
+    '',
+    '   ',
+  ])('normalizes supplied API identity %j without imposing a generation format', (id) => {
+    expect(normalizeGatewayApiId(id)).toBe(id.trim());
+    const source = { ...document(), id };
+    expect(validateGateway(source).some((issue) => issue.target?.path === '/id')).toBe(false);
+    expect(source.id).toBe(id);
+  });
+
+  it.each(['a'.repeat(33), 12, null])(
+    'rejects only unsupported API identity type or capacity: %j',
+    (id) => {
+      expect(() => normalizeGatewayApiId(id)).toThrow();
+      expect(validateGateway({ ...document(), id })).toContainEqual(
+        expect.objectContaining({ code: 'gateway.apiIdInvalid' }),
+      );
+    },
+  );
 
   it('keeps a valid document unchanged and emits no issues', () => {
     const input = document();

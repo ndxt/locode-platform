@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { LocodeBackendClient } from '../src/client.js';
 import { MemoryStageRepository, createStageRecord } from '../src/stageRepository.js';
 import { LocodeWorkspaceCommitError } from '../src/workspaceCommitFailure.js';
 
@@ -245,9 +246,8 @@ for (const receipt of ['unknown', 'mismatch', 'generation-mismatch', 'forbidden'
 
 test('workspace ordinary documents preserve docType and submit text or JSON without module ownership', async () => {
   let request!: WorkspaceTestRequest;
-  const service = new LocodeArtifactService({
-    projectGeneration: '7',
-    applicationId: 'app1',
+  const saved = new Map<string, Record<string, unknown>>();
+  const client = new LocodeBackendClient({
     baseUrl: 'https://example.test',
     fetchImpl: async (url, init) => {
       const path = new URL(String(url)).pathname;
@@ -270,24 +270,39 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
           data: {
             mode: 'v2',
             generation: '7',
-            revision: '0',
+            revision: saved.size ? '1' : '0',
             fileTree: {
               version: 1,
               applicationId: 'app1',
               updatedAt: '',
-              nodes: [],
+              nodes: saved.size ? request.operations.map((op) => op.node) : [],
               tombstones: [],
             },
           },
         });
       if (path.endsWith('/commit')) {
         request = JSON.parse(String(init?.body));
+        for (const op of request.operations) saved.set(op.remoteId, structuredClone(op.draft));
         return Response.json({ code: 0, data: { status: 'committed', revision: '1' } });
+      }
+      if (path.endsWith('/contents:batch')) {
+        const refs = JSON.parse(String(init?.body)) as Array<{ remoteId: string }>;
+        return Response.json({
+          code: 0,
+          data: {
+            items: refs.map(({ remoteId }) => ({ status: 'ok', draft: saved.get(remoteId) })),
+          },
+        });
       }
       if (path.endsWith('/app/info/app1'))
         return Response.json({ code: 0, data: { generation: '7', applicationId: 'app1' } });
       return Response.json({ code: 0, data: [] });
     },
+  });
+  const service = new LocodeArtifactService({
+    projectGeneration: '7',
+    applicationId: 'app1',
+    client,
   });
   const design = {
     type: 'database-er-module-table-design',
@@ -303,18 +318,36 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
     { fileType: 'document', docType: 'ontology', name: 'Model', content: { entities: [] } },
   ]);
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
+  const frozenIds = stage.artifacts.map((artifact) => artifact.fileId);
   await service.commitStage(stage.stageId!);
+  assert.deepEqual(
+    request.operations.map((op) => op.remoteId),
+    frozenIds,
+  );
+  assert.equal(new Set(frozenIds).size, 3);
   assert.deepEqual(
     request.operations.map((op) => op.node.docType),
     ['requirement', 'tableDesign', 'ontology'],
   );
   assert.equal(request.operations[0].draft.docContent, '# Requirements');
   assert.equal(request.operations[1].draft.docContent, JSON.stringify(design));
-  for (const op of request.operations) {
-    assert.match(op.remoteId, /^[a-f0-9]{32}$/);
+  const readback = await client.request<{
+    items: Array<{ status: string; draft: Record<string, unknown> }>;
+  }>('/app/workspace/app1/contents:batch', {
+    method: 'POST',
+    body: request.operations.map((op) => ({ remoteId: op.remoteId, fileType: op.node.fileType })),
+  });
+  for (const [index, op] of request.operations.entries()) {
+    assert.ok(op.remoteId.length > 0 && op.remoteId.length <= 32);
+    assert.equal(op.remoteId.trim(), op.remoteId);
+    assert.equal(op.draft.docId, op.remoteId);
     assert.equal(op.draft.docId, op.node.remoteId);
     assert.equal('moduleId' in op.draft, false);
     assert.equal(op.publish, false);
+    assert.equal(readback.items[index].status, 'ok');
+    assert.equal(readback.items[index].draft.docId, op.remoteId);
+    assert.equal(readback.items[index].draft.docType, op.node.docType);
+    assert.equal(readback.items[index].draft.docContent, op.draft.docContent);
   }
   const invalid = await service.stageArtifacts([
     { fileType: 'document', docType: 'workspace', name: 'Invalid', content: {} },

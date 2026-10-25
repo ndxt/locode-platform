@@ -40,6 +40,7 @@ class WorkspaceDocumentModuleH2Test {
         ProjectWriteTargetResolver resolver = new ProjectWriteTargetResolver();
         ReflectionTestUtils.setField(resolver, "applicationInfoDao", environment.applications);
         ReflectionTestUtils.setField(manager, "projectWriteTargetResolver", resolver);
+        ReflectionTestUtils.setField(manager, "projectWriteGate", environment.gate);
     }
 
     private ApplicationDocument draft(String id, String moduleId, String content) {
@@ -208,4 +209,46 @@ class WorkspaceDocumentModuleH2Test {
             "createdAt", 1, "updatedAt", 1));
         return operation;
     }
+    @Test
+    void shortAndBoundaryDocumentIdentitiesAreTrimmedAndStoredWithoutAFormatGate() {
+        environment.jdbc.execute("alter table F_APPLICATION_DOCUMENT alter column DOC_ID varchar(32)");
+        for (String supplied : List.of("short", "a".repeat(22), "Z".repeat(32), "  " + "Q".repeat(32) + "  ")) {
+            String expected = supplied.trim();
+            ApplicationDocument input = draft(supplied, "module-one", expected);
+            input.setDocName("Identity " + expected);
+            ApplicationDocument saved = save("create", input);
+            Assertions.assertEquals(expected, saved.getDocId());
+            Assertions.assertEquals(expected, documents.getDocumentContent(expected));
+            Assertions.assertEquals(expected, environment.jdbc.queryForObject(
+                    "select DOC_ID from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, expected));
+            Assertions.assertTrue(JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree")
+                    .getJSONArray("nodes").stream().map(value -> (JSONObject) value)
+                    .anyMatch(node -> expected.equals(node.getString("remoteId"))));
+        }
+    }
+
+    @Test
+    void anOverCapacityDocumentDoesNotChangeNativeRowsOrWorkspace() {
+        String supplied = "  " + "x".repeat(33) + "  ";
+        String before = workspaceBody();
+        ObjectException rejected = Assertions.assertThrows(ObjectException.class,
+                () -> save("create", draft(supplied, "module-one", "Not stored")));
+        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, rejected.getExceptionCode());
+        assertAbsent(supplied.trim(), before);
+    }
+
+    @Test
+    void importedDocumentsUseTheSameTrimmedCapacityContract() {
+        String expected = "import_" + "x".repeat(16);
+        ApplicationDocument input = draft("  " + expected + "  ", "module-one", "Imported body");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ApplicationDocument saved = environment.transaction.execute(status -> environment.gate.execute(
+                    "app", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(input, "author")));
+            Assertions.assertEquals(expected, input.getDocId());
+            Assertions.assertEquals(expected, saved.getDocId());
+            Assertions.assertEquals("Imported body", documents.getDocumentContent(expected));
+        }
+    }
+
 }

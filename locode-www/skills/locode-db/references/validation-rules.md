@@ -49,7 +49,7 @@ Offline validation applies only to explicit `.db.json` file output.
 ## Offline Structural Rules
 
 - DB documents are JSON objects, usually stored as `.db.json`.
-- DB document ids follow `skill://locode/references/artifact-identity.md` (UUID32); graph-local table ids do not substitute for metadataTableId.
+- DB document ids follow `skill://locode/references/artifact-identity.md` (short IDs by default; stable storage IDs at most 32); graph-local table ids do not substitute for metadataTableId.
 - `nodes`, `edges`, and `groups` must be arrays.
 - Table nodes must have a non-empty graph-local `id`, `type: "table"`, numeric `position.x`, numeric `position.y`, and `data.tableName`.
 - `data.columns` must be a non-empty array.

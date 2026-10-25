@@ -11,6 +11,8 @@ import { buildAnthropicRequestBody } from '../../core/src/adapters/anthropicMode
 import { ClaudeCodeRuntime } from '../../core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../../core/src/adapters/memoryStorage.js';
 import { createPiAgentRuntime } from '../../../../../packages/agent-pi/src/runtime.js';
+import { createToolPool } from '../../core/src/tools/createToolPool.js';
+import type { ToolRegistryContext } from '../../core/src/tools/types.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -61,6 +63,97 @@ test('gateway exposes its optional object body unchanged to the selected GLM pro
 });
 
 for (const engine of ['Max', 'Mini'] as const) {
+  for (const role of ['analyze', 'verify'] as const) {
+    test(`${engine} ${role} cannot discover or force a potentially-writing Gateway call`, async () => {
+      let handled = 0;
+      let childRequests = 0;
+      let parentRequests = 0;
+      const tool = createLocodeArtifactRuntimeTools({
+        applicationId: 'fixture-app',
+        runGateway: async () => {
+          handled++;
+        },
+      } as never).find((item) => item.name === LOCODE_GATEWAY_RUN_TOOL_NAME)!;
+      assert.equal(tool.effects?.external, 'write');
+      assert.equal(tool.effects?.observationOnly, undefined);
+      const model = new ScriptedBrowserModel((request) => {
+        if (request.metadata?.subagent === true) {
+          childRequests++;
+          assert.equal(
+            request.tools.some((item) => item.name === tool.name),
+            false,
+          );
+          return browserStreamEvents(
+            childRequests === 1
+              ? [
+                  {
+                    type: 'tool_use_delta',
+                    index: 0,
+                    toolUseId: 'forced-run',
+                    name: tool.name,
+                    inputDelta: JSON.stringify(
+                      role === 'verify'
+                        ? { fileId: 'fixture-api', method: 'GET' }
+                        : { fileId: 'fixture-api', body: { value: 1 } },
+                    ),
+                  },
+                  { type: 'message_stop', stopReason: 'tool_calls' },
+                ]
+              : [
+                  { type: 'text_delta', text: 'Run is outside this read-only role.' },
+                  { type: 'message_stop', stopReason: 'end_turn' },
+                ],
+          );
+        }
+        return browserStreamEvents(
+          parentRequests++ === 0
+            ? [
+                {
+                  type: 'tool_use_delta',
+                  index: 0,
+                  toolUseId: 'delegate',
+                  name: 'Agent',
+                  inputDelta: JSON.stringify({
+                    subagent_type: role,
+                    access: 'read',
+                    description: 'Inspect tools',
+                    prompt: 'Inspect permitted tools. Do not perform business writes.',
+                  }),
+                },
+                { type: 'message_stop', stopReason: 'tool_calls' },
+              ]
+            : [
+                { type: 'text_delta', text: 'Inspection finished.' },
+                { type: 'message_stop', stopReason: 'end_turn' },
+              ],
+        );
+      });
+      const options = {
+        maxTurns: 5,
+        subagents: { enabled: true },
+        adapters: {
+          model,
+          storage: createMemoryStorageAdapter(),
+          workspace: createMemoryWorkspaceAdapter(),
+          permissions: browserAutoPermission(),
+        },
+        toolRegistry: {
+          createTools: (context: ToolRegistryContext) => [...createToolPool(context), tool],
+        },
+      };
+      const runtime =
+        engine === 'Max' ? new ClaudeCodeRuntime(options) : await createPiAgentRuntime(options);
+      try {
+        const session = await runtime.createSession({ cwd: '/workspace' });
+        await collectBrowserEvents(session.send('Delegate a read-only inspection.'));
+        assert.ok(childRequests > 0);
+        assert.equal(handled, 0);
+      } finally {
+        await runtime.dispose();
+      }
+    });
+  }
+
   test(`${engine} uses the shared object schema before dispatching a Gateway call`, async () => {
     const bodies: unknown[] = [];
     const service = {

@@ -15,6 +15,7 @@ import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.ArtifactIdentity;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -66,9 +67,10 @@ public class ModuleController extends BaseController {
     @GetMapping("/menu/{applicationId}")
     @WrapUpResponseBody
     public MenuSnapshot getMenuSnapshot(@PathVariable String applicationId, HttpServletRequest request) {
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        assertMenuDeveloper(applicationId, user);
-        return moduleManager.getMenuSnapshot(applicationId);
+        assertMenuDeveloper(targetApplicationId, user);
+        return moduleManager.getMenuSnapshot(targetApplicationId);
     }
 
     @Operation(summary = "原子提交菜单变更", description = "按项目代数和完整菜单内容指纹校验，批量创建、局部修改和删除业务模块")
@@ -77,14 +79,15 @@ public class ModuleController extends BaseController {
     @Transactional
     public MenuSnapshot mutateMenus(@PathVariable String applicationId,
             @RequestBody MenuMutationRequest command, HttpServletRequest request) {
+        String targetApplicationId = ArtifactIdentity.normalize(applicationId);
         String expectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
-        return projectWriteGateManager.execute(applicationId, expectedGeneration, user,
+        return projectWriteGateManager.execute(targetApplicationId, expectedGeneration, user,
                 ProjectWriteGateManager.WriteMode.CONTENT, () -> {
-                    assertMenuDeveloper(applicationId, user);
-                    MenuSnapshot result = moduleManager.mutateMenus(applicationId, command, user);
+                    assertMenuDeveloper(targetApplicationId, user);
+                    MenuSnapshot result = moduleManager.mutateMenus(targetApplicationId, command, user);
                     if (!result.getFingerprint().equals(command.getExpectedFingerprint())) {
-                        projectWriteGateManager.markChanged(applicationId);
+                        projectWriteGateManager.markChanged(targetApplicationId);
                     }
                     return result;
                 });
@@ -119,6 +122,8 @@ public class ModuleController extends BaseController {
     public ModuleInfo createModule(
             @Parameter(description = "模块信息") @RequestBody ModuleInfo moduleInfo,
             HttpServletRequest request) {
+        moduleInfo.setApplicationId(ArtifactIdentity.normalize(moduleInfo.getApplicationId()));
+        moduleInfo.setModuleId(ArtifactIdentity.normalize(moduleInfo.getModuleId()));
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
         String writeApplicationId = projectWriteTargetResolver.creationApplication(moduleInfo.getApplicationId());
@@ -149,19 +154,20 @@ public class ModuleController extends BaseController {
     public ResponseData deleteModule(
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             HttpServletRequest request) {
+        String targetModuleId = ArtifactIdentity.normalize(moduleId);
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
-        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleId, request);
+        String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", targetModuleId, request);
         return projectWriteGateManager.execute(writeApplicationId, writeExpectedGeneration, writeUser, ProjectWriteGateManager.WriteMode.CONTENT, () -> {
-            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", moduleId, request);
+            projectWriteTargetResolver.assertResourceScope(writeApplicationId, "module", targetModuleId, request);
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-            ModuleInfo moduleInfo = checkModuleAndPower(moduleId, currentUser, true);
+            ModuleInfo moduleInfo = checkModuleAndPower(targetModuleId, currentUser, true);
             moduleManager.deleteModule(moduleInfo);
             OperationLogCenter.log(OperationLog.create()
                 .module("appModule").method("delete")
                 .user(currentUser.getUserCode())
                 .loginIp(WebOptUtils.getRequestAddr(request))
-                .content("删除模块：" + moduleInfo.getModuleName() + "(" + moduleId + ")"));
+                .content("删除模块：" + moduleInfo.getModuleName() + "(" + targetModuleId + ")"));
             projectWriteGateManager.markChanged(writeApplicationId);
             return ResponseData.makeSuccessResponse();
 
@@ -191,6 +197,8 @@ public class ModuleController extends BaseController {
     public ResponseData updateModule(
             @Parameter(description = "模块信息") @RequestBody ModuleInfo moduleInfo,
             HttpServletRequest request) {
+        moduleInfo.setModuleId(ArtifactIdentity.normalize(moduleInfo.getModuleId()));
+        moduleInfo.setApplicationId(ArtifactIdentity.normalize(moduleInfo.getApplicationId()));
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
         String writeApplicationId = projectWriteTargetResolver.resourceApplication("module", moduleInfo.getModuleId(), request);

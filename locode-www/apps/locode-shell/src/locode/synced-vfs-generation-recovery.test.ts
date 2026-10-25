@@ -35,7 +35,7 @@ describe('project generation recovery', () => {
       stalledBootstrap?: boolean;
       sendingCommit?: boolean;
       preparingDelete?: boolean;
-      fileType?: 'md' | 'db' | 'ontology';
+      fileType?: 'md' | 'db' | 'ontology' | 'api';
       docType?: string;
       ontologyRevisions?: Record<string, number>;
     } = {},
@@ -252,9 +252,12 @@ describe('project generation recovery', () => {
         for (const operation of command.operations) {
           if (
             ['md', 'db', 'ontology', 'document'].includes(operation.fileType ?? '') &&
-            !/^[0-9a-fA-F]{32}$/.test(String(operation.draft?.docId ?? ''))
+            (typeof operation.draft?.docId !== 'string' ||
+              !operation.draft.docId ||
+              operation.draft.docId.length > 32 ||
+              operation.draft.docId !== operation.draft.docId.trim())
           )
-            throw new LocodeApiError('新文档 DOC_ID 必须为 UUID32', 611);
+            throw new LocodeApiError('Invalid native document identity', 611);
         }
         return {
           applicationId: projectId,
@@ -706,7 +709,7 @@ describe('project generation recovery', () => {
       },
     },
   ])(
-    'reopens a $docType copy under the backend UUID32 contract without replaying the archived job',
+    'reopens a $docType copy under the native identity capacity without replaying the archived job',
     async ({ fileType, docType, working }) => {
       const f = await fixture({ allowFreshCommit: true, fileType, docType });
       const backup = await f.adapter.recoverWorkspace(f.projectId, {
@@ -748,6 +751,69 @@ describe('project generation recovery', () => {
       expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
     },
   );
+
+  it('reopens an API recovery copy with one native-capacity artifact identity and a separate operation identity', async () => {
+    const f = await fixture({ allowFreshCommit: true, fileType: 'api' });
+    const working = {
+      id: '11111111-1111-4111-8111-111111111111',
+      name: 'Original API',
+      type: 'api-gateway',
+      meta: { routeUrl: '/original', taskType: 'G', moduleId: 'common' },
+      nodes: [
+        { id: 'start', kind: 'start', position: { x: 0, y: 0 }, config: {} },
+        { id: 'end', kind: 'end', position: { x: 200, y: 0 }, config: { resultType: 'state' } },
+      ],
+      edges: [
+        {
+          id: 'edge',
+          source: 'start',
+          sourceHandle: 'request',
+          target: 'end',
+          targetHandle: 'result',
+        },
+      ],
+    };
+    const original = structuredClone(working);
+    const backup = await f.adapter.recoverWorkspace(f.projectId, {
+      source: 'local',
+      fileIds: ['local-copy'],
+      localContents: { 'local-copy': working },
+    });
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.fileType === 'api')!;
+    expect(copy.id.length).toBeGreaterThan(0);
+    expect(copy.id.length).toBeLessThanOrEqual(32);
+    expect(await f.base.readFile(f.projectId, copy.id)).toMatchObject({
+      id: copy.id,
+      name: copy.name,
+      edges: original.edges,
+    });
+    f.adapter.dispose();
+    f.request.mockClear();
+    const reopened = f.create();
+    await reopened.captureReadyProjectGeneration(f.projectId);
+    await reopened.flushPendingChanges(f.projectId);
+    const commits = f.request.mock.calls
+      .filter(([path]) => path.endsWith('/commit'))
+      .map(([, options]) => options!.body as WorkspaceSyncCommitCommand);
+    expect(commits).toHaveLength(1);
+    expect(commits[0]!.operationId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(commits[0]!.operationId).not.toBe(copy.id);
+    expect(commits[0]!.operationId).not.toBe(f.record.id);
+    expect(commits[0]!.operations).toHaveLength(1);
+    expect(commits[0]!.operations[0]).toMatchObject({
+      nodeId: copy.id,
+      remoteId: copy.id,
+      draft: {
+        optApiId: copy.id,
+        schemaProps: { gatewayEditorDocument: { id: copy.id, name: copy.name } },
+      },
+    });
+    expect(backup.files.find((file) => file.fileId === 'local-copy')?.working).toEqual(original);
+    expect(working).toEqual(original);
+    expect(backup.outbox).toEqual([f.record]);
+    expect(await f.base.getFileSyncState(f.projectId, copy.id)).toMatchObject({ status: 'clean' });
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+  });
 
   it('reopens a copied React bundle with its derived directories intact and synchronizes only its new owner', async () => {
     const f = await fixture({ allowFreshCommit: true });

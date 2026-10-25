@@ -117,4 +117,27 @@ class FlowModuleContextControllerTest {
             Mockito.verifyNoInteractions(context, gate, resolver);
         }
     }
+    @Test
+    void paddedTargetsAreCanonicalBeforePermissionScopeAndGenerationChecks() {
+        UserInfo user = new UserInfo(); user.setUserCode("developer");
+        try (var auth = Mockito.mockStatic(FlowOptAuthUtil.class); var sessions = Mockito.mockStatic(SessionDataUtils.class)) {
+            auth.when(() -> FlowOptAuthUtil.assertModule(modules, applications, "module", request, false)).thenReturn(module);
+            auth.when(() -> FlowOptAuthUtil.assertModule(modules, applications, "module", request, true)).thenReturn(module);
+            sessions.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
+            controller.readModuleContext(" module ", " app ", request);
+            controller.readAssignmentContext(" module ", " app ", null, null, null, request);
+            Mockito.when(gate.execute(Mockito.eq("app"), Mockito.eq("7"), Mockito.eq(user),
+                Mockito.eq(ProjectWriteGateManager.WriteMode.CONTENT), Mockito.any()))
+                .thenAnswer(call -> ((Supplier<?>) call.getArgument(4)).get());
+            JSONObject input = JSONObject.of("confirmWrite", true);
+            controller.updateModuleContext(" module ", " app ", input, request);
+            Mockito.verify(context).readModuleContext("module");
+            Mockito.verify(context).readAssignmentContext("module", null, null, null);
+            Mockito.verify(context).updateModuleContext("module", input, "developer");
+            Mockito.verify(resolver).assertResourceScope("app", "module", "module", request);
+            Assertions.assertThrows(ObjectException.class,
+                () -> controller.readModuleContext(" module ", " other ", request));
+        }
+    }
+
 }

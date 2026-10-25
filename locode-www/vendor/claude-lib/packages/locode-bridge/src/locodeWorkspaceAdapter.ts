@@ -20,7 +20,7 @@ import {
   type LocodePlanDocumentCreator,
 } from './locodePlanCreationTools.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
-import { assertGatewayApiId } from '@shenbi/schema';
+import { normalizeGatewayApiId } from '@shenbi/schema';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
 const WORKSPACE_ROOT = '/workspace';
@@ -488,7 +488,8 @@ export function createLocodeWorkspaceAdapter({
       typeof parsedContent === 'object' &&
       Object.hasOwn(parsedContent, 'id')
     ) {
-      assertGatewayApiId((parsedContent as Record<string, unknown>).id);
+      const api = parsedContent as Record<string, unknown>;
+      api.id = normalizeGatewayApiId(api.id);
     }
     return await enqueueWorkspaceMutation(async () => {
       invalidateNodeSnapshot();

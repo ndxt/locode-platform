@@ -2185,6 +2185,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
 
   const run = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api-node',
+    mode: 'published',
     method: 'POST',
     body: { certNo: 'ORD0001' },
   })) as Awaited<ReturnType<LocodeArtifactService['runGateway']>>;
@@ -2206,7 +2207,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
   );
 });
 
-test('Gateway run explicitly selects draft execution without publishing or changing the default', async () => {
+test('Gateway run defaults to draft and executes published only when explicitly selected', async () => {
   const requests: Array<{ path: string; method: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
     projectGeneration: '7',
@@ -2237,12 +2238,12 @@ test('Gateway run explicitly selects draft execution without publishing or chang
   const draft = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api1',
     method: 'POST',
-    mode: 'draft',
     body,
   })) as { mode?: string; status: number };
   const published = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
     fileId: 'api1',
     method: 'POST',
+    mode: 'published',
     body,
   })) as { mode?: string; status: number };
   assert.deepEqual(requests, [

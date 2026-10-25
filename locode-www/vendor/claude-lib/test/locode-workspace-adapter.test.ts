@@ -247,15 +247,25 @@ describe('locode workspace adapter glob semantics', () => {
     expect(vfs.createDirectory).not.toHaveBeenCalled();
   });
 
-  it('keeps a valid API identity and does not gate unrelated graph diagnostics', async () => {
-    const { adapter, vfs } = createAdapter();
-    const content = { id: 'a'.repeat(32), type: 'api-gateway', nodes: [], edges: [] };
-    await adapter.writeTextAtomic('/workspace/Sync.api.json', JSON.stringify(content), {});
-    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'Sync', 'api', content, {
-      id: content.id,
-      expectedPathAbsent: false,
-    });
-  });
+  it.each(['short', 'a'.repeat(22), 'a'.repeat(32), '  padded-api  '])(
+    'normalizes API identity %j without gating unrelated graph diagnostics',
+    async (id) => {
+      const { adapter, vfs } = createAdapter();
+      const content = { id, type: 'api-gateway', nodes: [], edges: [] };
+      await adapter.writeTextAtomic('/workspace/Sync.api.json', JSON.stringify(content), {});
+      expect(vfs.createFile).toHaveBeenCalledWith(
+        'app-1',
+        null,
+        'Sync',
+        'api',
+        { ...content, id: id.trim() },
+        {
+          id: id.trim(),
+          expectedPathAbsent: false,
+        },
+      );
+    },
+  );
 
   it('marks only the explicitly designated new Markdown plan with docType plan', async () => {
     const { adapter, vfs } = createAdapter();

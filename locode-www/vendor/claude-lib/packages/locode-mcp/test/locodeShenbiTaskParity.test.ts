@@ -230,6 +230,9 @@ if (process.argv.includes('--b10-stdio-fixture')) {
         ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
         ...(process.env.TEMP ? { TEMP: process.env.TEMP } : {}),
         ...(process.env.TMP ? { TMP: process.env.TMP } : {}),
+        ...(process.env.TSX_TSCONFIG_PATH
+          ? { TSX_TSCONFIG_PATH: process.env.TSX_TSCONFIG_PATH }
+          : {}),
       },
       stderr: 'pipe',
     });

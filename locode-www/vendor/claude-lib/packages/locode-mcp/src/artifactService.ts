@@ -49,7 +49,7 @@ import {
   bindWorkflowFlowSaveIntent,
   rekeyWorkflowFlowIntent,
   validateDocument,
-  isGatewayApiId,
+  normalizeGatewayApiId,
   GATEWAY_API_ID_MAX_LENGTH,
   type PageSchema,
   type SchemaNode,
@@ -91,6 +91,8 @@ import {
   readCanonicalApiMetadata,
   readReviewedApiMetadata,
   verifyApiMetadataReadback,
+  gatewayMethodFromTaskType,
+  readNativeApiDefinition,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService, type LocodeDatabaseSessionState } from './databaseService.js';
 import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
@@ -1930,7 +1932,7 @@ export class LocodeArtifactService {
     owner: string,
     slotId: string,
   ): Promise<LocodeStageResult> {
-    const id = crypto.randomUUID().replace(/-/g, '');
+    const id = createShortId();
     const result = await this.stageArtifactBatch(
       [
         {
@@ -2066,9 +2068,8 @@ export class LocodeArtifactService {
     const staged = artifacts.map((artifact): StagedArtifact => {
       const fileId =
         normalizeString(artifact.fileId) ??
-        (isDocumentArtifact(artifact.fileType)
-          ? crypto.randomUUID().replace(/-/g, '')
-          : (artifactIdFromContent(artifact) ?? createShortId()));
+        (!isDocumentArtifact(artifact.fileType) ? artifactIdFromContent(artifact) : undefined) ??
+        createShortId();
       const name =
         normalizeString(artifact.name) ??
         artifactNameFromContent(artifact) ??
@@ -2107,7 +2108,9 @@ export class LocodeArtifactService {
       return {
         input: isDocumentArtifact(artifact.fileType)
           ? { ...artifact, ...(docType === undefined ? {} : { docType }) }
-          : artifact.fileType === 'flow' &&
+          : artifact.fileType === 'api' && isRecord(artifact.content)
+            ? { ...artifact, content: { ...artifact.content, id: fileId } }
+            : artifact.fileType === 'flow' &&
               moduleId &&
               !collectWorkflowFlowSaveIssues(artifact.content).length
             ? {
@@ -3865,12 +3868,16 @@ export class LocodeArtifactService {
     endpoint: string,
     ref: LocodeArtifactRef,
   ): Promise<unknown> {
-    const draft = await this.readArtifactDraft(endpoint, ref.fileId);
+    const draft =
+      ref.fileType === 'api'
+        ? await readNativeApiDefinition(this.client, ref.fileId, 'draft', this.applicationId)
+        : await this.readArtifactDraft(endpoint, ref.fileId);
     const raw = isRecord(draft) ? draft : {};
-    const idField =
-      ref.fileType === 'api' ? 'optApiId' : ref.fileType === 'flow' ? 'flowCode' : 'pageId';
-    const nativeId = raw[idField];
-    if (nativeId !== ref.fileId || raw.applicationId !== this.applicationId)
+    if (
+      ref.fileType !== 'api' &&
+      (raw[ref.fileType === 'flow' ? 'flowCode' : 'pageId'] !== ref.fileId ||
+        raw.applicationId !== this.applicationId)
+    )
       throw new Error(
         'Native artifact identity or application differs from the requested artifact.',
       );
@@ -4565,11 +4572,8 @@ export function createLocodeArtifactServiceFromEnv(env = process.env): LocodeArt
 }
 
 type ApiDescriptor = LocodeApiContractContextResult['api'];
-type ApiHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 type ApiRequestRoot = LocodeApiContractContextResult['requestRoot'];
 type GatewayNodeRecord = Record<string, unknown>;
-
-const API_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']);
 
 function walkPageNodes(document: PageSchema): SchemaNode[] {
   const result: SchemaNode[] = [];
@@ -4705,11 +4709,10 @@ function describeGatewayApi(
   const startNode = getGatewayNodes(document).find((node) => getGatewayNodeKind(node) === 'start');
   const startConfig = getGatewayNodeConfig(startNode);
   const meta = isRecord(document.meta) ? document.meta : {};
-  const taskType = firstString(meta, ['taskType']) ?? firstString(ref.raw, ['taskType']);
+  const taskType = firstString(ref.raw, ['taskType']);
   const requestBodyType =
     firstString(meta, ['requestBodyType']) ?? firstString(ref.raw, ['requestBodyType']);
-  const configuredMethod = firstString(startConfig, ['httpMethod', 'method']);
-  const method = normalizeHttpMethod(configuredMethod) ?? methodFromTaskType(taskType);
+  const method = gatewayMethodFromTaskType(taskType);
   const routePath =
     firstString(startConfig, ['path', 'routeUrl', 'url']) ??
     firstString(meta, ['routeUrl']) ??
@@ -4725,26 +4728,17 @@ function describeGatewayApi(
   };
 }
 
-function methodFromTaskType(taskType: string | undefined): ApiHttpMethod {
-  const normalized = normalizeString(taskType)?.toUpperCase();
-  if (normalized === 'P') return 'POST';
-  if (normalized === 'U') return 'PUT';
-  if (normalized === 'D') return 'DELETE';
-  return 'GET';
-}
-
-function normalizeHttpMethod(value: unknown): ApiHttpMethod | undefined {
-  const normalized = normalizeString(value)?.toUpperCase();
-  return normalized && API_METHODS.has(normalized) ? (normalized as ApiHttpMethod) : undefined;
-}
-
 function normalizeRoutePath(value: string): string {
   const trimmed = normalizeString(value) ?? '/';
   return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }
 
-function inferApiRequestRoot(method: string, requestBodyType: string | undefined): ApiRequestRoot {
-  if (method.toUpperCase() === 'GET') return 'query';
+function inferApiRequestRoot(
+  method: string | null,
+  requestBodyType: string | undefined,
+): ApiRequestRoot {
+  if (method === null) return null;
+  if (method === 'GET' || method === 'DELETE') return 'query';
   if (normalizeString(requestBodyType)?.toLowerCase() === 'query') return 'query';
   return 'body';
 }
@@ -4830,20 +4824,23 @@ function validateArtifactInput(
 ): LocodeArtifactValidationIssue[] {
   const issues: LocodeArtifactValidationIssue[] = [];
   if (artifact.fileType === 'api') {
-    const invalidTarget =
-      artifact.fileId !== undefined && !isGatewayApiId(artifact.fileId)
-        ? '/fileId'
-        : artifact.content?.id !== undefined && !isGatewayApiId(artifact.content.id)
-          ? '/content/id'
-          : undefined;
-    if (invalidTarget) {
-      issues.push({
-        artifactIndex,
-        severity: 'error',
-        code: 'LOCODE_API_ID_INVALID',
-        target: invalidTarget,
-        message: `API id must be a non-empty stable ID of at most ${GATEWAY_API_ID_MAX_LENGTH} characters without surrounding whitespace. Preserve existing identities.`,
-      });
+    for (const [target, id] of [
+      ['/fileId', artifact.fileId],
+      ['/content/id', artifact.content?.id],
+    ] as const) {
+      if (id === undefined) continue;
+      try {
+        normalizeGatewayApiId(id);
+      } catch {
+        issues.push({
+          artifactIndex,
+          severity: 'error',
+          code: 'LOCODE_API_ID_INVALID',
+          target,
+          message: `API id must be a string of at most ${GATEWAY_API_ID_MAX_LENGTH} characters after trimming.`,
+        });
+        break;
+      }
     }
   }
   if (!isArtifactFileType(artifact.fileType)) {
