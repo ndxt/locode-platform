@@ -2,6 +2,8 @@
 
 更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、5未通过、1环境受阻、12未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
+后续按“实施收尾→集中验收→问题清单→逐项改进”推进；当前反复未通过问题及 null 简化讨论见[验收问题清单](acceptance-issues.md)。FB03 Mini 第二次 trial 的原生保存和空表返回已证，但模型结束后的非空资格检查返回 `[null]`，因此仍未通过。旧失败及 20 格分母保持，未启动第三次 trial。
+
 ## 冻结范围与验收口径
 
 冻结输入为代码目录中的 [10 项任务](../../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch-cases.json)，SHA256：`274f3a90343377c96e2ccc811b863b3d9ac29b2dbe09889a4f31f2e20bb30178`。任务与失败反例没有因执行结果删减。运行及 grader 说明见 [first-batch.md](../../../../locode-www/vendor/claude-lib/test/agent-evaluation/first-batch.md)。
