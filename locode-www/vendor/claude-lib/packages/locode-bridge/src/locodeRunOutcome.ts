@@ -24,7 +24,7 @@ export async function readLocodeRunOutcome(
     );
   if (latestUser && !Number.isFinite(latestUser.createdAt)) return;
   const runs = await recorder.listRuns({ sessionId, projectId, newestFirst: true, limit: 100 });
-  const run = runs.find(
+  const currentRuns = runs.filter(
     (value) =>
       value.sessionId === sessionId &&
       value.projectId === projectId &&
@@ -32,6 +32,14 @@ export async function readLocodeRunOutcome(
       value.runId === value.rootRunId &&
       (!latestUser || Date.parse(value.startedAt) >= latestUser.createdAt!),
   );
+  // A refused concurrent submission can start after the owner but finish before it.
+  // Keep an active owner pending; otherwise restore the most recently ended run.
+  const run =
+    currentRuns.find((value) => value.status === 'running') ??
+    currentRuns.sort(
+      (left, right) =>
+        Date.parse(right.endedAt ?? right.startedAt) - Date.parse(left.endedAt ?? left.startedAt),
+    )[0];
   if (!run || run.status === 'running' || !run.endedAt) return;
   const events = await recorder.listEvents({
     runId: run.runId,
