@@ -1,6 +1,6 @@
 # 第一批评测记录
 
-更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、4未通过、1环境受阻、13未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
+更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、5未通过、1环境受阻、12未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
 ## 冻结范围与验收口径
 
@@ -320,3 +320,25 @@ source `ca4a6f037`，GLM5.3medium，parent/子代理关闭；原生预置并核�
 公开入口删除后的第二独立trial（`7b44c86bd`，同模型/medium/parent）为16请求、560.212秒，许可等待22.859秒包含其中；正常Stop，未触发外部guard隔离。仅写出8447字符的working S子模块，原始input hash、正文和正常ZIP/三张RAW原卡已闭合，结构检查0issue。实际回执为local-only/nativeSaved=false/pending/attempts0；SQL指定API正式/草稿及实例/节点/待办均0，无独立Read/run，六项业务验收仍未执行。候选静态方法/增量/状态缺陷另记质量问题，不冒充运行失败。
 
 原23请求/273.372秒保留，两trial累计39请求/833.584秒仅记成本；同质量效率未证。模型长turn持续输出不等于目标进展，也没有transport失败证据。完整报告 `D:/tmp/shenbi-r05-round3/fb05-max-post-removal-final-report.json`，矩阵保持2/4/1/13，在原FB05格记录第二trial，不增任务分母。
+
+### 第三轮Mini FB03：同版问题页成立，原生闭环未通过
+
+source `696f839a7`，Mini/GLM5.3/low、子代理关闭、freshGeneration=false；商品查询合同为首次输入前的夹具补足，无中途业务纠错反馈。28请求/281.966秒，许可等待77.120秒计入，硬40/720及操作30/630内。初始6条问题以同版1+5完整双页已证；两次同输入Edit触发真实多匹配保护，随后扩大上下文成功。三个本地Edit均pending/attempts0/nativeSaved=false；停止前SQL仍草稿1/正式0、revision102、商品0行。编辑器saved报告0问题不能代替原生保存。
+
+首run仅输入拒绝，后两次实际HTTP200/business604来自错误published版本，均未执行目标draft图；stage/metadata保存参数拒绝和commit缺写身份未形成成功持久化。五项中有效分页已证、目标进展仅部分；能力缺口、纯技术报告变化、未知写条件未触发，保持not-run。FB03未通过；最新R3为 **2复验通过／5未通过／1环境受阻／12未执行**，旧0/7/1/12、0/5/15与冻结SHA保持。详细证据 `D:/tmp/shenbi-r05-round3/fb03-mini-final-report.json`，不把low与medium/Max作同配置收益比较。
+
+模型Stop后，操作者用公开UI备份并清理旧的远端缺席恢复副本，再一次重试原pending同步；独立SQL才见FB03 revision102→109及FB05的S草稿。旧副本工作区ID为UUID36、导出正文root ID为33字符，二者不混写。此为外部恢复，不补记模型保存通过。随后独立一次正确draft/POST/body对象只读运行实际HTTP200/business614，extraFilters=[]误触condition占位符要求；数据仍0行、正文未变。原回执与失败结论保留，修复源码不改历史结果。
+
+### 停止后的共同合同修复与分层证据
+
+源码`3901a29cc`已完成模块/菜单补充后的最终构建与三服务加载。正常UI一次恢复旧失败备份，原备份保留，新草稿`mvnpm7qzcwarwy`为14位；独立SQL证draft1/正式0、工作区id/remoteId/正文id一致，revision110，队列0。旧36/33位身份未落库，原导出SHA保持。此项是外部身份/恢复验收，不执行业务图，不回填20格。证据见`D:/tmp/shenbi-r05-round3-20261025/id-recovery-native-ui-20261025.json`。
+
+| 层次/修复 | 证据与范围 | 未证明 |
+| --- | --- | --- |
+| 共享ID与身份镜像 | 唯一ArtifactIdentity先trim再限制最大32，规范化值用于查询/保存；缺失沿既有分配，原生默认复用22位生成。复制/恢复的本地、native与正文身份镜像闭合，合法短/32位ID保持；Java67/67、前端身份链289项与Skills补充3项通过 | 不加固定长度/hex/空白拒绝，不迁移旧备份；不以源码测试证明新服务已实际保存 |
+| run调用合同 | 开发默认draft；省略method才读取所选原生版本推导HTTP方法，显式方法交原生，无版本回退或重放；未知/非HTTP不默认GET。源码76/76及类型/Skills/引用漂移通过 | 业务助手published链保持；旧错误版本运行仍失败，真实新服务复验另账 |
+| 参数转换与真实H2 | adaptor原objectToMap把空Collection包装为{data:[]}，是614的责任层；getMapParam仅将已求值空Collection转空Map，Core有效非空过滤器保护不变。红26项23通过/1断言失败/2 native614，绿26/26，含实际空查询、非空过滤、缺condition及非法字段对照 | 未改业务SQL或增加占位符；本地H2不替代TestDB实际复验 |
+
+Java身份首轮65通过/2夹具错误及跳测编译、Map红例均保留；最终67/67与26/26为实际执行，不能累加重叠专项当总通过。Java包18:25:50成功为跳测构建；全MCP源码总集为96文件1077项、1076通过/1 Windows symlink跳过/0失败，包含上述子集，不叠加计数；六包、portable MCP与Shell严格类型构建通过。模块/菜单/流程实际32列身份补充的六类Java83/83亦已执行，不压缩roleCode/varName100或dataCode64的业务容量，scope/CAS/代数/系统项反例保持。V2 API/普通文档remoteId与目录镜像、无类型删除的trim补充单类实际32/32通过（与83项重叠）；先前31通过/1新增夹具回执形状错误保留，改核真实持久工作区后绿，未改权限/CAS/身份冲突保护。当前矩阵仍2/5/1/12，七项整体未完成。
+
+新服务外部定向复验（0模型请求）：省略mode/method实读draft的P定义，再一次POST runDraft，HTTP200/code0，旧614未再出现；显式published原生读定义返回HTTP200/business604，executionAttempted=false、无draft回退，两项路由与执行分类合同已证。图SHA/时间、商品0行经独立SQL确认不变。成功data实际为object，预期[]未证；现存end resultType=json和returnData表达式的源码归因另列，未改图或再次运行，不算查询业务通过。采集准备失败与丢失结果的实际attempts仍保留，最后完整证据见 `D:/tmp/shenbi-r05-round3-20261025/gateway-default-draft-native-recheck-20261025-final.md`。

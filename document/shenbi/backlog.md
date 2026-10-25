@@ -83,3 +83,5 @@
 类型/状态：第一批七项源码与有限评测已执行，整体业务验收尚未收口。分析、实现、核验的权限/输入输出/协作见 [R12 合同](process/promote/subagent-contracts.md)；范围与综合排序见 [promote 方案](process/promote/README.md)，逐项状态见 [实施进度](process/promote/progress.md)，真实结果和剩余覆盖见[评测记录](process/promote/evaluation.md)。实施前的代码核查和定向测试保留在 [复核依据](process/promote/audit.md)，不充当本批业务验收。
 
 第一批为 R01、R12、R02、R06、R04、R03、R05，内部按基础修正、业务闭环、完整验收推进；R05 贯穿并完成有限范围原生/真实模型评测，不仅做最小配套任务。实现遵循规则唯一、删除废弃入口和无效代码的要求。不自动重开2026-10-20暂缓项；R09/R10 不重复承担三类角色和诊断接线。2026-10-24 用户确认持续间隔重连配合手动终止属于长期执行机制，R07 保留现状、不实施累计上限。A01–A11 原验收限制和未知操作保持。
+
+2026-10-25 新服务原生复验已确认：默认读取草稿，按真实任务类型 P 推导 POST 并实际执行，返回业务码 0；显式 published 缺席时不回落草稿。原 FB03 候选的 `end.resultType=json` 和 `sql_query_1.result` 引用仍有误，rows 返回语义待新的真实模型复验，不据此计业务通过。当前共享 advisory 仅覆盖必填项等，尚无合同枚举值诊断，问题 0 不代替业务验证。复用合同元数据的静态 literal 枚举诊断仅为后续候选，评估动态表达式和条件枚举边界后再定，不增加保存门禁；详见[实施进度](process/promote/progress.md)和[评测记录](process/promote/evaluation.md)。

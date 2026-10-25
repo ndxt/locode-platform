@@ -30,7 +30,7 @@
 
 typed API writer 工单固定 create/edit、目标 ID/名称/module、HTTP method/route、完整请求响应描述。工单 `contract.parameters` 必须映射原生 `extProps.params`，不能写成不存在的 `extProps.parameters`；Swagger 文档与正式 MCP 入出参合同分别维护。
 
-API 稳定 ID 受原生存储容量限制为非空、无首尾空白且不超过 32 字符；原生默认分配 UUID22，但不是固定 22 位格式。共享 Schema、工作副本写入、工单/暂存和后台保存使用同一容量约束，非法 ID 写前拒绝，不截短或替换现有身份；图节点 ID 不受此 API 身份规则约束。
+API、普通文档和模块等原生32字符列的身份先去首尾空白，再检查最长32字符；不要求UUID32、十六进制、恰好22位或其他固定格式。查重、scope定位、保存与读回使用同一规范化值。缺失身份沿创建路径分配，常规生成使用既有短ID策略；生成长度与接收上限分开。新副本同步其API根ID或流程根ID/flowCode，原备份与既有身份保留，不截短旧ID。操作/事务身份独立；较长业务代码、图节点和业务JSON字段按各自合同处理。
 
 专用 writer 保留真实目标身份、工单输入输出、原生依赖基线和原子 CAS，提交结果附共享 validator 的 diagnostics，按需修复。诊断继续 advisory，不以固定 validate/diff 成功戳或三次提交额度控制交付；有 accepted 提交且实际文件仍是该版只证明局部交付，实际运行及业务结果另验。
 

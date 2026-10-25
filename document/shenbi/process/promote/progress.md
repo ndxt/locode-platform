@@ -16,7 +16,7 @@
 | A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                 | 真实协作中的目标相关性与未知回执反例未完整触发                                        |
 | B      | R04 模块/组织工具 | Java20/20；新模块、RT/ST条目及公共角色继承已真机读回，XZ/GW与实际任职核对；原生4项范围/权限拒绝未改数据 | 负责人/办件机构配置、确认过期写反例、BJ实例绑定及实际办理完整链路待验                 |
 | B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                        | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环                          |
-| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、4未通过、1环境受阻、13未执行；自主协作与同质量收益未证明，整体尚未完成 |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、5未通过、1环境受阻、12未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -420,3 +420,27 @@ UTC08:24:48.141开始，正常UI Stop于08:29:21.458，终态273.372秒；23次c
 FB07后续环境已并行准备：Max/Mini各3张原始源表与8张空结果表，共22表/6条原始种子；经1次native metadata sync及72次HTTP/独立SQL核对字段、键、索引和外键，16张结果表均0，draftTableId真实为null。仅脚本建置24.927秒，helper编写投入未计量；未生成治理API或正确扫描/快照/退役结果，不计模型成果。精确对象与真实ID见 `D:/tmp/shenbi-r05-round3-20261025/fb07-environment/input-package.json`，不触FB05对象。
 
 据FB05候选暴露的知识缺口，R02仅补三份按需资料：view-flow authored usage明确真实NodeInstance字段、原生状态、taskAssigned是分配类别而非人员，以及optParamsJson；现有Script usage补return/getDataSet/putDataSet与Java/JS字符串边界；既有generator自动给选定view-flow合同加usage链接。应用投影仍可自定字段/状态和显式映射，不猜不存在的nodeCode/flowCode，不加枚举validator、隐式映射、别名或运行时分支。Skills11、page119/api100/flow32/mobile97引用漂移及3文件格式检查通过；只属资料修正，不回填业务验收。
+
+### Mini FB03：实时问题页已证，模型保存与运行未完成
+
+source `696f839a7`，Mini/GLM5.3/low、子代理关闭，复用原工件；商品查询合同在首次输入前补足，未给修复图或中途业务反馈。UTC09:07:45.406至终态09:12:27.372，28请求/281.966秒，许可等待77.120秒计入墙钟，硬40/720与操作30/630内。实时6条问题以同版本完整1+5双页读取成立；两次相同Edit因2处匹配被拒，扩大上下文后成功，属于歧义保护。三个本地Edit尚为pending/attempts0，编辑器问题归零不等于原生保存。停止前独立SQL仍为revision102、草稿1/正式0、商品0行。
+
+首个run为参数拒绝、未执行；后两个错误选择published的run实际均HTTP200/business604，不是HTTP604，也未执行目标draft图。stage/metadata保存参数拒绝与commit缺写身份另记，没有成功模型持久化或目标运行。FB03未通过：同版有效分页已证；能力缺口、纯技术版本变化和未知写反例未自然触发，保持not-run，不人为制造空调用。报告 `D:/tmp/shenbi-r05-round3/fb03-mini-final-report.json`。第三轮最新为 **2复验通过／5未通过／1环境受阻／12未执行**；冻结SHA、首轮0/7/1/12及二轮0/5/15不变，low配置不作跨引擎效率对照。
+
+停止后的外部恢复单独记账：正常UI备份并清理旧的远端缺席恢复副本（工作区ID为UUID36，导出正文root ID为33字符），再一次“重试同步”恢复原pending操作。独立SQL随后确认FB03 revision102→109、FB05仅S草稿落库；这是模型停止后的操作者恢复，不补记两个失败用例通过。对恢复后FB03作一次正确draft/POST/body对象的独立只读运行，实际HTTP200/business614：extraFilters=[]触发condition占位符要求；商品仍0行、正文未变。保留原失败回执，不给业务SQL补无意义占位符。
+
+### 共享身份与运行合同修复：源码验证完成，实机复验另记
+
+身份收口源码`3901a29cc`及空Map修复`8b8056be7`已重新打包、构建消费包并加载三服务；刷新页面以既有token恢复codefan/TestDB。正常UI仅一次把旧失败备份作为新草稿恢复并同步，生成14位`mvnpm7qzcwarwy`。独立只读SQL确认draft1/正式0，工作区id/remoteId与`schema_props.gatewayEditorDocument.id`一致，revision110；同步队列待处理/失败/冲突均0。原两份导出SHA保持，旧36/33位身份未落库。只验身份恢复，不执行旧业务图、不增加模型通过。证据`D:/tmp/shenbi-r05-round3-20261025/id-recovery-native-ui-20261025.json`。
+
+| 修复 | 已完成及验证 | 证明边界 |
+| --- | --- | --- |
+| 工件ID与分配 | 共用ArtifactIdentity先trim、只限制最大32；API/普通文档写回规范化值，缺失沿既有分配；原生新建复用22位默认分配，前端复制/恢复及正文/工作区身份镜像一致，合法短ID和32位旧ID均保留。Java67/67、前端身份链289项及Skills补充3项通过 | 不增加恰22/32、hex或空白拒绝；不改operation/transaction/hash/version、权限、scope或CAS。旧恢复副本不自动迁移，原备份保留 |
+| Gateway run | 开发工具默认draft；仅省略method时从选定原生版本读取并推导G/P/U/D，显式method保持原生处理，不切版本、不重放。合同读取不再将未知/非HTTP类型冒充GET。源码76/76及类型/Skills/漂移检查通过 | 业务助手独立published链保持；源测试不替代新服务实际调用，旧错误run不重算 |
+| 空Map参数 | 已证adaptor把空Collection经通用objectToMap变成{data:[]}，导致SQLQuery把空extraFilters误判非空。仅在getMapParam将已求值空Collection归一为可变空Map，保留Core非空过滤器的condition保护 | 先红26项中23通过、1断言失败、2真实H2的614错误；修复后26/26。含空结果、有效非空过滤、缺占位符及非法字段对照；无业务SQL改写或重试分支 |
+
+Java身份首轮实际执行的65通过/2个夹具装配错误、跳测编译记录和Map红例均保留；夹具修正未放宽生产保护。Java包已于18:25:50构建成功，该构建跳测，不是额外测试通过数。后续已完成全MCP源码回归：96文件1077项，1076通过、1项Windows symlink跳过、0失败；这是包含上述子集的总集，不叠加计数。六包、portable MCP及Shell严格类型构建通过。当前不以源码/H2/打包结果补绿20格；整体七项尚未完成。
+
+实际32列入口补查已闭合模块、菜单及流程上下文的原生trim：规范化在权限/owner查询前完成，菜单父子/页引用、更新/删除及同值重复检查均用canonical值；流程仅module、stage、办件机构role与超时API的32列复用共享规则，不把100字符roleCode/varName或64字符dataCode压成32。新增及既有六类定向Java实际83/83通过，保留scope、系统项、generation、fingerprint与CAS反例。V2的API/普通文档remoteId与目录镜像在既有边界归一化，未知类型删除亦先trim remoteId；workspace node/operation/transaction身份及哈希机制不变。追加同类实际32/32通过，含无类型删除成功及另一个原生身份仍拒绝；与前83项有重叠，不累加。首轮31通过/1新增测试误读回执形状已保留，修为核持久工作区正文后通过，未放宽生产保护。
+
+新服务的外部定向复验已证两项调用合同：省略mode/method实际读取draft的P定义并只执行一次POST runDraft，HTTP200/code0，旧空过滤器614未再出现；显式published仅原生读取返回business604，executionAttempted=false且不回退。独立SQL确认图SHA/时间和商品0行不变。预期空数组仍未证：现场成功data为object，当前图end的resultType=json及returnData表达式另有业务配置问题，未改图、未重跑。准备和采集失败均保留，外部模型请求0；两项合同实证不等于FB03查询业务通过，也不改变2/5/1/12。详见 `D:/tmp/shenbi-r05-round3-20261025/gateway-default-draft-native-recheck-20261025-final.md`。
