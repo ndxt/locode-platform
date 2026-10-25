@@ -350,3 +350,5 @@ Max/Mini 复用原工具 effects 中的 workspaceWriteTargets、委派范围与�
 实际 source 反例发现 Bridge 的绝对路径未折叠点段，`/workspace/实现区/../域外.api.json` 经过最终 scoped atomic write 仍能创建域外文件。两处绝对分支现只复用已有 normalizeSegments；相对、/workspace 与原生报告根路径的中文合法路径仍可直接使用，不添加 ID 别名。红例含最终写成功及两引擎到达许可，修后均在许可/handler/lease 前拒绝。
 
 最终四文件 source 回归 **140/140**（scope admission28、真实Adapter40、FileTools52、managed delegation20），含 Move 双端、相邻前缀、三种点段越界、取消、合法许可与并发 CAS、未知目标最终拒绝、只读观察。Core/Pi/Bridge noEmit、7文件 ESLint/格式及 owned diff 通过。日志 `D:/tmp/shenbi-scope-final-*-20261025.log`，红例与实施报告 `D:/tmp/shenbi-scope-permission-order-implementation-20261025.md`。只作源码修复证据，下一模型及实际加载另记，不改旧范围拒绝或预算成本。
+
+统一构建九包及 i18n/Agent API 均成功、exports smoke 通过。随后完整 Shell strict 检查发现 scoped adapter 显式给可选方法赋 undefined；仅在已有成员存在时添加它们，不放宽 Adapter 类型。独立 exactOptionalPropertyTypes/noUncheckedIndexedAccess 红→绿，scope28/28及单文件 Lint/格式通过；完整 Shell 再核与最终加载另记。

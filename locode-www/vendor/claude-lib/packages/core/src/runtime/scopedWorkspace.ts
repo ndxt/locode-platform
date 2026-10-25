@@ -87,11 +87,13 @@ export async function createScopedWorkspaceAdapter(
   };
 
   return {
-    capabilities: workspace.capabilities,
-    resolveFileIdentity: workspace.resolveFileIdentity?.bind(workspace),
+    ...(workspace.capabilities ? { capabilities: workspace.capabilities } : {}),
+    ...(workspace.resolveFileIdentity
+      ? { resolveFileIdentity: workspace.resolveFileIdentity.bind(workspace) }
+      : {}),
     cwd: () => workspace.cwd(),
     resolvePath: (path, base) => workspace.resolvePath(path, base),
-    isSamePath: workspace.isSamePath?.bind(workspace),
+    ...(workspace.isSamePath ? { isSamePath: workspace.isSamePath.bind(workspace) } : {}),
     stat: workspace.stat.bind(workspace),
     readTextRange: workspace.readTextRange.bind(workspace),
     readTextWithMetadata: workspace.readTextWithMetadata.bind(workspace),
