@@ -3,6 +3,7 @@ import type { RuntimeTool, ToolExecutionResult } from '../tools/types.js';
 import { toolCallDiagnosticHash } from '../adapters/modelErrors.js';
 import { randomUUID } from './ids.js';
 import type { BatchProgress } from './batchProgress.js';
+import type { AgentStreamEvent } from '../protocol/events.js';
 
 const FAILURE_LIMIT = 3;
 const UNCHANGED_READ_LIMIT = 5;
@@ -92,12 +93,273 @@ export class ToolLoopGuard {
 
   constructor(private readonly now: () => number = Date.now) {}
 
+  private readonly observationPaths = new Map<
+    string,
+    'declared-target' | 'operation-target' | 'dependency'
+  >();
+  private readonly observationAliases = new Map<string, string>();
+  private readonly observationEvidence = new Map<string, string>();
+  private readonly observations = {
+    calls: 0,
+    toolInvoked: 0,
+    notInvoked: 0,
+    activity: { read: 0, write: 0, bookkeeping: 0, other: 0, deferred: 0 },
+    evidence: { new: 0, repeated: 0, technicalOnly: 0, unknown: 0, none: 0 },
+    relation: { registered: 0, not_registered: 0, unknown: 0, unscoped: 0 },
+    targetSources: { 'declared-target': 0, 'operation-target': 0, dependency: 0 },
+    failures: {
+      capability: 0,
+      context: 0,
+      permission: 0,
+      parameter: 0,
+      source_read: 0,
+      unknown_receipt: 0,
+      business: 0,
+      unknown: 0,
+    },
+    last: undefined as
+      | (ToolLoopObservation & {
+          targetSources: string[];
+          failureClass?: string;
+          toolInvoked: boolean;
+        })
+      | undefined,
+  };
+
+  /** Explicit context references are dependencies, never inferred goals. */
+  declareObservationDependencies(paths: readonly string[]): void {
+    for (const path of paths) this.addObservationPath(path, 'dependency');
+  }
+
+  /** Per-run diagnostics; idle resets and progress never clear these counters. */
+  getObservations() {
+    const value = this.observations;
+    return {
+      ...value,
+      activity: { ...value.activity },
+      evidence: { ...value.evidence },
+      relation: { ...value.relation },
+      targetSources: { ...value.targetSources },
+      relationMeaning:
+        'registered matches an explicit target, operation target or dependency; unmatched is not semantic irrelevance',
+      failures: { ...value.failures },
+      ...(value.last
+        ? { last: { ...value.last, targetSources: [...value.last.targetSources] } }
+        : {}),
+    };
+  }
+
+  /** Actual file activity provides operation targets without diagnostic filesystem I/O. */
+  recordWorkspaceEvent(event: AgentStreamEvent): void {
+    if (
+      event.type === 'file_write_applied' ||
+      event.type === 'file_edit_applied' ||
+      (event.type === 'file_delete_applied' && !event.isDirectory)
+    ) {
+      this.addObservationPath(event.filePath, 'operation-target');
+    } else if (event.type === 'file_move_applied' && !event.sourceIsDirectory) {
+      this.addObservationPath(event.sourcePath, 'operation-target');
+      this.addObservationPath(event.destinationPath, 'operation-target');
+    } else if (event.type === 'subagent_event') this.recordWorkspaceEvent(event.event);
+  }
+
+  /** Passive only: no reads, goal inference, permission changes or progress-counter resets. */
+  recordObservation(
+    call: RuntimeToolCall,
+    result: ToolExecutionResult,
+    tool?: Pick<RuntimeTool, 'effects'>,
+    context: { toolInvoked: boolean; deferred?: boolean; reason?: 'unavailable' | 'input' } = {
+      toolInvoked: true,
+    },
+  ): ToolLoopObservation {
+    const receipt = observationObject(result.data ?? result.content);
+    const input = observationObject(call.input);
+    const file = observationObject(receipt?.file);
+    const ref = observationObject(receipt?.ref);
+    const persistence = observationObject(receipt?.persistence);
+    const strings = (values: unknown[]) =>
+      values.filter((value): value is string => typeof value === 'string');
+    const returnedPaths = strings([receipt?.filePath, file?.path, ref?.path]);
+    const returnedIds = strings([
+      file?.id,
+      ref?.fileId,
+      persistence?.fileId,
+      persistence?.remoteId,
+    ]);
+    const inputIds = strings([input?.fileId]);
+    const inputPaths = strings([input?.file_path, input?.path]);
+    const success =
+      !result.isError &&
+      !result.errorCode &&
+      receipt?.ok !== false &&
+      !receipt?.failurePhase &&
+      !context.deferred;
+    const authoritative = success && (returnedPaths.length > 0 || returnedIds.length > 0);
+    // A native ID may take precedence over an ignored path argument; never mix those identities.
+    const paths = authoritative ? returnedPaths : inputIds.length ? [] : inputPaths;
+    const ids = authoritative ? returnedIds : inputIds;
+    const observed = [...paths, ...ids];
+    if (authoritative) {
+      const known = observed
+        .map((identity) => this.observationAliases.get(identity) ?? observationPathKey(identity))
+        .find((identity) => this.observationPaths.has(identity));
+      if (known) {
+        for (const identity of observed) this.observationAliases.set(identity, known);
+      }
+    }
+    return this.captureObservation(
+      call,
+      result,
+      tool,
+      { ...context, objectPathKnown: paths.length > 0 },
+      observed,
+    );
+  }
+
+  /** Admission failures have no trusted target resolution and do not add idle calls. */
+  recordRejectedObservation(
+    call: RuntimeToolCall,
+    result: ToolExecutionResult,
+    reason: 'unavailable' | 'input',
+  ): ToolLoopObservation {
+    return this.captureObservation(call, result, undefined, { toolInvoked: false, reason }, []);
+  }
+
+  private addObservationPath(
+    path: string,
+    source: 'declared-target' | 'operation-target' | 'dependency',
+  ): void {
+    if (
+      source === 'operation-target'
+        ? typeof path !== 'string' || !path.length
+        : !exactObservationPath(path)
+    )
+      return;
+    const key = observationPathKey(path);
+    const previous = this.observationPaths.get(key);
+    const priority = { 'declared-target': 3, 'operation-target': 2, dependency: 1 };
+    if (!previous || priority[source] > priority[previous]) this.observationPaths.set(key, source);
+    if (this.observationPaths.size > MAX_ENTRIES)
+      this.observationPaths.delete(this.observationPaths.keys().next().value!);
+  }
+
+  private captureObservation(
+    call: RuntimeToolCall,
+    result: ToolExecutionResult,
+    tool: Pick<RuntimeTool, 'effects'> | undefined,
+    context: {
+      toolInvoked: boolean;
+      deferred?: boolean;
+      reason?: 'unavailable' | 'input';
+      objectPathKnown?: boolean;
+    },
+    identities: string[],
+  ): ToolLoopObservation {
+    const receipt = observationObject(result.data ?? result.content);
+    const sources = [
+      ...new Set(
+        identities.flatMap((identity) => {
+          const source = this.observationPaths.get(
+            this.observationAliases.get(identity) ?? observationPathKey(identity),
+          );
+          return source ? [source] : [];
+        }),
+      ),
+    ];
+    const relation = !this.observationPaths.size
+      ? 'unscoped'
+      : sources.length
+        ? 'registered'
+        : context.objectPathKnown
+          ? 'not_registered'
+          : 'unknown';
+    const failed = Boolean(
+      result.isError || result.errorCode || receipt?.ok === false || receipt?.failurePhase,
+    );
+    const kind =
+      call.name === 'TodoWrite'
+        ? 'bookkeeping'
+        : context.deferred
+          ? 'deferred'
+          : failed
+            ? 'failure'
+            : 'new_evidence';
+    const observation: ToolLoopObservation = {
+      toolName: call.name,
+      kind,
+      targetRelation: relation,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+    };
+    const stats = this.observations;
+    stats.calls++;
+    if (context.toolInvoked) stats.toolInvoked++;
+    else stats.notInvoked++;
+    stats.activity[
+      context.deferred
+        ? 'deferred'
+        : call.name === 'TodoWrite'
+          ? 'bookkeeping'
+          : isReadOnly(tool, call.input)
+            ? 'read'
+            : tool?.effects?.workspace === 'write' || tool?.effects?.external === 'write'
+              ? 'write'
+              : 'other'
+    ]++;
+    stats.relation[relation]++;
+    for (const source of sources) stats.targetSources[source]++;
+    let failureClass: keyof typeof stats.failures | undefined;
+    if (failed && !context.deferred) {
+      failureClass = observationFailure(result.errorCode, receipt, context.reason);
+      stats.failures[failureClass]++;
+    }
+    if (failed || context.deferred || call.name === 'TodoWrite') stats.evidence.none++;
+    else {
+      const semantic = this.semanticIdentity([
+        call.name,
+        toolProgressEvidence(call.name, result.data ?? result.content),
+      ]);
+      const raw = this.identity(result.data ?? result.content);
+      if (!semantic || !raw) {
+        stats.evidence.unknown++;
+        observation.kind = 'uncomparable';
+      } else {
+        const previous = this.observationEvidence.get(semantic);
+        if (!previous) stats.evidence.new++;
+        else {
+          observation.kind = 'unchanged_evidence';
+          if (
+            previous !== raw &&
+            (call.name === 'ToolSearch' || call.name === 'mcp__locode_file__problems')
+          )
+            stats.evidence.technicalOnly++;
+          else stats.evidence.repeated++;
+        }
+        this.observationEvidence.set(semantic, raw);
+        if (this.observationEvidence.size > MAX_ENTRIES)
+          this.observationEvidence.delete(this.observationEvidence.keys().next().value!);
+      }
+    }
+    while (this.observationAliases.size > MAX_ENTRIES * 2)
+      this.observationAliases.delete(this.observationAliases.keys().next().value!);
+    stats.last = {
+      ...observation,
+      targetSources: sources,
+      ...(failureClass ? { failureClass } : {}),
+      toolInvoked: context.toolInvoked,
+    };
+    return observation;
+  }
+
   /** Runtime-owned evidence only; todo text and observation times are not work progress. */
   observeTaskProgress(batch: BatchProgress | undefined): void {
     this.taskTargets = new Set(
       batch?.items.flatMap((item) => [item.path, ...(item.dependencies ?? [])]),
     );
     if (!batch) return;
+    for (const item of batch.items) {
+      this.addObservationPath(item.path, 'declared-target');
+      this.declareObservationDependencies(item.dependencies ?? []);
+    }
     const snapshot = this.semanticIdentity(
       batch.items.map((item) => ({
         path: item.path,
@@ -579,4 +841,80 @@ function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined, input: unkno
     effects.external !== 'write' &&
     (effects.workspace === 'read' || effects.external === 'read')
   );
+}
+
+function observationObject(value: unknown): Record<string, unknown> | undefined {
+  if (typeof value === 'string' && value.length <= MAX_IDENTITY_CHARS) {
+    try {
+      value = JSON.parse(value);
+    } catch {
+      return;
+    }
+  }
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+function exactObservationPath(path: unknown): path is string {
+  return (
+    typeof path === 'string' &&
+    path.length > 0 &&
+    !/[*?[\]{}]/.test(path) &&
+    !path.endsWith('/') &&
+    !path.endsWith('\\')
+  );
+}
+
+function observationFailure(
+  code: string | undefined,
+  receipt: Record<string, unknown> | undefined,
+  reason?: 'unavailable' | 'input',
+) {
+  if (
+    reason === 'unavailable' ||
+    ['FILE_PROBLEMS_UNAVAILABLE', 'AGENT_WORKSPACE_CAS_UNAVAILABLE'].includes(code ?? '')
+  )
+    return 'capability';
+  if (
+    reason === 'input' ||
+    ['TOOL_INPUT_SCHEMA_INVALID', 'FILE_PROBLEMS_INPUT_INVALID'].includes(code ?? '') ||
+    receipt?.failurePhase === 'input-validation'
+  )
+    return 'parameter';
+  if (
+    ['PERMISSION_DENIED', 'TOOL_PERMISSION_DENIED', 'AGENT_WRITE_SCOPE_VIOLATION'].includes(
+      code ?? '',
+    ) ||
+    receipt?.failureKind === 'permission'
+  )
+    return 'permission';
+  if (['FILE_PROBLEMS_NOT_FOUND', 'WORKSPACE_FILE_NOT_FOUND'].includes(code ?? ''))
+    return 'context';
+  if (code === 'FILE_PROBLEMS_READ_FAILED' || receipt?.failurePhase === 'contract-read')
+    return 'source_read';
+  const error = observationObject(receipt?.error);
+  const write = observationObject(error?.result);
+  if (
+    code === 'WORKSPACE_COMMIT_UNCERTAIN' ||
+    code === 'FLOW_CONTEXT_WRITE_UNVERIFIED' ||
+    (error?.outcome === 'unknown' &&
+      error.recovery === 'read-before-retry' &&
+      typeof error.operationId === 'string') ||
+    (write?.writeAttempted === true &&
+      write.readback === false &&
+      error?.recovery === 'read-native-context-without-replay') ||
+    (receipt?.status === 'unknown' &&
+      receipt.stageState === 'uncertain' &&
+      typeof receipt.operationId === 'string' &&
+      receipt.nextAction === 'read-original-receipt')
+  )
+    return 'unknown_receipt';
+  if (receipt?.failureKind === 'business') return 'business';
+  return 'unknown';
+}
+
+function observationPathKey(path: string): string {
+  const key = path.replaceAll('\\', '/').replace(/\/+$/, '');
+  return /^[A-Za-z]:\//.test(key) ? key.toLowerCase() : key;
 }

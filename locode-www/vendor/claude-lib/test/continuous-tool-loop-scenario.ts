@@ -173,6 +173,22 @@ export async function verifyContinuousToolLoop(
       }),
     );
     const final = events.filter((event) => event.type === 'result').at(-1)!;
+    const observationSummaries = traces.filter((event) => event.name === 'tool.observations');
+    assert.equal(
+      observationSummaries.length,
+      1,
+      'Each run emits one cumulative observation summary.',
+    );
+    const observationSummary = observationSummaries[0]!.data!;
+    assert.equal(
+      observationSummary.calls,
+      events.filter((event) => event.type === 'tool_result').length,
+    );
+    assert.equal(
+      (observationSummary.relation as { unscoped: number }).unscoped,
+      observationSummary.calls,
+      'Reads, navigation and new evidence cannot invent a task target.',
+    );
     if (mode === 'research' || mode === 'queued-input' || mode === 'file-problems-change') {
       assert.notEqual(final.stopReason, 'task_stalled');
       assert.equal(final.isError, false, JSON.stringify(final));

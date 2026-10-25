@@ -883,12 +883,19 @@ export class PiAgentSession implements AgentSession {
           error instanceof PiPartialTurnError ? error.trace?.modelRequestId : undefined,
       };
     } finally {
+      this.emitTrace(trace, {
+        level: 'info',
+        category: 'tool',
+        name: 'tool.observations',
+        data: this.loopState.toolLoopGuard?.getObservations() ?? {},
+      });
       if (!completedNormally) {
         await this.finalizeFailedRootSubagents(
           trace,
           'Parent ShenBi Mini stream ended before successful completion.',
         );
       }
+      await flushAgentTrace(this.runtimeOptions.adapters.trace);
       this.sending = false;
       this.runAbortController = undefined;
       this.loopState.activatedToolNames.clear();
@@ -1221,7 +1228,10 @@ export class PiAgentSession implements AgentSession {
             level: 'warn',
             category: 'tool',
             name: `loop.${loop.action}`,
-            data: { callsWithoutProgress: loop.callsWithoutProgress },
+            data: {
+              callsWithoutProgress: loop.callsWithoutProgress,
+              observations: loopGuard.getObservations(),
+            },
           });
           if (loop.action === 'stalled')
             throw Object.assign(new Error(loop.message), { code: 'AGENT_TASK_STALLED' });
@@ -1728,6 +1738,11 @@ export class PiAgentSession implements AgentSession {
         isError: true,
         errorCode: 'PI_TOOL_UNAVAILABLE',
       };
+      (state.toolLoopGuard ??= new ToolLoopGuard()).recordRejectedObservation(
+        call,
+        missing,
+        'unavailable',
+      );
       yield {
         type: 'tool_result',
         toolUseId: call.id,
@@ -1843,6 +1858,7 @@ export class PiAgentSession implements AgentSession {
           result = step.value;
           break;
         }
+        loopGuard.recordWorkspaceEvent(step.value);
         if (step.value.type !== 'tool_use_start' && step.value.type !== 'tool_result') {
           if (step.value.type === 'permission_request') {
             const permissionTrace = createAgentTraceContext({
@@ -1918,6 +1934,10 @@ export class PiAgentSession implements AgentSession {
     if (options.depth === 0) {
       result = await this.finalizeBatchToolResult(call, result, state, options.signal);
     }
+    loopGuard.recordObservation(call, result, tool, {
+      toolInvoked: executed,
+      deferred: Boolean(deferred),
+    });
     const guarded = deferred ?? loopGuard.after(call, result, tool);
     result = guarded.result;
     if (guarded.diagnostic) {
@@ -1925,7 +1945,11 @@ export class PiAgentSession implements AgentSession {
         level: 'warn',
         category: 'tool',
         name: `loop.${guarded.diagnostic.action}`,
-        data: { toolName: call.name, ...guarded.diagnostic },
+        data: {
+          toolName: call.name,
+          ...guarded.diagnostic,
+          observations: loopGuard.getObservations(),
+        },
       });
     }
     result = this.applyToolResultBudget(
@@ -2155,7 +2179,10 @@ export class PiAgentSession implements AgentSession {
           execution.run.writeScopes,
           childController.signal,
         );
+        const childGuard = new ToolLoopGuard();
+        childGuard.declareObservationDependencies(execution.context.referencedPaths ?? []);
         const childState: PiLoopState = {
+          toolLoopGuard: childGuard,
           agentId,
           activatedToolNames: new Set(),
           allowedTools: input.allowedTools ?? definition.tools,
@@ -2347,6 +2374,12 @@ export class PiAgentSession implements AgentSession {
             error: toAgentTraceError(permissionTimeoutError ?? error),
           });
         } finally {
+          this.emitTrace(childTrace, {
+            level: 'info',
+            category: 'tool',
+            name: 'tool.observations',
+            data: childState.toolLoopGuard?.getObservations() ?? {},
+          });
           execution.reportMetrics(
             childState.executionMetrics ?? createPiSubagentMetrics(),
             childState.executionUsage,
@@ -2578,7 +2611,12 @@ export class PiAgentSession implements AgentSession {
     const toolName = error instanceof ToolInputAdmissionError ? error.toolName : 'model-tool-input';
     const errorCode = stableRuntimeErrorCode(error);
     const content = toolInputRejectionMessage({ message: errorMessage(error) });
-    const decision = (state.toolLoopGuard ??= new ToolLoopGuard()).after(
+    (state.toolLoopGuard ??= new ToolLoopGuard()).recordRejectedObservation(
+      { id: trace.toolUseId ?? 'input-rejected', name: toolName, input },
+      { isError: true, errorCode, content },
+      'input',
+    );
+    const decision = state.toolLoopGuard.after(
       { id: `rejected_${randomId()}`, name: toolName, input: { errorCode, diagnostic } },
       { isError: true, errorCode, content },
       { effects: { workspace: 'none' } },

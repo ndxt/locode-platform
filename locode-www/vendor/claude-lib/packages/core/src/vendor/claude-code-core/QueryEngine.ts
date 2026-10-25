@@ -141,6 +141,7 @@ export interface QueryEngineOptions {
   agentPrompt?: string;
   toolFilter?: (tool: RuntimeTool) => boolean;
   writerScopes?: string[];
+  observationDependencies?: string[];
 }
 
 export class QueryEngine {
@@ -154,6 +155,7 @@ export class QueryEngine {
   private readonly agentPrompt?: string;
   private readonly toolFilter?: (tool: RuntimeTool) => boolean;
   private readonly writerScopes: string[];
+  private readonly observationDependencies: string[];
   private readonly executionMetrics: SubagentRunMetrics = createSubagentRunMetrics();
   private readonly executionUsage: Record<string, number> = {};
   private readonly resourceReadKeys = new Set<string>();
@@ -177,6 +179,7 @@ export class QueryEngine {
     this.parentToolUseId = options.parentToolUseId;
     this.agentPrompt = options.agentPrompt;
     this.writerScopes = options.writerScopes ?? [];
+    this.observationDependencies = options.observationDependencies ?? [];
     this.userInputQueue = new DurableUserInputQueue({
       sessionId: this.container.sessionId,
       engineId: 'claude',
@@ -247,6 +250,7 @@ export class QueryEngine {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
     this.toolLoopGuard = new ToolLoopGuard();
+    this.toolLoopGuard.declareObservationDependencies(this.observationDependencies);
     this.activatedToolNames.clear();
     this.batchTargets.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
@@ -372,6 +376,14 @@ export class QueryEngine {
       await this.persistTranscript();
       return message;
     } finally {
+      emitAgentTrace(this.container.adapters.trace, {
+        source: 'core.runtime',
+        level: 'info',
+        category: 'tool',
+        name: 'tool.observations',
+        context: this.activeTrace ?? runTrace,
+        data: this.toolLoopGuard.getObservations(),
+      });
       if (deadlineTimer !== undefined) clearTimeout(deadlineTimer);
       const budgetError = this.sendBudget?.error;
       this.sendBudget = undefined;
@@ -583,7 +595,10 @@ export class QueryEngine {
               category: 'tool',
               name: `tool.loop.${loop.action}`,
               context: turnTrace,
-              data: { callsWithoutProgress: loop.callsWithoutProgress },
+              data: {
+                callsWithoutProgress: loop.callsWithoutProgress,
+                observations: this.toolLoopGuard.getObservations(),
+              },
             });
             if (loop.action === 'stalled') {
               await this.persistTranscript();
@@ -1351,6 +1366,9 @@ export class QueryEngine {
         agentPrompt: definition.prompt,
         toolFilter: childToolFilter,
         writerScopes: execution.run.writeScopes,
+        ...(execution.context.referencedPaths
+          ? { observationDependencies: execution.context.referencedPaths }
+          : {}),
       });
       let phaseBeforeToolResult: SubagentRunMetrics['phase'] | undefined;
       const reportLiveMetrics = (event?: AgentStreamEvent) => {
@@ -2090,6 +2108,11 @@ export class QueryEngine {
     if (this.policyTools().some((tool) => tool.name === error.toolName))
       this.activatedToolNames.add(error.toolName);
     const content = toolInputRejectionMessage(error);
+    this.toolLoopGuard.recordRejectedObservation(
+      { id: trace.toolUseId ?? 'input-rejected', name: error.toolName, input },
+      { isError: true, errorCode: error.code, content },
+      'input',
+    );
     const decision = this.toolLoopGuard.after(
       {
         id: createMessageId('rejected'),
