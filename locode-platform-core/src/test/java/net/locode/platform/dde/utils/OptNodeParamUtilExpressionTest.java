@@ -311,4 +311,34 @@ class OptNodeParamUtilExpressionTest {
         assertInstanceOf(Number.class, actual);
         assertEquals(expected, ((Number) actual).doubleValue(), 0.0001);
     }
+    @Test
+    void emptyMapValuesDoNotBecomeADataEntry() {
+        assertNull(OptNodeParamUtil.getMapParam(node(new JSONObject()), transform(), "p"));
+        for (Object value : new Object[]{new JSONObject(), new JSONArray(),
+                JSONObject.of("__type__", "list-as-map", "value", new JSONArray())}) {
+            Map<String, Object> result = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", value)), transform(), "p");
+            assertTrue(result.isEmpty(), () -> "Empty map parameter became " + result);
+            result.put("callerMayAddAValue", true);
+        }
+        var model = bizModel();
+        model.putDataSet("emptyMapValue", new java.util.ArrayList<>());
+        Map<String, Object> result = OptNodeParamUtil.getMapParam(node(JSONObject.of("p",
+                JSONObject.of("__type__", "variable", "value", "emptyMapValue"))), transform(model), "p");
+        assertTrue(result.isEmpty());
+        result.put("callerMayAddAValue", true);
+    }
+
+    @Test
+    void nonemptyMapsAndTypedMapExpressionsKeepTheirValues() {
+        Object value = JSONObject.of("id", JSONObject.of("__type__", "variable", "value", "age"));
+        Map<String, Object> literal = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", value)), transform(), "p");
+        assertEquals(1, literal.size());
+        assertNumber(18, literal.get("id"));
+        JSONObject typed = JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(
+                JSONObject.of("key", "id", "value", JSONObject.of("__type__", "variable", "value", "age"))));
+        Map<String, Object> evaluated = OptNodeParamUtil.getMapParam(node(JSONObject.of("p", typed)), transform(), "p");
+        assertEquals(1, evaluated.size());
+        assertNumber(18, evaluated.get("id"));
+    }
+
 }

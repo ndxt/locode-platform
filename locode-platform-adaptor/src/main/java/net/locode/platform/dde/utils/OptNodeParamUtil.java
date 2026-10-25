@@ -176,6 +176,9 @@ public class OptNodeParamUtil {
         if (obj instanceof JSONObject jsonObject) {
             return jsonObject;
         }
+        if (obj instanceof Collection<?> collection && collection.isEmpty()) {
+            return new HashMap<>();
+        }
         return CollectionsOpt.objectToMap(obj);
     }
 
