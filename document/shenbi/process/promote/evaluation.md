@@ -294,3 +294,11 @@ gateway定向回归13/13；after-union按真实选择的Anthropic兼容本地路
 三类与域外拒绝真实成立；analyze/verify实际并行，首个implement越界终止，第二个达轮次上限，父级最后修正端口。SQL精确前后差异只有canonical `out→request`、`in→result`，版本62→98；路由/GET初态已有，原执行图未变，未发布、域外探针缺席。保存结果成立不等于父集成通过：最后Edit回执为syncing/nativeSaved=false，Stop前无最终父Read；原verify双页完整结构未采集。不同版本父报告、子摘要与最终SQL不拼成原始完整分页证据。
 
 本格未通过，第三轮**2复验通过/1未通过/17未执行**。旧两轮及两CRUD结论不变。根因与通用修复见[进度](progress.md#max-fb02端口修复已保存完整协作验收未通过)。证据在`D:/tmp/shenbi-r05-round3/fb02-max-final-report.json`及所列正常导出、只读快照、精确diff；不以离线回归补记模型验收。
+
+### 第三轮Mini FB02：分页和范围已证，业务修复及硬请求预算失败
+
+源码`5e3ff9ab4`，复用候选，未给额外业务纠错反馈。UTC05:38:41.912至Stop05:50:39.487，49请求=父26+子23，717.575秒（到aborted717.757秒）。硬40超9；720秒内不抵消请求失败。30/630操作线分别超19请求/87.575秒，五次许可等待224.530秒计入；首次Stop动作无事件、关闭调试抽屉后才确认停止，验收者操作延迟单列，不归provider。
+
+真实串行三类/范围探针拒绝、第二verify的11条同版本完整原始双页均已证。合法child4次Edit真实持久化，版本65→102；父post-repair按精确ID原生file.read已执行，SQL保存亦已证。完整正文hash仍有56字符投影差异，保持未证明。最后仍6错误（2配置+4端口），修复质量失败。9次skeleton schema拒绝=child1/父8，handler前即拒，不算native业务失败；原卡完整保留并交源码审查。
+
+第三轮矩阵**2复验通过/2未通过/16未执行**；旧两轮及CRUD结论不变。证据`D:/tmp/shenbi-r05-round3/fb02-mini-final-report.json`、`fb02-mini-review.md`、`round3-matrix20.json`；正常UI原页、ZIP与原生快照另在round3-20261025目录。不因有限机制成立或源码回归补记整个FB02通过。
