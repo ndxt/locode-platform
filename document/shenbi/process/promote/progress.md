@@ -293,3 +293,11 @@ JDK17 按规定完成 Core reactor install、后台 package 强制生成 JAR及�
 `534cbb86c`将call-module执行输入如实改为`input:any`，参数仍来自既有`config.requestParams`并由子模块的`__module_params`接收，输出保持`result:any`。submit-flow的数组结果可直接顺序连接，不再要求加空节点绕类型误报；旧params端口及显示/清单/生成引用同步删除，不保留别名、不改全局兼容规则。source红5失败/52通过→57/57，Skills引用8/8，Schema/source TSC、Lint/格式、Skills11、portable漂移和DDE manifest通过。SQL模板仅纠正旧注释，明确完整nodeList成功才缺席收敛，lastUpdateNode增量只处理返回行，DDL未改。
 
 问题工具与宿主DTO/文档补充source:saved的现有含义：编辑器无未保存修改，不是原生持久化证明；8/8回归通过。已经定位保存codec补齐路由/方法而local/session仍留原提交正文的归一差异，正在复用已有normalizer及保存返回值修复，保留并发编辑/原子CAS，不删除必填校验。此处不记为业务通过。
+
+### 保存正文归一一致性：四处现有链路修复
+
+已复用Gateway唯一`applyGatewayMetaToDocument`，本地创建、写入、摘要与native编码使用同一归一正文；Core用原子保存返回的实际content确认session，Bridge的变更通知与hash取实际写入正文。保存中的同正文回显保持即时处理，归一回显在原save结束后核对真实正文；新输入仍dirty，实际外部变化仍冲突，撤销历史不清。仅改现有4份生产文件，不增normalizer、hook、协议、缓存或迁移。
+
+source验证：Core131/131、WorkspaceAdapter39/39、VFS15/15、Node codec30/30；VFS v2完整运行37/38，唯一旧API发布门禁断言与现行advisory合同冲突。保留无效输入，将两处旧reject同步为不重复阻断；精确API用例随后1/1通过，其余37未重跑，合计38个不同用例已核。上述五组共253个不同用例，非一次全套运行。Core/Bridge TSC与格式通过，独立复核无阻塞；9文件Lint仅余原有测试2处any，新增any已移除，未改生产类型框架。旧jsdom下file://夹具读取错误另留日志，纯codec按Node环境30/30，不算产品修复。完整记录`D:/tmp/shenbi-fb02-projection-consistency-review-20261025.md`。新模型尚未启动，FB02仍未通过。
+
+FB05环境另已就绪：仅在业务库建立两张隔离待办表并经唯一一次native sync，Max=`r05_fb05_max_task`/`11vOJd2_ARS2pUhEylwYFA`，Mini=`r05_fb05_mini_task`/`DPIJBkBW9zRbVrEVRd03mw`。独立GET/SQL确认每表17列、nodeInstId主键及必填、0行、synced/S；共享草稿实际为空，不强造ER/草稿。未预置API或流程，不计模型成果。输入包与setup成本在`D:/tmp/shenbi-r05-round3/fb05-fixture/`；同步成功后helper旧断言失败保留，未重放写入。

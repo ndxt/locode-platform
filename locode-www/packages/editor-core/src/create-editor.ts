@@ -2718,6 +2718,22 @@ function registerTabCommands(
             !sameContent(content, initialSession.persistedContent) &&
             !(pendingContent !== undefined && sameContent(content, pendingContent))
           ) {
+            const pendingSave = saves.get(fileId);
+            if (
+              pendingSave &&
+              suppliedContent === undefined &&
+              expectedSessionRevision === undefined &&
+              expectedSessionDirty === undefined
+            ) {
+              // A normalized local echo is identifiable after its save returns.
+              // Keep identical echoes immediate; recheck different bodies without losing the notification.
+              await Promise.allSettled([pendingSave]);
+              const latestContent = await vfs.readFile(projectId, fileId);
+              const latestSession = sessions.getSession(fileId);
+              if (latestSession && sameContent(latestContent, latestSession.persistedContent))
+                return { reloaded: false, reason: 'unchanged' };
+              return commands.execute('tab.reloadFromVfs', args);
+            }
             externalConflict(fileId);
             return { reloaded: false, reason: 'external-conflict' };
           }
@@ -2898,6 +2914,7 @@ function registerTabCommands(
 
     const savingRevision = session.revision;
     const savingSavedRevision = session.savedRevision;
+    let persistedContent = content;
     if (vfs.readFileVersioned && vfs.writeFileAtomic) {
       // Read the body and revision together. A fresh remote revision alone is
       // not a valid baseline for a session still showing an older draft.
@@ -2919,9 +2936,10 @@ function registerTabCommands(
       }
       writingContent.set(tab.fileId, content);
       try {
-        await vfs.writeFileAtomic(projectId, tab.fileId, content, {
+        const written = await vfs.writeFileAtomic(projectId, tab.fileId, content, {
           expectedLocalRevision: before.localRevision,
         });
+        persistedContent = written.content;
       } catch (error) {
         // CAS rejection must expose a recovery entry even when save callers
         // consume the exception. Other persistence failures keep their details.
@@ -2942,7 +2960,12 @@ function registerTabCommands(
       await vfs.writeFile(projectId, tab.fileId, content);
     }
     if (sessions.getSession(tab.fileId) !== session) return { saved: true, fileId: tab.fileId };
-    const acknowledged = sessions.acknowledgeSavedContent(tab.fileId, content, savingRevision);
+    const acknowledged = sessions.acknowledgeSavedContent(
+      tab.fileId,
+      persistedContent,
+      savingRevision,
+      content,
+    );
     const remainsDirty = acknowledged?.dirty ?? true;
     tabManager.markDirty(tab.fileId, remainsDirty);
     if (tabManager.getActiveTabId() === tab.fileId) {

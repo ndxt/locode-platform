@@ -38,6 +38,8 @@ Gateway 持久化文档的稳定形态在 `types.ts` 中定义。接口参数继
 
 读取及再次保存已有草稿时，`meta.requestBodyType` 保留缺省状态，不自动补 `obj`；后端显式值优先于文档中的显式值。新建文档仍可通过 `getGatewayDefaultMeta()` 初始化默认值。这样 VFS 回填与 MCP 独立回读不会因可选字段默认值产生虚假差异，真实值差异仍需核验。
 
+本地创建、保存、草稿摘要和后台编码共用 `applyGatewayMetaToDocument`，使已保存正文与原生 `schemaProps.gatewayEditorDocument` 一致。编辑器按原子保存返回的实际正文确认基线；Agent 返回同一实际正文的内容指纹。问题报告仍检查当前编辑器正文，`source:saved` 本身不证明后台同步完成。
+
 ## 上下文 Schema
 
 Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页面参数、State、Method IO 共用同一套类型语言。

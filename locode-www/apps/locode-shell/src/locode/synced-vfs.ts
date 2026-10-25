@@ -77,6 +77,7 @@ import type {
   PluginDebugSessionState,
 } from '@shenbi/editor-plugin-api';
 import {
+  applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
   buildGatewaySchemaProps,
@@ -94,7 +95,6 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
-  normalizeGatewayApiDescription,
   type PageSchema,
 } from '@shenbi/schema';
 import { applyEdits, modify } from 'jsonc-parser';
@@ -590,7 +590,7 @@ function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
       name: getNodeName(node, content),
       content:
         node.fileType === 'api' && isGatewayDocument(content)
-          ? normalizeGatewayApiDescription(content)
+          ? applyGatewayMetaToDocument(content)
           : content,
     }),
   );
@@ -6111,6 +6111,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       content = bindWorkflowFlowSaveIntent(flow, { id, moduleId });
       options = { ...options, id };
     }
+    if (fileType === 'api' && isGatewayDocument(content)) {
+      content = applyGatewayMetaToDocument(content);
+    }
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
       ...options,
       ...(isDocumentFileType(fileType)
@@ -6653,7 +6656,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
-      content = normalizeGatewayApiDescription(content);
+      content = applyGatewayMetaToDocument(content);
     }
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
@@ -8829,7 +8832,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       } satisfies PageDraftPayload;
     } else if (node.fileType === 'api') {
       const gatewayDocument = isGatewayDocument(content)
-        ? normalizeGatewayApiDescription(content)
+        ? applyGatewayMetaToDocument(content)
         : undefined;
       let previousSchemaProps: Record<string, unknown> = {};
       const remoteExists =

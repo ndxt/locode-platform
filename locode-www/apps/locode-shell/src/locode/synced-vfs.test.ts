@@ -1,6 +1,6 @@
 import type { FileContent, FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
-import type { PageSchema } from '@shenbi/schema';
+import { validateGateway, type PageSchema } from '@shenbi/schema';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeDraftLink } from './draft-link-store';
 import { __resetLocodeSyncedVfsCachesForTests, LocodeSyncedVfsAdapter } from './synced-vfs';
@@ -245,7 +245,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     });
   });
 
-  it('persists a normalized API summary and sends matching native fields without modifying the caller', async () => {
+  it('persists the same normalized API document locally and natively without modifying the caller', async () => {
     const node = createApiNode();
     const baseVfs = createBaseVfs(node) as IndexedDBFileSystemAdapter;
     vi.spyOn(baseVfs, 'getWorkspaceMeta').mockResolvedValue(undefined);
@@ -263,6 +263,9 @@ describe('LocodeSyncedVfsAdapter', () => {
     ).mockResolvedValue(undefined);
     const detail = 'x'.repeat(255) + '😀 full detailed content';
     const content = createGatewaySchema('API 1');
+    delete (content.meta as Record<string, unknown>).routeUrl;
+    delete ((content.nodes as Record<string, unknown>[])[0]!.config as Record<string, unknown>)
+      .httpMethod;
     (content.meta as Record<string, unknown>).optDesc = detail;
     content.extProps = {
       requestBody: { description: detail },
@@ -272,7 +275,11 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('project', node.id, content);
     const persisted = vi.mocked(baseVfs.writeFile).mock.calls[0]![2] as Record<string, any>;
     expect(persisted.meta.optDesc).toBe('x'.repeat(255));
-    expect(persisted.nodes).toEqual(content.nodes);
+    expect(persisted.meta.routeUrl).toBe('/attendance/list');
+    expect(persisted.nodes[0].config.httpMethod).toBe('POST');
+    expect(
+      validateGateway(persisted).some((issue) => issue.code === 'gateway.metaFieldRequired'),
+    ).toBe(false);
     expect(persisted.extProps).toEqual(content.extProps);
     const operation = await (
       adapter as unknown as {
@@ -287,6 +294,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(operation.draft.schemaProps.gatewayEditorDocument.meta.optDesc).toBe(
       persisted.meta.optDesc,
     );
+    expect(operation.draft.schemaProps.gatewayEditorDocument).toEqual(persisted);
     expect(operation.draft.extProps.requestBody).toEqual(
       (content.extProps as Record<string, unknown>).requestBody,
     );

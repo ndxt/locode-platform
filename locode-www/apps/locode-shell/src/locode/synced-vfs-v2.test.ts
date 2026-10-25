@@ -1815,7 +1815,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           string,
           unknown
         >;
-        expect(previousBody.meta).toEqual({ moduleId: `${applicationId}_files` });
+        expect(previousBody.meta).toMatchObject({ moduleId: `${applicationId}_files` });
+        expect(previousBody).toEqual(
+          committed?.operations[0]?.draft?.schemaProps?.gatewayEditorDocument,
+        );
         await adapter.writeFileAtomic(
           projectId,
           remoteNode.id,
@@ -1839,18 +1842,19 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         await expect(
           adapter.validateResourcePublication(projectId, remoteNode.id),
         ).resolves.toBeUndefined();
+        // API diagnostics are advisory; publication does not repeat the editor validation gate.
         await baseVfs.writeFile(projectId, remoteNode.id, {});
-        await expect(adapter.validateResourcePublication(projectId, remoteNode.id)).rejects.toThrow(
-          '接口定义为空',
-        );
+        await expect(
+          adapter.validateResourcePublication(projectId, remoteNode.id),
+        ).resolves.toBeUndefined();
         await baseVfs.writeFile(projectId, remoteNode.id, {
           type: 'api-gateway',
           nodes: [{ id: 'start' }],
           edges: [{ source: 'start', target: 'missing' }],
         });
-        await expect(adapter.validateResourcePublication(projectId, remoteNode.id)).rejects.toThrow(
-          '不存在的节点',
-        );
+        await expect(
+          adapter.validateResourcePublication(projectId, remoteNode.id),
+        ).resolves.toBeUndefined();
       }
       adapter.dispose();
     },

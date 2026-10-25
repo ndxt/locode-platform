@@ -168,13 +168,17 @@ export class DocumentSessionManager {
     fileId: string,
     content: FileContent,
     revision: number,
+    submittedContent: FileContent,
   ): Readonly<DocumentSession> | undefined {
     const session = this.sessions.get(fileId);
     if (!session) return undefined;
-    // A schema echo can advance the revision without changing the body; only a
-    // real difference between the working copy and the saved content is an
-    // unsaved edit that must keep the session dirty.
-    if (session.revision === revision || sameContent(session.workingContent, content))
+    // A schema echo may still contain the submitted body before VFS normalization.
+    // Only a real edit beyond the submitted or persisted body must remain dirty.
+    if (
+      session.revision === revision ||
+      sameContent(session.workingContent, content) ||
+      sameContent(session.workingContent, submittedContent)
+    )
       return this.replacePersistedContent(fileId, content);
     session.persistedContent = cloneContent(content);
     session.savedRevision = revision;

@@ -560,6 +560,71 @@ describe('createEditor', () => {
     });
     expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'saved-version' });
   });
+  it.each(['unchanged', 'echo', 'newer-edit', 'newer-edit-and-external-write'])(
+    'acknowledges the actual VFS saved body while preserving %s renderer updates',
+    async (update) => {
+      const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+      const tabManager = new TabManager();
+      const editor = createEditor({ tabManager, vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+      const submitted = createGatewaySchema('edited');
+      const clearHistory = vi.spyOn(tabManager, 'clearHistorySnapshot');
+      const persisted = { ...submitted, meta: { taskType: 'G', routeUrl: '/records' } };
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: submitted,
+        isDirty: true,
+      });
+      const entered = deferred<void>();
+      const resume = deferred<void>();
+      const write = vfs.writeFileAtomic!.bind(vfs);
+      const conflict = vi.fn();
+      editor.eventBus.on('file:externalConflict', conflict);
+      let notification: Promise<unknown> | undefined;
+      const external = { ...persisted, name: 'external-change' };
+      vi.spyOn(vfs, 'writeFileAtomic').mockImplementation(
+        async (project, file, _content, options) => {
+          entered.resolve();
+          await resume.promise;
+          const written = await write(project, file, persisted, options);
+          if (update === 'newer-edit-and-external-write')
+            await vfs.writeFile(project, file, external);
+          notification = editor.commands.execute('tab.reloadFromVfs', {
+            fileId: file,
+            source: 'external',
+          });
+          // Workspace notifications need not wait for the remaining outbox work.
+          for (let turn = 0; turn < 3; turn += 1) await Promise.resolve();
+          return written;
+        },
+      );
+      const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+      await entered.promise;
+      const newer = { ...submitted, name: 'newer-edit' };
+      if (update !== 'unchanged')
+        await editor.commands.execute('tab.syncState', {
+          fileId: 'demo',
+          schema: update === 'echo' ? structuredClone(submitted) : newer,
+          isDirty: true,
+        });
+      resume.resolve();
+      await saving;
+      const savedRevision = editor.sessions.getSession('demo')!.revision;
+      await notification;
+      const session = editor.sessions.getSession('demo')!;
+      expect(session.revision).toBe(savedRevision);
+      expect(clearHistory).not.toHaveBeenCalled();
+      const hasNewEdit = update.startsWith('newer-edit');
+      expect(session.persistedContent).toEqual(persisted);
+      expect(session.workingContent).toEqual(hasNewEdit ? newer : persisted);
+      expect(session.dirty).toBe(hasNewEdit);
+      expect(tabManager.getTab('demo')?.isDirty).toBe(hasNewEdit);
+      expect(await vfs.readFile('p', 'demo')).toEqual(
+        update === 'newer-edit-and-external-write' ? external : persisted,
+      );
+      expect(conflict).toHaveBeenCalledTimes(update === 'newer-edit-and-external-write' ? 1 : 0);
+    },
+  );
   it('stays clean when a same-body renderer schema echo lands inside the save window', async () => {
     const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
     const tabManager = new TabManager();

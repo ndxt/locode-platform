@@ -19,7 +19,7 @@ describe('DocumentSessionManager.acknowledgeSavedContent', () => {
     // A schema echo re-reports the same body, advancing the revision again.
     manager.updateWorkingContent('demo', { ...saved }, undefined);
     expect(manager.getSession('demo')!.revision).toBe(revisionAtSave + 1);
-    const acknowledged = manager.acknowledgeSavedContent('demo', saved, revisionAtSave);
+    const acknowledged = manager.acknowledgeSavedContent('demo', saved, revisionAtSave, saved);
     expect(acknowledged?.dirty).toBe(false);
     expect(manager.getSession('demo')?.persistedContent).toEqual(saved);
   });
@@ -30,7 +30,7 @@ describe('DocumentSessionManager.acknowledgeSavedContent', () => {
     manager.updateWorkingContent('demo', saved, true);
     const revisionAtSave = manager.getSession('demo')!.revision;
     manager.updateWorkingContent('demo', { name: 'newer-edit' }, true);
-    const acknowledged = manager.acknowledgeSavedContent('demo', saved, revisionAtSave);
+    const acknowledged = manager.acknowledgeSavedContent('demo', saved, revisionAtSave, saved);
     expect(acknowledged?.dirty).toBe(true);
     expect(manager.getSession('demo')?.persistedContent).toEqual(saved);
     expect(manager.getSession('demo')?.workingContent).toEqual({ name: 'newer-edit' });

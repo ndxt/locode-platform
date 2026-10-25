@@ -34,6 +34,70 @@ it('uses the same directory identity as MCP and refreshes without reconciling un
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  it('returns hashes and change events for the actual normalized created and written bodies', async () => {
+    const { vfs } = createAdapter();
+    let revision = 1;
+    const readFileVersioned = async (project: string, file: string) => ({
+      node: await vfs.getNode(project, file),
+      content: await vfs.readFile(project, file),
+      localRevision: revision,
+    });
+    const createFile = vfs.createFile.getMockImplementation()!;
+    vi.mocked(vfs.createFile).mockImplementation(
+      async (project, parent, name, type, content, options) =>
+        createFile(
+          project,
+          parent,
+          name,
+          type,
+          { ...(content as object), normalized: true },
+          options,
+        ),
+    );
+    const onDidChange = vi.fn();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      onDidChange,
+      vfs: {
+        ...vfs,
+        readFileVersioned,
+        writeFileAtomic: async (project: string, file: string, content: object) => {
+          await vfs.writeFile(project, file, { ...content, normalized: true });
+          revision += 1;
+          return readFileVersioned(project, file);
+        },
+      } as never,
+    });
+    try {
+      const path = '/workspace/Normalized.api.json';
+      const created = await adapter.writeTextAtomic(
+        path,
+        JSON.stringify({ id: 'normalized', value: 1 }),
+        {},
+      );
+      const first = await adapter.readTextWithMetadata(path);
+      expect(created.contentHash).toBe(first.contentHash);
+      expect(onDidChange.mock.calls.at(-1)?.[0].content).toMatchObject({
+        normalized: true,
+        value: 1,
+      });
+      const written = await adapter.writeTextAtomic(
+        path,
+        JSON.stringify({ id: 'normalized', value: 2 }),
+        {
+          expectedVersion: first.version,
+          expectedContentHash: first.contentHash,
+        },
+      );
+      expect(written.contentHash).toBe((await adapter.readTextWithMetadata(path)).contentHash);
+      expect(onDidChange.mock.calls.at(-1)?.[0].content).toMatchObject({
+        normalized: true,
+        value: 2,
+      });
+    } finally {
+      adapter.dispose();
+    }
+  });
   it('binds partial text ranges to the existing whole-file snapshot', async () => {
     const { adapter } = createAdapter();
     const path = '/workspace/Snapshot.md';

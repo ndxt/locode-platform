@@ -542,16 +542,17 @@ export function createLocodeWorkspaceAdapter({
           : undefined;
         if (!written) await vfs.writeFile(projectId, existingNode.id, parsedContent);
         const writtenNode = written?.node ?? currentNode;
+        const writtenContent = written?.content ?? parsedContent;
         await emitWorkspaceChange({
           operation: 'write',
           fileId: existingNode.id,
           path: toWorkspaceRelativePath(writtenNode.path),
           fileType: existingNode.fileType,
-          content: parsedContent,
+          content: writtenContent,
         });
         return {
           mtimeMs: writtenNode.updatedAt,
-          contentHash: hashText(content),
+          contentHash: hashText(stringifyFileContent(writtenContent)),
           version:
             written === undefined
               ? versionForNode(writtenNode)
@@ -588,16 +589,17 @@ export function createLocodeWorkspaceAdapter({
         ? await vfs.readFileVersioned(projectId, created.id)
         : undefined;
       const persistedNode = versionedCreated?.node ?? created;
+      const persistedContent = versionedCreated?.content ?? parsedContent;
       await emitWorkspaceChange({
         operation: 'create',
         fileId: created.id,
         path: toWorkspaceRelativePath(persistedNode.path),
         fileType: created.fileType,
-        content: parsedContent,
+        content: persistedContent,
       });
       return {
         mtimeMs: persistedNode.updatedAt,
-        contentHash: hashText(content),
+        contentHash: hashText(stringifyFileContent(persistedContent)),
         version:
           versionedCreated === undefined
             ? versionForNode(persistedNode)
