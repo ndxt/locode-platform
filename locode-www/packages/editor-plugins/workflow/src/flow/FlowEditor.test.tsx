@@ -29,7 +29,7 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('FlowEditor', () => {
-  it('reveals a diagnostic through the real canvas and editor selection without modifying content', async () => {
+  it('keeps the host runtime through context rerenders and reveals diagnostics without modifying content', async () => {
     const initial = createDefaultFlowDocument('locate-draft', 'Locate draft');
     initial.nodes.push({
       id: 'isolated-task',
@@ -42,16 +42,16 @@ describe('FlowEditor', () => {
     const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
     const requestInspectorTab = vi.fn();
     let runtime: CanvasRendererHostRuntime | null = null;
-    const onCanvasRuntimeReady = (value: CanvasRendererHostRuntime | null) => {
+    const onCanvasRuntimeReady = vi.fn((value: CanvasRendererHostRuntime | null) => {
       runtime = value;
-    };
+    });
     const context = {
       file: { id: initial.id, name: initial.name, type: 'flow' },
       environment: {},
       surface: {},
       canvasHost: { interaction: { requestInspectorTab } },
     } as unknown as CanvasRendererRenderContext;
-    render(
+    const view = render(
       <FlowEditor
         fileId={initial.id}
         documentSchema={initial}
@@ -61,6 +61,20 @@ describe('FlowEditor', () => {
       />,
     );
     await waitFor(() => expect(runtime?.revealDiagnostic).toBeTypeOf('function'));
+    const registeredRuntime = runtime;
+    const registrationCount = onCanvasRuntimeReady.mock.calls.length;
+    // AppShell creates a fresh context when a runtime registration updates its state.
+    view.rerender(
+      <FlowEditor
+        fileId={initial.id}
+        documentSchema={initial}
+        documentContext={provider}
+        renderContext={{ ...context }}
+        onCanvasRuntimeReady={onCanvasRuntimeReady}
+      />,
+    );
+    expect(onCanvasRuntimeReady).toHaveBeenCalledTimes(registrationCount);
+    expect(runtime).toBe(registeredRuntime);
     const beforeReveal = structuredClone(provider.getWorkingDocument());
     await act(async () => {
       expect(

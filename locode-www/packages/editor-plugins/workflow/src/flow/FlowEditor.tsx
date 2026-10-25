@@ -1070,16 +1070,17 @@ export function FlowEditor({
     }
   }, [focusRequest]);
 
+  const requestInspectorTab = renderContext?.canvasHost.interaction.requestInspectorTab;
   const handleSelectElement = useCallback(
     (selection: FlowSelection, reveal = false) => {
       setSelectedElement((current) =>
         areFlowSelectionsEqual(current, selection) ? current : selection,
       );
       if (reveal || selection.kind === 'document') {
-        renderContext?.canvasHost.interaction.requestInspectorTab?.('flow.props');
+        requestInspectorTab?.('flow.props');
       }
     },
-    [renderContext],
+    [requestInspectorTab],
   );
 
   const handleOpenFlowInstances = useCallback(async () => {
