@@ -252,33 +252,36 @@ for (const engine of ['claude', 'pi'] as const) {
       return engine === 'claude' ? new ClaudeCodeRuntime(options) : createPiAgentRuntime(options);
     }
 
-    it('uses the real developer metadata, exposes only discovered schemas, and resets next run', async () => {
-      const tools = createLocodeArtifactRuntimeTools({} as never);
-      let step = 0;
-      const model = new ScriptedBrowserModel(async (request) => {
-        step++;
-        const names = request.tools.map((tool) => tool.name);
-        const initial = engine === 'pi' ? ['ContinueToolResult', 'ToolSearch'] : ['ToolSearch'];
-        if (step === 1 || step === 3) expect(names).toEqual(initial);
-        if (step === 2) {
-          expect(names).toContain('mcp__locode_flow__list_instances');
-          expect(names.length).toBeLessThanOrEqual(initial.length + 8);
-          expect(request.tools.every((tool) => !Object.hasOwn(tool, 'searchTerms'))).toBe(true);
+    it.each([{ query: '查询审批流程实例' }, { names: ['mcp__locode_flow__list_instances'] }])(
+      'discovers $query $names and resets next run',
+      async (input) => {
+        const tools = createLocodeArtifactRuntimeTools({} as never);
+        let step = 0;
+        const model = new ScriptedBrowserModel(async (request) => {
+          step++;
+          const names = request.tools.map((tool) => tool.name);
+          const initial = engine === 'pi' ? ['ContinueToolResult', 'ToolSearch'] : ['ToolSearch'];
+          if (step === 1 || step === 3) expect(names).toEqual(initial);
+          if (step === 2) {
+            expect(names).toContain('mcp__locode_flow__list_instances');
+            expect(names.length).toBeLessThanOrEqual(initial.length + 8);
+            expect(request.tools.every((tool) => !Object.hasOwn(tool, 'searchTerms'))).toBe(true);
+          }
+          return step === 1 ? call(input) : stopped();
+        });
+        const r = await runtime(model, tools);
+        try {
+          const s = await r.createSession({ cwd: '/workspace' });
+          for (const text of ['Discover workflow', 'Next task']) {
+            const events = await collectBrowserEvents(s.send(text));
+            expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
+          }
+          expect(step).toBe(3);
+        } finally {
+          await r.dispose();
         }
-        return step === 1 ? call({ query: '查询审批流程实例' }) : stopped();
-      });
-      const r = await runtime(model, tools);
-      try {
-        const s = await r.createSession({ cwd: '/workspace' });
-        for (const text of ['Discover workflow', 'Next task']) {
-          const events = await collectBrowserEvents(s.send(text));
-          expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
-        }
-        expect(step).toBe(3);
-      } finally {
-        await r.dispose();
-      }
-    });
+      },
+    );
 
     it('keeps policy-excluded tools unavailable despite Chinese terms and exact names', async () => {
       const tools = createLocodeArtifactRuntimeTools({} as never);
@@ -292,9 +295,7 @@ for (const engine of ['claude', 'pi'] as const) {
             'Unavailable exact names: mcp__locode_db__list_resources',
           );
         }
-        return step === 1
-          ? call({ query: '选择数据库连接资源', names: ['mcp__locode_db__list_resources'] })
-          : stopped();
+        return step === 1 ? call({ names: ['mcp__locode_db__list_resources'] }) : stopped();
       });
       const r = await runtime(model, tools);
       try {

@@ -42,7 +42,22 @@ export const flowViewContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: flowViewProps,
   ports: {
-    inputs: [{ id: 'flowId', label: '流程实例 ID', dataType: 'string' }],
-    outputs: [{ id: 'view', label: '流程视图', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；flowInstId 和 viewType 从 config 读取',
+      },
+    ],
+    outputs: [
+      {
+        id: 'view',
+        label: '流程视图（数组或对象）',
+        dataType: 'any',
+        description:
+          'nodeList 和 lastUpdateNode 返回节点记录数组，flowGraph 返回流程图对象；数据集直接为该结果，端口不增加包装字段',
+      },
+    ],
   },
 };

@@ -53,6 +53,15 @@ Read only the selected contracts: [create-flow](../nodes/gateway-workflow/create
 Author canonical `.api.json` `kind/config` and declared ports; backend test graphs with
 `type/callParams` are execution fixtures, not editor documents to copy verbatim.
 
+`create-flow`, `submit-flow`, `view-flow` and `flow-query` use `input` to order execution.
+Set business identities in config: `flowCode` for creation, `nodeInstId` for submission,
+`flowInstId` for viewing, and `queryType/queryParams` for queries. Connecting a port does not
+populate those fields. The `instance` output is the actual Java FlowInstance; use its getters
+in internal scripts or the reflected `nodeId.flowInstId` path in typed formulas. Submission's
+`nextNodeInstIds` is a direct list of next node IDs. `view` is a node array for `nodeList` and
+`lastUpdateNode`, or an object for `flowGraph`. Output ports add no dataset wrapper; reference
+the actual node dataset and its real fields.
+
 ## Verify the behavior
 
 Check an activity unchanged outside the incremental window remains visible, explicit completion

@@ -177,6 +177,7 @@ public abstract class FlowOptUtils {
         nodeInst.setRunToken(NodeInstance.RUN_TOKEN_GLOBAL);
         nodeInst.setLastUpdator(createUser);
         nodeInst.setCreateTime(updateTime);
+        nodeInst.setLastUpdateTime(updateTime);
         nodeInst.setRoleCode(node.getRoleCode());
         nodeInst.setRoleType(node.getRoleType());
         nodeInst.setStageCode(node.getStageCode());

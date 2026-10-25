@@ -63,7 +63,21 @@ export const submitFlowContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: submitFlowProps,
   ports: {
-    inputs: [{ id: 'flowId', label: '流程 ID', dataType: 'string' }],
-    outputs: [{ id: 'result', label: '结果', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；nodeInstId 等业务参数从 config 读取',
+      },
+    ],
+    outputs: [
+      {
+        id: 'nextNodeInstIds',
+        label: '下一节点实例 ID 列表',
+        dataType: 'array',
+        description: '正常提交的数据集直接为下一节点实例 ID 的 List<String>；端口不增加包装字段',
+      },
+    ],
   },
 };

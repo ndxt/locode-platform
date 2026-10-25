@@ -13,6 +13,69 @@ import {
   type BackendOptFlowDocument,
 } from './backend-flow';
 
+it('round-trips workflow execution edges without treating ports as business ID fields', () => {
+  const operation = (id: string, type: string, callParams = {}) => ({
+    id,
+    type,
+    name: id,
+    callParams,
+    exceptionAsError: true,
+    logLevel: 'info',
+  });
+  const native: BackendOptFlowDocument = {
+    nodes: [
+      operation('start', 'start'),
+      operation('create', 'createFlow', {
+        flowCode: 'flow',
+        flowOptId: '=__request_body.id',
+        userCode: 'actor',
+      }),
+      operation('view', 'viewFlow', { flowInstId: '=create.flowInstId', viewType: 'nodeList' }),
+      operation('submit', 'submitFlow', {
+        nodeInstId: '=__request_body.nodeInstId',
+        userCode: 'actor',
+        approvalResult: 'agree',
+      }),
+      operation('query', 'flowQuery', {
+        queryType: 'node',
+        queryParams: { nodeInstId: '=__request_body.nodeInstId' },
+      }),
+      operation('end', 'results', { resultType: 'state' }),
+    ],
+    edges: ['start', 'create', 'view', 'submit', 'query'].map((sourceNodeId, index, ids) => ({
+      id: `edge-${index}`,
+      sourceNodeId,
+      targetNodeId: ids[index + 1] ?? 'end',
+      stepOrder: '1',
+      edgeType: 'T',
+    })),
+  };
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'workflow-execution',
+    optName: 'Workflow execution',
+    taskType: 'P',
+    routeUrl: '/workflow-execution',
+    dataOptDescJson: native,
+  });
+  expect(
+    document.edges.map(({ sourceHandle, targetHandle }) => [sourceHandle, targetHandle]),
+  ).toEqual([
+    ['request', 'input'],
+    ['instance', 'input'],
+    ['view', 'input'],
+    ['nextNodeInstIds', 'input'],
+    ['records', 'result'],
+  ]);
+  expect(validateGateway(document)).toEqual([]);
+  const roundTrip = gatewayDocumentToBackendFlow(document);
+  expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
+    native.nodes.map(({ id, type, callParams }) => ({ id, type, callParams })),
+  );
+  expect(
+    roundTrip.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual(native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })));
+});
+
 it('keeps the native seven-node paged merge legal as a canonical execution path', () => {
   const native = JSON.parse(
     readFileSync(

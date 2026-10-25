@@ -1299,7 +1299,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
     description:
-      'Read and verify one completed approval against the exact reviewed workflow version, node instance, independent reviewer/applicant and native business primary-key record. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback.',
+      'Read and verify one completed approval against the exact reviewed workflow version, node instance, expected reviewer/applicant identities and native business primary-key record. Actor separation follows the workflow business rules; the verifier compares actual native actors. Uses authenticated native GET routes only; current application resource binding, published node mapping and metadata are reread before/after. Supports a single primitive metadata primary key, normal completion C and immediate rejection F with published approve.reject:end; routed/return rejection remains unverified. Missing, ambiguous, stale or denied reads remain unverified. Public inputs contain expectations and IDs, never proof/readback.',
     inputSchema: approvalReadbackInputSchema,
   },
   {

@@ -1963,10 +1963,11 @@
     "props/retryCount/description": "失败重试次数，0表示不重试，默认0",
     "props/retryInterval/description": "首次重试间隔(毫秒)，默认1000",
     "props/retryBackoff/description": "指数退避系数，重试间隔=retryInterval×系数^次数，默认2",
-    "ports/inputs/params/label": "参数",
-    "ports/outputs/flowId/label": "流程实例对象（FlowInstance）",
     "displayNameKey": "创建流程",
-    "ports/outputs/flowId/description": "flowId 是连线端口名，不是数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()，不要读取 flow.flowInstId 或 node_create_flow.flowId。typed 模板/公式仍可通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 才用 flowInstId 字段，不把整个实例做 JSON.parse 转换"
+    "ports/inputs/input/label": "执行输入",
+    "ports/inputs/input/description": "确定执行先后；flowCode 等业务参数从 config 读取",
+    "ports/outputs/instance/label": "流程实例对象（FlowInstance）",
+    "ports/outputs/instance/description": "instance 是连线端口名，不增加数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()。typed 模板/公式通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 使用 flowInstId 字段"
   },
   "gateway/Gateway.SubmitFlow": {
     "description": "提交流程实例",
@@ -2021,9 +2022,11 @@
     "props/retryCount/description": "失败重试次数，0表示不重试，默认0",
     "props/retryInterval/description": "首次重试间隔(毫秒)，默认1000",
     "props/retryBackoff/description": "指数退避系数，重试间隔=retryInterval×系数^次数，默认2",
-    "ports/inputs/flowId/label": "流程 ID",
-    "ports/outputs/result/label": "结果",
-    "displayNameKey": "提交流程"
+    "displayNameKey": "提交流程",
+    "ports/inputs/input/label": "执行输入",
+    "ports/inputs/input/description": "确定执行先后；nodeInstId 等业务参数从 config 读取",
+    "ports/outputs/nextNodeInstIds/label": "下一节点实例 ID 列表",
+    "ports/outputs/nextNodeInstIds/description": "正常提交的数据集直接为下一节点实例 ID 的 List<String>；端口不增加包装字段"
   },
   "gateway/Gateway.TaskList": {
     "description": "获取任务列表",
@@ -2286,10 +2289,11 @@
     "props/retryCount/description": "失败重试次数，0表示不重试，默认0",
     "props/retryInterval/description": "首次重试间隔(毫秒)，默认1000",
     "props/retryBackoff/description": "指数退避系数，重试间隔=retryInterval×系数^次数，默认2",
-    "ports/inputs/params/label": "查询条件",
     "ports/outputs/records/label": "查询结果（数组或分页对象）",
     "displayNameKey": "流程查询",
-    "ports/outputs/records/description": "records 是连线端口名，不是数据集包装字段；false 时为根数组，true 时内部 Java PageQueryResult 用 getObjList()/getPageDesc()，HTTP JSON 才为 {objList,pageDesc}；不使用节点 ID.records，不把 JavaBean 当普通 JSON 对象或用 JSON.parse 整体转换"
+    "ports/outputs/records/description": "records 是连线端口名，不是数据集包装字段；false 时为根数组，true 时内部 Java PageQueryResult 用 getObjList()/getPageDesc()，HTTP JSON 才为 {objList,pageDesc}；不使用节点 ID.records，不把 JavaBean 当普通 JSON 对象或用 JSON.parse 整体转换",
+    "ports/inputs/input/label": "执行输入",
+    "ports/inputs/input/description": "确定执行先后；queryType 和 queryParams 从 config 读取"
   },
   "gateway/Gateway.FlowStats": {
     "description": "按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量",
@@ -2343,9 +2347,11 @@
     "props/retryCount/description": "失败重试次数，0表示不重试，默认0",
     "props/retryInterval/description": "首次重试间隔(毫秒)，默认1000",
     "props/retryBackoff/description": "指数退避系数，重试间隔=retryInterval×系数^次数，默认2",
-    "ports/inputs/flowId/label": "流程实例 ID",
-    "ports/outputs/view/label": "流程视图",
-    "displayNameKey": "流程查看"
+    "ports/outputs/view/label": "流程视图（数组或对象）",
+    "displayNameKey": "流程查看",
+    "ports/inputs/input/label": "执行输入",
+    "ports/inputs/input/description": "确定执行先后；flowInstId 和 viewType 从 config 读取",
+    "ports/outputs/view/description": "nodeList 和 lastUpdateNode 返回节点记录数组，flowGraph 返回流程图对象；数据集直接为该结果，端口不增加包装字段"
   },
   "gateway/Gateway.UnitFilter": {
     "description": "按单位筛选",

@@ -110,7 +110,14 @@ export const flowQueryContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: flowQueryProps,
   ports: {
-    inputs: [{ id: 'params', label: '查询条件', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；queryType 和 queryParams 从 config 读取',
+      },
+    ],
     outputs: [
       {
         id: 'records',

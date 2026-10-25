@@ -2842,7 +2842,6 @@
     "gateway/Gateway.SubmitFlow#props/grantorUser/description"
   ],
   "流程 ID": [
-    "gateway/Gateway.SubmitFlow#ports/inputs/flowId/label",
     "gateway/Gateway.FlowRuntime#ports/inputs/flowId/label",
     "gateway/Gateway.FlowStatus#ports/inputs/flowId/label",
     "gateway/Gateway.FlowDispatch#ports/inputs/flowId/label"
@@ -3227,9 +3226,6 @@
   "降序": [
     "gateway/Gateway.FlowQuery#props/sortOrder/enum/string:\"desc\"/label"
   ],
-  "查询条件": [
-    "gateway/Gateway.FlowQuery#ports/inputs/params/label"
-  ],
   "按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量": [
     "gateway/Gateway.FlowStats#description"
   ],
@@ -3283,12 +3279,6 @@
   ],
   "时间段（lastUpdateNode 可选，如 30m / 1h / 2d12h，默认 30m）": [
     "gateway/Gateway.FlowView#props/timeSpan/description"
-  ],
-  "流程实例 ID": [
-    "gateway/Gateway.FlowView#ports/inputs/flowId/label"
-  ],
-  "流程视图": [
-    "gateway/Gateway.FlowView#ports/outputs/view/label"
   ],
   "按单位筛选": [
     "gateway/Gateway.UnitFilter#description"

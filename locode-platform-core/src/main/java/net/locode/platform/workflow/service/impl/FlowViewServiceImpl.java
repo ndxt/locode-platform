@@ -71,6 +71,7 @@ public class FlowViewServiceImpl implements FlowViewService {
         if (flowInfo == null) {
             return viewDoc;
         }
+        flowInstanceDao.fetchObjectReference(wfInst, "flowNodeInstances");
         List<NodeInstance> nodeInstSet = wfInst.getFlowNodeInstances();
         viewDoc.put("flow", flowInfo.getFlowJsonDesc());
         viewDoc.put("nodes", nodeInstSet);

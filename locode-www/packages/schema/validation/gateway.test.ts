@@ -34,6 +34,72 @@ function document() {
 }
 
 describe('validateGateway', () => {
+  it.each(['create-submit', 'start-submit', 'create-view'])(
+    'accepts the minimal %s execution chain with explicit configured identities',
+    (kind) => {
+      const input = {
+        ...document(),
+        nodes: [
+          node('start', 'start', {}),
+          ...(kind === 'start-submit'
+            ? []
+            : [
+                node('create', 'create-flow', {
+                  flowCode: 'flow',
+                  flowOptId: '=__request_body.id',
+                  userCode: 'actor',
+                }),
+              ]),
+          kind === 'create-view'
+            ? node('operation', 'view-flow', {
+                flowInstId: '=create.flowInstId',
+                viewType: 'nodeList',
+              })
+            : node('operation', 'submit-flow', {
+                nodeInstId: '=__request_body.nodeInstId',
+                userCode: 'actor',
+                approvalResult: 'agree',
+              }),
+          node('end', 'end', { resultType: 'state' }),
+        ],
+        edges: [
+          ...(kind === 'start-submit'
+            ? [edge('start-operation', 'start', 'operation', 'request', 'input')]
+            : [
+                edge('start-create', 'start', 'create', 'request', 'input'),
+                edge('create-operation', 'create', 'operation', 'instance', 'input'),
+              ]),
+          edge(
+            'operation-end',
+            'operation',
+            'end',
+            kind === 'create-view' ? 'view' : 'nextNodeInstIds',
+            'result',
+          ),
+        ],
+      };
+      expect(validateGateway(input)).toEqual([]);
+    },
+  );
+
+  it.each([
+    ['create-flow', 'params', 'input'],
+    ['create-flow', 'flowId', 'output'],
+    ['submit-flow', 'flowId', 'input'],
+    ['submit-flow', 'result', 'output'],
+    ['view-flow', 'flowId', 'input'],
+    ['flow-query', 'params', 'input'],
+  ])('does not retain the obsolete %s %s %s port', (kind, handle, direction) => {
+    const nodes = [node('start', 'start', {}), node('operation', kind, {}), node('end', 'end', {})];
+    const connection =
+      direction === 'input'
+        ? edge('old-port', 'start', 'operation', 'request', handle)
+        : edge('old-port', 'operation', 'end', handle, 'result');
+    expect(validateGatewayConnection(nodes, [], connection)).toContainEqual(
+      expect.objectContaining({ code: 'gateway.edgePortMissing' }),
+    );
+  });
+
   it('reports an API storage identity longer than the native 32-character limit', () => {
     const input = { ...document(), id: 'R05_mini_g4_1025_full_paged_merge' };
     expect(input.id).toHaveLength(33);

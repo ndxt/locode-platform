@@ -39,8 +39,8 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `flowId`: 流程 ID; string
+- `input`: 执行输入; any - 确定执行先后；nodeInstId 等业务参数从 config 读取
 
 ### Outputs
 
-- `result`: 结果; object
+- `nextNodeInstIds`: 下一节点实例 ID 列表; array - 正常提交的数据集直接为下一节点实例 ID 的 List<String>；端口不增加包装字段

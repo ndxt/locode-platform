@@ -121,14 +121,14 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-workflow
 
-- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例; ports: params:in:object, flowId:out:object
+- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例; ports: input:in:any, instance:out:object
 - `flow-dispatch` -> `gateway-workflow/flow-dispatch.md` - 流程分发; ports: flowId:in:string, result:out:object
-- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: params:in:object, records:out:any
+- `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: input:in:any, records:out:any
 - `flow-runtime` -> `gateway-workflow/flow-runtime.md` - 流程运行时操作; ports: flowId:in:string, result:out:object
 - `flow-script` -> `gateway-workflow/flow-script.md` - 流程脚本运行，支持在流程中执行自定义脚本; ports: input:in:object, output:out:object
 - `flow-stats` -> `gateway-workflow/flow-stats.md` - 按业务、时间、节点、状态、应用和部门统计当前租户的流程或节点数量; ports: params:in:object, stats:out:array
 - `flow-status` -> `gateway-workflow/flow-status.md` - 管理流程实例状态（停止/暂停/激活/删除）与节点状态（暂停/激活/强制修改）; ports: flowId:in:string, status:out:object
-- `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: flowId:in:string, result:out:object
+- `submit-flow` -> `gateway-workflow/submit-flow.md` - 提交流程实例; ports: input:in:any, nextNodeInstIds:out:array
 - `task-list` -> `gateway-workflow/task-list.md` - 获取任务列表; ports: params:in:object, tasks:out:any
 - `task-manager` -> `gateway-workflow/task-manager.md` - 管理任务; ports: task:in:object, result:out:object
-- `view-flow` -> `gateway-workflow/view-flow.md` - 按当前租户查看流程实例的节点时序列表或流程状态图; ports: flowId:in:string, view:out:object
+- `view-flow` -> `gateway-workflow/view-flow.md` - 按当前租户查看流程实例的节点时序列表或流程状态图; ports: input:in:any, view:out:any

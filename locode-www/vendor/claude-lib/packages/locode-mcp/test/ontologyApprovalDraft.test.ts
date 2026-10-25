@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateGateway } from '@shenbi/schema';
+import { createRequire } from 'node:module';
 import { generateOntologyApprovalDraft } from '../src/ontologyApprovalDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -8,6 +8,11 @@ import {
   LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME as APPROVAL,
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
+
+// Contract regressions must inspect the current source rather than an earlier package build.
+const { validateGateway } = createRequire(import.meta.url)(
+  '../../../../../packages/schema/validation/index.ts',
+) as typeof import('../../../../../packages/schema/validation/index.js');
 
 const source = { kind: 'table', serviceId: 'db', tableId: 'table' };
 function model() {
@@ -80,6 +85,20 @@ test('approval graph is model-driven and validates against existing gateway cont
   assert.equal(result.runnable, false);
   assert.ok(!JSON.stringify(result).includes('oil'));
   const submit = result.document.nodes.find((node) => node.id === 'submitReview')!;
+  assert.equal(
+    result.document.edges.find((edge) => edge.target === submit.id)?.targetHandle,
+    'input',
+  );
+  assert.equal(
+    result.document.edges.find((edge) => edge.source === submit.id)?.sourceHandle,
+    'nextNodeInstIds',
+  );
+  for (const query of result.document.nodes.filter((node) => node.kind === 'flow-query')) {
+    assert.equal(
+      result.document.edges.find((edge) => edge.target === query.id)?.targetHandle,
+      'input',
+    );
+  }
   assert.deepEqual(submit.config.userCode, {
     __type__: 'variable',
     value: '__session_user.userCode',

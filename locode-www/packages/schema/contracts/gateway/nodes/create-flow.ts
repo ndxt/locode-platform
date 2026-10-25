@@ -60,14 +60,21 @@ export const createFlowContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: createFlowProps,
   ports: {
-    inputs: [{ id: 'params', label: '参数', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description: '确定执行先后；flowCode 等业务参数从 config 读取',
+      },
+    ],
     outputs: [
       {
-        id: 'flowId',
+        id: 'instance',
         label: '流程实例对象（FlowInstance）',
         dataType: 'object',
         description:
-          "flowId 是连线端口名，不是数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()，不要读取 flow.flowInstId 或 node_create_flow.flowId。typed 模板/公式仍可通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 才用 flowInstId 字段，不把整个实例做 JSON.parse 转换",
+          "instance 是连线端口名，不增加数据集包装字段；节点数据集直接为 Java FlowInstance。内部 JS 用 var flow = bizModel.getDataSet('node_create_flow') 后调用 flow.getFlowInstId() 和 flow.getInstState()。typed 模板/公式通过反射使用 node_create_flow.flowInstId；HTTP 序列化后的 JSON 使用 flowInstId 字段",
       },
     ],
   },

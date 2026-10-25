@@ -3,6 +3,16 @@ package net.locode.platform.workflow.integration;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.config.IdePlatformApplication;
+import net.locode.platform.dde.engine.bizopt.workflow.CreateFlowOperation;
+import net.locode.platform.dde.engine.bizopt.workflow.SubmitFlowOperation;
+import net.locode.platform.dde.engine.bizopt.workflow.ViewFlowOperation;
+import net.locode.platform.dde.model.BizModel;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.BizModelJSONTransform;
+import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.commons.WorkflowException;
@@ -21,6 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -75,15 +86,97 @@ class SubmitOptIntegrationTest {
     private FlowInstanceDao flowInstanceDao;
     @Autowired
     private NodeInstanceDao nodeInstanceDao;
+    @Autowired
+    private FlowStageDao flowStageDao;
+    @Autowired
+    private FlowStageDefineDao flowStageDefineDao;
+    @Autowired
+    private CreateFlowOperation createFlowOperation;
+    @Autowired
+    private SubmitFlowOperation submitFlowOperation;
+    @Autowired
+    private ViewFlowOperation viewFlowOperation;
 
     @BeforeEach
     void setUp() {
         // 清理同 VM 内多个测试方法共享 H2 的残留数据
         flowInstanceDao.deleteObjectsByProperties(new HashMap<>());
         nodeInstanceDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDao.deleteObjectsByProperties(new HashMap<>());
+        flowStageDefineDao.deleteObjectsByProperties(new HashMap<>());
         flowTransitionDao.deleteObjectsByProperties(new HashMap<>());
         nodeInfoDao.deleteObjectsByProperties(new HashMap<>());
         flowInfoDao.deleteObjectsByProperties(new HashMap<>());
+    }
+
+    @Test
+    void ddeWorkflowDatasets_exposeNativeInstancesAndListsWithoutInventedWrappers() throws Exception {
+        seedFlowDefine();
+        WorkflowExecutionContext executionContext = buildContext();
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId("workflow-native-datasets");
+        api.setTopUnit(TOP_UNIT);
+        api.setApplicationId(APPLICATION_ID);
+        api.setModuleId(MODULE_ID);
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setOptApiInfo(api);
+        context.setStackData(ConstantValue.SESSION_DATA_TAG, executionContext.getOperator());
+        context.setStackData(ConstantValue.SESSION_LOGIN_INFO_TAG, executionContext.getLoginInfo());
+        BizModel model = new BizModel();
+        BizModelJSONTransform variables = new BizModelJSONTransform(model);
+
+        OptNode create = new OptNode(JSONObject.of("id", "created", "type", "createFlow", "callParams",
+            JSONObject.of("flowCode", FLOW_CODE, "flowOptId", "biz-dde-datasets-001",
+                "flowOptName", "Native workflow datasets", "userCode", USER_CODE, "unitCode", UNIT_CODE,
+                "optParams", JSONObject.of("flowVersion", FLOW_VERSION))));
+        assertEquals(ResponseData.RESULT_OK, createFlowOperation.runOpt(model, create, context).getCode());
+        FlowInstance instance = assertInstanceOf(FlowInstance.class, model.getDataSet("created"));
+        String flowInstId = instance.getFlowInstId();
+        assertNotNull(flowInstanceDao.getObjectById(flowInstId));
+        assertEquals(flowInstId, variables.getVarValue("created.flowInstId"));
+        assertNull(variables.getVarValue("created.flowInstInfo.flowInstId"));
+
+        NodeInstance startNode = findFirstNodeInstance(flowInstId);
+        OptNode submit = new OptNode(JSONObject.of("id", "submitted", "type", "submitFlow", "callParams",
+            JSONObject.of("nodeInstId", startNode.getNodeInstId(), "userCode", USER_CODE, "unitCode", UNIT_CODE)));
+        assertEquals(ResponseData.RESULT_OK, submitFlowOperation.runOpt(model, submit, context).getCode());
+        List<?> nextNodeInstIds = assertInstanceOf(List.class, model.getDataSet("submitted"));
+        assertEquals(1, nextNodeInstIds.size());
+        String nextNodeInstId = assertInstanceOf(String.class, nextNodeInstIds.get(0));
+        NodeInstance nextNode = nodeInstanceDao.getObjectById(nextNodeInstId);
+        assertEquals(NODE_C_ID, nextNode.getNodeId());
+        assertNotNull(nextNode.getLastUpdateTime());
+        assertEquals(nextNodeInstId, variables.getVarValue("submitted[0]"));
+        assertEquals(Collections.singletonList(null), variables.getVarValue("submitted.nextNodeInstIds"));
+
+        for (String viewType : List.of("nodeList", "lastUpdateNode")) {
+            OptNode view = new OptNode(JSONObject.of("id", viewType, "type", "viewFlow", "callParams",
+                JSONObject.of("flowInstId", flowInstId, "viewType", viewType, "timeSpan", "30m")));
+            assertEquals(ResponseData.RESULT_OK, viewFlowOperation.runOpt(model, view, context).getCode());
+            List<?> nodes = assertInstanceOf(List.class, model.getDataSet(viewType));
+            assertFalse(nodes.isEmpty());
+            assertTrue(nodes.stream().allMatch(NodeInstance.class::isInstance));
+            assertTrue(nodes.stream().map(NodeInstance.class::cast)
+                .anyMatch(node -> nextNodeInstId.equals(node.getNodeInstId())),
+                () -> viewType + " dataset=" + JSONObject.toJSONString(nodes)
+                    + "; raw join=" + nodeInstanceDao.listNodeInstWithNodeInfo(flowInstId, null));
+            assertEquals(((NodeInstance) nodes.get(0)).getNodeInstId(),
+                variables.getVarValue(viewType + "[0].nodeInstId"));
+            assertEquals(Collections.nCopies(nodes.size(), null), variables.getVarValue(viewType + ".nodeInstances"));
+        }
+
+        OptNode graphView = new OptNode(JSONObject.of("id", "graph", "type", "viewFlow", "callParams",
+            JSONObject.of("flowInstId", flowInstId, "viewType", "flowGraph")));
+        assertEquals(ResponseData.RESULT_OK, viewFlowOperation.runOpt(model, graphView, context).getCode());
+        JSONObject graph = assertInstanceOf(JSONObject.class, model.getDataSet("graph"));
+        assertInstanceOf(JSONObject.class, graph.get("flow"));
+        List<?> graphNodes = assertInstanceOf(List.class, graph.get("nodes"));
+        assertTrue(graphNodes.stream().map(NodeInstance.class::cast)
+            .anyMatch(node -> nextNodeInstId.equals(node.getNodeInstId())),
+            () -> "The graph must contain the actual created business node: " + graph);
+        assertSame(graph.get("flow"), variables.getVarValue("graph.flow"));
+        assertSame(graph.get("nodes"), variables.getVarValue("graph.nodes"));
+        assertNull(variables.getVarValue("graph.flowInstInfo"));
     }
 
     /**
@@ -328,6 +421,12 @@ class SubmitOptIntegrationTest {
      * </ul>
      */
     private void seedFlowDefine() {
+        FlowStageDefine stage = new FlowStageDefine();
+        stage.setModuleId(MODULE_ID);
+        stage.setStageCode("S1");
+        stage.setStageName("审批阶段");
+        flowStageDefineDao.saveNewObject(stage);
+
         FlowInfo flowInfo = new FlowInfo();
         flowInfo.setFlowCode(FLOW_CODE);
         flowInfo.setFlowVersion(FLOW_VERSION);

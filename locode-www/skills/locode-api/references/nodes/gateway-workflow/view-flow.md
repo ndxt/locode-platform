@@ -25,8 +25,8 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `flowId`: 流程实例 ID; string
+- `input`: 执行输入; any - 确定执行先后；flowInstId 和 viewType 从 config 读取
 
 ### Outputs
 
-- `view`: 流程视图; object
+- `view`: 流程视图（数组或对象）; any - nodeList 和 lastUpdateNode 返回节点记录数组，flowGraph 返回流程图对象；数据集直接为该结果，端口不增加包装字段

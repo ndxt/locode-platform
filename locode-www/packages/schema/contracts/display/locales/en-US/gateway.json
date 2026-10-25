@@ -1963,10 +1963,11 @@
     "props/retryCount/description": "Retry count after failure; 0 disables retries. Default: 0.",
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
-    "ports/inputs/params/label": "Params",
-    "ports/outputs/flowId/label": "Workflow instance object (FlowInstance)",
     "displayNameKey": "Create workflow",
-    "ports/outputs/flowId/description": "flowId is a connection port name, not a dataset wrapper field. The node dataset is the Java FlowInstance itself. In internal JavaScript, use var flow = bizModel.getDataSet('node_create_flow'), then call flow.getFlowInstId() and flow.getInstState(); do not read flow.flowInstId or node_create_flow.flowId. Typed templates/formulas can still use node_create_flow.flowInstId through reflection. Use the flowInstId field only in the HTTP-serialized JSON; do not convert the entire instance with JSON.parse."
+    "ports/inputs/input/label": "Execution input",
+    "ports/inputs/input/description": "Orders execution; business parameters such as flowCode are read from config.",
+    "ports/outputs/instance/label": "Workflow instance object (FlowInstance)",
+    "ports/outputs/instance/description": "instance is a connection port name and adds no dataset wrapper. The node dataset is the Java FlowInstance itself. In internal JavaScript, use var flow = bizModel.getDataSet('node_create_flow'), then call flow.getFlowInstId() and flow.getInstState(). Typed templates/formulas use node_create_flow.flowInstId through reflection; HTTP-serialized JSON uses the flowInstId field."
   },
   "gateway/Gateway.SubmitFlow": {
     "description": "Submit a workflow instance",
@@ -2021,9 +2022,11 @@
     "props/retryCount/description": "Retry count after failure; 0 disables retries. Default: 0.",
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
-    "ports/inputs/flowId/label": "Workflow ID",
-    "ports/outputs/result/label": "Result",
-    "displayNameKey": "Submit workflow"
+    "displayNameKey": "Submit workflow",
+    "ports/inputs/input/label": "Execution input",
+    "ports/inputs/input/description": "Orders execution; business parameters such as nodeInstId are read from config.",
+    "ports/outputs/nextNodeInstIds/label": "Next node instance IDs",
+    "ports/outputs/nextNodeInstIds/description": "A normal submission stores the List<String> of next node instance IDs directly. The port adds no wrapper field."
   },
   "gateway/Gateway.TaskList": {
     "description": "Get task lists",
@@ -2286,10 +2289,11 @@
     "props/retryCount/description": "Retry count after failure; 0 disables retries. Default: 0.",
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
-    "ports/inputs/params/label": "Query conditions",
     "ports/outputs/records/label": "Query results (array or paginated result)",
     "displayNameKey": "Workflow query",
-    "ports/outputs/records/description": "records is a connection port name, not a dataset wrapper field. When false, the result is a root array; when true, use getObjList()/getPageDesc() on the internal Java PageQueryResult. Only HTTP JSON has {objList,pageDesc} fields. Do not use nodeId.records, treat a JavaBean as a plain JSON object, or convert the entire object with JSON.parse."
+    "ports/outputs/records/description": "records is a connection port name, not a dataset wrapper field. When false, the result is a root array; when true, use getObjList()/getPageDesc() on the internal Java PageQueryResult. Only HTTP JSON has {objList,pageDesc} fields. Do not use nodeId.records, treat a JavaBean as a plain JSON object, or convert the entire object with JSON.parse.",
+    "ports/inputs/input/label": "Execution input",
+    "ports/inputs/input/description": "Orders execution; queryType and queryParams are read from config."
   },
   "gateway/Gateway.FlowStats": {
     "description": "Count current-tenant workflows or nodes by business, time, node, state, application and department",
@@ -2343,9 +2347,11 @@
     "props/retryCount/description": "Retry count after failure; 0 disables retries. Default: 0.",
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
-    "ports/inputs/flowId/label": "Workflow instance ID",
-    "ports/outputs/view/label": "Workflow view",
-    "displayNameKey": "Workflow viewer"
+    "ports/outputs/view/label": "Workflow view (array or object)",
+    "displayNameKey": "Workflow viewer",
+    "ports/inputs/input/label": "Execution input",
+    "ports/inputs/input/description": "Orders execution; flowInstId and viewType are read from config.",
+    "ports/outputs/view/description": "nodeList and lastUpdateNode return arrays of node records; flowGraph returns a workflow graph object. The dataset is that result directly; the port adds no wrapper field."
   },
   "gateway/Gateway.UnitFilter": {
     "description": "Filter by organization",

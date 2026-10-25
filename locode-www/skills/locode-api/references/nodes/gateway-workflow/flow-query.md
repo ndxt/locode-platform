@@ -29,7 +29,7 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `params`: 查询条件; object
+- `input`: 执行输入; any - 确定执行先后；queryType 和 queryParams 从 config 读取
 
 ### Outputs
 

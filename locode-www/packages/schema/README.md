@@ -26,8 +26,8 @@ Java `PageQueryResult`：`var q = bizModel.getDataSet('nodeId')` 后用 `q.getOb
 
 Gateway JS 由真实 Graal 执行，`BizModel.getDataSet` 不会先把 JavaBean 转成 HTTP JSON。
 `__session_user` 用 `getUserCode()` / `getUserName()` 读取必要字段，不返回整个用户对象；
-`create-flow` 直接返回 `FlowInstance`，内部用 `getFlowInstId()` / `getInstState()`，不读取
-`flow.flowInstId` 或不存在的 `flowId` 包装。typed 模板/公式通过反射访问
+`create-flow` 的 `instance` 输出端口直接返回 `FlowInstance`，内部用 `getFlowInstId()` / `getInstState()`。
+端口不增加数据集包装字段。typed 模板/公式通过反射访问
 `node_create_flow.flowInstId` 仍正确；不要全局替换为 JS 调用。
 JSONObject/Map 的字段可用 `get('字段')`，JSONArray/List 的索引和 `map` 仍可用。
 脚本返回的对象数组跨节点会成为脱离上下文的 Java `ArrayList<Map>`，直接 `JSON.stringify` 可能得到

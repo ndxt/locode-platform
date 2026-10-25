@@ -56,6 +56,10 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 ## 三类子代理
 
+`ToolSearch` 可按能力query或精确names发现工具，两者不必同时提供。空搜索不激活工具，精确名称不可用时不扩大到相近工具；已可见工具直接调用，发现本身不授予执行权限。
+
+审批核验器按已审定业务期望核对原生申请人和办理人，不强制所有流程的两人身份不同。人员分离由实际流程业务规则和原生办理权限决定；核验器不增加办理权限，也不将身份相同直接当作未通过。
+
 内置角色与执行权限由 [Core 定义](../../../locode-www/vendor/claude-lib/packages/core/src/providers/builtInAgents.ts) 和同一协调器提供。Max/Mini 均先应用角色工具准入与 deny，再应用 Skill 和实际工具保护；发现工具不授予执行权限。
 
 API/Page 的 `context/read_target/submit/validate/diff` 只对持有对应原生工单绑定的子代理进入发现、可见与执行范围；父代理使用 `delegate` 或公共工件工具。可用性判断不授予权限，角色、deny 和原生工单 guard 继续生效。
