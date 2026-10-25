@@ -178,6 +178,20 @@ export async function* executeToolCall(input: {
     if (
       !deferred &&
       tool.effects?.workspace === 'write' &&
+      tool.effects.observationOnly?.(toolCall.input) !== true
+    ) {
+      context.services.abortSignal.throwIfAborted();
+      await resolveWorkspaceWriterScopes(
+        tool,
+        toolCall.input,
+        context.services,
+        input.writerScopes,
+      );
+      context.services.abortSignal.throwIfAborted();
+    }
+    if (
+      !deferred &&
+      tool.effects?.workspace === 'write' &&
       tool.effects.workspaceLease !== 'manual'
     ) {
       releaseWriter = await context.acquireWorkspaceWriter?.();

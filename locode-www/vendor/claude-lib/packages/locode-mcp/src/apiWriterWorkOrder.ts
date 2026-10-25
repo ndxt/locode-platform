@@ -6,25 +6,28 @@ import {
 } from './apiDocumentation.js';
 import { validateProjectGeneration } from './projectGeneration.js';
 
-/** Reviewed input to one local API writer; these versions never grant native writes. */
-export interface LocodeApiWriterWorkOrder {
-  applicationId: string;
-  generation: string;
+/** Fields consumed by the pure API authoring compiler; no execution authority. */
+export interface LocodeApiAuthoringInput {
   moduleId: string;
-  objective: string;
-  target: {
-    fileId: string;
-    name: string;
-    path: string;
-    mode: 'create' | 'edit';
-    base: { exists: false } | { exists: true; nodeRevision: string; contentRevision: string };
-  };
+  target: { fileId: string; name: string };
   request: { method: 'GET' | 'POST' | 'PUT' | 'DELETE'; path: string };
   contract: {
     parameters: Record<string, unknown>[];
     requestBody?: Record<string, unknown>;
     responses: Record<string, unknown>[];
     effect: 'read' | 'write';
+  };
+}
+
+/** Reviewed input to one local API writer; these versions never grant native writes. */
+export interface LocodeApiWriterWorkOrder extends LocodeApiAuthoringInput {
+  applicationId: string;
+  generation: string;
+  objective: string;
+  target: LocodeApiAuthoringInput['target'] & {
+    path: string;
+    mode: 'create' | 'edit';
+    base: { exists: false } | { exists: true; nodeRevision: string; contentRevision: string };
   };
   nodeKinds: string[];
   artifactDependencies: Array<{
@@ -55,10 +58,34 @@ const texts = (minItems = 0) => ({
 });
 const record = { type: 'object' };
 const closed = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({
-  type: 'object',
+  type: 'object' as const,
   properties,
   required,
   additionalProperties: false,
+});
+const targetIdentity = {
+  fileId: { ...text, maxLength: GATEWAY_API_ID_MAX_LENGTH },
+  name: text,
+};
+const request = closed({
+  method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
+  path: text,
+});
+const contract = closed(
+  {
+    parameters: { type: 'array', items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA },
+    requestBody: record,
+    responses: { type: 'array', minItems: 1, items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA },
+    effect: { type: 'string', enum: ['read', 'write'] },
+  },
+  ['parameters', 'responses', 'effect'],
+);
+
+export const LOCODE_API_AUTHORING_INPUT_SCHEMA = closed({
+  moduleId: text,
+  target: closed(targetIdentity),
+  request,
+  contract,
 });
 
 export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
@@ -67,8 +94,7 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   moduleId: text,
   objective: text,
   target: closed({
-    fileId: { ...text, maxLength: GATEWAY_API_ID_MAX_LENGTH },
-    name: text,
+    ...targetIdentity,
     path: text,
     mode: { type: 'string', enum: ['create', 'edit'] },
     base: {
@@ -82,26 +108,8 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
       ],
     },
   }),
-  request: closed({
-    method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
-    path: text,
-  }),
-  contract: closed(
-    {
-      parameters: {
-        type: 'array',
-        items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
-      },
-      requestBody: record,
-      responses: {
-        type: 'array',
-        minItems: 1,
-        items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
-      },
-      effect: { type: 'string', enum: ['read', 'write'] },
-    },
-    ['parameters', 'responses', 'effect'],
-  ),
+  request,
+  contract,
   nodeKinds: {
     type: 'array',
     uniqueItems: true,
@@ -143,6 +151,18 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
 
 const validator = new Ajv({ allErrors: true, strict: false });
 const validate = validator.compile<LocodeApiWriterWorkOrder>(LOCODE_API_WRITER_WORK_ORDER_SCHEMA);
+const validateAuthoring = validator.compile<LocodeApiAuthoringInput>(
+  LOCODE_API_AUTHORING_INPUT_SCHEMA,
+);
+
+export function parseLocodeApiAuthoringInput(input: unknown): LocodeApiAuthoringInput {
+  if (!validateAuthoring(input))
+    throw new Error(
+      `Invalid API authoring input: ${validator.errorsText(validateAuthoring.errors)}.`,
+    );
+  assertRequestPath(input.request.path);
+  return structuredClone(input);
+}
 
 export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWorkOrder {
   if (!validate(input))
@@ -154,8 +174,7 @@ export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWo
   const path = locodeApiWriterRelativePath(order.target.path);
   if (path.split('/').at(-1) !== `${order.target.name}.api.json`)
     throw new Error('API target path must name the exact reviewed API name and .api.json type.');
-  if (!order.request.path.startsWith('/') || order.request.path.includes('?'))
-    throw new Error('API request path must be an absolute route without query parameters.');
+  assertRequestPath(order.request.path);
   if (
     new Set(order.artifactDependencies.map((item) => item.fileId)).size !==
       order.artifactDependencies.length ||
@@ -168,6 +187,11 @@ export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWo
   )
     throw new Error('API metadata dependencies must be distinct.');
   return order;
+}
+
+function assertRequestPath(path: string): void {
+  if (!path.startsWith('/') || path.includes('?'))
+    throw new Error('API request path must be an absolute route without query parameters.');
 }
 
 export function locodeApiWriterRelativePath(path: string): string {

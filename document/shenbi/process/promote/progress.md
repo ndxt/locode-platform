@@ -8,15 +8,15 @@
 
 ## 逐项状态
 
-| 子批次 | 任务              | 实施与已验证结果                                                                                           | 尚未证明的范围                                                           |
-| ------ | ----------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                                    | Agent 生成并运行跨窗口业务尚未完成                                       |
-| A      | R12 三类子代理    | 唯一analyze/implement/verify；真实串行角色、范围拒绝及11条同版原始双页已证；结果续读171项源码回归通过    | 修复及父级最终集成完整链路仍未通过                                      |
-| A      | R02 知识纠错      | Max/Mini各4图正式保存/读回；第三轮两引擎均以object body完成CRUD、合同修正及独立读回                        | 审批双终态待验；当前为有反馈的复用工件复验，不作自主生成收益对照         |
-| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                    | 真实协作中的目标相关性与未知回执反例未完整触发                           |
-| B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功              | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验                    |
-| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                           | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环             |
-| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                         | 三轮2复验通过、2未通过、16未执行；自主协作与同质量收益未证明，整体尚未完成 |
+| 子批次 | 任务              | 实施与已验证结果                                                                                      | 尚未证明的范围                                                             |
+| ------ | ----------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                               | Agent 生成并运行跨窗口业务尚未完成                                         |
+| A      | R12 三类子代理    | 唯一analyze/implement/verify；真实串行角色、范围拒绝及11条同版原始双页已证；结果续读171项源码回归通过 | 修复及父级最终集成完整链路仍未通过                                         |
+| A      | R02 知识纠错      | Max/Mini各4图正式保存/读回；第三轮两引擎均以object body完成CRUD、合同修正及独立读回                   | 审批双终态待验；当前为有反馈的复用工件复验，不作自主生成收益对照           |
+| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                               | 真实协作中的目标相关性与未知回执反例未完整触发                             |
+| B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功         | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验                      |
+| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                      | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环               |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                    | 三轮2复验通过、2未通过、16未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -323,3 +323,30 @@ FB05环境另已就绪：仅在业务库建立两张隔离待办表并经唯一�
 ### 原生端口诊断直接给修复事实
 
 针对两轮实际out/in误用，唯一Gateway连接校验继续使用当前节点合同与动态branch条件，仅在既有edgePortMissing问题的params及双语消息中补actualPort/availablePorts；未增加规则或放宽合法端口。UI与问题工具共用同份报告，模型可直接看到request/result等真实允许值，不必为查端口构造新建骨架。2红/26通过→28/28，Schema TSC、2文件ESLint/格式与60组双语资源检查通过。证据`D:/tmp/shenbi-gateway-port-feedback-*-20261025.log`；尚未计新业务验收。
+
+### 纯 API 骨架与完整参数反馈
+
+九次正常 UI 原卡已逐条提取；捕获参数经当前修复前 shared admission 离线重放，9/9 错误正文一致。ZIP 的模型请求仍脱敏，不能据此证明本轮 wire schema 丢失；源码构造链复核没有发现嵌套 schema 被裁掉。真实误用是为修已有图、查 SQL 字段/端口调用了 create-only skeleton，再按前四项反馈逐层拼内部工单。
+
+现公开 `mcp__locode_api__skeleton` 裸输入仅为 `moduleId`、`target:{fileId,name}`、`request:{method,path}`、`contract:{parameters,requestBody?,responses,effect}`。不再接收 `work_order` 或要求 generation、CAS base、objective、nodeKinds、依赖与验收记录；纯构造不读取 application/workspace/native freshness，也不输出原生证明 hash。它只给新 API 的 start/end 和明确元数据，业务逻辑仍 pending，不是编辑已有节点或查询属性/端口的工具。内部 writer 仍先验证完整工单、原生上下文和真实目标，再复用唯一 compiler，写权限/代次/依赖与最终 CAS 未放宽；没有 dummy 工单、旧输入别名或新工具。
+
+Core 与 MCP handler 不再固定裁剪为前四条 schema 错误，同次返回完整 schema-only 问题和真实 issueCount，不回显拒绝值；真实结果字节预算及显式截断保持，trace 有界摘要与模型完整反馈区分。不新增纠错状态机、次数门槛或自动补参。活跃 Skills 检索未发现旧公开 skeleton 输入说明，无需复制节点合同或重生引用。
+
+| 已实际执行的定向检查    | 结果与范围                                                                                                                                                                                                                                               |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 公开构造与 MCP 反馈     | 公开新反例原 3 红/1 绿、MCP 完整反馈原 2 红；最终五份 MCP 测试 58/58，应用独立性 registry 1/1。Browser 与真实内存 SDK 共用窄 schema，零 native/workspace 请求；旧 envelope/额外 applicationId 拒绝，业务 schema 的 token 字段保真，metadata 必需项仍校验 |
+| 内部 managed API writer | 现有 source 回归 28/28；完整工单、目标绑定和写 CAS 保持。这是离线回归，不是新模型业务通过                                                                                                                                                                |
+| Max/Mini 完整错误反馈   | Core 原 3 红/20、Pi 原 2 红/2；最终 Core Vitest 20/20、Pi node:test 2/2。实际下一模型请求可见超过四项错误；含坏 JSON 未执行、合法后续与既有 LoopGuard 反例                                                                                               |
+| 源码静态检查            | MCP 源码及四份选定受影响测试 strict TSC 通过；Core/Pi 源码及共同场景/Pi 测试 strict TSC 通过。MCP 范围 13 文件 ESLint、16 文件格式和 diff 检查通过；Core 反馈范围四文件 lint/格式通过                                                                    |
+
+旧测试严格类型基线单列：首次把整份 `apiContractContext.test.ts` 纳入本次 strict 配置，存在 24 处原有 unknown/可选字段类型问题；整份旧 `tool-input-admission.test.ts` 另有 schema.type 推断、self-reference 和 trace 回调返回值基线。未扩大修复或据此宣称全仓类型检查通过；新源码/选定测试的类型检查与旧文件执行回归分别成立。
+
+本节仅记录源码与离线证据，统一构建和实际加载结果另记，没有新增模型试验。日志为 `D:/tmp/shenbi-skeleton-{pure-red,pure-final,managed-writer,registry,source-tsc-final,eslint-final,format-check}-20261025.log` 与 `D:/tmp/shenbi-schema-feedback-{core-final,pi-final,source-tsc-final}-20261025.log`；逐次原文、脱敏边界及分析在 `D:/tmp/shenbi-r05-round3-20261025/fb02-r3-mini-skeleton-*`。这些修复不追改 49 请求失败 trial，第三轮 20 格仍为 **2 复验通过／2 未通过／16 未执行**，不作新业务通过或成本收益结论。
+
+### R12：已知越界写提前拒绝与路径规范化
+
+Max/Mini 复用原工具 effects 中的 workspaceWriteTargets、委派范围与最终 matcher，在参数准入后、许可/handler/writer lease 前拒绝确切越界目标；unknown target 不猜测、observationOnly 不当修改，根代理路径保持。最终 ScopedWorkspace、取消与原子 CAS 保留，没有新增 Adapter、缓存或状态机。
+
+实际 source 反例发现 Bridge 的绝对路径未折叠点段，`/workspace/实现区/../域外.api.json` 经过最终 scoped atomic write 仍能创建域外文件。两处绝对分支现只复用已有 normalizeSegments；相对、/workspace 与原生报告根路径的中文合法路径仍可直接使用，不添加 ID 别名。红例含最终写成功及两引擎到达许可，修后均在许可/handler/lease 前拒绝。
+
+最终四文件 source 回归 **140/140**（scope admission28、真实Adapter40、FileTools52、managed delegation20），含 Move 双端、相邻前缀、三种点段越界、取消、合法许可与并发 CAS、未知目标最终拒绝、只读观察。Core/Pi/Bridge noEmit、7文件 ESLint/格式及 owned diff 通过。日志 `D:/tmp/shenbi-scope-final-*-20261025.log`，红例与实施报告 `D:/tmp/shenbi-scope-permission-order-implementation-20261025.md`。只作源码修复证据，下一模型及实际加载另记，不改旧范围拒绝或预算成本。

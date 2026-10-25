@@ -15,6 +15,7 @@ import type {
 import type { RuntimeAttachmentService, RuntimeWebFetchService } from '../runtime/services.js';
 import type { SubagentControl } from '../protocol/subagents.js';
 import type { AgentTraceContext, AgentTraceSinkLike } from '../protocol/trace.js';
+import { assertSubagentWritePath, resolveSubagentWriteScopes } from '../runtime/scopedWorkspace.js';
 
 export interface ToolExecutionResult {
   content: string;
@@ -203,9 +204,15 @@ export async function resolveWorkspaceWriterScopes(
   if (!declaredScopes?.length) return [];
   const targets = tool.effects?.workspaceWriteTargets?.(input);
   if (!targets?.length) return declaredScopes;
-  return await Promise.all(
-    targets.map((target) => services.workspace.resolvePath(target, services.currentDirectory)),
+  const { workspace, currentDirectory } = services;
+  const resolvedTargets = await Promise.all(
+    targets.map((target) => workspace.resolvePath(target, currentDirectory)),
   );
+  if (tool.effects?.observationOnly?.(input) === true) return resolvedTargets;
+  const scopes = await resolveSubagentWriteScopes(workspace, currentDirectory, declaredScopes);
+  const root = await workspace.resolvePath(currentDirectory, currentDirectory);
+  for (const target of resolvedTargets) assertSubagentWritePath(root, scopes, target);
+  return resolvedTargets;
 }
 
 export function toolResult(content: string, data?: unknown): ToolExecutionResult {

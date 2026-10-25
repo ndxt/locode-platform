@@ -264,6 +264,7 @@ test('Locode MCP tool list includes menu management tools', () => {
 
 test('all application-scoped MCP tools expose applicationId', () => {
   const applicationIndependentTools = new Set([
+    LOCODE_API_SKELETON_TOOL_NAME,
     'application_list',
     'skill_list',
     'skill_read',

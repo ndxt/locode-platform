@@ -2,10 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateGateway } from '@shenbi/schema';
 import { createLocodeApiWriterSkeleton } from '../src/apiWriterSkeleton.js';
+import { parseLocodeApiAuthoringInput } from '../src/apiWriterWorkOrder.js';
 import { createApiWriterPilotWorkOrder } from '../../../test/fixtures/locode-api-writer-pilot.js';
 
+function authoringInput() {
+  const { moduleId, target, request, contract } = createApiWriterPilotWorkOrder();
+  return { moduleId, target: { fileId: target.fileId, name: target.name }, request, contract };
+}
+
 test('API skeleton binds reviewed identity, route and complete canonical contracts while leaving business work pending', () => {
-  const order = createApiWriterPilotWorkOrder();
+  const order = authoringInput();
   order.contract.parameters.push({
     paramName: 'currency',
     paramIn: 'query',
@@ -48,7 +54,7 @@ test('API skeleton maps all current request methods without inferring execution 
     ['PUT', 'U'],
     ['DELETE', 'D'],
   ] as const) {
-    const order = createApiWriterPilotWorkOrder();
+    const order = authoringInput();
     order.request.method = method;
     order.contract.effect = method === 'GET' ? 'write' : 'read';
     const result = createLocodeApiWriterSkeleton(order);
@@ -64,7 +70,7 @@ test('API skeleton maps all current request methods without inferring execution 
 });
 
 test('API skeleton uses the supported object body root and leaves array or unresolved roots pending', () => {
-  const order = createApiWriterPilotWorkOrder();
+  const order = authoringInput();
   order.contract.requestBody = {
     required: true,
     schema: { type: 'array', items: { type: 'object' } },
@@ -89,8 +95,8 @@ test('API skeleton uses the supported object body root and leaves array or unres
   assert.equal(absent.pendingFields.includes('requestBodyRoot'), false);
 });
 
-test('API skeleton does not mutate the reviewed work order or share descriptor/graph references across calls', () => {
-  const order = createApiWriterPilotWorkOrder();
+test('API skeleton does not mutate the authoring input or share descriptor/graph references across calls', () => {
+  const order = authoringInput();
   const original = structuredClone(order);
   const first = createLocodeApiWriterSkeleton(order);
   (first.api.extProps?.requestBody as { schema: { properties: unknown } }).schema.properties = {};
@@ -104,26 +110,23 @@ test('API skeleton does not mutate the reviewed work order or share descriptor/g
   assert.equal(createLocodeApiWriterSkeleton(order).api.nodes.length, 2);
 });
 
-test('API skeleton rejects edit mode and malformed or unselected work orders instead of replacing existing graphs', () => {
-  assert.throws(
-    () => createLocodeApiWriterSkeleton(createApiWriterPilotWorkOrder('edit')),
-    /create mode/,
-  );
-  const order = createApiWriterPilotWorkOrder();
+test('API authoring input rejects edit fields and malformed output declarations', () => {
+  const order = authoringInput();
   for (const invalid of [
     { ...order, moduleId: '' },
-    { ...order, target: { ...order.target, path: '/../bad.api.json' } },
+    { ...order, target: { ...order.target, mode: 'edit', base: { exists: true } } },
     { ...order, nodeKinds: ['start', 'script'] },
     { ...order, request: { ...order.request, method: 'PATCH' } },
+    { ...order, request: { ...order.request, path: '/route?value=1' } },
   ]) {
-    assert.throws(() => createLocodeApiWriterSkeleton(invalid));
+    assert.throws(() => parseLocodeApiAuthoringInput(invalid));
   }
 });
 
-test('API work orders and their skeletons reject an ID that native storage cannot save', () => {
-  const order = createApiWriterPilotWorkOrder();
+test('API authoring inputs reject an ID that native storage cannot save', () => {
+  const order = authoringInput();
   order.target.fileId = 'R05_mini_g4_1025_full_paged_merge';
-  assert.throws(() => createLocodeApiWriterSkeleton(order), /32/);
+  assert.throws(() => parseLocodeApiAuthoringInput(order), /32/);
   assert.equal(order.target.fileId.length, 33);
   order.target.fileId = 'a'.repeat(32);
   assert.equal(createLocodeApiWriterSkeleton(order).api.id, order.target.fileId);

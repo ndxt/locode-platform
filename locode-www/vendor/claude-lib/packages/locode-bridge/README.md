@@ -17,8 +17,9 @@ API 专用 writer 绑定固定目标、请求响应合同和原子写入基线�
 
 create 工单的已认证上下文还交付共享 `authoringSkeleton` 与 digest，固定目标身份、
 模块/路由和完整请求响应/effect元数据，业务节点、连线与结束输出继续待实现。它与
-开发MCP只读 `mcp__locode_api__skeleton` 复用同一编译器；新骨架不会替换edit原图，也
-不会把 HTTP 方法当作effect依据。native freshness、CAS及父代理最终验收保持；
+开发MCP纯构造工具 `mcp__locode_api__skeleton` 复用同一编译器，仅接收输出所需字段，
+不读取原生上下文；修改已有图或查询节点属性/端口应读准确的Skill节点合同。新骨架不会
+替换edit原图，也不会把 HTTP 方法当作effect依据。内部writer的native freshness、CAS及父代理最终验收保持；
 上下文只提供准确的Skill URI目录，资料按需读取，不设独立字符数或节点数门槛；
 活动工单不按固定时钟失效。
 尚无真实模型对照时不宣称token或耗时收益。

@@ -72,7 +72,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
   name = resolveLegacyLocodeToolName(name);
   if (!definitionsByName.has(name)) throw new Error(`Unknown Locode capability: ${name}`);
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) return { workspace: 'none', external: 'none' };
-  if (name === LOCODE_API_SKELETON_TOOL_NAME) return { workspace: 'none', external: 'read' };
+  if (name === LOCODE_API_SKELETON_TOOL_NAME) return { workspace: 'none', external: 'none' };
   if (name === LOCODE_ARTIFACT_RESOLVE_UNCERTAIN_TOOL_NAME)
     return {
       workspace: 'none',

@@ -11,6 +11,7 @@ import {
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   resolveLegacyLocodeToolName,
@@ -205,12 +206,13 @@ export class LocodeMultiApplicationRuntime {
       return { result: await this.listApplications(isRecord(input) && input.refresh === true) };
     }
     if (
-      (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
+      name === LOCODE_API_SKELETON_TOOL_NAME ||
+      ((name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
         name === LOCODE_SKILL_LIST_TOOL_NAME ||
         name === LOCODE_SKILL_READ_TOOL_NAME ||
         name === LOCODE_ID_GENERATE_TOOL_NAME ||
         name === LOCODE_FLOW_LAYOUT_TOOL_NAME) &&
-      !readApplicationId(input)
+        !readApplicationId(input))
     ) {
       return {
         result: await executeLocodeArtifactTool(this.validationService, name, input, skillProvider),

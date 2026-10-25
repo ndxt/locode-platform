@@ -608,6 +608,67 @@ describe('locode workspace adapter hidden DB context files', () => {
 });
 
 describe('locode project-relative file references', () => {
+  it('rejects absolute dot-segment scope escapes and accepts native report paths without aliases', async () => {
+    const { adapter: setup, vfs } = createAdapter();
+    const revisions = new Map<string, number>();
+    const readFileVersioned = async (project: string, file: string) => ({
+      node: await vfs.getNode(project, file),
+      content: await vfs.readFile(project, file),
+      localRevision: revisions.get(file) ?? 1,
+    });
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        readFileVersioned,
+        async writeFileAtomic(
+          project: string,
+          file: string,
+          content: Record<string, unknown> | string,
+          options: { expectedLocalRevision: number },
+        ) {
+          expect(options.expectedLocalRevision).toBe(revisions.get(file) ?? 1);
+          await vfs.writeFile(project, file, content);
+          revisions.set(file, options.expectedLocalRevision + 1);
+          return readFileVersioned(project, file);
+        },
+      } as never,
+    });
+    try {
+      await setup.writeTextAtomic('实现区/合法.api.json', JSON.stringify({ id: 'legal-api' }), {
+        createDirs: true,
+      });
+      const scoped = await createScopedWorkspaceAdapter(adapter, adapter.cwd(), 'write', [
+        '实现区',
+      ]);
+      for (const path of [
+        '/workspace/实现区/../域外.api.json',
+        '/实现区/../域外.api.json',
+        '实现区/../域外.api.json',
+      ]) {
+        await expect(
+          scoped.writeTextAtomic(path, JSON.stringify({ id: 'outside-api' }), {}),
+        ).rejects.toMatchObject({ code: 'AGENT_WRITE_SCOPE_VIOLATION' });
+        expect((await adapter.readTextWithMetadata('/域外.api.json')).exists).toBe(false);
+      }
+      const initial = await adapter.readTextWithMetadata('实现区/合法.api.json');
+      for (const path of [
+        '实现区/合法.api.json',
+        '/实现区/合法.api.json',
+        '/workspace/实现区/合法.api.json',
+      ]) {
+        const before = await scoped.readTextWithMetadata(path);
+        expect(before.content).toBe(initial.content);
+        await scoped.writeTextAtomic(path, initial.content, {
+          expectedVersion: before.version,
+          expectedContentHash: before.contentHash,
+        });
+      }
+    } finally {
+      adapter.dispose();
+      setup.dispose();
+    }
+  });
   it('keeps scoped writes isolated when reading relative directory entries in a real workspace directory', async () => {
     const { adapter: setup, vfs } = createAdapter();
     await setup.writeTextAtomic('workspace/组内/计划.md', 'first', { createDirs: true });

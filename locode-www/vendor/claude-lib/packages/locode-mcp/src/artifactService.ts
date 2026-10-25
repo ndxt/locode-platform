@@ -6,7 +6,7 @@ import type {
 } from './types.js';
 import { artifactDiffDigest, projectArtifactDiff } from './artifactDiff.js';
 import { readLocodeApiWriterContext } from './apiWriterContext.js';
-import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
+import { parseLocodeApiAuthoringInput } from './apiWriterWorkOrder.js';
 import { createLocodeApiWriterSkeleton } from './apiWriterSkeleton.js';
 import {
   businessProgressEvidenceBindingFromBatch,
@@ -512,23 +512,9 @@ export class LocodeArtifactService {
     return readLocodeApiWriterContext(this.client, this.applicationId, workOrder);
   }
 
-  /** Authoring aid only: observed scope and comparison hashes never grant a native write. */
-  async createApiSkeleton(workOrder: unknown) {
-    const order = parseLocodeApiWriterWorkOrder(workOrder);
-    if (order.target.mode !== 'create')
-      throw new Error('API skeleton requires a reviewed create work order.');
-    const context = await this.readApiWriterContext(order);
-    const skeleton = createLocodeApiWriterSkeleton(order);
-    return {
-      ...skeleton,
-      applicationId: context.applicationId,
-      generation: context.generation,
-      moduleId: String(context.module.moduleId),
-      target: context.target,
-      nativeContextHash: await artifactDiffDigest(context),
-      workOrderHash: await artifactDiffDigest(order),
-      skeletonDigest: await artifactDiffDigest(skeleton),
-    };
+  /** Pure authoring; no native scope observation or execution authority. */
+  async createApiSkeleton(input: unknown) {
+    return createLocodeApiWriterSkeleton(parseLocodeApiAuthoringInput(input));
   }
 
   async extractResearchSource(

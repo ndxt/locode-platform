@@ -10,12 +10,24 @@ import {
 import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
 import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
-import { parseLocodeApiWriterWorkOrder } from '../src/apiWriterWorkOrder.js';
+import {
+  parseLocodeApiWriterWorkOrder,
+  type LocodeApiWriterWorkOrder,
+} from '../src/apiWriterWorkOrder.js';
 import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import {
   createApiWriterPilotBackend,
   createApiWriterPilotWorkOrder,
 } from '../../../test/fixtures/locode-api-writer-pilot.js';
+
+function authoringInput(order: LocodeApiWriterWorkOrder) {
+  return {
+    moduleId: order.moduleId,
+    target: { fileId: order.target.fileId, name: order.target.name },
+    request: order.request,
+    contract: order.contract,
+  };
+}
 
 test('typed API work-order context preserves nonempty native descriptors before fresh reads', async () => {
   const order = createApiWriterPilotWorkOrder();
@@ -29,9 +41,10 @@ test('typed API work-order context preserves nonempty native descriptors before 
     },
   ];
   const original = structuredClone(order);
-  assert.deepEqual(validateLocodeToolInput('mcp__locode_api__skeleton', { work_order: order }), {
-    work_order: original,
-  });
+  assert.deepEqual(
+    validateLocodeToolInput('mcp__locode_api__skeleton', authoringInput(order)),
+    authoringInput(original),
+  );
   assert.deepEqual(parseLocodeApiWriterWorkOrder(order), original);
   assert.equal(Object.hasOwn(order.contract, 'params'), false);
 
@@ -85,7 +98,7 @@ for (const invalidContract of [
       order.contract.responses = structuredClone(invalidContract.responses);
     const original = structuredClone(order);
     assert.throws(
-      () => validateLocodeToolInput('mcp__locode_api__skeleton', { work_order: order }),
+      () => validateLocodeToolInput('mcp__locode_api__skeleton', authoringInput(order)),
       /LOCODE_TOOL_INPUT_INVALID/,
     );
     const backend = createApiWriterPilotBackend(order);

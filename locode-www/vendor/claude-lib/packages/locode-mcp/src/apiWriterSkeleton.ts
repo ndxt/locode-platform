@@ -1,4 +1,4 @@
-import { parseLocodeApiWriterWorkOrder } from './apiWriterWorkOrder.js';
+import type { LocodeApiAuthoringInput } from './apiWriterWorkOrder.js';
 import type { LocodeGatewayDocument } from './gatewayDraft.js';
 
 export interface LocodeApiWriterSkeleton {
@@ -10,11 +10,10 @@ export interface LocodeApiWriterSkeleton {
   pendingFields: string[];
 }
 
-/** Pure authoring scaffold. Authenticated native scope/absence checks belong to its host. */
-export function createLocodeApiWriterSkeleton(input: unknown): LocodeApiWriterSkeleton {
-  const order = parseLocodeApiWriterWorkOrder(input);
-  if (order.target.mode !== 'create')
-    throw new Error('API authoring skeletons require create mode; edit the exact existing graph.');
+/** Pure constructor; callers validate authoring input or the complete managed work order. */
+export function createLocodeApiWriterSkeleton(
+  order: LocodeApiAuthoringInput,
+): LocodeApiWriterSkeleton {
   const rootType = order.contract.requestBody?.schema;
   const bodyType =
     rootType && typeof rootType === 'object' && !Array.isArray(rootType)

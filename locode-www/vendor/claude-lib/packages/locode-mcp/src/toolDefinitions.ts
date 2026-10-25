@@ -9,7 +9,7 @@ import {
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
 } from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
-import { LOCODE_API_WRITER_WORK_ORDER_SCHEMA } from './apiWriterWorkOrder.js';
+import { LOCODE_API_AUTHORING_INPUT_SCHEMA } from './apiWriterWorkOrder.js';
 import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
 import {
   researchExtractSchema,
@@ -1102,13 +1102,8 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_API_SKELETON_TOOL_NAME,
     description:
-      'Build a deterministic authoring-only Gateway API skeleton from one reviewed create work_order. Read locode and locode-api Skills first. Fresh authenticated native reads check application generation, actual module, target absence and reviewed dependency versions. Returns fixed reviewed identity/request metadata with start/end nodes and pending business logic; no business edges, native save, publication or runtime acceptance. Edit work orders are rejected.',
-    inputSchema: {
-      type: 'object',
-      properties: { work_order: LOCODE_API_WRITER_WORK_ORDER_SCHEMA },
-      required: ['work_order'],
-      additionalProperties: false,
-    },
+      'Build start/end nodes and supplied metadata for a new API only. For edits or node properties/ports, read skill://locode-api/references/nodes/index.md and the exact node contract, then edit the existing graph. This pure authoring constructor performs no native reads, saves, publication or execution. Business logic and edges remain pending; input metadata is not proof of native identity, permission or runtime acceptance.',
+    inputSchema: LOCODE_API_AUTHORING_INPUT_SCHEMA,
   },
   {
     name: LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
@@ -1462,6 +1457,7 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_API_SKELETON_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,

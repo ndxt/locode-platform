@@ -10,6 +10,8 @@
 
 普通 Write/Edit 和保存工具不自动写入冻结意图或触发账本核验。权限、取消、文件范围和原子版本/CAS 在实际工具路径执行；账本存储失败不会使一个合法文件写入失败。需要独立核验时显式调用或使用原生读回，历史账本不控制新请求。
 
+委派写工具声明了确切文件目标时，Max/Mini 在参数准入后、许可与 writer lease 前复用现有写范围规则拒绝越界；未知目标保持原执行路径，最终 ScopedWorkspace 范围检查与原子 CAS 仍执行。只读观察不作为修改推断。Bridge 的相对、`/workspace` 和原生报告根路径共用既有路径规范化，先折叠 `.`/`..` 再匹配范围，不将原生 ID 当作路径别名。
+
 常驻上下文只给当前任务相关计数和少量未决信息；需要时以既有 `TodoWrite.inspect/list` 读取相关目标，分页不是继续工作的全量扫描前置。真实需求变化核受影响成果与依赖；普通计划标题或进度文字不触发整会话状态校准。独立读回或清单计数不证明自然语言需求提取完整，仍对照用户要求和实际结果。
 
 ## 证据与完成状态
@@ -54,6 +56,10 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 未知业务回执、原终态记录和已产生真实流程禁止为了文档清理重放。恢复原样例前先按[遗留](../backlog.md)中的原身份/版本核对，历史操作的授权不由一篇文档自动转给新会话。
 
+## API 骨架与写工单
+
+公开 `mcp__locode_api__skeleton` 是纯构造工具，裸输入为四组：`moduleId`、`target:{fileId,name}`、`request:{method,path}`、`contract:{parameters,requestBody?,responses,effect}`。它只生成新 API 的 start/end 与明确提供的元数据，不查询现有节点配置或端口；修改已有图应读取 `skill://locode-api/references/nodes/index.md` 及对应节点合同。公开输入不再使用完整 `work_order`，不要求生成代次、CAS 基线、依赖或验收记录，也不读取原生上下文、输出原生 freshness 证明或授予保存权限。内部 managed writer 仍验证完整工单、真实目标和依赖，再复用同一编译器；写范围、权限、代次及最终 CAS 保持。字段规则共用[唯一输入合同](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/apiWriterWorkOrder.ts)，不保留旧公开输入别名。
+
 ## 三类子代理
 
 `ToolSearch` 可按能力query或精确names发现工具，两者不必同时提供。空搜索不激活工具，精确名称不可用时不扩大到相近工具；已可见工具直接调用，发现本身不授予执行权限。
@@ -91,6 +97,8 @@ Browser 新建计划保留 `mcp__locode_plan_host__create_plan`，提供项目�
 ## 无效循环与请求取消
 
 Max/Mini 在实际执行前检查可用工具、可信调用身份、可解析 JSON 及工具真正需要的参数结构；拒绝结果按未执行错误返回。下一轮保留正常工具选择，可修正参数、读取事实或换用工具；不强制仅调用一个纠错工具，也不另设一两次纠错失败即终止的状态机。重复错误由共同循环保护处理，不重放已成功操作。
+
+Core 准入与 MCP handler 的 schema 错误反馈不再固定只显示前四项；同一次返回全部 schema-only 问题与真实 issueCount，不回显被拒参数值，避免逐层猜必填字段。必要输入校验不放宽，实际模型结果字节预算及显式截断仍保留；trace 的有界摘要不冒充完整模型反馈。
 
 Gateway run 的 `body` 按用户确认统一声明 `type: object`，字段可省略，对象内部可含数组。传对象本身，不传 JSON 编码后的字符串；只序列化一次，不自动 JSON.parse。这是维持后续字段访问和返回类型的基本输入合同，不属于多余校验。删除的是按接口元数据额外实现的动态前置校验和例外开关，不恢复另一套参数字段校验引擎。
 

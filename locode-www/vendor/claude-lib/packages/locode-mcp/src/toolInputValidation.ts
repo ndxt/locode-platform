@@ -69,15 +69,15 @@ export class LocodeToolInputValidationError extends Error {
   readonly inputSummary: LocodeToolInputSummary;
 
   constructor(toolName: string, issues: string[], input: unknown) {
-    const safeIssues = issues.slice(0, 4).map(sanitizeLocodeMcpMessage);
+    const safeIssues = issues.map(sanitizeLocodeMcpMessage);
     super(
-      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}${issues.length > safeIssues.length ? `; showing ${safeIssues.length} of ${issues.length} schema issues` : ''}`,
+      `${LOCODE_TOOL_INPUT_INVALID_CODE}: ${resolveLocodeToolWireName(toolName)} input was rejected before Locode validation, progress reporting, activity reporting, or backend access. ${safeIssues.join('; ')}`,
     );
     this.name = 'LocodeToolInputValidationError';
     this.toolName = resolveLocodeToolWireName(toolName);
     this.issues = safeIssues;
     this.issueCount = issues.length;
-    this.issuesTruncated = issues.length > safeIssues.length;
+    this.issuesTruncated = false;
     this.inputSummary = summarizeLocodeToolInput(input);
   }
 

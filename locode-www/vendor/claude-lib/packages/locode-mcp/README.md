@@ -33,16 +33,16 @@ For draft column saves, copy `expectedFingerprint` only from `db_read_context`'s
 projection omits `rawTable.draftFingerprint`: catalog rows may omit lazy draft content, so that
 computed value is not a valid editing baseline. Internal raw reads and stale-save rejection remain.
 
-`mcp__locode_api__skeleton` accepts one reviewed create `work_order`, using the same typed
-contract as the ShenBi API writer. Use the relevant `locode` and `locode-api` guidance as needed. It independently reads actual application/module/workspace scope, verifies project
-generation and target absence, and checks the reviewed dependency identities and versions.
-Browser RuntimeTool and MCP call the same service and deterministic builder. The result retains
-the reviewed identity and canonical request/response metadata, with start/end nodes and pending
-business logic; it includes content comparison `nativeContextHash`/`workOrderHash`/`skeletonDigest` and the observed
-scope. `authoringOnly: true`, `nativeSaved: false` and `businessLogic: "pending"` remain explicit.
-This tool does not read local workspace drafts, save, stage, publish or execute a business request.
-Fill the pending graph fields, then use the existing validate/diff/reviewed-stage workflow; neither
-hash grants permission or replaces those later checks. Edit work orders are rejected.
+`mcp__locode_api__skeleton` creates only the start/end nodes and supplied metadata for a new API.
+Its input is `{moduleId, target: {fileId, name}, request: {method, path}, contract}`; the canonical
+contract requires `parameters`, `responses` and `effect`, with optional `requestBody`. It does not
+accept the managed writer's `work_order`, generation, CAS baseline or dependency/acceptance records.
+Browser RuntimeTool and MCP use the same pure compiler without application discovery or native I/O.
+`authoringOnly: true`, `nativeSaved: false` and `businessLogic: "pending"` remain explicit; no identity,
+permission or runtime acceptance is proved by this output. For existing graph edits or node
+properties/ports, read `skill://locode-api/references/nodes/index.md` and the exact node contract.
+The managed writer uses the same compiler after its complete work-order/native-context validation;
+its actual target binding, scope, generation, dependency versions and write CAS remain separate.
 
 Development plans are ordinary editable Markdown documents (`docType: plan`). Use the
 existing file read/write, artifact stage/commit and native CAS operations. Planning does not

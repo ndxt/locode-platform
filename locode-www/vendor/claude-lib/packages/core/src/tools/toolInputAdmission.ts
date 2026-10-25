@@ -34,7 +34,7 @@ export class ToolInputAdmissionError extends StructuredModelError {
     primaryErrorCode?: string;
     diagnosticDetails?: Record<string, unknown>;
   }) {
-    const issues = input.issues.slice(0, 4);
+    const issues = [...input.issues];
     const issueCount = input.issueCount ?? input.issues.length;
     if (!Number.isSafeInteger(issueCount) || issueCount < input.issues.length)
       throw new RangeError('Tool input issueCount must cover every supplied issue.');
@@ -179,7 +179,7 @@ function validatorFor(tool: RuntimeToolSchema): ValidateFunction {
 
 function formatValidationIssues(errors: ErrorObject[] | null | undefined): string[] {
   if (!errors?.length) return ['input did not match the declared JSON schema'];
-  return errors.slice(0, 4).map(formatToolInputValidationIssue);
+  return errors.map(formatToolInputValidationIssue);
 }
 
 /** Schema-only repair hints: never include the rejected argument or silently normalize it. */

@@ -21,7 +21,7 @@ import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
 import { LocodePartialWriteError } from '../src/partialWrite.js';
 
-test('publication admission preserves real bounded issue totals before skills, permission or backend access', async () => {
+test('publication admission reports every schema issue before skills, permission or backend access', async () => {
   let publications = 0;
   let permissions = 0;
   const tool = createLocodeArtifactRuntimeTools({
@@ -58,8 +58,8 @@ test('publication admission preserves real bounded issue totals before skills, p
     issues: string[];
   };
   assert.equal(diagnostic.issueCount, 6);
-  assert.equal(diagnostic.issuesTruncated, true);
-  assert.equal(diagnostic.issues.length, 4);
+  assert.equal(diagnostic.issuesTruncated, false);
+  assert.equal(diagnostic.issues.length, 6);
   assert.ok(!JSON.stringify(result).includes('private-value'));
   assert.equal(permissions, 0);
   assert.equal(publications, 0);

@@ -13,7 +13,7 @@ import {
 test('Pi keeps the real issue totals through child metrics, safe trace and tool errors', () =>
   verifyActualSchemaIssueMetrics((options) => createPiAgentRuntime(options)));
 
-test('Pi exposes bounded issue diagnostics without ending a run after a schema rejection', async () => {
+test('Pi exposes every issue without ending a run after a schema rejection', async () => {
   const properties = Object.fromEntries(
     Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
   );
@@ -69,10 +69,11 @@ test('Pi exposes bounded issue diagnostics without ending a run after a schema r
       error?.type === 'tool_result' ? error.errorCode : undefined,
       'TOOL_INPUT_SCHEMA_INVALID',
     );
-    assert.match(
-      error?.type === 'tool_result' ? String(error.result) : '',
-      /Showing 4 of 6 schema issues/,
-    );
+    for (const name of Object.keys(properties))
+      assert.match(
+        error?.type === 'tool_result' ? String(error.result) : '',
+        new RegExp(`/${name} must be number`),
+      );
     assert.equal(
       events.some((event) => event.type === 'runtime_error'),
       false,

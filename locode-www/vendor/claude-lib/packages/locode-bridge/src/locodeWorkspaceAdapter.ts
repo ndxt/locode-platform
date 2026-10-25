@@ -1372,10 +1372,10 @@ function normalizeWorkspacePath(path: string, root: string): string {
 function resolveWorkspacePath(input: string, cwd: string, root: string): string {
   const normalizedInput = slashPath(input || '.');
   if (normalizedInput === root || normalizedInput.startsWith(`${root}/`)) {
-    return trimTrailingSlash(normalizedInput);
+    return trimTrailingSlash(normalizeSegments(normalizedInput));
   }
   if (normalizedInput.startsWith('/')) {
-    return trimTrailingSlash(`${root}${normalizedInput}`);
+    return trimTrailingSlash(normalizeSegments(`${root}${normalizedInput}`));
   }
   const base = cwd === root || cwd.startsWith(`${root}/`) ? cwd : root;
   return trimTrailingSlash(normalizeSegments(`${base}/${normalizedInput}`));

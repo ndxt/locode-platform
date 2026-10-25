@@ -34,6 +34,14 @@
 
 R04复核另删除新建模块的恰22位和字符集限制：原生MODULE_ID容量32，UUID22只是默认生成策略，真实DAO/H2已支持短ID与32位公共模块。工具/schema/service统一为稳定非空、无首尾空白且不超过32，保留实际应用归属、冲突、权限、代次及独立读回。短/21/22/32及内部空白/中文正例与33/空/首尾空白反例20/20通过，不以Mock冒充新的原生业务验收。
 
+## 公开 API 骨架与参数反馈
+
+Mini FB02 的九次 skeleton 调用均在执行前被 schema 拒绝：模型本想查已有三节点图的 SQL 字段/端口，却使用了新建骨架工具，并逐层填写整个内部工单。旧反馈只显示四项，出现 4/16、4/27；不能将这些拒绝算成九次原生业务失败，也没有证据据此断言 provider 丢失 schema。
+
+现已删除公开 `work_order` 外壳，仅接受 compiler 实际使用的 `moduleId`、`target:{fileId,name}`、`request:{method,path}`、`contract:{parameters,requestBody?,responses,effect}`。公开构造不再要求 generation、CAS base、objective、nodeKinds、依赖或验收条件，不再为了生成 start/end 做 application/workspace/依赖读取；结果仍为 authoringOnly、nativeSaved=false、businessLogic=pending。它不查询现有节点属性/端口，工具说明直接指向准确 Skill 节点合同。内部 writer 保持完整工单、真实原生上下文和最终写 CAS，结构子类型直接复用同一 compiler，没有 dummy 工单、兼容输入、额外工具或缓存。
+
+Core 与 MCP handler 两处独立的“只反馈前四项”数量裁剪一并删除，复用既有 schema formatter；完整问题不含被拒参数值，真实 issueCount、输入校验和既有输出字节预算/显式截断保持。没有新增纠错次数、恢复状态机或自动补参。定向测试及旧 strict 测试基线分别见[进度末节](progress.md#纯-api-骨架与完整参数反馈)，不增加模型业务通过数。
+
 ## Gateway body 判断的纠正
 
 需要区分“能写入”和“后续行为一致”。真实 `DoApiController.makeDataOptContext → MetadataUpdate → MetaObjectService → H2` 测试证明，JSON 对象与 JSON 对象文本均能更新记录，但这不足以证明对象类型约束没有必要。前面以“写入成功”支持放宽输入的依据不完整，本轮按后续字段访问证据纠正。

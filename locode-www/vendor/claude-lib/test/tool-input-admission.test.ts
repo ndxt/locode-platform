@@ -97,11 +97,11 @@ describe('runtime tool input admission', () => {
     expect(admitRuntimeToolCall(call, [requiredValueTool])).toBe(call);
   });
 
-  it('reports every actual schema failure count without expanding or echoing the visible diagnostics', () => {
+  it('reports all schema issues together without echoing rejected values', () => {
     const properties = Object.fromEntries(
       Array.from({ length: 6 }, (_, index) => [`field${index}`, { type: 'number' }]),
     );
-    const tool = { ...requiredValueTool, inputSchema: { type: 'object', properties } };
+    const tool: RuntimeTool = { ...requiredValueTool, inputSchema: { type: 'object', properties } };
     const input = Object.fromEntries(Object.keys(properties).map((key) => [key, 'private-value']));
     let rejection: ToolInputAdmissionError | undefined;
     try {
@@ -109,12 +109,34 @@ describe('runtime tool input admission', () => {
     } catch (error) {
       rejection = error as ToolInputAdmissionError;
     }
-    expect(rejection).toMatchObject({ issueCount: 6, issuesTruncated: true });
-    expect(rejection?.issues).toHaveLength(4);
-    expect(rejection?.details).toMatchObject({ issueCount: 6, issuesTruncated: true });
-    expect(toolInputRejectionMessage(rejection!)).toContain('Showing 4 of 6 schema issues');
+    expect(rejection).toMatchObject({ issueCount: 6, issuesTruncated: false });
+    expect(rejection?.issues).toHaveLength(6);
+    expect(rejection?.details).toMatchObject({ issueCount: 6, issuesTruncated: false });
+    for (const name of Object.keys(properties))
+      expect(toolInputRejectionMessage(rejection!)).toContain(`/${name} must be number`);
     expect(JSON.stringify(rejection)).not.toContain('private-value');
     expect(input.field5).toBe('private-value');
+
+    const required = Object.keys(properties);
+    const nestedTool: RuntimeTool = {
+      ...tool,
+      inputSchema: {
+        type: 'object',
+        properties: { target: { type: 'object', properties, required } },
+      },
+    };
+    expect(() =>
+      admitRuntimeToolCall(
+        { id: 'missing-target-fields', name: nestedTool.name, input: { target: {} } },
+        [nestedTool],
+      ),
+    ).toThrowError(
+      expect.objectContaining({
+        issueCount: 6,
+        issuesTruncated: false,
+        issues: required.map((name) => `/target is missing required field "${name}"`),
+      }),
+    );
   });
 
   it('gives bounded schema enum choices without disclosing or coercing rejected input', () => {
@@ -401,13 +423,13 @@ describe('QueryEngine tool input recovery', () => {
     const rejections = (await session.getMessages()).filter((message) => message.role === 'tool');
     expect(rejections).toHaveLength(2);
     expect(rejections[0]).toMatchObject({
-      content: expect.stringContaining('Showing 4 of 6 schema issues'),
+      content: expect.stringContaining('/field5 must be number'),
       metadata: { isError: true, errorCode: TOOL_INPUT_SCHEMA_INVALID_CODE },
     });
     expect(traces.filter((event) => event.name === 'tool.input.rejected')).toHaveLength(2);
     expect(traces.find((event) => event.name === 'tool.input.rejected')?.data).toMatchObject({
       issueCount: 6,
-      issuesTruncated: true,
+      issuesTruncated: false,
       executed: false,
     });
   });

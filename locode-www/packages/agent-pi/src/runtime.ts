@@ -1815,6 +1815,15 @@ export class PiAgentSession implements AgentSession {
       if (
         !deferred &&
         tool.effects?.workspace === 'write' &&
+        tool.effects.observationOnly?.(call.input) !== true
+      ) {
+        context.services.abortSignal.throwIfAborted();
+        await resolveWorkspaceWriterScopes(tool, call.input, context.services, state.writeScopes);
+        context.services.abortSignal.throwIfAborted();
+      }
+      if (
+        !deferred &&
+        tool.effects?.workspace === 'write' &&
         tool.effects.workspaceLease !== 'manual'
       ) {
         releaseWriter = await context.acquireWorkspaceWriter?.();
