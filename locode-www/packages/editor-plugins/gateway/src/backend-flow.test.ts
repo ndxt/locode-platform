@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { validateGateway } from '@shenbi/schema';
 import { backendDraftToGatewayDocument as readMcpDraft } from '../../../../vendor/claude-lib/packages/locode-mcp/src/gatewayDraft';
 import type { GatewayDocumentSchema } from './types';
 import { getGatewayDefaultMeta } from './types';
@@ -8,7 +10,112 @@ import {
   buildGatewayExtProps,
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
+  type BackendOptFlowDocument,
 } from './backend-flow';
+
+it('keeps the native seven-node paged merge legal as a canonical execution path', () => {
+  const native = JSON.parse(
+    readFileSync(
+      new URL(
+        '../../../../../locode-platform-core/src/test/resources/dde/integration/flows/full-table-sync-paged.json',
+        import.meta.url,
+      ),
+      'utf8',
+    ),
+  ) as BackendOptFlowDocument;
+  const document = backendDraftToGatewayDocument({
+    optApiId: 'paged-sync-contract',
+    optName: 'Paged sync contract',
+    taskType: 'P',
+    routeUrl: '/paged-sync-contract',
+    dataOptDescJson: native,
+  });
+  expect(document.nodes).toHaveLength(7);
+  expect(
+    document.edges.map(({ source, sourceHandle, target, targetHandle }) => ({
+      source,
+      sourceHandle,
+      target,
+      targetHandle,
+    })),
+  ).toEqual([
+    { source: 'start', sourceHandle: 'request', target: 'count', targetHandle: 'params' },
+    { source: 'count', sourceHandle: 'rows', target: 'each_page', targetHandle: 'items' },
+    { source: 'each_page', sourceHandle: 'item', target: 'read', targetHandle: 'params' },
+    { source: 'read', sourceHandle: 'rows', target: 'write', targetHandle: 'data' },
+    { source: 'write', sourceHandle: 'result', target: 'finish', targetHandle: 'input' },
+    { source: 'finish', sourceHandle: 'output', target: 'end', targetHandle: 'result' },
+  ]);
+  expect(validateGateway(document)).toEqual([]);
+  const roundTrip = gatewayDocumentToBackendFlow(document);
+  expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
+    native.nodes.map(({ id, type, callParams }) => ({ id, type, callParams })),
+  );
+  expect(
+    roundTrip.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual(native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })));
+});
+
+it('preserves the explicit start -> define-data -> end execution path in the native flow', () => {
+  const rows = [
+    { id: 1, name: 'Alice' },
+    { id: 2, name: 'Bob' },
+  ];
+  const document: GatewayDocumentSchema = {
+    id: 'define-control',
+    name: 'Define control',
+    type: 'api-gateway',
+    nodes: [
+      { id: 'start', kind: 'start', label: 'Start', position: { x: 0, y: 0 }, config: {} },
+      {
+        id: 'data1',
+        kind: 'define-data',
+        label: 'Initialize',
+        position: { x: 100, y: 0 },
+        config: { jsonValue: rows },
+      },
+      {
+        id: 'end',
+        kind: 'end',
+        label: 'Return',
+        position: { x: 200, y: 0 },
+        config: { resultType: 'raw', returnData: { __type__: 'variable', value: 'data1' } },
+      },
+    ],
+    edges: [
+      {
+        id: 'start-data',
+        source: 'start',
+        target: 'data1',
+        sourceHandle: 'request',
+        targetHandle: 'input',
+      },
+      {
+        id: 'data-end',
+        source: 'data1',
+        target: 'end',
+        sourceHandle: 'output',
+        targetHandle: 'result',
+      },
+    ],
+  };
+  const native = gatewayDocumentToBackendFlow(document);
+  expect(native.nodes.map(({ id, type }) => ({ id, type }))).toEqual([
+    { id: 'start', type: 'start' },
+    { id: 'data1', type: 'defineData' },
+    { id: 'end', type: 'results' },
+  ]);
+  expect(native.nodes[1]?.callParams.jsonValue).toEqual(rows);
+  expect(
+    native.edges.map(({ sourceNodeId, targetNodeId }) => ({ sourceNodeId, targetNodeId })),
+  ).toEqual([
+    { sourceNodeId: 'start', targetNodeId: 'data1' },
+    { sourceNodeId: 'data1', targetNodeId: 'end' },
+  ]);
+  expect(
+    backendDraftToGatewayDocument({ optApiId: document.id, dataOptDescJson: native }).edges,
+  ).toEqual(expect.arrayContaining(document.edges.map((edge) => expect.objectContaining(edge))));
+});
 
 it('does not invent an operator when a native node cannot be represented', () => {
   const draft = { dataOptDescJson: { nodes: [{}], edges: [] } };

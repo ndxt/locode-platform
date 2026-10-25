@@ -42,6 +42,8 @@ export interface ToolExecutionContext {
   toolUseId: string;
   agentId?: string;
   rootRunId?: string;
+  /** Host-owned UTF-16 model-result budget; tools may fit paged responses before projection. */
+  toolResultMaxChars?: number;
   trace?: AgentTraceContext;
   traceSink?: AgentTraceSinkLike;
   /** True only when the latest retained instructions contain this exact invocation in full. */
@@ -138,6 +140,8 @@ export type TaskVerificationServices = Pick<
 };
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  /** Host-owned caller admission, checked before discovery and execution; never model input. */
+  isAvailable?(caller: Pick<ToolExecutionContext, 'agentId'>): boolean;
   /** Host-owned coordinator-backed delegation only. Never inferred from tool arguments or descriptions. */
   managedDelegation?: true;
   /** Keep this schema out of normal model requests until discovered; never an authorization. */

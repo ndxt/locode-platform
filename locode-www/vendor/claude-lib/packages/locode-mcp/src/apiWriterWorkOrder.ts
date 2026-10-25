@@ -1,4 +1,5 @@
 import Ajv from 'ajv';
+import { GATEWAY_API_ID_MAX_LENGTH } from '@shenbi/schema';
 import {
   LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
@@ -67,7 +68,7 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   moduleId: text,
   objective: { ...text, maxLength: 1800 },
   target: closed({
-    fileId: text,
+    fileId: { ...text, maxLength: GATEWAY_API_ID_MAX_LENGTH },
     name: text,
     path: text,
     mode: { type: 'string', enum: ['create', 'edit'] },

@@ -143,7 +143,18 @@ export function createLocodePageRuntimeToolFactory(
         createPageSubmitTool(state),
         createBoundArtifactTool(state, LOCODE_PAGE_VALIDATE_TOOL_NAME, validateTool),
         createBoundArtifactTool(state, LOCODE_PAGE_DIFF_TOOL_NAME, diffTool),
-      ];
+      ].map(
+        (tool): RuntimeTool =>
+          tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME
+            ? tool
+            : {
+                ...tool,
+                isAvailable(caller) {
+                  pruneAuthorizations(state);
+                  return Boolean(boundAuthorization(state, caller));
+                },
+              },
+      );
     },
   };
 }
@@ -1355,7 +1366,7 @@ function pruneAuthorizations(state: PageWorkflowState): void {
 
 function boundAuthorization(
   state: PageWorkflowState,
-  context: ToolExecutionContext,
+  context: Pick<ToolExecutionContext, 'agentId'>,
 ): AuthorizedPage | undefined {
   return context.agentId ? state.authorizedByAgent.get(context.agentId) : undefined;
 }

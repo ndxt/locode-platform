@@ -26,7 +26,8 @@ export function createLocodeFileProblemsTools(options: {
         'Console report; ontology reads its native Validation and Publication report. ' +
         'Uses the current editor working copy when ' +
         'available and preserves host status, messages and issue targets. Read every hasMore page ' +
-        'using nextOffset and reportVersion; restart from offset 0 if the report changes. ' +
+        'using nextOffset and the original reportVersion: offset > 0 requires reportVersion. ' +
+        'Restart from offset 0 if the report changes. ' +
         'Only ready, complete reports establish the full problem list. This read does not save, ' +
         'repair or publish files.',
       searchTerms: [
@@ -47,11 +48,25 @@ export function createLocodeFileProblemsTools(options: {
         type: 'object',
         properties: {
           path: { type: 'string', minLength: 1, description: 'Exact workspace file path.' },
-          offset: { type: 'integer', minimum: 0 },
+          offset: {
+            type: 'integer',
+            minimum: 0,
+            description: 'Zero-based issue offset. When greater than 0, include reportVersion.',
+          },
           limit: { type: 'integer', minimum: 1 },
-          reportVersion: { type: 'string', minLength: 1 },
+          reportVersion: {
+            type: 'string',
+            minLength: 1,
+            description: 'Original reportVersion from the first page; required when offset > 0.',
+          },
         },
         required: ['path'],
+        allOf: [
+          {
+            if: { properties: { offset: { minimum: 1 } }, required: ['offset'] },
+            then: { required: ['reportVersion'] },
+          },
+        ],
         additionalProperties: false,
       },
       effects: { workspace: 'read', external: 'read' },
@@ -129,6 +144,8 @@ function parseInput(input: unknown): ProblemsInput {
       throw new Error('reportVersion must be a non-empty string.');
     result.reportVersion = value.reportVersion;
   }
+  if ((result.offset ?? 0) > 0 && !result.reportVersion)
+    throw new Error('Continuation pages require the original reportVersion from the first page.');
   return result;
 }
 

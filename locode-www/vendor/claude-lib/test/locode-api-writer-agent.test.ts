@@ -430,7 +430,7 @@ describe('Locode API typed profile', () => {
     backend.readValues.set('/res/meta/tables/db', [table]);
     backend.readValues.set('/res/table/list/db', []);
     backend.readValues.set('/res/meta/relations/table', []);
-    backend.readValues.set('/res/meta/table/table', table);
+    backend.readValues.set('/res/meta/table/table', { ...table, relations: null, parents: null });
     backend.readValues.set('/res/meta/columns/table', columns);
     const read = () => readLocodeApiWriterContext(backend.client, order.applicationId, order);
     const first = await read();

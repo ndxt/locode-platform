@@ -24,7 +24,7 @@ export type AtomicTextWriteResult =
       mode: 'create' | 'update';
       event: FileWriteAppliedEvent;
       committedSnapshot: WorkspaceTextFile;
-      writeResult: { mtimeMs?: number; contentHash?: string; version?: string };
+      writeResult: Awaited<ReturnType<ToolServices['workspace']['writeTextAtomic']>>;
       postWriteWarnings: AtomicTextWriteWarning[];
     }
   | {

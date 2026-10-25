@@ -138,6 +138,21 @@ class BizOptFlowLoopLimitTest {
     }
 
     @Test
+    void rangeReadsTypedBeginEndAndStepFromPriorDatasetWithExclusiveEnd() throws Exception {
+        input = JSONObject.of("begin", 1, "end", 6, "step", 2);
+        JSONObject config = range(0, 0, 1, 3);
+        config.put("rangeBegin", JSONObject.of("__type__", "variable", "value", "seed.begin"));
+        config.put("rangeEnd", JSONObject.of("__type__", "template", "value", "=seed.end"));
+        config.put("rangeStep", JSONObject.of("__type__", "variable", "value", "seed.step"));
+        assertSuccess(config, List.of(1, 3, 5));
+    }
+
+    @Test
+    void descendingRangeWithPositiveStepNormalizesToMinusOne() throws Exception {
+        assertSuccess(range(3, 0, 2, 3), List.of(3, 2, 1));
+    }
+
+    @Test
     void depthFirstTreeAtExactLimitPreservesOrder() throws Exception {
         input = tree();
         assertSuccess(treeConfig("depthFirst", 4), List.of("root", "first", "grandchild", "second"));

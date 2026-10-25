@@ -34,11 +34,19 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    For typed values or context expressions, read [value-expressions.md](value-expressions.md).
    Update affected contract fields with the graph using actual behavior and confirmed requirements.
 4. Validate the complete changed graph and business contract against the actual request, metadata
-   and consumer. In live mode use `artifact_validate` → `artifact_diff` → `artifact_stage` → commit
-   with the returned current `stageId`. Embedded tools take workspace `paths`; external MCP clients
-   take the advertised `artifacts` shape. Follow the current tool schema. Independently read back
+   and consumer. In live mode use `artifact_validate` → `artifact_diff`. Ordinary embedded Write/Edit
+   already queues VFS draft synchronization: require `nativeSaved:true` for the exact local revision,
+   an observed-baseline diff with no remaining changes, and fresh authoritative `file_read` matching
+   identity, ownership and complete content; do not stage/commit that same saved body again.
+   External MCP or a genuinely unsaved proposal adopted through the artifact transaction continues
+   with `artifact_stage` → commit using its returned current `stageId`. Embedded tools take workspace
+   `paths`; external MCP clients take the advertised `artifacts` shape. Follow the current tool schema. Independently read back
    the saved draft by stable ID/path and compare the graph and contract. Update ordinary plan
    progress at the agreed points when reporting was assigned.
+   One later workspace Read of the same path refreshes synchronization facts without waiting or
+   replaying. Pending, failed or unknown saving stays unconfirmed. Only clean,
+   versioned JSON can be staged. Keep original outbox operation IDs; they are not artifact stageIds.
+   Unknown results require the existing native synchronization recovery, then independent file_read.
    An uncertain write requires readback before retry. For module/version/receipt failures, load
    `locode` and its `references/live-mcp-progressive-workflow.md` through the current host
    (Web URI: `skill://locode/references/live-mcp-progressive-workflow.md`); do not reuse a stale stage.

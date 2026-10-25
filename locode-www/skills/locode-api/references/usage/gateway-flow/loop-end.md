@@ -39,12 +39,13 @@ Inside the body, after `node_verify`, the `append_verified` assignment uses this
 ```
 
 For an API whose source rows come from a query, keep the serial path
-`define-data(collected) → source-query → loop-start → verify → assignment(append_verified) → loop-end → after`.
-The initializer has no input port. Its `output` can connect to the query's `params`; keep that
+`start → define-data(collected) → source-query → loop-start → verify → assignment(append_verified) → loop-end → after`.
+Connect `start.request` to the initializer's `input`. Its `output` can connect to the query's `params`; keep that
 query's actual parameter bindings. Connect the query's `rows` (SQL) or `result` (metadata query)
 to the loop's `items`, and set `loopObject` to the real source rows, not the empty accumulator.
-Do not connect the initializer directly to `loop-start.items`: the declared ports are
-`object` and `array`. Do not add a query solely as a connection adapter.
+When `define-data` itself creates the source array, connect its `output` directly to
+`loop-start.items` and set `loopObject` to that source dataset. An empty accumulator is not the
+source collection. Do not add a query solely as a connection adapter.
 
 `after` reads `collected`, not the assignment or `loop-end` ID or a guessed `loop-end.output`
 field. `targetData` selects the actual collection: `property` does not select an append

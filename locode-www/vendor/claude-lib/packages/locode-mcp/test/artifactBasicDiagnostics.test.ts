@@ -14,6 +14,23 @@ function service() {
   });
 }
 
+test('API identity capacity is a save constraint while graph diagnostics remain advisory', () => {
+  const id = 'R05_mini_g4_1025_full_paged_merge';
+  const artifact: LocodeArtifactInput = {
+    fileType: 'api',
+    content: { id, name: 'Sync', type: 'api-gateway', nodes: [], edges: [] },
+  };
+  const result = service().validateArtifacts([artifact]);
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((item) => item.code === 'LOCODE_API_ID_INVALID'));
+  assert.equal(artifact.content?.id, id);
+  const boundary = service().validateArtifacts([
+    { ...artifact, content: { ...artifact.content, id: 'a'.repeat(32) } },
+  ]);
+  assert.equal(boundary.ok, true);
+  assert.ok(boundary.diagnostics?.[0]?.issues.some((item) => item.level === 'error'));
+});
+
 test('basic artifact errors locate the exact field without echoing or changing rejected values', () => {
   const artifacts = [
     { fileType: 'api', content: { id: 'api1', name: 'API', type: 'private-wrong-type' } },

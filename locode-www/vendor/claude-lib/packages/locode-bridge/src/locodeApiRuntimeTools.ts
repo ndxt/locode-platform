@@ -535,12 +535,17 @@ export function createLocodeApiRuntimeToolFactory(
           ),
         );
       }
-      return tools;
+      return tools.map(
+        (tool): RuntimeTool =>
+          tool.name === LOCODE_API_DELEGATE_TOOL_NAME
+            ? tool
+            : { ...tool, isAvailable: (caller) => Boolean(binding(bindings, caller)) },
+      );
     },
   };
 }
 
-function binding(bindings: Map<string, BoundApi>, context: ToolExecutionContext) {
+function binding(bindings: Map<string, BoundApi>, context: Pick<ToolExecutionContext, 'agentId'>) {
   const bound = context.agentId ? bindings.get(context.agentId) : undefined;
   return bound && !bound.closed && Date.now() - bound.createdAt < 30 * 60_000 ? bound : undefined;
 }

@@ -1,6 +1,6 @@
 # 开发工件的生成与修改链路
 
-所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-15；历史基线 `b9177d40d`；本期计划实现核对同日工作区。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
+所属领域：shenbi。状态：当前编排规则。更新日期/代码核验：2026-10-25 工作区；历史基线 `b9177d40d`。真源：[Locode Skills](../../../locode-www/skills/AGENTS.md)、[共用工件服务](../../../locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts)。工具合同在[MCP](../../mcp/Description/contracts.md)。
 
 ## 当前流程
 
@@ -8,11 +8,13 @@
 2. 新建分配稳定 ID 并验证明确缺席；修改完整读取原图/正文、身份、版本和现有人工内容。
 3. 按领域 Skills 生成候选，使用当前 Schema、节点 contract 与绑定资源。
 4. 正式 validate/diff、核对完整输入输出及无关范围；未解决候选不得写成已交付。
-5. 使用原生 stage/commit，保存后独立读取真实正文、版本与回执；unknown 走原操作只读恢复。
+5. 按环境保存：普通 Browser Write/Edit 在同一 localRevision 获得 `nativeSaved:true`、validate/diff 无未决差异且 fresh 原生读回身份/归属/正文一致后，无需再次 stage/commit；外部 MCP 或真正未保存的 proposal 仍走完整原生 stage/commit，unknown 只恢复原操作。
 6. 发布是独立受权操作，按实际领域摘要/版本/CAS 执行，回读正式内容。
 7. 列举并验证保存测试/当前行为；静态、发布、运行与业务 acceptance 各记自己的范围。
 
 需求→本体→工件是可选路径；无本体仍须支持基本生成。本体 inferred/计划 ID/source 字段不等于有权批准或下游已采用，要求真实绑定和来源版本。
+
+浏览器 Write/Edit 写入工作副本后由现有 VFS 自动同步；工具成功不等于原生保存成功。Write/Edit/Read 的 persistence 快照只投影宿主的同步状态、远端版本与当前文件操作；证据缺失、待处理或失败保持未确认。遇到未知结果只查原 operation，不另建 stage/commit 重放。正式独立读回与业务运行仍分别核验。
 
 ## 普通计划指导与连续工件开发
 
@@ -27,6 +29,8 @@
 ## API create/edit 的写前合同
 
 typed API writer 工单固定 create/edit、目标 ID/名称/module、HTTP method/route、完整请求响应描述。工单 `contract.parameters` 必须映射原生 `extProps.params`，不能写成不存在的 `extProps.parameters`；Swagger 文档与正式 MCP 入出参合同分别维护。
+
+API 稳定 ID 受原生存储容量限制为非空、无首尾空白且不超过 32 字符；原生默认分配 UUID22，但不是固定 22 位格式。共享 Schema、工作副本写入、工单/暂存和后台保存使用同一容量约束，非法 ID 写前拒绝，不截短或替换现有身份；图节点 ID 不受此 API 身份规则约束。
 
 I02 复用正式静态 validator，在工单身份/合同核对之后、原子候选写入之前检查。非法候选零写入；旧稿、旧回执和原红测保持，新的未解决候选阻止交付。最终正式 validate/diff 仍必需。
 

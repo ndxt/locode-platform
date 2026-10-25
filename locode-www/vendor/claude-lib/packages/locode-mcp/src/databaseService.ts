@@ -42,6 +42,7 @@ import type {
   LocodeMetadataColumnBehaviorField,
 } from './types.js';
 import {
+  canonicalJson,
   extractList,
   firstNumber,
   firstString,
@@ -153,11 +154,11 @@ export class LocodeDatabaseService {
         });
       }
     }
-    const relationResult = await this.readMetadataRelations(metadataTables);
+    const selected = hasTableSelector(input);
     const table = selectTable(tables, input);
-    const issues: string[] = [...relationResult.issues];
+    const issues: string[] = [];
     let tableContext: LocodeDatabaseReadContextResult['tableContext'];
-    if (hasTableSelector(input)) {
+    if (selected) {
       if (!table) {
         issues.push(
           '未从元数据或表结构草稿列表中匹配到目标表；请确认 resourceId/tableId/tableName/tableKey。',
@@ -209,6 +210,17 @@ export class LocodeDatabaseService {
         }
       }
     }
+    let relations: LocodeDatabaseRelationContext[];
+    if (selected) {
+      relations =
+        table?.hasMetadata && tableContext
+          ? this.selectedMetadataRelations(table, tableContext.rawTable, metadataTables)
+          : [];
+    } else {
+      const result = await this.readMetadataRelations(metadataTables);
+      relations = result.relations;
+      issues.push(...result.issues);
+    }
     return {
       resource,
       context: {
@@ -217,7 +229,7 @@ export class LocodeDatabaseService {
         resourceId: resource.serviceId,
         ...(resource.serviceName ? { resourceName: resource.serviceName } : {}),
         tables,
-        ...(relationResult.relations.length > 0 ? { relations: relationResult.relations } : {}),
+        ...(relations.length > 0 ? { relations } : {}),
       },
       ...(tableContext ? { tableContext } : {}),
       issues,
@@ -1668,6 +1680,38 @@ export class LocodeDatabaseService {
       'tableId',
     );
     return rows.flatMap(normalizeDraftTable);
+  }
+
+  private selectedMetadataRelations(
+    table: LocodeDatabaseTableOption,
+    rawTable: Record<string, unknown>,
+    tables: LocodeDatabaseTableOption[],
+  ): LocodeDatabaseRelationContext[] {
+    const tableById = new Map(tables.map((item) => [item.tableId, item]));
+    const relationById = new Map<string, LocodeDatabaseRelationContext>();
+    // The native table endpoint includes outgoing relations and incoming parents; null means none.
+    for (const key of ['relations', 'parents'] as const) {
+      const references = rawTable[key];
+      if (references === null) continue;
+      if (!Array.isArray(references)) {
+        throw new Error(`Native table ${table.tableId} has incomplete ${key} references.`);
+      }
+      for (const item of references) {
+        const relation = normalizeMetadataRelation(item, tableById);
+        if (
+          !relation ||
+          (relation.parentTableId !== table.tableId && relation.childTableId !== table.tableId)
+        ) {
+          throw new Error(`Native table ${table.tableId} contains an invalid ${key} relation.`);
+        }
+        const previous = relationById.get(relation.relationId);
+        if (previous && canonicalJson(previous) !== canonicalJson(relation)) {
+          throw new Error(`Native table ${table.tableId} has conflicting relation identities.`);
+        }
+        relationById.set(relation.relationId, relation);
+      }
+    }
+    return [...relationById.values()];
   }
 
   private async readMetadataRelations(tables: LocodeDatabaseTableOption[]): Promise<{

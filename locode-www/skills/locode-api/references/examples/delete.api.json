@@ -22,7 +22,10 @@
       "config": {
         "tableId": "7a3e9b24a008",
         "updateType": "delete",
-        "data": { "__type__": "variable", "value": "__request_params" },
+        "data": {
+          "__type__": "template",
+          "value": { "userCode": "=__request_params.userCode" }
+        },
         "name": "删除用户"
       }
     },
@@ -32,8 +35,7 @@
       "label": "返回结果",
       "position": { "x": 660, "y": 250 },
       "config": {
-        "resultType": "data",
-        "returnData": { "__type__": "variable", "value": "node_update" }
+        "resultType": "state"
       }
     }
   ],

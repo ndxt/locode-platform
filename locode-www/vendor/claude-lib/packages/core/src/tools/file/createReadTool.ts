@@ -1,6 +1,7 @@
 import { addLineNumbers } from '../../utils/lineNumbers.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
+import { persistenceNotice } from './persistenceNotice.js';
 
 type ReadInput = {
   file_path?: string;
@@ -57,13 +58,14 @@ export function createReadTool(): RuntimeTool {
       };
       const content = addLineNumbers(range.content, range.startLine);
       return {
-        ...toolResult(content, {
+        ...toolResult(content + persistenceNotice(range.persistence), {
           filePath: fullPath,
           startLine: range.startLine,
           numLines: range.numLines,
           totalLines: range.totalLines,
           version: range.version,
           truncated: range.truncated === true,
+          ...(range.persistence ? { persistence: range.persistence } : {}),
         }),
         ...(range.contextSource === 'skill_reference'
           ? { contextSource: 'skill_reference' as const }

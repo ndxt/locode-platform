@@ -140,6 +140,7 @@ export interface PiAgentRuntimeOptions extends CreateRuntimeOptions {
 }
 
 type PiLoopState = {
+  agentId?: string;
   activatedToolNames: Set<string>;
   allowedTools?: string[];
   agentAllowedTools?: string[];
@@ -2038,6 +2039,7 @@ export class PiAgentSession implements AgentSession {
       toolUseId: call.id,
       agentId: options.agentId,
       rootRunId: options.trace.rootRunId,
+      toolResultMaxChars: this.runtimeOptions.context?.toolResultBudget?.maxModelChars,
       trace: options.trace,
       traceSink: this.runtimeOptions.adapters.trace,
       runSubagent: (input) =>
@@ -2432,6 +2434,7 @@ export class PiAgentSession implements AgentSession {
           childController.signal,
         );
         const childState: PiLoopState = {
+          agentId,
           activatedToolNames: new Set(),
           allowedTools: input.allowedTools ?? definition.tools,
           agentAllowedTools: definition.tools,
@@ -2927,12 +2930,7 @@ export class PiAgentSession implements AgentSession {
     ]);
     const candidate = registered.find((tool) => tool.name === error.toolName);
     if (!candidate) return visibleTools;
-    if (
-      state.allowedTools?.length &&
-      !state.allowedTools.some((allowed) => toolNameMatches(allowed, candidate.name))
-    ) {
-      return visibleTools;
-    }
+    if (!this.isToolActive(candidate, state, true)) return visibleTools;
     if (
       state.access &&
       (!candidate.effects ||
@@ -2958,6 +2956,7 @@ export class PiAgentSession implements AgentSession {
     if (state.disallowedTools?.includes(tool.name)) return false;
     if (state.agentAllowedTools?.length && !state.agentAllowedTools.includes(tool.name))
       return false;
+    if (tool.isAvailable?.({ agentId: state.agentId }) === false) return false;
     if (state.strictAllowedTools) {
       return Boolean(state.allowedTools?.some((allowed) => toolNameMatches(allowed, tool.name)));
     }

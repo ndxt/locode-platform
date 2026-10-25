@@ -7,6 +7,7 @@ import {
   numberProp,
   propEntry,
   textProp,
+  typedValueSetter,
 } from '../props';
 
 const gatewayCycleTypeOptions = [
@@ -37,24 +38,27 @@ export const loopStartProps: ContractProps = [
   }),
   propEntry(
     'rangeBegin',
-    numberProp('range 起始值，默认0', {
+    numberProp('range 起始整数；支持常量、模板或变量，默认0', {
       default: 0,
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'rangeEnd',
-    numberProp('range 结束值（不包含），默认0', {
+    numberProp('range 结束整数（不包含）；支持常量、模板或变量，默认0', {
       default: 0,
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'rangeStep',
-    numberProp('range 步长，默认1', {
+    numberProp('range 整数步长；支持常量、模板或变量，默认1', {
       default: 1,
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'] }),
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
     }),
@@ -94,7 +98,7 @@ export const loopStartContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: loopStartProps,
   ports: {
-    inputs: [{ id: 'items', label: '数据集', dataType: 'array' }],
+    inputs: [{ id: 'items', label: '数据集', dataType: 'any' }],
     outputs: [{ id: 'item', label: '当前项', dataType: 'any' }],
   },
 };

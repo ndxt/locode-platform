@@ -4,6 +4,7 @@ import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js';
 import { randomUUID } from '../../runtime/ids.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
+import { persistenceNotice } from './persistenceNotice.js';
 import { applyEditsToFile, findActualString, getPatchForEdit } from './editSemantics.js';
 import { refreshFileStateAfterWrite } from './refreshFileState.js';
 import { incompleteReadError } from './incompleteReadError.js';
@@ -160,11 +161,17 @@ export function createEditTool(): RuntimeTool {
           userModified: commit.userModified,
         };
         return {
-          ...toolResult(`The file ${fullPath} has been updated successfully.`, {
-            filePath: fullPath,
-            structuredPatch: patch,
-            userModified: commit.userModified,
-          }),
+          ...toolResult(
+            result.persistence
+              ? `Workspace file ${fullPath} was updated.${persistenceNotice(result.persistence)}`
+              : `The file ${fullPath} has been updated successfully.`,
+            {
+              filePath: fullPath,
+              structuredPatch: patch,
+              userModified: commit.userModified,
+              ...(result.persistence ? { persistence: result.persistence } : {}),
+            },
+          ),
           contextPatch: { refreshSkills: true },
         };
       } finally {

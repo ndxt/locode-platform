@@ -19,6 +19,82 @@ import {
 } from './helpers.js';
 
 describe('file tools', () => {
+  it.each(['Write', 'Edit'])(
+    '%s distinguishes a workspace write from pending native persistence without replay',
+    async (name) => {
+      const workspace = await createTempWorkspace({ 'a.txt': 'original' });
+      try {
+        const container = createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission(),
+        });
+        const persistence = {
+          syncStatus: 'pending',
+          fileId: 'local-file',
+          remoteId: 'native-file',
+          nativeSaved: false,
+          operations: [{ id: 'original-operation', state: 'retry', attempts: 1 }],
+          guidance: 'Read the current snapshot; do not replay the original operation.',
+        };
+        const write = container.adapters.workspace.writeTextAtomic.bind(
+          container.adapters.workspace,
+        );
+        const calls = vi.fn(async (...args: Parameters<typeof write>) => ({
+          ...(await write(...args)),
+          persistence,
+        }));
+        container.adapters.workspace.writeTextAtomic = calls;
+        await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+        const { result } = await runTool(
+          name === 'Write' ? createWriteTool() : createEditTool(),
+          name === 'Write'
+            ? { file_path: 'a.txt', content: 'updated' }
+            : { file_path: 'a.txt', old_string: 'original', new_string: 'updated' },
+          container,
+        );
+        expect(result.data).toMatchObject({ persistence });
+        expect(result.content).toContain('pending');
+        expect(result.content).toContain('original-operation');
+        expect(result.content).not.toContain('written successfully');
+        expect(result.content).not.toContain('updated successfully');
+        expect(calls).toHaveBeenCalledOnce();
+        expect(await readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).toBe('updated');
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
+  it('Read exposes one current persistence snapshot without writing or claiming completion', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'working' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd });
+      const persistence = {
+        syncStatus: 'error',
+        fileId: 'local-file',
+        nativeSaved: false,
+        operations: [{ id: 'original-operation', state: 'failed', attempts: 1 }],
+        errorCode: 'LOCODE_API_ID_INVALID',
+        guidance: 'Inspect the original operation; do not replay.',
+      };
+      const read = container.adapters.workspace.readTextRange.bind(container.adapters.workspace);
+      container.adapters.workspace.readTextRange = async (...args) => ({
+        ...(await read(...args)),
+        persistence,
+      });
+      const write = vi.spyOn(container.adapters.workspace, 'writeTextAtomic');
+      const { result } = await runTool(createReadTool(), { file_path: 'a.txt' }, container);
+      expect(result.data).toMatchObject({ persistence });
+      expect(result.content).toContain('original-operation');
+      expect(write).not.toHaveBeenCalled();
+      const fullPath = await container.adapters.workspace.resolvePath('a.txt', workspace.cwd);
+      expect(container.fileState.get(fullPath)?.content).toBe('working');
+      expect(await readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).toBe('working');
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
   it.each(['Edit', 'Write'])(
     'permits %s when an explicit line limit returns the entire file',
     async (name) => {

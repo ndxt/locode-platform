@@ -35,4 +35,5 @@ export * from './workflow-flow-intent';
 
 export * from './table-design-structure';
 export * from './gateway-api-description';
+export * from './gateway-api-identity';
 export * from '../validation';

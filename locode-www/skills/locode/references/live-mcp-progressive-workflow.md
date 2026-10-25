@@ -64,7 +64,7 @@ Do not combine ordinary capability folders into one operation batch. If folder c
 block every file owned by that capability. Continue with an unrelated capability only when it has
 no dependency on the failed folder.
 
-## 3. Commit APIs One File At A Time
+## 3. Save APIs One File At A Time
 
 Create the entity's query, detail, save, delete, and other required APIs before pages that reference
 them. For each API, pass exactly one file by one of these mutually exclusive transports:
@@ -78,7 +78,7 @@ them. For each API, pass exactly one file by one of these mutually exclusive tra
 For embedded PageSchema pages, an intended module owner is authored as the complete workspace
 JSON's root `moduleId`. The existing `paths` hydration reads `content.moduleId` into the artifact's
 outer `moduleId`; do not pass `artifacts`, an inline body, or a new ownership argument to the
-embedded tool. Stage the saved file by its path, then commit that stage. The draft adapter also
+embedded tool. Apply the save branch below. The draft adapter also
 retains the root field in `pageDefinition`; it does not remove it from the body. Confirm the actual
 owner with fresh `file_read` raw outer `moduleId`, independently of the body or a commit echo.
 No synchronization of other embedded editor/media copies is required. External stdio callers
@@ -95,8 +95,17 @@ operation does not save F_TABLE_STRUCT, publish tables or authorize DDL/DML.
 In external stdio sessions, write large JSON artifacts below that trusted root and prefer `localFiles`. Use a
 root-relative path, never `..`, a symbolic link, a home-directory escape, or a system temporary
 directory. React Page paths also include `codePageUseCase`. Do not combine `artifacts` and
-`localFiles` in one call. Run the first three calls with the same single file and transport, then
-commit the returned stage:
+`localFiles` in one call. Validate and diff the same complete file in either environment.
+
+For ordinary embedded Write/Edit, VFS already queues the native draft save. A fresh workspace Read
+must report `nativeSaved:true` for that exact local revision; independently use authoritative
+`file_read` to verify the saved ID, ownership and complete graph/contract. When the observed-baseline
+diff has no remaining changes, that save is complete: do not create an artifact stage and a second
+commit for the same content. Preserve the original outbox operation for pending, failed or unknown
+synchronization and use its native recovery; do not write again or use artifact commit to wait.
+
+External MCP and genuinely unsaved proposals adopted through the artifact transaction retain the
+complete sequence, with the same single file and transport for the first three calls:
 
 1. `artifact_validate`
 2. `artifact_diff`
@@ -118,6 +127,8 @@ staging, discard that assumption and run validate, diff, and stage again; the ex
 not silently change.
 It also freezes the original project generation. Dispatch never fetches a newer generation to
 authorize an old stage; a missing prepared request requires reviewing and staging again.
+Embedded stage preparation still requires a clean, versioned target; this is protection for that
+transaction, not a requirement to commit content already saved by normal VFS synchronization.
 
 Advance only when the current call succeeds. After every `artifact_commit`, require all of these
 postconditions before advancing:
@@ -164,16 +175,16 @@ This tool does not publish ontology or React-source drafts; follow their own rel
 ## 4. Commit Form And Detail Pages
 
 After their required APIs succeed, create the form page and detail page independently. Run the same
-single-file `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle
-and all commit/tree/read-back postconditions for each page. A form or detail failure blocks a list
+single-file validation, diff and environment-specific save branch above, including authoritative
+tree/content readback; artifact transactions retain all commit postconditions. A form or detail failure blocks a list
 page that embeds or navigates to it.
 
 ## 5. Commit The List Page
 
 Create the list page only after its query and row-action dependencies, including referenced form
-and detail pages, have succeeded. Run the same single-file validation, diff, stage, and commit cycle.
-Verify that every referenced id still equals the frozen id map before committing, then require all
-commit/tree/read-back postconditions before creating the menu.
+and detail pages, have succeeded. Run the same single-file validation, diff and save branch above.
+Verify that every referenced id still equals the frozen id map, then require authoritative
+tree/content readback and the applicable commit postconditions before creating the menu.
 
 ## 6. Commit The Menu Entry
 

@@ -113,6 +113,7 @@ export async function* executeToolCall(input: {
     toolUseId: toolCall.id,
     agentId,
     rootRunId: trace?.rootRunId,
+    toolResultMaxChars: container.context?.toolResultBudget?.maxModelChars,
     trace,
     traceSink: container.adapters.trace,
     hasSkillInstructions: input.hasSkillInstructions,

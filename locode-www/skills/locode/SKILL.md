@@ -87,7 +87,7 @@ planning page outputs; a mobile example or active mobile document is not a new-p
 | Page ActionChains or an explicit approval workflow       | `locode-flow`                                                               |
 
 Standard CRUD pages follow `locode-page`'s template generator or available Web page writer route;
-the parent validates, diffs, stages and commits the result. Delegation is optional for ordinary
+the parent validates, diffs and uses the applicable save branch below. Delegation is optional for ordinary
 small edits, subject to an explicit user request to use a writer. Standard CRUD APIs follow
 `locode-api`'s metadata recipes. Read examples only for a pattern the selected recipe does not cover.
 
@@ -121,11 +121,18 @@ filters on later pages. A module-filtered count does not replace the complete ap
 Request includeDescriptions:true, optionally
 moduleId, for application/module requirements. A first page never defines the full task scope.
 Before live artifact writes, read `references/live-mcp-progressive-workflow.md` for transport,
-authorization, receipts and recovery. For multi-file creation, commit the capability folder, APIs,
+authorization, receipts and recovery. For multi-file creation, save the capability folder, APIs,
 form/detail pages, list page and menu in dependency order, independently reading back each saved file.
 
-API, page and flow files follow `artifact_validate` → `artifact_diff` → `artifact_stage` →
-`artifact_commit`. Use basic issue code/target (JSON Pointer relative to that artifact) and
+Validate and diff API, page and flow files. In the ordinary embedded Write/Edit route, a host
+persistence snapshot with `nativeSaved:true` for the same local revision acknowledges VFS draft
+synchronization; fresh authoritative `file_read` must still confirm identity, ownership and complete
+content, and the diff must show no remaining changes against an available baseline. Do not stage
+and commit that same saved content again. External MCP or a genuinely unsaved proposal saved through
+the artifact transaction still uses `artifact_validate` → `artifact_diff` → `artifact_stage` →
+`artifact_commit`. Pending, failed or unknown synchronization requires the original operation's
+recovery; another commit cannot complete or replace it. Use basic issue code/target (JSON Pointer
+relative to that artifact) and
 artifactIndex to repair the exact fields. Schema errors show at most four issues; issueCount and
 issuesTruncated identify remaining errors without revealing rejected values. Validate again after
 repair; neither error diagnostics nor successful static checks prove runtime acceptance.

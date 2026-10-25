@@ -14,7 +14,7 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 - `tableId`: string; required; default=; setter=commandEnum, command=locode.database.listMetadataTableOptions - 元数据表ID
 - `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集
-- `fieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 字段映射
+- `fieldMap`: object; required; setter=mapTable, valueKinds=constant|template - 必填非空映射：目标元数据字段 → 当前输入行公式；同名也须显式映射，公式不加=前缀
 - `batchSize`: number - 整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000
 - `transactionMode`: enum; enum=flow | batch; setter=enum - 可选事务边界；省略时由 saveAsWhole 推导
 - `errorPolicy`: enum; enum=stop | continue; setter=enum - 可选批次错误策略；flow 事务不允许 continue

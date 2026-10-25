@@ -17,6 +17,24 @@ rows in the chosen synchronization contract; a project watermark/checkpoint is d
 Do not auto-delete target data or execute destructive DDL merely because a full source read or
 comparison returned fewer items. Follow the task's explicit replacement/DDL contract.
 
+## One invocation owns all pages
+
+For a count-based full load, use the serial path
+`start → sql-query(count) → loop-start(range) → sql-query(page) → sql-write(merge) → loop-end → end`.
+The count query returns an object containing the actual page count for the selected page size;
+use the selected database's supported count/rounding syntax. Freeze a consistent source window
+when the business requires it. Drive `rangeBegin: 1`, exclusive `rangeEnd` as
+`{"__type__":"template","value":"=count.pageCount + 1"}`, and `rangeStep: 1`.
+The page query uses `isPaging: true`, the loop's current integer as `pageNo`, the same page size,
+stable ordering, and `isReturnPageInfo: false` so the write receives rows. The merge reads that
+page's actual dataset and supplies an explicit target-field-to-row-formula `fieldMap`.
+An empty source yields zero body executions; do not read a body dataset as the final aggregate.
+
+Read [range/iteration semantics](../usage/gateway-flow/loop-start.md) and
+[row mapping](../usage/gateway-database/sql-write.md) for their exact value forms. Do not replace
+this with a single page followed by `forEach`, or rely on a caller to make later requests unless
+the requested API explicitly has that caller-owned pagination contract.
+
 ## Watermark and failure behavior
 
 Use `source > lower AND source <= upper` only when that is the confirmed watermark convention.

@@ -1,6 +1,7 @@
 package net.locode.platform.dde.service.impl;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.service.ArtifactModuleResolver;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
@@ -38,6 +39,35 @@ class OptApiDraftDescriptionValidationTest {
         draft.setModuleId("orders");
         draft.setOptDesc(description);
         return draft;
+    }
+
+    @Test
+    void rejectsOverlongIdentityBeforeDraftStorageWithoutChangingIt() {
+        OptApiDraft incoming = draft("unchanged");
+        String id = "R05_mini_g4_1025_full_paged_merge";
+        Assertions.assertEquals(33, id.length());
+        incoming.setOptApiId(id);
+        ObjectException rejected = Assertions.assertThrows(ObjectException.class,
+                () -> manager.createOptApiDraft(incoming));
+        Assertions.assertEquals(ObjectException.DATA_VALIDATE_ERROR, rejected.getExceptionCode());
+        Assertions.assertThrows(ObjectException.class, () -> manager.saveOptApiDraft(incoming));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateOptApiDraft(incoming));
+        Assertions.assertEquals(id, incoming.getOptApiId());
+        Mockito.verify(drafts, Mockito.never()).saveNewObject(Mockito.any());
+        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any());
+    }
+
+    @Test
+    void acceptsTheNativeBoundaryAndRetainsExistingShortIdentities() {
+        OptApiDraft incoming = draft("unchanged");
+        incoming.setOptApiId("a".repeat(32));
+        manager.createOptApiDraft(incoming);
+        Assertions.assertEquals("a".repeat(32), incoming.getOptApiId());
+        Mockito.verify(drafts).saveNewObject(incoming);
+        OptApiDraft existing = draft("updated");
+        manager.updateOptApiDraft(existing);
+        Assertions.assertEquals("api", existing.getOptApiId());
+        Mockito.verify(drafts).updateObject(existing);
     }
 
     @Test

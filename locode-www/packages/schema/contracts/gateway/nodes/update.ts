@@ -69,7 +69,8 @@ export const updateContract: GatewayNodeContract = {
   category: 'gateway-database',
   icon: 'PenLine',
   color: '#f59e0b',
-  description: '根据元数据中的表结构自动更新数据库，支持级联更新',
+  description:
+    '根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: updateProps,
   ports: {

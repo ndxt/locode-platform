@@ -51,6 +51,8 @@ import {
   bindWorkflowFlowSaveIntent,
   rekeyWorkflowFlowIntent,
   validateDocument,
+  isGatewayApiId,
+  GATEWAY_API_ID_MAX_LENGTH,
   type PageSchema,
   type SchemaNode,
 } from '@shenbi/schema';
@@ -4851,6 +4853,23 @@ function validateArtifactInput(
   artifactIndex: number,
 ): LocodeArtifactValidationIssue[] {
   const issues: LocodeArtifactValidationIssue[] = [];
+  if (artifact.fileType === 'api') {
+    const invalidTarget =
+      artifact.fileId !== undefined && !isGatewayApiId(artifact.fileId)
+        ? '/fileId'
+        : artifact.content?.id !== undefined && !isGatewayApiId(artifact.content.id)
+          ? '/content/id'
+          : undefined;
+    if (invalidTarget) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        code: 'LOCODE_API_ID_INVALID',
+        target: invalidTarget,
+        message: `API id must be a non-empty stable ID of at most ${GATEWAY_API_ID_MAX_LENGTH} characters without surrounding whitespace. Preserve existing identities.`,
+      });
+    }
+  }
   if (!isArtifactFileType(artifact.fileType)) {
     issues.push({
       artifactIndex,

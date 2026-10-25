@@ -1,6 +1,6 @@
 # 上下文、工具发现与计量
 
-所属领域：shenbi。状态：当前实现。更新日期/代码核验：2026-10-20；基线 `b9177d40d`。真源：[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src)、[Runtime](../../../locode-www/vendor/claude-lib/packages/core/src)。
+所属领域：shenbi。状态：当前实现。更新日期/代码核验：2026-10-25 工作区；历史基线 `b9177d40d`。真源：[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/src)、[Runtime](../../../locode-www/vendor/claude-lib/packages/core/src)。
 
 ## 渐进读取
 
@@ -23,6 +23,8 @@
 ## 数据库与多工件上下文
 
 资源、库/schema、表设计文档、草稿/正式表及元数据身份分别读取。数据库工具发现和实际写前仍读取最新原生候选；多资源/多设计文档分别选择，不能默认把首项当用户选择。共享草稿来源必须来自真实原生表及 fingerprint，验证/保存后以 native/public 全文核对；没有来源回读的假 `sources.draft` 会拒绝。
+
+已选择单表的 read_context 使用该表原生详情的 relations 与 parents 保留出入边，不逐表读取全库关系。空关系允许 null；缺失或非法关系内容明确报错。完整目录身份、列分页与草稿 fingerprint 仍按原合同读取，无选择器的目录查询保持完整范围。
 
 版本引用保留具体目标与依赖，只加载当前相关邻域；需求、计划、本体和完整图属于不同来源。普通需求/计划保持文档正文，实际目标检查与未知回执独立持久，不由短上下文摘要重建；只取当前任务相关记录，不扫描所有历史要求。文件/API 正文内容只是数据，不能覆盖系统指令或授权。
 

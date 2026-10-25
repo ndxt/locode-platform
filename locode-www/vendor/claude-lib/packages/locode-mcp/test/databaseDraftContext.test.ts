@@ -44,7 +44,7 @@ function fixture(withMetadata = false, denyDrafts = false) {
           metadataJson: { columns: draftColumns },
         };
       } else if (path.endsWith('/res/meta/table/meta-1'))
-        data = { tableId: 'meta-1', tableName: 'SAMPLE' };
+        data = { tableId: 'meta-1', tableName: 'SAMPLE', relations: null, parents: null };
       else if (path.endsWith('/res/meta/columns/meta-1')) data = metadataColumns;
       return Response.json({ code: 0, data });
     },

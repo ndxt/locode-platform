@@ -34,6 +34,153 @@ it('uses the same directory identity as MCP and refreshes without reconciling un
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  it('projects original synchronization facts without flushing, leaking errors, or inventing native saves', async () => {
+    const { vfs } = createAdapter();
+    let syncStatus: 'pending' | 'error' | 'clean' = 'pending';
+    let pending = true;
+    let issueFileId: string | undefined;
+    const flush = vi.fn();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        flushPendingChanges: flush,
+        readFileVersioned: async (projectId: string, fileId: string) => ({
+          node: await vfs.getNode(projectId, fileId),
+          content: await vfs.readFile(projectId, fileId),
+          localRevision: 3,
+        }),
+        getFileSyncState: async () => ({
+          fileId: 'native-api',
+          remoteId: 'native-api',
+          status: syncStatus,
+          localRevision: 3,
+          remoteNodeRevision: '7',
+          remoteContentRevision: '8',
+          updatedAt: 10,
+          lastError: 'Private raw SQL and credentials must remain private.',
+        }),
+        getSyncDetails: async () => ({
+          summary: {
+            blocked:
+              issueFileId === 'another-file'
+                ? { code: 'UNRELATED_FILE_BLOCKED', fileIds: ['another-file'] }
+                : { code: 'LOCODE_API_ID_INVALID', operationId: 'original-op' },
+          },
+          fileIssues: issueFileId
+            ? [{ fileId: issueFileId, code: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED' }]
+            : [],
+          operations: pending
+            ? [
+                {
+                  id: 'original-op',
+                  aggregateIds: ['native-api'],
+                  state: syncStatus === 'error' ? 'failed' : 'retry',
+                  attempts: 1,
+                },
+              ]
+            : [],
+        }),
+      } as never,
+    });
+    const path = '/workspace/Sync.api.json';
+    const written = await adapter.writeTextAtomic(path, JSON.stringify({ id: 'native-api' }), {});
+    expect(written.persistence).toMatchObject({
+      syncStatus: 'pending',
+      nativeSaved: false,
+      operations: [{ id: 'original-op', state: 'retry', attempts: 1 }],
+    });
+    const sourceBeforeStatusChange = await adapter.readTextWithMetadata(path);
+    syncStatus = 'error';
+    const failed = await adapter.readTextRange(path, {});
+    expect(failed.persistence).toMatchObject({
+      syncStatus: 'error',
+      nativeSaved: false,
+      errorCode: 'LOCODE_API_ID_INVALID',
+      operations: [{ id: 'original-op', state: 'failed', attempts: 1 }],
+    });
+    expect(JSON.stringify(failed.persistence)).not.toContain('Private raw');
+    syncStatus = 'clean';
+    pending = false;
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: true,
+      operations: [],
+      remoteContentRevision: '8',
+    });
+    issueFileId = 'native-api';
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: false,
+      errorCode: 'WORKSPACE_RELOAD_LINK_UPDATE_FAILED',
+    });
+    issueFileId = 'another-file';
+    expect((await adapter.readTextWithMetadata(path)).persistence).toMatchObject({
+      syncStatus: 'clean',
+      nativeSaved: true,
+    });
+    const finalSource = await adapter.readTextWithMetadata(path);
+    expect(finalSource.content).toBe(sourceBeforeStatusChange.content);
+    expect(JSON.parse(finalSource.content)).toEqual({ id: 'native-api' });
+    expect(finalSource.contentHash).toBe(sourceBeforeStatusChange.contentHash);
+    expect(flush).not.toHaveBeenCalled();
+  });
+
+  it('does not infer a native save from missing synchronization capability', async () => {
+    const { adapter } = createAdapter();
+    const written = await adapter.writeTextAtomic('/workspace/Sync.api.json', '{"id":"api"}', {});
+    expect(written.persistence).toMatchObject({ syncStatus: 'unknown', nativeSaved: false });
+  });
+
+  it('does not interpret unavailable operation details as an empty queue', async () => {
+    const { vfs } = createAdapter();
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: {
+        ...vfs,
+        readFileVersioned: async (projectId: string, fileId: string) => ({
+          node: await vfs.getNode(projectId, fileId),
+          content: await vfs.readFile(projectId, fileId),
+          localRevision: 3,
+        }),
+        getFileSyncState: async () => ({
+          fileId: 'api',
+          remoteId: 'api',
+          status: 'clean',
+          localRevision: 3,
+          remoteNodeRevision: '7',
+          remoteContentRevision: '8',
+          updatedAt: 10,
+        }),
+      } as never,
+    });
+    const written = await adapter.writeTextAtomic('/workspace/Sync.api.json', '{"id":"api"}', {});
+    expect(written.persistence).toMatchObject({ syncStatus: 'clean', nativeSaved: false });
+  });
+
+  it('rejects an overlong API identity before creating the file or its directories', async () => {
+    const { adapter, vfs } = createAdapter();
+    await expect(
+      adapter.writeTextAtomic(
+        '/workspace/new-api-folder/Sync.api.json',
+        JSON.stringify({ id: 'R05_mini_g4_1025_full_paged_merge', type: 'api-gateway' }),
+        { createDirs: true },
+      ),
+    ).rejects.toMatchObject({ code: 'LOCODE_API_ID_INVALID' });
+    expect(vfs.createFile).not.toHaveBeenCalled();
+    expect(vfs.createDirectory).not.toHaveBeenCalled();
+  });
+
+  it('keeps a valid API identity and does not gate unrelated graph diagnostics', async () => {
+    const { adapter, vfs } = createAdapter();
+    const content = { id: 'a'.repeat(32), type: 'api-gateway', nodes: [], edges: [] };
+    await adapter.writeTextAtomic('/workspace/Sync.api.json', JSON.stringify(content), {});
+    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'Sync', 'api', content, {
+      id: content.id,
+      expectedPathAbsent: false,
+    });
+  });
+
   it('marks only the explicitly designated new Markdown plan with docType plan', async () => {
     const { adapter, vfs } = createAdapter();
     adapter.setPlanDocumentPath('/workspace/modules/plan.md');

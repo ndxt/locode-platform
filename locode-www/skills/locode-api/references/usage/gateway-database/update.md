@@ -1,5 +1,18 @@
 # 元数据更新 — Usage
 
+## Output and API Response
+
+The dataset stored under this node ID is the original `data` object or array, with generated values
+filled in where applicable. It is not an affected-row count, a status object, or a fresh database
+read. Internal operation statistics must not be relabeled as deleted rows.
+
+For single-row delete/softDelete, construct a primary-key object from the real request fields with
+a typed object template; do not pass the entire `__request_params` map. An ordinary three-node
+delete can finish with `end.resultType: "state"` and no `returnData`. If a caller needs business
+fields, explicitly project those fields in `end.returnData`; returning the whole write dataset can
+echo request context, including platform-injected fields. No extra authentication or validation
+node is needed for this output choice. See [response shapes](../../recipes/response-shapes.md).
+
 ## Relations
 
 `relations` 按元数据中已定义的精确关系路径级联写入子表，例如 `["items", "items.details"]`，

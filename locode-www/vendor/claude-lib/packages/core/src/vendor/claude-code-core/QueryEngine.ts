@@ -1911,9 +1911,12 @@ export class QueryEngine {
   }
 
   private policyTools(): RuntimeTool[] {
+    const available = this.tools.filter(
+      (tool) => tool.isAvailable?.({ agentId: this.agentId }) !== false,
+    );
     return this.transientAllowedTools === undefined
-      ? this.tools
-      : this.tools.filter((tool) =>
+      ? available
+      : available.filter((tool) =>
           this.transientAllowedTools!.some((allowed) =>
             executionPolicyToolNameMatches(allowed, tool.name),
           ),

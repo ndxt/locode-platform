@@ -5,6 +5,7 @@ import type { FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-co
 import type { FileProblemsPage, ReadFileProblemsRequest } from '@shenbi/editor-plugin-api';
 import { createScopedWorkspaceAdapter } from '../../core/src/runtime/scopedWorkspace.js';
 import { createToolSearchTool } from '../../core/src/tools/toolSearch.js';
+import { admitRuntimeToolCall } from '../../core/src/tools/toolInputAdmission.js';
 import {
   createLocodeFileProblemsTools,
   LOCODE_FILE_PROBLEMS_TOOL_NAME,
@@ -198,6 +199,45 @@ test('missing files, directories and invalid paths never call the report reader'
     assert.equal(result.errorCode, 'FILE_PROBLEMS_INPUT_INVALID');
   }
   state.workspace.dispose();
+});
+
+test('continuation without the original reportVersion fails before resolving the file or calling the host', async () => {
+  const state = fixture();
+  const context: ToolExecutionContext = {
+    ...state.context,
+    services: {
+      ...state.context.services,
+      workspace: {
+        ...state.context.services.workspace,
+        resolveFileIdentity: async () => assert.fail('Invalid input must not resolve a file'),
+      },
+    },
+  };
+  const [tool] = createLocodeFileProblemsTools({
+    readFileProblems: async () => assert.fail('Invalid input must not reach the host'),
+  });
+  const result = await run(tool!, { path: 'folder/report.arbitrary', offset: 1 }, context);
+  assert.equal(result.errorCode, 'FILE_PROBLEMS_INPUT_INVALID');
+  assert.match(result.content, /reportVersion/);
+  state.workspace.dispose();
+});
+
+test('the public problems contract admits initial reads and requires reportVersion on continuations', () => {
+  const [tool] = createLocodeFileProblemsTools({});
+  assert.ok(tool);
+  const call = (input: unknown) => ({ id: 'read-problems', name: tool.name, input });
+  for (const input of [
+    { path: 'folder/report.arbitrary' },
+    { path: 'folder/report.arbitrary', offset: 0 },
+    { path: 'folder/report.arbitrary', offset: 1, reportVersion: 'working:revision-7' },
+  ]) {
+    assert.doesNotThrow(() => admitRuntimeToolCall(call(input), [tool]));
+  }
+  assert.throws(
+    () => admitRuntimeToolCall(call({ path: 'folder/report.arbitrary', offset: 1 }), [tool]),
+    /reportVersion/,
+  );
+  assert.match(tool.description, /offset > 0.*reportVersion/);
 });
 
 test('unavailable capability, host failure and cancellation are explicit read failures', async () => {

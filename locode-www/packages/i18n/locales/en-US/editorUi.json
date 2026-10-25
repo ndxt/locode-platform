@@ -1337,6 +1337,7 @@
     },
     "gateway": {
       "documentObjectRequired": "API definition must be an object",
+      "apiIdInvalid": "API id must be a non-empty stable ID of at most {{maxLength}} characters without surrounding whitespace",
       "documentFieldRequired": "API requires {{field}}",
       "documentTypeInvalid": "API type must be api-gateway",
       "arrayRequired": "{{field}} must be an array",

@@ -774,9 +774,6 @@
   "返回值": [
     "gateway/Gateway.End#ports/inputs/result/label"
   ],
-  "执行 SQL 查询语句": [
-    "gateway/Gateway.SqlQuery#description"
-  ],
   "数据库ID, 必填": [
     "gateway/Gateway.SqlQuery#props/databaseId/description"
   ],
@@ -914,15 +911,6 @@
     "gateway/Gateway.Notice#props/subject/setter/placeholder",
     "gateway/Gateway.Notice#props/content/setter/placeholder",
     "gateway/Gateway.Notice#props/optTag/setter/placeholder"
-  ],
-  "range 起始值，默认0": [
-    "gateway/Gateway.LoopStart#props/rangeBegin/description"
-  ],
-  "range 结束值（不包含），默认0": [
-    "gateway/Gateway.LoopStart#props/rangeEnd/description"
-  ],
-  "range 步长，默认1": [
-    "gateway/Gateway.LoopStart#props/rangeStep/description"
   ],
   "traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst": [
     "gateway/Gateway.LoopStart#props/traverseType/description"
@@ -1447,9 +1435,6 @@
   ],
   "将指定的数据写入到关系型数据库的特定表中": [
     "gateway/Gateway.SqlWrite#description"
-  ],
-  "数据库中的字段": [
-    "gateway/Gateway.SqlWrite#props/fieldMap/setter/keyLabel"
   ],
   "整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000": [
     "gateway/Gateway.SqlWrite#props/batchSize/description"

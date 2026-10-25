@@ -30,7 +30,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `compare` -> `gateway-data-proc/compare.md` - 比较两个数据集之间的变化; ports: old:in:array, new:in:array, output:out:object
 - `cross-table` -> `gateway-data-proc/cross-table.md` - 交叉制表，主要功能是行转列; ports: input:in:array, output:out:array
 - `decipher` -> `gateway-data-proc/decipher.md` - 对数据进行解密; ports: input:in:any, output:out:any
-- `define-data` -> `gateway-data-proc/define-data.md` - 从请求、会话及其他已有数据集组装新的对象或数据集; ports: output:out:object
+- `define-data` -> `gateway-data-proc/define-data.md` - 在显式执行路径中，从请求、会话及已有数据集组装新结构；input 仅确定执行顺序; ports: input:in:any, output:out:any
 - `desensitize` -> `gateway-data-proc/desensitize.md` - 对数据中的敏感数据进行脱敏操作; ports: input:in:array, output:out:array
 - `encrypt` -> `gateway-data-proc/encrypt.md` - 对数据进行对称加密; ports: input:in:any, output:out:any
 - `filter` -> `gateway-data-proc/filter.md` - 通过对指定数据集的数据筛选，生成新的数据集; ports: input:in:array, output:out:array
@@ -52,10 +52,10 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 - `commit` -> `gateway-database/commit.md` - 手动事务操作，支持提交或回滚数据库操作; ports: input:in:any, output:out:any
 - `query` -> `gateway-database/query.md` - 根据元数据对象查询，支持单个对象查询和列表查询; ports: params:in:object, result:out:any
-- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询语句; ports: params:in:object, rows:out:array
+- `sql-query` -> `gateway-database/sql-query.md` - 执行 SQL 查询；rows 数据集默认是数组，firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据; ports: params:in:object, rows:out:any
 - `sql-run` -> `gateway-database/sql-run.md` - 执行 SQL，返回 {affectedRows, sql, parameters}；sql 为实际 JDBC SQL，parameters 为按占位符顺序绑定的参数数组。批量执行时 affectedRows 为合计，sql 和 parameters 为逐次执行的对应数组。错误走平台异常通道。; ports: params:in:object, result:out:object
 - `sql-write` -> `gateway-database/sql-write.md` - 将指定的数据写入到关系型数据库的特定表中; ports: data:in:array, result:out:object
-- `update` -> `gateway-database/update.md` - 根据元数据中的表结构自动更新数据库，支持级联更新; ports: data:in:object, result:out:object
+- `update` -> `gateway-database/update.md` - 根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象; ports: data:in:object, result:out:object
 
 ## gateway-endpoints
 
@@ -93,7 +93,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 - `loop-break` -> `gateway-flow/loop-break.md` - 提前结束循环并跳到循环外继续执行; ports: input:in:any, output:out:any
 - `loop-continue` -> `gateway-flow/loop-continue.md` - 跳过当前剩余步骤，直接进入下一次循环; ports: input:in:any, output:out:any
 - `loop-end` -> `gateway-flow/loop-end.md` - 标记循环体边界；循环完成后沿出口继续，不创建数据集或自动汇总; ports: input:in:any, output:out:any
-- `loop-start` -> `gateway-flow/loop-start.md` - 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代; ports: items:in:array, item:out:any
+- `loop-start` -> `gateway-flow/loop-start.md` - 开始循环，每轮当前值写入本节点 ID 的数据集；由引擎自动迭代; ports: items:in:any, item:out:any
 
 ## gateway-http
 

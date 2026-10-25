@@ -175,11 +175,12 @@ export const sqlQueryContract: GatewayNodeContract = {
   category: 'gateway-database',
   icon: 'Database',
   color: '#f59e0b',
-  description: '执行 SQL 查询语句',
+  description:
+    '执行 SQL 查询；rows 数据集默认是数组，firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: sqlQueryProps,
   ports: {
     inputs: [{ id: 'params', label: '查询参数', dataType: 'object' }],
-    outputs: [{ id: 'rows', label: '结果集', dataType: 'array' }],
+    outputs: [{ id: 'rows', label: '结果集', dataType: 'any' }],
   },
 };

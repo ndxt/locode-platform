@@ -283,6 +283,16 @@ test('all application-scoped MCP tools expose applicationId', () => {
 
 test('Locode database tools list resources, read metadata context, and sample rows', async () => {
   const requests: Array<{ method: string; pathname: string; search: string }> = [];
+  const relation = {
+    relationId: 'rel-cert-owner',
+    relationName: 'fk_cert_apply_owner',
+    relationComment: '证书申请所属持有人',
+    parentTableId: 'table2',
+    parentTableName: 'CERT_OWNER',
+    childTableId: 'table1',
+    childTableName: 'CERT_APPLY',
+    relationDetail: { OWNER_ID: 'OWNER_ID' },
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -333,25 +343,20 @@ test('Locode database tools list resources, read metadata context, and sample ro
       return jsonResponse({
         code: 0,
         data: {
-          objList: [
-            {
-              relationId: 'rel-cert-owner',
-              relationName: 'fk_cert_apply_owner',
-              relationComment: '证书申请所属持有人',
-              parentTableId: 'table2',
-              parentTableName: 'CERT_OWNER',
-              childTableId: 'table1',
-              childTableName: 'CERT_APPLY',
-              relationDetail: { OWNER_ID: 'OWNER_ID' },
-            },
-          ],
+          objList: [relation],
         },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table1')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+        data: {
+          tableId: 'table1',
+          tableName: 'CERT_APPLY',
+          tableLabelName: '证书申请',
+          relations: null,
+          parents: [relation],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
@@ -429,12 +434,12 @@ test('Locode database tools list resources, read metadata context, and sample ro
   assert.equal(context.tableContext?.columns[0]?.propertyName, 'certNo');
   assert.deepEqual(context.issues, []);
   assert.equal(
-    requests.some(
-      (request) =>
-        request.pathname.endsWith('/res/meta/relations/table1') &&
-        request.search.includes('pageSize=-1'),
-    ),
+    requests.some((request) => request.pathname.endsWith('/res/meta/table/table1')),
     true,
+  );
+  assert.equal(
+    requests.some((request) => request.pathname.includes('/res/meta/relations/')),
+    false,
   );
 
   const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
@@ -1283,6 +1288,15 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
     search: string;
     body?: unknown;
   }> = [];
+  const relation = {
+    relationId: 'rel-cert-owner',
+    relationName: 'fk_cert_apply_owner',
+    parentTableId: 'table2',
+    parentTableName: 'CERT_OWNER',
+    childTableId: 'table1',
+    childTableName: 'CERT_APPLY',
+    relationDetail: { OWNER_ID: 'OWNER_ID' },
+  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -1322,30 +1336,32 @@ test('Locode database data tools preview, write, and seed metadata-backed table 
       return jsonResponse({
         code: 0,
         data: {
-          objList: [
-            {
-              relationId: 'rel-cert-owner',
-              relationName: 'fk_cert_apply_owner',
-              parentTableId: 'table2',
-              parentTableName: 'CERT_OWNER',
-              childTableId: 'table1',
-              childTableName: 'CERT_APPLY',
-              relationDetail: { OWNER_ID: 'OWNER_ID' },
-            },
-          ],
+          objList: [relation],
         },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table1')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table1', tableName: 'CERT_APPLY', tableLabelName: '证书申请' },
+        data: {
+          tableId: 'table1',
+          tableName: 'CERT_APPLY',
+          tableLabelName: '证书申请',
+          relations: null,
+          parents: [relation],
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/table/table2')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'table2', tableName: 'CERT_OWNER', tableLabelName: '证书持有人' },
+        data: {
+          tableId: 'table2',
+          tableName: 'CERT_OWNER',
+          tableLabelName: '证书持有人',
+          relations: [relation],
+          parents: null,
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/table1')) {
@@ -1951,7 +1967,13 @@ test('metadata sync clears cached contexts before rejecting a partially failed r
     if (parsed.pathname.endsWith('/res/meta/table/meta-todo')) {
       return jsonResponse({
         code: 0,
-        data: { tableId: 'meta-todo', tableName: 'TODO_ITEM', tableLabelName: '待办事项' },
+        data: {
+          tableId: 'meta-todo',
+          tableName: 'TODO_ITEM',
+          tableLabelName: '待办事项',
+          relations: null,
+          parents: null,
+        },
       });
     }
     if (parsed.pathname.endsWith('/res/meta/columns/meta-todo')) {

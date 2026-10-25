@@ -264,10 +264,10 @@ public class BizOptFlowImpl implements BizOptFlowExecutor {
             if (returnData == null) {
                 bizModel.getOptResult().setStepResponse(stepNode.getId(),
                     ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                        messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale())));
+                        messageSource.getMessage("dde.604.return_data_not_found", null, dataOptContext.getLocale())));
                 //添加错误日志
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
-                detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
+                detailLog.setLogInfo(messageSource.getMessage("dde.604.return_data_not_found", null, dataOptContext.getLocale()));
                 return;
             }
             bizModel.getOptResult().setResultObject(returnData);

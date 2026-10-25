@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `sql-query`
 - nodeType: `sql-query`
 - category: `gateway-database`
-- description: 执行 SQL 查询语句
+- description: 执行 SQL 查询；rows 数据集默认是数组，firstRowAsObject 为对象，分页信息模式为 {objList,pageDesc}，离线模式为文件数据
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-database/sql-query.md).
 
@@ -43,4 +43,4 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 ### Outputs
 
-- `rows`: 结果集; array
+- `rows`: 结果集; any

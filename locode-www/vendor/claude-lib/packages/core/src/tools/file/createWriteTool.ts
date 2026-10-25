@@ -6,6 +6,7 @@ import { toolError, toolResult } from '../types.js';
 import { commitAtomicTextWrite } from './atomicTextWrite.js';
 import { structuredPatch } from './diff.js';
 import { incompleteReadError } from './incompleteReadError.js';
+import { persistenceNotice } from './persistenceNotice.js';
 
 type WriteInput = {
   file_path?: string;
@@ -105,11 +106,19 @@ export function createWriteTool(): RuntimeTool {
         (warning) => warning.code === 'SKILL_REFRESH_FAILED',
       );
       return {
-        ...toolResult(`The file ${fullPath} has been written successfully.`, {
-          filePath: fullPath,
-          structuredPatch: patch,
-          postWriteWarnings: committed.postWriteWarnings,
-        }),
+        ...toolResult(
+          committed.writeResult.persistence
+            ? `Workspace file ${fullPath} was written.${persistenceNotice(committed.writeResult.persistence)}`
+            : `The file ${fullPath} has been written successfully.`,
+          {
+            filePath: fullPath,
+            structuredPatch: patch,
+            postWriteWarnings: committed.postWriteWarnings,
+            ...(committed.writeResult.persistence
+              ? { persistence: committed.writeResult.persistence }
+              : {}),
+          },
+        ),
         ...(refreshSkills ? { contextPatch: { refreshSkills: true } } : {}),
       };
     },

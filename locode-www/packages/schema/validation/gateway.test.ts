@@ -34,11 +34,55 @@ function document() {
 }
 
 describe('validateGateway', () => {
+  it('reports an API storage identity longer than the native 32-character limit', () => {
+    const input = { ...document(), id: 'R05_mini_g4_1025_full_paged_merge' };
+    expect(input.id).toHaveLength(33);
+    expect(validateGateway(input)).toContainEqual(
+      expect.objectContaining({
+        code: 'gateway.apiIdInvalid',
+        level: 'error',
+        target: { path: '/id', fieldKey: 'id' },
+      }),
+    );
+    expect(
+      validateGateway({ ...input, id: 'a'.repeat(32) }).some(
+        (item) => item.code === 'gateway.apiIdInvalid',
+      ),
+    ).toBe(false);
+  });
+
   it('keeps a valid document unchanged and emits no issues', () => {
     const input = document();
     const original = JSON.stringify(input);
     expect(validateGateway(input)).toEqual([]);
     expect(JSON.stringify(input)).toBe(original);
+  });
+
+  it('connects initialization to the start execution path without inventing a data dependency', () => {
+    const input = {
+      ...document(),
+      nodes: [
+        node('start', 'start', {}),
+        node('data1', 'define-data', { jsonValue: [{ id: 1, name: 'Alice' }] }),
+        node('end', 'end', {
+          resultType: 'raw',
+          returnData: { __type__: 'variable', value: 'data1' },
+        }),
+      ],
+      edges: [
+        edge('start-data', 'start', 'data1', 'request', 'input'),
+        edge('data-end', 'data1', 'end', 'output', 'result'),
+      ],
+    };
+    expect(validateGateway(input)).toEqual([]);
+    expect(validateGateway({ ...input, edges: input.edges.slice(1) })).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'gateway.nodeUnreachable',
+          target: expect.objectContaining({ nodeId: 'data1' }),
+        }),
+      ]),
+    );
   });
 
   it('reports raw malformed values without normalizing them away', () => {

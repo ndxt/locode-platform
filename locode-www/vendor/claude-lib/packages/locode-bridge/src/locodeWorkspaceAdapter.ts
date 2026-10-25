@@ -20,6 +20,7 @@ import {
   type LocodePlanDocumentCreator,
 } from './locodePlanCreationTools.js';
 import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
+import { assertGatewayApiId } from '@shenbi/schema';
 import type { LocodeArtifactStageScope } from '@local/claude-code-agent-locode-mcp/runtime-tools';
 
 const WORKSPACE_ROOT = '/workspace';
@@ -232,7 +233,85 @@ export function createLocodeWorkspaceAdapter({
         versioned === undefined
           ? versionForNode(currentNode)
           : versionForLocalRevision(currentNode.id, versioned.localRevision),
+      persistence: await persistenceFor(currentNode, versioned?.localRevision),
     };
+  }
+
+  async function persistenceFor(
+    node: FSNodeMetadata,
+    localRevision?: number,
+  ): Promise<NonNullable<WorkspaceTextFile['persistence']>> {
+    const unknown = {
+      syncStatus: 'unknown',
+      fileId: node.id,
+      nativeSaved: false,
+      operations: [],
+      guidance:
+        'Only the workspace copy is known. Read this path once for a fresh synchronization snapshot; no completion is implied. Retain original operation IDs and use native synchronization recovery for an unresolved write. Do not replay it or use an outbox ID as an artifact stageId.',
+    };
+    try {
+      const [state, details] = await Promise.all([
+        vfs.getFileSyncState?.(projectId, node.id),
+        vfs.getSyncDetails?.(projectId),
+      ]);
+      const operations = (details?.operations ?? [])
+        .filter((operation) => operation.aggregateIds.includes(node.id))
+        .map(({ id, state, attempts }) => ({ id, state, attempts }));
+      const blocked = details?.summary.blocked;
+      const errorCode =
+        blocked &&
+        (blocked.fileIds?.includes(node.id) ||
+          operations.some((operation) => operation.id === blocked.operationId))
+          ? blocked.code
+          : details?.fileIssues?.find((issue) => issue.fileId === node.id)?.code;
+      const nativeSaved = Boolean(
+        Array.isArray(details?.operations) &&
+        !errorCode &&
+        state?.status === 'clean' &&
+        state.remoteId &&
+        state.remoteNodeRevision &&
+        state.remoteContentRevision &&
+        localRevision !== undefined &&
+        state.localRevision === localRevision &&
+        operations.length === 0,
+      );
+      let guidance = unknown.guidance;
+      if (nativeSaved) {
+        guidance =
+          'Native draft synchronization is acknowledged for this local revision. Independently read saved content with mcp__locode_file__read before claiming delivery or running the draft.';
+      } else if (
+        state?.status === 'pending' ||
+        state?.status === 'syncing' ||
+        state?.status === 'local-only'
+      ) {
+        guidance =
+          'The workspace copy exists; native saving is pending. Let the existing synchronization finish, then Read this same path once for current facts. After clean synchronization, independently use mcp__locode_file__read. Do not repeat Write or commit to wait for synchronization.';
+      } else if (
+        errorCode ||
+        state?.status === 'error' ||
+        state?.status === 'conflict' ||
+        state?.status === 'recovery'
+      ) {
+        guidance =
+          'Native saving is unresolved or failed; the workspace copy remains. Inspect the original operation and error in native synchronization recovery. Only a confirmed rejection permits a corrected new intent; unknown outcomes require original-receipt inspection, never replay or a substitute artifact stageId.';
+      }
+      return {
+        ...unknown,
+        syncStatus: state?.status ?? 'unknown',
+        ...(state?.remoteId ? { remoteId: state.remoteId } : {}),
+        ...(state?.remoteNodeRevision ? { remoteNodeRevision: state.remoteNodeRevision } : {}),
+        ...(state?.remoteContentRevision
+          ? { remoteContentRevision: state.remoteContentRevision }
+          : {}),
+        nativeSaved,
+        operations,
+        ...(errorCode ? { errorCode } : {}),
+        guidance,
+      };
+    } catch {
+      // The local write may already have committed; an unavailable status is not a false failure.
+      return unknown;
+    }
   }
 
   async function ensureDirectoryPath(
@@ -402,6 +481,15 @@ export function createLocodeWorkspaceAdapter({
     const nodePath = toNodePath(fullPath, workspaceRoot);
     if (!nodePath) throw new Error('Cannot write the workspace root.');
     const parsedContent = parseLocodeFileContent(content, fullPath);
+    const fileInfo = inferLocodeFile(fullPath);
+    if (
+      fileInfo.fileType === 'api' &&
+      parsedContent &&
+      typeof parsedContent === 'object' &&
+      Object.hasOwn(parsedContent, 'id')
+    ) {
+      assertGatewayApiId((parsedContent as Record<string, unknown>).id);
+    }
     return await enqueueWorkspaceMutation(async () => {
       invalidateNodeSnapshot();
       const existingNode = await findNodeByWorkspacePath(fullPath);
@@ -468,13 +556,13 @@ export function createLocodeWorkspaceAdapter({
             written === undefined
               ? versionForNode(writtenNode)
               : versionForLocalRevision(writtenNode.id, written.localRevision),
+          persistence: await persistenceFor(writtenNode, written?.localRevision),
         };
       }
 
       if (options.expectedExists === true) {
         throw workspaceWriteConflict('File existence changed since it was read.');
       }
-      const fileInfo = inferLocodeFile(fullPath);
       const parentNodePath = dirnameNodePath(nodePath);
       const parentId = await ensureDirectoryPath(parentNodePath, options.createDirs === true);
       const requestedFileId =
@@ -514,6 +602,7 @@ export function createLocodeWorkspaceAdapter({
           versionedCreated === undefined
             ? versionForNode(persistedNode)
             : versionForLocalRevision(persistedNode.id, versionedCreated.localRevision),
+        persistence: await persistenceFor(persistedNode, versionedCreated?.localRevision),
       };
     });
   }
@@ -705,6 +794,7 @@ export function createLocodeWorkspaceAdapter({
         ...(file.version !== undefined ? { version: file.version } : {}),
         truncated,
         ...(file.contextSource ? { contextSource: file.contextSource } : {}),
+        ...(file.persistence ? { persistence: file.persistence } : {}),
       };
     },
     readTextWithMetadata,

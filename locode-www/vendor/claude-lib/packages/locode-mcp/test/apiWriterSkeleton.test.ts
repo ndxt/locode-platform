@@ -119,3 +119,12 @@ test('API skeleton rejects edit mode and malformed or unselected work orders ins
     assert.throws(() => createLocodeApiWriterSkeleton(invalid));
   }
 });
+
+test('API work orders and their skeletons reject an ID that native storage cannot save', () => {
+  const order = createApiWriterPilotWorkOrder();
+  order.target.fileId = 'R05_mini_g4_1025_full_paged_merge';
+  assert.throws(() => createLocodeApiWriterSkeleton(order), /32/);
+  assert.equal(order.target.fileId.length, 33);
+  order.target.fileId = 'a'.repeat(32);
+  assert.equal(createLocodeApiWriterSkeleton(order).api.id, order.target.fileId);
+});

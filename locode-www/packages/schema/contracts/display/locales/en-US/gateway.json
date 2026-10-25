@@ -42,7 +42,7 @@
     "displayNameKey": "Return result"
   },
   "gateway/Gateway.SqlQuery": {
-    "description": "Execute an SQL query",
+    "description": "Execute an SQL query; rows defaults to an array, firstRowAsObject returns an object, pagination metadata mode returns {objList,pageDesc}, and offline mode returns file data",
     "props/databaseId/description": "Database ID; required",
     "props/querySql/description": "SQL query text. Condition expressions and fragment source parameters come from queryParams; request parameters are not appended by default. Use separate SQL aliases for preprocessing, such as [userName:(like)userNameLike| ... :userNameLike], retaining the source key userName. Do not preprocess an already normalized LIKE pattern again. Do not write __request_params / __request_body directly.",
     "props/querySql/setter/placeholder": "select * from users u where 1=1 [userName:(like)userNameLike| and u.user_name like :userNameLike]",
@@ -115,9 +115,9 @@
     "props/cycleType/enum/string:\"traverseTree\"/label": "Traverse Tree",
     "props/loopObject/description": "Iteration source for forEach/traverseTree; each current value is stored in the dataset named by this loop node ID",
     "props/loopObject/setter/placeholder": "Supports templates ${variableName} or ${datasetName.fieldName} and expressions =variableName+datasetName.fieldName",
-    "props/rangeBegin/description": "Range start; default: 0.",
-    "props/rangeEnd/description": "Range end, exclusive; default: 0.",
-    "props/rangeStep/description": "Range step; default: 1.",
+    "props/rangeBegin/description": "Integer range start; accepts a constant, template or variable; default: 0",
+    "props/rangeEnd/description": "Integer range end, exclusive; accepts a constant, template or variable; default: 0",
+    "props/rangeStep/description": "Integer range step; accepts a constant, template or variable; default: 1",
     "props/traverseType/description": "Tree traversal order: depthFirst|breadthFirst; default: depthFirst.",
     "props/traverseType/enum/string:\"depthFirst\"/label": "Depth First",
     "props/traverseType/enum/string:\"breadthFirst\"/label": "Breadth First",
@@ -228,7 +228,7 @@
     "displayNameKey": "Metadata query"
   },
   "gateway/Gateway.Update": {
-    "description": "Update the database automatically using metadata table structures; supports cascading updates",
+    "description": "Update the database using metadata table structures, with cascading support. The output dataset is the input data with generated values filled in where applicable, not an affected-row count or a status object.",
     "props/tableId/description": "Metadata table ID",
     "props/updateType/description": "Update type",
     "props/updateType/enum/string:\"new\"/label": "New",
@@ -516,9 +516,9 @@
     "description": "Write specified data into a table in a relational database",
     "props/tableId/description": "Metadata table ID",
     "props/data/description": "Dataset",
-    "props/fieldMap/description": "Field Map",
-    "props/fieldMap/setter/keyLabel": "Database fields",
-    "props/fieldMap/setter/valueLabel": "Expression",
+    "props/fieldMap/description": "Required non-empty mapping: target metadata field → current input row formula; map same-name fields explicitly, without an = prefix",
+    "props/fieldMap/setter/keyLabel": "Target propertyName (or columnName)",
+    "props/fieldMap/setter/valueLabel": "Current row formula (for example, updatedAt)",
     "props/batchSize/description": "JDBC batch size for whole-dataset submission; default: 1000, range: 1–10000.",
     "props/transactionMode/description": "Optional transaction boundary; inferred from saveAsWhole when omitted",
     "props/transactionMode/enum/string:\"flow\"/label": "Workflow transaction",
@@ -679,7 +679,7 @@
     "displayNameKey": "Call module"
   },
   "gateway/Gateway.DefineData": {
-    "description": "Assemble a new object or dataset from request, session, and other existing datasets",
+    "description": "Assemble new data from request, session and existing datasets on the explicit execution path; input only determines execution order",
     "props/jsonValue/description": "Use a JSON template to assemble a new structure from request, session, and existing datasets, and store it under the current node ID",
     "props/jsonValue/setter/placeholder": "{}",
     "props/name/description": "Node name used to generate the backend node name.",
@@ -693,7 +693,8 @@
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
     "ports/outputs/output/label": "Dataset",
-    "displayNameKey": "Define data"
+    "displayNameKey": "Define data",
+    "ports/inputs/input/label": "Execution input"
   },
   "gateway/Gateway.Map": {
     "description": "Map rows from one primary input dataset into this node's new result; expressions can read other datasets via __.",

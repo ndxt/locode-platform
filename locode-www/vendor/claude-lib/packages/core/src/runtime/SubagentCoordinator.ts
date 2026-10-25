@@ -11,10 +11,7 @@ import type {
   SubagentRunState,
   SubagentTaskRequest,
 } from '../protocol/subagents.js';
-import {
-  SUBAGENT_CONTEXT_MAX_BYTES,
-  SUBAGENT_RESULT_SUMMARY_MAX_BYTES,
-} from '../protocol/subagents.js';
+import { SUBAGENT_CONTEXT_MAX_BYTES } from '../protocol/subagents.js';
 import { randomUUID } from './ids.js';
 import {
   createAgentTraceContext,
@@ -776,74 +773,32 @@ function normalizeResult(
   run: SubagentRun,
 ): SubagentResult {
   let status = output.status;
-  let summary = output.summary.trim();
+  let summary = output.summary;
   let errorCode = output.errorCode;
-  if (!summary && status === 'completed' && output.filesChanged?.length) {
+  if (!summary.trim() && status === 'completed' && output.filesChanged?.length) {
     const visible = output.filesChanged.slice(0, 3).join(', ');
     const remaining = output.filesChanged.length - Math.min(output.filesChanged.length, 3);
     summary = `Changed ${output.filesChanged.length} file(s): ${visible}${remaining > 0 ? ` (+${remaining} more)` : ''}.`;
-  } else if (!summary && status === 'completed') {
+  } else if (!summary.trim() && status === 'completed') {
     status = 'incomplete';
     summary = 'Sub-agent returned no summary and no verifiable file changes.';
     errorCode = 'AGENT_EMPTY_SUMMARY';
-  } else if (!summary) {
+  } else if (!summary.trim()) {
     summary = output.errors?.[0] ?? `Sub-agent ${status}.`;
   }
-  let result: SubagentResult = {
+  return {
     ...output,
     status,
-    summary: truncateUtf8(summary, SUBAGENT_RESULT_SUMMARY_MAX_BYTES),
-    evidence: boundedStrings(output.evidence),
-    filesRead: boundedStrings(output.filesRead),
-    filesChanged: boundedStrings(output.filesChanged),
-    tests: boundedStrings(output.tests),
-    blockers: boundedStrings(output.blockers),
-    nextSteps: boundedStrings(output.nextSteps),
-    errors: boundedStrings(output.errors),
-    stopReason: output.stopReason ? truncateUtf8(output.stopReason, 128) : output.stopReason,
-    usage: boundedUsage(output.usage),
-    errorCode: errorCode ? truncateUtf8(errorCode, 128) : undefined,
+    summary,
+    errorCode,
     traceId: run.traceId,
     runId: run.runId,
   };
-  const arrayKeys: Array<
-    keyof Pick<
-      SubagentResult,
-      'nextSteps' | 'blockers' | 'tests' | 'filesRead' | 'filesChanged' | 'evidence' | 'errors'
-    >
-  > = ['nextSteps', 'blockers', 'tests', 'filesRead', 'filesChanged', 'evidence', 'errors'];
-  while (utf8Length(JSON.stringify(result)) > SUBAGENT_RESULT_SUMMARY_MAX_BYTES) {
-    const key = arrayKeys.find((candidate) => result[candidate]?.length);
-    if (key) result = { ...result, [key]: result[key]!.slice(0, -1) };
-    else if (result.summary) {
-      result = {
-        ...result,
-        summary: truncateUtf8(result.summary, Math.floor(utf8Length(result.summary) * 0.75)),
-      };
-    } else break;
-  }
-  return result;
-}
-
-function boundedStrings(values: string[] | undefined): string[] | undefined {
-  if (!values?.length) return undefined;
-  return values.slice(0, 32).map((value) => truncateUtf8(value, 1024));
 }
 
 function boundedContextStrings(values: string[] | undefined): string[] | undefined {
   if (!values?.length) return undefined;
   return values.slice(0, 8).map((value) => truncateUtf8(value, 256));
-}
-
-function boundedUsage(
-  value: Record<string, number> | undefined,
-): Record<string, number> | undefined {
-  if (!value) return undefined;
-  const entries = Object.entries(value)
-    .filter(([, amount]) => Number.isFinite(amount))
-    .slice(0, 16)
-    .map(([key, amount]) => [truncateUtf8(key, 64), amount] as const);
-  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
 }
 
 function normalizeScopes(scopes: string[]): string[] {

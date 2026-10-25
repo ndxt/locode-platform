@@ -30,7 +30,15 @@ export const sqlWriteProps: ContractProps = [
       setter: typedValueSetter({ valueKinds: ['variable', 'template', 'variable-template'] }),
     }),
   ),
-  propEntry('fieldMap', mapTableProp('字段映射', '数据库中的字段', '表达式')),
+  propEntry(
+    'fieldMap',
+    mapTableProp(
+      '必填非空映射：目标元数据字段 → 当前输入行公式；同名也须显式映射，公式不加=前缀',
+      '目标字段 propertyName（或 columnName）',
+      '当前行公式（如 updatedAt）',
+      { required: true, default: undefined },
+    ),
+  ),
   propEntry('batchSize', numberProp('整体提交时的 JDBC batch 大小，默认 1000，范围 1-10000')),
   propEntry(
     'transactionMode',

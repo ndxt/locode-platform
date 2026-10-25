@@ -58,6 +58,8 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 
 内置角色与执行权限由 [Core 定义](../../../locode-www/vendor/claude-lib/packages/core/src/providers/builtInAgents.ts) 和同一协调器提供。Max/Mini 均先应用角色工具准入与 deny，再应用 Skill 和实际工具保护；发现工具不授予执行权限。
 
+API/Page 的 `context/read_target/submit/validate/diff` 只对持有对应原生工单绑定的子代理进入发现、可见与执行范围；父代理使用 `delegate` 或公共工件工具。可用性判断不授予权限，角色、deny 和原生工单 guard 继续生效。
+
 宿主还注册 managed `locode-api-writer`、`locode-page-writer`；开启子代理且没有项目自定义定义时，与 3 个通用 built-in 合计为界面目录中的 5 项可用定义。两种 writer 归实现职责，保留各自 typed work order、工具白名单和父代理集成边界，不增加第四、第五种通用职责。API writer 仍是显式 pilot，目录可见不代表本任务启用、实际业务或成本收益已验收；项目自定义可扩展目录，但不改变三类内置职责。
 
 | 角色           | 权限与输入                                                                        | 实际输出与协作边界                                                                                                                    |
@@ -67,6 +69,8 @@ Mini 不支持 `maxCompletedModelRequests/maxRunMs/stopOnOutputTokenLimit/maxCon
 | verify 核验    | 只读；待验目标、实际成果身份/版本、验收条件及原生证据                             | 独立返回有位置/触发条件的缺陷、通过依据、未执行检查及未知结果；只有现存获准只读工具才能执行测试，业务写入测试由父代理执行后再独立读回 |
 
 子代理不再委派下一层；父代理负责规划、写入测试、合并冲突和最终交付，不强制每项工作运行三类。子代理结束、零问题、结构通过均不代替父代理对业务结果的判断。旧 explore/review/test/writer 执行别名已删除；历史用户模型偏好仍保留，无歧义时投影到新角色，有冲突时继承主模型并在界面显示历史值，显式选择优先。
+
+协调器保留完整 `run.result`，列表、等待与后台完成通知只投影有界预览，并标明摘要截断或省略条目。父代理按提示使用 `AgentWait` 的 `run_ids`、`result_offset`、`result_limit` 续读同一报告，偏移和长度均按 Unicode 码点计数；分页只读取当前活跃根任务中的一个已结束子任务，不重新委派，也不保证刷新或重启后的恢复。原始结果与使用量、指标不因预览预算而裁剪；单页按实际模型结果预算缩小，预算不足时明确报错。
 
 原生 `mcp__locode_file__problems` 可在 scoped 只读 workspace 中通过中立 `resolveFileIdentity` 定位目标，不暴露原 workspace 的写方法。报告可能来自已存正文或未保存工作副本；需同一 reportVersion 从 offset 0 消费全部页才能称完整列表。父代理协调打开/激活，避免并行争抢导航。报告 advisory、非保存/发布 gate；reportVersion 不是 CAS，零问题不证明保存或业务成功。完整合同归 [宿主诊断](../../frontend/Description/contracts.md)。
 

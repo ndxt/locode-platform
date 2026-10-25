@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `define-data`
 - nodeType: `define-data`
 - category: `gateway-data-proc`
-- description: 从请求、会话及其他已有数据集组装新的对象或数据集
+- description: 在显式执行路径中，从请求、会话及已有数据集组装新结构；input 仅确定执行顺序
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-proc/define-data.md).
 
@@ -25,8 +25,8 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 ### Inputs
 
-- none
+- `input`: 执行输入; any
 
 ### Outputs
 
-- `output`: 数据集; object
+- `output`: 数据集; any

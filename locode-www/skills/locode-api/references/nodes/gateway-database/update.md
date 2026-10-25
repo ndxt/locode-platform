@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `update`
 - nodeType: `update`
 - category: `gateway-database`
-- description: 根据元数据中的表结构自动更新数据库，支持级联更新
+- description: 根据元数据表结构更新数据库，支持级联；输出数据集为输入数据（可回填生成值），不是影响行数或状态对象
 
 Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-database/update.md).
 

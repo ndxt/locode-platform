@@ -56,6 +56,11 @@ request body 做查询参数，不要写 `variable`，也不要直接写 `=__req
 - When `offlineFile: true`, the node stores a file dataset instead of rows. For Excel downloads set
   `offlineFileFormat: "excel"` and return the node through `end.resultType: "file"`.
 
+The `rows` port is `any` because these are different native shapes. It identifies an execution
+edge; it does not add a `node_sql.rows` wrapper or copy query output into downstream parameters.
+Bind the actual dataset through the downstream node's config. A count object may precede a range
+loop whose bounds read the count result; a page array may be written as one batch without a row loop.
+
 ## Read Limits
 
 `fetchSize` / `limit` / `timeoutSeconds` are optional read controls (ignored for `firstRowAsObject`
