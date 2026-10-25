@@ -32,6 +32,7 @@ export * from './workflow-topology';
 export * from './workflow-layout';
 
 export * from './workflow-flow-intent';
+export * from './workflow-approval';
 
 export * from './table-design-structure';
 export * from './gateway-api-description';

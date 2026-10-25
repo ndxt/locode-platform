@@ -32,11 +32,8 @@ import {
 import { buildFlowExportFileName } from '../flow-export';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import { areFlowSelectionsEqual, deleteFlowSelectedNodes } from '../flow-selection';
-import {
-  isParallelApproveMode,
-  parseApproveModeFromOptParam,
-  switchApproveMacroStructure,
-} from '../flow-approve-macro';
+import { isParallelWorkflowApproval, parseWorkflowApprovalMode } from '@shenbi/schema';
+import { switchApproveMacroStructure } from '../flow-approve-macro';
 import {
   buildFlowBranchEdgeDefaults,
   buildFlowBranchRouteHandleId,
@@ -562,12 +559,12 @@ export function FlowEditor({
       // 审批模式切换图结构联动（M4）：approve.mode 跨语义族（{S,O,W}↔{L,F}）时
       // 增删包裹 C 的 instance(U) 节点，与属性变更同批持久化（撤销重做原子）
       if (typeof patch.optParam === 'string' && targetNode?.data.nodeType === 'commonly') {
-        const previousMode = parseApproveModeFromOptParam(targetNode.data.properties.optParam);
-        const nextMode = parseApproveModeFromOptParam(patch.optParam);
+        const previousMode = parseWorkflowApprovalMode(targetNode.data.properties.optParam);
+        const nextMode = parseWorkflowApprovalMode(patch.optParam);
         if (
           previousMode &&
           nextMode &&
-          isParallelApproveMode(previousMode) !== isParallelApproveMode(nextMode)
+          isParallelWorkflowApproval(previousMode) !== isParallelWorkflowApproval(nextMode)
         ) {
           const switched = switchApproveMacroStructure({
             nodes: nextNodes,

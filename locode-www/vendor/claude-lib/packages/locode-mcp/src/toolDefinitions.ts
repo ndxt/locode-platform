@@ -9,7 +9,11 @@ import {
   LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
 } from './apiDocumentation.js';
 import { approvalReadbackInputSchema } from './approvalReadbackSchema.js';
-import { DATABASE_DRAFT_INDEXES_SCHEMA, DATABASE_FIELD_TYPES } from '@shenbi/schema';
+import {
+  DATABASE_DRAFT_INDEXES_SCHEMA,
+  DATABASE_FIELD_TYPES,
+  WORKFLOW_APPROVAL_MODES,
+} from '@shenbi/schema';
 import {
   researchExtractSchema,
   researchFetchSchema,
@@ -89,6 +93,8 @@ export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_i
 export const LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME = 'mcp__locode_flow__verify_approval';
 export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
 export const LOCODE_FLOW_LAYOUT_TOOL_NAME = 'mcp__locode_flow__layout';
+export const LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME =
+  'mcp__locode_flow__build_approval_fragment';
 export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
 export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
 export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
@@ -145,6 +151,35 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read a bounded page from a frozen material or web source in the current authenticated application/tenant/session scope. Preserve sourceId/hash/cursor; a cursor cannot switch source or content. Continue while hasMore. Sources are currently session-memory snapshots; after process restart re-import the original citation and compare its hash.',
     inputSchema: researchReadSchema,
+  },
+  {
+    name: LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
+    description:
+      'Build an ordinary workflow approval fragment using the same constructor as the editor approval macro. Supply the actual approval mode and unique nodeCode. Optional properties preserve page, participant, organization, stage and approval configuration; param and reject override only their corresponding approval settings. Returns canonical nodes/edges and result-variable/branch information. Connect the entry and business pass/reject destinations in the owning workflow, placing passCondition/rejectCondition in each outgoing edge.properties.transCondition. Pure construction: no application lookup, assignee selection, save or publication.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'string',
+          enum: WORKFLOW_APPROVAL_MODES,
+          description:
+            'S: all agree; O: any agrees; W: vote threshold; L: sequential; F: free chain.',
+        },
+        nodeCode: { type: 'string', minLength: 1 },
+        param: { type: 'string' },
+        reject: { type: 'string' },
+        approveProperties: { type: 'object', additionalProperties: true },
+        expansionProperties: { type: 'object', additionalProperties: true },
+        position: {
+          type: 'object',
+          properties: { x: { type: 'number' }, y: { type: 'number' } },
+          required: ['x', 'y'],
+          additionalProperties: false,
+        },
+      },
+      required: ['mode', 'nodeCode'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
@@ -1454,6 +1489,7 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
@@ -1466,6 +1502,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_MODULE_CREATE_TOOL_NAME,

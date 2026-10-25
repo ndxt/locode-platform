@@ -22,6 +22,28 @@ test('design registry exposes native workflow context reads while keeping both c
     );
 });
 
+test('assistant and design registries expose the shared pure approval constructor', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'unused',
+    fetchImpl: async () => {
+      throw new Error('Pure construction must not read application data');
+    },
+  });
+  for (const chatMode of ['assistant', 'design'] as const) {
+    const tool = createLocodeRuntimeToolRegistry({ chatMode, locodeArtifactService: service })
+      .createTools({ planMode: { enabled: chatMode === 'design' } } as never)
+      .find((tool) => tool.name === 'mcp__locode_flow__build_approval_fragment');
+    assert.ok(tool, chatMode);
+    assert.deepEqual(tool.effects, { workspace: 'none', external: 'none' });
+    const execution = tool.execute({ mode: 'S', nodeCode: 'REVIEW' }, {
+      services: { sessionId: 'pure-approval', currentDirectory: '/workspace' },
+    } as never);
+    let result = await execution.next();
+    while (!result.done) result = await execution.next();
+    assert.equal(JSON.parse(result.value.content).resultVariable, '_approveResult_REVIEW');
+  }
+});
+
 test('design mode exposes ontology discovery and diagnostics without enabling business writes', () => {
   const service = new LocodeArtifactService({ applicationId: 'app1', moduleId: 'module1' });
   for (const chatMode of ['design', 'assistant'] as const) {

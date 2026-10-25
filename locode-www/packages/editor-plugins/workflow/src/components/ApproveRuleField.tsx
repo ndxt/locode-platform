@@ -159,12 +159,6 @@ export function ApproveRuleField({
           const nextMode = mode as ApproveRuleMode;
           // 切换模式时清理不匹配的参数（W/L/F 需重新填写）
           const patch: Partial<ApproveRuleValue> = { mode: nextMode, param: undefined };
-          if (nextMode === 'W') {
-            patch.param = '2';
-          }
-          if (nextMode === 'L') {
-            patch.param = 'approverList';
-          }
           commit(patch);
         }}
       />

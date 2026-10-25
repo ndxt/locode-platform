@@ -19,7 +19,7 @@ passing structural validation does not prove that its users can handle the workf
   `mcp__locode_flow__read_assignment_context` when unit/post/candidate evidence is required.
   Save actual module resources through their dedicated preview/fingerprint update tool when
   requested; a `.flow.json` roles/variables array does not perform that native configuration.
-- Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes; use the approval pattern's current contract instead of constructing a one-hop C node.
+- Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes. `mcp__locode_flow__build_approval_fragment` can construct the same ordinary fragment as the editor macro; supply the actual rule/bindings and connect business entry/result paths. See `approval-flow-patterns.md`; it does not save or publish.
 - Built-in approval/workflow runtime metadata and APIs already exist. Do not recreate them. Custom Gateway workflow APIs belong to `locode-api` and its gateway-workflow contracts.
 - Do not create a menu for the workflow definition. Menus point to visible todo/list/handling pages; definitions open through the workflow panel/canvas.
 

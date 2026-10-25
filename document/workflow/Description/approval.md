@@ -1,7 +1,7 @@
 # 审批模式与并发规则
 
 所属领域：workflow。状态：当前实现与契约。更新日期/宏与结果变量代码核验：2026-10-24；其余并发规则保留原验证范围。
-真源：`flow-approve-macro.ts`、`FlowExecutionServiceImpl.saveApproveConclusions`；历史文档由 Git 追溯。
+真源：Schema `workflow-approval.ts`（共用构造）、`FlowExecutionServiceImpl.saveApproveConclusions`（运行语义）；历史文档由 Git 追溯。
 
 ## 4. 总体设计
 
@@ -251,6 +251,12 @@ L 模式 approve 键加可选 `appendable`，开了之后 L 判定分支先看�
 宏默认拒绝策略是 `end`，可在原属性面板改选；当前不再强制“必须先显式选策略才能保存”。
 定义诊断与实际运行失败分开报告，不能为消除问题而悄悄更改业务拒绝走向。
 
+编辑器与 Agent 共用 Schema 的 `buildWorkflowApprovalFragment`。编辑器只转换画布节点/边；
+Agent 通过 `mcp__locode_flow__build_approval_fragment` 获取普通 `.flow.json` 片段及入口、
+审批节点、结果节点和分流表达式。该工具不查组织、不选审批人、不保存或发布，实际参与者、
+页面绑定与业务出口仍由当前任务提供。W/L/F 参数不再预填猜测值；显式 PageBinding、
+拒绝策略和扩展审批属性完整保留。两端不再各自维护一份拓扑构造算法。
+
 ### 4.6 查询与展示
 
 - **已办投影补字段**：userCompleteTask SQL 与 UserTask DTO 补 NODE_OPT_TAG/NODE_OPT_DESC
@@ -269,7 +275,8 @@ L 模式 approve 键加可选 `appendable`，开了之后 L 判定分支先看�
 
 ## 5. 代码与验证入口
 
-- 编辑器宏：`locode-www/packages/editor-plugins/workflow/src/flow-approve-macro.ts` 与对应测试。
+- 共用构造：`locode-www/packages/schema/types/workflow-approval.ts`；编辑器画布适配为 `locode-www/packages/editor-plugins/workflow/src/flow-approve-macro.ts`。
+- Agent 入口：共享 MCP `toolDefinitions.ts` / `toolHandlers.ts` 的 `mcp__locode_flow__build_approval_fragment`，Browser/stdio 同源。
 - 原生结果：`FlowExecutionServiceImpl.saveApproveConclusions`；裸变量仅用于钩子，节点码副本持久化。
 - 共享结构问题：`locode-www/packages/schema/validation/workflow.ts`，与编辑器/MCP/Skill CLI 同源，所有问题为提醒。
 - 实际审批/业务结果验收见 [工作流验证](testing.md)，不以拓扑通过、已保存或发布成功代替办理人、拒绝策略及业务终态。

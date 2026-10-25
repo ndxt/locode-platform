@@ -61,6 +61,13 @@ const operationTerms: Readonly<Record<string, readonly string[]>> = {
   flow__get_instance_graph: ['实例', '流程图', '实例图', '节点进度'],
   flow__list_logs: ['流程日志', '操作日志'],
   flow__layout: ['布局', '流程布局'],
+  flow__build_approval_fragment: [
+    '审批宏',
+    '生成审批片段',
+    '审批环节',
+    'approval macro',
+    'approval fragment',
+  ],
   flow__verify_approval: ['审批验收', '核验审批', '终态'],
   research__extract: ['附件', '提取', '需求附件', 'Word', 'PDF', '文本'],
   research__search: ['互联网', '检索', '竞品', '领域标准'],

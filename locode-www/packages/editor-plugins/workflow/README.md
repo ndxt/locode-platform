@@ -4,6 +4,13 @@ The workflow plugin owns definition/instance rendering, editing, history and bac
 It consumes the pure `@shenbi/workflow-layout` engine shared with external MCP and the built-in agent.
 Layout business rules and ELK routing must not be duplicated in this plugin.
 
+Approval topology, rule merging, nodeCode-based result conditions and mode-family changes come
+from `@shenbi/schema`'s `workflow-approval` exports. `flow-approve-macro.ts` only adapts canonical
+fragments to canvas nodes/edges and preserves existing canvas state during a structure change.
+The Agent uses the same constructor. W/L parameters are supplied by the application; the editor
+does not insert a sample vote threshold or approver-list variable. Construction does not save,
+publish or prove that the configured participants can handle a task.
+
 Platform labels use the shared i18n instance and the paired `workflow` namespace. Definition
 diagnostics use the shared document-validation messages owned by `editorUi`. Open canvases,
 palettes, inspectors, instance panels and report-derived field messages

@@ -7,6 +7,7 @@ import {
   LOCODE_DB_HOST_LIST_DESIGN_DOCUMENTS_TOOL_NAME,
 } from '../packages/locode-bridge/src/locodeDatabaseMcpTools.js';
 import { LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME } from '../packages/locode-bridge/src/locodeMenuMcpTools.js';
+import { LOCODE_FILE_PROBLEMS_TOOL_NAME } from '../packages/locode-bridge/src/locodeFileProblemsTools.js';
 import { createLocodeArtifactRuntimeTools } from '../packages/locode-mcp/src/runtimeTools.js';
 import { LocodeDatabaseService } from '../packages/locode-mcp/src/databaseService.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
@@ -187,6 +188,7 @@ describe('Locode actual host capability parity', () => {
         LOCODE_DB_HOST_GET_SELECTION_TOOL_NAME,
         LOCODE_DB_HOST_LIST_DESIGN_DOCUMENTS_TOOL_NAME,
         LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
+        LOCODE_FILE_PROBLEMS_TOOL_NAME,
         'mcp__locode_api__context',
         'mcp__locode_api__delegate',
         'mcp__locode_api__diff',

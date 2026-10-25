@@ -89,6 +89,13 @@ changes reject stale previews. An unknown write receipt retains its stage and pe
 never another mutation. Unselected module configuration is preserved; internal `C` and application
 entry `A` modules are excluded. Menu commits neither create hidden permission APIs nor grant roles.
 
+The pure `mcp__locode_flow__build_approval_fragment` tool constructs the same ordinary
+S/O/W/L/F approval fragment as the workflow editor macro. Browser and stdio expose the same
+name and input: `mode`, `nodeCode`, optional `param`/`reject`, actual
+`approveProperties`/`expansionProperties` and `position`. It returns canonical nodes/edges
+and result-variable/branch information. It has no application lookup, assignment, save or
+publication effect; callers connect the fragment to their business workflow.
+
 Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
 preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
 Native publication locks the draft and rejects stale digests. Runtime-generated IDs are normalized

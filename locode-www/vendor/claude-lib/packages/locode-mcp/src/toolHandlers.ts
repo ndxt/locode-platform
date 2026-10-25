@@ -1,3 +1,4 @@
+import { buildWorkflowApprovalFragment, type WorkflowApprovalFragmentInput } from '@shenbi/schema';
 import type {
   LocodeFlowModuleContextUpdateInput,
   LocodeFlowOrganizationDictionaryUpdateInput,
@@ -60,6 +61,7 @@ import {
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
   LOCODE_FLOW_VERIFY_APPROVAL_TOOL_NAME,
   LOCODE_FLOW_LAYOUT_TOOL_NAME,
+  LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME,
   LOCODE_FLOW_READ_MODULE_CONTEXT_TOOL_NAME,
   LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
   LOCODE_FLOW_READ_ASSIGNMENT_CONTEXT_TOOL_NAME,
@@ -89,7 +91,7 @@ import {
   LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
-import { isRecord } from './utils.js';
+import { createId, isRecord } from './utils.js';
 import { readReviewedApiMetadata } from './apiDocumentation.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { sha256Hex } from './sha256.js';
@@ -129,7 +131,10 @@ export async function executeLocodeArtifactTool(
   if (hostContext?.signal) service = service.withRequestSignal(hostContext.signal);
   // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
   // here would silently remove fields (e.g. a variable named "token") before the next stage.
-  if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)
+  if (
+    resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME ||
+    resolveLegacyLocodeToolName(name) === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME
+  )
     return await executeLocodeArtifactToolInternal(
       service,
       name,
@@ -235,6 +240,13 @@ async function executeLocodeArtifactToolInternal(
   hostContext?: LocodeToolHostContext,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_FLOW_BUILD_APPROVAL_FRAGMENT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input) as unknown as WorkflowApprovalFragmentInput;
+    return buildWorkflowApprovalFragment({
+      ...parsed,
+      idFactory: { nodeId: createId, edgeId: () => createId('edge') },
+    });
+  }
   if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
     const { layoutWorkflow } = await import('@shenbi/workflow-layout');

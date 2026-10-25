@@ -2,6 +2,12 @@
 
 `@shenbi/schema` 是整个仓库的类型与组件契约源头。后续新增功能时，凡是涉及页面 Schema、动作、组件契约、表达式上下文的类型定义，都应先看这个包。
 
+审批宏的唯一构造入口为 `buildWorkflowApprovalFragment`（`types/workflow-approval.ts`）。
+它返回普通 canonical 节点/边片段，S/O/W 为 G(U)→C→结果分支，L/F 为 C→结果分支；
+持久结果变量和出口条件来自实际 `nodeCode`。调用者提供 ID 工厂和应用绑定，显式审批配置完整保留；
+缺省拒绝策略为 `end`，W/L 参数不代填。编辑器与 Agent 共用此纯函数和模式切换语义，
+不触发资源读取、保存、发布或业务运行，也不把片段构造成功视为流程可办理。
+
 ## 这个包负责什么
 
 业务本体的唯一正文规则入口为 `@shenbi/schema/ontology`，源在 `contracts/ontology/`：canonical JSON Schema、`validateOntologySources`（分组先检查再合并、引用/语义/诊断归属）和主动调用的 `validateOntologyArtifacts`。编辑器、Browser/Node ShenBi 和 Skill CLI 共用该实现；输入原文、未知关联和扩展不被改写。工件核对接收宿主已有清单与文件 reader，不持有网络客户端、持久缓存或轮询；清单缺项和事实不足保持待核实，不冒充删除、发布或运行证据。后端存储、权限及评审版本一致性保护独立保留。

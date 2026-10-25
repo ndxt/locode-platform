@@ -129,6 +129,23 @@ countersign guard).
 
 ## Approve Macro Expansion and Hand-Built Equivalents
 
+The Agent tool `mcp__locode_flow__build_approval_fragment` uses the same pure constructor as
+the editor macro. For example, `{"mode":"S","nodeCode":"REVIEW"}` returns ordinary canonical
+`nodes`/`edges`, `entryNodeId`, `approveNodeId`, `resultNodeId`, `resultVariable` and
+pass/reject conditions. Choose a nodeCode unique in the owning flow; host-generated graph IDs
+need no model-supplied ID factory. Optional `approveProperties` retain the actual page binding,
+participant/organization/stage fields and `optParam.approve` extensions. Optional
+`expansionProperties` configure the parallel expansion node; `position` sets the origin.
+Explicit `param`/`reject` override only their corresponding approval settings. W/L parameters
+come from the confirmed approval rule, with no invented vote count or approver list.
+
+The result is a fragment, not a saved or runnable flow. Connect its entry and result branch to
+the actual upstream/pass/reject destinations, preserving business assignment and ownership.
+Copy `passCondition` and `rejectCondition` into the corresponding outgoing edge's
+`properties.transCondition`; `properties.condition` is not a workflow field.
+It does not look up an application, choose approvers, save or publish. Hand-authoring an
+existing valid equivalent remains supported; calling the constructor is not a save prerequisite.
+
 The editor "审批环节(宏)" macro (in the palette's "其他" group, first entry) expands to real node combinations (three equivalent paths:
 drag the macro / hand-build C and configure `approve` / expand the macro then tweak):
 

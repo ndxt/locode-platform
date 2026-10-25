@@ -17,6 +17,7 @@ const toolNames = {
   validate: 'mcp__locode_artifact__validate',
   diff: 'mcp__locode_artifact__diff',
   stage: 'mcp__locode_artifact__stage',
+  approvalFragment: 'mcp__locode_flow__build_approval_fragment',
 };
 
 test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and Stage', async (t) => {
@@ -122,6 +123,44 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
   assert.equal(listedToolNames.includes('flow_layout'), true);
+  const approvalTool = listedTools.tools.find((tool) => tool.name === toolNames.approvalFragment);
+  assert.ok(approvalTool);
+  assert.equal('applicationId' in approvalTool.inputSchema.properties, false);
+  assert.equal(approvalTool._meta['locode/capability'].scope, 'application-independent');
+  const beforeApproval = requests.length;
+  const approval = await callTool(rpc, toolNames.approvalFragment, {
+    mode: 'S',
+    nodeCode: 'REVIEW',
+    reject: 'route',
+  });
+  assert.equal(approval.isError, undefined, JSON.stringify(approval));
+  assert.equal(
+    requests.length,
+    beforeApproval,
+    'Pure approval construction must not call the backend',
+  );
+  const fragment = approval.structuredContent.result;
+  assert.deepEqual(
+    fragment.nodes.map((node) => node.type),
+    ['instance', 'commonly', 'branch'],
+  );
+  assert.equal(fragment.entryNodeId, fragment.nodes[0].id);
+  assert.equal(fragment.approveNodeId, fragment.nodes[1].id);
+  assert.equal(fragment.resultNodeId, fragment.nodes[2].id);
+  assert.equal(fragment.resultVariable, '_approveResult_REVIEW');
+  assert.equal(fragment.passCondition, "_approveResult_REVIEW == 'agree'");
+  assert.equal(fragment.rejectCondition, 'else');
+  assert.deepEqual(JSON.parse(fragment.nodes[1].properties.optParam).approve, {
+    mode: 'S',
+    reject: 'route',
+  });
+  assert.deepEqual(
+    fragment.edges.map((edge) => [edge.startNodeId, edge.endNodeId]),
+    [
+      [fragment.entryNodeId, fragment.approveNodeId],
+      [fragment.approveNodeId, fragment.resultNodeId],
+    ],
+  );
   assert.equal(listedToolNames.includes('artifact_publish'), true);
   assert.equal(listedToolNames.includes('artifact_resolve_uncertain'), true);
   assert.equal(
@@ -247,9 +286,11 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     applicationId: 'app-built-stdio',
     artifacts: [{ fileType: 'flow', content: sourceFlow }],
   });
-  assert.equal(geometryCheck.structuredContent.result.ok, false);
+  assert.equal(geometryCheck.structuredContent.result.ok, true);
+  const geometryPreview = await callTool(rpc, 'flow_layout', { document: sourceFlow });
+  assert.equal(geometryPreview.isError, undefined, JSON.stringify(geometryPreview));
   assert.ok(
-    geometryCheck.structuredContent.result.issues.some(
+    geometryPreview.structuredContent.result.quality.issues.some(
       (issue) => issue.code === 'FLOW_LAYOUT_NODE_OVERLAP',
     ),
   );
@@ -355,10 +396,11 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
           id: 'bad-flow',
           name: 'Invalid flow',
           type: 'workflow-flow',
+          attrs: { moduleId: 'business' },
           nodes: [
-            { id: 'ordinary', type: 'auto', properties: {} },
-            { id: 'a', type: 'end', properties: {} },
-            { id: 'b', type: 'end', properties: {} },
+            { id: 'ordinary', type: 'auto', x: 0, y: 0, properties: { optType: 'N' } },
+            { id: 'a', type: 'end', x: 0, y: 160, properties: {} },
+            { id: 'b', type: 'end', x: 200, y: 160, properties: {} },
           ],
           edges: [
             { id: 'ea', startNodeId: 'ordinary', endNodeId: 'a', properties: {} },
@@ -371,9 +413,12 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   for (const name of [toolNames.validate, toolNames.stage]) {
     const result = await callTool(rpc, name, brokenFlow);
     const validation = result.structuredContent?.result;
-    assert.equal(validation?.ok, false, JSON.stringify(result));
-    assert.ok(validation.issues.some((issue) => issue.code === 'FLOW_OUTGOING_LIMIT'));
-    assert.equal(validation.stageId, undefined);
+    assert.equal(result.isError, undefined, JSON.stringify(result));
+    assert.equal(validation?.ok, true, JSON.stringify(result));
+    assert.ok(
+      validation.diagnostics[0].issues.some((issue) => issue.code === 'FLOW_OUTGOING_LIMIT'),
+    );
+    if (name === toolNames.stage) assert.equal(typeof validation.stageId, 'string');
   }
   assert.equal(
     requests.some((request) => request.method !== 'GET'),
