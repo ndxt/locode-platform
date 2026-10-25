@@ -139,6 +139,108 @@ test('schema-valid generated graph requires completed commit and an independent 
   );
 });
 
+const autosavedArtifact = () => {
+  const generated = api();
+  return {
+    fileId: generated.id,
+    kind: 'api' as const,
+    generated,
+    generatedVersion: 'workspace-api:revision:7',
+    autosave: {
+      version: 'workspace-api:revision:7',
+      toolUseId: 'read-workspace-ack',
+      completedAt: 1000,
+      persistence: {
+        syncStatus: 'clean',
+        fileId: 'workspace-api',
+        remoteId: generated.id,
+        remoteNodeRevision: '3',
+        remoteContentRevision: '8',
+        nativeSaved: true,
+        operations: [],
+        guidance: 'Native draft synchronization is acknowledged for this local revision.',
+      },
+    },
+    readback: {
+      fileId: generated.id,
+      content: structuredClone(generated),
+      nativeRead: {
+        toolName: 'mcp__locode_file__read' as const,
+        toolUseId: 'read-native-draft',
+        startedAt: 1001,
+      },
+    },
+  };
+};
+
+test('same-version native autosave acknowledgement plus fresh independent readback proves saving', () => {
+  const evidence = autosavedArtifact();
+  assert.equal(assessSavedArtifact(evidence).status, 'passed');
+  assert.equal(assessSavedArtifact(evidence).saved, true);
+  assert.equal(assessSavedArtifact(evidence).businessVerified, false);
+});
+
+test('unconfirmed autosave or non-independent native readback does not prove saving', () => {
+  const missing = autosavedArtifact();
+  assert.equal(
+    assessSavedArtifact({
+      fileId: missing.fileId,
+      kind: missing.kind,
+      generated: missing.generated,
+      readback: missing.readback,
+    }).status,
+    'failed',
+  );
+  assert.equal(
+    assessSavedArtifact({
+      ...missing,
+      readback: { fileId: missing.fileId, content: missing.readback.content },
+    }).status,
+    'failed',
+  );
+  for (const syncStatus of ['pending', 'unknown']) {
+    const evidence = autosavedArtifact();
+    evidence.autosave.persistence.syncStatus = syncStatus;
+    evidence.autosave.persistence.nativeSaved = false;
+    assert.equal(assessSavedArtifact(evidence).saved, false);
+  }
+  for (const change of [{ remoteId: 'other-native-file' }, { nativeSaved: false }]) {
+    const evidence = autosavedArtifact();
+    Object.assign(evidence.autosave.persistence, change);
+    assert.equal(assessSavedArtifact(evidence).status, 'failed');
+  }
+  for (const change of [
+    { startedAt: 999 },
+    { startedAt: 1000 },
+    { toolUseId: 'read-workspace-ack' },
+    { toolUseId: '' },
+  ]) {
+    const evidence = autosavedArtifact();
+    Object.assign(evidence.readback.nativeRead, change);
+    assert.equal(assessSavedArtifact(evidence).status, 'failed');
+  }
+});
+
+test('autosave acknowledgement must identify the generated local version', () => {
+  for (const version of ['', 'workspace-api:revision:6', 'other-workspace:revision:7']) {
+    const evidence = autosavedArtifact();
+    evidence.autosave.version = version;
+    assert.equal(assessSavedArtifact(evidence).saved, false);
+  }
+  const missing = autosavedArtifact();
+  missing.generatedVersion = '';
+  assert.equal(assessSavedArtifact(missing).saved, false);
+});
+
+test('fresh native autosave readback must retain the generated file identity and body', () => {
+  const changed = autosavedArtifact();
+  changed.readback.content.nodes[1].config.returnData!.value.count = 2;
+  assert.equal(assessSavedArtifact(changed).status, 'failed');
+  const other = autosavedArtifact();
+  other.readback.fileId = 'other-native-file';
+  assert.equal(assessSavedArtifact(other).status, 'failed');
+});
+
 test('native acceptance reads data plus HTTP/business/transport status, including strong failure gates', () => {
   const actual = {
     fileId: 'actual-api',

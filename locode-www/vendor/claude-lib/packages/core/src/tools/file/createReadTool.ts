@@ -14,7 +14,7 @@ export function createReadTool(): RuntimeTool {
   return {
     name: 'Read',
     description:
-      'Reads a file from the local workspace. Supports offset and limit for line ranges. Before Edit/Write, read the whole file in one untruncated call; omit offset and limit. Separate partial reads do not combine into a full-file write precondition.',
+      'Reads a file from the local workspace. Supports offset and limit for line ranges. Edit may follow a partial read when the workspace supplies a whole-file hash or version. Before overwriting with Write, read the whole file in one untruncated call; omit offset and limit. Separate partial reads do not combine into a full-file overwrite precondition.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -41,6 +41,7 @@ export function createReadTool(): RuntimeTool {
       context.services.fileState.set(fullPath, {
         content: range.content,
         timestamp: range.mtimeMs,
+        contentHash: range.contentHash,
         version: range.version,
         offset: range.startLine,
         limit: parsed.limit,

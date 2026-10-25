@@ -755,7 +755,7 @@ const session = await runtime.createSession({
 
 - 输入为 `file_path`、`old_string`、`new_string`，以及可选的 `replace_all`。
 - 它执行精确字符串替换，不是 unified diff 协议。
-- 文件必须先被显式完整读取；部分读取仍被跟踪，但不足以授权编辑。
+- 精确 Edit 可在附带整文件内容指纹或强版本的局部 Read 后执行；写前先核对完整快照，再检查替换片段的唯一性。没有整文件快照的局部读取须补读全文，全文件 Write 仍要求显式完整读取。
 - 以已读取的正文检查是否过期；正文相同、仅版本号或修改时间变化可以继续，正文真实变化仍拒绝。
 - 缺失的 `old_string` 会被拒绝；多处匹配须明确提供 `replace_all: true`。
 - 它会发出结构化补丁预览，供 UI 展示。

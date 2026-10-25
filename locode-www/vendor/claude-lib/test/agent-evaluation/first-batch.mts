@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import type { WorkspaceTextFile } from '../../packages/core/src/index.js';
 import type { LocodeGatewayRunResult } from '../../packages/locode-mcp/src/types.js';
 import type { summarizeRequestUsage } from './api-concurrency.mjs';
 
@@ -93,19 +94,55 @@ export type SavedArtifactEvidence = {
   kind: 'api' | 'flow' | 'page' | 'mobile';
   generated: unknown;
   /** Raw mcp__locode_artifact__commit result, not an assistant's completion text. */
-  commit: { status?: string; committed: Array<{ fileId: string; fileType: string }> };
-  /** Content from a separate native read after commit. */
-  readback: { fileId: string; content: unknown };
+  commit?: { status?: string; committed: Array<{ fileId: string; fileType: string }> };
+  /** Opaque version returned by the actual workspace write that produced generated. */
+  generatedVersion?: string;
+  /** Raw workspace tool metadata; timestamps and call IDs are copied from actual trace evidence. */
+  autosave?: {
+    version?: string;
+    persistence: NonNullable<WorkspaceTextFile['persistence']>;
+    toolUseId: string;
+    completedAt: number;
+  };
+  /** Content from a separate native read after saving, never an echoed workspace copy. */
+  readback: {
+    fileId: string;
+    content: unknown;
+    nativeRead?: {
+      toolName: 'mcp__locode_file__read';
+      toolUseId: string;
+      /** Same trace clock as autosave.completedAt, including historical actual save evidence. */
+      startedAt: number;
+    };
+  };
 };
 
 export function assessSavedArtifact(evidence: SavedArtifactEvidence) {
   const issues = validateDocument({ kind: evidence.kind, content: evidence.readback.content });
   const persistedShape = !issues.some((issue) => issue.level === 'error');
-  const saved =
-    evidence.commit.status === 'completed' &&
+  const committed =
+    evidence.commit?.status === 'completed' &&
     evidence.commit.committed.some(
       (item) => item.fileId === evidence.fileId && item.fileType === evidence.kind,
     );
+  const { autosave } = evidence;
+  const { nativeRead } = evidence.readback;
+  // The host nativeSaved fact already checks clean sync, matching localRevision and native receipts.
+  // Version equality binds that fact to this generated body; the independent read must start later.
+  const autosaved = Boolean(
+    autosave?.persistence.nativeSaved === true &&
+    autosave.persistence.remoteId === evidence.fileId &&
+    evidence.generatedVersion &&
+    autosave.version === evidence.generatedVersion &&
+    autosave.toolUseId &&
+    nativeRead?.toolName === 'mcp__locode_file__read' &&
+    nativeRead.toolUseId &&
+    nativeRead.toolUseId !== autosave.toolUseId &&
+    Number.isFinite(autosave.completedAt) &&
+    Number.isFinite(nativeRead.startedAt) &&
+    nativeRead.startedAt > autosave.completedAt,
+  );
+  const saved = committed || autosaved;
   const readbackMatches =
     evidence.readback.fileId === evidence.fileId &&
     isDeepStrictEqual(evidence.generated, evidence.readback.content);

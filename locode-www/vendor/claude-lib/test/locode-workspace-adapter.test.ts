@@ -34,6 +34,18 @@ it('uses the same directory identity as MCP and refreshes without reconciling un
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  it('binds partial text ranges to the existing whole-file snapshot', async () => {
+    const { adapter } = createAdapter();
+    const path = '/workspace/Snapshot.md';
+    await adapter.writeTextAtomic(path, 'one\ntwo\nthree', {});
+    const range = await adapter.readTextRange(path, { offsetLine: 2, limitLines: 1 });
+    const full = await adapter.readTextWithMetadata(path);
+    expect(range.content).toBe('two');
+    expect(full.contentHash).toBeTruthy();
+    expect(range.contentHash).toBe(full.contentHash);
+    expect(range.version).toBe(full.version);
+  });
+
   it('projects original synchronization facts without flushing, leaking errors, or inventing native saves', async () => {
     const { vfs } = createAdapter();
     let syncStatus: 'pending' | 'error' | 'clean' = 'pending';

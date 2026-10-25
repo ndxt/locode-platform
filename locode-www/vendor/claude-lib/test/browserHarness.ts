@@ -140,6 +140,7 @@ export function createMemoryWorkspaceAdapter(
         totalBytes: byteLength(normalized),
         readBytes: byteLength(content),
         mtimeMs: file.mtimeMs,
+        contentHash: stableTextHash(normalized),
         version: file.version,
       };
     },

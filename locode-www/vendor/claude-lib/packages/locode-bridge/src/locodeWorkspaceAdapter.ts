@@ -791,6 +791,7 @@ export function createLocodeWorkspaceAdapter({
         totalBytes: byteLength(file.content),
         readBytes: byteLength(selected),
         ...(file.mtimeMs !== undefined ? { mtimeMs: file.mtimeMs } : {}),
+        ...(file.contentHash !== undefined ? { contentHash: file.contentHash } : {}),
         ...(file.version !== undefined ? { version: file.version } : {}),
         truncated,
         ...(file.contextSource ? { contextSource: file.contextSource } : {}),

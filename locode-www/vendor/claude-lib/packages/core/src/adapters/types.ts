@@ -173,6 +173,9 @@ export interface WorkspaceTextRange {
   totalBytes: number;
   readBytes: number;
   mtimeMs?: number;
+  /** Hash of the complete normalized file, not just content's selected range. */
+  contentHash?: string;
+  /** Adapter identity of the complete file snapshot; must not be inferred from mtime alone. */
   version?: string;
   truncated?: boolean;
 }
