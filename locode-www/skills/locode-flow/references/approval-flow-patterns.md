@@ -54,6 +54,13 @@ entries use `mcp__locode_flow__update_organization_dictionary`; ordinary busines
 updates do not write the tenant's fixed RT/ST catalogs. Reuse authorized scope, inspect the
 actual diff and independently reread. Adding a code does not assign a person to that post.
 
+The module update tool defines instance roles; it does not create personnel or physical units:
+
+| `kind`     | Writable definition fields                                                                                      | Instance binding                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `role`     | `roleCode`, `roleName`, optional `formulaCode` / `roleOrder`; BJ is implicit, so omit `roleType`                | Bind actual users through the instance's `flowRoleUsers` or the selected Gateway node's `workTeam` contract.                |
+| `organize` | `roleCode`, `roleName`, optional `roleOrder`; this is a workflow organization role, not `unitCode` / `unitName` | Bind the role to an actual unit in the instance's `flowOrganizes`; a module definition does not create or select that unit. |
+
 For organizational approvals, first use the workflow engine's existing user–department
 associations, administrative posts and stations. Business participant names such as employee,
 department manager or HR manager do not establish application `RoleInfo` codes. Do not create

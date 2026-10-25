@@ -302,3 +302,11 @@ gateway定向回归13/13；after-union按真实选择的Anthropic兼容本地路
 真实串行三类/范围探针拒绝、第二verify的11条同版本完整原始双页均已证。合法child4次Edit真实持久化，版本65→102；父post-repair按精确ID原生file.read已执行，SQL保存亦已证。完整正文hash仍有56字符投影差异，保持未证明。最后仍6错误（2配置+4端口），修复质量失败。9次skeleton schema拒绝=child1/父8，handler前即拒，不算native业务失败；原卡完整保留并交源码审查。
 
 第三轮矩阵**2复验通过/2未通过/16未执行**；旧两轮及CRUD结论不变。证据`D:/tmp/shenbi-r05-round3/fb02-mini-final-report.json`、`fb02-mini-review.md`、`round3-matrix20.json`；正常UI原页、ZIP与原生快照另在round3-20261025目录。不因有限机制成立或源码回归补记整个FB02通过。
+
+### 第三轮FB04：Max受阻、Mini部分配置成立，完整实例均未完成
+
+两引擎source5934d4b74、GLM5.3medium、parent/子代理关闭，新模块与前缀工件初态均0，真实机构/任职为预置输入。Max14次attempts/12logical，Stop959.170秒、终态971.968秒，超过硬720；控制通道及本机进程枚举受阻，815.844秒才隔离API，不能将其冒充根Stop。实际module1、其它配置/flow/API/实例0，记environment_blocked。两次transport网络错误有retryable诊断但无HTTPstatus，不推断供应商内因；模块工具成功与模型字段错误分别记录。
+
+Mini28次attempts/28logical，Stop366.844秒、aborted367.024秒，硬40/720内；声明的测试guard在342.062秒阻断后续模型调用，随后正常UI停止。4对许可87.643秒含操作者等待，未从墙钟扣除。真实新module、RT/ST条目、common角色保存与继承读回成立，XZ/GW匹配预置任职；负责人/办件机构、flow/API及BJ实例绑定未完成。旧fp仅preview拒绝，未证确认写反例；不以mock或旁路权限负例补齐。
+
+Mini四次schema输入各异、反馈完整2/4/7/11条；首roleType误传随后已纠正成功，不称同参数重复空跑。organize与skeleton字段混淆只触发小型指导澄清，无已证Schema/native/runtime冲突，未放宽角色/机构与系统项保护。报告为**2复验通过/3未通过/1环境受阻/14未执行**，冻结SHA与旧两轮保持，预算通过不代替质量通过。完整来源为`D:/tmp/shenbi-r05-round3/fb04-{max,mini}-final-report.json`、reviews/matrix与正常UI导出/独立SQL；不复制大轨迹到仓库。

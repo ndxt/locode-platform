@@ -13,12 +13,13 @@ Keep page layout in `locode-page`, cross-artifact coordination in `locode`, and 
 
 Use the matching guide when needed; current contracts or a sufficient recipe do not require another guide/example pass:
 
-| Task                                                                                 | Useful guide                        |
-| ------------------------------------------------------------------------------------ | ----------------------------------- |
-| Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`     |
-| Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md` |
-| Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`   |
-| Reviewed actual approval and business terminal state acceptance                      | `references/semantic-acceptance.md` |
+| Task                                                                                 | Useful guide                                                                                 |
+| ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- |
+| Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`                                                              |
+| Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md`                                                          |
+| Native module context, inherited definitions, BJ participant or organization roles   | [Module resources and assignments](skill://locode-flow/references/approval-flow-patterns.md) |
+| Instance list, runtime graph, progress, logs or node operations                      | `references/instance-workflow.md`                                                            |
+| Reviewed actual approval and business terminal state acceptance                      | `references/semantic-acceptance.md`                                                          |
 
 For workflow-backed APIs, business todo projections or operation history, use `locode-api` and
 `skill://locode-api/references/recipes/workflow-business-integration.md`. First decide whether a

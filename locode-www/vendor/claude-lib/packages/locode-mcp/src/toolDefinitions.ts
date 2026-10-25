@@ -1102,7 +1102,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_API_SKELETON_TOOL_NAME,
     description:
-      'Build start/end nodes and supplied metadata for a new API only. For edits or node properties/ports, read skill://locode-api/references/nodes/index.md and the exact node contract, then edit the existing graph. This pure authoring constructor performs no native reads, saves, publication or execution. Business logic and edges remain pending; input metadata is not proof of native identity, permission or runtime acceptance.',
+      'Build start/end nodes and supplied metadata for a new API only. Supply moduleId, target:{fileId,name}, request:{method,path}, and contract:{parameters,responses,effect,requestBody?}. request describes the HTTP route only; a JSON body schema belongs in contract.requestBody.schema. For edits or node properties/ports, read skill://locode-api/references/nodes/index.md and the exact node contract, then edit the existing graph. This pure authoring constructor performs no native reads, saves, publication or execution. Business logic and edges remain pending; input metadata is not proof of native identity, permission or runtime acceptance.',
     inputSchema: LOCODE_API_AUTHORING_INPUT_SCHEMA,
   },
   {
@@ -1262,7 +1262,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FLOW_UPDATE_MODULE_CONTEXT_TOOL_NAME,
     description:
-      'Preview or upsert selected native workflow module definitions. Requires the fingerprint from read_module_context; omitted rows and fields remain intact, and common-module rows cannot be overwritten via another module. New variables require varDesc/varType; stages require stageName; roles/organizations require roleName. Review diff, then confirmWrite with the same entries/fingerprint. Native project generation and CAS are checked, followed by independent readback. No delete or .flow display-field workaround.',
+      'Preview or upsert selected native workflow module definitions. Requires the fingerprint from read_module_context; omitted rows and fields remain intact, and common-module rows cannot be overwritten via another module. New variables require varDesc/varType; stages require stageName. kind:role defines an implicit BJ participant role using roleCode/roleName, without roleType. kind:organize defines a workflow organization role using roleCode/roleName, not an actual Unit or unitCode/unitName. Actual users/units are bound when creating or updating the workflow instance. Review diff, then confirmWrite with the same entries/fingerprint. Native project generation and CAS are checked, followed by independent readback. No delete or .flow display-field workaround.',
     inputSchema: flowModuleContextUpdateSchema,
   },
   {

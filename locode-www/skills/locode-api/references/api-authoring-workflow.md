@@ -11,6 +11,12 @@ another full index scan. Preserve its ID, ownership, permissions and unrelated m
 APIs use the actual native common moduleType C record, not an ID derived from applicationId. Missing
 or ambiguous ownership blocks that binding only.
 
+When using `mcp__locode_api__skeleton` for a new API, supply the four root fields `moduleId`,
+`target: { fileId, name }`, `request: { method, path }`, and `contract`.
+`request` describes the HTTP route; body fields belong in `contract.requestBody.schema`, while
+`contract.parameters`, `contract.responses`, and `contract.effect` carry the canonical metadata.
+The returned skeleton still needs its business graph and actual saving/runtime evidence.
+
 For metadata CRUD, resolve the actual resource/table and public `propertyName` keys with the DB
 context tools when those facts are missing. Reuse current verified metadata, not screenshots or
 inferred keys. A recipe can supply the ordinary graph pattern; do not read the schema, every node

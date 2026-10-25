@@ -8,15 +8,15 @@
 
 ## 逐项状态
 
-| 子批次 | 任务              | 实施与已验证结果                                                                                      | 尚未证明的范围                                                             |
-| ------ | ----------------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                               | Agent 生成并运行跨窗口业务尚未完成                                         |
-| A      | R12 三类子代理    | 唯一analyze/implement/verify；真实串行角色、范围拒绝及11条同版原始双页已证；结果续读171项源码回归通过 | 修复及父级最终集成完整链路仍未通过                                         |
-| A      | R02 知识纠错      | Max/Mini各4图正式保存/读回；第三轮两引擎均以object body完成CRUD、合同修正及独立读回                   | 审批双终态待验；当前为有反馈的复用工件复验，不作自主生成收益对照           |
-| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                               | 真实协作中的目标相关性与未知回执反例未完整触发                             |
-| B      | R04 模块/组织工具 | 四个有界工具、原生 CAS/权限/回执保护；Java 20/20，真实指派上下文读取与 XZ/GW 任职候选核对成功         | 模块配置、目录写入、BJ 实例绑定与实际办理完整链路待验                      |
-| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                      | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环               |
-| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                    | 三轮2复验通过、2未通过、16未执行；自主协作与同质量收益未证明，整体尚未完成 |
+| 子批次 | 任务              | 实施与已验证结果                                                                                        | 尚未证明的范围                                                                        |
+| ------ | ----------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| A      | R01 待办同步      | 完整 nodeList 全量收敛与 lastUpdateNode 纯增量分离；真实 H2 DAO+DDE 8/8                                 | Agent 生成并运行跨窗口业务尚未完成                                                    |
+| A      | R12 三类子代理    | 唯一analyze/implement/verify；真实串行角色、范围拒绝及11条同版原始双页已证；结果续读171项源码回归通过   | 修复及父级最终集成完整链路仍未通过                                                    |
+| A      | R02 知识纠错      | Max/Mini各4图正式保存/读回；第三轮两引擎均以object body完成CRUD、合同修正及独立读回                     | 审批双终态待验；当前为有反馈的复用工件复验，不作自主生成收益对照                      |
+| A      | R06 目标进展      | 报告技术变化与实质变化分离；目标/依赖关联及失败原因诊断，双引擎回归通过                                 | 真实协作中的目标相关性与未知回执反例未完整触发                                        |
+| B      | R04 模块/组织工具 | Java20/20；新模块、RT/ST条目及公共角色继承已真机读回，XZ/GW与实际任职核对；原生4项范围/权限拒绝未改数据 | 负责人/办件机构配置、确认过期写反例、BJ实例绑定及实际办理完整链路待验                 |
+| B      | R03 场景配方      | 复用现有 Skills 新增五份按需配方；Skills/Schema/生成引用检查通过                                        | 待办、组织指派、治理与数据集成的模型成果尚未形成完整业务闭环                          |
+| A–C    | R05 分层评测      | 冻结10任务；原生14+独立水位负例1通过；首/二轮保留；第三轮Max/Mini FB01业务复验通过                      | 三轮2复验通过、3未通过、1环境受阻、14未执行；自主协作与同质量收益未证明，整体尚未完成 |
 
 R01 的组合回归另有 9 通过/1 未配置 MySQL 分支跳过，不能写成全部业务通过。各专项存在重叠，不累加成总通过数；最终 20 格及文件的 saved/working、原生运行事实仅按 evaluation 记账。
 
@@ -360,3 +360,31 @@ Max/Mini 复用原工具 effects 中的 workspaceWriteTargets、委派范围与�
 真实 codefan 请求自有 module+外租户 unit=system、以及 B_common+applicationId=TestDB，均 HTTP200/business611，分别明确 unitCode/applicationId 不在范围。真实低权限 UserU 用合法新条目意图、当前 generation=1 和真实 fingerprint 发两次 confirmWrite:true（模块/RT职务字典），均 HTTP200/business403，明确无开发/管理权限。每项前后独立 native 模块/RT/ST 指纹及11组SQL摘要相同，没有授权、字典、模块或实例变更。
 
 首次 helper 因空模块没有可复用现有条目而在准备阶段停止，单列为验收辅助失败；恢复只调用两项未执行POST，前两个GET没有重放。证据 `D:/tmp/shenbi-r05-round3/fb04-native-permission-evidence.json`。这是 model20 矩阵之外的真实原生边界证据，不替代 FB04 模型配置/实例绑定，也不将跨应用当跨租户模块写入。实际异租户模块身份仍未提供，该写反例不造通过。
+
+### 本地会话库环境恢复与 Max FB04 环境受阻终态
+
+登录长等待已定位为共享 H2 AUTO_SERVER 的旧网卡地址：旧 lock 公布192.168.0.67:36564，本机现用172.20.10.2；监听者为另一 timed-task-agent JVM27120。旧后台1652的10个HTTP线程等待Hikari会话池（会话读取5、MCP令牌读取5）；原生日志另证H2Remote连接超时。未停止旧定时任务、删锁/数据库或改用户application.yaml。
+
+仅本次8080改用既有 framework.app.file-db-dir=D:/tmp/shenbi-r05-session-data-20261025 与 h2.bindAddress=127.0.0.1，app.home及业务MySQL保持。新后台13808沿用已构建638 Java源码；159.257秒初始化后就绪，原生/代理验证码均图片200、loginConfig code0、Agent health正常。CtrlShiftR后codefan/TestDB自动恢复，无需重放登录。安全诊断与启动证据在 `D:/tmp/shenbi-auth-currentuser-diagnosis-20261025/`、`D:/tmp/shenbi-session-isolation-*-20261025.json`，没有凭据副本。
+
+Max FB04实际启动UTC06:53:07.448（trace_44bc474d-d12e-426a-8af0-c19c00248178，run_ceaff48f-3533-4c0d-8301-ebca8b06758b），source5934d4b74、GLM5.3/medium/parent/子代理关闭。新module/API/flow/实例前态均0，预置任职1、目标RT/ST缺席，before-model与before-send分别保留。模块确认写入出现许可；06:58:36.769有真实module create completed事件，后06:58:48.632模型代理请求失败。工具完成不替代独立落库/父读回。
+
+随后CUA连续getTab/getState/getBrowser超时，CLI控制也阻塞。曾请用户手动Stop，首次核实/停止API命令超时，630秒提前线越过；当时只有7请求且无根终态的中间观察，不能冒充终态。最终单handle内核核实40652的node.exe及精确创建时间后，仅终止该API进程；07:06:43.292 containment成功，07:07:08独立核3100关闭，其它服务未动。该模型调用阻断不冒充根Stop。
+
+控制恢复后正常页面Stop于07:09:06.618发出，07:09:19.416确证CLIENT_ABORTED；用户后续亦回复已停止。墙钟至Stop959.170秒、至根终态971.968秒，硬720超251.968秒；14次实际client/proxy attempts与普通UI导出manifest14逐事件对齐，12个logical IDs、0子代理。许可等待64.622秒含验收者延迟，所有等待计入墙钟，不宣称预算合规或效率收益。
+
+最终SQL确认module1，其它四定义/common/RT/ST目标项/API/flow/doc/实例均0。已读XZ/GW候选属于预置任职。首字典意图夹带保护系统项，实际错误分支因正文脱敏不推断；末字典调用明确缺moduleId且两条含不支持dataStyle，在执行前schema拒绝，不归因API隔离。模型未调用update_module_context；未据此新增业务特例或放宽系统项保护。两个网络失败的实际诊断为MODEL_NETWORK_ERROR/retryable=true及proxy MODEL_STREAM_FAILED，未带HTTP状态，不推断429/鉴权或供应商内因。
+
+正常UI ZIP、原页及前后SQL位于 `D:/tmp/shenbi-r05-round3-20261025/`；终报/简评/matrix见 `D:/tmp/shenbi-r05-round3/fb04-max-*`。第三轮当前 **2复验通过／2未通过／1环境受阻／15未执行**，旧两轮与冻结SHA保持。API在确认根Stopped后恢复为37612，只做trace补传与后续独立用例，不重试本轮创建。源码/Skills在trial期间冻结，不因provider失败改R07持续重连机制。
+
+下一有限评测只加强Dtmp测试控制器：默认不传参数仍只读；显式绑定本次API单PID/精确image/创建时间后，在28请求或570秒一次阻断后续模型调用，随后正常UI停止。10/10离线mock及语法检查通过，没有实际终止当前API或改产品代码。阻断不算根终态，失败/身份不符不换PID重试；平台R07长期可取消重连机制保持，不添加断网累计硬上限。
+
+### Mini FB04：配置与继承已证，实例闭环未完成
+
+沿用source5934d4b74，GLM5.3/medium/parent、子代理关闭。UTC07:27:26.618开始，28次client/proxy attempts、28logical；测试guard于342.062秒精确阻断API，正常Stop于366.844秒、Pi aborted367.024秒，硬40/720与原30/630内。4次实际写许可等待共87.643秒（创建17.691、RT18.250、ST33.999、common角色17.703），包含操作者时间，不归provider。
+
+新module真实创建；RT/ST两个用户条目有完整preview→confirm→readback及最终SQL；common申请人角色写入后，业务模块的原生context确证继承TestDB_common来源角色。XZ/GW对应已有Up2s66wx任职，不冒充新增成果。目标模块自身四类定义、API/flow/doc/实例均0，负责人/办件机构及BJ实例绑定未完成。旧fingerprint调用实际是preview拒绝，不补成已确认过期写拒绝；system机构两个读拒绝原码红化，精确原因仍缺证。
+
+原卡与正常ZIP逐项SHA一致：四次schema反馈完整为2/4/7/11条，trace最多4条仅是摘要采样。先误加roleType: BJ，随后模型已纠正并真实保存；另一次organize误用unitCode/unitName。skeleton两次分别只给target、再补错误request/contract形状。四输入各异，不能称同参数空跑；均执行前拒绝，不是四次native业务执行失败。已见参数进展与配置成果照实保留，整格仍未通过。证据 `D:/tmp/shenbi-r05-round3/fb04-mini-final-report.json`、review/matrix，正常UI/raw/SQL位于round3-20261025目录。第三轮当前 **2复验通过／3未通过／1环境受阻／14未执行**。
+
+据真实歧义只补四文件指导：模块role隐含BJ，organize为办件机构角色；用既有Skill段说明可写字段及实例绑定，API骨架明确request是method/path、正文schema在contract.requestBody。Schema、权限、CAS、native/runtime、转换与别名均未改。引用7/7、描述Lint与格式通过；统一重生既有document-validation产物后Skills11与合同引用漂移均通过，Skills/MCP/CLI/Bridge/Agent API五包构建成功。尚未重启加载或新复验，不回填本轮结果。此次guard实测一次精确终止服务后，页面仍能正常取消；它属于评测防护，非产品断网硬上限。
