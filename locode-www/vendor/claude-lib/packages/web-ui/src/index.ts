@@ -46,6 +46,7 @@ export {
 export {
   appendLocalContextTimelineItem,
   appendLocalSystemTimelineItem,
+  appendRuntimeEvents,
   appendUserTimelineItem,
   createRuntimeEventRecord,
   createTimelineState,

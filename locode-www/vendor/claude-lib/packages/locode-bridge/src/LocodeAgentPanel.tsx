@@ -30,7 +30,7 @@ import {
   applyCommandSuggestionText,
   buildAtSuggestions,
   buildCommandSuggestions,
-  createRuntimeEventRecord,
+  appendRuntimeEvents,
   createWebUiEventBus,
   findAtMention,
   findCommandMatch,
@@ -2930,8 +2930,7 @@ export function LocodeAgentPanel({
     if (event.type === 'file_write_stream' && !event.complete) {
       return;
     }
-    const record = createRuntimeEventRecord(event);
-    setRawEvents((current) => [...current, record].slice(-300));
+    setRawEvents((current) => appendRuntimeEvents(current, [event]));
     const permissionEvent = unwrapPermissionEvent(event);
     if (!permissionEvent || event.type === 'subagent_event') {
       setTimelineItems((current) => reduceTimelineEvent(current, event));

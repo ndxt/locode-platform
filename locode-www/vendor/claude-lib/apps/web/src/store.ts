@@ -4,7 +4,7 @@ import {
   appendUserTimelineItem,
   appendLocalContextTimelineItem,
   appendLocalSystemTimelineItem,
-  createRuntimeEventRecord,
+  appendRuntimeEvents,
   reduceTimelineEvent,
   resolveTimelinePermission,
   type LatestContextUsage,
@@ -37,7 +37,6 @@ export const useAppStore = create<AppState>((set, get) => {
     set(state => {
       let timelineItems = state.timelineItems
       let pendingPermission = state.pendingPermission
-      const records = events.map(event => createRuntimeEventRecord(event))
       for (const event of events) {
         timelineItems = reduceTimelineEvent(timelineItems, event)
         pendingPermission = event.type === 'permission_request'
@@ -47,7 +46,7 @@ export const useAppStore = create<AppState>((set, get) => {
             : pendingPermission
       }
       return {
-        rawEvents: [...state.rawEvents, ...records].slice(-300),
+        rawEvents: appendRuntimeEvents(state.rawEvents, events),
         timelineItems,
         pendingPermission,
       }

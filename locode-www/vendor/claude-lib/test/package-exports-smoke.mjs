@@ -116,6 +116,7 @@ assert(webUiExports.includes('SkillSidebar'));
 assert(webUiExports.includes('InstructionsSidebar'));
 assert(webUiExports.includes('createWebUiEventBus'));
 assert(webUiExports.includes('reduceTimelineEvent'));
+assert(webUiExports.includes('appendRuntimeEvents'));
 
 const locodePackageName = '@local/claude-code-agent-locode-mcp';
 const locodePackageDir = path.resolve(rootDir, 'packages/locode-mcp');
