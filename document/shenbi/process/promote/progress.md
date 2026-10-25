@@ -1,4 +1,4 @@
-# 第一批七项实施进度
+# ShenBi 改进实施进度
 
 更新：2026-10-25。范围为用户批准的 **R01、R12、R02、R06、R04、R03、R05**，按 A 基础修正、B 工具与配方、C 有限评测推进。起始提交 `011f93da4`；原范围代码与资料收尾完成，构建及服务加载已核验，进入集中业务验收。历轮真实模型会话与独立trial分别记账，**现已按用户重定的A01–A07必要目标收口，复杂自主生成与效率收益仍未证明**。当前必要验收按用户新要求收敛为[按目标验收方案](acceptance-plan.md) A01–A07；原20格及失败保留历史，不再作为全组合收口门槛。
 
@@ -8,7 +8,60 @@
 
 2026-10-25 用户追加的[约束必要性审计](constraint-simplification.md)已实施。body 类型约束已按后续运行证据纠正：字符串虽可被组件解析后写库，但节点输出和字段读取不等价；按用户确认，工具 body 统一 object，删除额外动态校验，不删除基本类型声明。第三轮 Max/Mini CRUD 的五项业务复验均已通过，属于复用原工件、有反馈的修复验证，不是自主首轮或新生成质量通过。旧拒绝仍记当时未执行，首轮与二轮记录保持。最新验证见本页末节。
 
-## 当前：按目标验收已收口
+## 后续 R10/R11：限定范围已完成（2026-10-25）
+
+用户已批准[重新排序后的范围](README.md#第一批之后)。第一批A01–A07完成状态保持；本轮只做R10短链恢复验收和R11共用审批宏，不启动R08/R09剩余优化或广泛文件拆分。起点`cc8091f43`。
+
+| 项目 | 当前进度 | 必要验收 |
+| --- | --- | --- |
+| R10停止/刷新/继续 | 小范围现场验收通过；Max/Mini停止后刷新保留原会话，未自动send，明确继续后完成；Mini双标签第二次提交被拒且0模型请求 | 修复恢复结果按开始时间误选竞争失败；56项定向回归通过，同一现场记录刷新复验正确 |
+| R11共用审批宏 | 唯一纯构造、编辑器与Browser/stdio接线完成；必要源码、原生2例及真实Agent辅助保存读回通过 | 五模式结构、相同语义、实际生成产物原生agree/reject；明确不等于完整业务或无辅助自主生成 |
+
+现场证据在`D:/tmp/shenbi-r10-r11-20261025/`。下文区分源码、原生、实际模型和全套未通过项；第一批历史20格保持原分母。
+
+### R10：真实恢复与结果选择
+
+2026-10-25，TestDB、现有codefan会话、zhipu/glm-5.3 medium、子代理关闭。两引擎只读现有`r2_mini_fb02_api_1025`，未创建/修改/发布/运行业务；读回remote revision113的方法POST、路由`/problem/closure`、实际SQL及返回引用。停止发生在真实模型请求中，刷新仅恢复历史，再由明确发送继续。
+
+| 引擎/动作 | 原会话/Trace | 实际结果 |
+| --- | --- | --- |
+| Max停止→刷新→继续 | session `64e85105-76c1-4381-b579-315513e0ef49`；停止`9d30662b-2175-4b4e-9f65-5520b340f80b`；继续`73d67b7e-5697-440d-9d9d-7fd037d799ea`（均为原生ID后缀） | 停止轮2请求，Stop后模型请求中断；继续轮2请求、18.948秒、end_turn |
+| Mini停止→刷新→继续 | session `2ce96581-24f4-432d-95cf-3cd29b95b432`；停止`5d1b2d65-9baf-4c7b-97a0-fcdc398fbdc6`；继续`3d60de86-b7bd-46af-ae70-378eb91a4fca` | 停止轮1请求；继续轮2请求、22.681秒、end_turn |
+| Mini同会话双标签竞争 | `trace_c35f260d-77ea-4977-9624-613479424850` | 第二标签提交被既有Web Lock拒绝，0模型请求/0工具调用；主运行正常完成 |
+
+现场发现一项既有显示缺陷：竞争提交开始较晚、结束较早，刷新结果却按开始时间选中竞争失败，遮住主任务成功。`locodeRunOutcome`现按同一用户轮的活动状态/实际结束时间选择，保留后续真实失败及Trace历史，不改互斥、重试或运行循环。新增反例先有3项失败，修复后`locode-run-outcome`19项、Trace状态21项、runtime ownership10项、UI owner3项、session safety3项共56/56；重新刷新原Mini会话正确恢复原`23:07:00 end_turn`，未新增模型轮次。
+
+现场共7个实际模型请求（Pi/runtime、browser/proxy与服务端同一请求不重复计数）；本次不作同质量成本收益比较。公开导出`max-resumed-public-trace.zip`、`mini-resumed-public-trace.zip`，以及`r10-final-facts.json`、停止/刷新截图和`mini-restored-fixed.png`保留本机证据。未知写保护复用原隔离测试，不故意制造真实丢回执；没有新验长时间断网、长期压力、后台执行或多设备锁，这些不是此次小范围门槛。
+
+### R11：共用审批宏构造
+
+Schema新增纯函数`buildWorkflowApprovalFragment`，集中五模式拓扑、规则合并、节点码结果变量和分流条件；模式切换/结果分支识别也归同一模块。Workflow编辑器删除原本地构造，仅保留画布适配；移除猜测的W票数和L人员变量默认值。现有完整PageBinding、显式reject及approve扩展属性保留，已有用户工件不迁移。
+
+Browser/stdio增加同名`mcp__locode_flow__build_approval_fragment`薄入口，调用唯一构造器。工具无应用查询、网络、人员选择、保存或发布效果；返回普通节点/边及entry/approve/result连接点，后续仍由既有文件和原生流程处理。ToolSearch、设计模式、Max/Mini分析/核验的可发现性与权限已同步；Skills指向该入口，不保留第二份手写宏算法。
+
+源码验证：Schema/macro/转换/工作流诊断50项、FlowEditor功能8项；MCP实际handler/SDK注册/搜索/两引擎角色27项；类型、相关TS lint及格式通过。各组与后续全套可能重叠，不累加为独立业务场景。额外viewport套件在加载依赖时报`registerTranslationNamespace`非函数，0用例执行且来源未确定，未宣称通过；临时扩大到TSX的4项lint错误在HEAD同配置完全重现。本轮必要功能集58项保持通过。
+
+原生验收使用可再生fixture：`locode-www/scripts/generate-workflow-approval-native-fixture.mts`调用共享构造器，再经现有`flowDocumentToBackendFormat`输出`locode-background-apis/src/test/resources/workflow/shared-approval-macro.json`；宏内部没有手写等价图。已有`ApproveConvergenceIntegrationTest#sharedApprovalMacro_publishesGeneratedArtifactAndPersistsBothBranchOutcomes`用真实save/publish、G(U)展开、BJ组和实际办理人执行，Java17私有H2 **2/2、0失败/错误/跳过**。同意走APPROVED END；显式`reject:route`走REJECTED END，持久结果分别agree/reject，均无活动待办。首跑即绿，不把生成脚本启动问题记为业务失败。
+
+再生核对：在`locode-www`运行`pnpm --dir vendor/claude-lib exec tsx ../../scripts/generate-workflow-approval-native-fixture.mts --check`。原生复验命令：`mvn -f locode-background-apis/pom.xml test '-DskipTests=false' '-Dtest=ApproveConvergenceIntegrationTest#sharedApprovalMacro_publishesGeneratedArtifactAndPersistsBothBranchOutcomes' -B`。未重跑旧9例或强求五模式所有原生组合。
+
+真实Max/GLM5.3/medium短链：session `locode-session-9ea2bc4a-e572-437f-b877-9192972b9997`，Trace `trace_7e46e296-8879-470a-bc47-9b9797fbab15`。共用工具实际调用1次，mode=S、nodeCode=REVIEW、reject=route；17模型请求、376.571秒（含许可等待），自然end_turn。首个Write因缺根id和误写`properties.condition`被拒，模型自行改为`transCondition`；第二候选id长36位，验收者拒绝此次保存并通过原输入队列指定`r11_macro_1025`，之后同一片段保存成功、Read及原生`mcp__locode_file__read`读回。因此记为**辅助完成**，不称首次成功或无干预自主交付，也没有重放未知写。
+
+独立MySQL SELECT确认恰有1份目标草稿，TestDB/TestDB_common、版本0、状态A，6节点/5边，C单出口，原生`optParam.approve={mode:S,reject:route}`；两个业务出口的`transCondition`为`_approveResult_REVIEW == 'agree'`和`else`，正文SHA256为`e5cccc171ad1afea7e79cfdccb0dfce12546900ea7710599160d7f9fae6562ad`。未发布/运行；5项文件问题均为本次明确未配置的unitExp/roleType/optCode/optType，未隐藏问题或补假人员。模型把S文字称“单步”以及首错归因于超长ID的最终叙述不准确，本记录按真实工具和存储证据记账；S实际是会签。
+
+由现场误用补充了新工具的简短模式说明，以及外接分支条件应写`edge.properties.transCondition`的明确指引；执行算法和校验未增加特例。公开Trace `r11-public-trace.zip`（镜像1148/1148、待同步0）、原始提示/纠正及`r11-independent-native-flow.json`、`r11-native-summary.json`、`r11-flow-canvas.png`保留。未追加模型轮次追求无辅助成功或效率收益。
+
+### 本轮构建、检查与范围边界
+
+- 相关27包依赖构建、公开`@locode2/mcp`构建、最后4包说明更新构建通过；Core/Node浏览器安全检查、公共exports smoke通过。真实built stdio smoke 2/2，含新工具的list/call及0后台请求；并同步旧advisory测试，保留布局重叠/多出边问题断言。Skills11通过。
+- 全量vendor根测试当时为1879通过/21失败（1900项、156文件）。其中宿主枚举漏列已有file_problems，已同步并定向11/11；其余7文件20项为旧账本、恢复终态、SOP强制续轮、内部摘要marker及discovery夹具合同，尚未迁移。本轮不把全套写成通过，也不恢复已删除的门禁/强制续轮来凑绿。
+- 20项归因与`cc8091f43`对照：18个关键测试/依赖源码一致；5文件7个代表失败在导出基线上复现。另2文件的4个代表例因临时导出缺根tsconfig而未收集，不冒充完成对照。没有发现R10/R11新增生产缺陷证据；详细后续范围已列[问题记录](acceptance-issues.md#r10r11后续检查记录)。
+- `pnpm -r check`遇未改动的cwd `terminalRenderer.ts:266`旧`UserInputStatusEvent→never`类型错误；受影响27包实际构建均成功。上述静态与测试债务单独报告，不掩盖，不扩大成本继续跑全套。
+- 仅重建/重启3100 Agent服务，5173使用当前源码；8080 Java生产未修改、不重复打包。最终Agent PID34736，后台登录与代理沿已保存token复验；用户application.yaml SHA256始终为`8EBE567169DE2BC589F782466DDA5D5874DD710F48798875AE70A942FE0553BD`，两个无关未跟踪文件保留。
+
+代码分开提交：`fcf603a96`修复R10真实显示问题；`d0b39aa09`完成R11构造/调用/Skills及原生夹具。文档同步架构、审批合同、排序、进度与未通过项，继续使用既有评审分支`codex/shenbi-first-batch-acceptance`；不修改第一批历史评测分母。
+
+## 第一批：按目标验收已收口
 
 重新阅读confirmation与promote过程后，按用户要求采用[按目标验收方案](acceptance-plan.md)。本批必要目标A01–A07全部有对应证据；历史第三轮2/7/1/10保持原样，不再作为当前全组合收口门槛。逐个问题及非阻断后续见[问题清单](acceptance-issues.md)。
 
