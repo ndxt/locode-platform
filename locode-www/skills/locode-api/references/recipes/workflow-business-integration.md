@@ -49,7 +49,11 @@ Read only the selected contracts: [create-flow](../nodes/gateway-workflow/create
 [submit-flow](../nodes/gateway-workflow/submit-flow.md),
 [view-flow](../nodes/gateway-workflow/view-flow.md),
 [sql-write](../nodes/gateway-database/sql-write.md),
-[sql-run](../nodes/gateway-database/sql-run.md) and the chosen submodule call contract.
+[sql-run](../nodes/gateway-database/sql-run.md) and
+[call-module](../nodes/gateway-http/call-module.md).
+Call the saved submodule by its real `optApiId`; pass its inputs through `requestParams`.
+The submodule reads `__module_params`. Its `input` port orders execution and does not
+populate those parameters from the incoming dataset.
 Author canonical `.api.json` `kind/config` and declared ports; backend test graphs with
 `type/callParams` are execution fixtures, not editor documents to copy verbatim.
 
