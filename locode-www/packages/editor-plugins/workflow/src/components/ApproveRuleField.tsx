@@ -6,7 +6,6 @@ import { Trash2 } from 'lucide-react';
 import { Field, SelectField } from './FlowFields';
 import {
   parseApproveRuleValue,
-  serializeApproveRuleValue,
   type ApproveRuleMode,
   type ApproveRuleValue,
 } from '../approve-rule-value';
@@ -109,7 +108,7 @@ export function ApproveRuleField({
   disabled?: boolean | undefined;
   onChange: (value: ApproveRuleValue | null) => void;
 }) {
-  const locale = useCurrentLocale();
+  useCurrentLocale();
   const rule = parseApproveRuleValue(value);
   const [draft, setDraft] = React.useState<ApproveRuleValue | null>(rule);
   // E-6：L 逐层人员来源（变量/表达式 vs 指定有序人员列表）——初始按 param 是否
@@ -125,7 +124,6 @@ export function ApproveRuleField({
   // 模式切换时重推断人员来源（参数编辑不打断用户的来源选择）
   React.useEffect(() => {
     setLSource(draft?.param?.includes(',') ? 'users' : 'variable');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft?.mode]);
 
   if (!draft) {

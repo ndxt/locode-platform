@@ -208,7 +208,7 @@ export function FlowEditor({
   onCanvasRuntimeReady,
   documentContext,
 }: FlowEditorProps) {
-  const locale = useCurrentLocale();
+  useCurrentLocale();
   const effectiveReadOnly = readOnly;
   const fallbackDocument = useMemo(
     () =>

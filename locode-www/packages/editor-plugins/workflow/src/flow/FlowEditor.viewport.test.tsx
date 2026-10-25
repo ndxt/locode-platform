@@ -27,15 +27,23 @@ describe('FlowEditor initial viewport', () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => height);
     vi.stubGlobal(
       'ResizeObserver',
-      class {
+      class implements ResizeObserver {
         private observed = new Set<Element>();
         constructor(private callback: ResizeObserverCallback) {}
         private notify = () => {
-          if (this.observed.size)
-            this.callback(
-              [...this.observed].map((target) => ({ target }) as ResizeObserverEntry),
-              this as unknown as ResizeObserver,
-            );
+          if (this.observed.size) {
+            const entries: ResizeObserverEntry[] = [...this.observed].map((target) => {
+              const size = { inlineSize: target.clientWidth, blockSize: target.clientHeight };
+              return {
+                target,
+                contentRect: new DOMRectReadOnly(0, 0, target.clientWidth, target.clientHeight),
+                borderBoxSize: [size],
+                contentBoxSize: [size],
+                devicePixelContentBoxSize: [size],
+              };
+            });
+            this.callback(entries, this);
+          }
         };
         observe(target: Element) {
           this.observed.add(target);
