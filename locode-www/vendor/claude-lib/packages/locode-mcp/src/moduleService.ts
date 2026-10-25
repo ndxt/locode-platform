@@ -18,8 +18,15 @@ export async function createBusinessModule(
   expectedGeneration: string,
 ) {
   validateProjectGeneration(expectedGeneration);
-  if (!/^[A-Za-z0-9_-]{22}$/.test(input.moduleId) || !input.moduleName.trim())
-    throw new Error('A stable 22-character moduleId and non-blank moduleName are required.');
+  if (
+    !input.moduleId ||
+    input.moduleId !== input.moduleId.trim() ||
+    input.moduleId.length > 32 ||
+    !input.moduleName.trim()
+  )
+    throw new Error(
+      'A stable nonempty moduleId of at most 32 characters without surrounding whitespace and a non-blank moduleName are required.',
+    );
   if (input.preModuleId === input.moduleId) throw new Error('A module cannot be its own parent.');
   const intent = {
     applicationId,

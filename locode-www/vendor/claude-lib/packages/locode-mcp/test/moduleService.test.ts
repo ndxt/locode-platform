@@ -5,6 +5,7 @@ import { createBusinessModule } from '../src/moduleService.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { LOCODE_MODULE_CREATE_TOOL_NAME } from '../src/toolDefinitions.js';
+import { isRecord } from '../src/utils.js';
 
 const input = { moduleId: '0123456789abcdefghijAB', moduleName: 'Equipment' };
 function fixture(mode: 'normal' | 'lost' | 'failed' | 'forbidden' | 'wrong-id' = 'normal') {
@@ -96,12 +97,8 @@ for (const mode of ['failed', 'wrong-id', 'forbidden'] as const) {
   });
 }
 
-test('foreign inventory, unknown parent and invalid identity prevent writes', async () => {
+test('foreign inventory and unknown parent prevent writes', async () => {
   const f = fixture();
-  await assert.rejects(
-    createBusinessModule(f.client, 'app1', { ...input, moduleId: 'bad', confirmWrite: true }, '7'),
-  );
-  assert.equal(f.requests.length, 0);
   await assert.rejects(
     createBusinessModule(
       f.client,
@@ -122,6 +119,68 @@ test('foreign inventory, unknown parent and invalid identity prevent writes', as
   );
   assert.equal(f.posts().length, 0);
 });
+
+for (const moduleId of [
+  'a',
+  'R05_max_g2_1025_flw01',
+  input.moduleId,
+  'm'.repeat(32),
+  '业务 模块.1',
+]) {
+  test(`module handler preserves a valid ${moduleId.length}-character native identity`, async () => {
+    const f = fixture();
+    const result = await executeLocodeArtifactTool(
+      {
+        createBusinessModule: (value: Parameters<typeof createBusinessModule>[2]) =>
+          createBusinessModule(f.client, 'app1', value, '7'),
+      } as never,
+      LOCODE_MODULE_CREATE_TOOL_NAME,
+      { ...input, moduleId, confirmWrite: true },
+    );
+    assert.ok(isRecord(result));
+    assert.ok(isRecord(result.module));
+    assert.equal(result.outcome, 'created');
+    assert.equal(result.module.moduleId, moduleId);
+    assert.equal(result.readback, true);
+    assert.deepEqual(
+      f.requests.map(({ method }) => method),
+      ['GET', 'POST', 'GET'],
+    );
+    const existing = await createBusinessModule(
+      f.client,
+      'app1',
+      { ...input, moduleId, confirmWrite: true },
+      '7',
+    );
+    assert.equal(existing.outcome, 'existing');
+    assert.equal(existing.module.moduleId, moduleId);
+    assert.equal(f.posts().length, 1);
+  });
+}
+
+for (const moduleId of ['m'.repeat(33), '', ' ', ' padded', 'padded ', '\tpadded', 'padded\n']) {
+  test(`module handler and service reject invalid native identity ${JSON.stringify(moduleId)}`, async () => {
+    const f = fixture();
+    let called = false;
+    await assert.rejects(
+      executeLocodeArtifactTool(
+        {
+          createBusinessModule: async () => {
+            called = true;
+          },
+        } as never,
+        LOCODE_MODULE_CREATE_TOOL_NAME,
+        { ...input, moduleId, confirmWrite: true },
+      ),
+      /LOCODE_TOOL_INPUT_INVALID/,
+    );
+    assert.equal(called, false);
+    await assert.rejects(
+      createBusinessModule(f.client, 'app1', { ...input, moduleId, confirmWrite: true }, '7'),
+    );
+    assert.equal(f.requests.length, 0);
+  });
+}
 
 test('module tool rejects extra security fields before backend access', async () => {
   let called = false;

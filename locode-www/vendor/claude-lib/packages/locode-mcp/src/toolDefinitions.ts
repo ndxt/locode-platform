@@ -342,11 +342,16 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_MODULE_CREATE_TOOL_NAME,
     description:
-      'Preview or create one ordinary business module in the current application. Allocate a stable 22-character moduleId first; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
+      'Preview or create one ordinary business module in the current application. Supply a stable nonempty moduleId of at most 32 characters without leading or trailing whitespace; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
     inputSchema: {
       type: 'object',
       properties: {
-        moduleId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22}$' },
+        moduleId: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 32,
+          not: { pattern: '^\\s|\\s$' },
+        },
         moduleName: { type: 'string', minLength: 1 },
         moduleDesc: { type: 'string' },
         preModuleId: { type: 'string', minLength: 1 },

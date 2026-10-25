@@ -507,6 +507,9 @@ request uncertain. Later invocations only read the native operation receipt; a m
 receipt resolves it without another POST. Unknown, denied or mismatched receipts stay unresolved.
 The exact request and original identities are retained; this does not automatically publish drafts.
 
+Created business modules use a stable nonempty `moduleId` of at most 32 characters without leading
+or trailing whitespace. UUID22 is a default generation strategy, not a required input length.
+
 Workspace paths are independent of business modules. Page modules remain optional; an explicitly
 selected module or the existing page's recorded owner is retained in its native draft. APIs keep their
 selected business module and new unclassified APIs use the application's common module. Flows require

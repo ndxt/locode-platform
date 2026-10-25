@@ -301,3 +301,7 @@ JDK17 按规定完成 Core reactor install、后台 package 强制生成 JAR及�
 source验证：Core131/131、WorkspaceAdapter39/39、VFS15/15、Node codec30/30；VFS v2完整运行37/38，唯一旧API发布门禁断言与现行advisory合同冲突。保留无效输入，将两处旧reject同步为不重复阻断；精确API用例随后1/1通过，其余37未重跑，合计38个不同用例已核。上述五组共253个不同用例，非一次全套运行。Core/Bridge TSC与格式通过，独立复核无阻塞；9文件Lint仅余原有测试2处any，新增any已移除，未改生产类型框架。旧jsdom下file://夹具读取错误另留日志，纯codec按Node环境30/30，不算产品修复。完整记录`D:/tmp/shenbi-fb02-projection-consistency-review-20261025.md`。新模型尚未启动，FB02仍未通过。
 
 FB05环境另已就绪：仅在业务库建立两张隔离待办表并经唯一一次native sync，Max=`r05_fb05_max_task`/`11vOJd2_ARS2pUhEylwYFA`，Mini=`r05_fb05_mini_task`/`DPIJBkBW9zRbVrEVRd03mw`。独立GET/SQL确认每表17列、nodeInstId主键及必填、0行、synced/S；共享草稿实际为空，不强造ER/草稿。未预置API或流程，不计模型成果。输入包与setup成本在`D:/tmp/shenbi-r05-round3/fb05-fixture/`；同步成功后helper旧断言失败保留，未重放写入。
+
+### R04模块ID：删除生成策略误作输入合同的约束
+
+新建模块原先恰22位及字符集限制没有native依据：ModuleInfo容量32，UUID22是生成默认；现存真实DAO/H2短ID与32位公共模块已可用。MCP schema/service改为稳定非空、无首尾空白、≤32；保留应用/同ID冲突、权限、代次与独立读回，不增加新字符集或兼容分支。源码红4/20→绿20/20，合法输入保持原ID真实经过mock native GET→POST→独立GET，重试不重复POST；33/空/首尾空白在handler及直接service均不发native请求。source+test TSC、生产Lint、格式/diff通过；测试Lint仅剩原HEAD已有的一处require-yield，未扩造类型/框架。此为R04下一业务试验前的共同阻塞修复，不改旧失败或20格分母。日志`D:/tmp/shenbi-module-id-*-20261025.log`。
