@@ -51,6 +51,11 @@ export async function renderEvent(
         `~${event.inputTokensEstimate} tokens, ${event.messageCount} messages, ${event.status}`,
       );
       return false;
+    case 'user_input_status':
+      output.ensureNewline();
+      console.log(`${indent}[user_input] ${event.status}: ${event.id}`);
+      activity.update(event.status === 'queued' ? 'Input queued' : 'Input applied', event.id);
+      return false;
     case 'scheduler_status': {
       const detail = [
         event.state,
