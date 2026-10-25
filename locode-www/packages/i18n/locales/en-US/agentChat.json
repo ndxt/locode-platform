@@ -271,7 +271,7 @@
       "stopAll": "Stop all",
       "roleModels": "Role models (same provider)",
       "inheritModel": "Inherit primary · {{model}}",
-      "empty": "When enabled, subagents can independently search, review, test, and implement bounded changes.",
+      "empty": "When enabled, subagents can take on analysis, implementation, and verification tasks.",
       "active": "Active",
       "running": "Running",
       "waiting": "Waiting",
@@ -335,7 +335,7 @@
     "placeholder": "Message {{agent}}...",
     "modeLabel": "Chat mode",
     "mode": {
-      "assistant": "Assistant",
+      "assistant": "Auto",
       "design": "Plan"
     },
     "removeAttachment": "Remove attachment",

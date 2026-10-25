@@ -65,6 +65,12 @@ action group with Stop. Its accessible label and tooltip retain queue, pending, 
 The shortcut hint hides in narrow composers and remains available in the Send button tooltip;
 the Send/Stop button stays at the bottom right.
 
+The mode labels are localized as Auto/Plan; their existing `assistant`/`design` values and
+handlers remain unchanged. The three subagent role model selectors share one equal-width row.
+Debug event filters use two rows: search/source/level, then event/agent/tool/model. Search takes
+half of the first row, while the remaining fields share their row evenly. Controls
+shrink within the drawer so long options do not expand it horizontally.
+
 Compaction cards use `metadata.outcome`, falling back to legacy `metadata.compacted`.
 Records without an explicit outcome remain neutral and do not imply successful compaction.
 
