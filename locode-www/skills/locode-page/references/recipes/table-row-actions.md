@@ -118,5 +118,6 @@ When fields come from metadata, replace `userCode` with the real primary key `pr
   example `{ userCode: params.record.userCode }`.
 - Keep row buttons thin; do not embed `callGateway` directly in every button.
 - Visible row delete buttons should be wrapped by `Popconfirm`; `handleDeleteRow` should execute the delete request directly after confirmation, without an extra nested `confirm` action.
-- A table column titled `操作` must include `render`, `fixed: "right"`, and a stable `width`; an empty or off-screen action column is invalid.
+- Actual row actions need a working renderer and usable placement. A title such as `操作` does not
+  by itself require `fixed:"right"` or a particular width.
 - Keep the default operation order as `详情`, `编辑`, `删除` unless the user asks for a different workflow. Destructive actions stay last and use `danger: true`.

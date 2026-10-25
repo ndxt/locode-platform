@@ -4,13 +4,6 @@ import { firstString, isRecord, parseOptionalJsonObject } from './utils.js';
 export const REACT_PAGE_FILE_TYPE = 'react-page';
 export const REACT_PAGE_CONFIG_VERSION = 1;
 
-export type ReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
-
-export const REACT_PAGE_CODE_USE_CASES = new Set<ReactPageCodeUseCase>([
-  'explicit-user-confirmed',
-  'json-impractical',
-]);
-
 export function validateReactPageSource(source: string, requireDefault = true): string[] {
   const sourceFile = ts.createSourceFile(
     'react-page.page.tsx',

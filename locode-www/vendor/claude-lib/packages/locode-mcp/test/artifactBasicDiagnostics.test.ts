@@ -76,7 +76,6 @@ test('document and code-page basic errors retain their source and field distinct
     [0, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/source'],
     [0, 'ARTIFACT_NAME_REQUIRED', '/name'],
     [1, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/content'],
-    [2, 'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED', '/codePageUseCase'],
     [2, 'ARTIFACT_SOURCE_REQUIRED', '/source'],
     [3, 'ARTIFACT_FILE_TYPE_INVALID', '/fileType'],
   ] as const) {

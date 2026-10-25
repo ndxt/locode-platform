@@ -1119,7 +1119,7 @@
     "displayNameKey": "数据比较"
   },
   "gateway/Gateway.Script": {
-    "description": "仅开发者明确要求使用或修改脚本时选用；默认使用原生算子，能力不足先说明缺口。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果",
+    "description": "优先使用合适的原生算子；需要自定义逻辑时可使用脚本。使用 Graal JavaScript 或 Python 执行 runOpt(bizModel)，读取真实 Java 数据集并返回当前节点结果",
     "props/scriptType/description": "python | js",
     "props/scriptType/enum/string:\"python\"/label": "Python",
     "props/scriptType/enum/string:\"js\"/label": "JavaScript",

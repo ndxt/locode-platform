@@ -155,7 +155,6 @@ test('new exact public capability has prepare/write effects and searchable ER te
   const tool = createLocodeArtifactRuntimeTools({} as never).find(
     (tool) => tool.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME,
   )!;
-  assert.equal(tool.taskEffect, 'prepare');
   assert.equal(tool.effects?.external, 'write');
   assert.ok(
     LOCODE_ARTIFACT_TOOLS.some((tool) => tool.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME),
@@ -345,16 +344,19 @@ async function finish(
   return step.value;
 }
 
-test('Skill gate and root-only stage boundary run before native IO', async () => {
+test('root-only design staging remains enforced without a Skill-read gate', async () => {
   const f = fixture();
   const tools = createLocodeArtifactRuntimeTools(f.service());
   const tool = tools.find((tool) => tool.name === LOCODE_DB_STAGE_DESIGN_DOCUMENT_TOOL_NAME)!;
   const child = await finish(tool, input, { agentId: 'child' });
   assert.equal(child.isError, true);
   assert.equal(f.requests.length, 0);
-  const skills = await executeLocodeArtifactTool(f.service(), tool.name, input);
-  assert.equal((skills as any).ok, false);
-  assert.equal(f.requests.length, 0);
+  const staged = await executeLocodeArtifactTool(f.service(), tool.name, input);
+  assert.equal((staged as any).ok, true);
+  assert.equal(
+    f.requests.some((request) => request.path.endsWith('/commit')),
+    false,
+  );
 });
 
 test('permission denial preserves original stage and sends no native commit', async () => {

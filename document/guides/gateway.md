@@ -1,7 +1,7 @@
 # 编排和验证Gateway接口
 
 所属领域：guides。状态：当前指南。更新日期与代码核验：2026-10-14。
-规范：[dde](../dde/README.md)。代码真源：[Gateway合同](../../locode-www/packages/schema/contracts/gateway)、[AI描述](../../locode-www/packages/schema/contracts/gateway/operator-prompt-descriptors.json)、[运行清单](../../locode-www/packages/schema/contracts/gateway/operator-manifest.json)。
+规范：[dde](../dde/README.md)。代码真源：[Gateway合同](../../locode-www/packages/schema/contracts/gateway)、[生成的AI节点参考](../../locode-www/skills/locode-api/references/nodes/index.md)、[运行清单](../../locode-www/packages/schema/contracts/gateway/operator-manifest.json)。
 
 ## 编排步骤
 
@@ -22,6 +22,6 @@ callParams区分常量、变量、模板、对象/列表等包装；表达式在
 
 2026-10-14清单为91具体注册+7控制=98运行时类型；Gateway有99合同记录（同运行type可对应不同前端表达），fixture/prompt各98。**数量与类型以生成清单为准**，旧“80算子/5分类”说明已退役。
 
-从locode-www运行`pnpm dde:operators:check`，新增/删改算子同步后端注册、Gateway合同、fixture、AI描述四源，再生成manifest；检查为空drift并运行alignment测试。文档不维护第二份完整节点列表。
+从locode-www运行`pnpm dde:operators:check`，新增/删改算子同步后端注册、Gateway合同与执行fixture，再生成manifest；AI节点参考由合同生成。检查为空drift并运行alignment测试，不维护第二份手写AI描述或文档节点清单。
 
 故障先核验原生接口身份/版本、当前权限与资源、参数求值、边依赖和真实结果。DDE日志趋势的调用次数与处理条数不同；异常/不可用不能显示为有效零值。需要实际运行监控见 [operations](../operations/README.md)。

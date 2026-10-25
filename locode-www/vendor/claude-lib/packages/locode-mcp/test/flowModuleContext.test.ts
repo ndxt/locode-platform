@@ -30,6 +30,18 @@ const mutation = {
   expectedFingerprint: beforeFingerprint,
 };
 
+test('large module and organization batches are admitted without an independent entry quota', () => {
+  validateLocodeToolInput(UPDATE, {
+    ...mutation,
+    entries: Array.from({ length: 101 }, (_, index) => ({ roleCode: `role-${index}` })),
+  });
+  validateLocodeToolInput(DICTIONARY, {
+    ...mutation,
+    kind: 'rank',
+    entries: Array.from({ length: 101 }, (_, index) => ({ dataCode: `rank-${index}` })),
+  });
+});
+
 function fixture(
   mode:
     | 'normal'
@@ -69,6 +81,8 @@ function fixture(
       });
       assert.equal(target.searchParams.get('applicationId'), 'app');
       if (method === 'POST') {
+        if (mode === 'foreign')
+          return Response.json({ code: 611, message: 'Native module application mismatch' });
         assert.equal(body.applicationId, undefined);
         if (mode === 'native-rejected')
           return Response.json({
@@ -210,7 +224,7 @@ test('RT/ST native writes use only the bounded route and verify the selected cat
     confirmWrite: true,
   });
   assert.equal(result.readback, true);
-  assert.ok(f.calls[1]?.path.endsWith('/flow/module/organization-dictionary/module'));
+  assert.ok(f.calls[0]?.path.endsWith('/flow/module/organization-dictionary/module'));
   assert.equal((result.after as Record<string, unknown>).catalogCode, 'tenant-RT');
   assert.ok(f.calls.at(-1)?.path.endsWith('/flow/module/assignment-context/module'));
 });
@@ -238,10 +252,7 @@ for (const mode of ['foreign', 'readback-failed', 'readback-mismatch', 'lost'] a
         return true;
       },
     );
-    assert.equal(
-      f.calls.filter((call) => call.method === 'POST').length,
-      mode === 'foreign' ? 0 : 1,
-    );
+    assert.equal(f.calls.filter((call) => call.method === 'POST').length, 1);
   });
 }
 
@@ -278,7 +289,7 @@ test('structured native project gate rejection proves the mutation callback was 
   assert.equal(f.calls.filter((call) => call.method === 'POST').length, 1);
 });
 
-test('handlers remove the transport application selector and require current workflow skills before writes', async () => {
+test('handlers preserve transport scope and do not require Skill-read bookkeeping', async () => {
   let calls = 0;
   const service = {
     applicationId: 'app',
@@ -288,17 +299,11 @@ test('handlers remove the transport application selector and require current wor
     },
     readFlowAssignmentContext: async (input: unknown) => input,
   };
-  const blocked = (await executeLocodeArtifactTool(service as never, UPDATE, {
-    ...mutation,
-    confirmWrite: true,
-  })) as { ok: boolean };
-  assert.equal(blocked.ok, false);
-  assert.equal(calls, 0);
   const result = (await executeLocodeArtifactTool(
     service as never,
     UPDATE,
     { ...mutation, applicationId: 'app', confirmWrite: true },
-    { list: () => [], read: () => '', readSkills: new Set(['locode', 'locode-flow']) },
+    { list: () => [], read: () => '' },
   )) as Record<string, unknown>;
   assert.equal(result.applicationId, undefined);
   assert.equal(calls, 1);
@@ -334,7 +339,6 @@ test('embedded context writes request permission and refresh only confirmed veri
       skillProvider: {
         list: () => [],
         read: () => '',
-        readSkills: new Set(['locode', 'locode-flow']),
       },
       refreshWorkspace: () => {
         refreshes++;
@@ -390,7 +394,6 @@ for (const toolName of [UPDATE, DICTIONARY]) {
         skillProvider: {
           list: () => [],
           read: () => '',
-          readSkills: new Set(['locode', 'locode-flow']),
         },
       }).find((entry) => entry.name === toolName)!;
       const iterator = tool.execute(input, {

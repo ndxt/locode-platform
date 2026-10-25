@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
-  MODEL_TOOL_IDENTITY_MISSING_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   createStructuredModelError,
   admitRuntimeToolCall,
   ToolInputAdmissionError,
@@ -1651,6 +1649,86 @@ test('server does not stream tool_success when a runtime tool reports failure', 
   assert.equal(requests.length, 2);
 });
 
+for (const rejection of ['malformed', 'missing-identity', 'unknown-tool'] as const)
+  test(`server permits independent tools after repeated ${rejection} rejection without executing bad calls`, async () => {
+    const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
+    const executed: string[] = [];
+    const readTool: RuntimeAgentGatewayTool = {
+      ...leaveApplyTool(),
+      id: 'contract_read',
+      label: 'Read contract',
+      readOnly: true,
+      inputSchema: { type: 'object', additionalProperties: false },
+    };
+    const adapter: ModelAdapter = {
+      async *stream(request) {
+        requests.push(request);
+        if (requests.length <= 3) {
+          if (rejection === 'missing-identity') {
+            yield {
+              type: 'error',
+              error: createStructuredModelError({
+                code: MODEL_MALFORMED_TOOL_CALL_CODE,
+                message: 'No call identity was provided.',
+                source: 'protocol',
+                retryable: true,
+              }),
+            };
+          } else {
+            yield {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `invalid-${requests.length}`,
+              name: rejection === 'unknown-tool' ? 'unknown_tool' : 'leave_apply',
+              inputDelta: rejection === 'unknown-tool' ? '{}' : '{"leaveType":',
+            };
+            yield { type: 'message_stop', stopReason: 'tool_calls' };
+          }
+          return;
+        }
+        if (requests.length === 4) {
+          assert.equal(executed.length, 0);
+          assert.equal(request.toolChoice, undefined);
+          assert.deepEqual(
+            request.tools.map((tool) => tool.name),
+            ['leave_apply', 'contract_read'],
+          );
+          yield {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'read-contract',
+            name: 'contract_read',
+            inputDelta: '{}',
+          };
+          yield {
+            type: 'tool_use_delta',
+            index: 1,
+            toolUseId: 'valid-call',
+            name: 'leave_apply',
+            inputDelta: '{"leaveType":"年假","days":1}',
+          };
+          yield { type: 'message_stop', stopReason: 'tool_calls' };
+          return;
+        }
+        yield { type: 'text_delta', text: 'Done.' };
+        yield { type: 'message_stop', stopReason: 'end_turn' };
+      },
+    };
+    await collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([leaveApplyTool(), readTool]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async ({ tool }) => {
+          executed.push(tool.id);
+          return { success: true };
+        },
+      ),
+    );
+    assert.deepEqual(executed, ['contract_read', 'leave_apply']);
+    assert.equal(requests.length, 5);
+  });
+
 test('server retries malformed runtime tool input once before execution or persistence', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const rawSentinel = 'WEB_RAW_PAYLOAD_MUST_NOT_PERSIST';
@@ -1671,7 +1749,7 @@ test('server retries malformed runtime tool input once before execution or persi
       }
       if (requests.length === 2) {
         const recovery = request.messages.find(
-          (message) => message.metadata?.runtime === 'tool_input_recovery',
+          (message) => message.metadata?.runtime === 'tool_input_rejected',
         );
         assert.ok(recovery);
         assert.doesNotMatch(recovery.content, new RegExp(rawSentinel));
@@ -1733,7 +1811,7 @@ test('server retries an adapter-level malformed tool error before execution', as
       }
       if (requests.length === 2) {
         assert.ok(
-          request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
+          request.messages.some((message) => message.metadata?.runtime === 'tool_input_rejected'),
         );
         yield {
           type: 'tool_use_delta',
@@ -1766,53 +1844,6 @@ test('server retries an adapter-level malformed tool error before execution', as
   assert.equal(requests.length, 3);
 });
 
-test('server does not guess a tool for an adapter error without stable identity', async () => {
-  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
-  let executions = 0;
-  const adapter: ModelAdapter = {
-    async *stream(request) {
-      requests.push(request);
-      yield {
-        type: 'tool_use_delta',
-        index: 0,
-        toolUseId: 'unrelated-visible-call',
-        name: 'leave_apply',
-        inputDelta: '{"leaveType":"年假","days":1}',
-      };
-      yield {
-        type: 'error',
-        error: createStructuredModelError({
-          code: MODEL_MALFORMED_TOOL_CALL_CODE,
-          message: 'Provider rejected a tool call without reporting its identity.',
-          source: 'protocol',
-          retryable: true,
-        }),
-      };
-    },
-  };
-
-  await assert.rejects(
-    collect(
-      streamRuntimeAgentModelWithAdapter(
-        runtimeAgentTestInput([leaveApplyTool()]),
-        adapter,
-        { provider: 'test-provider', model: 'test-model' },
-        async () => {
-          executions += 1;
-          return { applyId: 'unexpected' };
-        },
-      ),
-    ),
-    (error: unknown) =>
-      (error as { code?: unknown; retryable?: unknown } | null)?.code ===
-        MODEL_TOOL_IDENTITY_MISSING_CODE &&
-      (error as { retryable?: unknown } | null)?.retryable === false,
-  );
-
-  assert.equal(executions, 0);
-  assert.equal(requests.length, 1);
-});
-
 test('server retries schema-invalid runtime tool input with the declared required fields', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   let executions = 0;
@@ -1832,7 +1863,7 @@ test('server retries schema-invalid runtime tool input with the declared require
       }
       if (requests.length === 2) {
         const recovery = request.messages.find(
-          (message) => message.metadata?.runtime === 'tool_input_recovery',
+          (message) => message.metadata?.runtime === 'tool_input_rejected',
         );
         assert.match(recovery?.content ?? '', /required field "days"/);
         yield {
@@ -2020,7 +2051,7 @@ test('server rejects conflicting complete tool snapshots without executing eithe
   let executions = 0;
   const adapter: ModelAdapter = {
     async *stream(request) {
-      if (request.messages.some((message) => message.metadata?.runtime === 'tool_input_recovery')) {
+      if (request.messages.some((message) => message.metadata?.runtime === 'tool_input_rejected')) {
         yield {
           type: 'tool_use_delta',
           index: 0,
@@ -2067,55 +2098,13 @@ test('server rejects conflicting complete tool snapshots without executing eithe
         },
       ),
     ),
-    (error: unknown) =>
-      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE &&
-      (error as { details?: { primaryErrorCode?: unknown } } | null)?.details?.primaryErrorCode ===
-        'MODEL_TOOL_CALL_ASSEMBLY_CONFLICT',
+    (error: unknown) => (error as { code?: unknown } | null)?.code === 'AGENT_TASK_STALLED',
   );
 
   assert.equal(executions, 0);
 });
 
-test('server rejects an unavailable runtime tool without guessing a replacement', async () => {
-  const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
-  let executions = 0;
-  const adapter: ModelAdapter = {
-    async *stream(request) {
-      requests.push(request);
-      if (requests.length === 1) {
-        yield {
-          type: 'tool_use_delta',
-          index: 0,
-          toolUseId: 'unknown-runtime-tool',
-          name: 'hallucinated_tool',
-          inputDelta: '{}',
-        };
-        yield { type: 'message_stop', stopReason: 'tool_calls' };
-        return;
-      }
-    },
-  };
-
-  await assert.rejects(
-    collect(
-      streamRuntimeAgentModelWithAdapter(
-        runtimeAgentTestInput([leaveApplyTool()]),
-        adapter,
-        { provider: 'test-provider', model: 'test-model' },
-        async () => {
-          executions += 1;
-          return { applyId: 'unexpected' };
-        },
-      ),
-    ),
-    (error: unknown) => (error as { code?: unknown } | null)?.code === 'TOOL_INPUT_SCHEMA_INVALID',
-  );
-
-  assert.equal(executions, 0);
-  assert.equal(requests.length, 1);
-});
-
-test('server stops after a second schema-invalid _raw runtime tool call', async () => {
+test('server uses the shared loop guard for repeated schema-invalid _raw calls', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const rawSentinel = 'WEB_SCHEMA_RAW_PAYLOAD_MUST_NOT_PERSIST';
   let executions = 0;
@@ -2146,16 +2135,16 @@ test('server stops after a second schema-invalid _raw runtime tool call', async 
       ),
     ),
     (error: unknown) =>
-      (error as { code?: unknown } | null)?.code === TOOL_INPUT_RECOVERY_EXHAUSTED_CODE &&
+      (error as { code?: unknown } | null)?.code === 'AGENT_TASK_STALLED' &&
       !String((error as Error).message).includes(rawSentinel),
   );
 
   assert.equal(executions, 0);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 24);
   assert.doesNotMatch(JSON.stringify(requests), new RegExp(rawSentinel));
 });
 
-test('server gives independent invalid tool calls their own directed recovery group', async () => {
+test('server keeps all task tools available after independent invalid calls', async () => {
   const requests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
   const executedToolIds: string[] = [];
   const stageTool: RuntimeAgentGatewayTool = {
@@ -2206,10 +2195,10 @@ test('server gives independent invalid tool calls their own directed recovery gr
         return;
       }
       if (requests.length === 2) {
-        assert.equal(request.toolChoice, 'required');
+        assert.equal(request.toolChoice, undefined);
         assert.deepEqual(
           request.tools.map((tool) => tool.name),
-          ['artifact_stage'],
+          ['artifact_stage', 'context_get'],
         );
         yield {
           type: 'tool_use_delta',
@@ -2233,10 +2222,10 @@ test('server gives independent invalid tool calls their own directed recovery gr
         return;
       }
       if (requests.length === 4) {
-        assert.equal(request.toolChoice, 'required');
+        assert.equal(request.toolChoice, undefined);
         assert.deepEqual(
           request.tools.map((tool) => tool.name),
-          ['context_get'],
+          ['artifact_stage', 'context_get'],
         );
         yield {
           type: 'tool_use_delta',

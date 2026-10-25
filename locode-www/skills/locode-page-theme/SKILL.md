@@ -1,11 +1,12 @@
 ---
 name: locode-page-theme
-description: Default visual quality gate for visible Locode backend/admin PageSchema JSON. Use after locode-page when generating or reviewing list pages, form pages, detail pages, dashboards, analysis pages, workbenches, empty states, latest activity, operation logs, update records, Timeline sections, table row operation columns, Modal footer form workflows, or any backend management page that needs Ant Design-style layout, spacing, density, and visual hierarchy.
+description: Visual guidance for Locode backend/admin PageSchema JSON. Use after locode-page when generating or reviewing list pages, form pages, detail pages, dashboards, analysis pages, workbenches, empty states, latest activity, operation logs, update records, Timeline sections, table row operation columns, Modal footer form workflows, or any backend management page that needs Ant Design-style layout, spacing, density, and visual hierarchy.
 ---
 
 # Locode Page Theme
 
-Apply by default after `locode-page` for visible admin pages. Use existing props and `props.style`
+Use for requested visual work or when page layout guidance is useful. It is not a mandatory
+second Skill pass for every visible page or behavior edit. Use existing props and `props.style`
 for layout, density and hierarchy; preserve state, methods, data requests, validation, module ids
 and dialog behavior. Do not introduce global CSS, components or runtime conventions. Use the
 contracted `Container.props.variant: "query"` for query condition layouts; its shared defaults
@@ -15,7 +16,7 @@ belong to the runtime and must not be copied into each page's styles.
 
 1. Establish the page role and behavior with `locode-page`.
 2. Read `references/theme-principles.md`, `references/scenarios/index.md`, and only the matching
-   scenario. Standard list/form/detail pages must follow its canonical shell and panels.
+   scenario when needed. The standard shell/panels are useful defaults, not a fixed layout for every page.
 3. Read `references/component-style-map.md` for component selection, then the selected contract
    from `skill://locode-page/references/components/index.md` and its linked usage rules.
 4. Apply the scenario's visual checks. Return a complete PageSchema only when a page file is

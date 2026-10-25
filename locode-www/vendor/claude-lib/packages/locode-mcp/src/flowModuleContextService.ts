@@ -84,12 +84,10 @@ export class LocodeFlowModuleContextService {
   }
 
   async updateModuleContext(input: LocodeFlowModuleContextUpdateInput) {
-    await this.readModuleContext({ moduleId: input.moduleId });
     return this.mutate('context', input, () => this.readModuleContext(input));
   }
 
   async updateOrganizationDictionary(input: LocodeFlowOrganizationDictionaryUpdateInput) {
-    await this.readAssignmentContext({ moduleId: input.moduleId });
     return this.mutate('organization-dictionary', input, async () => {
       const after = await this.readAssignmentContext({ moduleId: input.moduleId });
       return after[input.kind === 'rank' ? 'ranks' : 'stations'];

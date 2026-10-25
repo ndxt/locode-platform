@@ -76,14 +76,6 @@ it.each([false, true])(
       call('TodoWrite', {
         batch: { id: 'choice', objective: 'Choose and save one output', targets: ['choice.txt'] },
       }),
-      [
-        { type: 'message_start', messageId: 'text-question' },
-        {
-          type: 'text_delta',
-          text: 'Please choose engine fields or enriched fields before I write.',
-        },
-        { type: 'message_stop', stopReason: 'end_turn' },
-      ] satisfies ModelStreamEvent[],
       call('AskUserQuestion', { questions: [question] }),
       call('Write', { file_path: 'choice.txt', content: 'engine-fields' }),
       call('TodoWrite', {
@@ -153,16 +145,8 @@ it.each([false, true])(
         if (next.value.type === 'permission_request' && next.value.toolName === 'AskUserQuestion')
           request = next.value;
       }
-      expect(model.requests).toHaveLength(3);
+      expect(model.requests).toHaveLength(2);
       expect(model.requests[0]!.tools.some((tool) => tool.name === 'AskUserQuestion')).toBe(true);
-      const continuation = model.requests[2]!.messages.find(
-        (message) => message.metadata?.runtime === 'batch_continuation',
-      );
-      expect(continuation?.content).toContain('wait for its answer before dependent work');
-      expect(continuation?.content).toContain('ordinary decisions already delegated');
-      expect(continuation?.content).toContain(
-        'text-only request to choose does not create an interactive question',
-      );
       await expect(readFile(`${workspace.cwd}/choice.txt`, 'utf8')).rejects.toMatchObject({
         code: 'ENOENT',
       });
@@ -173,7 +157,7 @@ it.each([false, true])(
       });
       await new Promise((resolve) => setTimeout(resolve, 25));
       expect(advanced).toBe(false);
-      expect(model.requests).toHaveLength(3);
+      expect(model.requests).toHaveLength(2);
       expect(decide).not.toHaveBeenCalled();
       await expect(readFile(`${workspace.cwd}/choice.txt`, 'utf8')).rejects.toMatchObject({
         code: 'ENOENT',
@@ -196,9 +180,9 @@ it.each([false, true])(
         if (next.done) break;
         events.push(next.value);
       }
-      expect(model.requests).toHaveLength(6);
+      expect(model.requests).toHaveLength(5);
       expect(
-        model.requests[3]!.messages.some(
+        model.requests[2]!.messages.some(
           (message) =>
             message.role === 'tool' && message.content.includes(question.options[0]!.label),
         ),
@@ -210,7 +194,7 @@ it.each([false, true])(
         ),
       ).toBe(true);
       expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-        stopReason: 'task_verified',
+        stopReason: 'stop',
         isError: false,
       });
     } finally {

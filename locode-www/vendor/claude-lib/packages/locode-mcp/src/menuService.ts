@@ -293,12 +293,6 @@ function validateMenuOperationShapes(
   operations: LocodeMenuOperation[],
 ): LocodeMenuOperationIssue[] {
   const issues: LocodeMenuOperationIssue[] = [];
-  if (operations.length > 100)
-    issues.push({
-      operationIndex: 0,
-      severity: 'error',
-      message: 'Supply at most 100 operations.',
-    });
   operations.forEach((operation, operationIndex) => {
     const identities = [
       operation.moduleId,

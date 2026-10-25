@@ -55,7 +55,6 @@ const controlDefinitions = [
 const gatewayContractsDir = 'locode-www/packages/schema/contracts/gateway/nodes';
 const gatewayContractsIndex = `${gatewayContractsDir}/index.ts`;
 const gatewayFixturesDir = 'locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams';
-const promptPath = 'locode-www/packages/schema/contracts/gateway/operator-prompt-descriptors.json';
 
 function read(relativePath) {
   return fs.readFileSync(path.join(repoRoot, relativePath), 'utf8');
@@ -189,26 +188,6 @@ function parseGatewayContracts() {
   };
 }
 
-function parsePromptDescriptors() {
-  const prompt = JSON.parse(read(promptPath));
-  return Object.entries(prompt)
-    .map(([type, descriptor]) => {
-      if (
-        typeof descriptor !== 'object' ||
-        descriptor === null ||
-        typeof descriptor.returnData !== 'boolean' ||
-        typeof descriptor.describe !== 'string'
-      ) {
-        throw new Error(`Invalid prompt descriptor for ${type} in ${promptPath}`);
-      }
-      return {
-        type,
-        returnData: descriptor.returnData,
-      };
-    })
-    .sort((left, right) => left.type.localeCompare(right.type));
-}
-
 function parseFixtures() {
   return listFiles(gatewayFixturesDir, '.json')
     .map((filePath) => {
@@ -252,15 +231,10 @@ function buildManifest() {
   }
   const fixtures = parseFixtures();
   const fixtureByType = new Map(fixtures.map((fixture) => [fixture.type, fixture]));
-  const promptDescriptors = parsePromptDescriptors();
-  const promptByType = new Map(
-    promptDescriptors.map((descriptor) => [descriptor.type, descriptor]),
-  );
 
   const entries = runtimeTypes.map((type) => {
     const backendEntry = backendMap.get(type);
     const controlEntry = controlMap.get(type);
-    const prompt = promptByType.get(type);
     return {
       type,
       role: controlEntry ? 'control' : 'concrete',
@@ -271,7 +245,6 @@ function buildManifest() {
           : { registered: false },
       gatewayContracts: gatewayByType.get(type) ?? [],
       fixture: fixtureByType.get(type) ?? null,
-      prompt: prompt ? { present: true, returnData: prompt.returnData } : { present: false },
     };
   });
 
@@ -279,11 +252,8 @@ function buildManifest() {
   const controlTypeNames = uniqueSorted(controlTypes.map((entry) => entry.type));
   const gatewayTypes = uniqueSorted(gatewayContracts.map((entry) => entry.type));
   const fixtureTypes = uniqueSorted(fixtures.map((entry) => entry.type));
-  const promptTypes = uniqueSorted(promptDescriptors.map((entry) => entry.type));
 
   const drift = {
-    backendMissingPrompt: runtimeTypes.filter((type) => !promptByType.has(type)),
-    promptUnknownType: promptTypes.filter((type) => !runtimeTypes.includes(type)),
     backendMissingGateway: runtimeTypes.filter((type) => !gatewayByType.has(type)),
     gatewayUnknownType: gatewayTypes.filter((type) => !runtimeTypes.includes(type)),
     backendMissingFixture: runtimeTypes.filter((type) => !fixtureByType.has(type)),
@@ -294,7 +264,7 @@ function buildManifest() {
   };
 
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     generatedBy: 'locode-www/scripts/check-dde-operator-manifest.mjs',
     sources: {
       backendRegisters: backendRegisterFiles.map(([, relativePath]) => relativePath),
@@ -302,7 +272,6 @@ function buildManifest() {
       gatewayContracts: gatewayContractsDir,
       gatewayContractsIndex,
       gatewayFixtures: gatewayFixturesDir,
-      promptDescriptors: promptPath,
     },
     counts: {
       backendConcrete: backendConcreteTypes.length,
@@ -312,7 +281,6 @@ function buildManifest() {
       gatewayContractRecords: gatewayContracts.length,
       gatewayUniqueTypes: gatewayTypes.length,
       fixtures: fixtures.length,
-      promptDescriptors: promptDescriptors.length,
     },
     drift,
     entries,
@@ -333,7 +301,7 @@ function printSummary(manifest) {
   console.log(
     `DDE operator manifest: backend=${counts.backendConcrete}, controls=${counts.controlTypes}, ` +
       `runtime=${counts.backendRuntime}, gatewayContracts=${counts.gatewayContractRecords}, ` +
-      `fixtures=${counts.fixtures}, prompt=${counts.promptDescriptors}`,
+      `fixtures=${counts.fixtures}`,
   );
   for (const [name, values] of Object.entries(drift)) {
     if (values.length > 0) {

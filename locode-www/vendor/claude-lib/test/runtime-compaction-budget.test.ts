@@ -133,41 +133,6 @@ describe('runtime compaction request budget', () => {
       );
     },
   );
-  it.each(['model-first', 'local'] as const)(
-    'does not carry expired repair instructions into a %s summary',
-    async (summaryMode) => {
-      const staleDirective = 'Only the rejected tool is available. Do not switch tools.';
-      const model = modelWithSummary();
-      await withSession(
-        [
-          {
-            id: 'stale-repair',
-            role: 'user',
-            content: staleDirective,
-            metadata: { runtime: 'tool_input_recovery', recoveryGroupId: 'expired' },
-          },
-          ...largeHistory,
-          { id: 'current-task', role: 'user', content: currentGoal },
-        ],
-        model,
-        async (session) => {
-          await session.compact({ summaryMode, keepLastMessages: 2, targetInputTokens: 20_000 });
-          const summary = (await session.getMessages()).find(
-            (message) => message.metadata?.runtime === 'compact_summary',
-          );
-          expect(summary).toBeDefined();
-          expect(summary?.content).not.toContain(staleDirective);
-          const summaryRequest = model.requests.find(
-            (request) => request.metadata?.querySource === 'compact_summary',
-          );
-          if (summaryMode === 'model-first') {
-            expect(summaryRequest).toBeDefined();
-            expect(summaryRequest?.messages[0]?.content).not.toContain(staleDirective);
-          }
-        },
-      );
-    },
-  );
 
   it('allows an obsolete file reference to be discarded without normalizing a retained path', async () => {
     const retainedPath = '/workspace/Design  Notes/仓库管理系统需求文档.md';

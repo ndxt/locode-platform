@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { readSkillFile } from '../../../packages/locode-skills/dist/index.mjs';
 import { createPiAgentRuntime } from '../../../packages/agent-pi/src/runtime.js';
 import {
   createClaudeCodeAgentRuntime,
   createMemoryStorageAdapter,
   type AgentTraceEvent,
+  type AgentStreamEvent,
   type ModelAdapter,
   type RuntimeMessage,
   type RuntimeTool,
@@ -41,6 +41,7 @@ describe('host-owned delegation scheduling', () => {
       inputSchema: { type: 'object' },
       ...(marked ? { managedDelegation: true as const } : {}),
       effects: { workspace: write ? 'write' : 'none', external: 'read' },
+      // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
       async *execute() {
         return { content: 'ok' };
       },
@@ -191,7 +192,13 @@ for (const engine of ['claude', 'pi'] as const)
               event.event.type === 'tool_result' &&
               event.event.toolName === 'mcp__locode_api__submit',
           )
-          .map((event) => (event as any).event);
+          .map(
+            (event) =>
+              (event as Extract<AgentStreamEvent, { type: 'subagent_event' }>).event as Extract<
+                AgentStreamEvent,
+                { type: 'tool_result' }
+              >,
+          );
         expect(submissions.filter((event) => !event.isError)).toHaveLength(1);
         expect(submissions.find((event) => event.isError)?.errorCode).toBe('AGENT_WRITE_CONFLICT');
         expect(deliveryLedger(await f.session.getMessages())).toHaveLength(2);
@@ -252,36 +259,6 @@ for (const engine of ['claude', 'pi'] as const)
         await pump.catch(() => {});
       }
     });
-
-    it('applies the cumulative root limit to actual adjacent typed delegates and retains the rejected receipt', async () => {
-      const f = await fixture(engine, { maxTotalPerRoot: 1 });
-      const pump = collectBrowserEvents(f.session.send('Generate both within the root budget.'));
-      try {
-        await waitFor(() => f.starts.size === 1);
-        f.release();
-        const events = await pump;
-        expect(f.session.listSubagents()).toHaveLength(1);
-        expect(f.writes).toHaveLength(1);
-        const receipts = events.filter(
-          (event) =>
-            event.type === 'tool_result' && event.toolName === LOCODE_API_DELEGATE_TOOL_NAME,
-        );
-        expect(receipts).toHaveLength(2);
-        expect(receipts.filter((event) => event.isError)).toHaveLength(1);
-        expect(receipts.find((event) => event.isError)?.errorCode).toBe(
-          'LOCODE_API_WORK_ORDER_REJECTED',
-        );
-        const ledger = deliveryLedger(await f.session.getMessages());
-        expect(JSON.stringify(ledger)).toContain('Root run already created 1 sub-agents');
-        expect(ledger.map((message) => message.toolCallId)).toEqual(['delegate-0', 'delegate-1']);
-        expect(f.traces.filter((event) => event.name === 'subagent.run.terminal')).toHaveLength(1);
-        expect(f.backend.requests.every((request) => request.method === 'GET')).toBe(true);
-      } finally {
-        f.release();
-        await f.runtime.dispose();
-        await pump.catch(() => {});
-      }
-    });
   });
 
 async function fixture(
@@ -292,7 +269,6 @@ async function fixture(
     sameTarget?: boolean;
     failFirst?: boolean;
     maxConcurrent?: number;
-    maxTotalPerRoot?: number;
     recovery?: boolean;
   } = {},
 ) {
@@ -324,7 +300,11 @@ async function fixture(
     traces: AgentTraceEvent[] = [];
   const workspace = {
     ...base,
-    async writeTextAtomic(path: string, content: string, input: any) {
+    async writeTextAtomic(
+      path: string,
+      content: string,
+      input: Parameters<NonNullable<typeof base.writeTextAtomic>>[2],
+    ) {
       const result = await base.writeTextAtomic!(path, content, input);
       writes.push(path);
       writeInputs.push(structuredClone(input));
@@ -336,6 +316,7 @@ async function fixture(
     description: 'Dispatch-only validation fixture.',
     inputSchema: { type: 'object' },
     effects: { workspace: 'read' },
+    // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
     async *execute() {
       return { content: 'valid', data: { ok: true } };
     },
@@ -345,8 +326,11 @@ async function fixture(
     description: 'Absent native baseline remains unknown.',
     inputSchema: { type: 'object' },
     effects: { workspace: 'read' },
+    // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
     async *execute(input) {
-      const selected = orders.find((item) => item.target.path === (input as any).paths[0])!;
+      const selected = orders.find(
+        (item) => item.target.path === (input as { paths: string[] }).paths[0],
+      )!;
       return {
         content: 'unknown native base',
         data: [
@@ -364,10 +348,6 @@ async function fixture(
   const createApiTools = () =>
     createLocodeApiRuntimeToolFactory({
       readContext: (input) => service.readApiWriterContext(input),
-      readSkillResource: async (uri) => {
-        const match = /^skill:\/\/([^/]+)\/(.+)$/.exec(uri)!;
-        return readSkillFile(match[1], match[2]);
-      },
     }).createTools(validate, diff);
   const apiTools = createApiTools();
   const delegate = apiTools[0]!;
@@ -377,6 +357,7 @@ async function fixture(
     description: 'One ordinary local write.',
     inputSchema: { type: 'object' },
     effects: { workspace: 'write' },
+    // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
     async *execute(_input, context) {
       order.push('ordinary-write');
       await context.services.workspace.writeTextAtomic!('/workspace/ordinary.txt', 'ordinary', {
@@ -502,13 +483,15 @@ async function fixture(
           'parent-final',
         );
       else {
-        const calls = orders.map((work_order, i) => ({
-          id: `delegate-${i}`,
-          name: LOCODE_API_DELEGATE_TOOL_NAME,
-          input: { work_order },
-        }));
+        const calls: Array<{ id: string; name: string; input: unknown }> = orders.map(
+          (work_order, i) => ({
+            id: `delegate-${i}`,
+            name: LOCODE_API_DELEGATE_TOOL_NAME,
+            input: { work_order },
+          }),
+        );
         if (options.writeBetween)
-          calls.splice(1, 0, { id: 'ordinary', name: ordinary.name, input: {} as any });
+          calls.splice(1, 0, { id: 'ordinary', name: ordinary.name, input: {} });
         yield* modelEvents(calls, 'parent-delegates');
       }
     },
@@ -521,8 +504,6 @@ async function fixture(
       subagents: {
         enabled: true,
         maxConcurrent: options.maxConcurrent ?? 2,
-        maxDepth: 1,
-        maxTotalPerRoot: options.maxTotalPerRoot ?? 3,
         maxRunMs: 3000,
       },
       adapters: {
@@ -638,9 +619,9 @@ function deliveryLedger(messages: RuntimeMessage[]) {
 for (const engine of ['claude', 'pi'] as const)
   describe(`${engine} typed API parent recovery`, () => {
     it.each(['unchanged', 'generation', 'target-version'] as const)(
-      'preserves an incomplete exact edit after compaction/reconstruction without replay (%s)',
+      'preserves a locally delivered edit and explicit unverified integration task after reconstruction (%s)',
       async (fault) => {
-        const f = await fixture(engine, { recovery: true, maxConcurrent: 1, maxTotalPerRoot: 1 });
+        const f = await fixture(engine, { recovery: true, maxConcurrent: 1 });
         let resumedRuntime: Awaited<ReturnType<typeof f.reopen>> | undefined;
         try {
           f.release();
@@ -648,7 +629,7 @@ for (const engine of ['claude', 'pi'] as const)
             f.session.send('Create only the reviewed local edit; do not integrate it.'),
           );
           expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-            stopReason: 'needs_decision',
+            stopReason: 'stop',
           });
           expect(f.starts.size).toBe(1);
           expect(f.writes).toEqual([f.first.target.path]);
@@ -663,17 +644,13 @@ for (const engine of ['claude', 'pi'] as const)
             (message) => message.role === 'tool' && message.name === LOCODE_API_DELEGATE_TOOL_NAME,
           )!;
           expect(receipt.metadata).toMatchObject({
-            isError: true,
-            errorCode: 'LOCODE_API_WORKFLOW_INCOMPLETE',
             data: {
               applicationId: f.first.applicationId,
               generation: f.first.generation,
               moduleId: f.first.moduleId,
               fileId: f.first.target.fileId,
               targetPath: f.first.target.path,
-              submission: 1,
-              validationPassed: false,
-              diffCompleted: false,
+              submitted: true,
               nativeSaved: false,
               runtimeAcceptance: 'unverified',
             },
@@ -682,12 +659,9 @@ for (const engine of ['claude', 'pi'] as const)
           expect(pendingBefore.items).toHaveLength(1);
           expect(pendingBefore.items[0]).toMatchObject({
             path: f.first.target.path,
-            status: 'blocked',
+            status: 'pending',
           });
-          expect(pendingBefore.items[0]!.verification).toMatchObject({
-            unavailable: true,
-            saved: false,
-          });
+          expect(pendingBefore.items[0]!.verification?.saved).not.toBe(true);
           expect(pendingBefore.settled).not.toBe(true);
           expect(pendingBefore.objective).toContain(JSON.stringify(f.first));
           const deliveredSnapshot = await f.workspace.readTextWithMetadata(f.first.target.path);
@@ -725,7 +699,6 @@ for (const engine of ['claude', 'pi'] as const)
           const resumeRequests: Array<Parameters<ModelAdapter['stream']>[0]> = [];
           let resumedChildStarts = 0;
           const resumeCalls = [
-            [{ name: 'mcp__locode_api__context', input: {} }],
             ...(fault === 'unchanged'
               ? []
               : [[{ name: LOCODE_API_DELEGATE_TOOL_NAME, input: { work_order: f.first } }]]),
@@ -783,11 +756,10 @@ for (const engine of ['claude', 'pi'] as const)
             stopReason: 'stop',
           });
           expect(
-            recovered.find(
-              (event) =>
-                event.type === 'tool_result' && event.toolName === 'mcp__locode_api__context',
+            resumeRequests.every(
+              (request) => !request.tools.some((tool) => tool.name === 'mcp__locode_api__context'),
             ),
-          ).toMatchObject({ isError: true, errorCode: 'LOCODE_API_WORK_ORDER_MISMATCH' });
+          ).toBe(true);
           if (fault !== 'unchanged') {
             expect(
               recovered.find(

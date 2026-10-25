@@ -83,12 +83,28 @@ test('query refuses implicit columns, cross-resource fields and unsafe identifie
 });
 
 test('query refuses unbounded paging, composite identities and ambiguous filter roles', () => {
-  for (const pageSize of [0, -1, 201, 1.5, NaN, Infinity])
+  for (const pageSize of [0, -1, 1.5, NaN, Infinity])
     assert.throws(() => generateOntologyQueryDraft(model(), { ...options, pageSize }));
   const composite = model();
   composite.objects[0]!.key.properties.push('owner');
   assert.throws(() => generateOntologyQueryDraft(composite, options));
   assert.throws(() => generateOntologyQueryDraft(model(), { ...options, timeProperty: 'owner' }));
+});
+
+test('query generation preserves an explicit larger projection and page size', () => {
+  const definition = model();
+  const properties = Array.from({ length: 101 }, (_, index) => `field${index}`);
+  definition.objects[0]!.properties.push(
+    ...properties.map((id) => ({
+      id,
+      displayName: id,
+      type: 'string',
+      source: { ...source, kind: 'column', column: id },
+    })),
+  );
+  const result = generateOntologyQueryDraft(definition, { ...options, properties, pageSize: 201 });
+  assert.equal(result.config.limit, 201);
+  assert.ok(result.config.querySql.includes('field100 as ontocol100'));
 });
 
 test('both query tool names load reviewed definitions twice and reject malformed options before IO', async () => {

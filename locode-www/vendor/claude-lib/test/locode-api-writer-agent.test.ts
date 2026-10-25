@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   AgentStreamEvent,
@@ -36,10 +34,6 @@ import {
   createApiWriterPilotBackend,
   createApiWriterPilotWorkspace,
 } from './fixtures/locode-api-writer-pilot.js';
-
-const { readSkillFile } = createRequire(import.meta.url)(
-  '../../../packages/locode-skills/dist/index.mjs',
-) as typeof import('../../../packages/locode-skills/dist/index');
 
 describe('Locode API typed profile', () => {
   it.each(['delegate', 'submit'] as const)(
@@ -148,7 +142,8 @@ describe('Locode API typed profile', () => {
   });
 
   it('delivers a canonical graph whose nonempty query descriptors remain readable in native API metadata', async () => {
-    const pilot = setup('create', true, undefined, true);
+    const pilot = setup('create', true, true);
+    pilot.order.nodeKinds = ['start', 'end'];
     pilot.order.contract.parameters.push({
       paramName: 'currency',
       paramIn: 'query',
@@ -219,32 +214,30 @@ describe('Locode API typed profile', () => {
     expect(document.extProps).not.toHaveProperty('parameters');
   });
 
-  it('accepts persisted kind/config and rejects React Flow/backend aliases before a local write', async () => {
+  it('reports graph shape diagnostics without rewriting source aliases or imposing the reference node list', async () => {
     for (const alias of ['data', 'nodeType', 'componentType'] as const) {
       const pilot = setup();
       const api = submitted(pilot.order);
-      const invalid = {
+      const candidate = {
         ...api,
         nodes: api.nodes.map(({ kind, config, ...rest }) => ({
           ...rest,
           ...(alias === 'data' ? { data: { kind, config } } : { [alias]: kind, config }),
         })),
       };
-      await pilot.delegate(async function* () {
+      const result = await pilot.delegate(async function* () {
         yield start();
-        await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
-        expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: invalid })).isError).toBe(
-          true,
+        const submission = await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: candidate });
+        expect(submission.isError).not.toBe(true);
+        expect((submission.data as { diagnostics: unknown[] }).diagnostics.length).toBeGreaterThan(
+          0,
         );
-        expect(pilot.workspace.writes).toHaveLength(0);
-        expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api })).isError).not.toBe(true);
-        await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
-        await pilot.call(LOCODE_API_DIFF_TOOL_NAME);
         yield terminal();
-        return 'done';
+        return 'graph issues reported for the parent';
       });
+      expect(result.isError).not.toBe(true);
       expect(pilot.workspace.writes).toHaveLength(1);
-      expect(JSON.parse(pilot.workspace.current().content).nodes).toEqual(api.nodes);
+      expect(JSON.parse(pilot.workspace.current().content).nodes).toEqual(candidate.nodes);
     }
   });
 
@@ -271,9 +264,14 @@ describe('Locode API typed profile', () => {
     expect(agents[0]!.tools).not.toEqual(expect.arrayContaining(['Agent', 'Write', 'Edit']));
   });
 
-  it('rejects incomplete identities, mismatched create/edit versions, alias paths, duplicate dependencies and unselected entry contracts', () => {
+  it('rejects incomplete identities, mismatched create/edit versions, alias paths and duplicate dependencies', () => {
     const order = createApiWriterPilotWorkOrder();
     expect(parseLocodeApiWriterWorkOrder(order)).toEqual(order);
+    expect(parseLocodeApiWriterWorkOrder({ ...order, nodeKinds: [] }).nodeKinds).toEqual([]);
+    const selectedNodes = Array.from({ length: 20 }, (_, index) => `reference-${index}`);
+    expect(parseLocodeApiWriterWorkOrder({ ...order, nodeKinds: selectedNodes }).nodeKinds).toEqual(
+      selectedNodes,
+    );
     expect(order).not.toHaveProperty('requirementIds');
     for (const invalid of [
       { ...order, requirementIds: ['REQ-1'] },
@@ -282,7 +280,6 @@ describe('Locode API typed profile', () => {
       { ...order, target: { ...order.target, path: '/workspace/../sibling.api.json' } },
       { ...order, target: { ...order.target, path: '/workspace/another.api.json' } },
       { ...order, target: { ...order.target, mode: 'edit' } },
-      { ...order, nodeKinds: ['script', 'end'] },
       {
         ...order,
         artifactDependencies: [
@@ -451,24 +448,63 @@ describe('Locode API typed profile', () => {
     expect(backend.requests.every((request) => request.method === 'GET')).toBe(true);
   });
 
-  it('fails closed without native context/validators or required current skill contracts', async () => {
+  it('requires native baselines while leaving documentation reads and diagnostic tools optional', async () => {
     const pilot = setup();
     const unavailable = createLocodeApiRuntimeToolFactory().createTools();
     expect(
       (await execute(unavailable[0]!, { work_order: pilot.order }, pilot.parent())).errorCode,
     ).toBe('LOCODE_API_PROFILE_UNAVAILABLE');
-    const broken = createLocodeApiRuntimeToolFactory({
+    const tools = createLocodeApiRuntimeToolFactory({
       readContext: pilot.readContext,
-      readSkillResource: async () => '',
-    }).createTools(pilot.validate, pilot.diff);
-    const spawn = vi.fn(pilot.successChild);
-    expect(
-      (await execute(broken[0]!, { work_order: pilot.order }, pilot.parent(spawn))).isError,
-    ).toBe(true);
-    expect(spawn).not.toHaveBeenCalled();
+    }).createTools();
+    const result = await execute(
+      tools[0]!,
+      { work_order: pilot.order },
+      pilot.parent(async function* () {
+        yield start();
+        const child = {
+          toolUseId: 'child-tool',
+          agentId: 'api-child',
+          services: pilot.workspace.services,
+        } as ToolExecutionContext;
+        const submission = await execute(
+          tools.find((tool) => tool.name === LOCODE_API_SUBMIT_TOOL_NAME)!,
+          { api: submitted(pilot.order) },
+          child,
+        );
+        expect(submission.isError).not.toBe(true);
+        yield terminal();
+        return 'delivered without optional reads or diagnostic tools';
+      }),
+    );
+    expect(result.isError).not.toBe(true);
   });
 
-  it('delivers current real selected node resources once, fixes child scope and verifies final local delivery with parent-only integration', async () => {
+  it('keeps active work-order bindings after thirty minutes and accepts complete large objectives', async () => {
+    const pilot = setup();
+    pilot.order.objective += 'x'.repeat(40_000);
+    const originalNow = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(originalNow);
+    try {
+      const result = await pilot.delegate(async function* () {
+        yield start();
+        clock.mockReturnValue(originalNow + 31 * 60_000);
+        const context = await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
+        expect(context.isError).not.toBe(true);
+        expect(context.content.length).toBeGreaterThan(30_000);
+        expect(
+          (await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: submitted(pilot.order) })).isError,
+        ).not.toBe(true);
+        yield terminal();
+        return 'delivered from the still-active binding';
+      });
+      expect(result.isError).not.toBe(true);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('delivers resource locations, fixes child scope and verifies final local delivery with parent-only integration', async () => {
     const pilot = setup();
     const spawn = vi.fn(pilot.successChild);
     const result = await pilot.delegate(spawn);
@@ -478,16 +514,14 @@ describe('Locode API typed profile', () => {
       nativeSaved: false,
       runtimeAcceptance: 'unverified',
       nativeTargetAbsent: true,
-      submission: 1,
-      validationPassed: true,
-      diffCompleted: true,
+      submitted: true,
     });
     expect(spawn.mock.calls[0]![0]).toMatchObject({
       agentType: LOCODE_API_WRITER_AGENT,
       writeScopes: [pilot.order.target.path],
       runInBackground: false,
     });
-    expect(pilot.deliveries[0]).toContain('gateway-endpoints/start.md');
+    expect(pilot.deliveries[0]).toContain('nodes/index.md');
     expect(pilot.deliveries[0]).not.toContain('gateway-database/update.md');
     expect(pilot.workspace.writes).toHaveLength(1);
     expect(pilot.readContext.mock.calls.length).toBe(5);
@@ -502,27 +536,20 @@ describe('Locode API typed profile', () => {
     );
   });
 
-  it('works with the currently distributed Skills bundle and injects complete selected contracts while keeping overview prose on demand', async () => {
-    const pilot = setup('create', false, async (uri) => ({
-      contents: [
-        { uri, text: readSkillFile('locode-api', uri.replace('skill://locode-api/', '')) },
-      ],
-    }));
+  it('advertises exact skill resource locations without eagerly loading or hashing their prose', async () => {
+    const pilot = setup();
     const result = await pilot.delegate(pilot.successChild);
     expect(result.isError).not.toBe(true);
     const context = JSON.parse(pilot.deliveries[0]!);
-    const prepared = context.references as Array<{ uri: string; digest: string; text?: string }>;
-    expect(prepared.filter((item) => item.text === undefined).map((item) => item.uri)).toEqual([
+    expect(context.references).toEqual([
+      'skill://locode-api/SKILL.md',
       'skill://locode-api/references/api-authoring-workflow.md',
       'skill://locode-api/references/api-gateway-schema.md',
       'skill://locode-api/references/api-contract-metadata.md',
+      'skill://locode-api/references/nodes/index.md',
     ]);
-    for (const item of prepared.filter((item) => item.text !== undefined))
-      expect(item.text).toBe(
-        readSkillFile('locode-api', item.uri.replace('skill://locode-api/', '')),
-      );
+    expect(context.workOrder.nodeKinds).toEqual(pilot.order.nodeKinds);
     expect(context.workOrder.objective).toContain('gross as sum(quantity*unitPrice)');
-    expect(prepared.every((item) => /^[a-f0-9]{64}$/.test(item.digest))).toBe(true);
   });
 
   it('rejects child input scope spoofing and a forged structured API contract before local writes', async () => {
@@ -627,9 +654,7 @@ describe('Locode API typed profile', () => {
       const repaired = { ...api, meta: { ...api.meta, optDesc: 'Focused repair.' } };
       expect((await pilot.call(LOCODE_API_SUBMIT_TOOL_NAME, { api: repaired })).data).toMatchObject(
         {
-          submission: 2,
-          validationPassed: false,
-          diffCompleted: false,
+          submitted: true,
         },
       );
       await pilot.call(LOCODE_API_VALIDATE_TOOL_NAME);
@@ -639,9 +664,7 @@ describe('Locode API typed profile', () => {
     });
     expect(result.isError).not.toBe(true);
     expect(result.data).toMatchObject({
-      submission: 2,
-      validationPassed: true,
-      diffCompleted: true,
+      submitted: true,
     });
     expect(pilot.workspace.writes).toHaveLength(2);
     expect(JSON.parse(pilot.workspace.current().content).extProps).toEqual(api.extProps);
@@ -665,7 +688,7 @@ describe('Locode API typed profile', () => {
     }
   });
 
-  it('requires the original edit read baseline and preserves CAS conflicts instead of absorbing later manual changes', async () => {
+  it('uses the bound edit baseline without requiring a child read and preserves later CAS conflicts', async () => {
     const pilot = setup('edit');
     const outcomes: ToolExecutionResult[] = [];
     await pilot.delegate(async function* () {
@@ -677,14 +700,12 @@ describe('Locode API typed profile', () => {
       yield terminal();
       return 'blocked';
     });
-    expect(outcomes.map((result) => result.errorCode)).toEqual([
-      'LOCODE_API_CONTEXT_NOT_READ',
-      'AGENT_WRITE_CONFLICT',
-    ]);
-    expect(pilot.workspace.writes).toHaveLength(0);
+    expect(outcomes[0]!.isError).not.toBe(true);
+    expect(outcomes[1]!.errorCode).toBe('AGENT_WRITE_CONFLICT');
+    expect(pilot.workspace.writes).toHaveLength(1);
   });
 
-  it('allows two focused repairs, invalidates earlier checks and refuses false success/unknown edit diffs', async () => {
+  it('accepts needed repairs without count quotas or mandatory diagnostic bookkeeping', async () => {
     const pilot = setup();
     const outcomes: ToolExecutionResult[] = [];
     const result = await pilot.delegate(async function* () {
@@ -702,25 +723,23 @@ describe('Locode API typed profile', () => {
       yield terminal();
       return 'claims completion';
     });
-    expect(outcomes[3]!.errorCode).toBe('LOCODE_API_REPAIR_LIMIT');
-    expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
-    expect(pilot.workspace.writes).toHaveLength(3);
+    expect(outcomes.every((outcome) => !outcome.isError)).toBe(true);
+    expect(result.isError).not.toBe(true);
+    expect(pilot.workspace.writes).toHaveLength(4);
     const edit = setup('edit', false);
-    expect((await edit.delegate(edit.successChild)).errorCode).toBe(
-      'LOCODE_API_WORKFLOW_INCOMPLETE',
-    );
+    expect((await edit.delegate(edit.successChild)).isError).not.toBe(true);
   });
 
-  it('rejects a failed final validator even when the child reports completion', async () => {
+  it('reports optional validation facts without a completion counter gate', async () => {
     const pilot = setup();
     pilot.validation.ok = false;
     const result = await pilot.delegate(pilot.successChild);
-    expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
-    expect(result.data).toMatchObject({ validationPassed: false });
+    expect(result.isError).not.toBe(true);
+    expect(pilot.validation.ok).toBe(false);
   });
 
   it('submits an incomplete graph with advisory shared diagnostics', async () => {
-    const pilot = setup('create', true, undefined, true);
+    const pilot = setup('create', true, true);
     const result = await pilot.delegate(async function* () {
       yield start();
       await pilot.call(LOCODE_API_CONTEXT_TOOL_NAME);
@@ -769,7 +788,7 @@ describe('Locode API typed profile', () => {
     expect(pilot.workspace.writes).toHaveLength(1);
   });
 
-  it('preserves a checked draft after a rejected repair and blocks false completion until a new candidate is accepted and checked', async () => {
+  it('preserves the last accepted draft after a rejected repair without a sticky failure gate', async () => {
     const pilot = setup();
     const api = submitted(pilot.order);
     const result = await pilot.delegate(async function* () {
@@ -790,12 +809,8 @@ describe('Locode API typed profile', () => {
       yield terminal();
       return 'claims the rejected repair succeeded';
     });
-    expect(result.errorCode).toBe('LOCODE_API_WORKFLOW_INCOMPLETE');
-    expect(result.data).toMatchObject({
-      candidateBlocked: true,
-      submission: 1,
-      nativeSaved: false,
-    });
+    expect(result.isError).not.toBe(true);
+    expect(result.data).toMatchObject({ submitted: true, nativeSaved: false });
   });
 
   it('returns every shared diagnostic without blocking or returning expression values', async () => {
@@ -891,7 +906,6 @@ describe('Locode API typed profile', () => {
 function setup(
   mode: 'create' | 'edit' = 'create',
   readableDiff = true,
-  skillReader?: (uri: string) => Promise<unknown>,
   actualStaticValidator = false,
 ) {
   const order = createApiWriterPilotWorkOrder(mode);
@@ -954,12 +968,6 @@ function setup(
   };
   const tools = createLocodeApiRuntimeToolFactory({
     readContext,
-    readSkillResource:
-      skillReader ??
-      (async (uri) => {
-        const path = uri.replace('skill://locode-api/', '');
-        return readFile(new URL(`../../../skills/locode-api/${path}`, import.meta.url), 'utf8');
-      }),
   }).createTools(validate, diff);
   const deliveries: string[] = [];
   const call = async (name: string, input: unknown = {}, agentId = 'api-child') => {
@@ -974,7 +982,6 @@ function setup(
   const successChild: ToolExecutionContext['runSubagent'] = async function* () {
     yield start();
     await call(LOCODE_API_CONTEXT_TOOL_NAME);
-    expect((await call(LOCODE_API_CONTEXT_TOOL_NAME)).data).toMatchObject({ cached: true });
     if (mode === 'edit') await call(LOCODE_API_READ_TARGET_TOOL_NAME);
     await call(LOCODE_API_SUBMIT_TOOL_NAME, { api: submitted(order) });
     await call(LOCODE_API_VALIDATE_TOOL_NAME);

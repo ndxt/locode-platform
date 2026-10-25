@@ -8,9 +8,9 @@ const scriptPath = path.resolve(here, '../../../../scripts/check-dde-operator-ma
 const repoRoot = path.resolve(here, '../../../..');
 
 describe('DDE operator manifest alignment', () => {
-  it('is up to date with no drift between backend, gateway, fixtures and prompt', () => {
+  it('is up to date with no drift between backend, gateway and fixtures', () => {
     // 直接运行校验脚本：manifest 漂移时脚本以非零退出，execFileSync 抛错使测试失败，
-    // 从而把四源对齐纳入 vitest 红线。
+    // 检查真正参与注册、生成与运行验证的三个来源。
     const output = execFileSync('node', [scriptPath], {
       encoding: 'utf8',
       cwd: repoRoot,

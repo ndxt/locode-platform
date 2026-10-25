@@ -1,6 +1,6 @@
 # Standalone workflow definitions
 
-For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` alongside its owning business pages/APIs/metadata, not a root technical-layer `flow/` folder unless requested. Web files use `fileType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
+For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` in the existing project/user layout; reuse the required pages/APIs/metadata rather than creating a fixed set. Web files use `fileType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
 
 Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The structural approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
 Its module/page/participant-role placeholders are not live identities. Replace them from current
@@ -27,9 +27,9 @@ After saving, verify IDs, page/action references and all required branches again
 
 Ordinary operation nodes have at most one outgoing edge. Preserve operation bindings and add a routing node for conditional outcomes; see `workflow-nodes/route.md`. Start and end follow their entry/exit restrictions.
 
-Before submitting a new definition, read `layout-workflow.md` and run `flow_layout` with explicit
-`operation: "rearrange"`, `scope: { "type": "all" }` on the completed topology. Numeric x/y values
-alone do not establish a usable layout. Preserve returned layout and protection metadata, inspect
-quality diagnostics, then validate/diff/stage/commit within the creation task and independently
-read back. Existing flow improvements default to protected candidate previews, with application
-only in the user's authorized scope. Ordinary property edits retain saved geometry.
+For requested automatic layout or missing useful geometry, use `layout-workflow.md` and the
+available `flow_layout` candidate. A valid authored layout needs no extra layout call. Inspect its
+quality without removing business branches, then save through the active workspace/transaction
+channel; validation/diff are optional diagnostics. Existing drawings preserve protected/manual
+geometry unless the requested change covers it. A layout candidate does not itself prove saving
+or process execution.

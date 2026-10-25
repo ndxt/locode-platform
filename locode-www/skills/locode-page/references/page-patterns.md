@@ -94,17 +94,15 @@ Required behavior:
 
 ## Template and writer handoff
 
-For standard backend list/form/detail generation, prepare a compact spec for
+For standard backend list/form/detail generation, an optional compact spec can use
 `scripts/generate-page-template.mjs`. Select actual fields, APIs, operations, primary key and
 route/dialog mode; let the script own the canonical shell and common behavior. Extend it with
 only the recipes needed for the requested page. Complete examples are final comparison anchors.
 
-In Web mode, use the platform's existing `mcp__locode_page__delegate` and `locode-page-writer`
-when available. The parent supplies one typed work order from real requirements, APIs and the
-selected model if any. The writer consumes its bound context, submits one page, validates and
-diffs; the parent reviews and commits through the existing artifact/workspace workflow. Report
-unavailable delegation as a chain-acceptance limitation; ordinary non-delegated page work may
-still use the same output pattern.
+In Web mode, the existing `mcp__locode_page__delegate` / `locode-page-writer` is an optional route. The parent supplies one typed work order from real requirements, APIs and the
+selected model if any. The writer consumes its bound context, submits its page; the parent checks the needed evidence and uses the actual save channel.
+Validation/diff are optional diagnostics, not success tokens. Ordinary non-delegated work does not
+become incomplete merely because a writer was unavailable.
 
 Standalone creation and local editing remain supported without delegation or a model. When using
 the writer for an edit, use edit mode with the current target as baseline and preserve unrelated

@@ -377,7 +377,6 @@ export async function allocateDatabasePlanningTargets(
     });
   batch.items.push(...migrated);
   batch.scopes = batch.scopes.map((scope) => ({ ...scope, targets: replacePaths(scope.targets) }));
-  batch.settled = false;
   reconcileBatchDependencies(batch);
   assertBatchScope(batch);
   const changedDependents = original.items

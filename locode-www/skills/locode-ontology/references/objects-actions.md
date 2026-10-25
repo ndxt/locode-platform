@@ -40,7 +40,7 @@ does not itself grant access or execution permission.
 
 Example: stage5 has flowInfo keyed by FLOW_INST_ID, flowTask keyed by NODE_INST_ID and operationLog keyed by LOG_ID. Tasks and logs reference the flow projection; an operation may have no NODE_INST_ID. These are integration projections, not invented application/leave entities. The three sync/append templates perform writes and do not establish a formal approval lifecycle.
 
-The authoritative machine-readable format is `locode-www/packages/schema/contracts/ontology/ontology-schema-v1.json`, exported with the shared validator as `@shenbi/schema/ontology`. Retrieve this bundled contract with `ontology_schema` before authoring; it does not request a backend Schema. The IDE, ShenBi tools and standalone Skill CLI execute the same TypeScript document rules. Its `x-diagnostic-severity` and `x-diagnostic-code` annotations identify technical tracking checks that require review rather than block requirements design. Do not maintain a second handwritten schema or validator. If the shared contract is unavailable, report document validation pending.
+The authoritative machine-readable format is `locode-www/packages/schema/contracts/ontology/ontology-schema-v1.json`, exported with the shared validator as `@shenbi/schema/ontology`. Consult this bundled contract with `ontology_schema` when the current contract is missing or unclear; it does not request a backend Schema. The IDE, ShenBi tools and standalone Skill CLI execute the same TypeScript document rules. Its `x-diagnostic-severity` and `x-diagnostic-code` annotations identify technical tracking checks that require review rather than block requirements design. Do not maintain a second handwritten schema or validator. If the shared contract is unavailable, report document validation pending.
 
 ## Incremental model editing
 
@@ -73,9 +73,6 @@ Keep storage fileId separate from the schema's semantic ontologyId; do not add r
 `definition` wrapper to carry it. Resolve storage identity using
 `skill://locode/references/artifact-identity.md`. Existing path edits retain that identity.
 
-When creating or updating an ontology document from a requirement document, do not emit the
-whole model in one huge Write/Edit call. Write the document skeleton (objects with stable semantic
-identifiers and names) first, then add properties, actions, relations, and states through several
-targeted edits. Keep each tool call payload small: streamed JSON arguments of many thousands of
-characters are frequently corrupted before they reach the platform, and a corrupted call is
-rejected without executing.
+For a large model, incremental skeleton/property/action/relation edits can reduce payload size.
+Choose useful batches within actual transport limits; a valid complete model does not require that
+fixed sequence. Report real parse/transport errors without asserting that all large calls corrupt.

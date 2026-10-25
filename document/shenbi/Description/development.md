@@ -27,7 +27,7 @@
 
 ## 校验命令
 
-在 locode-www：`pnpm skills:check`、`node skills/locode/scripts/validate-skill-content.mjs skills`、`pnpm --filter @locode2/skills test`。组件/Gateway/Flow contract 改动再运行 `pnpm skills:check-contracts`，算子四源同步另执行 `pnpm dde:operators:check`。
+在 locode-www：`pnpm skills:check`、`node skills/locode/scripts/validate-skill-content.mjs skills`、`pnpm --filter @locode2/skills test`。组件/Gateway/Flow contract 改动再运行 `pnpm skills:check-contracts`，算子注册、合同与执行fixture对齐另执行 `pnpm dde:operators:check`；AI节点参考从合同生成，不再维护独立手写描述清单。
 
 在 vendor/claude-lib：拥有包的 `pnpm ... check/test`，跨公开入口另做 `check:browser`、构建与 `test:exports`。MCP 入口改动检查内部 `@local/claude-code-agent-locode-mcp` 与公开 `@locode2/mcp`；client 配置检查 `apps/preview/src/locode/codex-mcp-setup.ts` 及测试。重建与测试不要并跑会清理的 dist。
 

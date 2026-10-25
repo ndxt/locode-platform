@@ -285,8 +285,8 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         value: { type: 'string' },
-        length: { type: 'number', minimum: 1, maximum: 64, default: 22 },
-        count: { type: 'number', minimum: 1, maximum: 100, default: 1 },
+        length: { type: 'integer', minimum: 1, maximum: 64, default: 22 },
+        count: { type: 'integer', minimum: 1, default: 1 },
       },
       required: ['value'],
       additionalProperties: false,
@@ -417,7 +417,6 @@ const LOCODE_BASE_TOOLS: Array<{
         storedKeyExpression: { type: 'string', minLength: 1, maxLength: 1024 },
         candidateIds: {
           type: 'array',
-          maxItems: 20,
           uniqueItems: true,
           items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
         },
@@ -440,7 +439,7 @@ const LOCODE_BASE_TOOLS: Array<{
             objectId: { type: 'string', minLength: 1 },
             ownerProperty: { type: 'string', minLength: 1 },
             timeProperty: { type: 'string', minLength: 1 },
-            pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+            pageSize: { type: 'integer', minimum: 1 },
             api: {
               type: 'object',
               description:
@@ -456,7 +455,6 @@ const LOCODE_BASE_TOOLS: Array<{
             properties: {
               type: 'array',
               minItems: 1,
-              maxItems: 100,
               uniqueItems: true,
               items: { type: 'string', minLength: 1 },
             },
@@ -496,7 +494,6 @@ const LOCODE_BASE_TOOLS: Array<{
         moduleId: { type: 'string', minLength: 1 },
         candidateIds: {
           type: 'array',
-          maxItems: 20,
           uniqueItems: true,
           items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
         },
@@ -760,7 +757,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
     description:
-      'Preview or update metadata-column generation/reference behavior for one selected table. It reads and merges each current column before PUT, validates dictionary references, and writes only with confirmWrite:true. Requires locode and locode-db Skills before confirmed writes.',
+      'Preview or update metadata-column generation/reference behavior for one selected table. It reads and merges each current column before PUT, validates dictionary references, and writes only with confirmWrite:true.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -771,7 +768,6 @@ const LOCODE_BASE_TOOLS: Array<{
         updates: {
           type: 'array',
           minItems: 1,
-          maxItems: 100,
           items: {
             type: 'object',
             properties: {
@@ -1194,13 +1190,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use diagnostics and actual graph/metadata/page evidence when reviewing or amending artifacts. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), database tableDesign JSON (fileType: db, docType: tableDesign), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), database tableDesign JSON (fileType: db, docType: tableDesign), or react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
@@ -1233,7 +1229,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      "Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Body methods first read that version's canonical contract and check root type/required body; this is not full schema or business validation. executionAttempted/failurePhase distinguish preflight from execution. status is actual HTTP status or null without a response; businessCode/failureKind are separate. data is the original response body, not an invented success envelope. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.",
+      'Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Native components validate the actual input. executionAttempted/failurePhase distinguish local transport checks from execution. status is actual HTTP status or null without a response; businessCode/failureKind are separate. data is the original response body, not an invented success envelope. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1246,16 +1242,11 @@ const LOCODE_BASE_TOOLS: Array<{
             'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
         },
         query: { type: 'object' },
-        requestValidation: {
-          type: 'string',
-          enum: ['contract', 'negative-test'],
-          description:
-            'Default contract rejects a declared root body type mismatch before execution. Use negative-test only for an intentional invalid-input probe; diagnostics remain failed and authorization still applies. Missing declarations remain not-declared, never a passed check.',
-        },
         body: {
-          type: ['object', 'array', 'string', 'number', 'boolean', 'null'],
+          type: 'object',
+          additionalProperties: true,
           description:
-            'Raw JSON request value, serialized exactly once. Object example: {"body":{"value":1}}. Pass an object directly for an object API; use a string only when that API declares a text/string body, not to encode a JSON object. Strings remain JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',
+            'Optional JSON object request body. Example: {"body":{"value":1,"rows":[{"id":1}]}}. Pass the object directly; omit body when unused. Arrays may be nested in object fields. Top-level arrays, strings, numbers, booleans and null are unsupported. Native components validate business fields.',
         },
       },
       required: ['fileId'],
@@ -1353,7 +1344,6 @@ const LOCODE_BASE_TOOLS: Array<{
         changes: {
           type: 'array',
           minItems: 1,
-          maxItems: 100,
           items: {
             type: 'object',
             properties: {
@@ -1662,10 +1652,6 @@ function artifactBatchInputSchema(): ToolInputSchema {
             },
             source: { type: 'string' },
             modules: { type: 'object', additionalProperties: { type: 'string' } },
-            codePageUseCase: {
-              type: 'string',
-              enum: ['explicit-user-confirmed', 'json-impractical'],
-            },
             deviationReason: { type: 'string' },
           },
           required: ['fileType'],
@@ -1729,18 +1715,12 @@ function withExternalLocalFiles(schema: ToolInputSchema): ToolInputSchema {
       localFiles: {
         type: 'array',
         minItems: 1,
-        maxItems: 20,
         description:
           'Local Locode files below LOCODE_MCP_LOCAL_ARTIFACT_ROOT. Use this instead of artifacts when a client cannot reliably transmit a large JSON tool argument.',
         items: {
           type: 'object',
           properties: {
             path: { type: 'string', minLength: 1 },
-            codePageUseCase: {
-              type: 'string',
-              enum: ['explicit-user-confirmed', 'json-impractical'],
-              description: 'Required for .page.tsx files.',
-            },
           },
           required: ['path'],
           additionalProperties: false,
@@ -1792,7 +1772,6 @@ function menuBatchInputSchema(): ToolInputSchema {
       operations: {
         type: 'array',
         minItems: 1,
-        maxItems: 100,
         items: {
           type: 'object',
           properties: {

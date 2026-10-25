@@ -25,7 +25,6 @@ import {
 const readySkills = () => ({
   list: () => [],
   read: () => 'isolated Skill fixture',
-  readSkills: new Set(['locode', 'locode-api']),
 });
 
 function fixture(order = createApiWriterPilotWorkOrder()) {
@@ -65,10 +64,9 @@ async function runRuntime(
   return step.value;
 }
 
-test('actual SDK and Browser RuntimeTool share native checks, authoring result, exact schema and Skill gate', async () => {
+test('actual SDK and Browser RuntimeTool share native checks, authoring result, exact schema without a Skill-read gate', async () => {
   const { order, backend, service } = fixture();
   const provider = readySkills();
-  provider.readSkills.clear();
   const forbiddenHostHook = () => {
     throw new Error('Readonly skeleton must not prepare or reconcile drafts');
   };
@@ -99,20 +97,6 @@ test('actual SDK and Browser RuntimeTool share native checks, authoring result, 
       observationMode: 'always',
     });
     assert.ok(locodeToolSearchTerms(tool.name).includes('接口骨架'));
-    const blockedBrowser = await runRuntime(tool, input);
-    const blockedSdk = await client.callTool({ name: tool.name, arguments: input });
-    assert.equal(blockedBrowser.isError, true);
-    assert.equal(blockedSdk.isError, true);
-    assert.equal((blockedBrowser.data as any).issues[0].code, 'LOCODE_SKILL_REQUIRED');
-    assert.deepEqual(backend.requests, []);
-    for (const name of ['locode', 'locode-api']) {
-      provider.readSkills.add(name);
-      const read = await client.callTool({
-        name: resolveLocodeToolWireName(LOCODE_SKILL_READ_TOOL_NAME),
-        arguments: { name },
-      });
-      assert.equal(read.isError, undefined);
-    }
     const browserResult = await runRuntime(tool, input);
     const sdkResult = await client.callTool({ name: tool.name, arguments: input });
     assert.equal(browserResult.isError, undefined);

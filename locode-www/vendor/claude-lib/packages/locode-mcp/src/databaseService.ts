@@ -254,7 +254,7 @@ export class LocodeDatabaseService {
   ): Promise<LocodeDictionaryListResult> {
     const application = await this.options.getApplicationInfo();
     const pageNo = positiveInteger(input.pageNo, 1);
-    const pageSize = Math.min(500, positiveInteger(input.pageSize, 100));
+    const pageSize = positiveInteger(input.pageSize, 100);
     const payload = await this.options.client.request<unknown>('/res/dict', {
       query: {
         ...(application.topUnit ? { topUnit: application.topUnit } : {}),
@@ -1968,7 +1968,6 @@ function normalizeMetadataColumnUpdates(value: unknown): NormalizedMetadataColum
   if (!Array.isArray(value) || value.length === 0) {
     throw new Error('updates must contain at least one metadata-column update.');
   }
-  if (value.length > 100) throw new Error('updates cannot contain more than 100 items.');
   const seen = new Set<string>();
   return value.map((candidate, index) => {
     if (!isRecord(candidate)) throw new Error(`updates[${index}] must be an object.`);

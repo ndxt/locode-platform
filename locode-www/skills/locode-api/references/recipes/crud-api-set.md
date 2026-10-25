@@ -1,8 +1,9 @@
 # CRUD API Set Recipe
 
-Use this when generating or reviewing the API files used by one list/form/detail page set.
+Use when a CRUD set is needed. Reuse existing APIs and omit unrequested roles; this is not a
+mandatory four-document set for every API task.
 
-## Required documents
+## Common roles
 
 | File role      | HTTP     | Path pattern         | Preferred node                                       | Page consumer                           |
 | -------------- | -------- | -------------------- | ---------------------------------------------------- | --------------------------------------- |
@@ -13,7 +14,7 @@ Use this when generating or reviewing the API files used by one list/form/detail
 
 ## Consistency rules
 
-- All four API document ids must be actual target ids.
+- Each referenced API document id is an actual target id.
 - `query.config.tableId` and `update.config.tableId` must reference the same metadata table id for ordinary single-table CRUD.
 - Metadata column `propertyName` is the runtime API field key. Pages, API `params`,
   `__request_params`, `__request_body`, response objects, detail primary key params, and `update.data`

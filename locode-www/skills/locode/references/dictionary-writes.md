@@ -17,12 +17,9 @@ from dictionary entries.
 2. Call `mcp__locode_dictionary__create` or `mcp__locode_dictionary__update` without
    `confirmWrite`. Review the derived tenant, normalized payload, entry diff, and application
    association plan.
-3. Satisfy the real session Skill gate before confirmation. An external stdio MCP session must call
-   `skill_read` for `locode`; an embedded Agent must load `locode` through its Skill provider.
-   Native installation or `skill_list` alone does not satisfy this gate.
-4. Confirm only the reviewed operation. Repeat the same call with `confirmWrite: true`; never add
+3. Confirm only the reviewed operation. Repeat the same call with `confirmWrite: true`; never add
    `topUnit`, `catalogStyle`, `dataStyle`, audit fields, or a different application association.
-5. Check `association.associated` or `association.alreadyAssociated` in the create result, then read
+4. Check `association.associated` or `association.alreadyAssociated` in the create result, then read
    the catalog again. Use the application's dictionary page or association API for the independent
    application-link check before using its code in metadata, APIs, or pages. `dictionary_list`
    proves tenant catalog visibility, not application association.
@@ -36,7 +33,7 @@ catalog creation and completes only the missing application association.
 ## Minimal Calls
 
 Preview a list dictionary, then repeat the identical input with `confirmWrite: true` only after
-review and Skill readiness:
+review within the existing task authorization:
 
 ```json
 {

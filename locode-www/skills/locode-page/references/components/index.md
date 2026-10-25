@@ -1,6 +1,6 @@
 # Page Component Index
 
-Read this index first. After deciding which components a page needs, read only the listed component contract files for those components.
+Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.
 
 Generated from `packages/schema/contracts/page`. Total components: 118.
 

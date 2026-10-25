@@ -260,19 +260,15 @@ export interface SubagentStore {
   deleteSession(sessionId: string): Promise<void>;
 }
 
-export const SUBAGENT_CONTEXT_MAX_BYTES = 16 * 1024;
 export const SUBAGENT_PARENT_RESULTS_MAX_BYTES = 12 * 1024;
 export const SUBAGENT_RESULT_PAGE_DEFAULT = 1024;
-export const SUBAGENT_RESULT_PAGE_MAX = 2048;
 
 export function subagentResultReadHint(runId: string): string {
   return `AgentWait ${JSON.stringify({ run_ids: [runId], result_offset: 0, result_limit: SUBAGENT_RESULT_PAGE_DEFAULT })}`;
 }
 
-const MAX_RECORDED_SUBAGENT_PATHS = 256;
-
 function appendUniquePath(paths: string[], value: string): void {
-  if (!value || paths.length >= MAX_RECORDED_SUBAGENT_PATHS || paths.includes(value)) return;
+  if (!value || paths.includes(value)) return;
   paths.push(value);
 }
 

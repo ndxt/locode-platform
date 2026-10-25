@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { readFile } from 'node:fs/promises';
 import { createPiAgentRuntime } from '../../../packages/agent-pi/src/runtime.js';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
@@ -49,13 +48,10 @@ const done = () =>
 function fixture() {
   const apiOrder = createApiWriterPilotWorkOrder();
   const backend = createApiWriterPilotBackend(apiOrder);
-  const readSkillResource = async (uri: string) =>
-    readFile(new URL(`../../../skills/${uri.slice('skill://'.length)}`, import.meta.url), 'utf8');
   const api = createLocodeApiRuntimeToolFactory({
     readContext: (order) => readLocodeApiWriterContext(backend.client, order.applicationId, order),
-    readSkillResource,
   });
-  const page = createLocodePageRuntimeToolFactory({ readSkillResource });
+  const page = createLocodePageRuntimeToolFactory();
   const check: RuntimeTool = {
     name: 'canonical-check',
     description: 'Unused canonical check; this probe reads bound context only.',

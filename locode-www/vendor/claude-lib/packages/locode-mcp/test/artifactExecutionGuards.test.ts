@@ -160,17 +160,6 @@ for (const [label, artifact, mutate, code] of [
     (value: LocodeArtifactInput) => (value.name = undefined),
     'ARTIFACT_NAME_REQUIRED',
   ],
-  [
-    'code page use case',
-    {
-      fileType: 'react-page',
-      name: 'Code page',
-      source: 'export default function Page() { return <div>Page</div>; }',
-      codePageUseCase: 'explicit-user-confirmed',
-    },
-    (value: LocodeArtifactInput) => (value.codePageUseCase = undefined),
-    'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED',
-  ],
 ] as const) {
   test(`static reuse detects a changed ${label} outside the content body`, async () => {
     const candidate = { ...artifact } as LocodeArtifactInput;

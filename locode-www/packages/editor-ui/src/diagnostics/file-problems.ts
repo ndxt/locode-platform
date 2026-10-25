@@ -82,15 +82,10 @@ export function pageFileProblems(
   file: FileProblemsPage['file'],
   snapshot: FileProblemsSnapshot,
   request: ReadFileProblemsRequest,
-  context: { scope: string; navigationVersion: number; opened: boolean; activated: boolean },
+  context: { scope: string; opened: boolean; activated: boolean },
 ): FileProblemsPage {
   const { report, source } = snapshot;
-  const reportVersion = problemsFingerprint([
-    context.scope,
-    context.navigationVersion,
-    file,
-    report,
-  ]);
+  const reportVersion = problemsFingerprint([context.scope, file, report]);
   const offset = request.offset ?? 0;
   const result: FileProblemsPage = {
     file,
@@ -110,12 +105,12 @@ export function pageFileProblems(
     return { ...result, status: 'stale', details: { reason: 'report-version-changed' } };
   }
   if (offset > report.issues.length) throw new Error('offset exceeds the report size.');
-  if (JSON.stringify(result).length > OUTPUT_BUDGET / 2) {
+  if (JSON.stringify(result).length > OUTPUT_BUDGET) {
     result.status = 'incomplete';
     result.details = { reason: 'report-metadata-exceeds-output-budget' };
   }
   const issues: FileProblem[] = [];
-  const end = Math.min(report.issues.length, offset + Math.min(request.limit ?? 20, 100));
+  const end = Math.min(report.issues.length, offset + (request.limit ?? 20));
   for (let index = offset; index < end; index++) {
     const candidate = report.issues[index]!;
     if (
@@ -180,7 +175,6 @@ export function createFileProblemsReader(
     let activated = false;
     const context = () => ({
       scope,
-      navigationVersion: host.getState().navigationVersion,
       opened,
       activated,
     });

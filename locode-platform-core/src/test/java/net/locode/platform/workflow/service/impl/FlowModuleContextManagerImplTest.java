@@ -153,6 +153,28 @@ class FlowModuleContextManagerImplTest {
     }
 
     @Test
+    void largeDefinitionAndDictionaryBatchesUseTheSameNativeVersionAndRowContracts() {
+        JSONArray roles = new JSONArray();
+        JSONArray ranks = new JSONArray();
+        for (int index = 0; index < 101; index++) {
+            roles.add(JSONObject.of("roleCode", "role-" + index, "roleName", "Role " + index));
+            ranks.add(JSONObject.of("dataCode", "rank-" + index, "dataValue", "Rank " + index));
+        }
+        JSONObject moduleInput = JSONObject.of("kind", "role", "entries", roles, "confirmWrite", true,
+            "expectedFingerprint", manager.readModuleContext("module").getString("fingerprint"));
+        JSONObject moduleResult = transaction.execute(status -> manager.updateModuleContext("module", moduleInput, "developer"));
+        Assertions.assertEquals(101, moduleResult.getJSONObject("after").getJSONArray("roles").size());
+        Assertions.assertEquals(101, jdbc.queryForObject("select count(*) from F_FLOW_ROLE_DEFINE where MODULE_ID='module'", Integer.class));
+        JSONObject dictionaryInput = JSONObject.of("kind", "rank", "entries", ranks, "confirmWrite", true,
+            "expectedFingerprint", dictionary("rank").getString("fingerprint"));
+        JSONObject dictionaryResult = transaction.execute(status -> manager.updateOrganizationDictionary("module", dictionaryInput));
+        Assertions.assertEquals(101, dictionaryResult.getJSONObject("after").getJSONArray("entries").size());
+        Assertions.assertEquals(101, jdbc.queryForObject("select count(*) from F_DATA_DICTIONARY where CATALOG_CODE='tenant-RT'", Integer.class));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateModuleContext("module", moduleInput, "developer"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.updateOrganizationDictionary("module", dictionaryInput));
+    }
+
+    @Test
     void commonEditsInvalidateSnapshotAndForeignOriginsUnknownFieldsDuplicateCodesAreRejected() {
         JSONObject before = manager.readModuleContext("module");
         jdbc.update("insert into F_FLOW_ROLE_DEFINE(MODULE_ID,ROLE_CODE,ROLE_NAME) values('common','owner','Owner')");

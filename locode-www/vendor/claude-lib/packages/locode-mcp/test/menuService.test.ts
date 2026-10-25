@@ -172,6 +172,35 @@ test('menu snapshot includes hidden O modules and exact long order without legac
   assert.equal(f.puts(), 0);
 });
 
+test('menu capacity applies to final native mutations rather than the authoring operation count', async () => {
+  const f = fixture();
+  const staged = await f.active.stageOperations(
+    Array.from({ length: 101 }, (_, index) => ({
+      action: 'update',
+      moduleId: 'menu',
+      moduleName: `Name ${index}`,
+    })),
+  );
+  assert.equal(staged.ok, true);
+  f.stageIds.push(staged.stageId!);
+  assert.equal((await f.active.commitStage(staged.stageId!)).status, 'completed');
+  const request = f.requests.find((entry) => entry.method === 'PUT')!.body!;
+  assert.deepEqual(request.updates, [{ moduleId: 'menu', moduleName: 'Name 100' }]);
+  const tooMany = fixture();
+  await assert.rejects(
+    () =>
+      tooMany.active.stageOperations(
+        Array.from({ length: 101 }, (_, index) => ({
+          action: 'create',
+          moduleId: `new-${index}`,
+          moduleName: `New ${index}`,
+        })),
+      ),
+    /100 mutations/,
+  );
+  assert.equal(tooMany.puts(), 0);
+});
+
 test('menu stage freezes full rows; single presence-patch PUT clears fields and preserves configuration', async () => {
   const f = fixture();
   const operations: LocodeMenuOperation[] = [

@@ -126,7 +126,6 @@ it('rejects invalid pagination and mixed read/mutation inputs before execution',
   const tool = createTodoWriteTool();
   for (const input of [
     { list: { kind: 'targets', limit: 0 } },
-    { list: { kind: 'targets', limit: 101 } },
     { list: { kind: 'targets', offset: -1 } },
     { list: { kind: 'targets', offset: 1.5 } },
     { list: { kind: 'unknown' } },

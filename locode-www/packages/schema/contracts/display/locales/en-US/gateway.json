@@ -1119,7 +1119,7 @@
     "displayNameKey": "Compare data"
   },
   "gateway/Gateway.Script": {
-    "description": "Use only when the developer explicitly requests creating or modifying a script. Prefer native operators by default and explain any capability gap first. Runs runOpt(bizModel) with Graal JavaScript or Python, reads actual Java datasets, and returns the current node's result.",
+    "description": "Prefer suitable native operators; use a script when custom logic is needed. Runs runOpt(bizModel) with Graal JavaScript or Python, reads actual Java datasets, and returns the current node's result.",
     "props/scriptType/description": "python | js",
     "props/scriptType/enum/string:\"python\"/label": "Python",
     "props/scriptType/enum/string:\"js\"/label": "JavaScript",

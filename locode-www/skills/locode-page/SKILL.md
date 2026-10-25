@@ -1,14 +1,14 @@
 ---
 name: locode-page
-description: Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. For visible backend/admin pages, use locode-page-theme after this skill by default to apply the admin page shell, panels, density, spacing, timelines, and visual hierarchy.
+description: Creates, reviews, and validates Locode PageSchema JSON files when an AI agent needs list pages, form pages, detail pages, dashboards, dialogs, nested Model components, page state, or page layout definitions. Use locode-page-theme when visual guidance is needed.
 ---
 
 # Locode Page
 
 Create and repair concrete PageSchema JSON. Keep structure and behavior here; use
-`locode-page-theme` for every visible backend/admin page after behavior is settled. Theme use is
-required even when the user did not ask for visual polish. JSON is the default; an explicit TSX
-request or a capability PageSchema cannot express follows the separate TSX workflow in `locode`.
+`locode-page-theme` when visual design or missing project conventions need it; a small behavior
+repair does not require a theme pass. JSON is a useful default; supported React/TSX is also available
+through `locode-react-page` without a reason token or separate approval.
 
 New pages default to PC when no surface is explicitly requested: `.page.json`, `fileType:"page"`,
 `surface:"page"`; do not ask merely to confirm this default. Explicit mobile-only work follows
@@ -28,9 +28,9 @@ existing target preserves its surface unless conversion is explicitly requested.
    records. Detail keys are required; shared create/edit keys stay optional for creation. Menu
    visibility does not establish entry permission.
 3. For new or restructured list/form/detail pages, read `references/page-patterns.md`. Standard
-   CRUD uses a compact spec with `scripts/generate-page-template.mjs`; the model selects fields,
+   CRUD can use a compact spec with `scripts/generate-page-template.mjs`; the model selects fields,
    APIs, operations, real primary key and route/dialog mode, while the generator owns the shell.
-   In Web mode use the existing `mcp__locode_page__delegate` / `locode-page-writer` when available;
+   In Web mode the existing `mcp__locode_page__delegate` / `locode-page-writer` is an option;
    read the writer handoff in `references/page-patterns.md` before delegating.
 4. Follow the conditional router below. Read only matching recipes and contracts for components
    actually used or changed. Use `references/recipes/index.md` or
@@ -47,7 +47,7 @@ existing target preserves its surface unless conversion is explicitly requested.
    do not replace a selected draft with published discovery. For a reviewed-model writer task,
    also follow the `modelBasis` handoff in `references/page-patterns.md`. Definition discovery or
    model approval does not authorize business execution or page publication.
-7. For visible backend/admin pages apply `locode-page-theme`, then validate structure and affected
+7. Apply project/theme guidance when useful, then check the changed structure and affected
    behavior as specified below.
 
 An explicit request to use the page writer also applies to local edits: use edit mode with the
@@ -117,7 +117,7 @@ Web uses `skill://locode-page/...`, not local filesystem paths or guessed resour
 
 ## Validation and delivery
 
-Use `references/checklist.md` and `references/validation-rules.md` to review the affected output,
+Use `references/checklist.md` or `references/validation-rules.md` for unresolved checks in the affected output,
 including deprecated props. Validate the actual current document, not only a template or a tool's
 success message. Check rendered labels, visible form echo, search/reset/paging, actual request and
 response mapping, and the relevant branch behavior. Preserve unverified or unmappable items as
@@ -125,13 +125,13 @@ explicit gaps; static validation is not runtime acceptance.
 
 - Web/browser-only/IndexedDB or virtual `/workspace`: never run local validators or invoke an
   Agent solely to run them. Inspect available documents and report manual checks accurately.
-- Local cwd with real output files: run
+- Local cwd with real output files: the available checker is
   `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>` and report its actual result.
 - If unsure, use Web mode. Required publish/runtime steps remain subject to their existing
   authorization; no validator result supplies that authority.
 
-Preserve validate/diff/stage/commit and independent saved-document readback in the existing
-artifact/workspace workflow. Batch entry repairs also require parameterized and ordinary opening,
+Use the actual workspace save or external stage/commit branch. Validate/diff are optional diagnostics;
+reuse observed save evidence and perform independent native readback when requested or needed. Batch entry repairs also require parameterized and ordinary opening,
 rerender and asynchronous-dictionary checks from the routed recipe. Initialization never saves
 business data, and adding metadata alone does not prove prefill.
 

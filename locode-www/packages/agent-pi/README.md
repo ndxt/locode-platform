@@ -80,34 +80,18 @@ For a Locode planning send (`UserInput.metadata.chatMode === 'design'`), an appr
 `ExitPlanMode` saves its result and ends normally before any later tool dispatch. Denial
 continues planning; ordinary assistant sends can still plan and implement in one run.
 
-Batch work uses the shared durable ledger independently of transcript compaction.
-Register the complete scope with `TodoWrite.batch`, then request `verify` after
-saving the relevant targets. Host verifiers reread actual saved content; todo ticks do
-not establish completion. Resumed runs consult records relevant to the current assignment,
-and uncertain save responses are reread without automatically replaying writes.
-Premature answers continue while current assigned work remains; repeated stops without progress
-report task_stalled while retaining the unfinished durable snapshot. Unsupported verification and explicit blockers
-stay visible, and structural checks do not prove full business acceptance.
+`TodoWrite` is optional progress recording. Simple todos do not load a batch ledger.
+Explicit batch operations can restore, inspect, update or verify retained records; malformed
+records fail only that operation. Session startup, tool execution and ordinary completion do
+not require registration, check predicates, review status or a ledger terminal state. File
+mutations rely on their actual permission, cancellation, scope and atomic CAS contracts.
 
-Ordinary progress recording and internal session persistence do not stop the run. A stored
-snapshot is not a model-callable pause command and does not require another user continue. Continue the
-complete current assignment without a fixed file/batch quota. Respect explicit user stops, real
-permission decisions and runtime limits; preserve unfinished work and uncertain original receipts.
-Historical ledger entries are evidence for affected targets, not a gate on unrelated user input.
-An unchanged saved snapshot is deduplicated only while that storage's latest successful owner
-is the same session and ledger object. Owner switches, failures, overlapping writes and restore
-races cannot reuse an older snapshot; real
-intent and verification evidence still persist at their original boundaries. Ordinary todos do not
-clone the ledger. `updates` accepts at most ten entries per call, without a pause or work quota.
-`completionScope` separates current-send counts from optional `ledger` history counts, which include
-the current targets. Remaining excludes blocked; unfinished reporting includes blocked. Neither
-counting scope proves that a whole Markdown plan is complete.
-
-`TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
-binds downstream evidence to their content fingerprints, reopens only affected dependents after
-change or unreadable evidence, and rereads ancestors for explicit verification. Cycles and
-dangling identities are rejected before replacing state. Dependency waits retain the full
-denominator; an upstream decision stops both engines without false completion or repeated stalls.
+An explicit `updates` verification request reads host evidence for the selected targets.
+Dependency references order those reads; cycles and dangling identities are rejected because
+the requested comparison cannot be evaluated. Neither record status nor structural checks
+establishes business acceptance. Ordinary writes and save tools do not checkpoint intended
+content or automatically launch ledger verification. Existing stored records remain unchanged
+until an explicit batch operation updates them.
 
 Requirements and plans remain ordinary documents; they are not parsed into machine requirement
 rows or allocation tables. Reading a whole Markdown file to preserve manual content does not

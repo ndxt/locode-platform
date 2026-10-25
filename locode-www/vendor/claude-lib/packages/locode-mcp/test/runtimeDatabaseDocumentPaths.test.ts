@@ -65,7 +65,7 @@ function fixture(
     },
   };
   const tools = createLocodeArtifactRuntimeTools(service as never, {
-    skillProvider: { list: () => [], read: () => '', readSkills: new Set(['locode', 'locode-db']) },
+    skillProvider: { list: () => [], read: () => '' },
     prepareArtifactStage: async (scope) => {
       preparation.push(scope);
       if (options.synced === false) throw new Error('Selected artifact is not synchronized.');

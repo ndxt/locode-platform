@@ -15,9 +15,7 @@ import {
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
 import {
   batchReport,
-  batchDisposition,
   selectBatchTargets,
-  settleCompletedBatch,
   updateBatchTargets,
   batchSummary,
   persistBatch,
@@ -47,21 +45,17 @@ import type { RuntimeTool, ToolContextPatch, ToolExecutionResult } from '../../t
 import { toolError } from '../../tools/types.js';
 import {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
-  assertDirectedToolInputRecoveryCalls,
   isToolInputAdmissionError,
   isRawToolInput,
-  resolveToolInputRecoveryTarget,
-  toolInputRecoveryMessage,
+  toolInputRejectionMessage,
 } from '../../tools/toolInputAdmission.js';
 import { runModelTurn, type RunModelTurnOptions, type TurnResult } from './modelTurn.js';
 import { handlePlanSlashCommand } from './planSlashCommands.js';
 import {
   createMessageId,
-  directedToolRecoveryModelOptions,
   errorToMessage,
   finalResult,
   isOutputTokenLimitStopReason,
@@ -113,7 +107,6 @@ import {
 } from '../../runtime/scopedWorkspace.js';
 
 const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3;
-const MAX_TOOL_INPUT_RECOVERY_LIMIT = 1;
 const AGENT_TOOL_NAME = 'Agent';
 
 type ExecutedToolCall = {
@@ -126,13 +119,6 @@ type ActiveToolCallRunner = {
   toolCall: RuntimeToolCall;
   iterator: AsyncGenerator<AgentStreamEvent, ToolExecutionResult>;
   next: Promise<IteratorResult<AgentStreamEvent, ToolExecutionResult>>;
-};
-
-type DirectedToolInputRecovery = {
-  groupId: string;
-  toolName: string;
-  attempt: number;
-  primaryErrorCode: string;
 };
 
 type SendBudget = {
@@ -155,15 +141,6 @@ export interface QueryEngineOptions {
   agentPrompt?: string;
   toolFilter?: (tool: RuntimeTool) => boolean;
   writerScopes?: string[];
-  executionPolicy?: Pick<
-    AgentDefinition,
-    | 'resourceReadLimit'
-    | 'firstWriteReminderTurn'
-    | 'stallWithoutWriteTurn'
-    | 'noProgressReminderTurns'
-    | 'noProgressStopTurns'
-    | 'requirePageWorkflowMilestones'
-  >;
 }
 
 export class QueryEngine {
@@ -177,16 +154,9 @@ export class QueryEngine {
   private readonly agentPrompt?: string;
   private readonly toolFilter?: (tool: RuntimeTool) => boolean;
   private readonly writerScopes: string[];
-  private readonly executionPolicy?: QueryEngineOptions['executionPolicy'];
   private readonly executionMetrics: SubagentRunMetrics = createSubagentRunMetrics();
   private readonly executionUsage: Record<string, number> = {};
   private readonly resourceReadKeys = new Set<string>();
-  private readonly progressMilestones = new Set<string>();
-  private progressVersion = 0;
-  private observedProgressVersion = 0;
-  private noProgressTurns = 0;
-  private noProgressReminderSent = false;
-  private toolInputRecovery?: DirectedToolInputRecovery;
   private toolLoopGuard = new ToolLoopGuard();
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
@@ -198,7 +168,6 @@ export class QueryEngine {
   constructor(options: QueryEngineOptions) {
     this.container = options.container;
     this.toolFilter = options.toolFilter;
-    this.executionPolicy = options.executionPolicy;
     const filteredTools = options.toolFilter
       ? options.tools.filter(options.toolFilter)
       : options.tools;
@@ -277,7 +246,6 @@ export class QueryEngine {
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
-    this.clearToolInputRecovery();
     this.toolLoopGuard = new ToolLoopGuard();
     this.activatedToolNames.clear();
     this.batchTargets.clear();
@@ -325,13 +293,9 @@ export class QueryEngine {
       const batch =
         !this.agentId &&
         selectBatchTargets(this.container.appState.get().batchProgress, this.batchTargets);
-      const resultText =
-        batch &&
-        (!batch.settled ||
-          resultStopReason === 'task_verified' ||
-          resultStopReason === 'needs_decision')
-          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.container.appState.get().batchProgress)}`
-          : text;
+      const resultText = batch
+        ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text), this.container.appState.get().batchProgress)}`
+        : text;
       return finalResult(
         this.container.sessionId,
         resultText,
@@ -493,8 +457,6 @@ export class QueryEngine {
     let outputTokenRecoveries = 0;
     let backgroundBarrierUsed = false;
     let completedNormally = false;
-    let lastBatchState = '';
-    let stalledBatchStops = 0;
 
     try {
       if (preloadedSkillNames.length > 0) {
@@ -558,71 +520,6 @@ export class QueryEngine {
         }
         const turnNumber = turn + 1;
         this.executionMetrics.turns = turnNumber;
-        const noProgressAction = this.evaluateNoProgress(turnNumber);
-        if (noProgressAction === 'stop') {
-          const message = `Page writer stopped after ${this.noProgressTurns} consecutive model turns without a new workflow milestone.`;
-          emitAgentTrace(this.container.adapters.trace, {
-            source: 'core.runtime',
-            level: 'warn',
-            category: 'subagent',
-            name: 'subagent.no_progress',
-            context: this.activeTrace ?? runTrace,
-            data: {
-              errorCode: 'AGENT_NO_PROGRESS',
-              turn: turnNumber,
-              phase: this.executionMetrics.phase,
-            },
-          });
-          yield makeFinalResult(finalText, true, 'no_progress', aggregateUsage, [message]);
-          await this.persistTranscript();
-          return finalText;
-        }
-        if (noProgressAction === 'remind') {
-          this.messages.push({
-            id: createMessageId('user'),
-            createdAt: Date.now(),
-            role: 'user',
-            content:
-              'Runtime progress check: no new page milestone was reached in consecutive model turns. Continue with the next concrete milestone now: submit the PageSchema object, validate it, diff it, or report one precise blocker.',
-            metadata: {
-              runtime: 'no_progress_reminder',
-              turn: turnNumber,
-              phase: this.executionMetrics.phase,
-            },
-          });
-          await this.persistTranscript();
-        }
-        if (
-          this.executionPolicy?.stallWithoutWriteTurn === turnNumber &&
-          this.executionMetrics.writeCalls + this.executionMetrics.editCalls === 0
-        ) {
-          const message = `Page writer stopped before model turn ${turnNumber}: no workspace write was attempted. Start from the supplied context and write the target file before further research.`;
-          emitAgentTrace(this.container.adapters.trace, {
-            source: 'core.runtime',
-            level: 'warn',
-            category: 'subagent',
-            name: 'subagent.stalled_before_write',
-            context: this.activeTrace ?? runTrace,
-            data: { errorCode: 'AGENT_STALLED_BEFORE_WRITE', turn: turnNumber },
-          });
-          yield makeFinalResult(finalText, true, 'stalled_before_write', aggregateUsage, [message]);
-          await this.persistTranscript();
-          return finalText;
-        }
-        if (
-          this.executionPolicy?.firstWriteReminderTurn === turnNumber &&
-          this.executionMetrics.writeCalls + this.executionMetrics.editCalls === 0
-        ) {
-          this.messages.push({
-            id: createMessageId('user'),
-            createdAt: Date.now(),
-            role: 'user',
-            content:
-              'Runtime guard: begin writing the complete delegated file now. Do not load more background material unless the write is blocked by one specific missing fact.',
-            metadata: { runtime: 'first_write_required', turn: turnNumber },
-          });
-          await this.persistTranscript();
-        }
         const turnTrace = createAgentTraceContext({
           ...runTrace,
           turnId: `turn_${turn + 1}_${randomUUID()}`,
@@ -710,14 +607,10 @@ export class QueryEngine {
           !this.agentId &&
           !backgroundBarrierUsed &&
           this.container.subagentCoordinator.list(runTrace.rootRunId).some((run) => run.background);
-        const recoveryAtTurnStart = this.currentToolInputRecovery();
         let assistant: TurnResult;
         try {
-          assistant = yield* this.runMeasuredModelTurn(
-            directedToolRecoveryModelOptions(Boolean(recoveryAtTurnStart)),
-            suppressPreliminaryAssistant,
-          );
-          if (!recoveryAtTurnStart && this.needsRequiredToolChoiceRetry(assistant)) {
+          assistant = yield* this.runMeasuredModelTurn({}, suppressPreliminaryAssistant);
+          if (this.needsRequiredToolChoiceRetry(assistant)) {
             assistant = yield* this.runMeasuredModelTurn(
               { toolChoice: 'required' },
               suppressPreliminaryAssistant,
@@ -726,62 +619,9 @@ export class QueryEngine {
         } catch (error) {
           if (this.sendBudget?.error) throw this.sendBudget.error;
           const toolInputError = normalizeToolInputAdmissionError(error);
-          if (toolInputError) {
-            const diagnostic = this.recordToolInputRejection(toolInputError);
-            const activeRecovery = this.currentToolInputRecovery();
-            const requestedRecovery = activeRecovery
-              ? undefined
-              : await this.startToolInputRecovery(toolInputError);
-            if (requestedRecovery) {
-              emitAgentTrace(this.container.adapters.trace, {
-                source: 'core.runtime',
-                level: 'warn',
-                category: 'tool',
-                name: 'tool.input.recovery_requested',
-                context: turnTrace,
-                data: {
-                  toolName: toolInputError.toolName,
-                  errorCode: toolInputError.code,
-                  primaryErrorCode: requestedRecovery.primaryErrorCode,
-                  recoveryGroupId: requestedRecovery.groupId,
-                  attempt: requestedRecovery.attempt,
-                  ...diagnostic,
-                },
-                error: toAgentTraceError(toolInputError),
-              });
-              continue;
-            }
-            const terminalError = activeRecovery
-              ? toolInputRecoveryExhausted(toolInputError, activeRecovery)
-              : toolInputError;
-            this.clearToolInputRecovery();
-            emitAgentTrace(this.container.adapters.trace, {
-              source: 'core.runtime',
-              level: 'error',
-              category: 'tool',
-              name: activeRecovery ? 'tool.input.recovery_exhausted' : 'tool.input.rejected',
-              context: turnTrace,
-              data: {
-                toolName: toolInputError.toolName,
-                errorCode: terminalError.code,
-                primaryErrorCode: terminalError.primaryErrorCode,
-                ...(activeRecovery
-                  ? {
-                      recoveryGroupId: activeRecovery.groupId,
-                      attempt: activeRecovery.attempt + 1,
-                    }
-                  : {}),
-                ...diagnostic,
-              },
-              error: toAgentTraceError(terminalError),
-            });
-            await this.finalizeFailedRootSubagents(turnTrace, terminalError.message);
-            yield runtimeError(terminalError.message, this.agentId, terminalError, turnTrace);
-            yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
-              terminalError.message,
-            ]);
-            await this.persistTranscript();
-            return finalText;
+          if (toolInputError?.retryable) {
+            await this.rejectToolInput(toolInputError, turnTrace);
+            continue;
           }
           const partial = partialAssistantResult(error);
           if (partial) {
@@ -831,14 +671,8 @@ export class QueryEngine {
         const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason);
         const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls;
         const admittedToolCalls: RuntimeToolCall[] = [];
-        if (assistantToolCalls.length > 0 || (recoveryAtTurnStart && !outputLimitHit)) {
+        if (assistantToolCalls.length > 0) {
           try {
-            if (recoveryAtTurnStart) {
-              assertDirectedToolInputRecoveryCalls(
-                assistantToolCalls,
-                recoveryAtTurnStart.toolName,
-              );
-            }
             const tools = this.visibleTools();
             for (const toolCall of assistantToolCalls) {
               try {
@@ -870,67 +704,11 @@ export class QueryEngine {
               }
             }
           } catch (error) {
-            if (!isToolInputAdmissionError(error)) throw error;
+            if (!isToolInputAdmissionError(error) || !error.retryable) throw error;
             const rejectedCall = assistantToolCalls.find((call) => call.name === error.toolName);
-            const diagnostic = this.recordToolInputRejection(error, rejectedCall?.input);
-            const activeRecovery = this.currentToolInputRecovery();
-            const requestedRecovery = activeRecovery
-              ? undefined
-              : await this.startToolInputRecovery(error);
-            if (requestedRecovery) {
-              emitAgentTrace(this.container.adapters.trace, {
-                source: 'core.runtime',
-                level: 'warn',
-                category: 'tool',
-                name: 'tool.input.recovery_requested',
-                context: turnTrace,
-                data: {
-                  toolName: error.toolName,
-                  errorCode: error.code,
-                  primaryErrorCode: requestedRecovery.primaryErrorCode,
-                  recoveryGroupId: requestedRecovery.groupId,
-                  attempt: requestedRecovery.attempt,
-                  ...diagnostic,
-                },
-                error: toAgentTraceError(error),
-              });
-              continue;
-            }
-            const terminalError = activeRecovery
-              ? toolInputRecoveryExhausted(error, activeRecovery)
-              : error;
-            this.clearToolInputRecovery();
-            emitAgentTrace(this.container.adapters.trace, {
-              source: 'core.runtime',
-              level: 'error',
-              category: 'tool',
-              name: activeRecovery ? 'tool.input.recovery_exhausted' : 'tool.input.rejected',
-              context: turnTrace,
-              data: {
-                toolName: error.toolName,
-                errorCode: terminalError.code,
-                primaryErrorCode: terminalError.primaryErrorCode,
-                ...(activeRecovery
-                  ? {
-                      recoveryGroupId: activeRecovery.groupId,
-                      attempt: activeRecovery.attempt + 1,
-                    }
-                  : {}),
-                ...diagnostic,
-              },
-              error: toAgentTraceError(terminalError),
-            });
-            await this.finalizeFailedRootSubagents(turnTrace, terminalError.message);
-            yield runtimeError(terminalError.message, this.agentId, terminalError, turnTrace);
-            yield makeFinalResult(finalText, true, 'tool_input_invalid', usage, [
-              terminalError.message,
-            ]);
-            await this.persistTranscript();
-            return finalText;
+            await this.rejectToolInput(error, turnTrace, rejectedCall?.input);
+            continue;
           }
-        }
-        if (recoveryAtTurnStart && !outputLimitHit) {
-          this.completeToolInputRecovery(recoveryAtTurnStart, turnTrace);
         }
         this.recordPlannedToolCalls(admittedToolCalls);
         finalText = assistant.text;
@@ -1080,58 +858,6 @@ export class QueryEngine {
                 await this.persistTranscript();
                 continue;
               }
-            }
-          }
-          if (!this.agentId && this.container.appState.get().permissionMode !== 'plan') {
-            await this.verifyBatchProgress();
-            const batch = this.container.appState.get().batchProgress;
-            const current = selectBatchTargets(batch, this.batchTargets);
-            if (batch && current) {
-              const summary = batchSummary(current, undefined, batch);
-              const disposition = batchDisposition(current);
-              if (disposition === 'continue') {
-                const state = JSON.stringify(
-                  current.items.map((item) => ({
-                    path: item.path,
-                    status: item.status,
-                    checks: item.checks,
-                    fingerprint: item.verification?.fingerprint,
-                    saved: item.verification?.saved,
-                    valid: item.verification?.valid,
-                    checksPassed: item.verification?.checksPassed,
-                  })),
-                );
-                stalledBatchStops = state === lastBatchState ? stalledBatchStops + 1 : 0;
-                lastBatchState = state;
-                if (stalledBatchStops >= 3) {
-                  const message =
-                    'Batch remains incomplete after repeated stops without progress. Progress saved.';
-                  await this.persistTranscript();
-                  yield makeFinalResult(message, true, 'task_stalled', aggregateUsage, [message]);
-                  return message;
-                }
-                this.messages.push({
-                  id: createMessageId('batch_continue'),
-                  createdAt: Date.now(),
-                  role: 'user',
-                  content: `Runtime completion check: the batch is NOT complete. Continue the next agreed targets with tools, working in small groups without pausing between groups. Reuse existing answers and authorization; choose the recommended approach for ordinary decisions already delegated to you. If a genuinely unresolved user decision is required, call AskUserQuestion when available and wait for its answer before dependent work; a text-only request to choose does not create an interactive question. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
-                  metadata: { runtime: 'batch_continuation', isMeta: true },
-                });
-                await this.persistTranscript();
-                continue;
-              }
-              finalText = assistant.text;
-              if (
-                !this.container.abortController.signal.aborted &&
-                (await this.userInputQueue.hasPending())
-              )
-                continue;
-              settleCompletedBatch(batch, this.batchTargets);
-              completedNormally = true;
-              await this.persistTranscript();
-              yield makeFinalResult(finalText, false, disposition, aggregateUsage);
-              await this.persistTranscript();
-              return finalText;
             }
           }
           emitAgentTrace(this.container.adapters.trace, {
@@ -1304,7 +1030,6 @@ export class QueryEngine {
         container: this.container,
         tools: this.visibleTools(),
         messages: this.messages,
-        activeToolInputRecoveryGroupId: this.currentToolInputRecovery()?.groupId,
         agentId: this.agentId,
         parentToolUseId: this.parentToolUseId,
         agentPrompt: this.agentPrompt,
@@ -1448,9 +1173,6 @@ export class QueryEngine {
     const definition = this.findAgent(input.agentType);
     if (!definition) {
       throw new SubagentError('AGENT_UNKNOWN_TYPE', `Unknown sub-agent type: ${input.agentType}`);
-    }
-    if (this.agentId) {
-      throw new SubagentError('AGENT_MAX_DEPTH', 'Sub-agents cannot delegate to other sub-agents.');
     }
     const parentTrace =
       this.activeTrace ??
@@ -1629,7 +1351,6 @@ export class QueryEngine {
         agentPrompt: definition.prompt,
         toolFilter: childToolFilter,
         writerScopes: execution.run.writeScopes,
-        executionPolicy: definition,
       });
       let phaseBeforeToolResult: SubagentRunMetrics['phase'] | undefined;
       const reportLiveMetrics = (event?: AgentStreamEvent) => {
@@ -1747,8 +1468,6 @@ export class QueryEngine {
       const stoppedIncomplete =
         stopReason === 'incomplete' ||
         stopReason === 'max_turns' ||
-        stopReason === 'stalled_before_write' ||
-        stopReason === 'no_progress' ||
         stopReason === 'waiting_permission' ||
         isOutputTokenLimitStopReason(stopReason);
       let resultStatus: SubagentResult['status'] = conflict
@@ -1761,10 +1480,6 @@ export class QueryEngine {
       const diagnostic = finalErrors[0] ?? lastRuntimeError?.message;
       let errorCode = conflict?.code ?? lastRuntimeError?.code;
       if (!errorCode && stopReason === 'max_turns') errorCode = 'AGENT_MAX_TURNS';
-      if (!errorCode && stopReason === 'stalled_before_write') {
-        errorCode = 'AGENT_STALLED_BEFORE_WRITE';
-      }
-      if (!errorCode && stopReason === 'no_progress') errorCode = 'AGENT_NO_PROGRESS';
       if (!errorCode && stopReason === 'waiting_permission') {
         errorCode = 'AGENT_PERMISSION_TIMEOUT';
       }
@@ -1772,23 +1487,10 @@ export class QueryEngine {
         errorCode = 'AGENT_OUTPUT_LIMIT';
       }
       const metrics = childEngine.getExecutionMetrics();
-      const missingPageMilestones =
-        definition.requirePageWorkflowMilestones === true && resultStatus === 'completed'
-          ? missingLocodePageMilestones(metrics)
-          : [];
-      const workflowDiagnostic = missingPageMilestones.length
-        ? `Page workflow ended before required milestone(s): ${missingPageMilestones.join(', ')}.`
-        : undefined;
-      if (workflowDiagnostic) {
-        resultStatus = 'incomplete';
-        errorCode = 'AGENT_WORKFLOW_INCOMPLETE';
-      }
       let resultSummary = conflict?.message || text.trim();
       if (resultStatus === 'incomplete') {
         const reason =
-          workflowDiagnostic ??
-          diagnostic ??
-          `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
+          diagnostic ?? `Sub-agent stopped before completion (${stopReason ?? 'unknown'}).`;
         const changed = summarizeChangedFiles(fileActivity.filesChanged);
         if (input.agentType === 'locode-page-writer') {
           const elapsedMs = Math.max(
@@ -1796,11 +1498,7 @@ export class QueryEngine {
             Date.now() - Date.parse(execution.run.startedAt ?? execution.run.createdAt),
           );
           const writes = metrics.writeCalls + metrics.editCalls;
-          const progressReason =
-            stopReason === 'no_progress'
-              ? `连续${this.noProgressTurns}回合未完成工作流里程碑；`
-              : '';
-          resultSummary = `${progressReason}实际运行${formatElapsedDuration(elapsedMs)}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${reason}${changed ? ` ${changed}` : ''}`;
+          resultSummary = `实际运行${formatElapsedDuration(elapsedMs)}；上下文包${metrics.contextPackResources}份；额外读取${metrics.resourceReads}份（${metrics.uniqueResourceReads}份唯一）；${writes === 0 ? '未发生文件写入' : `已尝试${writes}次文件写入`}。${reason}${changed ? ` ${changed}` : ''}`;
         } else {
           resultSummary = changed ? `${reason} ${changed}` : reason;
         }
@@ -1924,9 +1622,7 @@ export class QueryEngine {
   }
 
   private visibleTools(): RuntimeTool[] {
-    const recoveryToolName = this.currentToolInputRecovery()?.toolName;
     const policyVisible = this.policyTools();
-    if (recoveryToolName) return policyVisible.filter((tool) => tool.name === recoveryToolName);
     // Explicit task/child tool selections already bound the schema and must remain usable.
     if (this.agentId || this.transientAllowedTools !== undefined) return policyVisible;
     return policyVisible.filter(
@@ -1983,7 +1679,7 @@ export class QueryEngine {
 
   private wrapResourceReadTool(tool: RuntimeTool): RuntimeTool {
     if (!['ReadMcpResource', 'ReadSkillResource'].includes(tool.name)) return tool;
-    const { executionMetrics, resourceReadKeys, executionPolicy } = this;
+    const { executionMetrics, resourceReadKeys } = this;
     return {
       ...tool,
       async *execute(input, context) {
@@ -1993,14 +1689,6 @@ export class QueryEngine {
         if (resourceReadKeys.has(key)) {
           executionMetrics.duplicateResourceReads += 1;
         } else {
-          const limit = executionPolicy?.resourceReadLimit;
-          if (limit !== undefined && resourceReadKeys.size >= limit) {
-            return {
-              content: `Resource read budget exhausted (${limit} distinct resources). Use the supplied context and write the target file now.`,
-              isError: true,
-              errorCode: 'AGENT_RESOURCE_READ_LIMIT',
-            };
-          }
           resourceReadKeys.add(key);
           executionMetrics.uniqueResourceReads = resourceReadKeys.size;
         }
@@ -2047,40 +1735,6 @@ export class QueryEngine {
     }
     const tool = this.tools.find((candidate) => candidate.name === error.toolName);
     return sanitizedToolInputDiagnostic(error, input, tool?.inputSchema);
-  }
-
-  private markProgress(milestone: string): void {
-    if (this.progressMilestones.has(milestone)) return;
-    this.progressMilestones.add(milestone);
-    this.progressVersion += 1;
-  }
-
-  private evaluateNoProgress(turnNumber: number): 'none' | 'remind' | 'stop' {
-    if (this.executionPolicy?.requirePageWorkflowMilestones) return 'none';
-    const reminder = this.executionPolicy?.noProgressReminderTurns;
-    const stop = this.executionPolicy?.noProgressStopTurns;
-    if (!reminder && !stop) return 'none';
-    if (turnNumber === 1) {
-      this.observedProgressVersion = this.progressVersion;
-      return 'none';
-    }
-    if (this.progressVersion !== this.observedProgressVersion) {
-      this.observedProgressVersion = this.progressVersion;
-      this.noProgressTurns = 0;
-      this.noProgressReminderSent = false;
-      return 'none';
-    }
-    this.noProgressTurns += 1;
-    if (stop !== undefined && this.noProgressTurns >= stop) return 'stop';
-    if (
-      reminder !== undefined &&
-      this.noProgressTurns >= reminder &&
-      !this.noProgressReminderSent
-    ) {
-      this.noProgressReminderSent = true;
-      return 'remind';
-    }
-    return 'none';
   }
 
   private async *executeToolCallBatches(
@@ -2165,12 +1819,7 @@ export class QueryEngine {
     const call = calls[0]!;
     if (call.name !== 'Skill' && call.name !== 'Read') return undefined;
     const tool = this.visibleTools().find((candidate) => candidate.name === call.name);
-    if (
-      !tool ||
-      tool.taskEffect ||
-      tool.effects?.workspace === 'write' ||
-      tool.effects?.external === 'write'
-    )
+    if (!tool || tool.effects?.workspace === 'write' || tool.effects?.external === 'write')
       return undefined;
     const subagents = this.container.subagentCoordinator.list();
     if (subagents.some((run) => !isTerminalSubagentState(run.state))) return undefined;
@@ -2208,7 +1857,6 @@ export class QueryEngine {
       subagents: subagents.map((run) => [run.runId, run.state]),
       transientAllowedTools: this.transientAllowedTools,
       activatedToolNames: [...this.activatedToolNames],
-      recovery: this.toolInputRecovery,
       userMessages: [...this.messages, ...pendingNewMessages]
         .filter((message) => message.role === 'user')
         .map((message) => ({
@@ -2222,7 +1870,6 @@ export class QueryEngine {
         description: item.description,
         inputSchema: item.inputSchema,
         deferLoading: item.deferLoading,
-        taskEffect: item.taskEffect,
         workspaceEffect: item.effects?.workspace,
         externalEffect: item.effects?.external,
       })),
@@ -2234,7 +1881,6 @@ export class QueryEngine {
       tools: this.tools.slice(),
       toolCallbacks: this.tools.flatMap((item) => [
         item.execute,
-        item.taskTargets,
         item.taskVerification,
         item.effects?.observationOnly,
         item.effects?.workspaceWriteTargets,
@@ -2404,22 +2050,6 @@ export class QueryEngine {
         );
       }
       this.recordSuccessfulToolResult(toolCall.name, result);
-      if (!this.agentId) {
-        const tool = this.tools.find((candidate) => candidate.name === toolCall.name);
-        if (tool?.taskEffect && toolResultSucceeded(result)) {
-          const paths = tool.taskTargets?.(toolCall.input, result);
-          // Never freeze unrelated targets when the prepare call cannot identify its scope.
-          if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
-            // Persist intent before readback; ordinary reads have no ledger mutation to save.
-            await persistBatch(
-              this.container.adapters.storage,
-              this.container.sessionId,
-              this.container.appState.get().batchProgress,
-            );
-            await this.verifyBatchProgress(false, tool.taskEffect === 'prepare', paths, true);
-          }
-        }
-      }
     }
     await this.persistTranscript();
   }
@@ -2435,19 +2065,15 @@ export class QueryEngine {
       const count = data && 'contextResourceCount' in data ? data.contextResourceCount : undefined;
       if (typeof count === 'number') this.executionMetrics.contextPackResources = count;
       this.executionMetrics.phase = 'generating';
-      this.markProgress('context-loaded');
     } else if (isLocodePageSubmitTool(toolName)) {
       this.executionMetrics.submitSucceeded += 1;
       this.executionMetrics.phase = 'submitted';
-      this.markProgress(`page-submitted:${this.executionMetrics.submitSucceeded}`);
     } else if (isLocodePageValidateTool(toolName)) {
       this.executionMetrics.validateSucceeded += 1;
       this.executionMetrics.phase = 'validating';
-      this.markProgress(`validate-succeeded:${this.executionMetrics.validateSucceeded}`);
     } else if (isLocodePageDiffTool(toolName)) {
       this.executionMetrics.diffSucceeded += 1;
       this.executionMetrics.phase = 'diffing';
-      this.markProgress(`diff-succeeded:${this.executionMetrics.diffSucceeded}`);
     }
   }
 
@@ -2455,68 +2081,41 @@ export class QueryEngine {
     return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason);
   }
 
-  private async startToolInputRecovery(
+  private async rejectToolInput(
     error: ToolInputAdmissionError,
-  ): Promise<DirectedToolInputRecovery | undefined> {
-    if (this.currentToolInputRecovery()) return undefined;
-    const target = resolveToolInputRecoveryTarget(error, this.policyTools());
-    if (!target) return undefined;
-    this.activatedToolNames.add(target.name);
-    const recovery: DirectedToolInputRecovery = {
-      groupId: `tool_recovery_${randomUUID()}`,
-      toolName: target.name,
-      attempt: 1,
-      primaryErrorCode: error.primaryErrorCode ?? error.code,
-    };
-    this.toolInputRecovery = recovery;
+    trace: AgentTraceContext,
+    input?: unknown,
+  ): Promise<void> {
+    const diagnostic = this.recordToolInputRejection(error, input);
+    if (this.policyTools().some((tool) => tool.name === error.toolName))
+      this.activatedToolNames.add(error.toolName);
+    const content = toolInputRejectionMessage(error);
+    const decision = this.toolLoopGuard.after(
+      {
+        id: createMessageId('rejected'),
+        name: error.toolName,
+        input: { code: error.code, issues: error.issues },
+      },
+      { isError: true, errorCode: error.code, content },
+      { effects: { workspace: 'none' } },
+    );
     this.messages.push({
-      id: createMessageId('user'),
+      id: createMessageId('tool_input_rejected'),
       createdAt: Date.now(),
       role: 'user',
-      content: toolInputRecoveryMessage(error, recovery.attempt, MAX_TOOL_INPUT_RECOVERY_LIMIT),
-      metadata: {
-        runtime: 'tool_input_recovery',
-        errorCode: error.code,
-        primaryErrorCode: recovery.primaryErrorCode,
-        recoveryGroupId: recovery.groupId,
-        toolName: error.toolName,
-        attempt: recovery.attempt,
-        issues: error.issues.slice(0, 4),
-        issueCount: error.issueCount,
-        issuesTruncated: error.issuesTruncated,
-      },
+      content: decision.result.modelVisibleContent ?? content,
+      metadata: { runtime: 'tool_input_rejected', errorCode: error.code, toolName: error.toolName },
     });
-    await this.persistTranscript();
-    return recovery;
-  }
-
-  private completeToolInputRecovery(
-    recovery: DirectedToolInputRecovery,
-    trace: AgentTraceContext,
-  ): void {
-    if (this.currentToolInputRecovery()?.groupId !== recovery.groupId) return;
-    this.clearToolInputRecovery();
     emitAgentTrace(this.container.adapters.trace, {
       source: 'core.runtime',
-      level: 'info',
+      level: 'warn',
       category: 'tool',
-      name: 'tool.input.recovery_completed',
+      name: 'tool.input.rejected',
       context: trace,
-      data: {
-        toolName: recovery.toolName,
-        primaryErrorCode: recovery.primaryErrorCode,
-        recoveryGroupId: recovery.groupId,
-        attempt: recovery.attempt,
-      },
+      data: { toolName: error.toolName, executed: false, ...diagnostic },
+      error: toAgentTraceError(error),
     });
-  }
-
-  private currentToolInputRecovery(): DirectedToolInputRecovery | undefined {
-    return this.toolInputRecovery;
-  }
-
-  private clearToolInputRecovery(): void {
-    this.toolInputRecovery = undefined;
+    await this.persistTranscript();
   }
 
   private findAgent(name: string): AgentDefinition | undefined {
@@ -2554,13 +2153,6 @@ export class QueryEngine {
   }
 
   private async persistTranscript(): Promise<void> {
-    if (!this.agentId) {
-      await persistBatch(
-        this.container.adapters.storage,
-        this.container.sessionId,
-        this.container.appState.get().batchProgress,
-      );
-    }
     const checkpointTrace = this.activeTrace
       ? createAgentTraceContext({
           ...this.activeTrace,
@@ -2654,9 +2246,7 @@ export class QueryEngine {
                 sessionId: this.container.sessionId,
                 model: this.container.model,
                 system,
-                messages: projectResourceMessages(
-                  projectModelRecoveryMessages(messages, this.currentToolInputRecovery()?.groupId),
-                ),
+                messages: projectResourceMessages(projectModelRecoveryMessages(messages)),
                 tools: tools.map(({ name, description, inputSchema }) => ({
                   name,
                   description,
@@ -2672,7 +2262,6 @@ export class QueryEngine {
       container: this.container,
       messages: this.messages,
       options,
-      activeToolInputRecoveryGroupId: this.currentToolInputRecovery()?.groupId,
       protectedMessageIds: this.agentId
         ? undefined
         : await this.userInputQueue.protectedMessageIds(),
@@ -2831,25 +2420,6 @@ function formatElapsedDuration(durationMs: number): string {
   return minutes > 0 ? `${minutes}分${seconds}秒` : `${seconds}秒`;
 }
 
-function toolInputRecoveryExhausted(
-  error: ToolInputAdmissionError,
-  recovery: DirectedToolInputRecovery,
-): ToolInputAdmissionError {
-  const message = isLocodePageSubmitTool(recovery.toolName)
-    ? `Submit parameters still do not match the tool contract after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} directed retry: ${error.issues.join('; ')}. No tool was executed.`
-    : `Tool input recovery for "${recovery.toolName}" failed after ${MAX_TOOL_INPUT_RECOVERY_LIMIT} directed retry: ${error.issues.join('; ')}. No tool was executed.`;
-  return new ToolInputAdmissionError({
-    code: TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
-    toolName: recovery.toolName,
-    issues: error.issues,
-    issueCount: error.issueCount,
-    retryable: false,
-    primaryErrorCode: recovery.primaryErrorCode,
-    recoveryGroupId: recovery.groupId,
-    message,
-  });
-}
-
 function isLocodePageSubmitTool(name: string): boolean {
   return name.endsWith('locode_page__submit');
 }
@@ -2930,9 +2500,9 @@ function normalizeToolInputAdmissionError(error: unknown): ToolInputAdmissionErr
       code: MODEL_TOOL_IDENTITY_MISSING_CODE,
       toolName: '<missing>',
       issues: ['model output did not include a stable tool identity'],
-      retryable: false,
+      retryable: true,
       primaryErrorCode: MODEL_TOOL_IDENTITY_MISSING_CODE,
-      message: '模型工具调用缺少可验证的工具名称；未执行任何工具，也未尝试猜测或恢复。',
+      message: '模型工具调用缺少可验证的工具名称；未执行任何工具。',
     });
   }
   const primaryErrorCode =
@@ -3032,14 +2602,6 @@ function createSubagentRunMetrics(): SubagentRunMetrics {
     diffSucceeded: 0,
     phase: 'loading_context',
   };
-}
-
-function missingLocodePageMilestones(metrics: SubagentRunMetrics): string[] {
-  const missing: string[] = [];
-  if (metrics.submitSucceeded === 0) missing.push('page submit');
-  if (metrics.validateSucceeded === 0) missing.push('validate');
-  if (metrics.diffSucceeded === 0) missing.push('diff');
-  return missing;
 }
 
 function resourceReadKey(toolName: string, input: unknown): string {

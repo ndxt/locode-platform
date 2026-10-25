@@ -20,10 +20,11 @@ Preserve an existing target's surface on edits unless conversion is explicitly r
 rule does not convert existing mobile pages to PC. Use
 `skill://locode/references/business-delivery-workflow.md` for source records and conflicting choices.
 
-## Required starting context
+## Mobile contract guidance
 
-Read `references/mobile-page-schema.md`, `references/mobile-patterns.md`, and
-`references/runtime-rules.md` before generating. Use the phone viewport preset (375px unless the
+Consult `references/mobile-page-schema.md`, `references/mobile-patterns.md` or
+`references/runtime-rules.md` for missing contract details; current recipes/contracts need not be
+read again solely because they are linked. Use the phone viewport preset (375px unless the
 project specifies another), a single top header zone (`SafeArea(top)` + `NavBar` or `*-header` row)
 with `{ "type": "navigate", "back": true }` so standalone H5 has title/back while `mobile-shell`
 auto-strips the duplicate header and drives native title/back, one scrollable content area, and
@@ -59,13 +60,14 @@ Do not load every component or run maintenance generators as part of page genera
 
 ## Delivery and validation
 
-Read `skill://locode/references/live-mcp-progressive-workflow.md` for live draft saves: validate, stage/commit
-within authorization, independently read back, and verify the actual mobile control/submit behavior.
+For unfamiliar saving/recovery use `skill://locode/references/live-mcp-progressive-workflow.md`.
+Ordinary workspace saving does not require another validate/stage/commit chain; use diagnostics and
+independent native readback when needed, and verify the mobile behavior required by the task.
 `artifact_validate` accepts mobile contract audits; draft success is not publication or runtime proof.
 
-Always read `references/checklist.md` and `references/validation-rules.md`. Web/IndexedDB/virtual
+Use `references/checklist.md` or `references/validation-rules.md` for unresolved checks. Web/IndexedDB/virtual
 `/workspace`, or uncertain filesystem access: inspect available files manually, report every issue
-and the checks still unverified; never run a local validator there. In real local cwd run
+and the checks still unverified; never run a local validator there. In real local cwd the available checker is
 `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>` from the locode Skill. It uses
 the shared mobile contract and reports all issues as reminders, without blocking saving or publication.
 A zero exit means inspection completed, not that the report is empty.

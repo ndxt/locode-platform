@@ -1,10 +1,10 @@
+import { restoreBatch } from '../../runtime/batchProgress.js';
 import type { AgentStreamEvent } from '../../protocol/events.js';
 import type { PermissionDecision, ToolPermissionRequest } from '../../protocol/permissions.js';
 import type { SkillEffort } from '../../protocol/skills.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { createRuntimeSkillProvider } from '../../runtime/skills.js';
-import { batchFileIntent, persistBatch } from '../../runtime/batchProgress.js';
 import type {
   RuntimeTool,
   ToolExecutionContext,
@@ -260,10 +260,8 @@ function safeToolTraceData(value: unknown): Record<string, unknown> {
     'pageHash',
     'pageBytes',
     'submission',
-    'repairsRemaining',
     'contextChars',
     'contextResourceCount',
-    'omittedOptionalResources',
     'cached',
   ];
   return Object.fromEntries(
@@ -345,6 +343,9 @@ function createToolServices(
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
     skillsProvider,
+    readBatchProgress: trace?.agentId
+      ? undefined
+      : () => restoreBatch(container.adapters.storage, container.sessionId),
     readBatchResource: async (path) => {
       const verifier = tools.find(
         (tool) =>
@@ -356,24 +357,6 @@ function createToolServices(
         currentDirectory: container.currentDirectory,
         abortSignal: container.abortController.signal,
       });
-    },
-    checkpointFileIntent: async (path, content) => {
-      const batch = container.appState.get().batchProgress;
-      if (!batch || batch.settled) return;
-      for (const item of batch.items) {
-        const resolved = await container.adapters.workspace.resolvePath(
-          item.path,
-          container.currentDirectory,
-        );
-        if (resolved !== path) continue;
-        item.expected = batchFileIntent(tools, item.path, content);
-        item.status = 'in_progress';
-        item.reviewed = false;
-        if (item.verification?.unavailable) item.blocker = undefined;
-        item.verification = undefined;
-        await persistBatch(container.adapters.storage, container.sessionId, batch);
-        break;
-      }
     },
     activateSkillsForPaths: async (paths) => {
       await skillsProvider?.activateForPaths?.(paths, {

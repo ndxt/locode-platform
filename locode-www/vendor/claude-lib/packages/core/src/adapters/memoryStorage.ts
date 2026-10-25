@@ -67,7 +67,7 @@ function buildSessionSummary(
       (message) =>
         message.role === 'user' &&
         message.metadata?.runtime !== 'max_output_tokens_recovery' &&
-        message.metadata?.runtime !== 'tool_input_recovery',
+        message.metadata?.runtime !== 'tool_input_rejected',
     )
     .map((message) => trimPrompt(message.content))
     .filter(Boolean);

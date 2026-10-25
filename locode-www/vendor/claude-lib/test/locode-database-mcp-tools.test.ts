@@ -1,3 +1,4 @@
+import { createLocodeRuntimeToolRegistry } from '../packages/locode-bridge/src/runtimeHost.js';
 import { describe, expect, it, vi } from 'vitest';
 import {
   LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
@@ -12,20 +13,7 @@ import {
 } from '../packages/locode-mcp/src/toolDefinitions.js';
 
 describe('Locode canonical runtime writes and editor menu context', () => {
-  it('gates embedded metadata writes on successful Skill loads in the same session', async () => {
-    const { createLocodeRuntimeToolRegistry, createLocodeSessionSkillReadiness } =
-      await import('../packages/locode-bridge/src/runtimeHost.js');
-    const readiness = createLocodeSessionSkillReadiness();
-    const clearCache = vi.fn();
-    const trackedSkills = readiness.trackSkillProvider({
-      clearCache,
-      async listSkills() {
-        return [];
-      },
-      async loadSkill(name: string) {
-        return { name, content: `# ${name}` };
-      },
-    } as never);
+  it('executes authorized metadata writes without a Skill-read bookkeeping gate', async () => {
     const updateDatabaseMetadataColumns = vi.fn(async () => ({
       operation: 'update_metadata_columns',
       confirmed: true,
@@ -39,7 +27,6 @@ describe('Locode canonical runtime writes and editor menu context', () => {
         applicationId: 'app-1',
         updateDatabaseMetadataColumns,
       } as never,
-      skillProviderForSession: readiness.providerForSession,
     }).createTools({ planMode: { enabled: false } } as never);
     const tool = tools.find(
       (candidate) => candidate.name === 'mcp__locode_db__update_metadata_columns',
@@ -53,25 +40,6 @@ describe('Locode canonical runtime writes and editor menu context', () => {
         updates: [{ columnName: 'ID', autoCreateRule: 'U' }],
         confirmWrite: true,
       };
-      const blocked = await runTool(tool, input, container);
-      expect(blocked.result.data).toMatchObject({
-        ok: false,
-        issues: [{ requiredSkills: ['locode', 'locode-db'] }],
-      });
-      expect(updateDatabaseMetadataColumns).not.toHaveBeenCalled();
-
-      const skillContext = {
-        cwd: workspace.cwd,
-        workspace: container.adapters.workspace,
-        sessionId: container.sessionId,
-      };
-      await trackedSkills.loadSkill('locode', skillContext);
-      await trackedSkills.loadSkill('locode-db', skillContext);
-
-      trackedSkills.clearCache!();
-      expect(clearCache).toHaveBeenCalledOnce();
-      expect(readiness.providerForSession('another-session').readSkills.size).toBe(0);
-
       const allowed = await runTool(tool, input, container);
       expect(allowed.result.isError).toBeUndefined();
       expect(allowed.result.data).toMatchObject({ confirmed: true });
@@ -82,8 +50,6 @@ describe('Locode canonical runtime writes and editor menu context', () => {
   });
 
   it('exposes dictionary writes to normal agents but keeps design mode read-only', async () => {
-    const { createLocodeRuntimeToolRegistry } =
-      await import('../packages/locode-bridge/src/runtimeHost.js');
     const service = { applicationId: 'app-1' } as never;
     const normalNames = createLocodeRuntimeToolRegistry({
       locodeArtifactService: service,
@@ -114,8 +80,6 @@ describe('Locode canonical runtime writes and editor menu context', () => {
   });
 
   it('registers Locode menu MCP tools with the runtime tool registry', async () => {
-    const { createLocodeRuntimeToolRegistry } =
-      await import('../packages/locode-bridge/src/runtimeHost.js');
     const tools = createLocodeRuntimeToolRegistry({
       locodeDatabaseMcpTools: { executeCommand: vi.fn() },
       locodeMenuMcpTools: { executeCommand: vi.fn() },

@@ -25,10 +25,10 @@ rules and selected components' required parameters, including stable synchroniza
 checks and scan-completeness gates. A missing native capability is a concrete gap to report, not
 a reason to invent extra platform infrastructure. Preserve honest handling of unknown results.
 
-New or replacement graph logic uses no `script` by default. Only an explicit developer request to
-use or edit Script permits selecting it; complex logic or an unsupported native expression is not
-an automatic fallback. Explain the concrete native capability gap first. Preserve existing Script
-nodes during unrelated edits; remove or refactor them only when that change is explicitly requested.
+Prefer native operators for a clear, small graph. When native composition poorly fits the business
+logic, supported Script can be used without an extra approval or a special user phrase. Verify its
+actual runtime/dataset contract and keep the change within the task; preserve unrelated existing
+Script nodes.
 
 Choose data shaping by purpose: `map` projects one main input into a new dataset; `append`
 adds or changes fields in an existing target; `define-data` assembles a new structure from
@@ -44,14 +44,13 @@ Read the [data-shaping recipe](references/recipes/data-shaping-define-assignment
 - **Review or enrich an existing API's metadata:** read
   [api-contract-workflow.md](references/api-contract-workflow.md) and its canonical metadata reference.
   For a requested batch add [batch-contract-audit.md](references/batch-contract-audit.md).
-- **Explicit typed API delegation, or an already bound `locode-api-writer` child:** read
+- **Available typed API delegation chosen for the task, or an already bound writer child:** read
   [typed-api-delegation.md](references/typed-api-delegation.md). The parent reads the work-order
   route and required live evidence; the child reads its selected graph contracts. Do not preload
   the authoring workflow, graph schema and every node reference in the delegating parent.
 - **Create/edit a Gateway graph:** read
-  [api-authoring-workflow.md](references/api-authoring-workflow.md), which owns discovery,
-  node/recipe selection, validation, draft save and independent readback. Load locode for the
-  shared artifact workflow. Use locode-db for real metadata identity, locode-page for consumers,
+  [api-authoring-workflow.md](references/api-authoring-workflow.md), for unfamiliar discovery, authoring or persistence details. Reuse current contracts; it is not
+  a mandatory second reading pass. Use locode-db for real metadata identity, locode-page for consumers,
   and locode-flow for standalone approval workflows.
 - **Workflow business integration or data integration/governance:** use the matching scene in
   [api-authoring-workflow.md](references/api-authoring-workflow.md); load only that recipe and
@@ -68,9 +67,9 @@ envelope; confirm the active output mode through the canonical metadata referenc
 Preserve exact Long primary-key strings end to end. Confirm the real wire representation before
 declaring integer-only response schemas; see the canonical metadata reference for safe-number and
 decimal-string rules.
-Only for an explicitly requested use or edit of Script, read the current
+For Script runtime/dataset questions, consult the current
 [script node contract](references/nodes/gateway-data-proc/script.md) and the selected query or
 create-flow contract before accessing JavaBean datasets. Graal receives live Java objects, not
 HTTP JSON; keep its access rules separate from typed template/formula reflection.
-Reuse scoped authorization and obey tool gates; requested read-only inspection needs
+Reuse scoped authorization and actual tool contracts; requested read-only inspection needs
 no invented extra confirmation. Never execute business writes merely to explain documentation.

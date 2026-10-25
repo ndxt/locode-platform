@@ -145,20 +145,15 @@ for (const arm of arms) {
   const nativeSkills = {
     list: listSkills,
     read: readSkillFile,
-    nativeSkillsReady: () => true,
     bundleVersion: () => manifest.bundleVersion,
   };
   const canonical = createLocodeArtifactRuntimeTools(service, {
-    skillProviderForSession: (sessionId) => ({
-      ...nativeSkills,
-      readSkills: sessionSkills(sessionId),
-    }),
+    skillProvider: nativeSkills,
   });
   const validate = canonical.find((tool) => tool.name === 'mcp__locode_artifact__validate')!;
   const diff = canonical.find((tool) => tool.name === 'mcp__locode_artifact__diff')!;
   const api = createLocodeApiRuntimeToolFactory({
     readContext: (input) => service.readApiWriterContext(input),
-    readSkillResource: async (uri) => readResource(uri),
   }).createTools(validate, diff);
   const resourceTool: RuntimeTool = {
     name: 'ReadSkillResource',
@@ -272,8 +267,6 @@ for (const arm of arms) {
       enabled: arm === 'specialist',
       maxConcurrent: 3,
       maxQueued: 8,
-      maxTotalPerRoot: 12,
-      maxDepth: 1,
       delegationMode: 'explicit',
     },
   });

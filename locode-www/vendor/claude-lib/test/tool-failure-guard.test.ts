@@ -253,12 +253,11 @@ describe('bounded tool failure evidence', () => {
         fileId: 'approval',
         method: 'POST',
         mode: 'published',
-        status: null,
+        status: 500,
         duration,
-        executionAttempted: false,
-        failurePhase: 'input-validation',
-        requestValidation: { outcome: 'failed', bodyType: 'string' },
-        error: 'body must be object; received string',
+        executionAttempted: true,
+        failurePhase: 'execution',
+        error: 'metadata-update: configured data source is unavailable',
       };
       const result = {
         isError: true,

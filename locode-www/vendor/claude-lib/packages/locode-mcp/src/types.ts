@@ -11,8 +11,6 @@ export type LocodeArtifactType =
   | 'ontology'
   | 'document';
 
-export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
-
 export interface LocodeApplicationInfo {
   applicationId?: string;
   appName?: string;
@@ -56,7 +54,6 @@ export interface LocodeArtifactInput {
   content?: Record<string, unknown>;
   source?: string;
   modules?: Record<string, string>;
-  codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   name?: string;
   moduleId?: string;
@@ -84,8 +81,6 @@ export interface LocodeArtifactValidationIssue {
   severity: 'error' | 'warning';
   code?: string;
   target?: string;
-  requiredSkills?: string[];
-  installCommand?: string;
   message: string;
 }
 
@@ -872,16 +867,6 @@ export interface LocodeGatewayRunInput {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
-  requestValidation?: 'contract' | 'negative-test';
-}
-
-export interface LocodeGatewayRequestValidation {
-  policy: 'contract' | 'negative-test';
-  source: 'draft' | 'published';
-  bodyType: string;
-  expectedTypes: string[];
-  outcome: 'passed' | 'failed' | 'not-declared';
-  issues: string[];
 }
 
 export interface LocodeGatewayRunResult {
@@ -892,14 +877,12 @@ export interface LocodeGatewayRunResult {
   status: number | null;
   businessCode?: number;
   failureKind?: 'http' | 'business' | 'protocol' | 'transport';
-  contractReadStatus?: number;
   data: unknown;
   duration: number;
   error?: unknown;
   /** True once execution was attempted; does not prove delivery or side effects. */
   executionAttempted: boolean;
-  failurePhase?: 'input-validation' | 'contract-read' | 'execution';
-  requestValidation?: LocodeGatewayRequestValidation;
+  failurePhase?: 'input-validation' | 'execution';
 }
 
 export interface LocodeApiContractContextInput {

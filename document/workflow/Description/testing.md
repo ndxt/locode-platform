@@ -25,6 +25,8 @@ Stage5 的 sourceManifest 是当前输入映射合同，本次审核全量 nodeL
 
 ### R04 原生模块与组织上下文
 
-`FlowModuleContextManagerImplTest` 使用私有 H2、真实模块/字典 DAO，验证本模块与公共模块来源、四类定义保存、遗漏字段/条目保留、公共定义变化使旧指纹失效、幂等重跑、多候选任职、缺机构不选首项、租户/系统目录保护与共享目录并发 CAS。原生组织查询另使用真实 `OrganizeManagerImpl`、`UnitInfoDao`、`UserUnitDao` 和私有 H2，覆盖会追加 `topUnit` 的可变查询 Map 合同，保持租户过滤、无机构空候选及 XZ/GW 多候选行为。`FlowModuleContextControllerTest` 核对调用方 generation、ResourceAdmin 写门禁、非项目开发的资源管理员反例与应用归属拒绝；MCP `flowModuleContext.test.ts` 覆盖工具注册、输入合同、Skill/权限门禁、独立回读失败保留原生回执、提交后 500/502/503/协议异常的不明结果与丢失回执不重放，并通过真实内置工具执行及外部 MCP 客户端确认错误回执可到达模型；Bridge registry 验证计划模式只开放两个读取工具。
+`FlowModuleContextManagerImplTest` 使用私有 H2、真实模块/字典 DAO，验证本模块与公共模块来源、四类定义保存、遗漏字段/条目保留、公共定义变化使旧指纹失效、幂等重跑、多候选任职、缺机构不选首项、租户/系统目录保护与共享目录并发 CAS。原生组织查询另使用真实 `OrganizeManagerImpl`、`UnitInfoDao`、`UserUnitDao` 和私有 H2，覆盖会追加 `topUnit` 的可变查询 Map 合同，保持租户过滤、无机构空候选及 XZ/GW 多候选行为。`FlowModuleContextControllerTest` 核对调用方 generation、ResourceAdmin 写门禁、非项目开发的资源管理员反例与应用归属拒绝；MCP `flowModuleContext.test.ts` 覆盖工具注册、输入合同、真实权限保护及无 Skill 阅读打卡、独立回读失败保留原生回执、提交后 500/502/503/协议异常的不明结果与丢失回执不重放，并通过真实内置工具执行及外部 MCP 客户端确认错误回执可到达模型；Bridge registry 验证计划模式只开放两个读取工具。
 
 定向命令：`mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=FlowModuleContextManagerImplTest,FlowModuleContextControllerTest,TodoSyncFlowDemoTest,DictionaryControllerTest -Dsurefire.failIfNoSpecifiedTests=false -B`。该组 20 项通过；H2 不替代 MySQL 隔离级别及已登录产品入口验收。
+
+2026-10-25 约束审计移除前后端 entries>100 人为门。新增真实 H2 101 办件角色和 101 行政字典写入及旧 fingerprint 拒绝反例，Manager 当前 8/8；与原 20 项分组覆盖重叠，不相加。两次无用预 GET 和 Skill 阅读戳已移除，真实锁内快照、权限、回执及未知写保护保留。

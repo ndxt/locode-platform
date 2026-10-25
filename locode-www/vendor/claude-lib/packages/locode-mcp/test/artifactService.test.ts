@@ -814,21 +814,8 @@ test('dictionary tools and metadata-column updates preview, gate, merge, write, 
   const skillProvider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set<string>(),
-    nativeSkillsReady: () => false,
     bundleVersion: () => '1.1.0',
   };
-  const blocked = (await executeLocodeArtifactTool(
-    service,
-    LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-    { ...input, confirmWrite: true },
-    skillProvider,
-  )) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
-  assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode', 'locode-db']);
-
-  skillProvider.readSkills.add('locode');
-  skillProvider.readSkills.add('locode-db');
   const written = (await executeLocodeArtifactTool(
     service,
     LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
@@ -985,7 +972,6 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
   const skillProvider = {
     list: () => [],
     read: () => '',
-    readSkills: new Set(['locode']),
   };
   const createInput = {
     catalogCode: 'ATT_TYPE',
@@ -1029,13 +1015,6 @@ test('dictionary create/update preview, associate, retry safely, preserve entrie
     ),
     false,
   );
-
-  const blocked = (await executeLocodeArtifactTool(service, LOCODE_DICTIONARY_CREATE_TOOL_NAME, {
-    ...createInput,
-    confirmWrite: true,
-  })) as { ok?: boolean; issues?: Array<{ requiredSkills?: string[] }> };
-  assert.equal(blocked.ok, false);
-  assert.deepEqual(blocked.issues?.[0]?.requiredSkills, ['locode']);
 
   const written = (await executeLocodeArtifactTool(
     service,
@@ -2244,9 +2223,7 @@ test('Gateway run explicitly selects draft execution without publishing or chang
     body,
   })) as { mode?: string; status: number };
   assert.deepEqual(requests, [
-    { path: '/apis/dde/info/draft/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/runDraft/api1', method: 'POST', body },
-    { path: '/apis/dde/info/published/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/run/api1', method: 'POST', body },
   ]);
   assert.equal(draft.mode, 'draft');
@@ -2259,7 +2236,7 @@ test('Gateway run explicitly selects draft execution without publishing or chang
       }),
     /mode/,
   );
-  assert.equal(requests.length, 4);
+  assert.equal(requests.length, 2);
 });
 
 test('Locode flow runtime tools list instances, instance graph, and logs', async () => {
@@ -3672,7 +3649,7 @@ test('LocodeArtifactService defaults only to one native C module in the current 
   }
 });
 
-test('LocodeArtifactService stages and saves explicitly confirmed react-page drafts', async () => {
+test('LocodeArtifactService stages and saves supported react-page drafts', async () => {
   const projectModules = { './detail.tsx': 'export const Detail = () => null;' };
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
@@ -3752,7 +3729,6 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       path: '报销/报销单.page.tsx',
       source: reactPageSource,
       modules: projectModules,
-      codePageUseCase: 'explicit-user-confirmed',
       content: {
         params: { recordId: 'default-record' },
         paramsSchema: { recordId: { kind: 'string', required: true } },
@@ -3817,7 +3793,6 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       fileId: 'react-page-1',
       name: '报销单',
       source: `${reactPageSource}\n`,
-      codePageUseCase: 'explicit-user-confirmed',
     },
   ]);
   assert.equal(update.ok, true);
@@ -3854,7 +3829,6 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
         name: '报销单',
         source: reactPageSource,
         modules: { './detail.tsx': 'export const Detail = () => 42;' },
-        codePageUseCase: 'explicit-user-confirmed',
       },
     ],
   });
@@ -3933,7 +3907,7 @@ test('LocodeArtifactService creates and updates page drafts with object JSON col
   assert.deepEqual(reopened.content?.state, content.state);
 });
 
-test('LocodeArtifactService rejects react-page drafts without explicit code opt-in', () => {
+test('LocodeArtifactService accepts valid react-page drafts without a reason token', () => {
   const service = new LocodeArtifactService({
     projectGeneration: '7',
     applicationId: 'app1',
@@ -3950,8 +3924,8 @@ test('LocodeArtifactService rejects react-page drafts without explicit code opt-
     },
   ]);
 
-  assert.equal(validation.ok, false);
-  assert.match(validation.issues.map((issue) => issue.message).join('\n'), /codePageUseCase/);
+  assert.equal(validation.ok, true);
+  assert.deepEqual(validation.issues, []);
 });
 
 test('LocodeArtifactService creates missing fileId drafts and updates shared file tree', async () => {

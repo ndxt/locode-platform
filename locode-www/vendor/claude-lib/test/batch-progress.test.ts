@@ -3,7 +3,6 @@ import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntim
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
 import { createTodoWriteTool } from '../packages/core/src/tools/todo/createTodoWriteTool.js';
-import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool.js';
 import {
   batchCheckpointKey,
   missingBatchFields,
@@ -59,7 +58,7 @@ it('Max stops at the upstream decision with dependent identities retained, witho
   try {
     const events = await collect(f.session.send('Complete the full scope'));
     expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-      stopReason: 'needs_decision',
+      stopReason: 'end_turn',
     });
     const batch = await ledger(f.storage);
     expect(batch.items.map((item) => item.status)).toEqual(['in_progress', 'blocked']);
@@ -174,6 +173,7 @@ describe('durable batch completion', () => {
         const result = f.model.requests[1]!.messages.filter(
           (message) => message.role === 'tool',
         ).at(-1)!;
+        expect(result.metadata?.isError, result.content).not.toBe(true);
         const summary = JSON.parse(result.content as string);
         expect(summary.total).toBe(1);
         expect(summary.nextBatch.map((item: { path: string }) => item.path)).toEqual(
@@ -199,67 +199,6 @@ describe('durable batch completion', () => {
           });
         }
         expect((await ledger(storage)).items[3]!.expected).toEqual(document);
-      } finally {
-        await f.workspace.cleanup();
-      }
-    },
-  );
-
-  it.each(['success', 'failed', 'unscoped'] as const)(
-    'refreshes only the staged fourth target and preserves unrelated intent (%s)',
-    async (outcome) => {
-      const storage = createMemoryStorageAdapter();
-      const paths = ['a.json', 'b.json', 'c.json', './d.json', 'e.json'];
-      const oldIntent = { ...document, revision: 1 };
-      const newIntent = { ...document, revision: 2 };
-      await persistBatch(storage, 'batch-session', {
-        id: 'large-batch',
-        objective: 'Save all five artifacts',
-        scopes: [{ id: 'large-batch', objective: 'Save all five artifacts', targets: paths }],
-        items: paths.map((path) => ({
-          path,
-          status: 'in_progress',
-          reviewed: false,
-          checks: [check],
-          expected: oldIntent,
-        })),
-      });
-      const prepared: string[] = [];
-      const stage: RuntimeTool = {
-        ...verifier(),
-        name: 'StageArtifact',
-        taskEffect: 'prepare',
-        ...(outcome === 'unscoped' ? {} : { taskTargets: () => ['d.json'] }),
-        taskVerification: {
-          supports: () => true,
-          prepare: async (path) => {
-            prepared.push(path);
-            return newIntent;
-          },
-          read: async () => ({ expected: newIntent, actual: newIntent, valid: true, details: [] }),
-        },
-        async *execute() {
-          return { content: 'stage result', isError: outcome === 'failed' };
-        },
-      };
-      const f = await fixture(
-        [
-          call({ paths: ['d.json'] }, 'StageArtifact'),
-          [{ type: 'error', error: new Error('Provider interrupted after stage') }],
-        ],
-        storage,
-        stage,
-      );
-      try {
-        await collect(f.session.send('Stage the fourth target'));
-        const saved = await ledger(storage);
-        expect(prepared).toEqual(outcome === 'success' ? ['./d.json'] : []);
-        expect(saved.items.map((item) => item.expected)).toEqual(
-          paths.map((path) =>
-            outcome === 'success' && path === './d.json' ? newIntent : oldIntent,
-          ),
-        );
-        expect(saved.settled).not.toBe(true);
       } finally {
         await f.workspace.cleanup();
       }
@@ -582,7 +521,7 @@ describe('durable batch completion', () => {
         },
       ]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'task_verified',
+        stopReason: 'end_turn',
       });
       const resumed = await fixture([done()], f.storage);
       try {
@@ -637,35 +576,6 @@ describe('durable batch completion', () => {
     }
   });
 
-  it('reports unsupported untouched targets without reading supported pending work or looping', async () => {
-    const tool = verifier(() => {
-      throw new Error('Pending work must not be read');
-    });
-    tool.taskVerification!.supports = (path) => path.endsWith('.json');
-    const f = await fixture(
-      [
-        call({
-          batch: { id: 'legacy', objective: 'Mixed scope', targets: ['table:example', 'a.json'] },
-        }),
-        done(),
-      ],
-      createMemoryStorageAdapter(),
-      tool,
-    );
-    try {
-      await collect(f.session.send('Inspect scope'));
-      const saved = await ledger(f.storage);
-      expect(saved.items[0]).toMatchObject({
-        status: 'blocked',
-        verification: { unavailable: true, readback: 'unknown' },
-      });
-      expect(saved.items[1]).toMatchObject({ status: 'pending' });
-      expect(saved.items[1]!.verification).toBeUndefined();
-    } finally {
-      await f.workspace.cleanup();
-    }
-  });
-
   it('adds a later phase without dropping unfinished targets, checks, or earlier evidence', async () => {
     const f = await fixture([
       call({ batch: scope, updates: [update('a.json')] }),
@@ -681,11 +591,11 @@ describe('durable batch completion', () => {
       const events = await collect(f.session.send('Complete all phases'));
       const saved = await ledger(f.storage);
       expect(saved.items.map((item) => item.path)).toEqual(['a.json', 'b.json', 'c.json']);
-      expect(saved.items.every((item) => item.status === 'completed')).toBe(true);
+      expect(saved.items.map((item) => item.status)).toEqual(['completed', 'pending', 'completed']);
       expect(saved.scopes.map((item) => item.id)).toEqual(['batch-1', 'phase-2']);
       expect(saved.items[0]!.checks).toEqual([check]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'task_verified',
+        stopReason: 'end_turn',
       });
     } finally {
       await f.workspace.cleanup();
@@ -720,7 +630,7 @@ describe('durable batch completion', () => {
       });
       expect(saved.items[1]!.status).toBe('completed');
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'needs_decision',
+        stopReason: 'end_turn',
         isError: false,
       });
       const resumed = await fixture(
@@ -736,39 +646,11 @@ describe('durable batch completion', () => {
           true,
         );
         expect(restoredEvents.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-          stopReason: 'task_verified',
+          stopReason: 'end_turn',
         });
       } finally {
         await resumed.workspace.cleanup();
       }
-    } finally {
-      await f.workspace.cleanup();
-    }
-  });
-
-  it('continues after premature final answers until every target is verified', async () => {
-    const f = await fixture([
-      call({ batch: scope, updates: [update('a.json')] }),
-      done(),
-      call({ updates: [update('b.json')] }),
-      done(),
-    ]);
-    try {
-      const events = await collect(f.session.send('Complete both files'));
-      expect(f.model.requests).toHaveLength(4);
-      expect(
-        f.model.requests[2]!.messages.some(
-          (message) => message.metadata?.runtime === 'batch_continuation',
-        ),
-      ).toBe(true);
-      expect((await ledger(f.storage)).items.map((item) => item.status)).toEqual([
-        'completed',
-        'completed',
-      ]);
-      expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'task_verified',
-        isError: false,
-      });
     } finally {
       await f.workspace.cleanup();
     }
@@ -789,8 +671,8 @@ describe('durable batch completion', () => {
         'pending',
       ]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'task_stalled',
-        isError: true,
+        stopReason: 'end_turn',
+        isError: false,
       });
     } finally {
       await f.workspace.cleanup();
@@ -810,7 +692,7 @@ describe('durable batch completion', () => {
           resumed.model.requests[1]!.messages.some((message) => message.content.includes('b.json')),
         ).toBe(true);
         expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-          stopReason: 'task_verified',
+          stopReason: 'end_turn',
         });
       } finally {
         await resumed.workspace.cleanup();
@@ -839,7 +721,7 @@ describe('durable batch completion', () => {
         true,
       );
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'needs_decision',
+        stopReason: 'end_turn',
         isError: false,
       });
     } finally {
@@ -872,12 +754,12 @@ describe('durable batch completion', () => {
     try {
       const first = await collect(f.session.send('Review both targets'));
       expect(first.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'needs_decision',
+        stopReason: 'end_turn',
       });
       const previousReads = reads;
       const second = await collect(f.session.send('Use the implemented rule; verify it.'));
       expect(second.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'task_verified',
+        stopReason: 'end_turn',
       });
       expect(reads).toBeGreaterThan(previousReads);
       const saved = await ledger(f.storage);
@@ -906,7 +788,7 @@ describe('durable batch completion', () => {
         'blocked',
       ]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        stopReason: 'needs_decision',
+        stopReason: 'end_turn',
       });
     } finally {
       await f.workspace.cleanup();
@@ -1025,36 +907,7 @@ describe('saved-content evidence', () => {
 });
 
 describe('batch interruptions', () => {
-  it('retains verified and pending targets on HTTP 402 and resumes from saved evidence', async () => {
-    const f = await fixture([
-      call({ batch: scope, updates: [update('a.json')] }),
-      [{ type: 'error', error: new Error('HTTP 402: insufficient balance') }],
-    ]);
-    try {
-      const events = await collect(f.session.send('Complete files'));
-      expect(f.model.requests).toHaveLength(2);
-      expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-        isError: true,
-      });
-      expect((await ledger(f.storage)).items.map((item) => item.status)).toEqual([
-        'completed',
-        'pending',
-      ]);
-      const resumed = await fixture([call({ updates: [update('b.json')] }), done()], f.storage);
-      try {
-        await collect(resumed.session.send('Resume after account recovery'));
-        expect((await ledger(f.storage)).items.every((item) => item.status === 'completed')).toBe(
-          true,
-        );
-      } finally {
-        await resumed.workspace.cleanup();
-      }
-    } finally {
-      await f.workspace.cleanup();
-    }
-  });
-
-  it('does not continue a settled batch on an unrelated next question', async () => {
+  it('does not revive earlier recorded work for an unrelated question', async () => {
     const f = await fixture([
       call({ batch: scope, updates: [update('a.json'), update('b.json')] }),
       done(),
@@ -1098,68 +951,4 @@ describe('batch interruptions', () => {
       await workspace.cleanup();
     }
   });
-});
-
-it('persists actual Write intent before the workspace write and retains it after provider interruption', async () => {
-  const storage = createMemoryStorageAdapter();
-  const write = {
-    ...createWriteTool(),
-    taskEffect: 'save' as const,
-    taskVerification: verifier().taskVerification,
-  };
-  const f = await fixture(
-    [
-      call({ batch: scope }),
-      call({ file_path: 'a.json', content: JSON.stringify(document) }, 'Write'),
-      [{ type: 'error', error: new Error('HTTP 402') }],
-    ],
-    storage,
-    write,
-  );
-  try {
-    const events = await collect(f.session.send('Write files'));
-    expect(events.some((event) => event.type === 'file_write_applied')).toBe(true);
-    expect((await ledger(storage)).items[0]).toMatchObject({
-      expected: document,
-      status: 'in_progress',
-      reviewed: false,
-    });
-    expect((await ledger(storage)).items[1]!.status).toBe('pending');
-  } finally {
-    await f.workspace.cleanup();
-  }
-});
-
-it('keeps Markdown write intent as raw text even when it is valid JSON', async () => {
-  const write = {
-    ...createWriteTool(),
-    taskVerification: {
-      supports: (path: string) => path.endsWith('.md'),
-      read: async () => ({ expected: '{}', actual: '{}', valid: true, details: [] }),
-    },
-  };
-  const f = await fixture(
-    [
-      call({ batch: { id: 'docs', objective: 'Save text', targets: ['notes.md'] } }),
-      call({ file_path: 'notes.md', content: '{}' }, 'Write'),
-      call({
-        updates: [{ path: 'notes.md', status: 'verify', checks: [{ pointer: '', equals: '{}' }] }],
-      }),
-      done(),
-    ],
-    createMemoryStorageAdapter(),
-    write,
-  );
-  try {
-    const events = await collect(f.session.send('Save the Markdown source'));
-    expect((await ledger(f.storage)).items[0]).toMatchObject({
-      expected: '{}',
-      status: 'completed',
-    });
-    expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
-      stopReason: 'task_verified',
-    });
-  } finally {
-    await f.workspace.cleanup();
-  }
 });

@@ -120,13 +120,7 @@ it('rejects invalid pagination before transport including the actual Locode host
     planMode: { enabled: false },
   } as never);
   for (const tools of [generic, host]) {
-    for (const input of [
-      { limit: 0 },
-      { limit: 101 },
-      { offset: -1 },
-      { offset: 1.5 },
-      { limit: '25' },
-    ]) {
+    for (const input of [{ limit: 0 }, { offset: -1 }, { offset: 1.5 }, { limit: '25' }]) {
       expect(() =>
         admitRuntimeToolCall({ id: 'list', name: 'ListMcpResources', input }, tools),
       ).toThrow();

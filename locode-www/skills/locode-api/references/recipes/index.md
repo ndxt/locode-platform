@@ -14,7 +14,7 @@ for every recipe; graph authoring still follows `api-gateway-schema.md` and sele
 - `page-callgateway-map.md`: map page methods to query, detail, save, and delete API ids.
 - `crud-api-set.md`: generate or review a consistent CRUD API set for list/form/detail pages.
 - `response-shapes.md`: expected list, detail, save, and delete API response shapes for page consumers.
-- `script-node.md`: only for an explicit developer request to use or edit Script; backend field
+- `script-node.md`: for supported Script when native composition is unsuitable; backend field
   names and `runOpt(bizModel)` shape. Native capability gaps do not automatically select Script.
 - `metadata-query-base.md`: metadata query filter key suffixes, pretreat labels, grouping, and sorting.
 - `metadata-query-list.md`: shared list query pagination and node-level required fields.

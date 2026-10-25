@@ -135,7 +135,6 @@ export function createEditTool(): RuntimeTool {
             'AGENT_WRITE_CONFLICT',
           );
         }
-        await context.services.checkpointFileIntent?.(fullPath, commit.content);
         context.services.abortSignal.throwIfAborted();
         const result = await workspace.writeTextAtomic(fullPath, commit.content, {
           encoding: beforeCommit.encoding,

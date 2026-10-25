@@ -15,9 +15,6 @@ const nativeId = 'native-api';
 
 function fixture(
   options: {
-    nativeApplicationId?: string | null;
-    nativeFileId?: string;
-    contractDenied?: boolean;
     lostExecutionResponse?: boolean;
   } = {},
 ) {
@@ -60,31 +57,6 @@ function fixture(
           tombstones: [],
         },
       });
-    if (/\/dde\/info\/(?:published|draft)\/native-api$/.test(path)) {
-      if (options.contractDenied)
-        return Response.json(
-          { code: 403, message: 'Native development access denied' },
-          { status: 403 },
-        );
-      const source = path.includes('/published/') ? 'published' : 'draft';
-      return json({
-        optApiId: options.nativeFileId ?? nativeId,
-        ...(options.nativeApplicationId === null
-          ? {}
-          : { applicationId: options.nativeApplicationId ?? applicationId }),
-        optName: `Actual ${source} API`,
-        moduleId: 'native-owner',
-        taskType: 'P',
-        // The response is the native published/draft PO, not ApiDocView or a business tool.
-        // Different version contracts make a silent draft substitution observable.
-        extProps: JSON.stringify({
-          requestBody: {
-            required: true,
-            schema: { type: source === 'published' ? 'object' : 'array' },
-          },
-        }),
-      });
-    }
     if (/\/dde\/(?:run|runDraft)\/native-api$/.test(path)) {
       if (options.lostExecutionResponse) throw new Error('Native write response lost');
       return json({ source: path.includes('/runDraft/') ? 'draft' : 'published', accepted: true });
@@ -160,9 +132,9 @@ async function execute(
 for (const transport of ['embedded', 'stdio'] as const) {
   for (const mode of ['published', 'draft'] as const) {
     for (const method of ['POST', 'PUT'] as const) {
-      test(`${transport} ${method} ${mode} reads the exact native development contract before one execution`, async () => {
+      test(`${transport} ${method} ${mode} resolves the scoped target and executes once without metadata reads`, async () => {
         const f = fixture();
-        const body = mode === 'published' ? { quantity: 1 } : [{ quantity: 1 }];
+        const body = mode === 'published' ? { quantity: 1 } : { rows: [{ quantity: 1 }] };
         const result = await execute(transport, f.service, {
           fileId: 'workspace-node',
           method,
@@ -173,19 +145,13 @@ for (const transport of ['embedded', 'stdio'] as const) {
         assert.equal(result.fileId, nativeId);
         assert.equal(result.mode, mode);
         assert.equal(result.executionAttempted, true);
-        assert.equal(result.requestValidation?.source, mode);
-        assert.equal(result.requestValidation?.outcome, 'passed');
         assert.deepEqual(result.data, { code: 0, data: { source: mode, accepted: true } });
         const calls = f.requests.filter((request) => request.path.includes('/dde/'));
         assert.deepEqual(
           calls.map(({ path, method }) => ({ path, method })),
-          [
-            { path: `/apis/dde/info/${mode}/${nativeId}`, method: 'GET' },
-            { path: `/apis/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${nativeId}`, method },
-          ],
+          [{ path: `/apis/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${nativeId}`, method }],
         );
-        assert.equal(calls[0]?.body, undefined);
-        assert.deepEqual(calls[1]?.body, body);
+        assert.deepEqual(calls[0]?.body, body);
         for (const call of calls) {
           assert.equal(call.authorization, 'Bearer loc_pat_fixture_only');
           assert.equal(call.applicationScope, applicationId);
@@ -200,29 +166,6 @@ for (const transport of ['embedded', 'stdio'] as const) {
 }
 
 for (const mode of ['published', 'draft'] as const) {
-  for (const [reason, options] of [
-    ['another native ID', { nativeFileId: 'foreign-api' }],
-    ['another native application', { nativeApplicationId: 'foreign-app' }],
-    ['missing native application', { nativeApplicationId: null }],
-    ['denied development access', { contractDenied: true }],
-  ] as const) {
-    test(`${mode} ${reason} prevents even a deliberate negative execution without metadata fallback`, async () => {
-      const f = fixture(options);
-      const result = await f.gateway.run({
-        fileId: nativeId,
-        mode,
-        method: 'POST',
-        body: mode === 'published' ? {} : [],
-        requestValidation: 'negative-test',
-      });
-      assert.equal(result.executionAttempted, false);
-      assert.equal(result.failurePhase, 'contract-read');
-      assert.equal(result.status, null);
-      assert.equal(result.data, undefined);
-      assert.equal(f.requests.length, 1);
-      assert.equal(f.requests[0]?.path, `/apis/dde/info/${mode}/${nativeId}`);
-    });
-  }
   test(`${mode} lost write acknowledgment preserves the unknown result without execution replay`, async () => {
     const f = fixture({ lostExecutionResponse: true });
     const result = await f.gateway.run({
@@ -235,8 +178,7 @@ for (const mode of ['published', 'draft'] as const) {
     assert.equal(result.failureKind, 'transport');
     assert.equal(result.failurePhase, 'execution');
     assert.equal(result.status, null);
-    assert.equal(result.requestValidation?.source, mode);
-    assert.equal(f.requests.length, 2);
+    assert.equal(f.requests.length, 1);
     assert.equal(f.requests.filter((request) => request.method === 'POST').length, 1);
   });
 }

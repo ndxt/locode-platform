@@ -11,7 +11,6 @@ import type {
   SubagentRunState,
   SubagentTaskRequest,
 } from '../protocol/subagents.js';
-import { SUBAGENT_CONTEXT_MAX_BYTES } from '../protocol/subagents.js';
 import { randomUUID } from './ids.js';
 import {
   createAgentTraceContext,
@@ -22,8 +21,6 @@ import {
 export interface SubagentCoordinatorOptions {
   maxActive?: number;
   maxQueued?: number;
-  maxTotalPerRoot?: number;
-  maxDepth?: number;
   maxRunMs?: number;
   trace?: AgentTraceSinkLike;
 }
@@ -79,12 +76,6 @@ const TERMINAL = new Set<SubagentRunState>([
   'interrupted',
 ]);
 
-const DEFAULT_ROLE_TURNS: Record<string, number> = {
-  analyze: 8,
-  implement: 16,
-  verify: 12,
-};
-
 const FINAL_METRICS_DRAIN_MS = 100;
 
 export class SubagentCoordinator implements SubagentControl {
@@ -92,7 +83,6 @@ export class SubagentCoordinator implements SubagentControl {
   private readonly runs = new Map<string, SubagentRun>();
   private readonly pending = new Map<string, PendingRun>();
   private readonly queue: PendingRun[] = [];
-  private readonly rootTotals = new Map<string, number>();
   private readonly listeners = new Set<SubagentRunListener>();
   private active = 0;
   private readonly writerLeases = new Map<string, WriterLease>();
@@ -103,20 +93,18 @@ export class SubagentCoordinator implements SubagentControl {
   constructor(options: SubagentCoordinatorOptions = {}) {
     this.trace = options.trace;
     this.options = {
-      maxActive: clamp(options.maxActive ?? 3, 1, 16),
-      maxQueued: clamp(options.maxQueued ?? 8, 0, 64),
-      maxTotalPerRoot: clamp(options.maxTotalPerRoot ?? 12, 1, 128),
-      maxDepth: clamp(options.maxDepth ?? 1, 0, 1),
-      maxRunMs: clamp(options.maxRunMs ?? 10 * 60_000, 10, 60 * 60_000),
+      maxActive: configuredInteger('maxActive', options.maxActive ?? 3, 1),
+      maxQueued: configuredInteger('maxQueued', options.maxQueued ?? 8, 0),
+      maxRunMs: configuredRunMs(options.maxRunMs ?? 10 * 60_000),
     };
   }
 
   start(request: SubagentTaskRequest, executor: SubagentExecutor): SubagentHandle {
     const depth = request.depth ?? 1;
-    if (depth > this.options.maxDepth) {
+    if (depth !== 1) {
       throw new SubagentError(
         'AGENT_MAX_DEPTH',
-        `Sub-agent depth ${depth} exceeds ${this.options.maxDepth}.`,
+        'Only root agents can delegate; nested sub-agents are not implemented.',
       );
     }
     if (
@@ -128,17 +116,15 @@ export class SubagentCoordinator implements SubagentControl {
         'Write-enabled sub-agents require at least one explicit write scope.',
       );
     }
-    const total = this.rootTotals.get(request.rootRunId) ?? 0;
-    if (total >= this.options.maxTotalPerRoot) {
-      throw new SubagentError(
-        'AGENT_TOTAL_LIMIT',
-        `Root run already created ${this.options.maxTotalPerRoot} sub-agents.`,
-      );
-    }
     if (this.active >= this.options.maxActive && this.queue.length >= this.options.maxQueued) {
       throw new SubagentError('AGENT_QUEUE_FULL', 'Sub-agent queue is full.');
     }
 
+    if (request.maxTurns !== undefined) configuredInteger('maxTurns', request.maxTurns, 1);
+    if (request.maxRunMs !== undefined) configuredRunMs(request.maxRunMs);
+    const total = [...this.runs.values()].filter(
+      (run) => run.rootRunId === request.rootRunId,
+    ).length;
     const runId = `subrun_${randomUUID()}`;
     const agentId = `agent_${randomUUID()}`;
     const now = new Date().toISOString();
@@ -184,7 +170,6 @@ export class SubagentCoordinator implements SubagentControl {
     };
     this.runs.set(runId, run);
     this.pending.set(runId, pending);
-    this.rootTotals.set(request.rootRunId, total + 1);
     this.emit(run);
     if (run.state === 'starting') this.launch(pending);
     else this.queue.push(pending);
@@ -321,12 +306,10 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private async execute(pending: PendingRun): Promise<void> {
-    const maxRunMs = clamp(
+    const deadline = createExecutionDeadline(
+      pending,
       pending.request.maxRunMs ?? this.options.maxRunMs,
-      10,
-      this.options.maxRunMs,
     );
-    const deadline = createExecutionDeadline(pending, maxRunMs);
     pending.executionDeadline = deadline;
     let execution: ReturnType<SubagentExecutor> | undefined;
     try {
@@ -732,40 +715,22 @@ export function isTerminalSubagentState(state: SubagentRunState): boolean {
 }
 
 function createContextPack(run: SubagentRun, request: SubagentTaskRequest): SubagentContextPack {
-  let pack: SubagentContextPack = {
-    task: truncateUtf8(request.prompt, 8 * 1024),
-    acceptanceCriteria: boundedContextStrings(request.acceptanceCriteria),
-    contextSummary: truncateUtf8(request.contextSummary ?? '', 2 * 1024) || undefined,
-    cwd: truncateUtf8(request.cwd, 1024),
-    referencedPaths: boundedContextStrings(normalizeScopes(request.referencedPaths ?? [])),
-    writeScopes: boundedContextStrings(run.writeScopes),
+  return {
+    task: request.prompt,
+    acceptanceCriteria: request.acceptanceCriteria ? [...request.acceptanceCriteria] : undefined,
+    contextSummary: request.contextSummary,
+    cwd: request.cwd,
+    referencedPaths: request.referencedPaths ? [...request.referencedPaths] : undefined,
+    writeScopes: [...run.writeScopes],
     access: run.access,
-    maxTurns: clamp(request.maxTurns ?? DEFAULT_ROLE_TURNS[request.agentType] ?? 16, 1, 24),
-    traceId: truncateUtf8(run.traceId, 256),
-    runId: truncateUtf8(run.runId, 256),
-    rootRunId: truncateUtf8(run.rootRunId, 256),
-    parentRunId: run.parentRunId ? truncateUtf8(run.parentRunId, 256) : undefined,
-    sessionId: run.sessionId ? truncateUtf8(run.sessionId, 256) : undefined,
-    rootSessionId: run.rootSessionId ? truncateUtf8(run.rootSessionId, 256) : undefined,
+    maxTurns: request.maxTurns ?? 16,
+    traceId: run.traceId,
+    runId: run.runId,
+    rootRunId: run.rootRunId,
+    parentRunId: run.parentRunId,
+    sessionId: run.sessionId,
+    rootSessionId: run.rootSessionId,
   };
-  const arrays: Array<
-    keyof Pick<SubagentContextPack, 'acceptanceCriteria' | 'referencedPaths' | 'writeScopes'>
-  > = ['referencedPaths', 'acceptanceCriteria', 'writeScopes'];
-  while (utf8Length(JSON.stringify(pack)) > SUBAGENT_CONTEXT_MAX_BYTES) {
-    const key = arrays.find((candidate) => pack[candidate]?.length);
-    if (key) pack = { ...pack, [key]: pack[key]!.slice(0, -1) };
-    else if (pack.contextSummary)
-      pack = {
-        ...pack,
-        contextSummary:
-          truncateUtf8(pack.contextSummary, Math.floor(utf8Length(pack.contextSummary) * 0.75)) ||
-          undefined,
-      };
-    else if (pack.task)
-      pack = { ...pack, task: truncateUtf8(pack.task, Math.floor(utf8Length(pack.task) * 0.75)) };
-    else break;
-  }
-  return pack;
 }
 
 function normalizeResult(
@@ -796,11 +761,6 @@ function normalizeResult(
   };
 }
 
-function boundedContextStrings(values: string[] | undefined): string[] | undefined {
-  if (!values?.length) return undefined;
-  return values.slice(0, 8).map((value) => truncateUtf8(value, 256));
-}
-
 function normalizeScopes(scopes: string[]): string[] {
   return [
     ...new Set(
@@ -809,8 +769,7 @@ function normalizeScopes(scopes: string[]): string[] {
         .filter(Boolean),
     ),
   ]
-    .slice(0, 32)
-    .map((value) => truncateUtf8(value.replace(/\/$/, ''), 1024))
+    .map((value) => value.replace(/\/$/, ''))
     .sort((left, right) => left.localeCompare(right));
 }
 
@@ -1356,8 +1315,17 @@ function utf8Length(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, Math.floor(value)));
+function configuredInteger(name: string, value: number, minimum: number): number {
+  if (!Number.isSafeInteger(value) || value < minimum)
+    throw new RangeError(`${name} must be an integer greater than or equal to ${minimum}.`);
+  return value;
+}
+
+function configuredRunMs(value: number): number {
+  configuredInteger('maxRunMs', value, 1);
+  // setTimeout uses a signed 32-bit millisecond delay; larger values fire almost immediately.
+  if (value > 2 ** 31 - 1) throw new RangeError('maxRunMs exceeds JavaScript timer capacity.');
+  return value;
 }
 
 class AsyncEventQueue<T> implements AsyncIterable<T> {
@@ -1371,7 +1339,6 @@ class AsyncEventQueue<T> implements AsyncIterable<T> {
     if (waiter) waiter({ value, done: false });
     else {
       this.values.push(value);
-      if (this.values.length > 512) this.values.shift();
     }
   }
 

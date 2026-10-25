@@ -215,7 +215,7 @@ function writeIndex(contracts, fileByKind) {
   lines.push('# Gateway Node Index');
   lines.push('');
   lines.push(
-    'Read this index first. After deciding which Gateway nodes an API needs, read only the listed node contract files for those node kinds.',
+    'Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.',
   );
   lines.push('');
   lines.push(

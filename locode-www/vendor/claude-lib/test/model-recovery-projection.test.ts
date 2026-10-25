@@ -39,35 +39,4 @@ describe('model recovery history projection', () => {
     const message: RuntimeMessage = { ...rejected, ...change };
     expect(projectModelRecoveryMessages([message])[0]).toBe(message);
   });
-
-  it('includes only the active repair directive and preserves user goals and tool receipts', () => {
-    const active: RuntimeMessage = {
-      id: 'active',
-      role: 'user',
-      content: 'Repair the call.',
-      metadata: { runtime: 'tool_input_recovery', recoveryGroupId: 'active' },
-    };
-    const stale: RuntimeMessage = {
-      ...active,
-      id: 'stale',
-      metadata: { runtime: 'tool_input_recovery', recoveryGroupId: 'stale' },
-    };
-    const goal: RuntimeMessage = {
-      id: 'goal',
-      role: 'user',
-      content: 'Finish the complete current plan.',
-    };
-    const receipt: RuntimeMessage = {
-      id: 'receipt',
-      role: 'tool',
-      toolCallId: 'saved',
-      content: 'Saved revision 7.',
-    };
-    expect(projectModelRecoveryMessages([stale, goal, active, receipt], 'active')).toEqual([
-      goal,
-      active,
-      receipt,
-    ]);
-    expect(projectModelRecoveryMessages([stale, goal, active, receipt])).toEqual([goal, receipt]);
-  });
 });

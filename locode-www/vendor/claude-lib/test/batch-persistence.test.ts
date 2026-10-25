@@ -10,7 +10,6 @@ import { createClaudeCodeAgentRuntime } from '../packages/core/src/runtime/creat
 import { createTodoWriteTool } from '../packages/core/src/tools/todo/createTodoWriteTool.js';
 import { admitRuntimeToolCall } from '../packages/core/src/tools/toolInputAdmission.js';
 import { RuntimeAppStateStore } from '../packages/core/src/runtime/RuntimeAppState.js';
-import { commitAtomicTextWrite } from '../packages/core/src/tools/file/atomicTextWrite.js';
 import type { RuntimeTool } from '../packages/core/src/tools/types.js';
 import { createPiAgentRuntime } from '../../../packages/agent-pi/src/index.js';
 import {
@@ -112,6 +111,7 @@ it.each(['claude', 'pi'] as const)(
           throw new Error('Unrelated history must not be verified');
         },
       },
+      // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
       async *execute() {
         return { content: 'Current unrelated context.' };
       },
@@ -441,179 +441,19 @@ it('ordinary todos retains the ledger object and never reconciles unrelated hist
   expect(state.get().batchProgress).toBe(batch);
 });
 
-it('admits ten TodoWrite target updates and rejects eleven at the real schema boundary', async () => {
+it('records every explicitly requested TodoWrite target update above the old ten-item cap', async () => {
   const tool = createTodoWriteTool();
-  const paths = Array.from({ length: 11 }, (_, index) => `target-${index}.json`);
+  const paths = Array.from({ length: 1001 }, (_, index) => `target-${index}.json`);
   const input = {
-    batch: { id: 'ten', objective: 'Update ten targets', targets: paths },
-    updates: paths.slice(0, 10).map((path) => ({ path, status: 'in_progress' })),
+    batch: { id: 'selected', objective: 'Record the selected targets', targets: paths },
+    updates: paths.map((path) => ({ path, status: 'in_progress' })),
   };
-  expect(() => admitRuntimeToolCall({ id: 'ten', name: tool.name, input }, [tool])).not.toThrow();
+  expect(() => admitRuntimeToolCall({ id: 'all', name: tool.name, input }, [tool])).not.toThrow();
   const state = new RuntimeAppStateStore({ permissionMode: 'default', todos: [] });
   const step = await tool.execute(input, { services: { appState: state } } as never).next();
   expect(step.done).toBe(true);
   expect(step.value.isError).not.toBe(true);
   expect(
     state.get().batchProgress!.items.filter((item) => item.status === 'in_progress'),
-  ).toHaveLength(10);
-  input.updates.push({ path: paths[10]!, status: 'in_progress' });
-  expect(() => admitRuntimeToolCall({ id: 'eleven', name: tool.name, input }, [tool])).toThrow();
+  ).toHaveLength(1001);
 });
-
-it.each([
-  { engine: 'claude', failIntent: false },
-  { engine: 'pi', failIntent: false },
-  { engine: 'claude', failIntent: true },
-  { engine: 'pi', failIntent: true },
-] as const)(
-  '$engine persists intent before a real write and evidence afterwards (intent failure: $failIntent)',
-  async ({ engine, failIntent }) => {
-    const storage = createMemoryStorageAdapter();
-    const workspace = createMemoryWorkspaceAdapter({ 'durable.json': '{"version":1}' });
-    const sessionId = `durable-${engine}-${failIntent}`;
-    const intended = { version: 2 };
-    const key = batchCheckpointKey(sessionId);
-    const actualMetadataWrite = storage.writeAgentMetadata.bind(storage);
-    let failureInjected = false;
-    storage.writeAgentMetadata = async (id, value, owner) => {
-      const batch = value.batch as BatchProgress | undefined;
-      if (
-        failIntent &&
-        !failureInjected &&
-        id === key &&
-        (batch?.items[0]?.expected as { version?: number } | undefined)?.version === 2
-      ) {
-        failureInjected = true;
-        throw new Error('Durable intent storage failed');
-      }
-      await actualMetadataWrite(id, value, owner);
-    };
-    const actualWorkspaceWrite = workspace.writeTextAtomic.bind(workspace);
-    let workspaceWrites = 0;
-    workspace.writeTextAtomic = async (...args) => {
-      const saved = (await storage.readAgentMetadata(key))!.batch as BatchProgress;
-      expect(saved.items[0]!.expected).toEqual(intended);
-      expect(saved.items[0]!.status).toBe('in_progress');
-      expect(saved.items[0]!.verification).toBeUndefined();
-      workspaceWrites++;
-      return actualWorkspaceWrite(...args);
-    };
-    const writer: RuntimeTool = {
-      name: 'Write',
-      description: 'Commit the supplied JSON through the actual CAS and intent hook',
-      inputSchema: {
-        type: 'object',
-        properties: { path: { type: 'string' }, content: { type: 'string' } },
-        required: ['path', 'content'],
-        additionalProperties: false,
-      },
-      taskEffect: 'save',
-      taskTargets: (input) => [(input as { path: string }).path],
-      taskVerification: {
-        supports: (path) => path.endsWith('durable.json'),
-        read: async (path) => {
-          const saved = await workspace.readTextWithMetadata(path);
-          return {
-            expected: intended,
-            actual: JSON.parse(saved.content),
-            valid: true,
-            details: [],
-          };
-        },
-      },
-      async *execute(input, context) {
-        const value = input as { path: string; content: string };
-        const result = await commitAtomicTextWrite(context.services, {
-          filePath: await workspace.resolvePath(value.path, workspace.cwd()),
-          content: value.content,
-          expected: await workspace.readTextWithMetadata(value.path),
-          toolUseId: context.toolUseId,
-          conflictMessage: 'Workspace changed',
-        });
-        return { content: result.ok ? 'JSON saved.' : result.message, isError: !result.ok };
-      },
-    };
-    const calls = [
-      {
-        name: 'TodoWrite',
-        input: {
-          batch: { id: 'durable', objective: 'Update JSON durably', targets: ['durable.json'] },
-        },
-      },
-      { name: 'Write', input: { path: 'durable.json', content: JSON.stringify(intended) } },
-      {
-        name: 'TodoWrite',
-        input: {
-          updates: [
-            {
-              path: 'durable.json',
-              status: 'verify',
-              checks: [{ pointer: '/version', equals: 2 }],
-            },
-          ],
-        },
-      },
-    ];
-    let index = 0;
-    const model = new ScriptedBrowserModel(async () => {
-      const call = calls[index++];
-      return browserStreamEvents(
-        call
-          ? [
-              {
-                type: 'tool_use_delta',
-                index: 0,
-                toolUseId: 'durable-' + index,
-                name: call.name,
-                inputDelta: JSON.stringify(call.input),
-              },
-              { type: 'message_stop', stopReason: 'tool_calls' },
-            ]
-          : [
-              { type: 'text_delta', text: 'JSON update complete.' },
-              { type: 'message_stop', stopReason: 'stop' },
-            ],
-      );
-    });
-    const createRuntime = engine === 'claude' ? createClaudeCodeAgentRuntime : createPiAgentRuntime;
-    const runtime = await createRuntime({
-      adapters: { storage, workspace, model, permissions: browserAutoPermission() },
-      toolRegistry: { createTools: () => [createTodoWriteTool(), writer] },
-      maxTurns: 8,
-    });
-    try {
-      const session = await runtime.createSession({ sessionId, cwd: workspace.cwd() });
-      const events = await collectBrowserEvents(
-        session.send('Update the JSON and verify the saved version.'),
-      );
-      expect(workspaceWrites, JSON.stringify(events)).toBe(failIntent ? 0 : 1);
-      expect(JSON.parse((await workspace.readTextWithMetadata('durable.json')).content)).toEqual({
-        version: failIntent ? 1 : 2,
-      });
-      if (failIntent) {
-        expect(
-          events.some(
-            (event) =>
-              event.type === 'runtime_error' || (event.type === 'tool_result' && event.isError),
-          ),
-        ).toBe(true);
-        expect((await restoreBatch(storage, sessionId))!.items[0]!.status).not.toBe('completed');
-      } else {
-        expect(events.findLast((event) => event.type === 'result')).toMatchObject({
-          isError: false,
-          stopReason: 'task_verified',
-        });
-        const batch = (await restoreBatch(storage, sessionId))!;
-        expect(batch.items[0]!.verification).toMatchObject({
-          saved: true,
-          valid: true,
-          readback: 'matched',
-          checksPassed: true,
-        });
-        expect(batch.items[0]!.status).toBe('completed');
-      }
-    } finally {
-      await runtime.dispose();
-    }
-  },
-);

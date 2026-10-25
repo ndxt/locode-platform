@@ -45,12 +45,11 @@ export interface LocodeApiWriterWorkOrder {
   acceptanceCriteria: string[];
 }
 
-const text = { type: 'string', minLength: 1, maxLength: 500, pattern: '^\\S(?:[\\s\\S]*\\S)?$' };
+const text = { type: 'string', minLength: 1, pattern: '^\\S(?:[\\s\\S]*\\S)?$' };
 const revision = { type: 'string', pattern: '^(0|[1-9][0-9]*)$' };
-const texts = (maxItems: number, minItems = 0) => ({
+const texts = (minItems = 0) => ({
   type: 'array',
   minItems,
-  maxItems,
   uniqueItems: true,
   items: text,
 });
@@ -66,7 +65,7 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
   applicationId: text,
   generation: revision,
   moduleId: text,
-  objective: { ...text, maxLength: 1800 },
+  objective: text,
   target: closed({
     fileId: { ...text, maxLength: GATEWAY_API_ID_MAX_LENGTH },
     name: text,
@@ -91,24 +90,27 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
     {
       parameters: {
         type: 'array',
-        maxItems: 40,
         items: LOCODE_API_PARAMETER_DESCRIPTOR_SCHEMA,
       },
       requestBody: record,
       responses: {
         type: 'array',
         minItems: 1,
-        maxItems: 10,
         items: LOCODE_API_RESPONSE_DESCRIPTOR_SCHEMA,
       },
       effect: { type: 'string', enum: ['read', 'write'] },
     },
     ['parameters', 'responses', 'effect'],
   ),
-  nodeKinds: texts(16, 2),
+  nodeKinds: {
+    type: 'array',
+    uniqueItems: true,
+    items: text,
+    description:
+      'Node contracts selected for reference; this is not a whitelist of allowed graph nodes.',
+  },
   artifactDependencies: {
     type: 'array',
-    maxItems: 8,
     items: closed({
       fileId: text,
       fileType: { type: 'string', enum: ['api', 'ontology', 'db', 'document'] },
@@ -117,28 +119,26 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
       pointers: {
         type: 'array',
         minItems: 1,
-        maxItems: 20,
         uniqueItems: true,
-        items: { type: 'string', pattern: '^(|/.*)$', maxLength: 300 },
+        items: { type: 'string', pattern: '^(|/.*)$' },
       },
       purpose: text,
     }),
   },
   databaseDependencies: {
     type: 'array',
-    maxItems: 4,
     items: closed(
       {
         resourceId: text,
         metadataTableId: text,
         metadataFingerprint: { type: 'string', pattern: '^[a-f0-9]{64}$' },
-        properties: texts(40, 1),
+        properties: texts(1),
         purpose: text,
       },
       ['resourceId', 'metadataTableId', 'properties', 'purpose'],
     ),
   },
-  acceptanceCriteria: texts(20, 1),
+  acceptanceCriteria: texts(1),
 });
 
 const validator = new Ajv({ allErrors: true, strict: false });
@@ -156,8 +156,6 @@ export function parseLocodeApiWriterWorkOrder(input: unknown): LocodeApiWriterWo
     throw new Error('API target path must name the exact reviewed API name and .api.json type.');
   if (!order.request.path.startsWith('/') || order.request.path.includes('?'))
     throw new Error('API request path must be an absolute route without query parameters.');
-  if (!order.nodeKinds.includes('start') || !order.nodeKinds.includes('end'))
-    throw new Error('The selected API node contracts must include start and end.');
   if (
     new Set(order.artifactDependencies.map((item) => item.fileId)).size !==
       order.artifactDependencies.length ||

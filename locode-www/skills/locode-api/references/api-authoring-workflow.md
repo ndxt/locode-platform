@@ -3,58 +3,51 @@
 Read for concrete graph creation or editing. For metadata-only enrichment, use
 [api-contract-workflow.md](api-contract-workflow.md) instead. Inspect existing targets before edits.
 
-## Live workflow
+## Author from the relevant facts
 
-1. For a concrete live API task, call `context_get`; use `file_search` / `file_read` to inspect the target
-   draft and related page/API/flow evidence before replacing anything. Keep existing document IDs,
-   permission modules, behavior and unrelated `extProps`; allocate new API IDs using
-   `skill://locode/references/artifact-identity.md`. Do not regenerate an API to evade a save error.
-   Context is a compact index, not the drafts or proof of permission. Request includeDescriptions:true
-   for requirements and optionally moduleId; follow nextOffset for complete module/file discovery.
-   New common APIs use the live context's API default module, resolved from the current application's
-   single native moduleType `C` record. Use its stored moduleId (at most 32 characters), not an ID
-   derived from applicationId or a module name. Missing or multiple common records block the default;
-   do not allocate a substitute. Preserve valid existing ownership, including an existing common ID
-   that differs from the new-application generation rule.
-2. For database APIs, resolve the resource and target table through `locode-db` tools
-   `db_list_resources` / `db_read_context` and derived `database-er-ai-context` /
-   `database-er-ai-table-context`. Use the real `metadataTableId` and public `propertyName` fields;
-   physical table/column names belong in SQL. Raw ER graphs, screenshots and file-search misses do
-   not establish metadata state. Use metadata `query` / `update` when metadata exists; read
-   [api-patterns.md](api-patterns.md) only for unresolved metadata classification,
-   physical-only SQL-vs-sync choice, or operation-selection details.
-3. Read [api-gateway-schema.md](api-gateway-schema.md) and its canonical metadata reference,
-   the matching recipe below, and only used node contracts. Follow their Ports, context roots,
-   execution/transaction policy and expression-safe IDs; do not infer handles from memory.
-   Select the smallest sufficient native graph. Reuse checks and state/transaction protection
-   actually enforced by the selected operators; add only confirmed business-specific rules or
-   required component parameters. Do not generate additional generic security, idempotency-key/table
-   or input format/legality-validation nodes by default. Business quality/scan-completeness rules
-   and stable synchronization keys are part of the requested behavior, not extra request guards.
-   For typed values or context expressions, read [value-expressions.md](value-expressions.md).
-   Update affected contract fields with the graph using actual behavior and confirmed requirements.
-4. Validate the complete changed graph and business contract against the actual request, metadata
-   and consumer. In live mode use `artifact_validate` → `artifact_diff`. Ordinary embedded Write/Edit
-   already queues VFS draft synchronization: require `nativeSaved:true` for the exact local revision,
-   an observed-baseline diff with no remaining changes, and fresh authoritative `file_read` matching
-   identity, ownership and complete content; do not stage/commit that same saved body again.
-   External MCP or a genuinely unsaved proposal adopted through the artifact transaction continues
-   with `artifact_stage` → commit using its returned current `stageId`. Embedded tools take workspace
-   `paths`; external MCP clients take the advertised `artifacts` shape. Follow the current tool schema. Independently read back
-   the saved draft by stable ID/path and compare the graph and contract. Update ordinary plan
-   progress at the agreed points when reporting was assigned.
-   One later workspace Read of the same path refreshes synchronization facts without waiting or
-   replaying. For known independent targets, follow the shared
-   [read/check grouping rules](../../locode/references/live-mcp-progressive-workflow.md#3-save-apis-one-file-at-a-time);
-   do not apply them to competing native file-problems navigation. Pending, failed or unknown saving stays unconfirmed. Only clean,
-   versioned JSON can be staged. Keep original outbox operation IDs; they are not artifact stageIds.
-   Unknown results require the existing native synchronization recovery, then independent file_read.
-   An uncertain write requires readback before retry. For module/version/receipt failures, load
-   `locode` and its `references/live-mcp-progressive-workflow.md` through the current host
-   (Web URI: `skill://locode/references/live-mcp-progressive-workflow.md`); do not reuse a stale stage.
-5. Commit saves a **backend draft, not a published version**. When testing is authorized, follow
-   [semantic-acceptance.md](semantic-acceptance.md) for direct probes, actual response
-   semantics and readback after uncertain execution. Otherwise retain runtime acceptance as pending.
+Use existing current context. Discover missing application/module facts with `context_get`, unknown
+targets with `file_search`, and existing content with `file_read`; a known target does not need
+another full index scan. Preserve its ID, ownership, permissions and unrelated metadata. New default
+APIs use the actual native common moduleType C record, not an ID derived from applicationId. Missing
+or ambiguous ownership blocks that binding only.
+
+For metadata CRUD, resolve the actual resource/table and public `propertyName` keys with the DB
+context tools when those facts are missing. Reuse current verified metadata, not screenshots or
+inferred keys. A recipe can supply the ordinary graph pattern; do not read the schema, every node
+contract and every example in addition when the needed contract is already covered. Consult
+`api-gateway-schema.md`, canonical metadata or a node reference for the actual remaining gap.
+
+Use the fewest suitable native nodes and keep confirmed business rules. The platform/operators
+already handle their authentication, generic input checks, state and transaction behavior; do not
+add duplicate infrastructure. Stable synchronization keys, scan completeness and requested quality
+rules remain business behavior. Supported Script is available when native composition is a poor
+fit; verify its actual runtime contract instead of inventing an API or requiring another approval.
+
+## Save and check what changed
+
+Ordinary embedded Write/Edit already queues draft synchronization. Use its actual native saved
+result; do not require validate, diff, a workspace reread and a second stage/commit just to save the
+same body. External proposals use the advertised stage/commit transport. Consult the shared
+[live workflow](../../locode/references/live-mcp-progressive-workflow.md) for an unfamiliar transport
+or uncertain operation; references are not a reading/readiness gate.
+
+Use structural validation/diff when it helps find a changed-graph issue or review an uncertain
+replacement. Diagnostics are advisory, not an extra save gate. Reuse results for unchanged content.
+Group independent reads/checks using the existing tool arrays or multiple calls in one model turn;
+keep each target's identity/version and actual dependencies distinct. Independent native readback
+is needed when requested or when the current receipt does not establish the saved content/owner;
+do not duplicate an already observed readback. Unknown writes recover their original operation,
+not another save or new identity.
+
+Draft saving does not publish. For authorized tests use `gateway_run mode:"draft"` on an unpublished
+API with its actual method. The ShenBi run tool's optional `body` is a JSON object, for example
+`{"body":{"value":1,"rows":[]}}`; nested arrays are supported. Omit `body` when unused; top-level
+arrays, strings, numbers, booleans and null are not supported by this tool. Do not stringify the object
+or automatically parse strings. Let native components handle parameter formats and field validation;
+do not add another preflight gate or require a negative-test escape flag. GET/DELETE use query rather
+than body. Check executionAttempted and real HTTP/business results. Read
+`semantic-acceptance.md` for unfamiliar business/runtime checks, not a mandatory separate report.
+Release only when the task needs a published endpoint, through the existing preview/confirm tool.
 
 ## Choose one route
 
@@ -62,7 +55,7 @@ Common node contracts are [start](nodes/gateway-endpoints/start.md),
 [end](nodes/gateway-endpoints/end.md), [query](nodes/gateway-database/query.md),
 [update](nodes/gateway-database/update.md),
 [sql-query](nodes/gateway-database/sql-query.md), and
-[sql-run](nodes/gateway-database/sql-run.md). Read only those used. For another node kind
+[sql-run](nodes/gateway-database/sql-run.md). Consult a used node when its contract is not already covered by the chosen recipe or current context. For another node kind
 or an unknown contract path, select its exact category/path in
 [nodes/index.md](nodes/index.md); never construct `nodes/<nodeType>.md`.
 
@@ -88,10 +81,9 @@ or an unknown contract path, select its exact category/path in
 - **Metadata save/delete:** read the `update` contract. Save normally uses `merge` and object
   `__request_body`; delete uses a raw primary-key map from `__request_params` for DELETE (body only
   for an explicitly body-based API). Use actual metadata primary-key names, without `_eq` suffixes.
-  Batch deletion is only for a requested batch operation. For a page's whole CRUD set, also read
-  [crud-api-set.md](recipes/crud-api-set.md),
-  [page-callgateway-map.md](recipes/page-callgateway-map.md), and
-  [response-shapes.md](recipes/response-shapes.md).
+  Batch deletion is only for a requested batch operation. For a CRUD set, [crud-api-set.md](recipes/crud-api-set.md) summarizes the pattern. Consult
+  [page-callgateway-map.md](recipes/page-callgateway-map.md) only for page wiring and
+  [response-shapes.md](recipes/response-shapes.md) for an unresolved response-shape question.
 - **SQL query/write:** read [sql-query-base.md](recipes/sql-query-base.md) plus
   [list](recipes/sql-query-list.md) or [detail](recipes/sql-query-detail.md);
   for writes, [sql-run-base.md](recipes/sql-run-base.md) plus
@@ -107,10 +99,9 @@ or an unknown contract path, select its exact category/path in
 - **Branch or business-specific validation gate:** read [branch-flow.md](recipes/branch-flow.md).
   For a `check` node, also read
   `api-patterns.md`'s check behavior: failed rows are data, not an execution-stopping error.
-- **Explicit developer request to use or edit Script:** read
-  [script-node.md](recipes/script-node.md) and its selected contract. Otherwise do not add Script;
-  report an unexpressible native requirement as a concrete capability gap first. Preserve existing
-  Script nodes when the requested edit does not change them.
+- **Business logic poorly suited to native composition:** use supported Script when appropriate;
+  consult [script-node.md](recipes/script-node.md) for its actual Graal/dataset contract.
+  Preserve existing Script nodes when the requested edit does not change them.
 - **Nested templates/dynamic keys/loops:** read
   [expression-templates.md](expression-templates.md). For unfamiliar functions, read
   [expression-functions.md](recipes/expression-functions.md); use the
@@ -126,13 +117,13 @@ or an unknown contract path, select its exact category/path in
 - Apply the schema's complete node/edge and canonical metadata rules. Chinese business outputs
   use the business name plus operation suffix unless project/user naming differs. Use backend
   expressions, not PageSchema `{{...}}` or JS ternaries.
-- Local real files: run `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>`.
+- Local real files: the available `node <locode-skill-dir>/scripts/validate-locode-json.mjs <output-root>` can check changed structures when useful.
   Web/IndexedDB/virtual `/workspace`: never run local validators. Use available artifact validation;
   for manual review or unresolved diagnostics, read the relevant rules in
   [checklist.md](checklist.md) and [validation-rules.md](validation-rules.md).
   If the environment is uncertain, use Web mode. Validation does not replace independent readback.
 
-After a draft commit and independent saved-content readback, use the shared publication sequence in
+For a requested release, use the shared publication contract in
 `skill://locode/references/live-mcp-progressive-workflow.md`: preview `artifact_publish` using the
 native API ID, review `status.draftDigest`, then confirm only an authorized release with that exact
 `expectedDraftDigest`. Never search for a separate Swagger publish tool or recommit drafts to release

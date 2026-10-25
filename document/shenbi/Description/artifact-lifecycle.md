@@ -7,8 +7,8 @@
 1. 读取真实需求、应用、模块和选定目标；必要时创建模块并独立回读，不把文件夹当模块或权限。
 2. 新建分配稳定 ID 并验证明确缺席；修改完整读取原图/正文、身份、版本和现有人工内容。
 3. 按领域 Skills 生成候选，使用当前 Schema、节点 contract 与绑定资源。
-4. 正式 validate/diff、核对完整输入输出及无关范围；未解决候选不得写成已交付。
-5. 按环境保存：普通 Browser Write/Edit 在同一 localRevision 获得 `nativeSaved:true`、validate/diff 无未决差异且 fresh 原生读回身份/归属/正文一致后，无需再次 stage/commit；外部 MCP 或真正未保存的 proposal 仍走完整原生 stage/commit，unknown 只恢复原操作。
+4. 按任务需要使用 validate/diff 或原生问题报告核对实际缺陷；不要求固定工具序列，未验部分如实报告。
+5. 按环境保存：普通 Browser Write/Edit 走现有 VFS 自动同步，依据对应版本的实际持久化状态及必要原生读回确认结果，不重复 stage/commit；外部 MCP 或真正未保存的 proposal 使用实际原生 stage/commit 通道，unknown 只恢复原操作。validate/diff 的调用记录不是保存证明或许可。
 6. 发布是独立受权操作，按实际领域摘要/版本/CAS 执行，回读正式内容。
 7. 列举并验证保存测试/当前行为；静态、发布、运行与业务 acceptance 各记自己的范围。
 
@@ -32,7 +32,7 @@ typed API writer 工单固定 create/edit、目标 ID/名称/module、HTTP metho
 
 API 稳定 ID 受原生存储容量限制为非空、无首尾空白且不超过 32 字符；原生默认分配 UUID22，但不是固定 22 位格式。共享 Schema、工作副本写入、工单/暂存和后台保存使用同一容量约束，非法 ID 写前拒绝，不截短或替换现有身份；图节点 ID 不受此 API 身份规则约束。
 
-I02 复用正式静态 validator，在工单身份/合同核对之后、原子候选写入之前检查。非法候选零写入；旧稿、旧回执和原红测保持，新的未解决候选阻止交付。最终正式 validate/diff 仍必需。
+专用 writer 保留真实目标身份、工单输入输出、原生依赖基线和原子 CAS，提交结果附共享 validator 的 diagnostics，按需修复。诊断继续 advisory，不以固定 validate/diff 成功戳或三次提交额度控制交付；有 accepted 提交且实际文件仍是该版只证明局部交付，实际运行及业务结果另验。
 
 I06 纯 builder 只为已审 create 工单生成 authoring-only 身份/请求响应骨架，固定对象请求根；未确认根标记 requestBodyRoot 待确认。start/end 不预连通，end 不伪造输出；模型补业务图与显式结果选择。edit 保留原完整图，不注入 create 骨架。骨架成功不证明 API 语义、保存或发布。
 

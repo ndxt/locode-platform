@@ -4,6 +4,8 @@
 
 当前架构与权限以 [architecture](../../Description/architecture.md)、[contracts](../../Description/contracts.md) 为准；冻结分母、逐轮结果与证明边界见[评测记录](evaluation.md)。本页只维护实施状态，不重复保存完整轨迹和历史统计。
 
+2026-10-25 用户追加的[约束必要性审计](constraint-simplification.md)已实施。body 类型约束已按后续运行证据纠正：字符串虽可被组件解析后写库，但节点输出和字段读取不等价；按用户确认，工具 body 统一 object，删除额外动态校验，不删除基本类型声明。旧拒绝仍记当时未执行，不改历史轨迹或模型格。最新验证见本页末节。
+
 ## 逐项状态
 
 | 子批次 | 任务              | 实施与已验证结果                                                                                           | 尚未证明的范围                                                                       |
@@ -163,6 +165,8 @@ Mini delete确实生成PK模板投影及state出口、无returnData；get为平�
 
 定向gateway回归13/13；按实际Anthropic兼容路径的构造/解析mock2/2，Mini→handler/event/UI六类JSON保型6/6。strict TSC、ESLint/格式/diff及Skills11通过；这些均无外部模型/网络/浏览器请求，provider/model内部单因仍未证明。随后b0dd2dd96已提交并完成MCP+Skills构建/重启加载，单次真实协议探针见下；0/5/15不补绿；日志为`shenbi-gateway-body-json-contract-*`及两个`*-after-union-20261025.log`。
 
+此处六类 JSON 声明是当时版本，已由下文用户确认的 object 工具合同替换；历史探针保留，不作为当前合同。
+
 ### 一次真实body协议探针：通过，不回填FB01
 
 新源b0dd2dd96加载后，fresh Mini单次协议探针UTC02:09:57.184至02:10:29.985自然end_turn，32.801秒、3次client/proxy/logical、父3/子0，未触4请求Stop或6请求/4分钟硬限。唯一gateway run实际body为object，root合同expectedTypes=[object]、passed/issues0，executionAttempted=true、HTTP200/code0。独立SQL读回唯一BODY_TYPE_CHECK/类型探针/12.50，4图8存储字段SHA保持；随后按明确授权仅以id+name精确删除该行，affected1，再以新连接只读核全表0行。
@@ -184,3 +188,34 @@ JDK17 按规定完成 Core reactor install、后台 package 强制生成 JAR及�
 现有源码、定向回归与有限评测可供评审，不能宣布七项整体业务完成。二轮按新增授权修复已复现的ID32合同、工具可见性和单表关系读取共因，再逐个验收原20格；首轮未实施的R08/R09/R10/R11总体范围不因此自动扩张，没有修改原验收分母或为获得成功反复运行模型。
 
 原始证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`；压缩前工作日志保留为 `D:/tmp/shenbi-progress-working-log-20261025.md`。仓库评测页保留自包含结论，不复制大 trace、截图全集、ZIP 或凭据。
+
+## 约束审计与简化（2026-10-25）
+
+按用户新增要求审查引擎、协调器、领域工具/宿主及 11 个 Skills，具体删除和保留依据见[约束简化审计](constraint-simplification.md)。删除账本强制续轮/写前自动记账、独立定向纠错状态机、Skill 阅读许可、writer 阅读/校验打卡和修复额度、固定 TTL、无依据字符/数量门、静默交接裁剪及无调用的第四份算子描述。显式账本核验仍可用，原存储不迁移或清空。
+
+问题工具报告只因真实报告/内容变化过期，导航本身不使缓存失效；去隐藏 100 条上限和半预算误报。Page/API 绑定按真实生命周期释放，目标版本和原子 CAS 保留；Page 再次读取并发正文也不能吸收为原工单基线。writer context 给精确引用目录，按需读取完整 Skill，不自动预读截断或新建缓存。
+
+验证按来源分列，重叠组不求和：
+
+| 当前源码/隔离范围                 | 结果                                                                      | 证据                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Core 运行/输入拒绝/真实提交点取消 | 119/119                                                                   | `shenbi-constraints-runtime-boundaries-final-20261025.log`                       |
+| Mini/可选账本/协调器              | 106/106                                                                   | `shenbi-constraints-mini-coordinator-final-20261025.log`                         |
+| 账本/读取/搜索/结构化问答         | 106/106                                                                   | `shenbi-constraints-ledger-tools-final-20261025.log`                             |
+| MCP 定向 21 文件                  | 286 通过、1 Windows symlink 权限跳过、0 失败                              | `shenbi-mcp-final-directed-20261025.log`                                         |
+| API writer / managed              | 48/48                                                                     | `shenbi-api-managed-source-final2-20261025.log`                                  |
+| Host / managed availability       | 14/14，包含后续 Page 组的 10 项，不叠加                                   | `shenbi-host-managed-source-green-20261025.log`                                  |
+| Page writer / 生命周期与 CAS      | 38/38；与 availability 合跑 48/48                                         | `shenbi-constraint-page-writer-final.log`                                        |
+| 原生 Java/H2                      | 13/13、0 跳过                                                             | `shenbi-native-simplify-final-20261025.log`                                      |
+| 共享服务工具循环                  | 39/39；修复活跃调用后四组 Core/Mini/服务源码回归共 370 项，组间文件不重叠 | `shenbi-constraints-runtime-boundaries-final-20261025.log` 及 Core/Mini 审计记录 |
+| 宿主问题报告                      | 19/19                                                                     | `shenbi-constraint-file-problems.log`                                            |
+| Schema 来源与双语显示             | 5/5，算子三源对齐通过                                                     | `shenbi-constraint-schema-final.log`                                             |
+| Skills 包及引用                   | 93/93，11 个 Skills、四类派生 119/100/32/97 及 portable 一致              | `shenbi-constraint-audit-skills/final-summary.json`                              |
+
+上述日志位于 `D:/tmp/`。Java 测试经真实 HTTP context 构造、MetadataUpdate/DAO 和 H2，证明 object/JSON 对象文本均写入，但后续不等价：state 只报告执行成功，data 分别保留对象/字符串，字符串的字段取值为 null；GET/DELETE 实际忽略 body，故保留 query 约束。101 办件角色和 101 行政字典可实际写入，旧 fingerprint 仍被拒绝。没有将 mock 当模型验收，也没有重放旧终态或修改原 20 格及冻结 SHA。
+
+统一构建初次发现 web-api 残留已删纠错 helper 的活跃调用，已在同批清理，不保留兼容导出。随后 12 个受影响 JS 包构建成功；Java Core reactor install 与 backend package 均成功（跳过测试，仅作构建证据）。当前 Java PID46836，Agent API PID45584、前端 launcher PID25792；嵌入 Core SHA256 与 target 一致，已加载 11 个 Skills，5173→3100 Agent health 正常、前端 API 代理指向本机 8080。浏览器连接曾超时，恢复后确认 codefan/TestDB 登录、原生 API 画布和助手入口正常，未发送新模型消息。
+
+按用户确认，工具 body 统一 object，保持可省略，字段内数组可用；这项基本类型约束有实际后续语义依据。扩展原 H2 用例走实际 HTTP context、metadata merge、原生字段投影和序列化，object 的 `operation.name` 得到 `updated`，JSON 字符串得到 null；该类最新 5/5，日志 `shenbi-native-body-field-evaluation-20261025.log`，与前述 13 项重叠不相加。原生平台通用 JSON 能力保持，ShenBi 工具输入边界依此收窄。
+
+最终 object 工具合同专项 18/18：Max/Mini 共用唯一 schema；embedded/stdio 对顶层 string/array/number/boolean/null 在 handler 前拒绝，省略 body 和对象内数组正常。底层通用 JSON 运输与未知回执不重放反例仍通过。类型、相关 ESLint、格式及 diff 检查通过，日志 `shenbi-gateway-object-body-final-20261025.log`。MCP、public CLI 和 Skills 最后构建成功；编译产物独立核到 bodyType=object、可省略，已删旧 validator 产物，前端与 API 已重启加载。未新运行模型；七项整体业务验收及同质量收益仍未通过。

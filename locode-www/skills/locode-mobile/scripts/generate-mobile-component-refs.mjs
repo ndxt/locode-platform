@@ -351,7 +351,7 @@ function writeIndex(contracts, fileByComponent) {
   lines.push('# Mobile Component Index');
   lines.push('');
   lines.push(
-    'Read this index first. After deciding which mobile components a page needs, read only the listed component contract files.',
+    'Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.',
   );
   lines.push('');
   lines.push(

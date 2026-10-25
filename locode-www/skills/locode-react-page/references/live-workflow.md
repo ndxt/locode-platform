@@ -1,21 +1,15 @@
 # React Page Draft Workflow
 
-1. Call `context_get`; read the current target, owning project and dependencies before edits.
-   Verify that both the tool schema and workspace host support `react-page`. The default embedded
-   JSON workspace does not gain TSX storage by restarting; use JSON there. External clients need
-   a compatible current MCP capability, not an old-client fallback.
-2. Validate a `react-page` artifact with `name`/`path`, `source` containing the TSX, optional `entry`
-   and `modules` for local imports, and the actual `codePageUseCase`:
-   `explicit-user-confirmed` for the user's code request or `json-impractical` for a justified choice.
-3. Optional JSON `content` holds page metadata, `params` defaults and native ContextValueSchema
-   `paramsSchema`; it is not the TSX body. Preserve metadata from independent readback on edits.
-   For module changes preserve `config.modules` and save the owning main page draft.
-4. Read `skill://locode/references/live-mcp-progressive-workflow.md` and follow its
-   single-artifact validate/diff/stage/commit workflow within the current user
-   authorization. One Workspace V2 commit saves draft plus tree entry with `published: false`.
-   Read back the saved source, modules, metadata and revision before dependent work. If the outcome
-   is uncertain, inspect that write before replaying it. Publication requires its separate scope.
-5. Check default export/import boundaries and TSX syntax, then compile/preview in the supported
-   editor or local harness. Verify actual input initialization, form validation, submit/error paths
-   and rendering. Report unsupported or unobserved checks explicitly; successful draft save is
-   not release or runtime acceptance.
+Use this when live source persistence or preview is unfamiliar. Reuse known application/module and
+existing target context. Verify actual `react-page` support; restarting cannot add missing host
+capabilities. TSX needs no codePageUseCase reason token or separate approval.
+
+A React artifact uses `source` for TSX, optional `entry`/`modules` for local imports and optional
+JSON `content` for page metadata, params and paramsSchema. Preserve existing identity, metadata and
+modules. Follow the current host's ordinary source save or the advertised external stage/commit
+transport. Validation/diff are useful checks, not mandatory preliminary calls. See the shared live
+workflow for an uncertain outcome; recover the original write instead of recreating the page.
+
+Check the changed default export/import boundaries and syntax. Compile/preview when appropriate
+and verify the requested render/input/submit behavior; preserve unsupported checks as unverified.
+Saving a draft, publishing and observing business behavior are separate facts.

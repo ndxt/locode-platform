@@ -60,17 +60,14 @@ export { commitAtomicTextWrite, workspaceTextFileChanged } from './tools/file/at
 export type { AtomicTextWriteInput, AtomicTextWriteResult } from './tools/file/atomicTextWrite.js';
 export {
   MODEL_TOOL_IDENTITY_MISSING_CODE,
-  TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   TOOL_INPUT_SCHEMA_INVALID_CODE,
   ToolInputAdmissionError,
   admitRuntimeToolCall,
-  assertDirectedToolInputRecoveryCalls,
   formatToolInputValidationIssue,
   isRawToolInput,
   isToolInputAdmissionError,
   parseRuntimeToolInput,
-  resolveToolInputRecoveryTarget,
-  toolInputRecoveryMessage,
+  toolInputRejectionMessage,
 } from './tools/toolInputAdmission.js';
 export { createBuiltInAgentDefinitions } from './providers/builtInAgents.js';
 export {
@@ -309,13 +306,10 @@ export { isSkillReferenceUri } from './adapters/contextSource.js';
 export {
   batchReport,
   batchSummary,
-  batchFileIntent,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
-  batchDisposition,
   selectBatchTargets,
-  settleCompletedBatch,
   todoWriteTargets,
   updateBatchTargets,
 } from './runtime/batchProgress.js';

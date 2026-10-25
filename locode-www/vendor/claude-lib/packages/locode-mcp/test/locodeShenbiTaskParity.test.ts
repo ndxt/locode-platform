@@ -217,12 +217,6 @@ if (process.argv.includes('--b10-stdio-fixture')) {
     const browserRegistry = createLocodeRuntimeToolRegistry({
       locodeArtifactService: browserService,
       prepareArtifactStage: async () => undefined,
-      skillProviderForSession: () => ({
-        readSkills: new Set(['locode']),
-        list: () => [],
-        read: () => '',
-        bundleVersion: () => 'fixture-1',
-      }),
     });
     const browserTools = browserRegistry.createTools({ planMode: { enabled: false } } as never);
     const container = createTestContainer({ cwd: workspace.cwd });

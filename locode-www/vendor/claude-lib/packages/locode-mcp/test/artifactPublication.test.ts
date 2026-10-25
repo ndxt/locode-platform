@@ -598,7 +598,6 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
   assert.equal((await executeRuntime(tool, confirmed, 'allow', counter)).isError, true);
   assert.equal(refreshes, 1);
   assert.equal(permissions, 3);
-  assert.equal(tool.taskEffect, undefined, 'publication alone never satisfies a frozen task check');
 });
 
 test('activity distinguishes read-only preview, observed publication, and unknown failure', async () => {
@@ -656,13 +655,11 @@ test('activity distinguishes read-only preview, observed publication, and unknow
   assert.deepEqual(events[3]!.targets, []);
 });
 
-test('publication checks session skills before asking permission and rechecks after permission', async () => {
-  const readSkills = new Set<string>();
+test('publication uses the permission decision without a separate Skill-read gate', async () => {
   let calls = 0;
   let permissions = 0;
   const service = {
-    withRequestSignal(signal: AbortSignal) {
-      signal.throwIfAborted();
+    withRequestSignal() {
       return this;
     },
     applicationId: 'app-1',
@@ -671,57 +668,21 @@ test('publication checks session skills before asking permission and rechecks af
       return { ok: true, writeAttempted: false };
     },
   };
-  const tool = createLocodeArtifactRuntimeTools(service as never, {
-    skillProvider: { readSkills, nativeSkillsReady: () => false },
-  }).find((item) => item.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME)!;
+  const tool = createLocodeArtifactRuntimeTools(service as never).find(
+    (item) => item.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
+  )!;
   const count = () => {
     permissions++;
   };
   assert.equal((await executeRuntime(tool, input, 'allow', count)).isError, undefined);
-  assert.equal(calls, 1, 'preview remains available without publication skills');
-  const missing = await executeRuntime(tool, confirmed, 'allow', count);
-  assert.equal(missing.isError, true);
-  assert.deepEqual(
-    (missing.data as { issues: Array<{ requiredSkills: string[] }> }).issues[0]!.requiredSkills,
-    ['locode', 'locode-api'],
-  );
   assert.equal(permissions, 0);
-  assert.equal(calls, 1);
-  const missingFlow = await executeRuntime(
-    tool,
-    { ...confirmed, fileType: 'flow' },
-    'allow',
-    count,
-  );
-  assert.equal(missingFlow.isError, true);
-  assert.deepEqual(
-    (missingFlow.data as { issues: Array<{ requiredSkills: string[] }> }).issues[0]!.requiredSkills,
-    ['locode', 'locode-flow'],
-  );
-  assert.equal(permissions, 0, 'missing workflow skills need no permission');
-  readSkills.add('locode');
-  readSkills.add('locode-api');
   assert.equal((await executeRuntime(tool, confirmed, 'deny', count)).isError, true);
   assert.equal(calls, 1);
-  assert.equal(
-    (
-      await executeRuntime(tool, confirmed, 'allow', () => {
-        permissions++;
-        readSkills.delete('locode-api');
-      })
-    ).isError,
-    true,
-  );
-  assert.equal(calls, 1, 'a skill change while permission is pending still blocks publication');
-  readSkills.add('locode-api');
   assert.equal((await executeRuntime(tool, confirmed, 'allow', count)).isError, undefined);
-  assert.equal(calls, 2);
-  assert.equal(permissions, 3);
-  readSkills.add('locode-flow');
   assert.equal(
     (await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count)).isError,
     undefined,
   );
   assert.equal(calls, 3);
-  assert.equal(permissions, 4);
+  assert.equal(permissions, 3);
 });

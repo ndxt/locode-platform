@@ -75,7 +75,8 @@ list of machine-enforced rules. Follow the selected current component/node/actio
 - List page table Card must also set `props.styles.body` to a full-height flex column, because AntD Card wraps children in `ant-card-body`.
 - List page table region must use `flex: "1 1 0%"`, set `minHeight: 0`, and hide overflow so it fills remaining height without content-basis shrink issues.
 - List page Table must set `props.style.height: "100%"`, `props.style.flex: "1 1 0%"`, `props.style.overflow: "hidden"`, and `props.scroll.y` for internal body scrolling.
-- Table columns titled `操作` must include `render`, `fixed: "right"`, and a stable `width`.
+- Action columns can use a stable width and `fixed:"right"` when useful; the title `操作` alone
+  does not require a renderer or a fixed layout.
 - Any `Table.props.columns[].render` that is present must be a SchemaNode object. Stringified
   render functions are invalid because the engine ignores non-node renders.
 - Table column renderers with editable value controls must wrap each control in a named `Form.Item`.

@@ -53,7 +53,6 @@ export async function compactMessages(input: {
   options: CompactSessionOptions;
   trace?: AgentTraceContext;
   measurement?: CompactMeasurement;
-  activeToolInputRecoveryGroupId?: string;
   protectedMessageIds?: ReadonlySet<string>;
 }): Promise<AgentStreamEvent> {
   const keepLastMessages = Math.max(2, input.options.keepLastMessages ?? 12);
@@ -101,11 +100,7 @@ export async function compactMessages(input: {
   });
   const agents = input.container.agents.map((agent) => agent.name);
   const skills = input.container.skills.filter((skill) => !skill.hidden).map((skill) => skill.name);
-  const groups = compactMessageGroups(
-    input.messages,
-    input.activeToolInputRecoveryGroupId,
-    input.protectedMessageIds,
-  );
+  const groups = compactMessageGroups(input.messages, input.protectedMessageIds);
   const selected = new Set<RuntimeMessage>();
   let summarized: RuntimeMessage[] = [];
   let retained = [...input.messages];
@@ -206,7 +201,6 @@ function compactSummaryMessage(
 
 function compactMessageGroups(
   messages: RuntimeMessage[],
-  activeToolInputRecoveryGroupId?: string,
   protectedMessageIds?: ReadonlySet<string>,
 ): Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> {
   let currentUser = -1;
@@ -256,14 +250,7 @@ function compactMessageGroups(
         (currentUser >= start && currentUser < end) ||
         messages
           .slice(start, end)
-          .some(
-            (message) =>
-              retainedSkills.has(message) ||
-              protectedMessageIds?.has(message.id) ||
-              (activeToolInputRecoveryGroupId !== undefined &&
-                message.metadata?.runtime === 'tool_input_recovery' &&
-                message.metadata.recoveryGroupId === activeToolInputRecoveryGroupId),
-          ),
+          .some((message) => retainedSkills.has(message) || protectedMessageIds?.has(message.id)),
     });
     start = end;
   }

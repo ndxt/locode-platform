@@ -17,6 +17,7 @@ ShenBi 帮助开发者从需求形成表、页面、API 与工作流，支持已
 | API 专用子代理、1/2/3 并发及冻结反例         | [评测](Description/evaluation.md)                                                                                         |
 | 本轮能力复核、Harness 对照、排序与第一批进度 | [改进方案](process/promote/README.md)、[实施进度](process/promote/progress.md)、[评测记录](process/promote/evaluation.md) |
 | 未交付、待验、外部条件及恢复身份             | [唯一遗留工作](backlog.md)                                                                                                |
+| 约束必要性、已删门槛与保留边界               | [约束简化审计](process/promote/constraint-simplification.md)                                                              |
 
 代码入口：[中立契约](../../locode-www/packages/agent-runtime/README.md)、[Mini](../../locode-www/packages/agent-pi/README.md)、[编辑器插件](../../locode-www/packages/editor-plugins/agent/README.md)、[共享 Runtime](../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Locode Bridge](../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)、[Skills](../../locode-www/skills/AGENTS.md)。页面/API/流程/数据库格式分别查[页面](../page/README.md)、[DDE](../dde/README.md)、[工作流](../workflow/README.md)、[资源](../resource/README.md)，不在助手文档内维护第二套格式。
 

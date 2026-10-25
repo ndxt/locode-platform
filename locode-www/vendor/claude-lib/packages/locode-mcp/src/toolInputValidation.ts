@@ -29,8 +29,6 @@ export interface LocodeLocalFileInputDiagnostic {
   localFileIndex: number;
   pathPresent: boolean;
   pathType: string;
-  codePageUseCasePresent: boolean;
-  codePageUseCaseType: string;
 }
 
 export interface LocodeToolInputDiagnostic {
@@ -187,17 +185,10 @@ function summarizeLocalFileInput(
 ): LocodeLocalFileInputDiagnostic {
   const record = isRecord(reference) ? reference : undefined;
   const pathPresent = Boolean(record && Object.prototype.hasOwnProperty.call(record, 'path'));
-  const codePageUseCasePresent = Boolean(
-    record && Object.prototype.hasOwnProperty.call(record, 'codePageUseCase'),
-  );
   return {
     localFileIndex,
     pathPresent,
     pathType: pathPresent ? describeValueType(record?.path) : 'missing',
-    codePageUseCasePresent,
-    codePageUseCaseType: codePageUseCasePresent
-      ? describeValueType(record?.codePageUseCase)
-      : 'missing',
   };
 }
 

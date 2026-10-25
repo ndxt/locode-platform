@@ -87,7 +87,6 @@ for (const fileType of ['page', 'mobile', 'react-page'] as const) {
       ...(fileType === 'react-page'
         ? {
             source: 'export default function Page() { return <div>Original body</div>; }',
-            codePageUseCase: 'explicit-user-confirmed' as const,
           }
         : {}),
     };

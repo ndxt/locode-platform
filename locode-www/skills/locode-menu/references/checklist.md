@@ -3,7 +3,7 @@
 Use this checklist before finalizing menu JSON.
 
 - In live backend mode, `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit` were used instead of creating `菜单.menu.json`.
-- In offline mode, a single root `菜单.menu.json` was created unless the user explicitly rejected menu creation.
+- In offline mode, the requested menu document was created/updated only when file-based navigation was in scope.
 - Output does not create per-business menu files such as `考勤申请菜单.menu.json` or `员工菜单.menu.json`.
 - Output does not recreate built-in employee/user, organization, role, or permission menus.
 - Offline menu document id is allocated once and preserved during edits.

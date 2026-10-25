@@ -1,6 +1,6 @@
 import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, relative, resolve, sep } from 'node:path';
-import type { LocodeArtifactInput, LocodeReactPageCodeUseCase } from './types.js';
+import type { LocodeArtifactInput } from './types.js';
 import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -23,7 +23,6 @@ const LOCAL_FILE_TOOL_NAMES = new Set([
 
 type LocalFileReference = {
   path: string;
-  codePageUseCase?: LocodeReactPageCodeUseCase;
 };
 
 export class LocodeLocalArtifactFileError extends Error {
@@ -135,13 +134,9 @@ async function readLocalArtifact(
   }
   const displayPath = relative(root, canonical).split(sep).join('/');
   if (fileType === 'react-page') {
-    if (!reference.codePageUseCase) {
-      throw invalidFile(index, 'codePageUseCase is required for .page.tsx files.');
-    }
     return {
       fileType,
       source,
-      codePageUseCase: reference.codePageUseCase,
       path: displayPath,
       name: basename(displayPath, '.page.tsx'),
     };

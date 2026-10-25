@@ -4,7 +4,6 @@ import {
   formatSubagentRunsForTool,
   subagentResultReadHint,
   SUBAGENT_RESULT_PAGE_DEFAULT,
-  SUBAGENT_RESULT_PAGE_MAX,
 } from '../../protocol/subagents.js';
 import type { SubagentRun } from '../../protocol/subagents.js';
 import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
@@ -32,7 +31,7 @@ export function createAgentTool(): RuntimeTool {
           description: 'Complete task instructions, including exact file or directory ownership.',
         },
         model: { type: 'string' },
-        maxTurns: { type: 'number' },
+        maxTurns: { type: 'integer', minimum: 1 },
         run_in_background: { type: 'boolean' },
         access: {
           type: 'string',
@@ -179,7 +178,6 @@ export function createAgentWaitTool(): RuntimeTool {
         result_limit: {
           type: 'integer',
           minimum: 1,
-          maximum: SUBAGENT_RESULT_PAGE_MAX,
           description: `Maximum Unicode code points in the report page; default ${SUBAGENT_RESULT_PAGE_DEFAULT}. The actual page may be smaller to fit the model result budget.`,
         },
       },
@@ -255,15 +253,9 @@ function readSubagentReportPage(
 ): ToolExecutionResult {
   const offset = input.result_offset ?? 0;
   const limit = input.result_limit ?? SUBAGENT_RESULT_PAGE_DEFAULT;
-  if (
-    !Number.isSafeInteger(offset) ||
-    offset < 0 ||
-    !Number.isSafeInteger(limit) ||
-    limit < 1 ||
-    limit > SUBAGENT_RESULT_PAGE_MAX
-  ) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit < 1) {
     return toolError(
-      `Report pages require a nonnegative integer result_offset and integer result_limit from 1 to ${SUBAGENT_RESULT_PAGE_MAX}.`,
+      'Report pages require a nonnegative integer result_offset and a positive integer result_limit.',
       undefined,
       'AGENT_RESULT_PAGE_INPUT_INVALID',
     );

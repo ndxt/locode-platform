@@ -216,8 +216,7 @@ test('bundled ontology editing and review routes match the supported tools and a
     'locode-ontology',
     'references/validation-security.md',
   );
-  const root = assertReadableResource(bundle, 'locode', 'SKILL.md');
-  for (const content of [entry, editing, root]) {
+  for (const content of [entry, editing]) {
     assert.ok(content.includes('mcp__locode_file__read'));
     assert.ok(content.includes('Read') && content.includes('Edit'));
     assert.match(

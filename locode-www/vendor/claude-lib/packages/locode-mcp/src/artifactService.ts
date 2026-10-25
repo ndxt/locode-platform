@@ -129,9 +129,7 @@ import {
   validateReactPageProject,
   extractReactPageSourceFromDraft,
   isReactPageDraft,
-  REACT_PAGE_CODE_USE_CASES,
   REACT_PAGE_FILE_TYPE,
-  type ReactPageCodeUseCase,
 } from './reactPageSource.js';
 import type {
   LocodeApplicationInfo,
@@ -858,11 +856,10 @@ export class LocodeArtifactService {
     generate: (input: OntologyTransitionInput) => T,
   ) {
     if (
-      candidateIds.length > 20 ||
       new Set(candidateIds).size !== candidateIds.length ||
       candidateIds.some((id) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id))
     )
-      throw new Error('Select at most 20 distinct valid candidate IDs');
+      throw new Error('Select distinct valid candidate IDs');
     const raw = await this.getOntologyGenerationContext(moduleId);
     if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
     const context = raw as Record<string, unknown>;
@@ -4949,16 +4946,6 @@ function validateArtifactInput(
     return issues;
   }
   if (artifact.fileType === REACT_PAGE_FILE_TYPE) {
-    if (!REACT_PAGE_CODE_USE_CASES.has(artifact.codePageUseCase as ReactPageCodeUseCase)) {
-      issues.push({
-        artifactIndex,
-        severity: 'error',
-        code: 'ARTIFACT_CODE_PAGE_USE_CASE_REQUIRED',
-        target: '/codePageUseCase',
-        message:
-          'react-page requires codePageUseCase: explicit-user-confirmed or json-impractical.',
-      });
-    }
     if (!normalizeString(artifact.name) && !nameFromPath(artifact.path)) {
       issues.push({
         artifactIndex,
@@ -6146,7 +6133,7 @@ function normalizeCopiedFileOperationInput(
   fileType: LocodeArtifactType,
   id: string,
   name: string,
-): Pick<LocodeArtifactInput, 'content' | 'source' | 'modules' | 'codePageUseCase'> {
+): Pick<LocodeArtifactInput, 'content' | 'source' | 'modules'> {
   if (fileType === 'md') return { source: read.source ?? '' };
   if (isDocumentArtifact(fileType)) return { content: structuredClone(read.content ?? {}) };
   if (fileType === REACT_PAGE_FILE_TYPE) {
@@ -6154,7 +6141,6 @@ function normalizeCopiedFileOperationInput(
       source: read.source ?? '',
       modules: structuredClone(read.modules ?? {}),
       content: structuredClone(read.content ?? {}),
-      codePageUseCase: 'explicit-user-confirmed',
     };
   }
   const content = read.content ?? {};

@@ -23,7 +23,7 @@ export const flowModuleContextUpdateSchema = {
   properties: {
     ...mutationProperties,
     kind: { type: 'string', enum: ['variable', 'stage', 'role', 'organize'] },
-    entries: { type: 'array', minItems: 1, maxItems: 100 },
+    entries: { type: 'array', minItems: 1 },
   },
   required: ['moduleId', 'kind', 'entries', 'expectedFingerprint'],
   additionalProperties: false,
@@ -93,7 +93,6 @@ export const flowOrganizationDictionaryUpdateSchema = {
     entries: {
       type: 'array',
       minItems: 1,
-      maxItems: 100,
       items: {
         type: 'object',
         properties: {

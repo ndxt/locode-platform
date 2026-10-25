@@ -1,13 +1,16 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.FieldType;
+import net.locode.platform.dde.controller.DoApiController;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.service.DataScopePowerManager;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.framework.common.HttpJsonSerializer;
 import net.locode.platform.framework.common.ResponseData;
@@ -25,8 +28,11 @@ import org.mockito.Mockito;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
@@ -79,6 +85,7 @@ class MetadataCrudReturnCompositionTest {
         ReflectionTestUtils.setField(update, "metaObjectService", objects);
         ReflectionTestUtils.setField(update, "metaDataCache", cache);
         ReflectionTestUtils.setField(update, "messageSource", messages);
+        ReflectionTestUtils.setField(update, "dataScopePowerManager", Mockito.mock(DataScopePowerManager.class));
         engine = new BizOptFlowImpl();
         ReflectionTestUtils.setField(engine, "messageSource", messages);
         engine.init();
@@ -138,6 +145,74 @@ class MetadataCrudReturnCompositionTest {
             Assertions.assertEquals(ResponseData.RESULT_OK, response.getCode());
             Assertions.assertFalse(JSONObject.toJSONString(response).contains("privateContext"));
             Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from crud_return_row", Integer.class));
+        }
+    }
+
+    @Test
+    void nativeHttpJsonBodiesKeepTheirTypeAndMetadataMergeAcceptsObjectText() throws Exception {
+        JSONObject payload = JSONObject.of("id", "A", "name", "updated");
+        for (Object body : List.of(payload, JSON.toJSONString(payload))) {
+            for (String resultType : List.of("state", "data", "field")) {
+                jdbc.update("update crud_return_row set name='initial' where id='A'");
+                OptApiInfo api = new OptApiInfo();
+                api.setOptApiId("native-json-body");
+                api.setOptName("Native JSON body contract");
+                api.setTopUnit("isolated-test");
+                api.setExitWhenError(true);
+                api.setLogLevel(1);
+                api.setDataOptDescJson(graph("update", JSONObject.of("tableId", TABLE_ID,
+                    "updateType", "merge", "withChildrenDeep", 0,
+                    "data", variable(ConstantValue.REQUEST_BODY_TAG)),
+                    JSONObject.of("resultType", "field".equals(resultType) ? "data" : resultType,
+                        "returnData", "field".equals(resultType)
+                            ? JSONObject.of("name", variable("operation.name")) : variable("operation"))));
+                MockHttpServletRequest request = new MockHttpServletRequest("POST", "/dde/runDraft/native-json-body");
+                request.setContentType("application/json");
+                request.setContent(JSON.toJSONString(body).getBytes(StandardCharsets.UTF_8));
+                DataOptContext context = ReflectionTestUtils.invokeMethod(new DoApiController() {},
+                    "makeDataOptContext", null, api, ConstantValue.RUN_TYPE_DEBUG,
+                    ConstantValue.TASK_TYPE_POST, List.of(), request);
+                Assertions.assertNotNull(context);
+                Assertions.assertEquals(body, context.getStackData(ConstantValue.REQUEST_BODY_TAG));
+                DataOptResult result = engine.run(api, context);
+                Assertions.assertFalse(result.hasErrors());
+                Assertions.assertEquals("updated", jdbc.queryForObject(
+                    "select name from crud_return_row where id='A'", String.class));
+                if ("state".equals(resultType)) {
+                    ResponseData response = Assertions.assertInstanceOf(ResponseData.class, result.getResultData());
+                    Assertions.assertEquals(ResponseData.RESULT_OK, response.getCode());
+                } else if ("field".equals(resultType)) {
+                    Map<?, ?> projected = Assertions.assertInstanceOf(Map.class, result.getResultData());
+                    Assertions.assertTrue(projected.containsKey("name"));
+                    Assertions.assertEquals(body instanceof String ? null : "updated", projected.get("name"));
+                    Assertions.assertEquals(body instanceof String ? "{\"name\":null}" : "{\"name\":\"updated\"}",
+                        HttpJsonSerializer.toJSONString(projected, null));
+                } else if (body instanceof String) {
+                    Assertions.assertEquals(body, Assertions.assertInstanceOf(String.class, result.getResultData()));
+                } else {
+                    Assertions.assertEquals(payload, Assertions.assertInstanceOf(Map.class, result.getResultData()));
+                }
+                if ("data".equals(resultType)) {
+                    Assertions.assertEquals(JSON.toJSONString(body), HttpJsonSerializer.toJSONString(result.getResultData(), null));
+                }
+            }
+        }
+    }
+
+    @Test
+    void nativeGetAndDeleteUseQueryParametersWithoutReadingJsonBodies() {
+        for (String method : List.of("GET", "DELETE")) {
+            MockHttpServletRequest request = new MockHttpServletRequest(method, "/dde/runDraft/native-json-body");
+            request.setContentType("application/json");
+            request.setContent("{\"id\":\"ignored-body\"}".getBytes(StandardCharsets.UTF_8));
+            request.addParameter("id", "query-id");
+            DataOptContext context = ReflectionTestUtils.invokeMethod(new DoApiController() {},
+                "makeDataOptContext", null, new OptApiInfo(), ConstantValue.RUN_TYPE_DEBUG,
+                "GET".equals(method) ? "G" : "D", List.of(), request);
+            Assertions.assertNotNull(context);
+            Assertions.assertNull(context.getStackData(ConstantValue.REQUEST_BODY_TAG));
+            Assertions.assertEquals("query-id", ((Map<?, ?>) context.getStackData(
+                ConstantValue.REQUEST_PARAMS_TAG)).get("id"));
         }
     }
 

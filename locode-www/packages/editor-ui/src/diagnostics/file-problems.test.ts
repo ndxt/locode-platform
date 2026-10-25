@@ -36,7 +36,7 @@ const report = (
     issues: Array.from({ length: count }, (_, index) => issue(index)),
   },
 });
-const pageContext = { scope: 'workspace', navigationVersion: 1, opened: false, activated: false };
+const pageContext = { scope: 'workspace', opened: false, activated: false };
 const pageFile = { id: 'a', path: '/a.page.json', type: 'page' };
 
 function fixture(timeoutMs = 1000) {
@@ -101,7 +101,7 @@ describe('file problem pages', () => {
     expect(last).toMatchObject({ total: 45, complete: true, hasMore: false });
   });
 
-  it('caps the requested count at 100 while retaining a continuation', () => {
+  it('honors the requested count when the report fits the output budget', () => {
     const snapshot = report();
     snapshot.report.issues = Array.from({ length: 101 }, () => ({
       code: 'c',
@@ -110,8 +110,9 @@ describe('file problem pages', () => {
       target: { path: '' },
     }));
     const page = pageFileProblems(pageFile, snapshot, { fileId: 'a', limit: 1000 }, pageContext);
-    expect(page.issues).toHaveLength(100);
-    expect(page).toMatchObject({ nextOffset: 100, hasMore: true, complete: false });
+    expect(page.issues).toHaveLength(101);
+    expect(page).toMatchObject({ hasMore: false, complete: true });
+    expect(JSON.stringify(page).length).toBeLessThan(12_000);
   });
 
   it('reports a single oversized problem as incomplete instead of silently omitting it', () => {
@@ -127,6 +128,28 @@ describe('file problem pages', () => {
       details: { reason: 'issue-exceeds-output-budget', issueOffset: 0 },
     });
     expect(page.nextOffset).toBeUndefined();
+    expect(JSON.stringify(page).length).toBeLessThan(12_000);
+  });
+
+  it('keeps a complete report whose metadata fits the actual output budget', () => {
+    const snapshot = report();
+    snapshot.report.details = { explanation: 'x'.repeat(7_000) };
+    const page = pageFileProblems(pageFile, snapshot, { fileId: 'a' }, pageContext);
+    expect(page).toMatchObject({ status: 'ready', complete: true, hasMore: false });
+    expect(page.details).toEqual(snapshot.report.details);
+    expect(page.issues).toEqual(snapshot.report.issues);
+    expect(JSON.stringify(page).length).toBeLessThan(12_000);
+  });
+
+  it('still bounds metadata that cannot fit the output budget', () => {
+    const snapshot = report();
+    snapshot.report.details = { explanation: 'x'.repeat(13_000) };
+    const page = pageFileProblems(pageFile, snapshot, { fileId: 'a' }, pageContext);
+    expect(page).toMatchObject({
+      status: 'incomplete',
+      complete: false,
+      details: { reason: 'report-metadata-exceeds-output-budget' },
+    });
     expect(JSON.stringify(page).length).toBeLessThan(12_000);
   });
 
@@ -251,8 +274,25 @@ describe('existing host problem reading', () => {
       offset: first.nextOffset,
       reportVersion: first.reportVersion,
     });
-    expect(next).toMatchObject({ status: 'stale', complete: false, issues: [] });
+    expect(next).toMatchObject({ status: 'ready', complete: true });
+    expect(next.issues).toEqual(report('ready', 25).report.issues.slice(20));
+    expect(next.reportVersion).toBe(first.reportVersion);
     expect(f.host.execute).not.toHaveBeenCalled();
+  });
+
+  it('still rejects continuation when the report itself changes', async () => {
+    const f = fixture();
+    f.reports.set('a', report('ready', 25));
+    const first = await f.reader.read({ fileId: 'a' });
+    const changed = report('ready', 25);
+    changed.report.revision = '2';
+    f.reports.set('a', changed);
+    const next = await f.reader.read({
+      fileId: 'a',
+      offset: first.nextOffset,
+      reportVersion: first.reportVersion,
+    });
+    expect(next).toMatchObject({ status: 'stale', complete: false, issues: [] });
   });
 
   it('serializes ordinary requests but cancels the queued batch when the user navigates elsewhere', async () => {

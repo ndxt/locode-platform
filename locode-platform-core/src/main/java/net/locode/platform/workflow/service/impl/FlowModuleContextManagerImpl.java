@@ -290,7 +290,7 @@ public class FlowModuleContextManagerImpl implements FlowModuleContextManager {
 
     private static JSONArray entries(JSONObject input) {
         JSONArray values = input.getJSONArray("entries");
-        if (values == null || values.isEmpty() || values.size() > 100) throw invalid("entries");
+        if (values == null || values.isEmpty()) throw invalid("entries");
         return values;
     }
 

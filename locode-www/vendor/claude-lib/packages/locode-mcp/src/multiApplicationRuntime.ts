@@ -47,7 +47,6 @@ function createFileSystemSkillProvider(): LocodeSkillToolProvider {
   return {
     list: listLocodeSkills,
     read: readLocodeSkillFile,
-    readSkills: new Set<string>(),
     bundleVersion: getLocodeSkillsBundleVersion,
   };
 }
@@ -317,7 +316,9 @@ export class LocodeMultiApplicationRuntime {
       ...(this.mcpStatusScope ? { mcpStatusScope: this.mcpStatusScope } : {}),
       ...(this.mcpStatusToken ? { mcpStatusToken: this.mcpStatusToken } : {}),
       stageRepository: this.stageRepository,
-      ...(this.options.researchSourceFactory ? { researchSourceFactory: this.options.researchSourceFactory } : {}),
+      ...(this.options.researchSourceFactory
+        ? { researchSourceFactory: this.options.researchSourceFactory }
+        : {}),
     };
     const service = new LocodeArtifactService(serviceOptions);
     this.services.set(applicationId, service);

@@ -5,9 +5,9 @@ Use this reference when the user explicitly needs approval, workflow approval, p
 Use the declarative `approve` rule below for approval steps. An ordinary interaction node
 without `approve` is for a non-approval workflow task, not a compatibility alternative for approval.
 
-## Required Business Files
+## Possible business artifacts
 
-An approval business output must include:
+Reuse existing dependencies and create only the requested missing artifacts:
 
 - A business list page for normal search and management.
 - A form page for creating or editing the business record.
@@ -16,14 +16,14 @@ An approval business output must include:
 - An approval handling page for approve/reject/submit handling.
 - A `<业务>流程.flow.json` workflow definition.
 
-Create DB metadata for custom business data by default unless the user rejects it. Menu entries belong to the root `菜单.menu.json` application menu; do not create a separate workflow menu file. Do not create built-in approval runtime metadata or built-in approval APIs.
+Create DB metadata when new storage is needed. Live menus use ModuleInfo; requested offline menu entries belong to the application menu document; do not create a separate workflow menu file. Do not create built-in approval runtime metadata or built-in approval APIs.
 
 ## File Relationships
 
 - Business list page opens form/detail pages through Modal/Drawer `Model`.
 - Todo list page opens the approval handling page through Modal/Drawer `Model`.
 - Form page saves the business record and may start or submit a workflow only when the requested business process requires it.
-- Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or custom Gateway workflow APIs only when the user requested custom workflow operations.
+- Approval handling page loads the business detail, presents approve/reject inputs, and uses integrated approval/workflow capability or a suitable custom Gateway workflow API when the business needs it.
 - `.flow` `commonly.properties.optCode` points to the approval handling page id or workspace file option value.
 - The root `菜单.menu.json` points to visible list and todo entry pages. Keep the approval handling page hidden or nested unless direct navigation is requested.
 - Do not point a menu entry to the `.flow.json` workflow definition. The flow definition is opened by the workflow editor panel/canvas.

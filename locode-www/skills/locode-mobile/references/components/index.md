@@ -1,6 +1,6 @@
 # Mobile Component Index
 
-Read this index first. After deciding which mobile components a page needs, read only the listed component contract files.
+Use this catalog to locate an unknown contract. Reuse sufficient current recipe/context; no index-first or per-contract reading checklist is required.
 
 Every listed component reference is marked `已完成`; contract components are generated from current mobile contracts, and resource-only entries are explicitly labeled.
 

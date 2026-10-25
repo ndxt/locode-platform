@@ -22,7 +22,7 @@ dictionary entries, users, units, or organization-person combinations.
 
 Create workflow-related business files only when the requested business process explicitly needs approval. Do not add workflow files for ordinary CRUD, list, form, or detail pages.
 
-When approval is required, the business folder must include:
+For approval work, reuse existing dependencies or create only the requested missing artifacts:
 
 - A todo list page for pending approval tasks.
 - An approval handling page for approve/reject or submit approval actions.
@@ -30,9 +30,9 @@ When approval is required, the business folder must include:
 - Any business list/form/detail pages needed by the same capability.
 - Gateway API files only when custom business approval operations are required; otherwise use the integrated approval/workflow capabilities.
 
-## Default DB And Menu Files
+## DB and navigation when needed
 
-For ordinary custom business capabilities, create DB metadata unless the user explicitly rejects it. For visible navigation, sync backend ModuleInfo in live Locode backend mode; create or update one application-level menu document named `菜单.menu.json` only in offline/file-only mode.
+Create DB metadata only when the requested behavior needs new stored data/metadata and existing sources do not suffice. For visible navigation, sync backend ModuleInfo in live Locode backend mode; create or update one application-level menu document named `菜单.menu.json` only in offline/file-only mode.
 
 - DB metadata owns business table definitions used by single-table Gateway `query` and `update` nodes.
 - Live backend ModuleInfo owns visible entry points for all generated list, todo, or dashboard pages in the application; offline `菜单.menu.json` is the fallback file representation.
@@ -44,7 +44,8 @@ For ordinary custom business capabilities, create DB metadata unless the user ex
 
 Group files by business logic. A folder is a custom business capability such as `考勤申请`, `考勤审批`, `考勤记录`, `考勤设置`, or `合同管理`.
 
-For a multi-capability system, create multiple business folders rather than technical-layer folders. Example: `考勤申请/`, `考勤审批/`, `考勤记录/`, and `考勤设置/`. Do not place all APIs in `api/`, all pages in `pages/`, all flows in `flow/`, or all menus in `menu/` unless the user explicitly asks for that technical layout.
+Business folders such as `考勤申请/` can help larger projects. Reuse the actual project/user layout;
+technical folders or a flat layout are valid and do not require a special user instruction.
 
 Recommended folder contents:
 

@@ -11,9 +11,9 @@ Keep page layout in `locode-page`, cross-artifact coordination in `locode`, and 
 
 ## Select the task path
 
-Read the matching guide, then only its relevant contracts and smallest example:
+Use the matching guide when needed; current contracts or a sufficient recipe do not require another guide/example pass:
 
-| Task                                                                                 | Required guide                      |
+| Task                                                                                 | Useful guide                        |
 | ------------------------------------------------------------------------------------ | ----------------------------------- |
 | Page methods, lifecycle, watchers, datasource callbacks, query/submit/delete actions | `references/action-workflow.md`     |
 | Approval/business workflow `.flow.json`, definition changes                          | `references/definition-workflow.md` |
@@ -25,7 +25,7 @@ For workflow-backed APIs, business todo projections or operation history, use `l
 projection is needed; native task usage alone does not require another todo table. Keep full
 reconciliation separate from recent-update synchronization.
 
-For an existing live definition/page/API, locate its actual ID with `file_search`, read with `file_read`, and inspect `artifact_diff` before replacement. Preserve required scope and existing identities. For multi-stage creation or modification, follow `skill://locode/references/durable-task-workflow.md`; validate, save and independently reread the latest backend version. Update ordinary plan progress at agreed points when assigned. Generated/local files and successful tool calls alone do not establish runtime acceptance.
+For an existing target use its known ID, or locate an unknown one with `file_search`. Read current content/ownership before editing when needed; `artifact_diff` is optional review, not an extra prerequisite. Preserve scope/identities. For long-task handoff use `skill://locode/references/durable-task-workflow.md` when useful; save through the actual workspace/transaction branch and obtain native readback when requested or needed. Update ordinary plan progress at agreed points when assigned. Generated/local files and successful tool calls alone do not establish runtime acceptance.
 
 For organizational approval assignment, prefer the workflow engine's existing user–department
 relations and administrative posts. Resolve the actual department scope and native administrative
@@ -47,7 +47,7 @@ When ontology is part of the task, load `locode-ontology` and follow `skill://lo
 A saved workflow is version0 draft and cannot prove runnable start/approval. Use
 `mcp__locode_artifact__publish` with the original `fileId` and `fileType: "flow"` for a fresh
 read-only preview, then its exact `nextAction.input` within the authorized release scope.
-Confirmed publication requires `locode` and `locode-flow`. Independently observe matching native
+Publication follows the actual tool contract, not Skill-read registration. Observe matching native
 publication; unknown write responses require readback, never blind replay. Publication alone does
 not prove actor permissions, field mapping or business/flow dual terminal states.
 
@@ -61,13 +61,13 @@ Branch conditions must be non-empty; ELSE is optional and unique. Preserve exist
 
 ## Standalone workflow layout
 
-For new definitions or layout work, read `references/layout-workflow.md`. New graphs explicitly
-use `flow_layout(operation: "rearrange", scope: {type: "all"})` before validate/diff/stage/commit
-and independent readback. Existing drawings default to protected `optimize` previews; inspect
+For layout work or missing useful geometry, consult `references/layout-workflow.md` and use
+`flow_layout` when appropriate. A new graph with valid authored geometry does not require a layout
+tool call or a validate/diff/stage/commit ceremony. Existing drawings default to protected `optimize` previews; inspect
 changed/protected elements and quality before applying an authorized scope. Missing ownership
 metadata is manual; do not overwrite it to bypass protection. Fixed elements stay fixed and
 manual routes are preserved unless their reset was requested. The editor and MCP share these
-rules. Do not invent coordinates or apply these rules to ActionChains/runtime instance data.
+rules. Keep meaningful geometry; do not apply standalone layout rules to ActionChains/runtime instance data.
 
 ### Authored flow save projection
 

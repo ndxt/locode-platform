@@ -505,8 +505,6 @@ test('invalid localFiles input returns a redacted structured diagnostic before s
         localFileIndex: 0,
         pathPresent: true,
         pathType: 'string',
-        codePageUseCasePresent: false,
-        codePageUseCaseType: 'missing',
       },
     ]);
     assert.equal(stageCalls, 0);

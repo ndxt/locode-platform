@@ -98,34 +98,6 @@ describe('file mutation cancellation before the native commit point', () => {
     );
   }
 
-  it.each(mutations.filter((mutation) => mutation.method === 'writeTextAtomic'))(
-    'stops $name during a pending intent checkpoint without dispatch',
-    async (mutation) => {
-      const fixture = await setup(mutation);
-      try {
-        const barrier = deferred();
-        const entered = deferred();
-        fixture.context.services.checkpointFileIntent = async () => {
-          entered.resolve();
-          await barrier.promise;
-        };
-        const running = execute(mutation.tool(), mutation.input, fixture.context);
-        const rejected = expect(running).rejects.toMatchObject({ name: 'AbortError' });
-        await entered.promise;
-        fixture.abort.abort();
-        barrier.resolve();
-        await rejected;
-        expect(fixture.dispatch).not.toHaveBeenCalled();
-        expect(fixture.release).toHaveBeenCalledTimes(1);
-        expect((await fixture.workspace.readTextWithMetadata(fixture.filePath)).content).toBe(
-          'before',
-        );
-      } finally {
-        await fixture.cleanup();
-      }
-    },
-  );
-
   it.each(mutations)(
     'preserves the genuine applied $name result if Stop occurs after dispatch',
     async (mutation) => {
@@ -208,6 +180,7 @@ async function setup(mutation: (typeof mutations)[number]) {
       acquired = true;
       return release;
     },
+    // eslint-disable-next-line require-yield -- RuntimeTool returns one final result through its generator contract.
     runSubagent: async function* () {
       return '';
     },

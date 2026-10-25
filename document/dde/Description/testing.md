@@ -3,7 +3,7 @@
 所属领域：dde。状态：当前实现与契约。更新日期：2026-10-21。
 代码核验：2026-10-14；文档清理基线 `b9177d40d`。
 
-四源门禁：locode-www执行pnpm dde:operators:check，schema的manifest-alignment验证当前清单。执行夹具统一 [DDE测试资源](../../../locode-platform-core/src/test/resources/dde/)，人读步骤见 [示例](../examples/README.md)。
+注册、合同与执行fixture三源检查：locode-www执行pnpm dde:operators:check，schema的manifest-alignment验证当前清单；AI参考直接从合同生成。执行夹具统一 [DDE测试资源](../../../locode-platform-core/src/test/resources/dde/)，人读步骤见 [示例](../examples/README.md)。
 
 Stage* middle-platform集成默认排除；仅显式-Pmiddle-platform-tests执行受影响类。DDE_TEST_MYSQL_URL/USER/PASSWORD指向专用test库，凭据私有注入，不解析Markdown。Gateway/schema按包运行既有测试；普通说明只核验引用。
 

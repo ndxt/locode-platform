@@ -150,13 +150,13 @@ Ask the user whether to:
 1. Run metadata sync, then use metadata `query` / `update` nodes.
 2. Skip metadata sync and use `locode-api` SQL nodes.
 
-If the user chooses sync, preview `mcp__locode_db__sync_metadata` with the canonical application identity, explicit `resourceId` and `tableNames`, then apply the reviewed request with `confirmWrite:true` within authorized scope. If the canonical tool/service is unavailable, report that dependency and continue independent work. The developer may use the ER reverse-engineering UI; do not replace the unavailable Agent tool with raw host commands or backend POST requests.
+If the user chooses sync, preview `mcp__locode_db__sync_metadata` with the canonical application identity, explicit `resourceId` and `tableNames`, then apply the reviewed request with `confirmWrite:true` within authorized scope. If the canonical tool/service is unavailable, report that dependency and continue independent work. An available authorized native UI/API can also perform synchronization while retaining its actual scope/version/confirmation contract; do not bypass those protections or invent an endpoint.
 
 Only after synchronization succeeds and refreshed context provides a real `metadataTableId` should metadata-backed Gateway nodes use that table.
 
 ## Default Creation Rule
 
-When the user asks for a new business capability that needs storage, create live table-structure drafts by default unless the user explicitly rejects DB work. This default rule does not apply to an existing `physical_only` table; sync it or use SQL.
+When the requested capability needs new storage and existing sources do not suffice, create the needed live table-structure drafts within scope. This default rule does not apply to an existing `physical_only` table; sync it or use SQL.
 
 Skip metadata for built-in capabilities:
 

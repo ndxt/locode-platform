@@ -19,9 +19,9 @@ export function generateOntologyQueryDraft(input: OntologyTransitionInput, optio
   if (objects.length !== 1) throw new Error('Expected one reviewed object');
   const object = objects[0]!;
   if (object.key.properties.length !== 1) throw new Error('Composite key query requires a reviewed projection');
-  if (!Number.isInteger(options.pageSize) || options.pageSize < 1 || options.pageSize > 200)
-    throw new Error('Query page size must be between 1 and 200');
-  if (!options.properties.length || options.properties.length > 100 ||
+  if (!Number.isInteger(options.pageSize) || options.pageSize < 1)
+    throw new Error('Query page size must be a positive integer');
+  if (!options.properties.length ||
       new Set(options.properties).size !== options.properties.length)
     throw new Error('Select explicit, distinct output properties');
   const key = object.key.properties[0]!;
