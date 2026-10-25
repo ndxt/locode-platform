@@ -316,3 +316,7 @@ Mini四次schema输入各异、反馈完整2/4/7/11条；首roleType误传随后
 source `ca4a6f037`，GLM5.3medium，parent/子代理关闭；原生预置并核验并行流程、处理页、角色与空表，不算模型成果。阶段1从UTC08:24:48.141至正常UI Stop08:29:21.458，终态273.372秒，23次client/proxy请求，无授权等待、子请求或guard隔离。四次公开skeleton准入拒绝、两次缺target的合同读取失败；无编排写入或运行，独立SQL中API/实例/待办/工作区成果均0，六项业务反例未执行。本次为提前诊断停止，不是模型自然完成或预算耗尽。
 
 正常UI导出803事件，四条完整schema反馈逐项hash已证；首条7issues、后三条各1。四输入hash不同，全文脱敏且HMR后RAW镜像为0，聊天卡片只留摘要，字段归因保留缺口。内部compiler与公开入口的caller审查另证后者可删，不能把删除后的源码回归作为本格业务通过或单因证明。第三轮为 **2复验通过／4未通过／1环境受阻／13未执行**；后续真实修复复验另记trial，失败成本保留。报告 `D:/tmp/shenbi-r05-round3/fb05-max-final-report.json`，冻结SHA及前两轮不变。
+
+公开入口删除后的第二独立trial（`7b44c86bd`，同模型/medium/parent）为16请求、560.212秒，许可等待22.859秒包含其中；正常Stop，未触发外部guard隔离。仅写出8447字符的working S子模块，原始input hash、正文和正常ZIP/三张RAW原卡已闭合，结构检查0issue。实际回执为local-only/nativeSaved=false/pending/attempts0；SQL指定API正式/草稿及实例/节点/待办均0，无独立Read/run，六项业务验收仍未执行。候选静态方法/增量/状态缺陷另记质量问题，不冒充运行失败。
+
+原23请求/273.372秒保留，两trial累计39请求/833.584秒仅记成本；同质量效率未证。模型长turn持续输出不等于目标进展，也没有transport失败证据。完整报告 `D:/tmp/shenbi-r05-round3/fb05-max-post-removal-final-report.json`，矩阵保持2/4/1/13，在原FB05格记录第二trial，不增任务分母。

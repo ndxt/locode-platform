@@ -234,7 +234,10 @@ async function verifyArtifactTransportLoop(
   const model = new ScriptedBrowserModel(async (request) => {
     turn++;
     assert.ok(turn < 50, 'Transport-only artifact churn must not reach the general turn limit.');
-    if (turn === 3) assert.equal(request.toolChoice, 'required');
+    if (turn === 3) {
+      assert.ok(JSON.stringify(request.messages).includes('TOOL_INPUT_SCHEMA_INVALID'));
+      assert.ok(!JSON.stringify(request.messages).includes(rawSentinel));
+    }
     if (changeContent && turn === 42)
       return browserStreamEvents([
         { type: 'text_delta', text: 'New content completed; original uncertain receipt retained.' },

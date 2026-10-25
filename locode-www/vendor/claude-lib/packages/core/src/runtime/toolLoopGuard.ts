@@ -241,7 +241,7 @@ export class ToolLoopGuard {
             : undefined,
       }));
     }
-    const outcome = this.semanticIdentity(fileProblemsEvidence(call.name, evidence));
+    const outcome = this.semanticIdentity(toolProgressEvidence(call.name, evidence));
     // Unknown/oversized results cannot establish equality; preserve the existing conservative boundary.
     if (!outcome) {
       this.lastObservation.kind = 'uncomparable';
@@ -350,7 +350,7 @@ export class ToolLoopGuard {
       result.errorCode ?? null,
       failed
         ? this.failureEvidence(result.content)
-        : fileProblemsEvidence(call.name, result.data ?? result.content),
+        : toolProgressEvidence(call.name, result.data ?? result.content),
       failed ? this.failureEvidence(result.data ?? null) : null,
     ]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
@@ -522,9 +522,9 @@ export class ToolLoopGuard {
   }
 }
 
-/** Report identity protects paging, but navigation alone is not task evidence. */
-function fileProblemsEvidence(name: string, value: unknown): unknown {
-  if (name !== 'mcp__locode_file__problems') return value;
+/** Compare substantive evidence without changing the original tool receipt. */
+function toolProgressEvidence(name: string, value: unknown): unknown {
+  if (name !== 'ToolSearch' && name !== 'mcp__locode_file__problems') return value;
   let evidence = value;
   if (typeof evidence === 'string') {
     try {
@@ -535,6 +535,13 @@ function fileProblemsEvidence(name: string, value: unknown): unknown {
   }
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return value;
   const report = evidence as Record<string, unknown>;
+  if (name === 'ToolSearch') {
+    // Caller wording is echoed by discovery; only capability results establish progress.
+    const content = { ...report };
+    delete content.query;
+    return content;
+  }
+  // Report identity protects paging, but navigation alone is not task evidence.
   const file = report.file as Record<string, unknown> | undefined;
   if (
     !file ||

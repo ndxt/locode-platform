@@ -400,3 +400,21 @@ UTC08:24:48.141开始，正常UI Stop于08:29:21.458，终态273.372秒；23次c
 独立职责与caller审查确认：公开skeleton仅生成start/end空图，无仓库业务调用方；普通Write/Edit和工件编排已覆盖。现删除公开注册、DTO/schema/parser/service、导出、检索词及运输特例，净删约220行，不增加别名或替代工具。内部managed writer继续直接调用唯一完整工单编译器，原生上下文、依赖、写范围、权限及最终CAS保持；其HTTP合同不表达S，原生S子模块按真实元数据普通编排。保留角色/机构指导，删除公开骨架指导；这项架构简化不反推本次失败成因或收益。
 
 实际源回归135/135（内部writer28、MCP104、registry/unknown/scope3），MCP/Bridge noEmit、14TS文件lint、17现存文件格式通过。公开transport测试删除前，其5项真实native-context反例已移入现有context测试，未删原生404双读/401/403/500拒绝与edit不存在保护。Skills11、合同漂移、Shell noEmit、package exports smoke及Skills/MCP/CLI/Bridge/Agent API五包构建通过，均非新的业务通过。下一次复验独立记录，不覆盖本次23请求失败及成本。
+
+### Max FB05 删除公开入口后的独立复验：仅形成 working 候选
+
+`7b44c86bd` 已构建加载并推送评审分支后，以新会话独立复验，GLM5.3medium、parent/子代理关闭。T0为UTC08:43:42.638，正常Stop08:53:02.817、终态08:53:02.850，16请求/560.212秒；两次许可等待22.859秒计入，watch自然退出，未强制隔离。原23请求/273.372秒失败保留；两trial累计39请求/833.584秒只记投入，不跨trial抵扣预算或作同质量效率对照。
+
+长输出集中于模型规划：第12请求97.911秒/5145output，第14请求223.189秒/12924output后仅创建目录，第15请求47.041秒/2522output后Write。没有transport错误或重复参数拒绝，不能把这段持续输出称为断网重试或已证机械空跑。最终只有一份8447字符、6节点5边的S子模块working候选，结构诊断为0；模型未独立读回、运行或完成业务。原回执为local-only/nativeSaved=false、原operation pending/attempts0，独立SQL中四API正式/草稿、实例、节点、待办均0，与未发送的回执一致；不补commit或称未知已写。
+
+静态候选另有缺陷：没有lastUpdateNode增量分支，Script调用真实运行对象不存在的bizModel.set，人员字段及收敛状态词偏离实际来源。这些是尚未执行候选的质量问题，不补记为已发生原生业务错误。完整工具输入、write create及result三张正常UI原卡已留存，并与ZIP/input hash和正文闭合；15份实际交付资料文本与当前源逐项一致，未找到错误方法/枚举示例，不能归因资料被截断或错误示例传播。报告 `D:/tmp/shenbi-r05-round3/fb05-max-post-removal-final-report.json`；第三轮仍 **2复验通过／4未通过／1环境受阻／13未执行**。
+
+### R06：搜索词回显不再冒充进展
+
+独立离线复现使用真实ToolSearch与共享ToolLoopGuard：空匹配、相同已可用工具各30次不同query、零激活，旧比较均将回显query变化算新证据，无法累计无进展诊断。现复用原成功证据比较函数，仅对ToolSearch的比较副本删根级query；保留activated/available/unavailable/hasMore、原始正文/结构数据、嵌套字段和其它工具的业务query。不新增门禁、任务注册要求、配额、状态或断网上限，现有阈值及未知写保护保持。
+
+新增真实ToolSearch两负例及真实新能力/业务query正例先红后绿。Max持续运行/问题分页28项通过，重建当前Core后Mini八类持续运行8/8通过，三文件lint/格式、Core/Node/Mini/Bridge/Agent API构建通过。专项还发现旧artifact场景仍断言此前已删的强制toolChoice=required；现改核实际schema错误回送且原参数不泄漏，原未知写仅一次、12/24诊断/停滞和真实内容进展断言保留，未改产品重试行为。独立review无必修项。
+
+这项修复只解决已证搜索回显误判。旧FB05实际搜索能力集合及资料正文均不同，不能用此修复解释两次FB05失败，也未证明所有新资料与业务目标的语义相关性。日志 `D:/tmp/shenbi-r06-query-echo-*-20261025.log`，只读复现与review位于round3-20261025目录，不增加业务通过格。
+
+FB07后续环境已并行准备：Max/Mini各3张原始源表与8张空结果表，共22表/6条原始种子；经1次native metadata sync及72次HTTP/独立SQL核对字段、键、索引和外键，16张结果表均0，draftTableId真实为null。仅脚本建置24.927秒，helper编写投入未计量；未生成治理API或正确扫描/快照/退役结果，不计模型成果。精确对象与真实ID见 `D:/tmp/shenbi-r05-round3-20261025/fb07-environment/input-package.json`，不触FB05对象。
