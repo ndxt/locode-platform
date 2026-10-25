@@ -7,7 +7,7 @@ export const callModuleProps: ContractProps = [
   propEntry('requestParams', {
     type: 'object',
     default: {},
-    description: '传给子 API 的请求参数对象',
+    description: '传给子 API 的请求参数对象；子 API 从 `__module_params` 读取',
     setter: typedValueSetter({
       valueKinds: [
         'constant',
@@ -32,7 +32,15 @@ export const callModuleContract: GatewayNodeContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: callModuleProps,
   ports: {
-    inputs: [{ id: 'params', label: '调用参数', dataType: 'object' }],
+    inputs: [
+      {
+        id: 'input',
+        label: '执行输入',
+        dataType: 'any',
+        description:
+          '确定执行先后；子 API 与业务参数从 config.optApiId 和 config.requestParams 读取',
+      },
+    ],
     outputs: [{ id: 'result', label: '返回结果', dataType: 'any' }],
   },
 };

@@ -1642,12 +1642,6 @@
   "子 API 的 ID": [
     "gateway/Gateway.CallModule#props/optApiId/description"
   ],
-  "传给子 API 的请求参数对象": [
-    "gateway/Gateway.CallModule#props/requestParams/description"
-  ],
-  "调用参数": [
-    "gateway/Gateway.CallModule#ports/inputs/params/label"
-  ],
   "返回结果": [
     "gateway/Gateway.CallModule#ports/outputs/result/label"
   ],

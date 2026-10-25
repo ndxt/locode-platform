@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optApiId`: string; required; default= - 子 API 的 ID
-- `requestParams`: object; default={}; setter=typedValue, valueKinds=constant|template|variable|variable-template|json-string|json-string-template - 传给子 API 的请求参数对象
+- `requestParams`: object; default={}; setter=typedValue, valueKinds=constant|template|variable|variable-template|json-string|json-string-template - 传给子 API 的请求参数对象；子 API 从 `__module_params` 读取
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -24,7 +24,7 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `params`: 调用参数; object
+- `input`: 执行输入; any - 确定执行先后；子 API 与业务参数从 config.optApiId 和 config.requestParams 读取
 
 ### Outputs
 

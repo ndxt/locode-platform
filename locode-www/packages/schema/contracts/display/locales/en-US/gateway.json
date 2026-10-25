@@ -663,7 +663,7 @@
   "gateway/Gateway.CallModule": {
     "description": "Call the specified child API and return its result dataset",
     "props/optApiId/description": "Child API ID",
-    "props/requestParams/description": "Request parameter object passed to the child API",
+    "props/requestParams/description": "Request parameter object passed to the child API; the child reads it from `__module_params`.",
     "props/name/description": "Node name used to generate the backend node name.",
     "props/description/description": "Node description used to generate the backend node description.",
     "props/exceptionAsError/description": "Treat an execution exception as an error and stop the workflow.",
@@ -674,9 +674,10 @@
     "props/retryCount/description": "Retry count after failure; 0 disables retries. Default: 0.",
     "props/retryInterval/description": "Initial retry interval in milliseconds; default: 1000.",
     "props/retryBackoff/description": "Exponential backoff factor. Retry interval = retryInterval × factor^attempt. Default: 2.",
-    "ports/inputs/params/label": "Call parameters",
     "ports/outputs/result/label": "Returned result",
-    "displayNameKey": "Call module"
+    "displayNameKey": "Call module",
+    "ports/inputs/input/label": "Execution input",
+    "ports/inputs/input/description": "Orders execution; the child API and business parameters are read from config.optApiId and config.requestParams."
   },
   "gateway/Gateway.DefineData": {
     "description": "Assemble new data from request, session and existing datasets on the explicit execution path; input only determines execution order",

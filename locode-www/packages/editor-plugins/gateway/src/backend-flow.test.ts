@@ -36,19 +36,28 @@ it('round-trips workflow execution edges without treating ports as business ID f
         userCode: 'actor',
         approvalResult: 'agree',
       }),
+      operation('sync', 'callModule', {
+        optApiId: 'shared-sync',
+        requestParams: {
+          flowInstId: { __type__: 'template', value: '=create.flowInstId' },
+          mode: 'full',
+        },
+      }),
       operation('query', 'flowQuery', {
         queryType: 'node',
         queryParams: { nodeInstId: '=__request_body.nodeInstId' },
       }),
       operation('end', 'results', { resultType: 'state' }),
     ],
-    edges: ['start', 'create', 'view', 'submit', 'query'].map((sourceNodeId, index, ids) => ({
-      id: `edge-${index}`,
-      sourceNodeId,
-      targetNodeId: ids[index + 1] ?? 'end',
-      stepOrder: '1',
-      edgeType: 'T',
-    })),
+    edges: ['start', 'create', 'view', 'submit', 'sync', 'query'].map(
+      (sourceNodeId, index, ids) => ({
+        id: `edge-${index}`,
+        sourceNodeId,
+        targetNodeId: ids[index + 1] ?? 'end',
+        stepOrder: '1',
+        edgeType: 'T',
+      }),
+    ),
   };
   const document = backendDraftToGatewayDocument({
     optApiId: 'workflow-execution',
@@ -64,9 +73,29 @@ it('round-trips workflow execution edges without treating ports as business ID f
     ['instance', 'input'],
     ['view', 'input'],
     ['nextNodeInstIds', 'input'],
+    ['result', 'input'],
     ['records', 'result'],
   ]);
   expect(validateGateway(document)).toEqual([]);
+  const mcpDocument = readMcpDraft(
+    {
+      schemaProps: buildGatewaySchemaProps(document),
+      dataOptDescJson: native,
+      taskType: 'P',
+      routeUrl: '/workflow-execution',
+    },
+    { id: 'workflow-execution', name: 'Workflow execution' },
+  );
+  expect(mcpDocument.edges).toEqual(
+    document.edges.map(({ id, source, sourceHandle, target, targetHandle }) => ({
+      id,
+      source,
+      sourceHandle,
+      target,
+      targetHandle,
+    })),
+  );
+  expect(validateGateway(mcpDocument)).toEqual([]);
   const roundTrip = gatewayDocumentToBackendFlow(document);
   expect(roundTrip.nodes.map(({ id, type, callParams }) => ({ id, type, callParams }))).toEqual(
     native.nodes.map(({ id, type, callParams }) => ({ id, type, callParams })),

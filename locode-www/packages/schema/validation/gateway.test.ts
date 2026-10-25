@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { validateGateway, validateGatewayConnection } from './gateway';
+import { getGatewayContractByKind } from '../contracts/gateway';
 
 function node(
   id: string,
@@ -34,6 +35,59 @@ function document() {
 }
 
 describe('validateGateway', () => {
+  it('accepts the actual submit array at the declared submodule execution input', () => {
+    const inputPort = getGatewayContractByKind('call-module')?.ports.inputs?.[0]?.id;
+    expect(inputPort).toBeTruthy();
+    expect(
+      validateGatewayConnection(
+        [
+          node('submit', 'submit-flow', {}),
+          node('sync', 'call-module', { optApiId: 'shared-sync' }),
+        ],
+        [],
+        edge('submit-sync', 'submit', 'sync', 'nextNodeInstIds', inputPort),
+      ),
+    ).toEqual([]);
+  });
+
+  it.each(['create-flow', 'submit-flow'])(
+    'calls one shared submodule after %s using configured parameters',
+    (kind) => {
+      const requestParams = {
+        flowInstId: { __type__: 'variable', value: '__request_body.flowInstId' },
+        mode: 'full',
+      };
+      const input = {
+        ...document(),
+        nodes: [
+          node('start', 'start', {}),
+          node(
+            'operation',
+            kind,
+            kind === 'create-flow'
+              ? { flowCode: 'flow', flowOptId: '=__request_body.id', userCode: 'actor' }
+              : { nodeInstId: '=__request_body.nodeInstId', userCode: 'actor' },
+          ),
+          node('sync', 'call-module', { optApiId: 'shared-sync', requestParams }),
+          node('end', 'end', { resultType: 'state' }),
+        ],
+        edges: [
+          edge('start-operation', 'start', 'operation', 'request', 'input'),
+          edge(
+            'operation-sync',
+            'operation',
+            'sync',
+            kind === 'create-flow' ? 'instance' : 'nextNodeInstIds',
+            'input',
+          ),
+          edge('sync-end', 'sync', 'end', 'result', 'result'),
+        ],
+      };
+      expect(validateGateway(input)).toEqual([]);
+      expect(input.nodes[2]?.config.requestParams).toEqual(requestParams);
+    },
+  );
+
   it.each(['create-submit', 'start-submit', 'create-view'])(
     'accepts the minimal %s execution chain with explicit configured identities',
     (kind) => {
@@ -89,6 +143,7 @@ describe('validateGateway', () => {
     ['submit-flow', 'result', 'output'],
     ['view-flow', 'flowId', 'input'],
     ['flow-query', 'params', 'input'],
+    ['call-module', 'params', 'input'],
   ])('does not retain the obsolete %s %s %s port', (kind, handle, direction) => {
     const nodes = [node('start', 'start', {}), node('operation', kind, {}), node('end', 'end', {})];
     const connection =

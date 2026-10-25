@@ -97,7 +97,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-http
 
-- `call-module` -> `gateway-http/call-module.md` - 调用指定子 API 并返回结果数据集; ports: params:in:object, result:out:any
+- `call-module` -> `gateway-http/call-module.md` - 调用指定子 API 并返回结果数据集; ports: input:in:any, result:out:any
 - `http` -> `gateway-http/http.md` - 调用第三方 HTTP(S) REST 服务; ports: request:in:object, response:out:object
 
 ## gateway-system

@@ -13,6 +13,7 @@ const taskPath = 'gateway-workflow/task-list.md';
 const createPath = 'gateway-workflow/create-flow.md';
 const submitPath = 'gateway-workflow/submit-flow.md';
 const viewPath = 'gateway-workflow/view-flow.md';
+const callPath = 'gateway-http/call-module.md';
 const scriptPath = 'gateway-data-proc/script.md';
 const read = (path) => readFile(new URL(path, nodeRoot), 'utf8');
 
@@ -36,6 +37,7 @@ test('workflow query references are generated from current canonical descriptors
       createPath,
       submitPath,
       viewPath,
+      callPath,
       scriptPath,
       'index.md',
     ]) {
@@ -116,6 +118,14 @@ test('workflow execution ports expose actual context and result shapes without o
     await read(viewPath),
     /`view`: [^\n]*; any[^\n]*nodeList[^\n]*数组[^\n]*flowGraph[^\n]*对象/,
   );
+});
+
+test('submodule execution input is separate from config.requestParams and __module_params', async () => {
+  const content = await read(callPath);
+  assert.match(content, /`input`: [^\n]*; any/);
+  assert.match(content, /config\.optApiId[^\n]*config\.requestParams/);
+  assert.match(content, /`requestParams`: [^\n]*__module_params/);
+  assert.doesNotMatch(content, /^- `params`: /m);
 });
 
 test('script guidance preserves Java host boundaries and projects known fields before JSON serialization', async () => {
