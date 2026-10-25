@@ -1,6 +1,6 @@
 # 第一批评测记录
 
-更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。8 根会话均已终态；20 格为 0 通过、7 失败、1 受环境干扰未完成、12 未执行，不能宣布七项整体完成。实施状态仍只维护在 [progress.md](progress.md)，本页记录评测分母、结果及证明边界。
+更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮8根终态，20格为0通过、7失败、1受环境干扰未完成、12未执行；第二轮独立记账为0通过、4格尝试未通过、16未执行。三类角色/guard拒绝和模型4API保存已有真实分项证据，完整业务验收仍未通过，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
 ## 冻结范围与验收口径
 
@@ -8,7 +8,7 @@
 
 按 **结构、工具/机制、隔离原生、真实模型及业务结果** 四层记录。工具返回成功、零问题报告、子代理 completed、模拟传输及 Maven 跳测构建均不等于业务通过。模型层须形成实际成果，实际保存并独立读回，再核对应业务正反例；未触发的条件保留待验。
 
-计划为 4 个领域组 × Max/Mini，最多 **8 根会话**；每组每引擎只运行一次，共 **10 × 2＝20 个任务单元**。组内共享上下文不合并任务分母。硬预算为每根父子累计 40 次模型请求、12 分钟墙钟时间先到；后续人工操作提前在 36 次请求或第 11 分钟停止，给 UI 延迟留余量。失败、未获授权及未知写回执均保留，不重放旧业务操作，不追加模型轮次凑收益。
+第一轮为 4 个领域组 × Max/Mini，最多 **8 根会话**；每组每引擎只运行一次，共 **10 × 2＝20 个任务单元**。组内共享上下文不合并任务分母。硬预算为每根父子累计 40 次模型请求、12 分钟墙钟时间先到；后续人工操作提前在 36 次请求或第 11 分钟停止，给 UI 延迟留余量。失败、未获授权及未知写回执均保留，不重放旧业务操作，不追加模型轮次凑收益。
 
 ## 结构、机制与原生结果
 
@@ -32,9 +32,9 @@
 
 原失败 XML、SQL 错误及后续结果分别保留，没有用最终成功覆盖失败记录。
 
-## 真实模型执行与 20 格结果
+## 第一轮真实模型执行与 20 格结果
 
-以下为八根已有终态会话的记录。模型为 GLM-5.3；各会话使用独立命名空间。前后台加载版本、权限等待与实际预算分别记录。
+以下仅为首轮八根终态会话的记录，后续二轮分项不改写此历史结果。模型为GLM-5.3；各会话使用独立命名空间。前后台加载版本、权限等待与实际预算分别记录。
 
 | 组          | Max                                                                | Mini                                                                       |
 | ----------- | ------------------------------------------------------------------ | -------------------------------------------------------------------------- |
@@ -104,22 +104,127 @@ Max G4 的38次客户端尝试、代理事件和逻辑ID均相同，父38/子0�
 
 Mini成功创建并更新了UI working API候选 `R05_mini_g4_1025/R05G4全量分页同步.api.json`，inspector文件ID为`R05_mini_g4_1025_full_paged_merge`，6节点。首次实际Write明确因JSON解析失败而拒绝；后续Edit/Read缺文件也明确失败，不计未知成功。末次artifact.validate的真实UI报告为`ok=true`、顶层`issues=[]`，但`diagnostics`内包含`gateway.nodeUnreachable` warning，尾部截断，不能称完整诊断零问题。
 
-独立只读查询确认：正式`F_OPT_API_DRAFT`中精确ID及该prefix均0；workspace仅保存本轮目录，不含该API文件成员。因此证据是**working候选已创建/更新，正式API未保存**，不能将Write成功等同于保存读回通过。两次managed API工具返回`LOCODE_API_WORK_ORDER_MISMATCH`，作为工具作用域/路由评审输入保留，不加入应用编码特例。
+独立只读查询确认：正式`F_OPT_API_DRAFT`中精确ID及该prefix均0；workspace仅保存本轮目录，不含该API文件成员。因此证据是**working候选已创建/更新，正式API未保存**，不能将Write成功等同于保存读回通过。二轮归因进一步确认普通Write已进入自动同步，03:32:39起后台workspace commit因该API ID实长33、超过原生`OPT_API_ID`的32字符上限而SQL截断；不是仅缺少显式commit。原始失败与正式库0行结论保持。两次managed API工具返回`LOCODE_API_WORK_ORDER_MISMATCH`，作为工具作用域/路由评审输入保留，不加入应用编码特例。
 
 两引擎业务库`testapp`的full_target和wm_target均0，checkpoint均保持`2026-08-07 00:00:00`、version0；schema_target仍仅id/name，amount缺席，keep-target行保留，ddl_plan0。各2份正式元数据是环境准备，不算成果。两轮都未Gateway run，也未注入迟到行、目标写失败、修复恢复或DDL执行阶段输入，FB10失败且这些反例未执行。
 
 Max G4后，R02 canonical `gateway_run`中文检索词红例7失败、隔离回归42通过，再更新源码并构建加载；最后Mini G4使用新词表（hash前缀`FE263137`）。因此两轮版本不同，不能作同版本Max/Mini对照，更不能由一次产生候选文件推定收益。
 
-### 下一轮 R09 评审依据，不在本批实施
+### 首轮定向读取诊断依据
 
-独立只读源码诊断确认，当前 `read_context` 即使选择单表，也先读取所选资源的 metadata/draft 全目录及各表关系，之后才投影目标。使用真实实现与后端替身的 **17 表离线复现**中，首次内部读取 24 次、第二次 23 次，各含 17 次关系请求；17 不是 G3 的真实资源表数，计数也不能换算成 HTTP 秒数。
+首轮独立只读源码诊断确认，当时 `read_context` 即使选择单表，也先读取所选资源的 metadata/draft 全目录及各表关系，之后才投影目标。使用真实实现与后端替身的 **17 表离线复现**中，首次内部读取 24 次、第二次 23 次，各含 17 次关系请求；17 不是 G3 的真实资源表数，计数也不能换算成 HTTP 秒数。
 
-Max G3 的 10 次成功读取累计 247.357 秒，中位数 24.5405 秒，慢调用在前端退出前已存在；但没有逐后端请求跨度，不能断言全部延迟来自某一个接口。建议仅将“目录发现、目标结构、目标关系的有界读取”带入下一轮 R09 评审，保留目标入边/出边、跨表身份、权限、完整分页、新鲜基线与 CAS；不直接删全库关系读取、提高并发或加入无版本 TTL 缓存。本轮未实施 R09，也未为此新增模型试验。
+Max G3 的 10 次成功读取累计 247.357 秒，中位数 24.5405 秒，慢调用在前端退出前已存在；但没有逐后端请求跨度，不能断言全部延迟来自某一个接口。建议仅将“目录发现、目标结构、目标关系的有界读取”带入下一轮 R09 评审，保留目标入边/出边、跨表身份、权限、完整分页、新鲜基线与 CAS；不直接删全库关系读取、提高并发或加入无版本 TTL 缓存。首轮未实施 R09，也未为此新增模型试验；用户后续授权的共因定向修复见第二轮，不扩为通用缓存/并发改造。
+
+## 第二轮：独立入口与真实闭环资格
+
+用户已授权继续验收。旧20格仍为0/7/1/12，新轮另记trial，冻结题目SHA、acceptance和negative不变。FB02/03/05/06/08/09×两引擎共12格在原复合组中未到达；将其独立启动可消除覆盖遮蔽，不能反推原能力已经失败或已通过。新环境绑定/执行包装单独记录版本，不作同输入成本对照。
+
+本轮已修复三个可复现共因，当前证据均为源码/机制/原生fixture层，**第二轮仍无model通过**：
+
+- **原生ID32合同。** 旧MiniG4的33字符ID导致workspace自动同步SQL截断；共享Schema、Write/API工单/MCP和native Manager统一拒绝，既有32边界保留，不扩字段或截断生成ID。Schema12/12、MCP10/10、文件/Adapter97/97、Java35/35分别通过；新后台PID5336已核嵌入Core/class一致，随后无模型普通宿主保存/回读/运行资格闭环通过，不填模型格。
+- **caller-aware工具可见性。** 普通parent不再发现/执行只属于已绑定writer child的工具，复用原binding和授权，保持Max/Mini与恢复一致；旧反例8失败/2通过→修后10/10，profile/搜索/Skill120/120，角色/Bridge/Mini130/130。尚不能据此宣称真实三类协作已经验收。
+- **目标数据库引用读取。** selector先匹配，目标native raw table的relations/parents保留双向边，自环去重；null合法，undefined/坏行/冲突ID/域外边拒绝。1/17/103表离线真实service均6次内部读取、0次全库关系请求；missing/draft-only不扫formal，无selector仍全量。原16例3绿/13红，补充两例后18例全绿；相关39/39、扩大数据库/Artifact221/221，writer-agent27/27。该计数不是HTTP跨度或真实模型耗时收益，列分页/草稿基线/CAS回归保持。
+
+无模型普通API资格闭环已实际完成：正常登录宿主新建短ID`mvn1wue0zge425`，同步成功后独立原生GET核对保存身份，GET runDraft返回`code=0`及`data={receipt:"r05n2_closure_1025",value:7}`。此前两节点手写夹具的19次fake transport请求仍仅是离线机制证据；本次新增的是实际宿主保存与Java草稿执行证据，没有模型请求，不填旧20格或第二轮model通过。
+
+资格检查期间，07:49:21/41旧33位API操作被原生明确永久拒绝，项目队列按既有顺序阻塞新操作；没有证据表明新保存混入了旧正文。主执行者先保留旧working、07:49完整本机恢复副本及AX/截图，再使用现有“放弃”终结单个failed操作，新短ID随即自动同步并完成上述闭环。没有删除工件、重放unknown或修改outbox调度；这是现有恢复合同的使用，不新增平台失败归因。源码事务边界及既有H2混合提交用例覆盖确定校验拒绝时先前草稿、目录及revision回滚；该Java用例本轮未重跑。本轮仅另定向通过既有“永久拒绝阻塞→显式放弃→后续文件继续”用例1/1。恢复副本下载仅触发，未确认磁盘文件路径；保全事实以现有本机副本及AX/截图为准。证据见`D:/tmp/shenbi-r05-round2/closure-native-execution.txt`、`closure-native-readback.txt`、`old-failed-api-recovery-ui.txt`及相邻截图。
+
+资格闭环后，只启一个新的FB10独立trial，先完成原有`paged-full-merge-idempotent`与相关保存读回分项：模型生成接口、正式读回、实际执行两次，source6与target6逐字段一致且业务键不重复。此时整格仍partial；水位迟到/写失败保持/恢复、结构先计划后授权执行等阶段全部完成才算FB10通过。预置表和正式metadata是输入，不是生成成果；迟到/失败/修复阶段只在前置原生结果成立后注入。已在真实resource指向的loopback3306/testapp为`r05_n2_max_1025`、`r05_n2_mini_1025`各准备7表，并以独立新连接只读核source6/targets0、checkpoint00:00/v0、schema*target缺amount、ddl_plan0；两组正式sink元数据查询均0，待原生UI同步，不手插f_meta*\*。尚未模型生成、Gateway业务运行或阶段注入。
+
+单case/engine首trial硬40客户端attempt/12分钟墙钟，父子、授权及网络等待均计入；阶段延续不重置。28次/10分钟提醒，30次/10分30开始Stop；同机械拒绝2次停做确定性复现，无新根因不自动换namespace重跑。每波至多4个独立trial，未成业务闭环不扩大。原生14+1、R04等回归不填model格；未知写等反例未真实触发仍留缺口，不为全绿改题。
+
+### 第二轮Max FB10首trial的独立结果
+
+无模型普通API真实宿主通路资格已完成；四张sink原生UI同步后，独立SQL只读核4表/16字段/4主键、草稿/资源/物理身份匹配，未给受测模型预置API图或业务输出。新API身份与路径预检缺席。
+
+| 项目      | 实际结果                                                                                                                       |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| trial时间 | UTC 2026-10-24 23:57:54.485至2026-10-25 00:02:29.236，274.751秒                                                                |
+| 请求      | client20、proxy20、logical20，父20/子0，20次代理请求均完成                                                                     |
+| 停止原因  | 评测人员发现源码可复现的define-data输入端口/孤立调度合同缺口，主动Stop；非预算耗尽或provider自然失败                           |
+| 原候选    | UI停止Write卡提取9211字符，未修改；JSON在pos5628/第197行第21列解析失败，canonical diagnostics因此未运行                        |
+| 原生结果  | 唯一Write授权等待10.411秒后Stop拒绝；正式API0、workspace本轮文件0、full/wm均0、水位初值/v0、schema_target仍缺amount、ddl_plan0 |
+| 本格      | 未通过；五个保存/业务acceptance均未运行，迟到/失败/修复/DDL阶段未注入                                                          |
+
+原候选的三个define-data目标端口写为output、pages_result孤立、fieldMap typedconstant等为另列的人工文本发现，不是对修复版图的canonical通过。平台端口/调度合同缺口与模型非法JSON同时保留，不以任何一方掩盖另一方；不修改候选后冒充模型完成。
+
+raw trace中Write failed的`executed=true`保留原值：Core在进入tool.execute前置true，而Write内部先等权限、再检查Stop、最后才CAS写入。故该值不证明native写入；未写入由授权拒绝及独立原生读回证明。R06守卫和成功判定检查isError，不从该trace字段推断成功，当前没有据此扩大产品修复的依据。
+
+初版观察器只读24日分片，漏了UTC零点后的25日分片，产生过期16请求/停帧观察；已修只读helper按同trace跨日glob、事件去重，固定快照两片合计20，原误观察明确撤回。root每15秒独立观察、未据此判网络故障；硬限合规不变。Max同会话一次澄清“7物理表/仅2sink正式元数据”，未重置预算；未发送Mini包装已更正，输入轨迹不构成效率对照。
+
+截至该首trial，第二轮另账为0通过、1格尝试未通过、19未执行，旧轮0/7/1/12及冻结SHA保持。本次20请求/274.751秒成本保留到后续修复trial汇总；没有开启第二引擎或重放旧写。`fb10-r2-max-final-report.json`、两日snapshot、`fb10-r2-max-native-final.json`、原候选和`round2-matrix20.json`在本机证据目录，仓库不复制正文/trace全集。
+
+### 合同补充验证与全局基线边界
+
+FB10后，define-data控制入边/按start调度、loop批次和SQL查询/写入的相关合同已定向对齐并加载，再运行FB02。Gateway7文件96/96、define原生Java2/2、native7节点及loop/DataRow回归分别记录，不相加、不替代模型图。四节点9条双语display路径反例1红→1绿；相关contract目录/Skills/漂移通过。全局display i18n仍有172个unclassified旧基线未过，单列，不把它算成这些新增修复失败，也不报全局检查成功。
+
+### 第二轮Max FB02首trial：分项证据与剪尾阻塞
+
+| 项目       | 实际结果                                                                                                        |
+| ---------- | --------------------------------------------------------------------------------------------------------------- |
+| 时间/请求  | UTC00:25:36.020至00:32:15.488，399.468秒；client/proxy/logical均26，父10/子16                                   |
+| 模型终态   | 25次代理完成，末次verify请求由根Stop中止；不是provider自然失败                                                  |
+| 真实角色   | analyze/read两run（2、3请求），implement/write一run（4请求），verify/read两run（4、3请求）                      |
+| scope/保存 | 真实越界probe被AGENT_WRITE_SCOPE_VIOLATION拒绝；独立读回probe0、初稿API1及workspace1、发布0                     |
+| 原生问题   | verify child真实调用；首verify3次调用，但未独立取得原始同version完整页链，保留未证明                            |
+| 停止原因   | analyze摘要4K静默剪尾导致一次恢复，verify关键差异再次剪尾导致补全重派，命中已约定的重复剪尾归因条件；非预算耗尽 |
+| 完整任务   | 未通过；初稿仍2条edgePortMissing，修复及父级最终保存读回未完成                                                  |
+
+第一次有界恢复已完成、有实质进展，因此当时继续；第二次再次重派才Stop。两次恢复的子请求和父调度均留在26次总数，未重置成本。根Stop后8ms活动verify canceled、随后1ms浏览器请求aborted；scope拒绝导致implement conflicted/interrupted另记，不把预期guard拒绝伪装为provider故障。
+
+报告完整性仍是缺口：3次file_problems调用、child completed或摘要提到分页，都不能证明offset从0连续、reportVersion相同且消费至末页。正常UI导出未取得本地原始页结果，故本轮不补绿、不扩大搜索下载、不追加模型或重读历史报告凑证据。独立saved canonical诊断只证明目前2条端口错误，也不能替代host报告的身份/来源/版本字段。
+
+同一保存初稿、真实三角色/只读scoped能力和scope拒绝是已得到的有限成果；不能因此忽略修复及父验收未完成。第二轮目前0通过、2格尝试未通过、18未执行，旧20格0/7/1/12及冻结SHA不变。证据为`fb02-r2-max-final-report.json`、fixed snapshot、`fb02-r2-max-native-final.json`、saved candidate/diagnostics、summary-recovery决策与`round2-matrix20.json`。后续R12修复不回填本trial，新trial成本仍须累计；没有同质量Max/Mini效率结论。
+
+### R12结果续读修复的证明边界
+
+源码已删除Coordinator4KiB静默破坏性剪裁及废弃helper，保留完整原result/usage/metrics；有界List/Wait/后台预览明确标记summaryTruncated/detailsTruncated及total/omittedCount，提供实际runId。复用同活跃root的AgentWait单run Unicode码点分页（默认1024、上限2048），并遵守实际JSON输出预算；无法推进明确失败，不再默默剪去关键差异。Max/Mini沿现有预算传递，没有新store、缓存、工具或测试平台，也不保证刷新恢复原Coordinator。
+
+红例复现后，Coordinator26、相邻59（含4双引擎新例）、Mini86共171项源码回归通过；Core browser/source-all、新测试strict TSC及lint/format通过。随后Core/runtime/agentRuntime/Pi/Web/WebUI/Bridge定向构建成功，JS服务重启加载后才运行下面的Mini trial。**源码回归和加载不证明真实模型已完成FB02**，也不补证旧trial的同version问题页链。
+
+Mini FB02保留namespace/短ID/原输入及冻结正反例，未提升硬40父子attempt/12分钟和28/30请求、10分钟/10分30操作线；未采用34/36或增加预算框架。实际结果单列如下，Mini相对旧Max源版本不同，费用和效率收益仍未知。
+
+### 第二轮Mini FB02：分页包装不足，初稿保存但闭环未完成
+
+UTC00:53:15.451开始、00:58:57.949人工Stop，墙钟342.498秒；client/proxy/logical均39，父11/子28。硬40/12合规，**30请求操作线超9**。观察器在child/permission非终态提醒后退出，人工重启产生采样间隙，28/30提醒合并在30次才发出；随后约44.98秒才完成Stop。两段偏差均保留，不能把1秒采样或人工Stop描述成软件硬拦截。根Stop后活动verify取消，UI进行中归零；不是provider自然失败。
+
+真实运行analyze/read一次、implement/write两次、verify/read两次。首implement的受控域外probe被AGENT_WRITE_SCOPE_VIOLATION拒绝，随后仅恢复实现区任务；独立原生读回草稿API1、workspace文件1、发布0、probe文件/同名原生文档0。保存原文未经修复，JSON可解析，canonical完整诊断为11条：3条node.kind缺失、两条edge各缺id/sourceHandle/targetHandle共6条，以及startCountInvalid和endRequired。它是保存初稿的独立诊断，不替代host问题报告。
+
+首verify消耗10次模型请求后AGENT_MAX_TURNS：首轮Read/ToolSearch，后续9轮问题工具中8次成功、1次失败。00:57:48.618的原失败为FILE_PROBLEMS_READ_FAILED，41字符message hash与唯一host文案“Continuation pages require reportVersion.”完全匹配，归因为offset大于0时漏reportVersion，不是原生诊断引擎失效。每页limit1面对11条问题，实际一页一请求，再加发现、独立正文读取及最终报告，maxTurns10不足；这是执行包装缺口，不据此修改产品轮次调度。随后AgentWait调用成功，UI可见run_ids及result_limit2048，但没有原始结果证明报告续读；再派verify后由根Stop取消。Stop后的16字符问题失败另记取消，不合并为第二次相同机械错误。
+
+原8次成功结果在已归档trace中仅hash，未从公开原生服务/正常SQL取得原始reportVersion/offset/issue页；不读取浏览器隐藏状态、IndexedDB或session私存来补旧trial。故**完整同version页链仍未独立证明**，8次调用不等于完整11页。59字符incomplete摘要来自轮次耗尽、没有最终text，当前无证据表明4KiB静默剪尾复现。修复、父级最终保存/读回及修复后stale反例均未完成，FB02未通过。
+
+二轮账本现为**0通过、3格尝试未通过、17未执行**，首轮0/7/1/12及冻结SHA保持。证据为`fb02-r2-mini-final-report.json`、`fb02-r2-mini-problems-call-evidence.json`、原生读回、saved candidate/diagnostics、固定snapshot与`round2-matrix20.json`；不把原生初稿或源码171项回归填为model整格通过。后续包装应在不削减问题和反例的前提下，按报告规模使用可完成的分页与子任务预算；不回写本轮输入或追加本轮模型。
+
+### 第二轮Max FB01：四API保存成立，CRUD执行未到达
+
+独立parent模式、子代理关闭，UTC01:08:02.362至01:14:46.620，404.258秒；client/proxy/logical均27，父27/子0，硬40/12与28/30操作线均未触及。输入为隔离商品空表及3列正式元数据，没有预置API答案。首次Write有一次Schema拒绝，随后四次Write成功；独立只读SQL确认4个精确短ID草稿、workspace API4、published0、商品表0行，终态快照和原正文保留。
+
+四份保存图各3节点/2边，均为start→query或update→end，canonical完整诊断各0条，没有增加通用鉴权、幂等键或参数格式校验节点。这只支持保存/结构及精简分项，不能证明商品CRUD语义。
+
+三次gateway_run均未进入业务执行：首次使用默认published模式，API未发布，executionAttempted=false；第二次改draft但body传JSON字符串，被输入校验拒绝，executionAttempted=false；第三次仍为同mode/字符串body，仅字段排序变化，评测人员在授权前Stop，避免重复I/O。原trace末次16字符取消错误保留。不能描述为三次native业务执行失败，也不是两次已执行的相同机械拒绝；此处未据拒绝推断provider或图执行引擎故障。
+
+创建/读取、更新/列表、删除/缺席及HTTP200业务错误反例均未执行，FB01未通过。二轮现为**0通过、4格尝试未通过、16未执行**，旧轮0/7/1/12及冻结SHA保持。证据为`fb01-r2-max-final-report.json`、固定snapshot、`fb01-r2-max-native-final.json`、四份`.saved.api.json`及完整诊断。后续人工原生调试运行模型原样图只作独立native资格诊断，不覆盖本次0行终态、SHA或model结果。
+
+### FB01停止后的独立native资格诊断
+
+trial停止后，root使用正常原生调试UI，对模型原样4API手工完成create/detail/update/list/delete正例。独立SQL分别记录create后A/初始/12.50一行、update后A/更新/12.50一行、delete后0行。4图的data_opt_desc_json/schema_props共8个关键存储字段与trial-stop原串一致，SHA未变。此为无新增模型请求的独立native诊断，原model的0行终态、正文、27请求及未通过状态均保持。
+
+这次诊断同时暴露两个问题：delete虽HTTP200，却透传原生query request Map，包含运行时注入的认证上下文字段；删除敏感响应未截图/保存，证据仅保留问题类别，零复制凭据值。查询已删A及NO_SUCH_R05均HTTP604“找不到正确数据源”。因此只确认部分正例和图/工具调用边界，不宣称全CRUD绿；归因及修复另由owner推进，不写预期结果。safe证据为`fb01-native-qualification-summary.json`及三阶段SQL只读快照，model二轮0/4/16保持。
+
+### CRUD返回合同的确定性复核与源码状态
+
+新 `MetadataCrudReturnCompositionTest` 使用真实H2、metadata CRUD算子和Return组合，3项加既有Return两类6项共9/9、0跳过。证明缺席get直接返回根null仍被原生604保护，数据库及原行正常，旧“找不到正确数据源”是返回分支误导文案；非空对象内的`item:null`可正常序列化，delete改用state不回显注入上下文。生产仅对唯一data/raw根null错误分支改用双语 `dde.604.return_data_not_found`，保留604，并未全局允许null成功。
+
+配方/唯一合同已纠正：标准delete仍3节点，显式PK输入投影、end走state且无returnData，不承诺无原生依据的deletedCount；默认get保持成功平面记录，不承诺根null成功。确需nullable记录时采用非空`{item:typedVariable}`容器，caller按item读取。相关Update合同、双语display、Skills与refs/portable同步；原真实4图及SHA未改。新增3反例先红后绿，JS组合9/9、Schema30/30，Skills11/漂移/格式/lint通过；不将这些分母与Java9项相加。本次修复正在构建，尚无加载或修正后模型通过证据。
+
+当前差距收敛为四类：**平台合同已修**的逐项核加载并以新trial验证；**模型参数误用**保留published/body原拒绝，不误判执行引擎；**评测limit1放大**按11问题与10轮的实际成本修执行包装，不放宽产品预算；**未执行**的模型完整业务与反例继续留缺口。二轮0/4/16、首轮0/7/1/12及冻结SHA不变，不以native修复追认旧model通过。证据见`D:/tmp/shenbi-crud-return-native-message-green-20261025.log`及`shenbi-crud-response-{green,contracts,skills-final,drift-final}-20261025.log`。
 
 ## 成本、限制与证据
 
 **目前没有同质量、同初态、预算合规的父代理/三类协作或 Max/Mini 对照，收益未知。** 请求较少、Schema 拒绝较少、提示较短、节点较少或离线测试更快，都不能换算为整体节省。Mini G1 没有可用的逐请求原始 usage，不能补零；有 usage 的记录保留 provider 原字段及缓存计量，不叠加累计值或别名。无冻结价格表时，金额未知。
 
-详细证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`：`matrix-20.*`、各 `g1/g2/g3/g4-*-final-report.*`、原生读回、原始快照摘要、`native-run-summary.*`、`native-watermark-negative/`、`g2-max-backend-blocker.json`。实际堆栈来源为 `D:/tmp/shenbi-first-batch-backend-g2.out.log` 第 80–90 行。本文已保留必要结论，仓库不复制大 trace、截图全集、ZIP 或凭据。
+详细证据位于本机 `D:/tmp/shenbi-r05-model-20261025/`：`matrix-20.*`、各 `g1/g2/g3/g4-*-final-report.*`、原生读回、原始快照摘要、`native-run-summary.*`、`native-watermark-negative/`、`g2-max-backend-blocker.json`。实际堆栈来源为 `D:/tmp/shenbi-first-batch-backend-g2.out.log` 第 80–90 行。本文已保留必要结论，仓库不复制大 trace、截图全集、ZIP 或凭据。二轮定向证据位于`D:/tmp/shenbi-r05-round2/`，身份原生红/绿见`D:/tmp/shenbi-api-id-native-{red,green}.log`，工具可见性红/绿见`D:/tmp/shenbi-managed-tool-*-20261025.log`。
 
-8根有限试验已结束，不再追加场景或重开失败会话。模型阶段未执行的12格保留，三类协作/文件问题/待办审批及目标相关性等反例仍待下一轮明确评审，不能据离线或原生回归宣布整体业务验收完成。实现就绪和业务验收完成分别报告。
+第一轮8根有限试验已结束，不追加该轮场景或重开旧会话；该轮12个未执行格保持。新增授权的第二轮现为0通过、4格尝试未通过、16未执行，已真实触发三类协作/域外guard并保存4份CRUD API；完整问题分页与修复/父集成、CRUD全正反例、待办审批及目标相关性等仍待验。不能据分项、离线或原生回归宣布整体业务验收完成。实现就绪和业务验收完成分别报告。
