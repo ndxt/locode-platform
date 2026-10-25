@@ -71,6 +71,17 @@ interface ToolLoopObservation {
     | 'deferred';
   targetRelation: 'registered' | 'not_registered' | 'unknown' | 'unscoped';
   errorCode?: string;
+  targetSources: Array<'declared-target' | 'operation-target' | 'dependency'>;
+  toolInvoked: boolean;
+  failureClass?:
+    | 'capability'
+    | 'context'
+    | 'permission'
+    | 'parameter'
+    | 'source_read'
+    | 'unknown_receipt'
+    | 'business'
+    | 'unknown';
 }
 
 export interface ToolLoopDecision {
@@ -88,8 +99,6 @@ export class ToolLoopGuard {
   private diagnosedAt?: number;
   private readonly observedOutcomes = new Set<string>();
   private taskSnapshot?: string;
-  private taskTargets = new Set<string>();
-  private lastObservation?: ToolLoopObservation;
 
   constructor(private readonly now: () => number = Date.now) {}
 
@@ -98,7 +107,7 @@ export class ToolLoopGuard {
     'declared-target' | 'operation-target' | 'dependency'
   >();
   private readonly observationAliases = new Map<string, string>();
-  private readonly observationEvidence = new Map<string, string>();
+  private readonly rawReports = new Map<string, string>();
   private readonly observations = {
     calls: 0,
     toolInvoked: 0,
@@ -117,13 +126,7 @@ export class ToolLoopGuard {
       business: 0,
       unknown: 0,
     },
-    last: undefined as
-      | (ToolLoopObservation & {
-          targetSources: string[];
-          failureClass?: string;
-          toolInvoked: boolean;
-        })
-      | undefined,
+    last: undefined as ToolLoopObservation | undefined,
   };
 
   /** Explicit context references are dependencies, never inferred goals. */
@@ -164,15 +167,13 @@ export class ToolLoopGuard {
   }
 
   /** Passive only: no reads, goal inference, permission changes or progress-counter resets. */
-  recordObservation(
+  private projectObservation(
     call: RuntimeToolCall,
     result: ToolExecutionResult,
-    tool?: Pick<RuntimeTool, 'effects'>,
-    context: { toolInvoked: boolean; deferred?: boolean; reason?: 'unavailable' | 'input' } = {
-      toolInvoked: true,
-    },
+    context: { toolInvoked: boolean; deferred?: boolean; reason?: 'unavailable' | 'input' },
+    evidence: unknown,
   ): ToolLoopObservation {
-    const receipt = observationObject(result.data ?? result.content);
+    const receipt = observationObject(evidence);
     const input = observationObject(call.input);
     const file = observationObject(receipt?.file);
     const ref = observationObject(receipt?.ref);
@@ -207,22 +208,48 @@ export class ToolLoopGuard {
         for (const identity of observed) this.observationAliases.set(identity, known);
       }
     }
-    return this.captureObservation(
-      call,
-      result,
-      tool,
-      { ...context, objectPathKnown: paths.length > 0 },
-      observed,
+    const sources = [
+      ...new Set(
+        observed.flatMap((identity) => {
+          const source = this.observationPaths.get(
+            this.observationAliases.get(identity) ?? observationPathKey(identity),
+          );
+          return source ? [source] : [];
+        }),
+      ),
+    ];
+    const failed = Boolean(
+      result.isError || result.errorCode || receipt?.ok === false || receipt?.failurePhase,
     );
+    return {
+      toolName: call.name,
+      kind: context.deferred ? 'deferred' : call.name === 'TodoWrite' ? 'bookkeeping' : 'failure',
+      targetRelation: !this.observationPaths.size
+        ? 'unscoped'
+        : sources.length
+          ? 'registered'
+          : paths.length
+            ? 'not_registered'
+            : 'unknown',
+      targetSources: sources,
+      toolInvoked: context.toolInvoked,
+      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
+      ...(failed && !context.deferred
+        ? { failureClass: observationFailure(result.errorCode, receipt, context.reason) }
+        : {}),
+    };
   }
 
-  /** Admission failures have no trusted target resolution and do not add idle calls. */
-  recordRejectedObservation(
-    call: RuntimeToolCall,
-    result: ToolExecutionResult,
-    reason: 'unavailable' | 'input',
-  ): ToolLoopObservation {
-    return this.captureObservation(call, result, undefined, { toolInvoked: false, reason }, []);
+  /** Unavailable-tool early returns retain their original idle behavior, with one passive observation. */
+  recordUnavailable(call: RuntimeToolCall, result: ToolExecutionResult): void {
+    const evidence = observationValue(result.data ?? result.content);
+    const observation = this.projectObservation(
+      call,
+      result,
+      { toolInvoked: false, reason: 'unavailable' },
+      evidence,
+    );
+    this.captureObservation(call, result, undefined, observation);
   }
 
   private addObservationPath(
@@ -247,55 +274,15 @@ export class ToolLoopGuard {
     call: RuntimeToolCall,
     result: ToolExecutionResult,
     tool: Pick<RuntimeTool, 'effects'> | undefined,
-    context: {
-      toolInvoked: boolean;
-      deferred?: boolean;
-      reason?: 'unavailable' | 'input';
-      objectPathKnown?: boolean;
-    },
-    identities: string[],
-  ): ToolLoopObservation {
-    const receipt = observationObject(result.data ?? result.content);
-    const sources = [
-      ...new Set(
-        identities.flatMap((identity) => {
-          const source = this.observationPaths.get(
-            this.observationAliases.get(identity) ?? observationPathKey(identity),
-          );
-          return source ? [source] : [];
-        }),
-      ),
-    ];
-    const relation = !this.observationPaths.size
-      ? 'unscoped'
-      : sources.length
-        ? 'registered'
-        : context.objectPathKnown
-          ? 'not_registered'
-          : 'unknown';
-    const failed = Boolean(
-      result.isError || result.errorCode || receipt?.ok === false || receipt?.failurePhase,
-    );
-    const kind =
-      call.name === 'TodoWrite'
-        ? 'bookkeeping'
-        : context.deferred
-          ? 'deferred'
-          : failed
-            ? 'failure'
-            : 'new_evidence';
-    const observation: ToolLoopObservation = {
-      toolName: call.name,
-      kind,
-      targetRelation: relation,
-      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
-    };
+    observation: ToolLoopObservation,
+    progressIdentity?: string,
+  ): void {
     const stats = this.observations;
     stats.calls++;
-    if (context.toolInvoked) stats.toolInvoked++;
+    if (observation.toolInvoked) stats.toolInvoked++;
     else stats.notInvoked++;
     stats.activity[
-      context.deferred
+      observation.kind === 'deferred'
         ? 'deferred'
         : call.name === 'TodoWrite'
           ? 'bookkeeping'
@@ -305,56 +292,33 @@ export class ToolLoopGuard {
               ? 'write'
               : 'other'
     ]++;
-    stats.relation[relation]++;
-    for (const source of sources) stats.targetSources[source]++;
-    let failureClass: keyof typeof stats.failures | undefined;
-    if (failed && !context.deferred) {
-      failureClass = observationFailure(result.errorCode, receipt, context.reason);
-      stats.failures[failureClass]++;
-    }
-    if (failed || context.deferred || call.name === 'TodoWrite') stats.evidence.none++;
-    else {
-      const semantic = this.semanticIdentity([
-        call.name,
-        toolProgressEvidence(call.name, result.data ?? result.content),
-      ]);
-      const raw = this.identity(result.data ?? result.content);
-      if (!semantic || !raw) {
-        stats.evidence.unknown++;
-        observation.kind = 'uncomparable';
-      } else {
-        const previous = this.observationEvidence.get(semantic);
-        if (!previous) stats.evidence.new++;
-        else {
-          observation.kind = 'unchanged_evidence';
-          if (
-            previous !== raw &&
-            (call.name === 'ToolSearch' || call.name === 'mcp__locode_file__problems')
-          )
-            stats.evidence.technicalOnly++;
-          else stats.evidence.repeated++;
-        }
-        this.observationEvidence.set(semantic, raw);
-        if (this.observationEvidence.size > MAX_ENTRIES)
-          this.observationEvidence.delete(this.observationEvidence.keys().next().value!);
-      }
+    stats.relation[observation.targetRelation]++;
+    for (const source of observation.targetSources) stats.targetSources[source]++;
+    if (observation.failureClass) stats.failures[observation.failureClass]++;
+    const reportKey =
+      progressIdentity && (call.name === 'ToolSearch' || call.name === 'mcp__locode_file__problems')
+        ? call.name + ':' + progressIdentity
+        : undefined;
+    const raw = reportKey ? this.identity(result.data ?? result.content) : undefined;
+    if (observation.kind === 'new_evidence') stats.evidence.new++;
+    else if (observation.kind === 'uncomparable') stats.evidence.unknown++;
+    else if (observation.kind === 'unchanged_evidence') {
+      const previous = reportKey && this.rawReports.get(reportKey);
+      if (previous && raw && previous !== raw) stats.evidence.technicalOnly++;
+      else stats.evidence.repeated++;
+    } else stats.evidence.none++;
+    if (reportKey && raw) {
+      this.rawReports.set(reportKey, raw);
+      if (this.rawReports.size > MAX_ENTRIES)
+        this.rawReports.delete(this.rawReports.keys().next().value!);
     }
     while (this.observationAliases.size > MAX_ENTRIES * 2)
       this.observationAliases.delete(this.observationAliases.keys().next().value!);
-    stats.last = {
-      ...observation,
-      targetSources: sources,
-      ...(failureClass ? { failureClass } : {}),
-      toolInvoked: context.toolInvoked,
-    };
-    return observation;
+    stats.last = observation;
   }
 
   /** Runtime-owned evidence only; todo text and observation times are not work progress. */
   observeTaskProgress(batch: BatchProgress | undefined): void {
-    this.taskTargets = new Set(
-      batch?.items.flatMap((item) => [item.path, ...(item.dependencies ?? [])]),
-    );
     if (!batch) return;
     for (const item of batch.items) {
       this.addObservationPath(item.path, 'declared-target');
@@ -412,28 +376,20 @@ export class ToolLoopGuard {
     this.resetContinuation();
   }
 
-  private targetRelation(path: unknown): ToolLoopObservation['targetRelation'] {
-    if (!this.taskTargets.size) return 'unscoped';
-    if (typeof path !== 'string') return 'unknown';
-    return this.taskTargets.has(path) ? 'registered' : 'not_registered';
-  }
-
   private observationSummary(): string {
-    const observation = this.lastObservation;
+    const observation = this.observations.last;
     return observation
       ? ` Last observation: ${observation.toolName}, ${observation.kind}, target=${observation.targetRelation}${observation.errorCode ? `, code=${observation.errorCode}` : ''}. Target relation is diagnostic only; an unregistered source may be a legitimate dependency.`
       : '';
   }
 
-  private observe(call: RuntimeToolCall, result: ToolExecutionResult): void {
+  private observe(
+    call: RuntimeToolCall,
+    result: ToolExecutionResult,
+    observation: ToolLoopObservation,
+    decoded: unknown,
+  ): string | undefined {
     this.noProgressCalls += 1;
-    const input = call.input as { path?: unknown } | null;
-    this.lastObservation = {
-      toolName: call.name,
-      kind: call.name === 'TodoWrite' ? 'bookkeeping' : 'failure',
-      targetRelation: this.targetRelation(input?.path),
-      ...(result.errorCode ? { errorCode: result.errorCode } : {}),
-    };
     if (
       call.name === 'TodoWrite' ||
       result.isError ||
@@ -444,22 +400,8 @@ export class ToolLoopGuard {
         result.data.ok === false)
     )
       return;
-    let evidence = result.data ?? result.content;
-    if (typeof evidence === 'string') {
-      try {
-        evidence = JSON.parse(evidence);
-      } catch {
-        /* Plain successful text is evidence too. */
-      }
-    }
-    const receipt =
-      evidence && typeof evidence === 'object' && !Array.isArray(evidence)
-        ? (evidence as Record<string, unknown>)
-        : undefined;
-    if (receipt?.file && typeof receipt.file === 'object')
-      this.lastObservation.targetRelation = this.targetRelation(
-        (receipt.file as { path?: unknown }).path,
-      );
+    let evidence = decoded;
+    const receipt = observationObject(decoded);
     if (
       call.name === 'mcp__locode_artifact__commit' &&
       receipt?.status === 'completed' &&
@@ -503,20 +445,21 @@ export class ToolLoopGuard {
             : undefined,
       }));
     }
-    const outcome = this.semanticIdentity(toolProgressEvidence(call.name, evidence));
+    const outcome = this.semanticIdentity(toolProgressEvidence(call.name, evidence, evidence));
     // Unknown/oversized results cannot establish equality; preserve the existing conservative boundary.
     if (!outcome) {
-      this.lastObservation.kind = 'uncomparable';
+      observation.kind = 'uncomparable';
       this.resetContinuation();
       return;
     }
     if (!this.observedOutcomes.has(outcome)) {
-      this.lastObservation.kind = 'new_evidence';
+      observation.kind = 'new_evidence';
       this.observedOutcomes.add(outcome);
       if (this.observedOutcomes.size > MAX_ENTRIES * 8)
         this.observedOutcomes.delete(this.observedOutcomes.values().next().value!);
       this.markProgress();
-    } else this.lastObservation.kind = 'unchanged_evidence';
+    } else observation.kind = 'unchanged_evidence';
+    return outcome;
   }
 
   private semanticIdentity(value: unknown): string | undefined {
@@ -566,17 +509,21 @@ export class ToolLoopGuard {
       return undefined;
     }
     this.noProgressCalls += 1;
-    this.lastObservation = {
-      toolName: call.name,
-      kind: 'deferred',
-      targetRelation: this.targetRelation((call.input as { path?: unknown } | null)?.path),
+    const result: ToolExecutionResult = {
+      isError: true,
+      errorCode: entry.failure ? 'TOOL_RETRY_BACKOFF' : 'TOOL_READ_BACKOFF',
+      content: this.guidance(entry, true),
     };
+    const observation = this.projectObservation(
+      call,
+      result,
+      { toolInvoked: false, deferred: true },
+      result.content,
+    );
+    this.captureObservation(call, result, tool, observation);
+
     return {
-      result: {
-        isError: true,
-        errorCode: entry.failure ? 'TOOL_RETRY_BACKOFF' : 'TOOL_READ_BACKOFF',
-        content: this.guidance(entry, true),
-      },
+      result,
       diagnostic: this.diagnostic(key, entry, 'deferred'),
     };
   }
@@ -585,9 +532,18 @@ export class ToolLoopGuard {
     call: RuntimeToolCall,
     result: ToolExecutionResult,
     tool?: Pick<RuntimeTool, 'effects'>,
+    context: { toolInvoked: boolean; reason?: 'input'; input?: unknown } = { toolInvoked: true },
   ): ToolLoopDecision {
     this.prune();
-    this.observe(call, result);
+    const decoded = observationValue(result.data ?? result.content);
+    const observation = this.projectObservation(
+      context.reason === 'input' ? { ...call, input: context.input } : call,
+      result,
+      context,
+      decoded,
+    );
+    const progressIdentity = this.observe(call, result, observation, decoded);
+    this.captureObservation(call, result, tool, observation, progressIdentity);
     const readOnly = isReadOnly(tool, call.input);
     // Even failed/uncertain writes may have changed state. Never suppress their readback.
     if (
@@ -612,7 +568,7 @@ export class ToolLoopGuard {
       result.errorCode ?? null,
       failed
         ? this.failureEvidence(result.content)
-        : toolProgressEvidence(call.name, result.data ?? result.content),
+        : toolProgressEvidence(call.name, result.data ?? result.content, decoded),
       failed ? this.failureEvidence(result.data ?? null) : null,
     ]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
@@ -712,7 +668,14 @@ export class ToolLoopGuard {
       observedResultChanges: this.progress,
       previousToolUseId: entry.lastToolUseId,
       retryAt: entry.retryAt,
-      ...(this.lastObservation ? { observation: { ...this.lastObservation } } : {}),
+      ...(this.observations.last
+        ? {
+            observation: {
+              ...this.observations.last,
+              targetSources: [...this.observations.last.targetSources],
+            },
+          }
+        : {}),
     };
   }
 
@@ -785,16 +748,9 @@ export class ToolLoopGuard {
 }
 
 /** Compare substantive evidence without changing the original tool receipt. */
-function toolProgressEvidence(name: string, value: unknown): unknown {
+function toolProgressEvidence(name: string, value: unknown, decoded: unknown): unknown {
   if (name !== 'ToolSearch' && name !== 'mcp__locode_file__problems') return value;
-  let evidence = value;
-  if (typeof evidence === 'string') {
-    try {
-      evidence = JSON.parse(evidence);
-    } catch {
-      return value;
-    }
-  }
+  const evidence = decoded;
   if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return value;
   const report = evidence as Record<string, unknown>;
   if (name === 'ToolSearch') {
@@ -843,14 +799,18 @@ function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined, input: unkno
   );
 }
 
-function observationObject(value: unknown): Record<string, unknown> | undefined {
-  if (typeof value === 'string' && value.length <= MAX_IDENTITY_CHARS) {
+function observationValue(value: unknown): unknown {
+  if (typeof value === 'string') {
     try {
       value = JSON.parse(value);
     } catch {
-      return;
+      /* Plain text remains evidence. */
     }
   }
+  return value;
+}
+
+function observationObject(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : undefined;

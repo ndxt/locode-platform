@@ -2108,11 +2108,6 @@ export class QueryEngine {
     if (this.policyTools().some((tool) => tool.name === error.toolName))
       this.activatedToolNames.add(error.toolName);
     const content = toolInputRejectionMessage(error);
-    this.toolLoopGuard.recordRejectedObservation(
-      { id: trace.toolUseId ?? 'input-rejected', name: error.toolName, input },
-      { isError: true, errorCode: error.code, content },
-      'input',
-    );
     const decision = this.toolLoopGuard.after(
       {
         id: createMessageId('rejected'),
@@ -2121,6 +2116,7 @@ export class QueryEngine {
       },
       { isError: true, errorCode: error.code, content },
       { effects: { workspace: 'none' } },
+      { toolInvoked: false, reason: 'input', input },
     );
     this.messages.push({
       id: createMessageId('tool_input_rejected'),

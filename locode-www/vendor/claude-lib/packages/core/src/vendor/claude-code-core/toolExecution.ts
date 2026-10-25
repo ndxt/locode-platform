@@ -85,7 +85,7 @@ export async function* executeToolCall(input: {
   const tool = tools.find((candidate) => candidate.name === toolCall.name);
   if (!tool) {
     const result = toolError(`Tool is not available: ${toolCall.name}`);
-    input.loopGuard?.recordRejectedObservation(toolCall, result, 'unavailable');
+    input.loopGuard?.recordUnavailable(toolCall, result);
     if (trace) {
       emitAgentTrace(container.adapters.trace, {
         source: 'core.runtime',
@@ -211,11 +211,8 @@ export async function* executeToolCall(input: {
     releaseWriter?.();
   }
   if (input.finalizeResult && !result.isError) result = await input.finalizeResult(result);
-  input.loopGuard?.recordObservation(toolCall, result, tool, {
-    toolInvoked: executed,
-    deferred: Boolean(deferred),
-  });
-  const guarded = deferred ?? input.loopGuard?.after(toolCall, result, tool);
+  const guarded =
+    deferred ?? input.loopGuard?.after(toolCall, result, tool, { toolInvoked: executed });
   if (guarded) result = guarded.result;
   if (trace && guarded?.diagnostic) {
     emitAgentTrace(container.adapters.trace, {

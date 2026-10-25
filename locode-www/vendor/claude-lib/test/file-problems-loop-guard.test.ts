@@ -117,7 +117,9 @@ describe('native file problems and loop progress', () => {
       errorCode: 'FILE_PROBLEMS_UNAVAILABLE',
     });
     expect(unavailable.content).toBe('No host reader');
-    const unrelated = report(14, { file: { ...file, path: '/reference.api.json' } });
+    const unrelated = report(14, {
+      file: { ...file, id: 'reference-api', path: '/reference.api.json' },
+    });
     for (let i = 0; i < 13; i++) observe(guard, i, unrelated);
     expect(guard.continuation()?.message).toContain('target=not_registered');
   });
@@ -136,7 +138,7 @@ describe('passive per-run progress observations', () => {
 
   it('does not infer a goal from Read, then correlates an exact operation target and trusted native ID without rewriting old counts', () => {
     const guard = new ToolLoopGuard();
-    guard.recordObservation(
+    guard.after(
       { id: 'r0', name: 'Read', input: { file_path: 'reference.md' } },
       result({ filePath: 'reference.md' }),
       readTool,
@@ -150,25 +152,25 @@ describe('passive per-run progress observations', () => {
       structuredPatch: [],
       userModified: false,
     });
-    guard.recordObservation(
+    guard.after(
       { id: 'w1', name: 'Edit', input: { file_path: 'target[id].api.json' } },
       result({ filePath: 'target[id].api.json' }),
       writeTool,
       context,
     );
-    guard.recordObservation(
+    guard.after(
       { id: 'r1', name: 'Read', input: { file_path: 'target[id].api.json' } },
       result({ filePath: 'target[id].api.json' }),
       readTool,
       context,
     );
-    guard.recordObservation(
+    guard.after(
       { id: 'n1', name: 'NativeRead', input: { fileId: 'remote-one' } },
       result({ ref: { fileId: 'remote-one', path: 'target[id].api.json' } }),
       readTool,
       context,
     );
-    guard.recordObservation(
+    guard.after(
       { id: 'n2', name: 'NativeRead', input: { fileId: 'remote-one' } },
       result({ value: 1 }),
       readTool,
@@ -203,19 +205,19 @@ describe('passive per-run progress observations', () => {
       sourceIsDirectory: true,
     });
     for (const path of ['directory', '*.api.json'])
-      guard.recordObservation(
+      guard.after(
         { id: path, name: 'Write', input: { file_path: path } },
         result({ filePath: path }),
         writeTool,
         context,
       );
-    guard.recordObservation(
+    guard.after(
       { id: 'preview', name: 'Write', input: { file_path: 'preview.api.json' } },
       result({}),
       { effects: { ...writeTool.effects, observationOnly: () => true } },
       context,
     );
-    guard.recordObservation(
+    guard.after(
       { id: 'rejected', name: 'Write', input: { file_path: 'rejected.api.json' } },
       { content: 'bad input', isError: true, errorCode: 'TOOL_INPUT_SCHEMA_INVALID' },
       writeTool,
@@ -228,20 +230,20 @@ describe('passive per-run progress observations', () => {
   it('seeds only explicit context dependencies and never trusts a failure echo as a native ID alias', () => {
     const guard = new ToolLoopGuard();
     guard.declareObservationDependencies(['upstream.db.json']);
-    guard.recordObservation(
+    guard.after(
       { id: 'r', name: 'Read', input: { file_path: 'upstream.db.json' } },
       result({ filePath: 'upstream.db.json' }),
       readTool,
       context,
     );
     expect(guard.getObservations().last?.targetSources).toEqual(['dependency']);
-    guard.recordObservation(
+    guard.after(
       { id: 'bad', name: 'NativeRead', input: { fileId: 'untrusted-id' } },
       { ...result({ ref: { fileId: 'untrusted-id', path: 'upstream.db.json' } }), isError: true },
       readTool,
       context,
     );
-    guard.recordObservation(
+    guard.after(
       { id: 'again', name: 'NativeRead', input: { fileId: 'untrusted-id' } },
       result({ value: 1 }),
       readTool,
@@ -260,36 +262,41 @@ describe('passive per-run progress observations', () => {
     ];
     for (let i = 0; i < reports.length; i++) {
       const original = structuredClone(reports[i]);
-      guard.recordObservation(call(i), result(reports[i]), tool, context);
+      guard.after(call(i), result(reports[i]), tool, context);
       expect(reports[i]).toEqual(original);
     }
-    guard.recordObservation(
-      call(5),
-      { content: 'deferred', isError: true, errorCode: 'TOOL_READ_BACKOFF' },
-      tool,
-      { ...context, toolInvoked: false, deferred: true },
-    );
     const stats = guard.getObservations();
-    expect(stats.evidence).toMatchObject({ new: 2, repeated: 1, technicalOnly: 1, none: 1 });
-    expect(stats.activity).toMatchObject({ read: 4, deferred: 1 });
-    expect(stats.notInvoked).toBe(1);
+    expect(stats.evidence).toMatchObject({ new: 2, repeated: 1, technicalOnly: 1, none: 0 });
+    expect(stats.activity).toMatchObject({ read: 4, deferred: 0 });
+    expect(stats.notInvoked).toBe(0);
+    const backoff = new ToolLoopGuard();
+    for (let i = 0; i < 5; i++) backoff.after(call(i), result(report(0)), tool);
+    const deferred = backoff.before(call(5), tool);
+    expect(deferred?.result.errorCode).toBe('TOOL_READ_BACKOFF');
+    expect(backoff.getObservations()).toMatchObject({
+      calls: 6,
+      toolInvoked: 5,
+      notInvoked: 1,
+      activity: { read: 5, deferred: 1 },
+      evidence: { none: 1 },
+    });
+    expect(deferred?.diagnostic?.observation).toEqual(backoff.getObservations().last);
     expect(stats.failures.unknown).toBe(0);
   });
 
   it('retains cumulative counters across progress and idle resets; only a new run starts empty', () => {
     const guard = new ToolLoopGuard();
-    guard.recordObservation(call(0), result(report(0)), tool, context);
-    guard.after(call(0), result(report(0)), tool);
+    guard.after(call(0), result(report(0)), tool, context);
     guard.resetContinuation();
     guard.after(
       call(1),
       result(report(1, { issues: [{ ...issue, code: 'ACTUAL_CHANGE' }] })),
       tool,
     );
-    expect(guard.getObservations().calls).toBe(1);
+    expect(guard.getObservations().calls).toBe(2);
     const snapshot = guard.getObservations();
     snapshot.activity.read = 999;
-    expect(guard.getObservations().activity.read).toBe(1);
+    expect(guard.getObservations().activity.read).toBe(2);
     expect(new ToolLoopGuard().getObservations().calls).toBe(0);
   });
 
@@ -303,7 +310,7 @@ describe('passive per-run progress observations', () => {
       ['FILE_PROBLEMS_READ_FAILED', 'source_read'],
       ['UNRECOGNIZED', 'unknown'],
     ] as const) {
-      guard.recordObservation(
+      guard.after(
         { id: code, name, input: {} },
         { content: 'original', isError: true, errorCode: code },
         undefined,
@@ -311,7 +318,7 @@ describe('passive per-run progress observations', () => {
       );
       expect(guard.getObservations().failures[expected]).toBe(1);
     }
-    guard.recordObservation(
+    guard.after(
       { id: 'pending', name: 'Write', input: {} },
       result({
         persistence: { nativeSaved: false, operations: [{ state: 'pending', attempts: 0 }] },
@@ -339,7 +346,7 @@ describe('observation source and unknown-receipt boundaries', () => {
       structuredPatch: [],
       userModified: false,
     });
-    guard.recordObservation(
+    guard.after(
       { id: 'read', name: 'Read', input: { file_path: 'target.api.json' } },
       { content: 'actual', data: { filePath: 'target.api.json' } },
       { effects: { workspace: 'read' } },
@@ -350,14 +357,14 @@ describe('observation source and unknown-receipt boundaries', () => {
 
   it('does not mistake a business unknown status or pending0 for an unknown write receipt', () => {
     const guard = new ToolLoopGuard();
-    guard.recordObservation(
+    guard.after(
       { id: 'business', name: 'Read', input: {} },
       { content: 'business state', isError: true, data: { status: 'unknown' } },
       { effects: { workspace: 'read' } },
     );
     expect(guard.getObservations().failures.unknown).toBe(1);
     expect(guard.getObservations().failures.unknown_receipt).toBe(0);
-    guard.recordObservation(
+    guard.after(
       { id: 'uncertain', name: 'Commit', input: {} },
       {
         content: 'original uncertain receipt',
@@ -376,13 +383,13 @@ describe('observation source and unknown-receipt boundaries', () => {
 it('uses returned native identity instead of an ignored request path when establishing aliases', () => {
   const guard = new ToolLoopGuard();
   guard.declareObservationDependencies(['known.api.json']);
-  guard.recordObservation(
+  guard.after(
     { id: 'conflict', name: 'NativeRead', input: { fileId: 'native-B', path: 'known.api.json' } },
     { content: 'actual B', data: { ref: { fileId: 'native-B', path: 'other.api.json' } } },
     { effects: { workspace: 'read' } },
   );
   expect(guard.getObservations().last?.targetRelation).toBe('not_registered');
-  guard.recordObservation(
+  guard.after(
     { id: 'later', name: 'NativeRead', input: { fileId: 'native-B' } },
     { content: 'actual B', data: { value: 2 } },
     { effects: { workspace: 'read' } },
@@ -393,10 +400,64 @@ it('uses returned native identity instead of an ignored request path when establ
 it('keeps an unresolved native ID unknown rather than labeling its object unrelated', () => {
   const guard = new ToolLoopGuard();
   guard.declareObservationDependencies(['known.api.json']);
-  guard.recordObservation(
+  guard.after(
     { id: 'unknown-id', name: 'NativeRead', input: { fileId: 'native-C' } },
     { content: 'metadata', data: { value: 3 } },
     { effects: { workspace: 'read' } },
   );
   expect(guard.getObservations().last?.targetRelation).toBe('unknown');
+});
+
+it('uses one association for no-Todo continuation, loop diagnostics and cumulative observations', () => {
+  const guard = new ToolLoopGuard();
+  guard.recordWorkspaceEvent({
+    type: 'file_write_applied',
+    toolUseId: 'write',
+    filePath: file.path,
+    mode: 'update',
+    structuredPatch: [],
+  });
+  let decision;
+  for (let i = 0; i < 13; i++) {
+    const data = report(i);
+    decision = guard.after(call(i), { content: JSON.stringify(data), data }, tool);
+  }
+  expect(guard.getObservations().last?.targetRelation).toBe('registered');
+  expect(guard.continuation()?.message).toContain('target=registered');
+  expect(decision?.diagnostic?.observation).toEqual(guard.getObservations().last);
+  expect(decision?.diagnostic?.observation?.kind).toBe('unchanged_evidence');
+  expect(guard.getObservations().calls).toBe(13);
+});
+
+it('records input rejection and unavailable early returns once without changing their idle policy', () => {
+  const guard = new ToolLoopGuard();
+  guard.declareObservationDependencies([file.path]);
+  const rejected = {
+    id: 'bad',
+    name: 'Read',
+    input: { code: 'TOOL_INPUT_SCHEMA_INVALID', issues: [] },
+  };
+  guard.after(
+    rejected,
+    { isError: true, errorCode: 'TOOL_INPUT_SCHEMA_INVALID', content: 'raw rejection' },
+    { effects: { workspace: 'none' } },
+    { toolInvoked: false, reason: 'input', input: { file_path: file.path } },
+  );
+  expect(guard.getObservations()).toMatchObject({
+    calls: 1,
+    notInvoked: 1,
+    relation: { registered: 1 },
+    failures: { parameter: 1 },
+  });
+  for (let i = 0; i < 25; i++)
+    guard.recordUnavailable(
+      { id: String(i), name: 'Unavailable', input: {} },
+      { isError: true, errorCode: 'MISSING_TOOL', content: 'raw unavailable' },
+    );
+  expect(guard.getObservations()).toMatchObject({
+    calls: 26,
+    notInvoked: 26,
+    failures: { capability: 25, parameter: 1 },
+  });
+  expect(guard.continuation()).toBeUndefined();
 });

@@ -398,6 +398,15 @@ async function verifyArtifactTransportLoop(
     );
     assert.equal(diagnosis.length, 1);
     assert.equal(diagnosis[0]!.data?.callsWithoutProgress, 12);
+    const summaries = traces.filter((event) => event.name === 'tool.observations');
+    assert.equal(summaries.length, 1);
+    assert.equal(
+      summaries[0]!.data?.calls,
+      executions.length + 2,
+      'Actual calls and the one schema rejection are counted once.',
+    );
+    assert.equal(summaries[0]!.data?.toolInvoked, executions.length + 1);
+    assert.equal(summaries[0]!.data?.notInvoked, 1);
     assert.equal(invalidExecutions, 0);
     assert.equal(saves, 1);
     assert.ok(commits > 1);

@@ -1738,11 +1738,7 @@ export class PiAgentSession implements AgentSession {
         isError: true,
         errorCode: 'PI_TOOL_UNAVAILABLE',
       };
-      (state.toolLoopGuard ??= new ToolLoopGuard()).recordRejectedObservation(
-        call,
-        missing,
-        'unavailable',
-      );
+      (state.toolLoopGuard ??= new ToolLoopGuard()).recordUnavailable(call, missing);
       yield {
         type: 'tool_result',
         toolUseId: call.id,
@@ -1934,11 +1930,7 @@ export class PiAgentSession implements AgentSession {
     if (options.depth === 0) {
       result = await this.finalizeBatchToolResult(call, result, state, options.signal);
     }
-    loopGuard.recordObservation(call, result, tool, {
-      toolInvoked: executed,
-      deferred: Boolean(deferred),
-    });
-    const guarded = deferred ?? loopGuard.after(call, result, tool);
+    const guarded = deferred ?? loopGuard.after(call, result, tool, { toolInvoked: executed });
     result = guarded.result;
     if (guarded.diagnostic) {
       this.emitTrace(toolTrace, {
@@ -2611,15 +2603,11 @@ export class PiAgentSession implements AgentSession {
     const toolName = error instanceof ToolInputAdmissionError ? error.toolName : 'model-tool-input';
     const errorCode = stableRuntimeErrorCode(error);
     const content = toolInputRejectionMessage({ message: errorMessage(error) });
-    (state.toolLoopGuard ??= new ToolLoopGuard()).recordRejectedObservation(
-      { id: trace.toolUseId ?? 'input-rejected', name: toolName, input },
-      { isError: true, errorCode, content },
-      'input',
-    );
-    const decision = state.toolLoopGuard.after(
+    const decision = (state.toolLoopGuard ??= new ToolLoopGuard()).after(
       { id: `rejected_${randomId()}`, name: toolName, input: { errorCode, diagnostic } },
       { isError: true, errorCode, content },
       { effects: { workspace: 'none' } },
+      { toolInvoked: false, reason: 'input', input },
     );
     harness.appendMessages([
       {
