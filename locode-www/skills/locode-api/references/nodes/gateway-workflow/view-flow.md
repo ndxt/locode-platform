@@ -8,6 +8,8 @@ Source: `packages/schema/contracts/gateway`
 - category: `gateway-workflow`
 - description: 按当前租户查看流程实例的节点时序列表或流程状态图
 
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-workflow/view-flow.md).
+
 ## Config Props
 
 - `flowInstId`: string; setter=typedValue, valueKinds=constant|template|variable - 流程实例 ID（必填，租户由运行上下文校验）

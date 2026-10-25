@@ -9,6 +9,12 @@
   `runOpt` with the current `BizModel`.
 - Return the data that downstream nodes or the end node should use. If `runOpt` returns `null` or
   `scriptText` is blank, backend returns success count `0` and does not store useful node data.
+- `bizModel.getDataSet(name)` reads a named dataset. Prefer the script's return value for downstream
+  use; the engine stores it under the script node id. If a separate named dataset is needed,
+  `bizModel.putDataSet(name, value)` is the actual Java API; `bizModel.set(...)` is not an API.
+- `String(javaValue)` produces a JavaScript string. Compare it with JavaScript operators or use
+  JavaScript string methods; it does not have Java's `equalsIgnoreCase` method. Read Java bean
+  values through their actual getters before converting them.
 - Access request/body data through `bizModel.getDataSet("__request_params")`,
   `bizModel.getDataSet("__request_body")`, or upstream node ids such as
   `bizModel.getDataSet("node_query")`.

@@ -418,3 +418,5 @@ UTC08:24:48.141开始，正常UI Stop于08:29:21.458，终态273.372秒；23次c
 这项修复只解决已证搜索回显误判。旧FB05实际搜索能力集合及资料正文均不同，不能用此修复解释两次FB05失败，也未证明所有新资料与业务目标的语义相关性。日志 `D:/tmp/shenbi-r06-query-echo-*-20261025.log`，只读复现与review位于round3-20261025目录，不增加业务通过格。
 
 FB07后续环境已并行准备：Max/Mini各3张原始源表与8张空结果表，共22表/6条原始种子；经1次native metadata sync及72次HTTP/独立SQL核对字段、键、索引和外键，16张结果表均0，draftTableId真实为null。仅脚本建置24.927秒，helper编写投入未计量；未生成治理API或正确扫描/快照/退役结果，不计模型成果。精确对象与真实ID见 `D:/tmp/shenbi-r05-round3-20261025/fb07-environment/input-package.json`，不触FB05对象。
+
+据FB05候选暴露的知识缺口，R02仅补三份按需资料：view-flow authored usage明确真实NodeInstance字段、原生状态、taskAssigned是分配类别而非人员，以及optParamsJson；现有Script usage补return/getDataSet/putDataSet与Java/JS字符串边界；既有generator自动给选定view-flow合同加usage链接。应用投影仍可自定字段/状态和显式映射，不猜不存在的nodeCode/flowCode，不加枚举validator、隐式映射、别名或运行时分支。Skills11、page119/api100/flow32/mobile97引用漂移及3文件格式检查通过；只属资料修正，不回填业务验收。
