@@ -25,7 +25,6 @@
 | runtime verification            | 在声明对象、用户、环境和有限范围中核对实际结果                                   |
 | acceptance                      | 当前目标检查与相应原生结果在声明范围中成立；代表性核验、正文进展不能补造业务通过 |
 | stale / unverified              | 依赖内容变更或尚无对应当前证据；历史通过保持原范围                               |
-| task_verified                   | 当前 send 明确登记的目标检查通过；不代表未登记工作、历史任务或全部业务完成       |
 | task_stalled / explicit blocker | 缺少进展或明确条件下保留未完成检查点，不能用提前回答掩盖                         |
 
 结构通过、工具成功、child 完成、父代理 `failure:null`、文件存在和 HTTP200 均不能单独证明业务交付。Java 响应还须核业务 code、实际对象/行/流程状态及相应反例。

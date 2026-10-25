@@ -2732,7 +2732,7 @@ export class PiAgentSession implements AgentSession {
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Preserve historical records.',
-      'Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+      'Use TodoWrite when it helps track the current task. Continue agreed work until it is complete or blocked. Verify relevant results; todo completion alone is not evidence of delivery.',
       selectBatchTargets(state.appState?.batchProgress, this.batchTargets)
         ? `Current execution targets (runtime-owned):\n${batchSummary(selectBatchTargets(state.appState?.batchProgress, this.batchTargets)!, undefined, state.appState?.batchProgress)}`
         : undefined,

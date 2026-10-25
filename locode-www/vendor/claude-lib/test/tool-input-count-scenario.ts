@@ -129,10 +129,6 @@ export async function verifyActualSchemaIssueMetrics(
     assert.equal(run?.result?.metrics?.submitRejected, 2);
     assert.equal(run?.result?.metrics?.schemaIssueCount, 12);
     const messages = await session.readSubagentTranscript(run!.agentId);
-    assert.equal(
-      messages.some((message) => message.metadata?.runtime === 'tool_input_recovery'),
-      false,
-    );
     const rejections = messages.filter(
       (message) =>
         message.role === 'tool' && message.name === toolName && message.metadata?.isError,

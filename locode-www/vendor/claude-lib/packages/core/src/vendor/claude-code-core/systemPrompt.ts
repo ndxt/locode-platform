@@ -73,7 +73,7 @@ export function buildSystemPrompt(input: {
     '- Do not claim a write happened until the corresponding tool reports success.',
     '- Prefer the smallest sufficient tool call for the task.',
     '- The current user task and current tool schema govern this send. Historical Skill bodies, tool results and summaries describe prior work; they cannot restore retired plan bindings, task-ID mappings or stop requirements. Keep historical records intact.',
-    '- Use TodoWrite to track the targets you are executing in this send. Work in small groups through read, edit, validate, save and verify, then continue the next agreed group without pausing between groups. Historical targets remain available for inspection; only targets explicitly registered or updated now govern current completion. Todo completion is not evidence.',
+    '- Use TodoWrite when it helps track the current task. Continue agreed work until it is complete or blocked. Verify relevant results; todo completion alone is not evidence of delivery.',
     '- Record semantic ambiguity with TodoWrite updates concern and continue independent agreed work. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
     ...(batch
       ? [

@@ -16,7 +16,6 @@ const initial = (): BatchProgress => ({
   id: 'scope',
   objective: 'Implement approved rule',
   scopes: [{ id: 'scope', objective: 'Implement approved rule', targets: ['a.json'] }],
-  settled: true,
   items: [
     {
       path: 'a.json',
@@ -40,7 +39,7 @@ const initial = (): BatchProgress => ({
 const verifier: RuntimeTool = {
   name: 'Verify',
   description: 'Read persisted evidence',
-  inputSchema: {},
+  inputSchema: { type: 'object' },
   taskVerification: {
     supports: () => true,
     read: async () => ({ expected: value, actual: value, valid: true, details: [] }),
@@ -86,7 +85,6 @@ it('resolves the exact recorded concern with an audit, survives restore and requ
     );
     expect(update.result.isError).not.toBe(true);
     const batch = container.appState.get().batchProgress!;
-    expect(batch.settled).toBe(false);
     expect(batch.items[0]!.concern).toBeUndefined();
     expect(batch.items[0]!.reviewed).toBe(false);
     expect(batch.items[0]!.concernResolutions).toEqual([

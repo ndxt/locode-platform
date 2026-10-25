@@ -178,7 +178,14 @@ it('recovers a known inactive call with its exact schema before any dispatch', a
     step++;
     if (step === 1) expect(names(request)).toEqual(['ToolSearch']);
     if (step === 2) {
-      expect(names(request)).toEqual(['Inspect']);
+      expect(names(request)).toEqual(['Inspect', 'ToolSearch']);
+      expect(
+        request.messages.some(
+          (message) =>
+            message.metadata?.runtime === 'tool_input_rejected' &&
+            message.metadata.toolName === 'Inspect',
+        ),
+      ).toBe(true);
       expect(executions).toBe(0);
     }
     return step <= 2 ? call('Inspect') : done();
@@ -208,9 +215,19 @@ it('does not discover or recover tools excluded by a per-send policy', async () 
       const result = request.messages.find((message) => message.role === 'tool');
       expect(result?.content).toContain('No specialized tools matched');
     }
+    if (step === 3)
+      expect(
+        request.messages.some(
+          (message) =>
+            message.metadata?.runtime === 'tool_input_rejected' &&
+            message.metadata.toolName === 'Inspect',
+        ),
+      ).toBe(true);
     return step === 1
       ? call('ToolSearch', { query: 'Inspect', names: ['Inspect'] })
-      : call('Inspect');
+      : step === 2
+        ? call('Inspect')
+        : done();
   });
   const runtime = runtimeFor(model, [
     tool('Inspect', () => {
@@ -224,8 +241,11 @@ it('does not discover or recover tools excluded by a per-send policy', async () 
       session.send({ text: 'Restricted', executionPolicy: { allowedTools: ['ToolSearch'] } }),
     );
     expect(executions).toBe(0);
-    expect(step).toBe(2);
-    expect(events.some((event) => event.type === 'result' && event.isError)).toBe(true);
+    expect(step).toBe(3);
+    expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
+      isError: false,
+      stopReason: 'end_turn',
+    });
   } finally {
     await runtime.dispose();
   }
@@ -287,9 +307,25 @@ it('uses deferred host verifiers without exposing their tool schema', async () =
     const session = await runtime.createSession({ cwd: '/workspace' });
     const events = await collectBrowserEvents(session.send('Verify'));
     expect(reads).toBeGreaterThan(0);
-    expect(
-      events.some((event) => event.type === 'result' && event.stopReason === 'task_verified'),
-    ).toBe(true);
+    const feedback = model.requests[1]!.messages.filter((message) => message.role === 'tool').at(
+      -1,
+    )!;
+    const summary = JSON.parse(feedback.content as string);
+    expect(summary.requestedVerification).toEqual([
+      expect.objectContaining({
+        path: '/workspace/target.json',
+        status: 'completed',
+        verification: expect.objectContaining({
+          readback: 'matched',
+          valid: true,
+          checksPassed: true,
+        }),
+      }),
+    ]);
+    expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
+      isError: false,
+      stopReason: 'end_turn',
+    });
   } finally {
     await runtime.dispose();
   }

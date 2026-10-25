@@ -11,6 +11,7 @@ import { FileStateCache } from '../packages/core/src/runtime/fileState.js'
 import { PermissionChannel } from '../packages/core/src/runtime/permissionChannel.js'
 import { RuntimeAppStateStore } from '../packages/core/src/runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../packages/core/src/runtime/RuntimeEventBus.js'
+import { SubagentCoordinator } from '../packages/core/src/runtime/SubagentCoordinator.js'
 import type { RuntimeTool, ToolExecutionContext, ToolExecutionResult } from '../packages/core/src/tools/types.js'
 
 export class ScriptedModel implements ModelAdapter {
@@ -79,6 +80,7 @@ export function createTestContainer(input: {
     },
     appState: new RuntimeAppStateStore({ permissionMode: 'default', todos: [] }),
     eventBus: new RuntimeEventBus(),
+    subagentCoordinator: new SubagentCoordinator(),
     permissionChannel: new PermissionChannel(permissions, 'session_test'),
     fileState: new FileStateCache(),
     abortController: new AbortController(),
