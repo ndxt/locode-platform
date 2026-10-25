@@ -1,6 +1,6 @@
 # 第一批评测记录
 
-更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、5未通过、1环境受阻、12未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
+更新：2026-10-25；第一批 R01/R12/R02/R06/R04/R03/R05 的有限验收。首轮20格为0通过、7失败、1环境受阻、12未执行；第二轮为0通过、5格尝试未通过、15未执行；第三轮当前为2格有反馈CRUD复验通过、7未通过、1环境受阻、10未执行。旧轮与每次失败成本保留，新生成/自主首轮与同质量收益未证明，不能宣布七项整体完成。实施状态见[progress.md](progress.md)，本页记录评测分母、结果及证明边界。
 
 后续按“实施收尾→集中验收→问题清单→逐项改进”推进；当前反复未通过问题及 null 简化讨论见[验收问题清单](acceptance-issues.md)。FB03 Mini 第二次 trial 的原生保存和空表返回已证，但模型结束后的非空资格检查返回 `[null]`，因此仍未通过。旧失败及 20 格分母保持，未启动第三次 trial。
 
@@ -344,3 +344,31 @@ source `696f839a7`，Mini/GLM5.3/low、子代理关闭、freshGeneration=false�
 Java身份首轮65通过/2夹具错误及跳测编译、Map红例均保留；最终67/67与26/26为实际执行，不能累加重叠专项当总通过。Java包18:25:50成功为跳测构建；全MCP源码总集为96文件1077项、1076通过/1 Windows symlink跳过/0失败，包含上述子集，不叠加计数；六包、portable MCP与Shell严格类型构建通过。模块/菜单/流程实际32列身份补充的六类Java83/83亦已执行，不压缩roleCode/varName100或dataCode64的业务容量，scope/CAS/代数/系统项反例保持。V2 API/普通文档remoteId与目录镜像、无类型删除的trim补充单类实际32/32通过（与83项重叠）；先前31通过/1新增夹具回执形状错误保留，改核真实持久工作区后绿，未改权限/CAS/身份冲突保护。当前矩阵仍2/5/1/12，七项整体未完成。
 
 新服务外部定向复验（0模型请求）：省略mode/method实读draft的P定义，再一次POST runDraft，HTTP200/code0，旧614未再出现；显式published原生读定义返回HTTP200/business604，executionAttempted=false、无draft回退，两项路由与执行分类合同已证。图SHA/时间、商品0行经独立SQL确认不变。成功data实际为object，预期[]未证；现存end resultType=json和returnData表达式的源码归因另列，未改图或再次运行，不算查询业务通过。采集准备失败与丢失结果的实际attempts仍保留，最后完整证据见 `D:/tmp/shenbi-r05-round3-20261025/gateway-default-draft-native-recheck-20261025-final.md`。
+
+## 实施收尾后的集中验收：FB06 Max 未通过
+
+原七项代码与资料收尾后，加载源码 `96bd4df6e`，以Max/GLM5.3/medium、parent/子代理关闭执行未尝试的FB06。冻结prompt和六项验收保留，只补TestDB业务字段、UserA申请/codefan审批、既有BJ定义、真实表/页面身份及结果要求；没有预置正确流程、API、实例或业务终态。外部预算数字在此格首次输入中给模型可见，属于验收输入事实，后续不能排除它对模型长规划的影响。
+
+T0为UTC12:27:29.251，正常UI Stop requested12:37:22.437，实际root终态12:37:22.551；墙钟 **593.300秒、24次client/proxy/logical请求、无子请求或写许可等待**。外部guard在570秒精确核对image/creation后终止单个Agent API，至root终态另有22.942秒，差额计入；40请求/720秒硬预算内，不能把570成本止损当作即时root终态。随后按相同源码恢复API，没有重试此格或重放业务。
+
+32次工具观察中，Skill2、ToolSearch7、ReadMcpResource16、文件搜索1、模块/指派读取4（含各一次首次Schema拒绝后成功）、API合同读取1、实例图失败1。没有Write、真实创建或提交工具调用。第24请求从12:32:27.098开始，最后流帧12:36:59.138、输出事件12:36:59.078，仍有持续接收证据；不将该段归为断网重试、已证同参数循环或provider根因。末次被中止请求的完整供应商usage缺失，不把UI汇总当作该请求完整成本，也不作收益对照。
+
+独立只读SQL在发送前和停止后核对：目标业务表及两条指定requestId、原生API草稿/正式、流程定义、实例/节点、命名空间文档与工作区成果均0；正式元数据/9列、物理源表和双BJ定义保持初态。SQL本身不排除未保存文本，但UI/公开Trace也未见写调用。`approval-topology`、`persistent-result-variable`、`agree-business-terminal`、`reject-business-terminal`、`todo-terminal`、`save-readback` 六项均未完成实际业务核验，结构负例亦未自然触发；整格为未通过，子项不补绿。
+
+公开终态唯一 `tool.observations` 如实记录calls32、invoked30/not2、write0、new29、repeated0、technical0、none3、unscoped32、parameter2/unknown1。它证明R06累计观测在已加载Max中产生，29份新证据不等于业务成果；无可信目标来源时保留unscoped，不凭prompt猜目标或把它判为不相关。新问题登记为[清单V05](acceptance-issues.md)，保留工具发现、资料入口、任务粒度、模型设置与预算提示的待分析关系，不因此加新门禁或继续相同trial。
+
+正常UI导出 `fb06-r3-max-public-ui-export.zip`（SHA256 `77261a9cbba449dde7e406b5972f3b6ef184a24c8dac044d41597c25d1525b76`）、完整提交输入、终态UI、guard及独立SQL初态/终态位于 `D:/tmp/shenbi-r05-round3-20261025/`，终报为 `fb06-r3-max-final-report.json`。API被外部守护停止后曾出现Trace镜像500/22条待同步，公开导出已取得上述终态摘要；此采集状态不作为业务失败根因。第三轮为 **2复验通过/6未通过/1环境受阻/11未执行**；旧轮、旧失败与冻结分母保持。
+
+## 集中验收：FB07 Max 未通过
+
+同源码 `96bd4df6e`、Max/GLM5.3/medium、parent/子代理关闭，以冻结FB07及明确Max三源/八结果表的应用输入运行。没有预置正确API、目录、快照或退役结果；本格未向模型加入外部数值预算提示。与FB06任务和包装不同，不能据耗时差作效率或提示词因果结论。
+
+UTC12:44:47.188开始，12:51:40.437正常Stop请求，12:51:41.354实际root error/CLIENT_ABORTED；**28次client/proxy请求、414.166秒、许可等待0**。外部guard达到28请求后于UTC12:51:12.617567精确终止单个API，至根终态另有28.736秒，仍计入总墙钟；40/720硬预算以内，不把containment当root即时停止。其后API以相同源码恢复，未重放该格。
+
+实际35工具为ToolSearch8、Skill2、ListMcpResources1、ReadMcpResource12、文件读取1、read_context成功8/失败2、Glob1。两context失败正文在公开导出中脱敏，未将同工具失败直接推为相同参数循环或平台根因；没有Write/Edit/发布/运行。末请求的完整usage缺失，UIcache汇总与raw正值不同，不据此推定无缓存或总费用。
+
+独立SQL终态与初态的23组精确查询hash一致：3源各1行、retire_me实际存在、8结果表均0，namespace API草稿/正式、文档与工作区成果均0，11表的元数据/字段/外键/索引保持。完整扫描基线没有发生，未删除退役源表；不能从结果表为空反推部分扫描/退役保护已通过。五项 `metadata-details-relations`、`stable-idempotent-snapshot`、`partial-no-publish-retire`、`complete-only-retirement`、`save-readback` 及两项negative均未执行，整格未通过。
+
+唯一真实R06摘要为calls35/invoked35、new33/none2、write0、unscoped35、unknown失败2；实际新证据不等于业务成果。源码复核另发现V06多入边禁令：三处Skill、共享validator与拖拽均有此旧约束，原生T边及既有分支fixture支持互斥汇合。只读版本核对确认第一批起点前即存在，未新增/收紧；本轮没有改源或新跑该native测试，也不把此项作为本格未交付的唯一原因。处理建议见[独立清单](acceptance-issues.md)。
+
+正常UI ZIP、终态UI、原输入和计量为 `D:/tmp/shenbi-r05-round3-20261025/fb07-r3-max-*`，独立初末SQL及23组对照见 `fb07-environment/max-readonly-{before-send,after-stop,after-stop-comparison}-20261025.json`。公开导出已包含终态及R06摘要，镜像500/待同步15的采集状态另记，不作业务归因。第三轮最新 **2复验通过/7未通过/1环境受阻/10未执行**；矩阵改前快照保留、其余19格逐值不变，旧轮与冻结SHA不动。
