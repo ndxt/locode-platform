@@ -352,3 +352,11 @@ Max/Mini 复用原工具 effects 中的 workspaceWriteTargets、委派范围与�
 最终四文件 source 回归 **140/140**（scope admission28、真实Adapter40、FileTools52、managed delegation20），含 Move 双端、相邻前缀、三种点段越界、取消、合法许可与并发 CAS、未知目标最终拒绝、只读观察。Core/Pi/Bridge noEmit、7文件 ESLint/格式及 owned diff 通过。日志 `D:/tmp/shenbi-scope-final-*-20261025.log`，红例与实施报告 `D:/tmp/shenbi-scope-permission-order-implementation-20261025.md`。只作源码修复证据，下一模型及实际加载另记，不改旧范围拒绝或预算成本。
 
 统一构建九包及 i18n/Agent API 均成功、exports smoke 通过。随后完整 Shell strict 检查发现 scoped adapter 显式给可选方法赋 undefined；仅在已有成员存在时添加它们，不放宽 Adapter 类型。独立 exactOptionalPropertyTypes/noUncheckedIndexedAccess 红→绿，scope28/28及单文件 Lint/格式通过；完整 Shell 再核与最终加载另记。
+
+该可选成员修正已在 `5934d4b74` 提交；Core/Node/Bridge/Agent API 四包重建成功，构建结束后完整 Shell noEmit 最终0错误。首个并行检查已主动终止，不作通过证据。最终 Agent API40652、Vite17248（launcher26848），Java1652保持；UI build=`5934d4b740ee`。Agent health 与登录配置代理均200/正确JSON，编译产物核到公开窄schema与绝对路径规范化。刷新期间登录校验出现长等待，曾恢复codefan/TestDB后又回校验，原因尚未证实；独立验收页正在检查。此时没有启动新模型，不把环境等待计为模型失败或伪造已就绪。
+
+### FB04 原生范围与权限负例补证
+
+真实 codefan 请求自有 module+外租户 unit=system、以及 B_common+applicationId=TestDB，均 HTTP200/business611，分别明确 unitCode/applicationId 不在范围。真实低权限 UserU 用合法新条目意图、当前 generation=1 和真实 fingerprint 发两次 confirmWrite:true（模块/RT职务字典），均 HTTP200/business403，明确无开发/管理权限。每项前后独立 native 模块/RT/ST 指纹及11组SQL摘要相同，没有授权、字典、模块或实例变更。
+
+首次 helper 因空模块没有可复用现有条目而在准备阶段停止，单列为验收辅助失败；恢复只调用两项未执行POST，前两个GET没有重放。证据 `D:/tmp/shenbi-r05-round3/fb04-native-permission-evidence.json`。这是 model20 矩阵之外的真实原生边界证据，不替代 FB04 模型配置/实例绑定，也不将跨应用当跨租户模块写入。实际异租户模块身份仍未提供，该写反例不造通过。
