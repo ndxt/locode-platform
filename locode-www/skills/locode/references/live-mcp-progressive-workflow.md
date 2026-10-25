@@ -104,6 +104,18 @@ diff has no remaining changes, that save is complete: do not create an artifact 
 commit for the same content. Preserve the original outbox operation for pending, failed or unknown
 synchronization and use its native recovery; do not write again or use artifact commit to wait.
 
+For known independent targets at the same ready phase, group ordinary `Read` calls in one assistant
+turn; likewise group authoritative `file_read` calls after their save prerequisites are confirmed.
+`file_read` is single-target: use separate calls, not an invented `paths` argument. Complete related
+independent files may share one `artifact_validate` call through its existing `paths` array, within
+the advertised limit. Check each target's exact local revision, native save acknowledgement and
+complete independent readback separately. Grouping reads/static checks does not combine writes into
+an atomic transaction, skip a dependency, or require another task-list update.
+
+Native file problems can open/activate shared editor tabs. Read those reports one target at a time,
+consuming every page with the original `reportVersion`; do not group competing navigation with the
+independent reads above. Pending/unknown saves still follow original-receipt recovery.
+
 External MCP and genuinely unsaved proposals adopted through the artifact transaction retain the
 complete sequence, with the same single file and transport for the first three calls:
 

@@ -7,6 +7,45 @@ import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { LocodeBackendClient } from '../src/client.js';
 import { LocodeGatewayRuntimeService } from '../src/gatewayRuntimeService.js';
 import { LOCODE_GATEWAY_RUN_TOOL_NAME } from '../src/toolDefinitions.js';
+import { buildAnthropicRequestBody } from '../../core/src/adapters/anthropicModel.js';
+import {
+  admitRuntimeToolCall,
+  parseRuntimeToolInput,
+} from '../../core/src/tools/toolInputAdmission.js';
+import { validateGatewayRequestBody } from '../src/gatewayRequestValidation.js';
+
+test('gateway exposes all JSON body types unchanged to the selected GLM protocol', () => {
+  const tool = createLocodeArtifactRuntimeTools({ applicationId: 'fixture-app' } as never).find(
+    (item) => item.name === LOCODE_GATEWAY_RUN_TOOL_NAME,
+  )!;
+  const bodySchema = tool.inputSchema.properties?.body;
+  assert.ok(bodySchema && typeof bodySchema === 'object' && 'type' in bodySchema);
+  assert.deepEqual(bodySchema.type, ['object', 'array', 'string', 'number', 'boolean', 'null']);
+  assert.equal(tool.inputSchema.required?.includes('body'), false);
+  const request = buildAnthropicRequestBody(
+    { provider: 'zhipu', model: 'glm-5.3' },
+    { system: 'Offline schema check', messages: [], tools: [tool] },
+    'glm-5.3',
+  );
+  const sent = (request.tools as Array<{ name: string; input_schema: unknown }>).find(
+    (item) => item.name === tool.name,
+  );
+  assert.deepEqual(sent?.input_schema, tool.inputSchema);
+  for (const body of [{ value: 1 }, '{"value":1}']) {
+    const input = { fileId: 'fixture-api', method: 'POST', mode: 'draft', body };
+    const parsed = parseRuntimeToolInput(tool.name, JSON.stringify(input));
+    const call = { id: 'fixture-call', name: tool.name, input: parsed };
+    assert.equal(admitRuntimeToolCall(call, [tool]), call);
+    assert.deepEqual(parsed, input);
+    const validation = validateGatewayRequestBody(
+      (parsed as { body: unknown }).body,
+      { required: true, schema: { type: 'object' } },
+      'draft',
+      'contract',
+    );
+    assert.equal(validation.outcome, typeof body === 'string' ? 'failed' : 'passed');
+  }
+});
 
 const outcomes = [
   { status: 200, businessCode: 800, error: 'invalid target', data: { code: 800 }, failed: true },

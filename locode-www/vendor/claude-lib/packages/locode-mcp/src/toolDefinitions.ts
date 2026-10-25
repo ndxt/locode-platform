@@ -1253,8 +1253,9 @@ const LOCODE_BASE_TOOLS: Array<{
             'Default contract rejects a declared root body type mismatch before execution. Use negative-test only for an intentional invalid-input probe; diagnostics remain failed and authorization still applies. Missing declarations remain not-declared, never a passed check.',
         },
         body: {
+          type: ['object', 'array', 'string', 'number', 'boolean', 'null'],
           description:
-            'Raw JSON request value, serialized exactly once. For an object payload pass an object, not JSON text in a string. Strings are sent as JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',
+            'Raw JSON request value, serialized exactly once. Object example: {"body":{"value":1}}. Pass an object directly for an object API; use a string only when that API declares a text/string body, not to encode a JSON object. Strings remain JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',
         },
       },
       required: ['fileId'],

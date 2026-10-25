@@ -44,7 +44,9 @@ Read for concrete graph creation or editing. For metadata-only enrichment, use
    the saved draft by stable ID/path and compare the graph and contract. Update ordinary plan
    progress at the agreed points when reporting was assigned.
    One later workspace Read of the same path refreshes synchronization facts without waiting or
-   replaying. Pending, failed or unknown saving stays unconfirmed. Only clean,
+   replaying. For known independent targets, follow the shared
+   [read/check grouping rules](../../locode/references/live-mcp-progressive-workflow.md#3-save-apis-one-file-at-a-time);
+   do not apply them to competing native file-problems navigation. Pending, failed or unknown saving stays unconfirmed. Only clean,
    versioned JSON can be staged. Keep original outbox operation IDs; they are not artifact stageIds.
    Unknown results require the existing native synchronization recovery, then independent file_read.
    An uncertain write requires readback before retry. For module/version/receipt failures, load
