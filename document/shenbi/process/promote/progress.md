@@ -305,3 +305,5 @@ FB05环境另已就绪：仅在业务库建立两张隔离待办表并经唯一�
 ### R04模块ID：删除生成策略误作输入合同的约束
 
 新建模块原先恰22位及字符集限制没有native依据：ModuleInfo容量32，UUID22是生成默认；现存真实DAO/H2短ID与32位公共模块已可用。MCP schema/service改为稳定非空、无首尾空白、≤32；保留应用/同ID冲突、权限、代次与独立读回，不增加新字符集或兼容分支。源码红4/20→绿20/20，合法输入保持原ID真实经过mock native GET→POST→独立GET，重试不重复POST；33/空/首尾空白在handler及直接service均不发native请求。source+test TSC、生产Lint、格式/diff通过；测试Lint仅剩原HEAD已有的一处require-yield，未扩造类型/框架。此为R04下一业务试验前的共同阻塞修复，不改旧失败或20格分母。日志`D:/tmp/shenbi-module-id-*-20261025.log`。
+
+统一加载前的完整Shell source TSC发现并修正四处活跃类型/调用遗漏：VFS两处实际record类型、v2断言的unknown深比较，以及Preview DB保存入口的实际saved/submitted正文参数。完整Shell TSC最终0错误，未用默认参数掩盖旧调用。Schema、EditorCore、PluginAPI、Gateway、WebUI、Bridge六包和Skills/MCP/CLI三包、Agent API均构建成功；exports smoke通过。尚需重启前端/Agent API并核实际加载，再开始下一独立模型trial；后台Java源码未变，8080继续使用已核过的638构建。

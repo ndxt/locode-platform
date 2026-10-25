@@ -2153,8 +2153,9 @@ function PreviewShellAppContent({
                     ) {
                       const saved = fileEditor.sessions?.acknowledgeSavedContent(
                         fileId,
-                        content as FileContent,
+                        result.content,
                         revision,
+                        content,
                       );
                       tabManager.markDirty(fileId, saved?.dirty ?? true);
                       fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });

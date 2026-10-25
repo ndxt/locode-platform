@@ -1816,8 +1816,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           unknown
         >;
         expect(previousBody.meta).toMatchObject({ moduleId: `${applicationId}_files` });
-        expect(previousBody).toEqual(
-          committed?.operations[0]?.draft?.schemaProps?.gatewayEditorDocument,
+        expect(committed?.operations[0]?.draft?.schemaProps).toHaveProperty(
+          'gatewayEditorDocument',
+          previousBody,
         );
         await adapter.writeFileAtomic(
           projectId,

@@ -6112,7 +6112,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       options = { ...options, id };
     }
     if (fileType === 'api' && isGatewayDocument(content)) {
-      content = applyGatewayMetaToDocument(content);
+      content = { ...applyGatewayMetaToDocument(content) };
     }
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
       ...options,
@@ -6656,7 +6656,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
-      content = applyGatewayMetaToDocument(content);
+      content = { ...applyGatewayMetaToDocument(content) };
     }
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
