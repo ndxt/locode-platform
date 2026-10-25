@@ -69,7 +69,7 @@ class TodoSyncFlowDemoTest {
         createNativeTable(NodeInstance.class);
         createNativeTable(NodeInfo.class);
         jdbc.execute("create table " + TODO_TABLE + " (NODE_INST_ID varchar(32) primary key,"
-            + " FLOW_INST_ID varchar(32), FLOW_CODE varchar(32), NODE_CODE varchar(100),"
+            + " FLOW_INST_ID varchar(32),"
             + " NODE_NAME varchar(200), USER_CODE varchar(32), UNIT_CODE varchar(32),"
             + " ROLE_TYPE varchar(10), ROLE_CODE varchar(100), TASK_ASSIGNED varchar(1),"
             + " GRANTOR varchar(32), NODE_STATE varchar(1), CREATE_TIME timestamp,"
@@ -137,6 +137,11 @@ class TodoSyncFlowDemoTest {
             .stream().map(NodeInstance::getNodeInstId).toList());
         Assertions.assertEquals(2, runtimeQueries.listFlowInstNodes(FLOW_INST_ID).size());
         success("todo-sync-demo.json", "B1");
+        Assertions.assertEquals(FLOW_INST_ID, field("old-active", "FLOW_INST_ID"));
+        Assertions.assertEquals("Review", field("old-active", "NODE_NAME"));
+        Assertions.assertEquals("u1", field("old-active", "USER_CODE"));
+        Assertions.assertEquals("u2", field("new-branch", "USER_CODE"));
+        Assertions.assertEquals("S", field("old-active", "TASK_ASSIGNED"));
         Assertions.assertEquals("N", field("old-active", "NODE_STATE"));
         Assertions.assertEquals("N", field("new-branch", "NODE_STATE"));
         Assertions.assertEquals("B1", field("old-active", "SYNC_BATCH"));
@@ -273,7 +278,7 @@ class TodoSyncFlowDemoTest {
         table.setTableName(TODO_TABLE);
         table.setTableLabelName(TODO_TABLE);
         table.setServiceId(service.getServiceId());
-        for (String name : List.of("NODE_INST_ID", "FLOW_INST_ID", "FLOW_CODE", "NODE_CODE", "NODE_NAME",
+        for (String name : List.of("NODE_INST_ID", "FLOW_INST_ID", "NODE_NAME",
             "USER_CODE", "UNIT_CODE", "ROLE_TYPE", "ROLE_CODE", "TASK_ASSIGNED", "GRANTOR", "NODE_STATE",
             "CREATE_TIME", "DEADLINE_TIME", "TIMER_STATUS", "OPT_PARAMS", "SYNC_BATCH")) {
             MetaColumn column = new MetaColumn();

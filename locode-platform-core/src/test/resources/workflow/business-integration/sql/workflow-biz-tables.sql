@@ -25,8 +25,6 @@
 CREATE TABLE IF NOT EXISTS biz_flow_task (
     NODE_INST_ID     varchar(32)  NOT NULL COMMENT '平台待办行锚点（主键）',
     FLOW_INST_ID     varchar(32)  NOT NULL,
-    FLOW_CODE        varchar(32)  NULL,
-    NODE_CODE        varchar(100) NULL,
     NODE_NAME        varchar(200) NULL,
     USER_CODE        varchar(32)  NULL COMMENT '办理人',
     UNIT_CODE        varchar(32)  NULL COMMENT '办理机构',

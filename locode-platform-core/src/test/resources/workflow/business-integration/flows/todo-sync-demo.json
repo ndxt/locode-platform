@@ -63,14 +63,6 @@
               "value": "${flowInstId}"
             },
             {
-              "key": "FLOW_CODE",
-              "value": "${flowCode}"
-            },
-            {
-              "key": "NODE_CODE",
-              "value": "${nodeCode}"
-            },
-            {
               "key": "NODE_NAME",
               "value": "${nodeName}"
             },
