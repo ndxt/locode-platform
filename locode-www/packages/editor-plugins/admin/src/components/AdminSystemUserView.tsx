@@ -104,8 +104,6 @@ const EMPTY_FILTERS: AdminSystemUserFilters = {
   loginName: '',
   phoneNumber: '',
   unitCode: '',
-  userStation: '',
-  userRank: '',
   userTag: '',
   subUnit: false,
 };
@@ -2153,26 +2151,6 @@ export function AdminSystemUserView({
               value={filtersDraft.unitCode}
               onChange={(value) =>
                 setFiltersDraft((previous) => ({ ...previous, unitCode: String(value ?? '') }))
-              }
-            />
-            <AdminDictsBlock
-              pluginContext={pluginContext}
-              catalogCode="ST"
-              size="small"
-              placeholder={adminText('searchByPosition')}
-              value={filtersDraft.userStation}
-              onChange={(value) =>
-                setFiltersDraft((previous) => ({ ...previous, userStation: value }))
-              }
-            />
-            <AdminDictsBlock
-              pluginContext={pluginContext}
-              catalogCode="RT"
-              size="small"
-              placeholder={adminText('searchByJobTitle')}
-              value={filtersDraft.userRank}
-              onChange={(value) =>
-                setFiltersDraft((previous) => ({ ...previous, userRank: value }))
               }
             />
             <Checkbox
