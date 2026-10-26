@@ -16,6 +16,7 @@ import type {
   AdminHostInvokeResult,
 } from '@shenbi/editor-plugin-admin';
 import { LOCODE_ADMIN_USER_COMMAND_IDS } from './user-admin-host';
+import { queryUnitUsers } from './unit-user-list';
 import {
   buildListData,
   buildListParams,
@@ -116,21 +117,6 @@ function getPayloadRecord(request: {
     : params;
 }
 
-function buildUnitUsersQuery(
-  input: AdminListCommandParams,
-  record: Record<string, unknown>,
-): Record<string, unknown> {
-  const unitCode = pickString(record, 'unitCode') ?? '';
-  const userName = firstQueryString(input.query, ['userName', 'keyword']);
-  return {
-    topUnit: input.topUnit,
-    unitCode,
-    ...(userName ? { '(like)userName_lk': userName } : {}),
-    ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
-    ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
-  };
-}
-
 function buildPendingUsersQuery(input: AdminListCommandParams): Record<string, unknown> {
   const userName = firstQueryString(input.query, ['userName', 'keyword']);
   const unitCode = firstQueryString(input.query, ['unitCode']);
@@ -174,11 +160,11 @@ export function createLocodeUnitAdminHostAdapter({
                   return adminHostText('unitCodeMissing');
                 },
               };
-            const payload = await executeCommand(
-              LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitUsers,
-              buildUnitUsersQuery(params, record),
-            );
-            const result = normalizeUnitListResult(payload);
+            const payload = await executeCommand(LOCODE_ADMIN_UNIT_COMMAND_IDS.listUnitUsers, {
+              topUnit: params.topUnit,
+              unitCode,
+            });
+            const result = queryUnitUsers(payload, params);
             return {
               ok: true,
               data: buildListData(pageModule, request, runtimeContext, result),
