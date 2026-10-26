@@ -1,3 +1,4 @@
+import type { SubagentBudget } from './subagents.js';
 import type { ThinkingRuntimeOptions } from '../adapters/types.js';
 
 export type PermissionMode = 'default' | 'acceptEdits' | 'bypassPermissions' | 'plan';
@@ -26,6 +27,7 @@ export interface AgentDefinition {
 }
 
 export interface AgentDefinitionView {
+  budget?: SubagentBudget | undefined;
   name: string;
   description: string;
   source?: string;

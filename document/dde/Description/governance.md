@@ -66,6 +66,13 @@
 
 **组合模板（M3.1，证据 `evidence/m3.1-*.md`）**：表目录/列目录/索引/关系/问题明细/不可变快照（SHA-256 hash）/退休差集七类 flow，遵循"完整扫描才发布/退休、同一 scanRunId 幂等"契约。专项 6/6 + 边界 4/4：第二 catalog 同名对象、最小权限、1K/2K 资源（307ms/62ms）、**10K 分片（5×2K 白名单精确覆盖，无重无漏，30s 门）**。`SchemaInspectOperationContractTest` 13/13。
 
+索引和外键的 `metadata-sync-index.json`、`metadata-sync-relation.json` 是追加已观察结果的
+merge 采集器，不负责完整目录替换、发布或退休。它们可以保留有用的部分结果，缺席记录保持原样；
+调用成功只表示采集/写入没有执行错误。返回的 `status` 明确区分 `SUCCEEDED` 与 `PARTIAL`，
+`scope` 标识本次数据源和对象范围，`summary`、`truncated`、`flatTruncated` 保留原生可见性和
+明细预算信息。只有本次声明范围完整、可访问且未截断时为 `SUCCEEDED`，不能将它外推为全库完整目录。
+完整目录刷新和退休仍使用表/列模板及退休差集的既有完整性语义，不给采集器新增发布门。
+
 **明确不具备**：❌ `metadataSync` 算子（不立项）；❌ 无界全实例同步（单次 maxObjects=2000，更大规模由项目分片）；❌ 业务元数据/术语 Glossary（L3 自建）；🟡 生产权限撤销、第二真实项目为条件项。
 
 ### 域 5：数据血缘 —— 🟡 有条件实现（SQL-only 表级 + MySQL8 有界查询）

@@ -117,6 +117,17 @@ for (const engine of ['claude', 'pi'] as const)
         ).toBe(true);
         const ledger = deliveryLedger(await f.session.getMessages());
         expect(ledger.map((message) => message.toolCallId)).toEqual(['delegate-0', 'delegate-1']);
+        for (const message of ledger) {
+          expect(message.metadata?.data).toMatchObject({
+            nativeSaved: false,
+            runtimeAcceptance: 'unverified',
+            subagent: {
+              status: 'completed',
+              budget: { maxTurns: 16, maxRunMs: 600_000, overridden: [] },
+            },
+          });
+          expect(message.content).toContain('"budget"');
+        }
         expect(f.traces.filter((event) => event.name === 'subagent.run.terminal')).toHaveLength(2);
         expect(
           new Set(

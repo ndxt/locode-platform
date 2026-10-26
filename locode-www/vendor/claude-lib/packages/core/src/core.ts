@@ -39,6 +39,7 @@ export {
 } from './protocol/trace.js';
 export {
   SubagentCoordinator,
+  resolveSubagentBudget,
   SubagentError,
   isTerminalSubagentState,
 } from './runtime/SubagentCoordinator.js';
@@ -55,7 +56,11 @@ export {
   toolAllowedForWorkspaceCapabilities,
   SubagentWorkspaceError,
 } from './runtime/scopedWorkspace.js';
-export { subagentDelegationGuidance } from './runtime/subagentDelegation.js';
+export {
+  subagentDelegationGuidance,
+  projectAgentDefinitions,
+  formatAgentDefinitions,
+} from './runtime/subagentDelegation.js';
 export { createToolPool } from './tools/createToolPool.js';
 export { commitAtomicTextWrite, workspaceTextFileChanged } from './tools/file/atomicTextWrite.js';
 export type { AtomicTextWriteInput, AtomicTextWriteResult } from './tools/file/atomicTextWrite.js';
@@ -107,6 +112,7 @@ export type {
   SubagentExecutorContext,
   SubagentFileActivity,
   SubagentHandle,
+  SubagentBudget,
   SubagentResult,
   SubagentRunMetrics,
   SubagentPhase,

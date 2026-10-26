@@ -37,7 +37,7 @@ async function main(): Promise<void> {
     console.error('  CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm')
     console.error('  CENTIT_API_KEY=replace-me')
     console.error('  CENTIT_BLOCK_MODEL=qwq')
-    console.error('  pnpm run example:basic -- --cwd C:\\path\\to\\workspace')
+    console.error('  pnpm run example:basic --cwd C:\\path\\to\\workspace')
     process.exit(1)
   }
 

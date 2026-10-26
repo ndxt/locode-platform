@@ -34,12 +34,13 @@
 ## Verification
 
 - Run `pnpm install --no-frozen-lockfile` after workspace/package changes.
-- Run `pnpm -r check` for package type checks.
+- Run `pnpm check` for package type checks; this entry serializes recursive checks that rebuild shared dependencies.
 - Run `pnpm check:browser` to verify browser-safe entrypoints.
 - Run `pnpm test` for the root test suite.
 - Run `pnpm -r build` before package export or app smoke checks.
 - Run `pnpm test:exports` after package export changes.
-- Run `pnpm --filter @local/claude-code-agent-cwd example:basic -- --help` after cwd app or package import changes.
+- Run `pnpm run example:basic --help` after cwd app or package import changes. pnpm 11 passes script arguments without an extra `--`.
+- Run builds, export checks, and tests sequentially; some checks rebuild and clear shared `dist` directories.
 
 ## Git Hygiene
 

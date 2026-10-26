@@ -32,7 +32,7 @@ for every recipe; graph authoring still follows `api-gateway-schema.md` and sele
 - `sql-query-compact-fragment.md`: compact non-empty parameter fragments.
 - `sql-query-permission-anchor.md`: `{required table alias}` data permission anchors and
   `extraFilters` distinction.
-- `sql-query-list.md`: paged SQL list query with explicit `queryParams.pageNo/pageSize`.
+- `sql-query-list.md`: paged SQL list query with one explicit paging source.
 - `sql-query-detail.md`: SQL detail query with `firstRowAsObject`.
 - `sql-run-base.md`: SQL execution parameter map and parameter-driven SQL boundaries.
 - `sql-run-update.md`: custom UPDATE/INSERT/DELETE execution with explicit `runParams`.

@@ -1,5 +1,5 @@
 {
-  "description": "M3.1 索引闭环：schemaInspect(flattenDetails=true) → indexSummaries/indexColumns 两个扁平数组 → map → sqlWrite。复合索引列序号逐行保存，旧 tables 嵌套输出保持不变。",
+  "description": "M3.1 索引采集：schemaInspect(flattenDetails=true) → indexSummaries/indexColumns → map → sqlWrite(merge)。允许追加已观察的部分结果，不删除缺席记录；返回实际范围、SUCCEEDED/PARTIAL、原生summary和截断标志，不作为完整目录发布或退休依据。复合索引列序号逐行保存。",
   "nodes": [
     {"id":"start","type":"start","name":"开始","exceptionAsError":false,"logLevel":"info","callParams":{}},
     {"id":"inspect","type":"schemaInspect","name":"探查索引","exceptionAsError":true,"logLevel":"info","callParams":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW","maxObjects":"{{maxObjects}}","maxDetailsPerObject":"{{maxDetailsPerObject}}","maxFlatDetails":"{{maxFlatDetails}}","includeColumns":false,"includeIndexes":true,"includeForeignKeys":false,"includeSystemSchema":false,"flattenDetails":true}},
@@ -19,7 +19,17 @@
       {"key":"source_id","value":"${source_id}"},{"key":"object_key","value":"${object_key}"},{"key":"index_name","value":"${index_name}"},{"key":"ordinal_position","value":"${ordinal_position}"},{"key":"column_name","value":"${column_name}"},{"key":"last_scan_run_id","value":"${last_scan_run_id}"},{"key":"observed_at","value":"${observed_at}"}
     ]}}},
     {"id":"finishColumn","type":"finishCycle","name":"结束索引列循环","exceptionAsError":false,"logLevel":"info","callParams":{}},
-    {"id":"results","type":"results","name":"返回索引状态","exceptionAsError":false,"logLevel":"info","callParams":{"resultType":"state"}}
+    {"id":"results","type":"results","name":"返回索引采集范围与完整性","exceptionAsError":false,"logLevel":"info","callParams":{
+      "resultType":"data",
+      "returnData":{"__type__":"template","value":{
+        "scanRunId":"{{scanRunId}}",
+        "status":"=if(inspect.summary.totalKnown == true && inspect.truncated == false && inspect.summary.inaccessibleCount == 0 && inspect.summary.objectDetailTruncated == 0, 'SUCCEEDED', 'PARTIAL')",
+        "scope":{"databaseId":"{{sourceDatabaseId}}","catalog":"{{catalog}}","schema":"{{schema}}","objectName":"{{objectName}}","objectTypes":"TABLE,VIEW"},
+        "summary":"=inspect.summary",
+        "truncated":"=inspect.truncated",
+        "flatTruncated":"=inspect.flatTruncated"
+      }}
+    }}
   ],
   "edges": [
     {"id":"e1","sourceNodeId":"start","targetNodeId":"inspect","stepOrder":"1","edgeType":"T"},

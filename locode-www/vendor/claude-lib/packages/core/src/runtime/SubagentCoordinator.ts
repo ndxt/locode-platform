@@ -1,5 +1,7 @@
+import type { AgentDefinition } from '../protocol/agents.js';
 import type { AgentStreamEvent } from '../protocol/events.js';
 import type {
+  SubagentBudget,
   SubagentContextPack,
   SubagentControl,
   SubagentExecutor,
@@ -17,6 +19,30 @@ import {
   emitAgentTrace,
   type AgentTraceSinkLike,
 } from '../protocol/trace.js';
+
+const DEFAULT_SUBAGENT_TURNS = 16;
+const DEFAULT_SUBAGENT_RUN_MS = 10 * 60_000;
+
+/** Execution and public views resolve the same effective settings. */
+export function resolveSubagentBudget(
+  agent: Pick<AgentDefinition, 'maxTurns' | 'maxRunMs'> = {},
+  runtimeMaxRunMs = DEFAULT_SUBAGENT_RUN_MS,
+  overrides: { maxTurns?: number | undefined; maxRunMs?: number | undefined } = {},
+): SubagentBudget {
+  const defaults = {
+    maxTurns: agent.maxTurns ?? DEFAULT_SUBAGENT_TURNS,
+    maxRunMs: agent.maxRunMs ?? runtimeMaxRunMs,
+  };
+  return {
+    maxTurns: overrides.maxTurns ?? defaults.maxTurns,
+    maxRunMs: overrides.maxRunMs ?? defaults.maxRunMs,
+    defaults,
+    overridden: [
+      ...(overrides.maxTurns !== undefined ? ['maxTurns' as const] : []),
+      ...(overrides.maxRunMs !== undefined ? ['maxRunMs' as const] : []),
+    ],
+  };
+}
 
 export interface SubagentCoordinatorOptions {
   maxActive?: number;
@@ -95,7 +121,7 @@ export class SubagentCoordinator implements SubagentControl {
     this.options = {
       maxActive: configuredInteger('maxActive', options.maxActive ?? 3, 1),
       maxQueued: configuredInteger('maxQueued', options.maxQueued ?? 8, 0),
-      maxRunMs: configuredRunMs(options.maxRunMs ?? 10 * 60_000),
+      maxRunMs: configuredRunMs(options.maxRunMs ?? DEFAULT_SUBAGENT_RUN_MS),
     };
   }
 
@@ -120,8 +146,9 @@ export class SubagentCoordinator implements SubagentControl {
       throw new SubagentError('AGENT_QUEUE_FULL', 'Sub-agent queue is full.');
     }
 
-    if (request.maxTurns !== undefined) configuredInteger('maxTurns', request.maxTurns, 1);
-    if (request.maxRunMs !== undefined) configuredRunMs(request.maxRunMs);
+    const budget = resolveSubagentBudget(request.agentBudget, this.options.maxRunMs, request);
+    configuredInteger('maxTurns', budget.maxTurns, 1);
+    configuredRunMs(budget.maxRunMs);
     const total = [...this.runs.values()].filter(
       (run) => run.rootRunId === request.rootRunId,
     ).length;
@@ -129,6 +156,7 @@ export class SubagentCoordinator implements SubagentControl {
     const agentId = `agent_${randomUUID()}`;
     const now = new Date().toISOString();
     const run: SubagentRun = {
+      budget,
       runId,
       rootRunId: request.rootRunId,
       parentRunId: request.parentRunId,
@@ -306,10 +334,7 @@ export class SubagentCoordinator implements SubagentControl {
   }
 
   private async execute(pending: PendingRun): Promise<void> {
-    const deadline = createExecutionDeadline(
-      pending,
-      pending.request.maxRunMs ?? this.options.maxRunMs,
-    );
+    const deadline = createExecutionDeadline(pending, pending.run.budget!.maxRunMs);
     pending.executionDeadline = deadline;
     let execution: ReturnType<SubagentExecutor> | undefined;
     try {
@@ -723,7 +748,7 @@ function createContextPack(run: SubagentRun, request: SubagentTaskRequest): Suba
     referencedPaths: request.referencedPaths ? [...request.referencedPaths] : undefined,
     writeScopes: [...run.writeScopes],
     access: run.access,
-    maxTurns: request.maxTurns ?? 16,
+    maxTurns: run.budget!.maxTurns,
     traceId: run.traceId,
     runId: run.runId,
     rootRunId: run.rootRunId,
@@ -758,6 +783,7 @@ function normalizeResult(
     errorCode,
     traceId: run.traceId,
     runId: run.runId,
+    budget: run.budget,
   };
 }
 
@@ -839,10 +865,12 @@ function cloneRun(run: SubagentRun): SubagentRun {
   return {
     ...run,
     writeScopes: [...run.writeScopes],
+    budget: run.budget ? structuredClone(run.budget) : undefined,
     attentionRequired: run.attentionRequired ? { ...run.attentionRequired } : undefined,
     result: run.result
       ? {
           ...run.result,
+          budget: run.result.budget ? structuredClone(run.result.budget) : undefined,
           evidence: run.result.evidence ? [...run.result.evidence] : undefined,
           filesRead: run.result.filesRead ? [...run.result.filesRead] : undefined,
           filesChanged: run.result.filesChanged ? [...run.result.filesChanged] : undefined,

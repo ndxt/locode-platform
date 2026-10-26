@@ -50,7 +50,9 @@ public class SubmitFlowOperation implements BizOperation {
      * nextApprover: "自由链（approve.mode=F）后加签的下一审批人，非必填；与 approvalResult=agree 同提交流转语义为同意并转审"
      * rejectAction: "驳回动作，非必填；approvalResult=reject 时传 toStart 覆盖节点拒绝策略，直接驳回到发起人重回首节点"
      * unitCode: "业务所属机构、单位，非必填",
-     * userCode: "创建人员，必填",
+     * userCode: "本次提交的实际办理人员，必填；不是固定的流程创建人",
+     * 当前登录人员由 DataOptContext 提供，不由 userCode 或 grantorUser 参数改变；
+     * 委托办理权限仍依据原生已有授权关系，传入 grantorUser 不会创建授权。
      * variables:{
      *    "__type__": "list-as-map",
      *    "value": [

@@ -598,7 +598,7 @@ Provider options:
 
 Examples:
   pnpm run bench:model -- -n 10 -c 2
-  pnpm run bench:model -- --provider qwen -m qwen3.6-plus -n 20 -c 5 --output logs/bench-qwen.json
+  pnpm run bench:model --provider qwen -m qwen3.6-plus -n 20 -c 5 --output logs/bench-qwen.json
 `)
 }
 

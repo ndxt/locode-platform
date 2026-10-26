@@ -27,6 +27,8 @@ assert(coreExports.includes('measureModelContext'));
 assert(coreExports.includes('formatToolInputValidationIssue'));
 assert(coreExports.includes('isSkillReferenceUri'));
 assert(coreExports.includes('isInternalRecoveryPrompt'));
+for (const name of ['resolveSubagentBudget', 'projectAgentDefinitions', 'formatAgentDefinitions'])
+  assert(coreExports.includes(name));
 assert(coreExports.includes('ToolLoopGuard'));
 assert(!coreExports.includes('ToolFailureGuard'));
 assert(coreExports.includes('createToolSearchTool'));
@@ -75,6 +77,8 @@ assert(browserExports.includes('measureModelContext'));
 assert(browserExports.includes('formatToolInputValidationIssue'));
 assert(browserExports.includes('isSkillReferenceUri'));
 assert(browserExports.includes('isInternalRecoveryPrompt'));
+for (const name of ['resolveSubagentBudget', 'projectAgentDefinitions', 'formatAgentDefinitions'])
+  assert(browserExports.includes(name));
 assert(browserExports.includes('ToolLoopGuard'));
 assert(!browserExports.includes('ToolFailureGuard'));
 assert(browserExports.includes('createToolSearchTool'));

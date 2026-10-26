@@ -1258,8 +1258,11 @@ export class QueryEngine {
       referencedPaths: input.referencedPaths,
       contextSummary: input.contextSummary,
       model: modelResolution.model,
-      maxTurns: input.maxTurns ?? definition.maxTurns,
-      maxRunMs: definition.maxRunMs,
+      ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+      agentBudget: {
+        ...(definition.maxTurns !== undefined ? { maxTurns: definition.maxTurns } : {}),
+        ...(definition.maxRunMs !== undefined ? { maxRunMs: definition.maxRunMs } : {}),
+      },
       depth: 1,
       background: input.runInBackground,
       parentToolUseId: input.parentToolUseId,

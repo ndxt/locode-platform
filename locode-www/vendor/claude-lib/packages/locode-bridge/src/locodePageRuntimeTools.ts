@@ -9,6 +9,7 @@ import type {
 import {
   commitAtomicTextWrite,
   emitAgentTrace,
+  formatSubagentRunsForTool,
   toAgentTraceError,
 } from '@local/claude-code-agent-runtime/browser';
 import { validateDocument } from '@shenbi/schema';
@@ -367,8 +368,14 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           releaseBinding();
         }
       }
+      const run = context.subagents?.list(context.rootRunId).find((item) => item.runId === runId);
+      const report = run
+        ? formatSubagentRunsForTool([run], (context.toolResultMaxChars ?? 16_000) - 512)
+        : undefined;
+      const withReport = (text: string) => (report ? `${text}\n${report.content}` : text);
       const data = {
         runId,
+        ...(report ? { subagent: report.runs[0] } : {}),
         status: isError ? 'failed' : completed ? 'completed' : 'running',
         targetPath: workOrder.page.path,
         workOrderHash,
@@ -392,14 +399,18 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       );
       return isError
         ? toolError(
-            summary || 'Locode page writer failed.',
+            withReport(!report && summary ? summary : 'Locode page writer failed.'),
             errorCode ?? 'LOCODE_PAGE_WRITER_FAILED',
             data,
           )
         : toolResult(
-            completed
-              ? summary || 'Locode page writer completed.'
-              : `${summary || 'Locode page writer started.'}\nUse AgentWait for this run until completed. Do not stage, commit, or overwrite the target while queued/running. Review the actual output and perform checks needed by the task.`,
+            withReport(
+              completed
+                ? !report && summary
+                  ? summary
+                  : 'Locode page writer completed.'
+                : `${!report && summary ? summary : 'Locode page writer started.'}\nUse AgentWait for this run until completed. Do not stage, commit, or overwrite the target while queued/running. Review the actual output and perform checks needed by the task.`,
+            ),
             data,
           );
     },

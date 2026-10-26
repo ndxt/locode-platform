@@ -2,10 +2,12 @@ import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 import {
   formatSubagentRunsForTool,
-  subagentResultReadHint,
+  formatSubagentResultForTool,
+  subagentResultFacts,
+  SUBAGENT_RESULT_DETAIL_FIELDS,
   SUBAGENT_RESULT_PAGE_DEFAULT,
 } from '../../protocol/subagents.js';
-import type { SubagentRun } from '../../protocol/subagents.js';
+import type { SubagentRun, SubagentResultField } from '../../protocol/subagents.js';
 import type { ToolExecutionContext, ToolExecutionResult } from '../types.js';
 
 export function createAgentTool(): RuntimeTool {
@@ -31,7 +33,12 @@ export function createAgentTool(): RuntimeTool {
           description: 'Complete task instructions, including exact file or directory ownership.',
         },
         model: { type: 'string' },
-        maxTurns: { type: 'integer', minimum: 1 },
+        maxTurns: {
+          type: 'integer',
+          minimum: 1,
+          description:
+            "Optional override of this agent's declared default turn budget. Effective/default budgets are reported with the run; this does not change the execution deadline.",
+        },
         run_in_background: { type: 'boolean' },
         access: {
           type: 'string',
@@ -123,16 +130,20 @@ export function createAgentTool(): RuntimeTool {
           errorCode = step.value.errorCode;
         }
       }
-      const data = { result, ...(runId ? { runId } : {}), ...(status ? { status } : {}) };
-      const output = isError
+      const run = runId
+        ? context.subagents?.list(context.rootRunId).find((item) => item.runId === runId)
+        : undefined;
+      if (run) {
+        const projected = run.result
+          ? formatSubagentResultForTool(run.result, context.toolResultMaxChars)
+          : formatSubagentRunsForTool([run], context.toolResultMaxChars);
+        const { content, ...data } = projected;
+        return isError ? toolError(content, data, errorCode) : toolResult(content, data);
+      }
+      const data = { summary: result, ...(runId ? { runId } : {}), ...(status ? { status } : {}) };
+      return isError
         ? toolError(result || 'Subagent failed.', data, errorCode)
         : toolResult(result || 'Subagent completed.', data);
-      return runId
-        ? {
-            ...output,
-            modelVisibleContent: `[Sub-agent report: runId=${runId}. If the report is truncated, read the same result with ${subagentResultReadHint(runId)}. Do not start another agent to recover it.]\n${output.content}`,
-          }
-        : output;
     },
   };
 }
@@ -152,7 +163,7 @@ export function createAgentListTool(): RuntimeTool {
       yield* [];
       const rootRunId = (input as { root_run_id?: string } | undefined)?.root_run_id;
       const runs = context.subagents?.list(rootRunId ?? context.rootRunId) ?? [];
-      const { content, ...data } = formatSubagentRunsForTool(runs);
+      const { content, ...data } = formatSubagentRunsForTool(runs, context.toolResultMaxChars);
       return toolResult(content, data);
     },
   };
@@ -163,12 +174,18 @@ export function createAgentWaitTool(): RuntimeTool {
     name: 'AgentWait',
     effects: { workspace: 'none' },
     description:
-      'Waits for child agents, returning bounded previews. With result_offset, immediately reads one completed report from the same live root task, without starting another agent. Offsets and limits count Unicode code points. Returns attentionRequired when a child waits for user permission; surface it instead of polling.',
+      'Waits for child agents, returning bounded previews. With result_offset or result_field, reads one completed result in this live root task without starting another agent. Summary is original text; structured detail fields are JSON text. All offsets/limits count Unicode code points. Read omittedFields with result_field; preserve actual status and original errors. Returns attentionRequired for permission waiting.',
     inputSchema: {
       type: 'object',
       properties: {
         run_ids: { type: 'array', items: { type: 'string' } },
         timeout_ms: { type: 'number' },
+        result_field: {
+          type: 'string',
+          enum: ['summary', ...SUBAGENT_RESULT_DETAIL_FIELDS],
+          description:
+            'Original result field to read; summary is the default. Arrays are serialized once as JSON text, not interpreted as saved/verified evidence.',
+        },
         result_offset: {
           type: 'integer',
           minimum: 0,
@@ -191,8 +208,12 @@ export function createAgentWaitTool(): RuntimeTool {
         timeout_ms?: number;
         result_offset?: number;
         result_limit?: number;
+        result_field?: SubagentResultField;
       };
-      const readResult = parsed.result_offset !== undefined || parsed.result_limit !== undefined;
+      const readResult =
+        parsed.result_field !== undefined ||
+        parsed.result_offset !== undefined ||
+        parsed.result_limit !== undefined;
       if (readResult && (!context.rootRunId || parsed.run_ids?.length !== 1)) {
         return toolError(
           'Reading a report requires exactly one run_ids entry in the current live root task.',
@@ -224,7 +245,7 @@ export function createAgentWaitTool(): RuntimeTool {
         returnOnAttention: true,
       });
       const permissionRuns = runs.filter((run) => run.attentionRequired?.type === 'permission');
-      const { content, ...data } = formatSubagentRunsForTool(runs);
+      const { content, ...data } = formatSubagentRunsForTool(runs, context.toolResultMaxChars);
       if (permissionRuns.length > 0) {
         const attentionRequired = {
           type: 'permission' as const,
@@ -248,7 +269,7 @@ export function createAgentWaitTool(): RuntimeTool {
 
 function readSubagentReportPage(
   run: SubagentRun,
-  input: { result_offset?: number; result_limit?: number },
+  input: { result_offset?: number; result_limit?: number; result_field?: SubagentResultField },
   context: ToolExecutionContext,
 ): ToolExecutionResult {
   const offset = input.result_offset ?? 0;
@@ -267,7 +288,21 @@ function readSubagentReportPage(
       'AGENT_RESULT_UNAVAILABLE',
     );
   }
-  const points = Array.from(run.result.summary);
+  const field = input.result_field ?? 'summary';
+  if (field !== 'summary' && !SUBAGENT_RESULT_DETAIL_FIELDS.includes(field))
+    return toolError(
+      'Unknown original result field.',
+      undefined,
+      'AGENT_RESULT_PAGE_INPUT_INVALID',
+    );
+  const source = run.result[field];
+  if (source === undefined)
+    return toolError(
+      'The original result did not provide this field.',
+      { runId: run.runId, field },
+      'AGENT_RESULT_FIELD_UNAVAILABLE',
+    );
+  const points = Array.from(field === 'summary' ? (source as string) : JSON.stringify(source));
   if (offset > points.length)
     return toolError(
       'result_offset exceeds the original report length.',
@@ -277,14 +312,16 @@ function readSubagentReportPage(
   const budget = context.toolResultMaxChars;
   const maxChars = budget && Number.isFinite(budget) && budget > 0 ? Math.floor(budget) : 16_000;
   const pageAt = (end: number) => ({
-    runId: run.runId,
-    status: run.result!.status,
+    ...subagentResultFacts(run.result!),
+    field,
     unit: 'unicode-codepoints',
     offset,
     total: points.length,
     nextOffset: end === points.length ? null : end,
     complete: end === points.length,
-    summary: points.slice(offset, end).join(''),
+    ...(field === 'summary'
+      ? { summary: points.slice(offset, end).join('') }
+      : { text: points.slice(offset, end).join('') }),
   });
   let end = Math.min(points.length, offset + limit);
   if (JSON.stringify(pageAt(end)).length > maxChars) {

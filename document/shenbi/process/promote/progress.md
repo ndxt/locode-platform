@@ -1,12 +1,94 @@
 # ShenBi 改进实施进度
 
-更新：2026-10-25。范围为用户批准的 **R01、R12、R02、R06、R04、R03、R05**，按 A 基础修正、B 工具与配方、C 有限评测推进。起始提交 `011f93da4`；原范围代码与资料收尾完成，构建及服务加载已核验，进入集中业务验收。历轮真实模型会话与独立trial分别记账，**现已按用户重定的A01–A07必要目标收口，复杂自主生成与效率收益仍未证明**。当前必要验收按用户新要求收敛为[按目标验收方案](acceptance-plan.md) A01–A07；原20格及失败保留历史，不再作为全组合收口门槛。
+更新：2026-10-26。第一批 **R01、R12、R02、R06、R04、R03、R05**（起始提交 `011f93da4`）已按[必要目标 A01–A07](acceptance-plan.md)收口，后续 R10/R11 已完成限定范围。复杂自主生成与效率收益仍未证明，原20格及失败保留历史。本轮新增范围为用户批准的 **N01、N02、N04 实施，以及 N03 定向验证后按已确认问题修复**，与第一批分别记账。
 
 当前架构与权限以 [architecture](../../Description/architecture.md)、[contracts](../../Description/contracts.md) 为准；冻结分母、逐轮结果与证明边界见[评测记录](evaluation.md)。本页只维护实施状态，不重复保存完整轨迹和历史统计。
 
 2026-10-25 按用户确认调整为先实施收尾、再集中验收、最后按[独立问题清单](acceptance-issues.md)逐项改进。核对的三处收尾均已完成：R01 删除无用途待办字段投影，R02 移除旧资料强制 Script 指导，R06 补齐常规读取目标关联及累计原因诊断，并删除旧的重复观测。其余已实现能力与待业务验收分开，不用失败格直接推断缺少功能。第三轮 FB03 Mini 第二次 trial 虽已保存和自然结束，非空资格检查仍返回 `[null]`；第三次 trial 未启动，临时记录已清理，不再重复该失败试验。实施收尾后的 FB06 Max、FB07 Max 各单次集中验收新增两格未通过，当前为 **2复验通过/7未通过/1环境受阻/10未执行**。
 
 2026-10-25 用户追加的[约束必要性审计](constraint-simplification.md)已实施。body 类型约束已按后续运行证据纠正：字符串虽可被组件解析后写库，但节点输出和字段读取不等价；按用户确认，工具 body 统一 object，删除额外动态校验，不删除基本类型声明。第三轮 Max/Mini CRUD 的五项业务复验均已通过，属于复用原工件、有反馈的修复验证，不是自主首轮或新生成质量通过。旧拒绝仍记当时未执行，首轮与二轮记录保持。最新验证见本页末节。
+
+## 原需求再复核后的实施（2026-10-26）
+
+依据[再复核方案](reassessment-20261026.md)，源码起点 `e470dafd9`。用户批准实施 N01/N02/N04，N03先验证再决定修复；N05–N08不在本轮范围。沿用现有合同、协调器、结果和测试资源，不增加平台门禁、固定阶段或业务特例。两个原有无关未跟踪文件保持不动。
+
+| 项目 | 当前状态 | 改动与验证范围 |
+| --- | --- | --- |
+| N01 知识纠错 | **已完成并验证** | 办理人说明、SQL分页来源与覆盖关系；源合同、Java注释、双语界面、Skills及派生引用同步。现有定向测试21/21，生成/漂移/类型/lint与Schema/Skills构建通过 |
+| N02 当前说明与维护入口 | **已完成并验证** | 删除旧总量限制/过时待办，校准宿主、Trace状态及分发能力；统一串行check和CLI帮助实际通过，文档链接检查通过；CLI既存lint边界见下文 |
+| N03 部分扫描 | **已确认、修复并验证** | 4个真实截断反例确认回执缺少完整性；仅修改两图results投影和说明，merge/边/节点数不变。H2六例6/6通过，不连接MySQL |
+| N04 子代理交接 | **已完成并验证** | 实际预算与默认/覆盖来源、统一有界结果投影及原字段续读；标准入口164/164、Mini原有68/68，相关构建/类型/浏览器/导出/lint通过 |
+
+本轮批准范围已完成。以下 N01–N04 小节记录首次源码/确定性验证阶段的结果：该阶段没有新增模型或业务调用，也未重启服务。用户授权`http://localhost:5173/?id=TestOnt01`作为可修改、删除及开展破坏性测试的项目，后续又要求重新构建并做必要实机检查；实际服务加载和两引擎只读验证见下方新增小节。不重跑旧20格、不改变历史分母，也未发布外部包。
+
+### N01：知识真源与实际消费同步
+
+`submit-flow.userCode`明确为本次实际办理人员，区别于创建流程者、平台登录上下文和授权来源；仅改Schema描述、Java注释与对应资料。SQL分页允许顶层或`queryParams`选一处，顶层非null求值覆盖同名参数；保留有效的queryParams-only示例，删除重复配置要求，不改后端执行或新增校验。
+
+既有一致性测试还发现这两个节点的中英文界面资源仍用旧描述，已一并修正（每个语言文件5条）；从翻译待办清单删除对应4条已解决路径。API节点引用和portable校验bundle由现有生成器更新，无手写副本、无新增文字镜像测试。
+
+验证：`node --test packages/locode-skills/test/scenario-guidance.test.mjs packages/locode-skills/test/contract-drift.test.mjs` **4/4**；`pnpm --filter @shenbi/schema exec vitest run contracts/gateway/index.test.ts contracts/contract-display-resources.test.ts` **17/17**。首次界面资源检查16过/1失败，修实际资源后通过；首次生成漂移也按唯一生成链收口，没有放宽断言。
+
+`skills:check` 11项、`skills:check-contracts`（page119/API100/flow32/mobile97）、Schema type-check、两节点ESLint和格式、`dde:operators:check`均通过；Schema与`@locode2/skills`构建依次通过。Java运行未改，原分页/办理证据复用，不冒称本轮重跑。日志与完整命令见本机`D:/tmp/shenbi-n01-final-20261026.md`及同名前缀日志。
+
+### N02：清理当前说明与可执行维护入口
+
+当前架构删除已取消的单根12个上限，补主编辑器宿主；backlog/development删除已被后续实现替代的暂缓状态和旧公开骨架验收要求，E02摘要收敛为5000条fixture已通过、历史pending/500根因未知。R12过程文档明确是已完成第一批的设计依据，现行合同只归Description；有日期的失败记录、未完成历史业务和未知回执保留。
+
+vendor的`pnpm check`脚本统一串行递归检查，AGENTS/README使用同一入口，避免嵌套构建互相清空dist。CLI示例、帮助和错误提示删除pnpm 11会透传的多余`--`，日志/benchmark示例同样校正，没有新增参数兼容分支。`pnpm check`与`pnpm run example:basic --help`均实际exit0，后者正确显示当前Usage且不发模型；文档本地链接与`git diff --check`通过。
+
+扩大到CLI文件的lint发现`benchmark-model.ts`两项既有`no-explicit-any`，`providerConfig.ts`两项既有`preserve-caught-error`。用`git show e470dafd9:<path>`原文经同一ESLint入口核对，4处及行号完全相同；本轮只改命令文字，不为此追加类型/错误处理改造，也未关闭规则。N04自有TS和basic-chat lint实际exit0。基线及最终日志见`D:/tmp/shenbi-n02-baseline-*-lint-20261026.log`、`D:/tmp/shenbi-n04-owned-eslint-20261026.log`。
+
+### N03：先验证采集器，再修回执
+
+两图实际职责为merge已观察的索引/FK记录，保留缺席旧行，不是完整目录发布或退休。已有Stage34测试需要MySQL，因此新增隔离H2组合测试，直接加载原两个JSON，使用真实SchemaInspect、Map、SqlWrite与图执行；资源目录元信息由测试装配，未连接运行数据库。
+
+修改前4个小预算反例真实产生`objectDetailTruncated`或`flatTruncated=true`，但外部均返回普通`{code:0,message:OK}`，没有范围/部分状态；已有索引7行、关系3行及未观察旧行保持。这证明的是**采集回执信息缺口，不是误删或平台执行失败**。另外2例用于新完整输出合同和已有幂等行为，不计作原运行失败。
+
+确认后只将两个现有results节点改为结构化data投影：scanRunId、scope、原生summary、truncated/flatTruncated、SUCCEEDED/PARTIAL。没有新增节点、边、算子或发布门；index仍11节点10边，relation仍7节点6边，所有非results节点和边逐项保持。同步fixture职责说明与DDE治理说明；唯一既有Stage34调用只核hasErrors和落库，不依赖旧state形状。
+
+Java17运行 `mvn -f locode-platform-core/pom.xml test '-DskipTests=false' '-Dtest=MetadataDetailCollectorCompositionTest' -B`，最终 **6/6，0失败/错误/跳过**，含4个partial、2个完整/重跑与旧行保留。初次装配漏注册Map和一次测试快照Long/Integer比较属于测试准备错误，已分别改正，不算产品缺陷；没有降低业务断言。最终测试移除临时打印，原失败回执仍保留在`D:/tmp/shenbi-n03-red-native-20261026.{log,xml}`；最终`green-clean`日志/XML与`final-facts`位于同一前缀。
+
+### N04：同一预算、同一结果交接
+
+预算集中由协调器旁的同一解析函数提供，供角色目录、模型提示和实际context/deadline消费；run/result记录默认、有效值及显式覆盖。原8/16/12轮、宿主10分钟、自定义定义、请求覆盖及许可等待规则保持。没有新增额度、强制阶段或独立预算存储。
+
+前台Agent、后台通知、List/Wait复用同一有界SubagentResult投影，删除旧前台`data.result`字符串镜像和各处重复拼装。原状态/错误/停止原因有才展示，未将Mini未提供的stopReason补造为Max字段。预览省略字段有名称和续读提示；`AgentWait.result_field`从原结果按同一Unicode分页读取结构字段JSON文本，未提供与显式空数组分开，无新工具或结果存储。
+
+API/Page专用委派保留submitted、nativeSaved、runtimeAcceptance等原业务语义，仅附共享预览；独立复核发现的“先拼全文再附预览”重复已删除，整体按实际结果预算预留空间。文件变化不冒充原生保存，child结束不冒充业务验收。旧权限、CAS、作用域、取消与网络策略不变。
+
+源码目标8文件先期164/164；完成公开包构建后，再经**仓库默认Vitest配置164/164**复验，不依赖本机source-alias配置，不叠加两轮数量。新增7例覆盖双引擎实际默认/覆盖、两轮到限后的真实回执、四路径事实一致、超长字段续读和缺字段/空数组；既有typed/终态/超时/Max运行回归保留。Mini原有`runtime.test.ts`另 **68/68**。初期新测试的工厂Promise、样例长度和stopReason假设已纠正，没有为测试改变产品策略。
+
+复验命令（`locode-www/vendor/claude-lib`）：
+
+```powershell
+pnpm exec vitest run test/subagent-budget-results.test.ts test/subagent-result-pagination.test.ts test/locode-api-writer-agent.test.ts test/locode-page-writer-agent.test.ts test/managed-delegation.test.ts test/subagent-terminal-projection.test.ts test/subagent-timeout-projection.test.ts test/runtime.test.ts
+pnpm check
+pnpm check:browser
+pnpm test:exports
+pnpm run example:basic --help
+```
+
+宿主`locode-www`另运行`pnpm --filter @shenbi/locode-shell type-check`与`pnpm --filter @shenbi/agent-pi exec node --import tsx --test test/runtime.test.ts`。Core→Node runtime→agent-runtime→Pi→Bridge五包构建及上述检查均通过；N04格式与自有TS lint通过。构建、导出与测试顺序执行；frozen install确认57个workspace链接正常，锁文件无变更。日志在`D:/tmp/shenbi-n04-*-20261026.log`，最终业务边界仍为源码与确定性机制验证，不是新真实模型交付或效率收益。
+
+### N01–N04 服务加载与 TestOnt01 实机检查（2026-10-26）
+
+按用户要求重建并加载本轮工作区修改。停止原 Java 后，Core reactor 强制 install、后台强制 package 均成功；target、Maven 已安装和后台 JAR 内三份 Core 哈希一致。保留公司 `application.yaml`、default profile 和原 `LOCODE_APP_HOME`。两次 Maven 构建均使用 `skipTests`，不计测试通过。
+
+前端先做 frozen install，再按依赖顺序构建所需 43 个包。首次 applications 构建出现 TS2322：vendor 独立 workspace 安装将部分根共享包的 junction 指向另一套 Ant Design/React 类型，普通安装及单独 `--force` 被 pnpm 的 optimisticRepeatInstall 快捷判断跳过。使用 `pnpm install --frozen-lockfile --force --offline --config.optimistic-repeat-install=false` 恢复根锁文件链接后，核对实际解析路径并通过 React 单实例检查，续建两个前端应用及 Agent API 成功。没有修改应用源码、放宽类型检查或改锁文件。保留 Vite 大包/混合导入警告，不将构建通过表述为零警告。
+
+隐藏窗口恢复服务：8080 Java PID `20420`、3100 Agent PID `19084`、5173 Vite PID `10920`、8890 Applications PID `7216`。Agent bundle SHA256 为 `784F0343058C7F2A51F17E52AEB974DBC1CA45A888406D505932A90F219D9E8A`；实机 Trace 的 clientBuildId 为 `e470dafd9a11-2026-10-26T02:10:49.362Z`，包含未提交修改，不能仅凭提交前缀判为旧运行时。Agent 直连/5173 同源 health、两前端登录配置代理均正常。TestOnt01 刷新后自动恢复杨淮生登录，编辑器、文件、原生问题列表和模型目录正常；8890 同项目菜单、身份和业务助手历史页面也已真实渲染，未发送业务助手消息。
+
+使用既有 `zhipu/glm-5.3` 配置，在 Max、Mini 各发送一次相同的只读小任务：前台 analyze 子代理以 `maxTurns=4` 读取 `QA_SCHEMA_20261024_STATES.db.json` 原生问题列表，父代理用 AgentList 核对预算及回执。两轮都读取到 3 项既有问题，来源 `database-er.problems`、`saved`，reportVersion 均为 `2020:fvqcq:poha66`；页面 Agent 原始回执显示 completed、预算 4 轮/600000ms、默认 8 轮。父子任务自然结束，Trace 实际工具调用无写入、无提交，未把原生问题数当作业务失败或执行修复。
+
+| 引擎 | 本次 Trace | 实际模型请求（含子代理） | 子代理轮数 | 结果 |
+| --- | --- | --- | --- | --- |
+| Max | `trace_500bd294-4084-4cdf-88ec-ad8799e4b216` | 6 | 2 | 只读读取、预算与 AgentList 交接通过 |
+| Mini | `trace_89832025-4da3-4548-9c6b-3e3572cfa332` | 9 | 3 | 同上；保留其原生终态字段，不补造子代理 stopReason |
+
+浏览器首次加载和一次长文本输入曾超时，均先核对页面/已输入内容再继续；未重复发送模型任务。验证后恢复原 Max 选择。证据位于 `D:/tmp/shenbi-n-reload-20261026/`，包括构建/链接/启动/HTTP、两轮 Trace 摘要和页面截图。此次仅证明服务加载、登录、原生诊断及子代理交接；不重跑完整业务验收，不新增业务工件，不将这些请求数用作效率对照结论。N03 仍以此前 6 项 H2 证据为准，没有向公司库执行治理测试。
+
+提交前同步：远端 master 新增 5 个提交，已从 `e470dafd9` 快进到 `44bb8350f`，与本轮 58 个文件无交集，逐文件哈希核对确认本轮改动完整保留。因远端修改了 N03 使用的图执行引擎，补跑 Java17 reactor 定向测试：`MetadataDetailCollectorCompositionTest` **6/6**、`BizOptFlowDraftNestedLoopTest` **8/8**、`BizOptFlowLoopLimitTest` **24/24**，合计 **38/38，0失败/错误/跳过**。命令为 `mvn -pl locode-platform-core -am test '-DskipTests=false' '-Dtest=MetadataDetailCollectorCompositionTest,BizOptFlowDraftNestedLoopTest,BizOptFlowLoopLimitTest' '-Dsurefire.failIfNoSpecifiedTests=false' -B`；日志见 `D:/tmp/shenbi-n-submit-20261026/java-integration.log`。本次提交前同步完成源码集成及定向复验，服务实机证据仍对应上节加载时的版本。
 
 ## 服务加载与页面检查（2026-10-26）
 

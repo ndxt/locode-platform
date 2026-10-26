@@ -1,6 +1,6 @@
 # ShenBi 开发运行时架构
 
-所属领域：shenbi。状态：当前源码实现；服务加载与业务验收另见 [本批进度](../process/promote/progress.md)。更新日期/架构代码核验：2026-10-25 工作区；历史验收基线 `b9177d40d`。真源：[中立入口](../../../locode-www/packages/agent-runtime/src/index.ts)、[协议](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
+所属领域：shenbi。状态：当前源码实现；服务加载与业务验收另见 [本批进度](../process/promote/progress.md)。更新日期/架构代码核验：2026-10-26 工作区；历史验收基线 `b9177d40d`。真源：[中立入口](../../../locode-www/packages/agent-runtime/src/index.ts)、[协议](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[Bridge](../../../locode-www/vendor/claude-lib/packages/locode-bridge/README.md)。
 
 ## 分层与执行链路
 
@@ -8,7 +8,7 @@
 
 | 层            | 职责与源码                                                                                                                                                            |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| UI/宿主       | `packages/editor-plugins/agent` 是插件入口；实际 Panel、runtimeHost 在 `vendor/claude-lib/packages/locode-bridge`；`apps/preview` 注入应用/租户/用户/活动文件与选择   |
+| UI/宿主       | `packages/editor-plugins/agent` 是插件入口；实际 Panel、runtimeHost 在 `vendor/claude-lib/packages/locode-bridge`；`apps/locode-shell` 通过共享编辑器宿主注入应用/租户/用户/活动文件与选择，`apps/preview` 提供独立预览宿主 |
 | 中立入口/协议 | `packages/agent-runtime` 重导出协议，维护能力描述与懒加载注册；`AgentRuntime/AgentSession` 类型真源在 `vendor/claude-lib/packages/core/src/runtime/types.ts`          |
 | Max 特有循环  | `core/src/runtime/ClaudeCodeRuntime.ts` 装配/恢复会话；`core/src/vendor/claude-code-core/QueryEngine.ts` 执行主循环                                                   |
 | Mini 特有循环 | `packages/agent-pi/src/runtime.ts` 与 `src/upstream/agentHarness.ts`；管理 Pi 消息、工具激活、请求与压缩                                                              |
@@ -40,7 +40,7 @@ Skills 是任务方法和按需知识，Schema/工具是可执行合同，Java/�
 
 ## 两引擎与按需能力
 
-Max 为默认 `claude` 引擎，Mini 的 ID 为 `pi`。两者均支持通用子代理；当前能力描述中的 `subagents` 均为 true。编辑器子代理偏好默认关闭，开启后共用 `runtimeHost` 配置：并发 3、排队 8、单根最多 12 个、深度 1、每个执行预算 10 分钟。许可等待暂停该预算并受独立租约限制，10 分钟不是总墙钟上限。支持、启用和专用 writer 的试点状态是三个不同事实。
+Max 为默认 `claude` 引擎，Mini 的 ID 为 `pi`。两者均支持通用子代理；当前能力描述中的 `subagents` 均为 true。编辑器子代理偏好默认关闭，开启后共用 `runtimeHost` 配置：并发 3、排队 8、深度 1、每个默认执行预算 10 分钟，没有单根累计子代理数量限制。许可等待暂停该预算并受独立租约限制，10 分钟不是总墙钟上限。支持、启用和专用 writer 的试点状态是三个不同事实。
 
 | 能力                                                 | Max                                                                                     | Mini                                                                                      |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |

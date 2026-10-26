@@ -60,7 +60,7 @@ function record(value: unknown): Record<string, unknown> | undefined {
 function retainedReport(message: RuntimeMessage | undefined): unknown {
   const data = record(message?.metadata?.data);
   const full = message?.metadata?.fullResult;
-  return data?.result ?? record(full)?.result ?? full;
+  return data?.summary ?? record(full)?.summary ?? full;
 }
 
 interface ResultPage {
@@ -259,8 +259,8 @@ for (const engine of ['Max', 'Mini'] as const) {
         const agentMessage = messages.find(
           (message) => message.role === 'tool' && message.name === 'Agent',
         );
-        expect(record(agentMessage?.metadata?.data)?.result === report).toBe(true);
-        expect(retainedReport(agentMessage) === report).toBe(true);
+        expect(record(agentMessage?.metadata?.data)?.summaryTruncated).toBe(true);
+        expect(session.listSubagents()[0]?.result?.summary).toBe(report);
         const pageMessages = messages.filter(
           (message) => message.role === 'tool' && message.name === 'AgentWait',
         );

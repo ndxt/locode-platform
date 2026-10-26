@@ -309,7 +309,7 @@ function requireValue(args: string[], index: number, flag: string): string {
 }
 
 function printHelp(): void {
-  console.log(`Usage: pnpm run example:basic -- [options]
+  console.log(`Usage: pnpm run example:basic [options]
 
 Options:
   --cwd <path>          Workspace directory the agent can read/write.

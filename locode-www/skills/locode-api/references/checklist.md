@@ -107,7 +107,7 @@ Use this checklist before finalizing Gateway API JSON.
 - SQL query result references match backend shape: default arrays use `node_sql.size` and
   `${node_sql[0].fieldName}`; `firstRowAsObject: true` may use `node_sql.fieldName`; page-info results
   use `node_sql.objList`.
-- Paged SQL query nodes include `queryParams.pageNo` and `queryParams.pageSize`.
+- Paged SQL query nodes use one intended paging source; see [SQL query base](recipes/sql-query-base.md).
 - SQL run nodes were checked against `sql-run-base.md` and the smallest matching SQL run recipe.
 - Each SQL run node has exactly one SQL statement or one stored procedure/function call. Multiple
   DML statements are split into multiple connected `sql-run` nodes.

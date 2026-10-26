@@ -45,6 +45,12 @@ Bind current-instance participants through the actual module `BJ` roles and crea
 appointments; permission roles do not automatically identify approvers. Read
 `skill://locode-flow/references/approval-flow-patterns.md` for the distinction.
 
+`create-flow.userCode` identifies the actual flow creator; `submit-flow.userCode` identifies
+the person handling this submission. Do not keep passing the applicant merely because they
+created the flow. The authenticated user comes from the platform runtime context; `grantorUser`
+is a separate delegation-source parameter, not a replacement for the handler or a way to grant
+permission. Native task ownership and existing delegation relationships remain authoritative.
+
 Read only the selected contracts: [create-flow](../nodes/gateway-workflow/create-flow.md),
 [submit-flow](../nodes/gateway-workflow/submit-flow.md),
 [view-flow](../nodes/gateway-workflow/view-flow.md),

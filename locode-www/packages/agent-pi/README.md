@@ -28,6 +28,19 @@ lists take precedence over allow lists, including after tool activation or Skill
 changes. A child completing does not establish business acceptance; verification
 reports actual evidence and checks not executed separately.
 
+The agent directory and run receipts expose budgets resolved by the shared coordinator:
+effective `maxTurns`/`maxRunMs`, defaults, and explicit override fields. `Agent.maxTurns`
+overrides the selected role's turn default; it does not change the execution deadline.
+The deadline excludes permission waiting and is not a wall-clock promise. Foreground
+Agent, background notifications, AgentList and AgentWait use the same bounded result
+projection, preserving original status, errors, file activity and blockers when provided.
+`filesChanged` does not establish native saving or business acceptance. Omitted detail
+fields are named explicitly; AgentWait `result_field` reads original fields as text or
+JSON text using the same Unicode code-point offsets as summary paging. An absent field
+is reported as not provided, while an explicit empty array remains `[]`. Retrieval is
+limited to the existing live-root run; it neither starts another agent nor restores a
+previous coordinator after refresh.
+
 The initial tool profile is deliberately small. Each ToolSearch selects at most
 eight matches by default (configurable); repeated searches can accumulate more
 active tools within the same user send. Context compaction starts at 70%

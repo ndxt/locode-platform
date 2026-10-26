@@ -1,3 +1,4 @@
+import { projectAgentDefinitions } from './subagentDelegation.js';
 import type { AgentDefinition, AgentDefinitionView, PermissionMode } from '../protocol/agents.js';
 import type { PermissionDecision } from '../protocol/permissions.js';
 import type { SkillDefinition, SkillDefinitionView } from '../protocol/skills.js';
@@ -245,14 +246,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   async listAgents(cwd = this.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
     if (this.subagents?.enabled === false) return [];
     const agents = await this.loadAgents(cwd);
-    return agents.map((agent) => ({
-      name: agent.name,
-      description: agent.description,
-      source: agent.source,
-      tools: agent.tools,
-      access: agent.access,
-      model: agent.roleModel ?? agent.model,
-    }));
+    return projectAgentDefinitions(agents, this.subagents?.maxRunMs);
   }
 
   async listSkills(cwd = this.adapters.workspace.cwd()): Promise<SkillDefinitionView[]> {

@@ -9,6 +9,7 @@ import {
   admitRuntimeToolCall,
   commitAtomicTextWrite,
   emitAgentTrace,
+  formatSubagentRunsForTool,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   artifactDiffDigest,
@@ -240,18 +241,32 @@ export function createLocodeApiRuntimeToolFactory(
                 terminal = step.value;
               yield step.value;
             }
-            const data = receipt(bound, terminal?.runId);
+            const run = context.subagents
+              ?.list(context.rootRunId)
+              .find((item) => item.runId === terminal?.runId);
+            const report = run
+              ? formatSubagentRunsForTool([run], (context.toolResultMaxChars ?? 16_000) - 512)
+              : undefined;
+            const data = {
+              ...receipt(bound, terminal?.runId),
+              ...(report ? { subagent: report.runs[0] } : {}),
+            };
+            const withReport = (text: string) => (report ? `${text}\n${report.content}` : text);
             if (!terminal || terminal.isError || (terminal.state && terminal.state !== 'completed'))
               return failure(
-                typeof terminal?.result === 'string'
-                  ? terminal.result
-                  : 'API child did not complete; local output is not approved for integration.',
+                withReport(
+                  !report && typeof terminal?.result === 'string'
+                    ? terminal.result
+                    : 'API child did not complete; local output is not approved for integration.',
+                ),
                 terminal?.errorCode ?? 'LOCODE_API_WRITER_FAILED',
                 data,
               );
             if (!bound.submitted)
               return failure(
-                'API child did not deliver an accepted submission. Parent must review the blocker.',
+                withReport(
+                  'API child did not deliver an accepted submission. Parent must review the blocker.',
+                ),
                 'LOCODE_API_WORKFLOW_INCOMPLETE',
                 data,
               );
@@ -260,7 +275,9 @@ export function createLocodeApiRuntimeToolFactory(
             context.services.abortSignal.throwIfAborted();
             if (!sameSnapshot(current, bound.snapshot))
               return failure(
-                'The generated API changed after its accepted submission; parent must review the current version.',
+                withReport(
+                  'The generated API changed after its accepted submission; parent must review the current version.',
+                ),
                 'AGENT_WRITE_CONFLICT',
                 data,
               );
@@ -268,7 +285,9 @@ export function createLocodeApiRuntimeToolFactory(
               status: 'completed',
             });
             return {
-              content: `API local delivery completed: ${order.target.path}. Parent owns integration and checks required by the task. Runtime acceptance remains unverified.`,
+              content: withReport(
+                `API local delivery completed: ${order.target.path}. Parent owns integration and checks required by the task. Runtime acceptance remains unverified.`,
+              ),
               data: { ...data, status: 'completed' },
             };
           } catch (error) {

@@ -6,6 +6,7 @@ import type {
   ToolExecutionResult,
 } from '../packages/core/src/browser.js';
 import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
+import { SubagentCoordinator } from '../packages/core/src/runtime/SubagentCoordinator.js';
 import { LocodeArtifactService } from '../packages/locode-mcp/src/artifactService.js';
 import { readCanonicalApiMetadata } from '../packages/locode-mcp/src/apiDocumentation.js';
 import { gatewayDocumentToDraftFields } from '../packages/locode-mcp/src/gatewayDraft.js';
@@ -36,6 +37,69 @@ import {
 } from './fixtures/locode-api-writer-pilot.js';
 
 describe('Locode API typed profile', () => {
+  it('keeps the original bounded child cause separate from typed delivery acceptance', async () => {
+    const f = setup();
+    const coordinator = new SubagentCoordinator();
+    const summary = 'Original API finding. '.repeat(1500);
+    const handle = coordinator.start(
+      {
+        traceId: 'trace',
+        rootRunId: 'root',
+        agentType: LOCODE_API_WRITER_AGENT,
+        description: 'API candidate',
+        prompt: 'Report.',
+        cwd: '/workspace',
+        agentBudget: { maxTurns: 16, maxRunMs: 600_000 },
+      },
+      async () => ({
+        status: 'incomplete',
+        summary,
+        errorCode: 'AGENT_MAX_TURNS',
+        stopReason: 'max_turns',
+        blockers: ['Native saving unverified.'],
+      }),
+    );
+    await handle.completion;
+    const context = f.parent(async function* () {
+      yield {
+        type: 'subagent_start',
+        runId: handle.run.runId,
+        agentId: handle.run.agentId,
+        agentType: LOCODE_API_WRITER_AGENT,
+      };
+      yield {
+        type: 'subagent_result',
+        runId: handle.run.runId,
+        agentId: handle.run.agentId,
+        result: summary,
+        state: 'incomplete',
+        errorCode: 'AGENT_MAX_TURNS',
+      };
+      return summary;
+    });
+    context.subagents = coordinator;
+    const response = await execute(f.tools[0]!, { work_order: f.order }, context);
+    expect(response).toMatchObject({
+      isError: true,
+      data: {
+        nativeSaved: false,
+        submitted: false,
+        runtimeAcceptance: 'unverified',
+        subagent: {
+          status: 'incomplete',
+          errorCode: 'AGENT_MAX_TURNS',
+          stopReason: 'max_turns',
+          budget: { maxTurns: 16, maxRunMs: 600_000 },
+          summaryTruncated: true,
+          blockers: ['Native saving unverified.'],
+        },
+      },
+    });
+    expect(response.content.length).toBeLessThanOrEqual(16_000);
+    expect(response.content).toContain('AgentWait');
+    expect(coordinator.list()[0]?.result?.summary).toBe(summary);
+  });
+
   it.each(['delegate', 'submit'] as const)(
     'cancels a pending native-context %s read without late delegation or a local write',
     async (operation) => {

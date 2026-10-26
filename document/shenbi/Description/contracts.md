@@ -1,6 +1,6 @@
 # 开发任务、验收与恢复契约
 
-所属领域：shenbi。状态：当前源码合同。更新日期/代码核验：2026-10-25 工作区；实际加载和业务验收见 [本批进度](../process/promote/progress.md)。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
+所属领域：shenbi。状态：当前源码合同。更新日期/代码核验：2026-10-26 工作区；实际加载和业务验收见 [本批进度](../process/promote/progress.md)。真源：[共享 Runtime](../../../locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts)、[Mini](../../../locode-www/packages/agent-pi/README.md)、[批次测试](../../../locode-www/vendor/claude-lib/test)。
 
 ## 当前任务与真实目标
 
@@ -85,7 +85,11 @@ API/Page 的 `context/read_target/submit/validate/diff` 只对持有对应原生
 
 子代理不再委派下一层；父代理负责规划、写入测试、合并冲突和最终交付，不强制每项工作运行三类。子代理结束、零问题、结构通过均不代替父代理对业务结果的判断。旧 explore/review/test/writer 执行别名已删除；历史用户模型偏好仍保留，无歧义时投影到新角色，有冲突时继承主模型并在界面显示历史值，显式选择优先。
 
-协调器保留完整 `run.result`，列表、等待与后台完成通知只投影有界预览，并标明摘要截断或省略条目。父代理按提示使用 `AgentWait` 的 `run_ids`、`result_offset`、`result_limit` 续读同一报告，偏移和长度均按 Unicode 码点计数；分页只读取当前活跃根任务中的一个已结束子任务，不重新委派，也不保证刷新或重启后的恢复。原始结果与使用量、指标不因预览预算而裁剪；单页按实际模型结果预算缩小，预算不足时明确报错。
+目录与模型可见的角色列表从同一预算解析取得默认值；协调器用相同规则决定实际执行预算，并在run/result记录默认、有效值与显式覆盖。内置分析/实现/核验默认8/16/12轮，宿主默认10分钟执行预算；自定义定义与显式请求按原优先级生效，许可等待按既有规则暂停执行计时。透明化不增加额度、不把到限当完成。
+
+协调器保留完整 `run.result`；前台Agent、后台完成通知、List/Wait共用必要结果投影，展示状态、原错误/停止原因、预算、文件变化与阻塞等已有事实，长内容明确标记省略或截断。`filesChanged`只说明已记录的文件活动，不等于原生保存或业务通过。前台结构结果使用统一的`summary`，不再另存同义`result`文本字段。
+
+父代理按提示使用 `AgentWait` 的 `run_ids`、`result_offset`、`result_limit` 续读同一结果；`result_field` 默认`summary`，也可选择已存的证据、文件变化、测试、阻塞及下一步等数组字段。摘要按原文、结构字段按JSON文本分页，统一使用Unicode码点偏移，不另建条目游标或结果存储。分页只读当前活跃根任务中的一个已结束子任务，不重新委派，也不保证刷新或重启后的恢复。原始结果与使用量、指标不因预览预算而裁剪；单页按实际模型结果预算缩小，预算不足时明确报错。
 
 原生 `mcp__locode_file__problems` 可在 scoped 只读 workspace 中通过中立 `resolveFileIdentity` 定位目标，不暴露原 workspace 的写方法。报告可能来自已存正文或未保存工作副本；`source:saved` 仅表示编辑器正文无未保存修改，不证明后台同步或独立原生读回。需同一 reportVersion 从 offset 0 消费全部页才能称完整列表。父代理协调打开/激活，避免并行争抢导航。报告 advisory、非保存/发布 gate；reportVersion 不是 CAS，零问题不证明保存或业务成功。完整合同归 [宿主诊断](../../frontend/Description/contracts.md)。
 

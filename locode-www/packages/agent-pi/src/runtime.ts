@@ -76,6 +76,8 @@ import {
   recordSubagentFileActivity,
   resolveWorkspaceWriterScopes,
   subagentDelegationGuidance,
+  projectAgentDefinitions,
+  formatAgentDefinitions,
   toolAllowedForWorkspaceCapabilities,
   toolInputRejectionMessage,
   hasSkillInstructions,
@@ -305,14 +307,7 @@ export class PiAgentRuntime implements AgentRuntime {
 
   async listAgents(cwd = this.options.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
     if (this.options.subagents?.enabled === false) return [];
-    return (await this.loadAgents(cwd)).map((agent) => ({
-      name: agent.name,
-      description: agent.description,
-      source: agent.source,
-      tools: agent.tools,
-      access: agent.access,
-      model: agent.roleModel ?? agent.model,
-    }));
+    return projectAgentDefinitions(await this.loadAgents(cwd), this.options.subagents?.maxRunMs);
   }
 
   async listSkills(cwd = this.options.adapters.workspace.cwd()): Promise<SkillDefinitionView[]> {
@@ -2115,8 +2110,11 @@ export class PiAgentSession implements AgentSession {
         referencedPaths: input.referencedPaths,
         contextSummary: input.contextSummary,
         model: modelResolution.model,
-        maxTurns: input.maxTurns ?? definition.maxTurns,
-        maxRunMs: definition.maxRunMs,
+        ...(input.maxTurns !== undefined ? { maxTurns: input.maxTurns } : {}),
+        agentBudget: {
+          ...(definition.maxTurns !== undefined ? { maxTurns: definition.maxTurns } : {}),
+          ...(definition.maxRunMs !== undefined ? { maxRunMs: definition.maxRunMs } : {}),
+        },
         depth,
         background: input.runInBackground,
         parentToolUseId: input.parentToolUseId ?? parentToolUseId,
@@ -2722,7 +2720,7 @@ export class PiAgentSession implements AgentSession {
         : '- No Skills are currently available.';
     const hasAgentTool = tools.some((tool) => tool.name === 'Agent');
     const agentCatalog = hasAgentTool
-      ? this.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n')
+      ? formatAgentDefinitions(this.agents, this.runtimeOptions.subagents?.maxRunMs)
       : '';
     return [
       this.baseSystemPrompt ??

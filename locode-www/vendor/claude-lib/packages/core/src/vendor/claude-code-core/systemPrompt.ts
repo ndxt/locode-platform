@@ -2,7 +2,10 @@ import type { AgentDefinition } from '../../protocol/agents.js';
 import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
-import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
+import {
+  formatAgentDefinitions,
+  subagentDelegationGuidance,
+} from '../../runtime/subagentDelegation.js';
 import { batchSummary, selectBatchTargets } from '../../runtime/batchProgress.js';
 import type {
   ResolvedPlanModeRuntimeOptions,
@@ -27,7 +30,7 @@ export function buildSystemPrompt(input: {
     ? 'Subagents are disabled for this session.'
     : input.agents.length === 0
       ? 'No sub-agents are configured.'
-      : input.agents.map((agent) => `- ${agent.name}: ${agent.description}`).join('\n');
+      : formatAgentDefinitions(input.agents, input.subagents?.maxRunMs);
   const skills = buildSkillListing(input.skills);
   const batch = selectBatchTargets(input.appState?.batchProgress, input.batchTargets ?? new Set());
 

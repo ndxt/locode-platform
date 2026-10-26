@@ -7,6 +7,7 @@ import type {
   WorkspaceTextFile,
 } from '../packages/core/src/browser.js';
 import { admitRuntimeToolCall } from '../packages/core/src/browser.js';
+import { SubagentCoordinator } from '../packages/core/src/runtime/SubagentCoordinator.js';
 import { describe, expect, it, vi } from 'vitest';
 import { validateDocument } from '../../../packages/schema/validation';
 import {
@@ -23,6 +24,76 @@ import {
 } from '../packages/locode-bridge/src/locodePageRuntimeTools.js';
 
 describe('Locode page writer agent', () => {
+  it('returns a bounded original child report without turning incomplete output into accepted delivery', async () => {
+    const coordinator = new SubagentCoordinator();
+    const summary = 'Original child finding. '.repeat(1400);
+    const handle = coordinator.start(
+      {
+        traceId: 'trace',
+        rootRunId: 'root',
+        agentType: LOCODE_PAGE_WRITER_AGENT,
+        description: 'Page candidate',
+        prompt: 'Report.',
+        cwd: '/workspace',
+        agentBudget: { maxTurns: 16, maxRunMs: 600_000 },
+      },
+      async () => ({
+        status: 'incomplete',
+        summary,
+        errorCode: 'AGENT_MAX_TURNS',
+        stopReason: 'max_turns',
+        filesChanged: ['/workspace/page.page.json'],
+        blockers: ['Native acceptance unverified.'],
+      }),
+    );
+    await handle.completion;
+    const delegate = createLocodePageRuntimeToolFactory()
+      .createTools(undefined)
+      .find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const response = await runTool(
+      delegate,
+      { work_order: pageWorkOrder(), run_in_background: false },
+      {
+        subagents: coordinator,
+        runSubagent: async function* () {
+          yield {
+            type: 'subagent_start',
+            runId: handle.run.runId,
+            agentId: handle.run.agentId,
+            agentType: LOCODE_PAGE_WRITER_AGENT,
+          };
+          yield {
+            type: 'subagent_result',
+            runId: handle.run.runId,
+            agentId: handle.run.agentId,
+            result: summary,
+            state: 'incomplete',
+            errorCode: 'AGENT_MAX_TURNS',
+          };
+          return summary;
+        },
+      },
+    );
+    expect(response).toMatchObject({
+      isError: true,
+      data: {
+        status: 'failed',
+        subagent: {
+          status: 'incomplete',
+          errorCode: 'AGENT_MAX_TURNS',
+          stopReason: 'max_turns',
+          budget: { maxTurns: 16, maxRunMs: 600_000 },
+          summaryTruncated: true,
+          filesChanged: ['/workspace/page.page.json'],
+          blockers: ['Native acceptance unverified.'],
+        },
+      },
+    });
+    expect(response.content.length).toBeLessThanOrEqual(16_000);
+    expect(response.content).toContain('AgentWait');
+    expect(coordinator.list()[0]?.result?.summary).toBe(summary);
+  });
+
   it.each(['completed', 'canceled', 'interrupted'] as const)(
     'releases a background binding on its real %s event',
     async (state) => {
@@ -36,6 +107,7 @@ describe('Locode page writer agent', () => {
         { work_order: pageWorkOrder(), run_in_background: true },
         {
           subagents: {
+            list: () => [],
             subscribe(listener) {
               notify = listener;
               return unsubscribe;

@@ -783,9 +783,6 @@
   "是否将 HTTP 请求参数整体追加到 SQL 参数 Map，默认false；建议显式配置 queryParams": [
     "gateway/Gateway.SqlQuery#props/isAppendRequestParams/description"
   ],
-  "SQL 查询参数 Map。key 包含条件/片段源参数和直接绑定参数，例如 userName/status/pageNo/pageSize；value/template 可从 __request_params 映射。预处理别名 userNameLike 由翻译生成，不再配置同名值，避免最终合并冲突。仅配置别名会使读取源 key 的条件失效。分页 SQL 当前需显式提供 pageNo/pageSize。": [
-    "gateway/Gateway.SqlQuery#props/queryParams/description"
-  ],
   "参数名": [
     "gateway/Gateway.SqlQuery#props/queryParams/setter/keyLabel",
     "gateway/Gateway.Query#props/mapTableHorizontalExample/setter/keyLabel",
@@ -824,12 +821,6 @@
   ],
   "是否按分页查询，默认false": [
     "gateway/Gateway.SqlQuery#props/isPaging/description"
-  ],
-  "页码，默认1；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageNo": [
-    "gateway/Gateway.SqlQuery#props/pageNo/description"
-  ],
-  "每页数量，默认20；当前 SQL query 后台分页读取最终参数 Map，生成配置时也要写 queryParams.pageSize": [
-    "gateway/Gateway.SqlQuery#props/pageSize/description"
   ],
   "是否返回分页数据，仅分页查询时有效，默认false": [
     "gateway/Gateway.SqlQuery#props/isReturnPageInfo/description"
@@ -2742,8 +2733,7 @@
     "gateway/Gateway.SubmitFlow#props/unitCode/description"
   ],
   "创建人员，必填": [
-    "gateway/Gateway.CreateFlow#props/userCode/description",
-    "gateway/Gateway.SubmitFlow#props/userCode/description"
+    "gateway/Gateway.CreateFlow#props/userCode/description"
   ],
   "流程变量": [
     "gateway/Gateway.CreateFlow#props/variables/description",

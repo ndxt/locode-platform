@@ -12,13 +12,13 @@
 ```powershell
 pnpm install --no-frozen-lockfile
 pnpm -r build
-pnpm -r --workspace-concurrency=1 check
+pnpm check
 pnpm check:browser
 pnpm test:exports
 pnpm test
 ```
 
-当前部分 `check` 和导出检查会重建共享依赖并清空旧产物。递归检查使用单包并发，
+当前部分 `check` 和导出检查会重建共享依赖并清空旧产物。`pnpm check` 已将递归检查设为单包并发，
 构建、导出检查与测试顺序执行，避免在另一进程读取依赖时清空 `dist`。
 
 ## Locode 集成严格检查
@@ -29,6 +29,12 @@ pnpm test
 包自身的常规 `check` / `check:browser` / `build` 与这个集成检查分别运行和报告。
 修复可选字段时按字段合同处理省略与显式清空；可变账本和 stage 的 `undefined` 槽位必须保留
 已有对象键存在性、结构克隆与指纹语义。原生回读正文缺失仍返回实际结构校验诊断。
+
+## 子代理预算与结果
+
+Max/Mini 的角色目录与协调器使用同一预算解析；目录显示默认值，run/result 的 `budget` 记录实际值、默认值和显式覆盖。许可等待仍按原规则暂停执行计时，不把预算到限当作任务完成。
+
+前台 Agent、后台通知、AgentList/AgentWait 共用有界预览，保留原状态、错误和文件活动；专用 API/Page 委派保留各自交付语义并附同一预览，不重复复制全文。被省略的结构字段可通过 AgentWait 的 `result_field` 从原结果续读，摘要和 JSON 文本统一按 Unicode 码点分页，不重新委派或新建存储。完整合同见 [子代理协议](packages/core/src/protocol/subagents.ts)；文件变化不证明原生保存或业务验收。
 
 ## 入口拆分
 
@@ -411,7 +417,7 @@ for await (const event of session.send('/plan 先阅读代码并制定修改计�
 }
 ```
 
-`/plan` 使用的计划文件也会走同一个 `WorkspaceAdapter.writeTextAtomic`，默认路径为 `.agent-runtime/plans/<sessionId>.md`。测试夹具 [test/browserHarness.ts](D:/Code/agents/claude-lib/test/browserHarness.ts) 提供了一个完整的内存 workspace 示例，可作为浏览器宿主实现的参考。
+`/plan` 使用的计划文件也会走同一个 `WorkspaceAdapter.writeTextAtomic`，默认路径为 `.agent-runtime/plans/<sessionId>.md`。测试夹具 [test/browserHarness.ts](test/browserHarness.ts) 提供了一个完整的内存 workspace 示例，可作为浏览器宿主实现的参考。
 
 ## 最小聊天集成
 
@@ -511,7 +517,7 @@ AGENT_MAX_TURNS=80
 然后运行：
 
 ```powershell
-pnpm run example:basic -- --cwd C:\path\to\workspace
+pnpm run example:basic --cwd C:\path\to\workspace
 ```
 
 CLI 启动后，在聊天窗口输入创建项目的提示词。例如：
@@ -527,9 +533,9 @@ CLI 启动后，在聊天窗口输入创建项目的提示词。例如：
 也可以通过命令行切换供应商或模型：
 
 ```powershell
-pnpm run example:basic -- --provider qwen --model qwen3.6-plus
-pnpm run example:basic -- --model qwen3.5-plus
-pnpm run example:basic -- --max-turns 120
+pnpm run example:basic --provider qwen --model qwen3.6-plus
+pnpm run example:basic --model qwen3.5-plus
+pnpm run example:basic --max-turns 120
 ```
 
 选择结果会保存到 `.agent-runtime.local.json`，该文件已被 git 忽略。后续运行会复用该供应商和模型，除非再次传入其他 `--provider` 或 `--model`。如果只想临时运行一次，可使用 `--no-save-selection`。
@@ -539,10 +545,10 @@ pnpm run example:basic -- --max-turns 120
 示例默认将可恢复会话存储在 `./.agent-runtime/sessions` 下。再次运行 `pnpm run example:basic` 时，会恢复所选工作区的最新会话。如需显式控制，可使用以下参数：
 
 ```powershell
-pnpm run example:basic -- --list-sessions
-pnpm run example:basic -- --new-session
-pnpm run example:basic -- --resume session_...
-pnpm run example:basic -- --session-store C:\path\to\sessions
+pnpm run example:basic --list-sessions
+pnpm run example:basic --new-session
+pnpm run example:basic --resume session_...
+pnpm run example:basic --session-store C:\path\to\sessions
 ```
 
 旧版 `OPENAI_*` 变量仍可作为回退配置：
@@ -595,7 +601,7 @@ Read 仅支持实际已声明只读、无 Skill availability provider、具明�
 不据此声称覆盖整个历史会话的所有三次无变化情形。判定快照仅在本次发送内存中存在，
 不写入 transcript、trace 或持久 metadata，也不替代宿主对连续无进展的观察与停止。
 
-执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
+执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 
 如果助手表示将检查文件，但没有出现 `[tool]` 行，说明供应商没有返回 OpenAI `tool_calls`。请在 `.env.local` 中设置 `MODEL_DEBUG=1` 并重新运行示例；调试输出会为每个流式片段打印 `toolCallCount` 和 `finishReason`。真正的 Agent 循环需要支持 Chat Completions 函数调用的模型/供应商组合。
 
@@ -615,9 +621,9 @@ Read 仅支持实际已声明只读、无 Skill availability provider、具明�
 
 ```powershell
 pnpm run logs
-pnpm run logs -- --text
-pnpm run logs -- --raw --type model_input,model_output
-pnpm run logs -- --file C:\path\to\basic-chat.jsonl
+pnpm run logs --text
+pnpm run logs --raw --type model_input,model_output
+pnpm run logs --file C:\path\to\basic-chat.jsonl
 ```
 
 每个用户回合都会在 `turn_end` / `turn_error` 中记录 `durationMs`。CLI 会在最终的 `[log:complete]` 或 `[log:error]` 行打印该值，`pnpm run logs` 会将其显示为 `elapsed=...`。

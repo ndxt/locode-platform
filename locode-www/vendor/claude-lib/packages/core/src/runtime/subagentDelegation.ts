@@ -1,3 +1,5 @@
+import type { AgentDefinition, AgentDefinitionView } from '../protocol/agents.js';
+import { resolveSubagentBudget } from './SubagentCoordinator.js';
 import type { SubagentRuntimeOptions } from './types.js';
 
 export function subagentDelegationGuidance(
@@ -15,4 +17,41 @@ export function subagentDelegationGuidance(
     ].join(' ');
   }
   return 'Use sub-agents proactively only when independent bounded work reduces main-context noise or latency.';
+}
+
+export function projectAgentDefinitions(
+  agents: AgentDefinition[],
+  runtimeMaxRunMs?: number,
+): AgentDefinitionView[] {
+  return agents.map((agent) => ({
+    name: agent.name,
+    description: agent.description,
+    ...(agent.source !== undefined ? { source: agent.source } : {}),
+    ...(agent.tools !== undefined ? { tools: agent.tools } : {}),
+    ...(agent.access !== undefined ? { access: agent.access } : {}),
+    ...((agent.roleModel ?? agent.model) !== undefined
+      ? { model: agent.roleModel ?? agent.model }
+      : {}),
+    budget: resolveSubagentBudget(agent, runtimeMaxRunMs),
+  }));
+}
+
+export function formatAgentDefinitions(
+  agents: AgentDefinition[],
+  runtimeMaxRunMs?: number,
+): string {
+  return projectAgentDefinitions(agents, runtimeMaxRunMs)
+    .map(
+      (agent) =>
+        '- ' +
+        agent.name +
+        ': ' +
+        agent.description +
+        ' [Default budget: ' +
+        agent.budget!.maxTurns +
+        ' model turns; ' +
+        agent.budget!.maxRunMs +
+        'ms execution excluding permission waiting. Agent.maxTurns can override turns.]',
+    )
+    .join('\n');
 }

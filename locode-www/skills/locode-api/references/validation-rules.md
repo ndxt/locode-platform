@@ -134,8 +134,8 @@ list of machine-enforced rules. Follow the selected current component/node/actio
   as `node_query_stock.stockId`. JS `scriptText` helpers that read SQL node result objects should
   tolerate both converted camelCase and raw SQL/Oracle aliases such as `stockNum`, `stock_num`, and
   `STOCK_NUM`.
-- Paged SQL query nodes must expose `pageNo` and `pageSize` in the final SQL parameter map. Generated
-  examples should bind them explicitly as `queryParams.pageNo` and `queryParams.pageSize`.
+- Paged SQL query nodes can bind `pageNo` and `pageSize` at the top level or in `queryParams`.
+  See [SQL query base](recipes/sql-query-base.md) for precedence and defaults; no duplicate binding is required.
 - Default SQL query output is an array. Branch/detail references must use `node_sql.size`,
   `${node_sql[0].fieldName}`, or `node_sql.objList` for page-info results; direct `node_sql.fieldName`
   is valid only with `firstRowAsObject: true`.
