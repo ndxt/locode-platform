@@ -577,6 +577,12 @@ export function AdminSystemUserView({
   const [selectedUser, setSelectedUser] = useState<AdminSystemUserRow | null>(null);
   const [userDraft, setUserDraft] = useState<AdminSystemUserEditingDraft | null>(null);
   const [userUnits, setUserUnits] = useState<AdminSystemUserUnitRow[]>([]);
+  const [unitSearch, setUnitSearch] = useState('');
+  const [unitSearchDraft, setUnitSearchDraft] = useState('');
+  useEffect(() => {
+    setUnitSearch('');
+    setUnitSearchDraft('');
+  }, [selectedUser?.userCode]);
   const [userRoles, setUserRoles] = useState<AdminSystemUserRoleRow[]>([]);
   const [relationTab, setRelationTab] = useState('userUnits');
   const [relationLoading, setRelationLoading] = useState(false);
@@ -1405,9 +1411,19 @@ export function AdminSystemUserView({
   }, [locale, editingUnitKey, userUnits]);
 
   const unitDragDisabled = useMemo(
-    () => Boolean(editingUnitKey) || userUnits.length < 2,
-    [locale, editingUnitKey, userUnits.length],
+    () => Boolean(editingUnitKey) || Boolean(unitSearch.trim()) || userUnits.length < 2,
+    [locale, editingUnitKey, unitSearch, userUnits.length],
   );
+
+  const filteredUnitRows = useMemo(() => {
+    const keyword = unitSearch.trim().toLocaleLowerCase();
+    return unitRows.filter(
+      (row) =>
+        row.key === editingUnitKey ||
+        !keyword ||
+        (row.unitName ?? '').toLocaleLowerCase().includes(keyword),
+    );
+  }, [unitRows, unitSearch, editingUnitKey]);
 
   const unitDragSensors = useSensors(
     useSensor(PointerSensor, {
@@ -1958,25 +1974,63 @@ export function AdminSystemUserView({
             {adminText('saveOrCancelTheUserEditBeforeManagingUserOrganizations')}
           </div>
         ) : (
-          <DndContext
-            sensors={unitDragSensors}
-            collisionDetection={closestCenter}
-            onDragEnd={handleUnitDragEnd}
-          >
-            <Table<AdminSystemUserUnitRow>
-              className="admin-table--compact"
-              size="small"
-              rowKey="key"
-              columns={unitColumns}
-              dataSource={unitRows}
-              loading={relationLoading}
-              pagination={false}
-              tableLayout="fixed"
-              scroll={{ y: '100%' }}
-              {...(unitTableComponents ? { components: unitTableComponents } : {})}
-              locale={{ emptyText: adminText('thisUserHasNoOrganizationRelations') }}
-            />
-          </DndContext>
+          <>
+            <div className="admin-params-list">
+              <Input
+                allowClear
+                size="small"
+                prefix={<Search size={14} />}
+                placeholder={adminText('searchOrganizationName')}
+                aria-label={adminText('searchOrganizationName')}
+                value={unitSearchDraft}
+                disabled={Boolean(editingUnitKey)}
+                onChange={(event) => setUnitSearchDraft(getAdminInputEventValue(event))}
+                onPressEnter={() => setUnitSearch(unitSearchDraft)}
+              />
+              <div className="admin-params__actions">
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<Search size={14} />}
+                  disabled={Boolean(editingUnitKey)}
+                  onClick={() => setUnitSearch(unitSearchDraft)}
+                >
+                  {adminText('search')}
+                </Button>
+                <Button
+                  size="small"
+                  className="admin-icon-button"
+                  icon={<RotateCcw size={14} />}
+                  disabled={Boolean(editingUnitKey)}
+                  onClick={() => {
+                    setUnitSearchDraft('');
+                    setUnitSearch('');
+                  }}
+                >
+                  {adminText('reset')}
+                </Button>
+              </div>
+            </div>
+            <DndContext
+              sensors={unitDragSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleUnitDragEnd}
+            >
+              <Table<AdminSystemUserUnitRow>
+                className="admin-table--compact"
+                size="small"
+                rowKey="key"
+                columns={unitColumns}
+                dataSource={filteredUnitRows}
+                loading={relationLoading}
+                pagination={false}
+                tableLayout="fixed"
+                scroll={{ y: '100%' }}
+                {...(unitTableComponents ? { components: unitTableComponents } : {})}
+                locale={{ emptyText: adminText('thisUserHasNoOrganizationRelations') }}
+              />
+            </DndContext>
+          </>
         ),
       },
       {
@@ -2012,6 +2066,10 @@ export function AdminSystemUserView({
       unitColumns,
       unitDragSensors,
       unitRows,
+      filteredUnitRows,
+      unitSearch,
+      unitSearchDraft,
+      editingUnitKey,
       unitTableComponents,
     ],
   );
