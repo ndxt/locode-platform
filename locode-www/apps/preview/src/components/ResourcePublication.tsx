@@ -349,6 +349,7 @@ export function ResourcePublicationPanel({
   const [edited, setEdited] = useState(false);
   const [kind, setKind] = useState('all');
   const [query, setQuery] = useState('');
+  const [showProgress, setShowProgress] = useState(false);
   const [detail, setDetail] = useState<{
     name: string;
     message?: string | undefined;
@@ -381,6 +382,22 @@ export function ResourcePublicationPanel({
   const finished = completed.filter((result) =>
     ['success', 'skipped', 'failed'].includes(result.phase),
   ).length;
+  const total = completed.length;
+  useEffect(() => {
+    if (!open || total === 0 || (!busy && finished < total)) {
+      setShowProgress(false);
+      return;
+    }
+    if (busy) {
+      // Other resource operations also set busy; don't replay an old completed batch.
+      if (finished < total) setShowProgress(true);
+      return;
+    }
+    if (!showProgress) return;
+    // Keep the final render mounted long enough for Progress to animate to 100%.
+    const timeout = window.setTimeout(() => setShowProgress(false), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [open, busy, finished, total, showProgress]);
   const visible = targets
     .filter(
       (target) =>
@@ -461,13 +478,13 @@ export function ResourcePublicationPanel({
               />
             </span>
             <div className="publication-footer-progress">
-              {busy && completed.length > 0 ? (
+              {showProgress && total > 0 ? (
                 <Progress
-                  percent={Math.round((finished / completed.length) * 100)}
-                  status="active"
+                  percent={Math.round((finished / total) * 100)}
+                  status={busy ? 'active' : 'normal'}
                   aria-label={previewText('publicationProgress', {
                     done: finished,
-                    total: completed.length,
+                    total,
                   })}
                 />
               ) : null}

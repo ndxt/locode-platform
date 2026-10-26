@@ -59,13 +59,15 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await i18n.changeLanguage('zh-CN');
 });
 
 describe('page publication controls', () => {
-  it('shows live batch progress only while publishing', () => {
+  it('reaches 100% when the last result ends publishing and hides after a short pause', () => {
+    vi.useFakeTimers();
     const props = {
       open: true,
       targets: [target('页面一'), target('页面二')],
@@ -79,9 +81,7 @@ describe('page publication controls', () => {
       'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
       'page:页面二': { resourceId: '页面二', fileType: 'page', phase: 'queued' },
     } as const;
-    const { rerender } = render(
-      <ResourcePublicationPanel {...props} busy={false} results={{}} />,
-    );
+    const { rerender } = render(<ResourcePublicationPanel {...props} busy={false} results={{}} />);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
     rerender(<ResourcePublicationPanel {...props} busy results={queued} />);
     expect(screen.getByRole('progressbar', { name: '发布中 0/2' })).toHaveAttribute(
@@ -101,12 +101,75 @@ describe('page publication controls', () => {
       ...halfway,
       'page:页面二': { ...queued['page:页面二'], phase: 'failed' as const },
     };
-    rerender(<ResourcePublicationPanel {...props} busy results={done} />);
+    rerender(<ResourcePublicationPanel {...props} busy={false} results={done} />);
     expect(screen.getByRole('progressbar', { name: '发布中 2/2' })).toHaveAttribute(
       'aria-valuenow',
       '100',
     );
+    act(() => vi.advanceTimersByTime(1999));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+
+    // Saving/previewing another resource must not replay the completed batch.
+    rerender(<ResourcePublicationPanel {...props} busy results={done} />);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('keeps a new batch visible when the previous completion timer expires', () => {
+    vi.useFakeTimers();
+    const props = {
+      open: true,
+      targets: [target('页面一')],
+      dirtyIds: new Set<string>(),
+      loading: false,
+      onClose: vi.fn(),
+      onRefresh: vi.fn(),
+      onPublish: vi.fn(),
+    };
+    const queued = {
+      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
+    } as const;
+    const done = {
+      'page:页面一': { ...queued['page:页面一'], phase: 'skipped' as const },
+    };
+    const { rerender } = render(<ResourcePublicationPanel {...props} busy results={queued} />);
     rerender(<ResourcePublicationPanel {...props} busy={false} results={done} />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    act(() => vi.advanceTimersByTime(500));
+    rerender(<ResourcePublicationPanel {...props} busy results={queued} />);
+    act(() => vi.advanceTimersByTime(2000));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '0');
+    rerender(<ResourcePublicationPanel {...props} busy={false} results={done} />);
+    act(() => vi.advanceTimersByTime(1999));
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  });
+
+  it('does not replay completed progress when reopening the panel', () => {
+    vi.useFakeTimers();
+    const props = {
+      targets: [target('页面一')],
+      dirtyIds: new Set<string>(),
+      loading: false,
+      onClose: vi.fn(),
+      onRefresh: vi.fn(),
+      onPublish: vi.fn(),
+    };
+    const queued = {
+      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
+    } as const;
+    const done = {
+      'page:页面一': { ...queued['page:页面一'], phase: 'success' as const },
+    };
+    const { rerender } = render(<ResourcePublicationPanel {...props} open busy results={queued} />);
+    rerender(<ResourcePublicationPanel {...props} open busy={false} results={done} />);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '100');
+    rerender(<ResourcePublicationPanel {...props} open={false} busy={false} results={done} />);
+    rerender(<ResourcePublicationPanel {...props} open busy={false} results={done} />);
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(2000));
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 
