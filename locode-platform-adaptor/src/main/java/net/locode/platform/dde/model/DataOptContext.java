@@ -39,6 +39,8 @@ public class DataOptContext {
     private String transactionErrorPolicy;
     private CallApiLog callApiLog;
     private String debugId;
+    /** True only after a real node/step debugger breakpoint stops this invocation. */
+    private boolean debugBreakpointReached;
     private IOptApiInfo optApiInfo;
     private Integer logLevel;
     /** Server-captured HTTP audit address; independent of a persisted browser login. */

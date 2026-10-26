@@ -222,8 +222,8 @@ class BizOptFlowLoopLimitTest {
         DataOptResult result = engine.run(flow(forEach(2), null), context);
         Assertions.assertFalse(result.hasErrors());
         Assertions.assertEquals(List.of("first"), visited);
-        // Preserve the existing debug loop-exit behavior while stopping later body iterations.
-        Assertions.assertEquals(1, afterCount.get());
+        // A real breakpoint must not enqueue the loop continuation after the snapshot.
+        Assertions.assertEquals(0, afterCount.get());
     }
 
     private void assertSuccess(JSONObject config, List<?> expected) throws Exception {
