@@ -62,18 +62,13 @@ public class PersonalSettingManagerImpl implements PersonalSettingManager {
 
     @Override
     public void saveUserAppSetUp(String userCode, String applicationId, JSONObject userSetUp) {
-        ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
-        if (applicationInfo == null) {
-            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_exist", applicationId));
-        }
-        /* 这个地方不做权限检查，仅检查用户是否登录就可以
-        if(!ConstValueRepo.LOCODE_APPLICATION_ID.equals(applicationId)){
-            //SecurityMetadata.isTenantUser(applicationInfo.getTopUnit(), userCode)；
-            Set<String> userApps = SecurityMetadata.getUserAppsByTopUnit(applicationInfo.getTopUnit(), userCode);
-            if (userApps == null || !userApps.contains(applicationId)) {
-                throw new ObjectException(I18nSupport.getMessage("error.403.no_dev_power", applicationInfo.getTopUnit()));
+        // The platform's personal preferences use a reserved namespace, not a business application.
+        if (!ConstValueRepo.LOCODE_APPLICATION_ID.equals(applicationId)) {
+            ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
+            if (applicationInfo == null) {
+                throw new ObjectException(I18nSupport.getMessage("error.604.application_not_exist", applicationId));
             }
-        }*/
+        }
         userAppSetUpDao.saveUserAppSetUp(userCode, applicationId, userSetUp);
     }
 
