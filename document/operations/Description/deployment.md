@@ -42,6 +42,14 @@ Retry a failed upload using an already-built local image:
 original version when retrying. `-NoPush` builds only; `-SkipDockerLogin` reuses
 existing Docker credentials. Maven builds follow the project's test settings.
 
+## cloud 前端与 Agent Skills 发布
+
+使用 `pnpm publish:cloud` 发布前，在不提交的 `.env.local` 中设置 `LOCODE_CLOUD_SSH_PASSWORD`，与现有 cloud 发布账号保持一致。可选的 `LOCODE_CLOUD_SSH_HOST`、`LOCODE_CLOUD_SSH_USER`、`LOCODE_CLOUD_AGENT_ROOT` 用于覆盖目标；默认沿用现有 cloud 主机和 `shenbi-api` 服务目录。
+
+上传脚本先检查同步配置，再上传网页和 Agent API；重启前执行 `pnpm sync:cloud:agent-skills`。该步骤从 canonical Skills 生成准确文件集，包含当前 `skills/AGENTS.md`，暂存并核对全部 Skill 摘要后整体替换受管 `skills` 目录。旧目录和历史产品 ZIP 留在服务目录的 `.skills-backups/`，不会被活动 Skills 发现。未知自定义技能目录会阻止切换；切换后的校验失败恢复原目录，不直接删除用户内容。
+
+`node scripts/sync-cloud-agent-skills.mjs --dry-run` 仅生成并检查本地同步材料；`--preflight` 额外检查私密连接配置，但不连接服务器。完成后必须核对云端 Skills 与资源列表及网页实际提示，不能把文件覆盖上传成功当作旧指引已经移除。
+
 ## KubeSphere deployment (explicit opt-in)
 
 Sessions and MCP personal access tokens use Redis by default, including the
