@@ -238,6 +238,23 @@ export function createWorkspaceFilesHostAdapter(
 function renderWorkspaceFileNodeMeta(
   node: Parameters<NonNullable<FileExplorerProps['renderNodeMeta']>>[0],
 ) {
+  if (node.type === 'directory') {
+    const states = new Set<NonNullable<typeof node.syncStatus>>();
+    const collect = (current: typeof node) => {
+      if (current.syncStatus && !['clean', 'metadata-only'].includes(current.syncStatus)) {
+        states.add(current.syncStatus);
+      }
+      current.children?.forEach(collect);
+    };
+    collect(node);
+    return states.size ? (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        {[...states].sort().map((status) => (
+          <WorkspaceSyncBadge key={status} status={status} dot />
+        ))}
+      </span>
+    ) : null;
+  }
   const swagger = node.fileType === 'api' && node.hasSwaggerDoc ? <SwaggerFileBadge /> : null;
   const sync = node.syncStatus ? <WorkspaceSyncBadge status={node.syncStatus} /> : null;
   return swagger || sync ? (
@@ -250,8 +267,10 @@ function renderWorkspaceFileNodeMeta(
 
 function WorkspaceSyncBadge({
   status,
+  dot = false,
 }: {
   status: NonNullable<FileExplorerProps['tree'][number]['syncStatus']>;
+  dot?: boolean;
 }) {
   const { t } = useTranslation('editorUi');
   const config =
@@ -278,7 +297,11 @@ function WorkspaceSyncBadge({
       aria-label={config.title}
       style={{ display: 'inline-flex', color: config.color, flexShrink: 0 }}
     >
-      <config.Icon size={12} className={status === 'syncing' ? 'animate-spin' : undefined} />
+      {dot ? (
+        <span style={{ width: 6, height: 6, borderRadius: '50%', backgroundColor: config.color }} />
+      ) : (
+        <config.Icon size={12} className={status === 'syncing' ? 'animate-spin' : undefined} />
+      )}
     </span>
   );
 }

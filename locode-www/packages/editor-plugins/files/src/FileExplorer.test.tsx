@@ -617,6 +617,21 @@ describe('FileExplorer', () => {
     expect(screen.queryByTitle('未保存')).not.toBeInTheDocument();
   });
 
+  it('keeps descendant dirty and host status indicators on a collapsed folder', async () => {
+    renderExplorer({
+      dirtyFileIds: new Set(['file-1']),
+      renderNodeMeta: (node) =>
+        node.type === 'directory' ? <span title="待发布更新">●</span> : null,
+    });
+    const folder = screen.getByText('pages').closest('[data-node-id]')!;
+    expect(await within(folder as HTMLElement).findByTitle('未保存')).toBeInTheDocument();
+    expect(within(folder as HTMLElement).getByTitle('待发布更新')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('pages'));
+    await waitFor(() => expect(screen.queryByText('home')).not.toBeInTheDocument());
+    expect(within(folder as HTMLElement).getByTitle('未保存')).toBeInTheDocument();
+    expect(within(folder as HTMLElement).getByTitle('待发布更新')).toBeInTheDocument();
+  });
+
   it('opens the new-file type dropdown from the toolbar', async () => {
     renderExplorer();
 

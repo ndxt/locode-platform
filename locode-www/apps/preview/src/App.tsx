@@ -23,6 +23,7 @@ import { type PageSchema } from '@shenbi/schema';
 import { useResourcePublication } from './hooks/useResourcePublication';
 import {
   ResourcePublicationBadge,
+  ResourcePublicationFolderBadge,
   ResourcePublicationPanel,
   ResourcePublicationToolbar,
   PublicationEntry,
@@ -3559,6 +3560,9 @@ function PreviewShellAppContent({
     onClearLocalDatabases: handleClearLocalDatabases,
     extraFileNodeMeta: publicationEnabled
       ? (node) => {
+          if (node.type === 'directory') {
+            return <ResourcePublicationFolderBadge node={node} targets={publication.targets} />;
+          }
           if (!isPublishableResourceType(node.fileType)) return null;
           const target = publication.targets.find((item) => item.fileId === node.id);
           return (

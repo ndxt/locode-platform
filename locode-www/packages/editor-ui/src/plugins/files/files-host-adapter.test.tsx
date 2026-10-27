@@ -278,6 +278,39 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.renderNodeMeta).toBe(renderNodeMeta);
   });
 
+  it('aggregates descendant synchronization problems into folder dots without clean indicators', () => {
+    const adapter = createWorkspaceFilesHostAdapter(createWorkspace() as never);
+    const file = (id: string, syncStatus: 'clean' | 'error' | 'pending') => ({
+      id,
+      name: id,
+      type: 'file' as const,
+      path: `/${id}`,
+      syncStatus,
+    });
+    const node = {
+      id: 'folder',
+      name: 'folder',
+      type: 'directory' as const,
+      path: '/folder',
+      children: [
+        file('clean', 'clean'),
+        file('pending', 'pending'),
+        {
+          id: 'nested',
+          name: 'nested',
+          type: 'directory' as const,
+          path: '/folder/nested',
+          children: [file('failed', 'error'), file('also-pending', 'pending')],
+        },
+      ],
+    };
+    render(<>{adapter.explorerProps.renderNodeMeta?.(node)}</>);
+    expect(screen.getAllByTitle('本地修改等待同步')).toHaveLength(1);
+    expect(screen.getByTitle('同步失败，可稍后重试')).toHaveStyle({ color: '#dc2626' });
+    expect(screen.getByTitle('同步失败，可稍后重试').querySelector('svg')).toBeNull();
+    expect(screen.queryByTitle('已同步到后台')).not.toBeInTheDocument();
+  });
+
   it('passes recycle bin props when the workspace supports recycle operations', () => {
     const workspace = {
       ...createWorkspace(),
