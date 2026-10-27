@@ -718,9 +718,14 @@ export function AdminPersonalSettingsView({
   }, [invoke, loginNameForm, notifyError, notifySuccess, profile.userCode, refreshProfile]);
 
   const submitPassword = useCallback(async () => {
-    const values = await passwordForm.validateFields();
+    let values;
+    try {
+      values = await passwordForm.validateFields();
+    } catch {
+      return;
+    }
     const result = await invoke('changePassword', {
-      username: profile.userCode,
+      userCode: profile.userCode,
       password: values.password,
       newPassword: values.newPassword,
       checkCode: values.checkCode,
@@ -732,7 +737,11 @@ export function AdminPersonalSettingsView({
       return;
     }
     notifySuccess(adminText('passwordChanged'));
+    passwordForm.resetFields();
     setPasswordOpen(false);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('locode-auth-required'));
+    }
   }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode, refreshPasswordCaptcha]);
 
   const openBlankOutAccount = useCallback(() => {
