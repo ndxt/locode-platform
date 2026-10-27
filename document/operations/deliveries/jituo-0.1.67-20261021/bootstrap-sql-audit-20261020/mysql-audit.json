@@ -1,0 +1,236 @@
+{
+  "scope": "Disposable MySQL containers only; no existing database changed",
+  "checks": [
+    {
+      "name": "environment_lctn_1",
+      "exit": 0,
+      "stdout": "8.4.11\t1",
+      "stderr": ""
+    },
+    {
+      "name": "CLI_default_charset",
+      "exit": 0,
+      "stdout": "latin1\tlatin1",
+      "stderr": ""
+    },
+    {
+      "name": "original_two_scripts_no_explicit_charset",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1406 (22001) at line 1953: Data too long for column 'FAULT_MESSAGE' at row 1"
+    },
+    {
+      "name": "original_two_scripts_lctn_1",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "ORM_uppercase_user_table_lctn_1",
+      "exit": 0,
+      "stdout": "1",
+      "stderr": ""
+    },
+    {
+      "name": "lowercase_document_table_lctn_1",
+      "exit": 0,
+      "stdout": "0",
+      "stderr": ""
+    },
+    {
+      "name": "original_root_unit_path",
+      "exit": 0,
+      "stdout": "system\tsystem\t0",
+      "stderr": ""
+    },
+    {
+      "name": "original_visible_top_units",
+      "exit": 0,
+      "stdout": "0",
+      "stderr": ""
+    },
+    {
+      "name": "original_missing_release_column",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1054 (42S22) at line 1: Unknown column 'RELEASE_STATE' in 'field list'"
+    },
+    {
+      "name": "original_missing_operation_table",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1146 (42S02) at line 1: Table 'audit_original.f_application_version_operation' doesn't exist"
+    },
+    {
+      "name": "original_missing_import_mapping_table",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1146 (42S02) at line 1: Table 'audit_original.f_application_import_mapping' doesn't exist"
+    },
+    {
+      "name": "repeat_create_tables",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1050 (42S01) at line 3: Table 'f_api_client' already exists"
+    },
+    {
+      "name": "repeat_original_seed",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1062 (23000) at line 8: Duplicate entry 'U0000000' for key 'f_user_info.PRIMARY'"
+    },
+    {
+      "name": "current_split_two_scripts",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "split_missing_reference_counts",
+      "exit": 0,
+      "stdout": "1\t0\t0\t0\t0",
+      "stderr": ""
+    },
+    {
+      "name": "full_manifest_schema",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261002_application_git_config_schema.sql",
+      "exit": 0,
+      "stdout": "git_config\ttext\tYES\tNULL\tutf8mb4\tutf8mb4_0900_ai_ci\nPROJECT_IDENTITY\tchar(22)\tNO\tNULL\tascii\tascii_bin\nGIT_CONFIG_REVISION\tbigint\tNO\t0\tNULL\tNULL\nPROJECT_REVISION\tbigint\tNO\t0\tNULL\tNULL\nGENERATION\tbigint\tNO\t0\tNULL\tNULL\nuk_application_project_identity\t0\tPROJECT_IDENTITY\t1\tNULL",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261002_application_version_operation_schema.sql",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261002_application_import_mapping_schema.sql",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261002_application_release_schema.sql",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261003_module_identity_capacity.sql",
+      "exit": 0,
+      "stdout": "f_module_info\tAPPLICATION_ID\t32\tNO\tNULL\tutf8mb4\tutf8mb4_0900_ai_ci\t归属业务系统",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_20261019_application_project_identity_backfill.sql",
+      "exit": 0,
+      "stdout": "0\t0\t0",
+      "stderr": ""
+    },
+    {
+      "name": "full_manifest_release_column",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "full_manifest_operation_table",
+      "exit": 0,
+      "stdout": "0",
+      "stderr": ""
+    },
+    {
+      "name": "full_manifest_import_mapping_table",
+      "exit": 0,
+      "stdout": "0",
+      "stderr": ""
+    },
+    {
+      "name": "manifest_columns_missing_from_base",
+      "exit": 0,
+      "stdout": "f_application_import_mapping\tMAPPING_ID\nf_application_import_mapping\tTARGET_TOP_UNIT\nf_application_import_mapping\tTARGET_APPLICATION_ID\nf_application_import_mapping\tTARGET_PROJECT_IDENTITY\nf_application_import_mapping\tSOURCE_PROJECT_IDENTITY\nf_application_import_mapping\tOBJECT_KIND\nf_application_import_mapping\tPORTABLE_KEY\nf_application_import_mapping\tSOURCE_KEY_JSON\nf_application_import_mapping\tTARGET_ID\nf_application_import_mapping\tTARGET_KEY_JSON\nf_application_import_mapping\tMAPPING_MODE\nf_application_import_mapping\tLAST_SOURCE_DIGEST\nf_application_import_mapping\tLAST_IMPORTED_TARGET_DIGEST\nf_application_import_mapping\tLAST_OPERATION_ID\nf_application_import_mapping\tCREATE_TIME\nf_application_import_mapping\tLAST_UPDATE_TIME\nf_application_version\tTOP_UNIT\nf_application_version\tPROJECT_IDENTITY\nf_application_version\tFORMAT_VERSION\nf_application_version\tCONTENT_DIGEST\nf_application_version\tREPOSITORY_KEY\nf_application_version\tTAG_NAME\nf_application_version\tTAG_OBJECT_ID\nf_application_version\tRELEASE_STATE\nf_application_version\tOPERATION_ID\nf_application_version\tRELEASE_TIME\nf_application_version_operation\tOPERATION_ID\nf_application_version_operation\tTOP_UNIT\nf_application_version_operation\tAPPLICATION_ID\nf_application_version_operation\tPROJECT_IDENTITY\nf_application_version_operation\tOPERATION_TYPE\nf_application_version_operation\tIDEMPOTENCY_KEY\nf_application_version_operation\tREQUEST_FINGERPRINT\nf_application_version_operation\tOPERATION_STATE\nf_application_version_operation\tOPERATION_PHASE\nf_application_version_operation\tEXPECTED_REVISION\nf_application_version_operation\tEXPECTED_GENERATION\nf_application_version_operation\tEXPECTED_HEAD\nf_application_version_operation\tCONTENT_DIGEST\nf_application_version_operation\tARTIFACT_KEY\nf_application_version_operation\tPROTECTION_ARTIFACT_KEY\nf_application_version_operation\tFROZEN_INPUT_JSON\nf_application_version_operation\tCHECKPOINT_JSON\nf_application_version_operation\tRESULT_JSON\nf_application_version_operation\tERROR_CODE\nf_application_version_operation\tERROR_DETAIL\nf_application_version_operation\tCREATE_TIME\nf_application_version_operation\tLAST_UPDATE_TIME\nf_application_version_operation\tCREATOR\nf_application_version_operation\tLAST_OPERATOR",
+      "stderr": ""
+    },
+    {
+      "name": "rule_parameter_consistency",
+      "mismatches": [
+        {
+          "params": {
+            "param1": {
+              "name": "最小值",
+              "type": "double"
+            },
+            "param2": {
+              "name": "最大值",
+              "type": "double"
+            }
+          },
+          "ruleId": "between",
+          "formula": "checkValue >= param1 and checkValue<=param2",
+          "paramSum": 0
+        },
+        {
+          "params": {
+            "param1": {
+              "name": "数据字典类别代码",
+              "type": "string"
+            }
+          },
+          "ruleId": "isInDictionary",
+          "formula": "inDictionary(checkValue, param1)",
+          "paramSum": 0
+        },
+        {
+          "params": {},
+          "ruleId": "telephone",
+          "formula": "regexMatch( '^1[3-9]\\d(9)$', checkValue)",
+          "paramSum": 1
+        }
+      ]
+    },
+    {
+      "name": "environment_lctn_0",
+      "exit": 0,
+      "stdout": "8.4.11\t0",
+      "stderr": ""
+    },
+    {
+      "name": "original_two_scripts_lctn_0",
+      "exit": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "name": "ORM_uppercase_user_table_lctn_0",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1146 (42S02) at line 1: Table 'audit_original.F_USER_INFO' doesn't exist"
+    },
+    {
+      "name": "lowercase_document_table_lctn_0",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "ERROR 1146 (42S02) at line 1: Table 'audit_original.f_application_document' doesn't exist"
+    }
+  ],
+  "cleanup": [
+    {
+      "container": "locode-sql-audit-de00490f67",
+      "exit": 0,
+      "stdout": "locode-sql-audit-de00490f67",
+      "stderr": ""
+    },
+    {
+      "container": "locode-sql-audit-956937696f",
+      "exit": 0,
+      "stdout": "locode-sql-audit-956937696f",
+      "stderr": ""
+    }
+  ]
+}

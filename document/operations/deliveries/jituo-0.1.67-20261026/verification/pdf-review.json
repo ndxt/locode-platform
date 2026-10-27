@@ -1,0 +1,31 @@
+{
+  "date": "2026-10-26",
+  "artifacts": [
+    {
+      "file": "01-安装与更新手册.pdf",
+      "pages": 8,
+      "bytes": 241516,
+      "sha256": "a7b94d67af9d045dea5ea08c26fd8d499218ef67fb837c0afff9b61fb3e00245",
+      "sources": [
+        "docs/upgrade.md",
+        "docs/installation.md"
+      ],
+      "commandsPreserved": true,
+      "textBoundsChecked": true
+    },
+    {
+      "file": "02-验证手册.pdf",
+      "pages": 2,
+      "bytes": 155815,
+      "sha256": "c8e356195766751317fc165fd115875bde29ad54410176326724d4035c937f32",
+      "sources": [
+        "verification/README.zh-CN.md"
+      ],
+      "commandsPreserved": true,
+      "textBoundsChecked": true
+    }
+  ],
+  "visualReview": "passed",
+  "reviewedPages": 10,
+  "reviewMethod": "All Poppler-rendered pages visually reviewed; command text and text bounds checked programmatically; no clipping, overlap or missing Chinese glyphs."
+}

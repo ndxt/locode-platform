@@ -2,13 +2,18 @@
 
 统一入口覆盖环境配置、构建/启停、前端代理、镜像部署、SQL工具、运行监控和故障恢复。应用Git/版本发布的业务语义见 [application](../application/README.md)。
 
-| 阅读任务 | 文档 |
-| --- | --- |
-| 服务与配置 | [架构](Description/architecture.md)、[配置](Description/configuration.md)、[环境与启停](Description/operations.md) |
-| 后台镜像/云端部署 | [部署](Description/deployment.md) |
-| 济拓首次离线安装与交付准备 | [客户Ubuntu22.04已有Docker版](Description/jituo-ubuntu22-existing-docker.md)、[历史Ubuntu24.04完整包](Description/jituo-offline-installation.md)、[Ubuntu26.04测试机版](Description/jituo-ubuntu26-existing-docker.md)、[交付范围](Description/deployment.md#济拓离线交付) |
-| 济拓交付文档归档 | [0.1.67 安装及验证 PDF、HTTPS 说明与运行环境](deliveries/jituo-0.1.67-20261020/README.md)，仅文档，不含安装包 |
-| 运行指标、日志与ES排障 | [监控](Description/monitoring.md) |
-| 持续验证与候选建设 | [测试](Description/testing.md)、[遗留](backlog.md) |
+| 阅读任务                          | 文档                                                                                                                                                                                                                                                                       |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 服务与配置                        | [架构](Description/architecture.md)、[配置](Description/configuration.md)、[环境与启停](Description/operations.md)                                                                                                                                                         |
+| 后台镜像/云端部署                 | [部署](Description/deployment.md)                                                                                                                                                                                                                                          |
+| 龙芯麒麟 / 海量数据库原生实验部署 | [部署运维](Description/loongarch-vastbase-deployment.md)、[2026-10-22 验证报告](Description/loongarch-vastbase-validation-20261022.md)、[兼容修改记录](Description/loongarch-vastbase-compatibility-20261022.md)                                                           |
+| 济拓首次离线安装与交付准备        | [客户Ubuntu22.04已有Docker版](Description/jituo-ubuntu22-existing-docker.md)、[历史Ubuntu24.04完整包](Description/jituo-offline-installation.md)、[Ubuntu26.04测试机版](Description/jituo-ubuntu26-existing-docker.md)、[交付范围](Description/deployment.md#济拓离线交付) |
+| 济拓交付文档归档                  | [0.1.67 安装及验证 PDF、HTTPS 说明与运行环境](deliveries/jituo-0.1.67-20261020/README.md)，仅文档，不含安装包                                                                                                                                                              |
+| 济拓修改密码修复与离线更新        | [2026-10-23 修复范围和验证记录](Description/jituo-password-fix-20261023.md)，基于20261021包仅重建Web，已有环境保留数据和配置更新                                                                                                                                           |
+| 济拓隐藏底部品牌栏交付            | [2026-10-26范围及开关](Description/jituo-brand-footer-20261026.md)、[最新手册与公开验证摘要](deliveries/jituo-0.1.67-20261026/README.md)，Compose v2.24.7，仅本次构建关闭                                                                                                  |
+| 济拓历史交付资料                  | [20261021](deliveries/jituo-0.1.67-20261021/README.md)、[20261023](deliveries/jituo-0.1.67-20261023/README.md)，保留对应日期的验收边界                                                                                                                                     |
+| 源码整理与提交验证                | [2026-10-27整理记录](Description/source-consolidation-20261027.md)，含当前全量检查的未通过项                                                                                                                                                                               |
+| 运行指标、日志与ES排障            | [监控](Description/monitoring.md)                                                                                                                                                                                                                                          |
+| 持续验证与候选建设                | [测试](Description/testing.md)、[遗留](backlog.md)                                                                                                                                                                                                                         |
 
 可执行脚本仍在代码模块：后台scripts、deploy/sql和src/main/resources/db/bootstrap；文档不是运行配置输入。历史部署记录只表示对应制品和验收窗口，不代表当前所有环境。

@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-21",
+  "artifacts": [
+    {
+      "file": "01-安装手册.pdf",
+      "pages": 5,
+      "bytes": 212911,
+      "sha256": "1f8a84399e318d41b478e7aa6e9374b14e7318f0c84f5b46ac81ddcf005ab989",
+      "source": "docs/installation.md",
+      "commandsPreserved": true,
+      "textBoundsChecked": true
+    },
+    {
+      "file": "02-验证手册.pdf",
+      "pages": 3,
+      "bytes": 163710,
+      "sha256": "4d11b60a7b6701e4dadfb206719a78778b42d1f78447059d39953d13228e4df0",
+      "source": "verification/README.zh-CN.md",
+      "commandsPreserved": true,
+      "textBoundsChecked": true
+    }
+  ],
+  "visualReview": "passed",
+  "reviewedPages": 8
+}

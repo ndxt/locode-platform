@@ -39,3 +39,6 @@ packages/schema/contracts/**/*.js
 artifacts/attendance-audit/
 artifacts/ai-productivity-summary/
 tmp_fix_person_day_scope.py
+
+# Generated local diagnostics and document renderings; curated docs live in document/operations/deliveries.
+output/

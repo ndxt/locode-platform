@@ -1,0 +1,22 @@
+{
+  "date": "2026-10-21",
+  "gitHead": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+  "tag": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+  "freshBusinessImageBuilds": 3,
+  "automatedTestsPassed": 201,
+  "ubuntuUserland": "22.04",
+  "architecture": "amd64",
+  "dockerClientAndServer": "28.3.2",
+  "compose": "2.24.7",
+  "isolatedOfflineInstallationPassed": true,
+  "browserChecksPassed": 4,
+  "agentImageCheckPassed": true,
+  "pdfPagesVisuallyReviewed": 8,
+  "customerHostAccepted": false,
+  "internalModelAccepted": false,
+  "knownLimitations": [
+    "Customer kernel/systemd/host reboot and full business acceptance pending",
+    "Internal model deferred",
+    "Upstream full-repository lint is not passing; see verification manual"
+  ]
+}

@@ -1,21 +1,25 @@
+当前最新交付请读[20261026手册归档](../deliveries/jituo-0.1.67-20261026/README.md)：仅本次Web隐藏底部品牌栏，保留改密修复，环境仍为Compose v2.24.7。已有环境按更新手册操作；以下保留20261021首次安装基线说明。
+
+2026-10-21 重新构建版；Ubuntu 22.04 / amd64，复用客户 Docker 28.3.2 与 Compose v2.24.7。仅用于专用新库首次安装，不作为已有环境升级脚本。
+
 # 济拓 Ubuntu 22.04 离线安装手册（已有 Docker 版）
 
-交付日期：2026-10-20。业务镜像版本：0.1.67。本版用于济拓首次安装，目标为 Ubuntu 22.04、amd64/x86_64、Docker 28.3.2（客户提供build 578ccf6）、Docker Compose v2.24.7。
+交付日期：2026-10-21。业务镜像版本：0.1.67。本版用于济拓首次安装，目标为 Ubuntu 22.04、amd64/x86_64、Docker 28.3.2（客户提供build 578ccf6）、Docker Compose v2.24.7。
 
 客户已有容器运行环境，本包不携带主机 Docker、Compose 或系统 deb，不升级、替换、卸载现有环境，不重启全局Docker。宿主机无需安装JDK、Maven、Node.js、pnpm或Python。包内提供后台、Web、Node Agent、MySQL8.4、Redis7.4五个固定镜像，以及安装、初始化、检查和备份恢复工具。
 
 ## 1. 支持环境与安装前核对
 
-| 项目 | 本次交付要求 |
-| --- | --- |
-| 操作系统 | Ubuntu 22.04，64位；不是24.04或26.04包 |
-| CPU架构 | amd64 / x86_64 |
-| Docker | 客户已安装28.3.2，build 578ccf6；预检同时核对客户端和服务端版本，最低交付基线28.3.2 |
-| Docker Compose | 客户已安装v2.24.7，使用docker compose插件命令，最低交付基线2.24.7 |
-| 权限 | 实施用户具备sudo权限，可访问Docker守护进程 |
-| 端口与来源 | Web默认8088，先确认空闲；现场.env填写客户浏览器实际访问的IP/域名和端口 |
-| 空间 | 安装目录至少10GiB可用空间，只是安装下限；内存、CPU、磁盘与备份介质按业务容量安排 |
-| 网络 | 安装不下载镜像、系统依赖或npm包；内网模型稍后配置 |
+| 项目           | 本次交付要求                                                                        |
+| -------------- | ----------------------------------------------------------------------------------- |
+| 操作系统       | Ubuntu 22.04，64位；不是24.04或26.04包                                              |
+| CPU架构        | amd64 / x86_64                                                                      |
+| Docker         | 客户已安装28.3.2，build 578ccf6；预检同时核对客户端和服务端版本，最低交付基线28.3.2 |
+| Docker Compose | 客户已安装v2.24.7，使用docker compose插件命令，最低交付基线2.24.7                   |
+| 权限           | 实施用户具备sudo权限，可访问Docker守护进程                                          |
+| 端口与来源     | Web默认8088，先确认空闲；现场.env填写客户浏览器实际访问的IP/域名和端口              |
+| 空间           | 安装目录至少10GiB可用空间，只是安装下限；内存、CPU、磁盘与备份介质按业务容量安排    |
+| 网络           | 安装不下载镜像、系统依赖或npm包；内网模型稍后配置                                   |
 
 执行并核对：
 
@@ -43,9 +47,10 @@ Compose文件采用name、profiles、pull_policy: never、普通bind挂载、hea
 
 ```bash
 cd ~
-sha256sum --check jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker.tar.gz.sha256
+ARCHIVE=jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker-20261021.tar.gz
+sha256sum --check "${ARCHIVE}.sha256"
 sudo mkdir -m 0755 /opt/jituo-locode
-sudo tar -xzf jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker.tar.gz --strip-components=1 -C /opt/jituo-locode
+sudo tar -xzf "$ARCHIVE" --strip-components=1 -C /opt/jituo-locode
 cd /opt/jituo-locode
 sha256sum --check SHA256SUMS
 ```
@@ -62,17 +67,17 @@ sudoedit .env
 
 configure生成随机数据库/Redis口令及安装身份，重复执行保留原设置。这里只产生现场配置，平台账号在后续初始化时生成。
 
-| 参数 | 现场填写说明 |
-| --- | --- |
-| LOCODE_PROJECT_NAME | 默认jituo-locode，与其他项目分开 |
-| LOCODE_HTTP_PORT | 默认8088，核对端口空闲 |
-| LOCODE_PUBLIC_ORIGIN | 必须改为客户浏览器实际来源，例如http://客户服务器IP:8088；不沿用本公司的26.04测试机地址 |
-| LOCODE_COOKIE_SECURE | HTTP为false；HTTPS代理另核证书、来源和Cookie策略 |
-| LOCODE_LOGIN_CAPTCHA_ENABLED | 保持true，不为通过安装关闭验证码 |
-| LOCODE_BOOTSTRAP_TENANT_NAME / CODE | 默认济拓、jituo |
-| LOCODE_BOOTSTRAP_PLATFORM_LOGIN / TENANT_LOGIN | 默认admin、jituo-admin |
-| LOCODE_BOOTSTRAP_TENANT_*_LIMIT | 默认365天、10用户、5机构、2应用、2服务等为测试样例，按交付约定核定 |
-| OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY | 本次按约定留空，以后配置内网模型，不填写公网默认服务 |
+| 参数                                            | 现场填写说明                                                                            |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| LOCODE_PROJECT_NAME                             | 默认jituo-locode，与其他项目分开                                                        |
+| LOCODE_HTTP_PORT                                | 默认8088，核对端口空闲                                                                  |
+| LOCODE_PUBLIC_ORIGIN                            | 必须改为客户浏览器实际来源，例如http://客户服务器IP:8088；不沿用本公司的26.04测试机地址 |
+| LOCODE_COOKIE_SECURE                            | HTTP为false；HTTPS代理另核证书、来源和Cookie策略                                        |
+| LOCODE_LOGIN_CAPTCHA_ENABLED                    | 保持true，不为通过安装关闭验证码                                                        |
+| LOCODE_BOOTSTRAP_TENANT_NAME / CODE             | 默认济拓、jituo                                                                         |
+| LOCODE_BOOTSTRAP_PLATFORM_LOGIN / TENANT_LOGIN  | 默认admin、jituo-admin                                                                  |
+| LOCODE*BOOTSTRAP_TENANT*\*\_LIMIT               | 默认365天、10用户、5机构、2应用、2服务等为测试样例，按交付约定核定                      |
+| OPENAI_BASE_URL / OPENAI_MODEL / OPENAI_API_KEY | 本次按约定留空，以后配置内网模型，不填写公网默认服务                                    |
 
 .env只支持单行KEY=value，不是Shell脚本。不要把.env、账号、密钥或备份加入客户公开资料包。五个常驻服务只向主机暴露Web端口，后台、Agent、MySQL和Redis通过容器网络连接。
 
@@ -89,13 +94,13 @@ sudo bash bin/locode.sh check
 
 安装过程先校验制品和环境，再从images/all.tar导入五个固定镜像，核对镜像身份与linux/amd64架构，启动MySQL/Redis，执行一次性非Web初始化，最后启动后台/Agent/Web并检查七项接口及代理。所有服务pull_policy固定never，up也指定--pull never；没有现场构建步骤。
 
-MySQL专用新数据目录从首次启动即使用lower_case_table_names=1。初始化执行经固定清单核对的表结构、迁移和基础种子，创建济拓租户、根机构、角色、初始管理员及配额，不导入开发库业务数据。未知已有库会被拒绝；出现SCHEMA_FAILED等情况保留现场，不删库重置或扫描SQL目录重放。已完成安装后重复init不会重置账号或配额。
+MySQL专用新数据目录从首次启动即使用lower_case_table_names=1。初始化执行经固定清单核对的完整新库表结构和基础种子，不重放历史增量迁移或存量数据回填，创建济拓租户、根机构、角色、初始管理员及配额，不导入开发库业务数据。未知已有库会被拒绝；出现SCHEMA_FAILED等情况保留现场，不删库重置或扫描SQL目录重放。已完成安装后重复init不会重置账号或配额。
 
 一次性初始化和检查命令均使用-T --interactive=false并将stdin接到/dev/null；这两个控制缺一不可。保留之前SSH交互终端挂起问题的修复。Compose2.24.7支持这些参数，不需要安装更高版本Compose来执行本包。
 
 ## 5. 初始账号与网页验证
 
-默认入口为http://客户服务器IP:8088/locode2/。现场管理员在私密终端查看：
+默认入口为http://客户服务器IP:8088/locode2/。内置 Agent 的跨标签页写保护需要浏览器安全上下文，局域网 IP 应按 docs/https.md 配置并信任 HTTPS 证书。HTTP 首页可访问不代表 Agent 已满足浏览器条件。现场管理员在私密终端查看：
 
 ```bash
 sudo cat state/credentials.json
@@ -118,18 +123,18 @@ sudo bash bin/locode.sh check-model
 
 未配置时探针返回退出码3和MODEL_NOT_CONFIGURED，基础安装可以完成。真实模型接入还需验证普通对话、流式、工具调用及多轮；模型地址与密钥留到客户现场，不在公开资料中填写。自签证书应配置正确的CA，不关闭证书校验。
 
-当前业务镜像仍有“未配置却显示默认模型”的已知问题，暂不发送AI消息。此次只适配安装环境，未修改业务镜像，不能将探针正确提示视为AI界面缺陷已修复。
+本轮后台、Web、Agent 已基于 2026-10-21 拉取合并的代码重新构建。内网模型按约定尚未配置，不发送模型对话；探针正确提示仅证明配置检查有效，模型与相关 AI 功能须现场另验。
 
 ## 7. 启停、备份、恢复和诊断
 
-| 命令 | 用途 |
-| --- | --- |
-| sudo bash bin/locode.sh start | 启动本项目并应用配置，不拉外部镜像 |
-| sudo bash bin/locode.sh stop | 停Web/Agent/后台，保留数据库、Redis及数据 |
-| sudo bash bin/locode.sh status | 查看本项目容器状态 |
-| sudo bash bin/locode.sh doctor | 生成脱敏诊断，不采集.env、账号、原始业务日志 |
-| sudo bash bin/locode.sh backup | 暂停业务写入，备份数据库、文件/Git、Agent状态、Redis、配置及账号，随后恢复服务 |
-| sudo bash bin/locode.sh restore --confirm-restore /绝对备份目录 | 用同安装身份、同release的一致备份替换当前数据 |
+| 命令                                                            | 用途                                                                           |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| sudo bash bin/locode.sh start                                   | 启动本项目并应用配置，不拉外部镜像                                             |
+| sudo bash bin/locode.sh stop                                    | 停Web/Agent/后台，保留数据库、Redis及数据                                      |
+| sudo bash bin/locode.sh status                                  | 查看本项目容器状态                                                             |
+| sudo bash bin/locode.sh doctor                                  | 生成脱敏诊断，不采集.env、账号、原始业务日志                                   |
+| sudo bash bin/locode.sh backup                                  | 暂停业务写入，备份数据库、文件/Git、Agent状态、Redis、配置及账号，随后恢复服务 |
+| sudo bash bin/locode.sh restore --confirm-restore /绝对备份目录 | 用同安装身份、同release的一致备份替换当前数据                                  |
 
 备份位于backups/UTC时间-随机后缀，包含凭据和业务信息，目录700，须复制到独立私密介质。恢复会丢弃备份之后的新增数据，先备份当前状态；只在专用测试安装或已批准恢复的目标执行。备份身份、发布文件或数据库口令不匹配时，在改动服务或数据前拒绝恢复。
 
@@ -137,8 +142,8 @@ sudo bash bin/locode.sh check-model
 
 ## 8. 验证边界和已知问题
 
-本次针对Ubuntu22.04用户态、Docker28.3.2、Compose2.24.7进行独立兼容性验证，实际结果见verification/README.zh-CN.md及02-验证手册.pdf；前次24/26的记录在baseline-*目录中明确标注，不作为本次客户实机已通过的证明。
+本包重新构建三个业务镜像，MySQL/Redis 基础镜像固定记录。针对 Ubuntu22.04 用户态、Docker28.3.2、Compose2.24.7 的本轮实际验证结果见 verification/README.zh-CN.md 及 02-验证手册.pdf；不沿用旧包的验证通过结论。
 
-四项业务问题仍保留：Git预览失效后的原操作恢复阻塞、网页帮助内容为空、未配模型显示默认模型、个人设置引用缺失locode应用。此次适配不宣称修复这些问题，当前为安装验证交付候选，完整业务验收尚未通过。客户应用和真实模型验收后再按合同范围确认。
+历史版本记录过 Git 操作恢复、帮助内容、未配模型默认值和个人设置引用问题。旧包记录不作为新包已通过的证明；本次实际已验项目及剩余问题以 verification/README.zh-CN.md 为准，未验证功能不得视为已修复。客户应用、客户实机和内网模型仍需现场验收。
 
 外链图片、外网Git、在线搜索/地图、Figma URL导入、PlantUML公网渲染、云SSO、短信或邮件需相应服务，不承诺完全断网可用。页面本地运行资源、Vditor公式/高亮/Mermaid和协议PDF包含在原业务镜像中，既有专项证据与本次安装验证分别记录。

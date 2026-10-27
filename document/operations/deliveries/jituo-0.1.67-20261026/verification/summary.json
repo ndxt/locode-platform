@@ -1,0 +1,17 @@
+{
+  "date": "2026-10-26",
+  "brandFooterVisible": false,
+  "defaultBuildBrandFooterVisible": true,
+  "composeMajor": 2,
+  "composeVersion": "2.24.7",
+  "dockerVersion": "28.3.2",
+  "offlineUpgradePassed": true,
+  "offlinePasswordSourceUpgradePassed": true,
+  "offlineCleanInstallPassed": true,
+  "documentedWebRollbackPassed": true,
+  "browserFooterAndPasswordCasesPassed": 4,
+  "customerHostAccepted": false,
+  "internalModelAccepted": false,
+  "customerKernelOrSystemdRebootAccepted": false,
+  "onlyRebuiltService": "web"
+}

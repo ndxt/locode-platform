@@ -1,0 +1,320 @@
+{
+  "formatVersion": 1,
+  "customer": "济拓",
+  "tag": "0.1.67-jituo-r2-pwd20261023-w2dc8c61328de",
+  "version": "0.1.67",
+  "createdAt": "2026-10-23T02:50:41.079Z",
+  "platform": "linux/amd64",
+  "source": {
+    "gitHead": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+    "trackedDiffSha256": "9e82b14da232e220828024ed5f3eb7f23adb1995cba71804da9bc050a78ac40f",
+    "untrackedSourceHashes": [
+      {
+        "path": "locode-background-apis/src/main/java/net/locode/installation/BootstrapSql.java",
+        "sha256": "6d35de15c208c9c7b4c1d545462716ea60994c501ee37fdefa4bb6a9d716101b"
+      },
+      {
+        "path": "locode-background-apis/src/main/java/net/locode/installation/InstallationCredentials.java",
+        "sha256": "a954793f9161c6f8e5dd9822ede9a7abe554dcf2d6877d98076a24c2369fdddc"
+      },
+      {
+        "path": "locode-background-apis/src/main/java/net/locode/installation/OfflineInstallationApplication.java",
+        "sha256": "cd820180795d7476531ae2dc6a978c933b22afb83c4528bee21746ac134753e9"
+      },
+      {
+        "path": "locode-background-apis/src/main/java/net/locode/installation/OfflineInstallationProperties.java",
+        "sha256": "b79bc3addaf6a65a283f5f5174a844c697dfddfaa6d31a444acee1c902767821"
+      },
+      {
+        "path": "locode-background-apis/src/main/java/net/locode/installation/OfflineInstaller.java",
+        "sha256": "4f96bb1ff458e83f2740c5530961b11f8f920133407dc7a063f36674fda7edef"
+      },
+      {
+        "path": "locode-background-apis/src/main/resources/application-offline-install.yaml",
+        "sha256": "f575631c86a2141cb193951170c65f682d7bb4fa9754de57c70b78c927c02f13"
+      },
+      {
+        "path": "locode-background-apis/src/main/resources/db/bootstrap/mysql8-first-install.json",
+        "sha256": "6cabe9ca5c5fed1fa5e54b3d1443398259654ce1abbf12d5a8779d92dc18dbad"
+      },
+      {
+        "path": "locode-background-apis/src/main/resources/db/bootstrap/referenceData.sql",
+        "sha256": "600aa525ba11cf32a65bac51eed881bdcbce19361229cc45b3b4f08e82b0dcaa"
+      },
+      {
+        "path": "locode-background-apis/src/test/java/net/locode/installation/BootstrapSqlTest.java",
+        "sha256": "78e38a281694a2262e5d560672281a4ac30c71f801a7fffb9019ece1f9516d71"
+      },
+      {
+        "path": "locode-background-apis/src/test/java/net/locode/installation/InstallationCredentialsTest.java",
+        "sha256": "7b9346be1bc2a0c9e45b50352c59a2eba38d0ba6a5c1ccb4777f47fda7333fe2"
+      },
+      {
+        "path": "locode-background-apis/src/test/java/net/locode/installation/OfflineInstallerMySqlTest.java",
+        "sha256": "d1620eae030f4ac6f808ddeaddfccfc89b5ea476a66976064dc348cebe3a812f"
+      }
+    ],
+    "fingerprint": "5460619ac74f24a065db10b948dcf358a4f89e72fec4cd94d006b26d72cdab35"
+  },
+  "buildConfig": {
+    "platform": "linux/amd64",
+    "bases": {
+      "java": {
+        "reference": "eclipse-temurin:17-jre-jammy",
+        "pinnedReference": "eclipse-temurin@sha256:b3054a20e1a851574cdb1692dd0db5310c647e62214a2a7abecbec1b9e3ae8f1",
+        "imageId": "sha256:b3054a20e1a851574cdb1692dd0db5310c647e62214a2a7abecbec1b9e3ae8f1",
+        "repoDigests": [
+          "eclipse-temurin@sha256:b3054a20e1a851574cdb1692dd0db5310c647e62214a2a7abecbec1b9e3ae8f1"
+        ]
+      },
+      "node": {
+        "reference": "node:22-bookworm-slim",
+        "pinnedReference": "node@sha256:813a7480f28fdadac1f7f5c824bcdad435b5bc1322a5968bbbdef8d058f9dff4",
+        "imageId": "sha256:813a7480f28fdadac1f7f5c824bcdad435b5bc1322a5968bbbdef8d058f9dff4",
+        "repoDigests": [
+          "node@sha256:813a7480f28fdadac1f7f5c824bcdad435b5bc1322a5968bbbdef8d058f9dff4",
+          "docker.m.daocloud.io/library/node@sha256:813a7480f28fdadac1f7f5c824bcdad435b5bc1322a5968bbbdef8d058f9dff4"
+        ]
+      },
+      "nginx": {
+        "reference": "nginx:1.27-alpine",
+        "pinnedReference": "nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+        "imageId": "sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+        "repoDigests": [
+          "nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10",
+          "docker.m.daocloud.io/library/nginx@sha256:65645c7bb6a0661892a8b03b89d0743208a18dd2f3f17a54ef4b76fb8e2f2a10"
+        ]
+      },
+      "mysql": {
+        "reference": "mysql:8.4",
+        "pinnedReference": "mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70",
+        "imageId": "sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70",
+        "repoDigests": [
+          "mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70"
+        ]
+      },
+      "redis": {
+        "reference": "redis:7.4-alpine",
+        "pinnedReference": "redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+        "imageId": "sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+        "repoDigests": [
+          "redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499"
+        ]
+      }
+    },
+    "backendJarSHA256": "4e986dac853261647b7d347e085ee227d0ee49fd943921ccaeca709ee6beec2a",
+    "backendRecipeSHA256": "16624f2416d579a220ccdec9278963b39be1478ea5752d97b8126145d271c7da",
+    "frontendContextPolicy": "git-tracked-and-captured-untracked-source-v1",
+    "web": {
+      "VITE_APPLICATIONS_DEFAULT_LOGIN_MODE": "password"
+    }
+  },
+  "backendJar": {
+    "name": "locode-background-apis-1.0-SNAPSHOT.jar",
+    "sha256": "4e986dac853261647b7d347e085ee227d0ee49fd943921ccaeca709ee6beec2a",
+    "bytes": 337667019
+  },
+  "hostPackages": {
+    "mode": "existing-docker-only",
+    "supplied": false,
+    "os": "Ubuntu 22.04",
+    "architecture": "amd64",
+    "customerDockerVersion": "28.3.2",
+    "customerDockerBuild": "578ccf6",
+    "customerComposeVersion": "2.24.7"
+  },
+  "delivery": {
+    "profile": "ubuntu22.04-existing-docker",
+    "imagesRebuilt": true,
+    "runtimeBaseline": {
+      "os": "Ubuntu 22.04",
+      "architecture": "amd64",
+      "dockerVersion": "28.3.2",
+      "dockerClientBuild": "578ccf6",
+      "composeVersion": "2.24.7"
+    },
+    "imageArchiveSHA256": "7425e784bc2313da79522cb67986e983d99d4cec1eb7b56ebf8189b88218cce7",
+    "id": "0.1.67-ubuntu22.04-existing-docker-20261023-password-r2",
+    "documentationRevision": 3,
+    "deploymentSources": [
+      {
+        "path": "bin/locode.sh",
+        "sha256": "f95d7a9c254d5ba81e9c312c0ebde17d972f6f08ed3685f529dad2599f1555df"
+      },
+      {
+        "path": "bin/update-web.sh",
+        "sha256": "32c2cb5c513a48b1dcd074fc7856bdb4da2993a74c0e7630a33e326b26b133db"
+      },
+      {
+        "path": "compose.yml",
+        "sha256": "80233e7aed6137129ed13e22e3a2d860c19b73be370f66b33953d98c99f946e2"
+      },
+      {
+        "path": "config/application-jituo.yaml",
+        "sha256": "da3b4de3721613d86b00a7d75ebc17379ce4ccbee56e5f967ee86c8cab51d4da"
+      },
+      {
+        "path": "env.example",
+        "sha256": "8deec3b714cd2b54da46b634283c556d28cacfab7a685977a1d6bc8c366b4bd2"
+      },
+      {
+        "path": "release.env",
+        "sha256": "f05abd50e49c4c5e59c2fd8a3300f0668540ab24e31a616487b3daa29d043a6d"
+      },
+      {
+        "path": "docs/installation.md",
+        "sha256": "d3ae3c840db1403f30312458beb95e30ec3d864a6e0cf97fa7ae07b617efa2de"
+      },
+      {
+        "path": "docs/upgrade.md",
+        "sha256": "4f8b1303a9b73704aa6cd06e642c34b1212e49b74bebbfb5a2470ec04f5d316c"
+      },
+      {
+        "path": "docs/https.md",
+        "sha256": "cbaafc13f24974f5e8a48209b9b69d91e50eb09970d77fdf588a36d58978b709"
+      }
+    ],
+    "customerHostAccepted": false,
+    "internalModelAccepted": false,
+    "pdfs": [
+      {
+        "path": "01-安装与更新手册.pdf",
+        "sha256": "604174295fc2b73dc6477c0967a9e9ede5d39937bed0954e73ea8ca45ca6c3e2",
+        "pages": 8
+      },
+      {
+        "path": "02-验证手册.pdf",
+        "sha256": "cae3fa0418de6af5fc2d5ab3ded3a74d6b9f68320c6cf929c4cfe995c797b7de",
+        "pages": 3
+      }
+    ],
+    "rebuiltServices": [
+      "web"
+    ],
+    "baseReleaseSHA256": "ed24f36f2a838f8bafe3728a835a87e8a48ea842fe5aa71026f30cfb68f21f0d",
+    "acceptanceSummary": "verification/summary.json"
+  },
+  "images": [
+    {
+      "service": "backend",
+      "reference": "locode-background-apis:0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+      "imageId": "sha256:4914acc563afda4bb875b9defc99b5d092f172dce4a45786decc38f65f9cb54d",
+      "sourceImageId": "sha256:1eecbd237d7627a8a712923174d617e5a1d799bb092b72f0ae26c7bffc29d90d",
+      "descriptorIds": [
+        "sha256:1eecbd237d7627a8a712923174d617e5a1d799bb092b72f0ae26c7bffc29d90d",
+        "sha256:4914acc563afda4bb875b9defc99b5d092f172dce4a45786decc38f65f9cb54d"
+      ],
+      "repoDigests": [
+        "locode-background-apis@sha256:1eecbd237d7627a8a712923174d617e5a1d799bb092b72f0ae26c7bffc29d90d"
+      ],
+      "labels": {
+        "com.centit.locode.release-tag": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+        "com.centit.locode.source-fingerprint": "5460619ac74f24a065db10b948dcf358a4f89e72fec4cd94d006b26d72cdab35",
+        "org.opencontainers.image.revision": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+        "org.opencontainers.image.title": "locode-background-apis",
+        "org.opencontainers.image.version": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f"
+      }
+    },
+    {
+      "service": "web",
+      "reference": "locode-web:0.1.67-jituo-r2-pwd20261023-w2dc8c61328de",
+      "imageId": "sha256:3e36e8410b96aabeed51997ec166445cc485cd62ad74929ea3343ff7759e4d77",
+      "sourceImageId": "sha256:8c1a4b022cfac02a8dc83b17d1754d97e65d9cac0afd875b652a6fd1dff5610d",
+      "descriptorIds": [
+        "sha256:3e36e8410b96aabeed51997ec166445cc485cd62ad74929ea3343ff7759e4d77",
+        "sha256:8c1a4b022cfac02a8dc83b17d1754d97e65d9cac0afd875b652a6fd1dff5610d"
+      ],
+      "repoDigests": [
+        "locode-web@sha256:8c1a4b022cfac02a8dc83b17d1754d97e65d9cac0afd875b652a6fd1dff5610d"
+      ],
+      "labels": {
+        "com.centit.locode.release-tag": "0.1.67-jituo-r2-pwd20261023-w2dc8c61328de",
+        "com.centit.locode.source-fingerprint": "2dc8c61328de73604c7388e5d11f8b080c6ebb52e824cfbffa06f6c709359b4d",
+        "maintainer": "NGINX Docker Maintainers <docker-maint@nginx.com>",
+        "org.opencontainers.image.created": "2026-10-23T02:39:55.249Z",
+        "org.opencontainers.image.description": "LoCode frontend (preview + applications) with nginx",
+        "org.opencontainers.image.revision": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+        "org.opencontainers.image.title": "locode-web",
+        "org.opencontainers.image.version": "0.1.67-jituo-r2-pwd20261023-w2dc8c61328de",
+        "shenbi.standalone.tag": "0.1.67-jituo-r2-pwd20261023-w2dc8c61328de"
+      }
+    },
+    {
+      "service": "agent",
+      "reference": "locode-agent:0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+      "imageId": "sha256:2b28348c19457bba9762b618d5066df2b097f537cb56580de6fd13fe5ed1f5de",
+      "sourceImageId": "sha256:89d7a77a505f7988a44917914be9395ac7b24e5dffb1ff7ea598fc1e534d2080",
+      "descriptorIds": [
+        "sha256:2b28348c19457bba9762b618d5066df2b097f537cb56580de6fd13fe5ed1f5de",
+        "sha256:89d7a77a505f7988a44917914be9395ac7b24e5dffb1ff7ea598fc1e534d2080"
+      ],
+      "repoDigests": [
+        "locode-agent@sha256:89d7a77a505f7988a44917914be9395ac7b24e5dffb1ff7ea598fc1e534d2080"
+      ],
+      "labels": {
+        "com.centit.locode.release-tag": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+        "com.centit.locode.source-fingerprint": "5460619ac74f24a065db10b948dcf358a4f89e72fec4cd94d006b26d72cdab35",
+        "org.opencontainers.image.created": "2026-10-21T07:07:37.591Z",
+        "org.opencontainers.image.description": "LoCode AI Agent API",
+        "org.opencontainers.image.revision": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+        "org.opencontainers.image.title": "locode-agent",
+        "org.opencontainers.image.version": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f",
+        "shenbi.standalone.tag": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f"
+      }
+    },
+    {
+      "service": "mysql",
+      "reference": "mysql:8.4-jituo-24989179f588",
+      "imageId": "sha256:efb212ddf03576a6c0b02b8d364e6a46f21e628308a719db0b0450f8817c0517",
+      "sourceImageId": "sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70",
+      "descriptorIds": [
+        "sha256:1f8411cc085d2f2f92060fca926746cbf97f87b76c3008e9741ad62e604c4ffa",
+        "sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70",
+        "sha256:efb212ddf03576a6c0b02b8d364e6a46f21e628308a719db0b0450f8817c0517"
+      ],
+      "repoDigests": [
+        "mysql@sha256:24989179f58856db763f418010c1169fecc944e3ec1ea7e921572d83eb070f70"
+      ],
+      "labels": {}
+    },
+    {
+      "service": "redis",
+      "reference": "redis:7.4-alpine-jituo-858f009f9709",
+      "imageId": "sha256:f84b0c4678011602b9b98c227a4dcd5468bf8b088b02fdd4165cb7758bad8058",
+      "sourceImageId": "sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+      "descriptorIds": [
+        "sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499",
+        "sha256:ca0acbb137c1dc3339c8b147a58fd6f42775d4599327b50e7b116c23de501af2",
+        "sha256:f84b0c4678011602b9b98c227a4dcd5468bf8b088b02fdd4165cb7758bad8058"
+      ],
+      "repoDigests": [
+        "redis@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499"
+      ],
+      "labels": {}
+    }
+  ],
+  "sourceNotice": "Password-only Web rebuild from the 20261021 frontend baseline plus the recorded patch. Backend/Agent/database images are reused unchanged. Original source/buildConfig describe the baseline; componentSources.web identifies the patched Web build.",
+  "componentSources": {
+    "baseline": {
+      "releaseJSONSHA256": "ed24f36f2a838f8bafe3728a835a87e8a48ea842fe5aa71026f30cfb68f21f0d",
+      "tag": "0.1.67-jituo-r1-g4bf723a5e54f-w5460619ac74f"
+    },
+    "web": {
+      "gitHead": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+      "trackedDiffSha256": "c2acbc1679076dd653f1fc85b8246f2eb8e4ffbb43d9d9f29706563b503a1ef2",
+      "untrackedSourceHashes": [
+        {
+          "path": "locode-www/apps/preview/src/features/admin/AdminPersonalSettingsView.password.test.tsx",
+          "sha256": "e6ba1b98d6658f2c7f474e792b15c7f46932c9732fa16e5d633c95a0e6a6d449"
+        }
+      ],
+      "fingerprint": "2dc8c61328de73604c7388e5d11f8b080c6ebb52e824cfbffa06f6c709359b4d"
+    },
+    "reusedServices": [
+      "backend",
+      "agent",
+      "mysql",
+      "redis"
+    ]
+  }
+}

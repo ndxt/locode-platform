@@ -1,0 +1,28 @@
+{
+  "date": "2026-10-23",
+  "tag": "0.1.67-jituo-r2-pwd20261023-w2dc8c61328de",
+  "automatedPasswordTestsPassed": 5,
+  "pluginBoundaryTestsPassed": 5,
+  "adminTypecheckPassed": true,
+  "productionWebBuildPassed": true,
+  "browserAccountCasesPassed": 4,
+  "browserRuntime": "Windows Firefox155.0 and Chromium149.0.7827.55",
+  "offlineRuntime": "Ubuntu22.04 userland amd64 / Docker28.3.2 / Compose2.24.7 / network none / no host Docker socket",
+  "offlineUpgradePassed": true,
+  "offlineCleanInstallPassed": true,
+  "productionCaptchaRestored": true,
+  "rebuiltImages": [
+    "web"
+  ],
+  "reusedImages": [
+    "backend",
+    "agent",
+    "mysql",
+    "redis"
+  ],
+  "customerHostAccepted": false,
+  "internalModelAccepted": false,
+  "certificatePreservation": "Marker file/hash preservation; not a customer TLS handshake",
+  "finalArchiveReinstalledAfterDocumentationSeal": false,
+  "documentedWebRollbackPassed": true
+}
