@@ -1,5 +1,53 @@
 # CHANGELOG
 
+## cloud-v0.1.69 - 2026-10-27
+
+- Version: 0.1.69
+- Previous tag: cloud-v0.1.68
+- Source commit: a594b7dee1d493019acf0b78386a68d3c47ee23c
+
+### Notes
+
+- MCP 与 Skills 5.0.0 配套发布，配置向导同步版本、测试中心删除项及重连升级说明；官方源安装验收通过。
+
+### Changes
+
+- a594b7dee chore(release): 确认 5.0.0 官方源配套验收通过
+- 07b6a5dac test(preview): 增加 MCP 配置向导真实浏览器验证
+- 07f7d46de feat(mcp): 准备 5.0.0 配套发布并同步升级提示
+- d6ce874aa docs(operations): 归档济拓交付手册并记录源码整理验证
+- ea1fec17e chore(deploy): 归档国产部署脚本及可回放源码证据
+- ccd403b31 fix(system): 支持平台命名空间保存个人偏好
+- 3938f19aa fix(bootstrap): 对齐离线首装基线并补齐初始化保护
+- 2ad3d9ad4 fix(agent): 保留模型错误原因并脱敏公共诊断信息
+- 97a97ef58 feat(delivery): 支持构建时隐藏品牌栏并归档更新入口
+- f2764329b fix(admin): 修复个人设置改密参数与成功后重新登录
+- a59ef81d4 build(skills): 同步本体验证运行脚本与规则源
+- da41cd8c9 merge: 同步 master 最新工作区修复
+- 1a355f35a merge: 同步 master 并衔接多页签 MCP 页面读取能力
+- 6d9da5c4e fix(workspace): 保留本地副本恢复同步并优化表结构加载
+- 84bf9f9b0 style(applications): 优化多页签外观与菜单策略设置布局
+- 9dbea3551 refactor(ontology): 统一前端校验并复用工作区关联核对
+- ecaa3d0ad feat(ontology): 支持需求追踪校验与属性直接修复
+- fef2fd7d4 fix(agent-bubble): 让聊天面板随运行容器收缩
+- 117eaf7fd fix(business-assistant): 保持契约驱动补参与通用日期处理
+- 21ba80f63 refactor: 移除测试中心及 ShenBi 关联代码
+- 56daed840 feat(applications): 支持可选多页签与跨页签数据刷新
+- 2cff6670c docs: 删除测试中心相关文档与指引
+- ccac5e5b1 feat(outline): 完善接口流程大纲搜索与节点分组统计
+- c3b1b4d4a fix(inspector): 统一接口节点标题图标并移除属性表单额外内边距
+- 30e87555f refactor(editor-ui): 统一侧栏搜索框并提供右侧扩展区
+- e8844445a fix(workflow): 将实例正常状态统一显示为办理中
+- 067459a04 docs: record integrated fixes and source synchronization checks
+- c9f721e1d merge: synchronize origin/master with validated ShenBi fixes
+- 342c4653a merge: combine validated agent and Gateway template fixes
+- a5ef70913 fix(agent): stop repeated no-progress failures and make saved tests optional
+- c5b45a6cd fix(gateway): preserve structured templates and clarify SQL recipes
+- 444630c28 标识更改为urlsafe
+- 8770f08d6 整理文档
+- 2e94a969c 整理文档
+
+
 ## cloud-v0.1.68 - 2026-10-22
 
 - Version: 0.1.68
