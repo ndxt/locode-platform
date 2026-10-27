@@ -1531,11 +1531,20 @@ function TreeNodeItem({
   const isActive = !isRecycleNode(node) && node.id === activeFileId;
   const isFocused = node.id === focusedId;
   const isSelected = selectedIds.has(node.id);
-  const isDirty = !isRecycleNode(node) && !isDir && dirtyFileIds?.has(node.id);
-  const isSaving = !isRecycleNode(node) && !isDir && savingFileIds?.has(node.id);
+  const descendantHas = (
+    ids: Set<string> | undefined,
+    current: FSTreeNode = node,
+    excludeSaving = false,
+  ): boolean =>
+    Boolean(ids?.size) &&
+    (current.type === 'file'
+      ? Boolean(ids?.has(current.id) && !(excludeSaving && savingFileIds?.has(current.id)))
+      : Boolean(current.children?.some((child) => descendantHas(ids, child, excludeSaving))));
+  const isDirty = !isRecycleNode(node) && descendantHas(dirtyFileIds, node, isDir);
+  const isSaving = !isRecycleNode(node) && descendantHas(savingFileIds);
   const problemCount = !isRecycleNode(node) && !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
   const hasProblems = problemCount > 0;
-  const nodeMeta = !isDir && !isRecycleNode(node) ? renderNodeMeta?.(node) : null;
+  const nodeMeta = !isRecycleNode(node) ? renderNodeMeta?.(node) : null;
   const isRenaming = renamingId === node.id;
   const inputRef = useRef<HTMLInputElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
@@ -1789,7 +1798,9 @@ function TreeNodeItem({
           />
         ) : (
           <span className="flex min-w-0 flex-1 items-center truncate gap-1.5" title={node.name}>
-            <span className={`min-w-0 truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
+            <span className={`min-w-0 truncate ${isDirty && !isDir ? 'italic' : ''}`}>
+              {node.name}
+            </span>
             {hasProblems ? (
               <span
                 className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
@@ -1801,15 +1812,25 @@ function TreeNodeItem({
             {isSaving ? (
               <span
                 className="shrink-0"
-                data-testid="file-explorer-saving-indicator"
+                data-testid={isDir ? 'folder-saving-indicator' : 'file-explorer-saving-indicator'}
                 title={t('status.savingShort')}
               >
-                <Loader2 size={11} className="animate-spin text-primary" />
+                {isDir ? (
+                  <span className="inline-block h-[6px] w-[6px] rounded-full bg-primary" />
+                ) : (
+                  <Loader2 size={11} className="animate-spin text-primary" />
+                )}
               </span>
-            ) : isDirty ? (
+            ) : isDirty && !isDir ? (
               <span
                 className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
-                title={t('tree.unsavedShort')}
+                title={t('status.unsavedShort')}
+              />
+            ) : null}
+            {isDir && isDirty ? (
+              <span
+                className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
+                title={t('status.unsavedShort')}
               />
             ) : null}
             {nodeMeta ? <span className="shrink-0">{nodeMeta}</span> : null}

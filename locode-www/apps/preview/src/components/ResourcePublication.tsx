@@ -18,6 +18,7 @@ import { TooltipButton } from '@shenbi/editor-ui';
 import { CloudUpload, ExternalLink, Eye, Loader2, RefreshCw, Save, Search } from 'lucide-react';
 import './resource-publication.css';
 import { useEffect, useState } from 'react';
+import type { FSTreeNode } from '@shenbi/editor-core';
 import {
   hasUnsyncedResourceContent,
   needsResourcePublication,
@@ -41,6 +42,44 @@ export const publicationLabels: Record<ResourcePublicationState, string> = {
     return previewText('unknownStatus');
   },
 };
+
+export function ResourcePublicationFolderBadge({
+  node,
+  targets,
+}: {
+  node: FSTreeNode;
+  targets: ResourcePublicationTarget[];
+}) {
+  usePreviewLocale();
+  const fileIds = new Set<string>();
+  const collect = (current: FSTreeNode) => {
+    if (current.type === 'file') fileIds.add(current.id);
+    else current.children?.forEach(collect);
+  };
+  collect(node);
+  const states = new Set(
+    targets
+      .filter((target) => target.fileId && fileIds.has(target.fileId))
+      .map((target) => target.status?.status ?? 'unknown'),
+  );
+  return (
+    <span className="inline-flex items-center gap-1">
+      {(['unpublished', 'modified', 'unknown'] as const).map((state) =>
+        states.has(state) ? (
+          <span
+            key={state}
+            title={`含有${publicationLabels[state]}`}
+            aria-label={`含有${publicationLabels[state]}`}
+            className="inline-block h-[8px] w-[8px] shrink-0 rounded-full"
+            style={{
+              backgroundColor: state === 'modified' ? '#d97706' : 'var(--color-text-secondary)',
+            }}
+          />
+        ) : null,
+      )}
+    </span>
+  );
+}
 const publicationStateOrder: Record<ResourcePublicationState, number> = {
   unpublished: 0,
   modified: 1,

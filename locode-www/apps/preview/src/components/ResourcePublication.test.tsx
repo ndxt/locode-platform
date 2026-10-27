@@ -3,6 +3,7 @@ import { i18n } from '@shenbi/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ResourcePublicationBadge,
+  ResourcePublicationFolderBadge,
   ResourcePublicationPanel,
   ResourcePublicationToolbar,
   PublicationEntry,
@@ -66,6 +67,52 @@ afterEach(async () => {
 });
 
 describe('page publication controls', () => {
+  it('aggregates nested publication states once per state and clears dots when all are published', () => {
+    const node = {
+      id: 'folder',
+      name: 'folder',
+      type: 'directory' as const,
+      path: '/folder',
+      children: [
+        {
+          id: 'nested',
+          name: 'nested',
+          type: 'directory' as const,
+          path: '/folder/nested',
+          children: ['a', 'b', 'c'].map((id) => ({
+            id,
+            name: id,
+            type: 'file' as const,
+            path: `/folder/nested/${id}`,
+          })),
+        },
+      ],
+    };
+    const { rerender } = render(
+      <ResourcePublicationFolderBadge
+        node={node}
+        targets={[
+          target('a', 'modified'),
+          target('b', 'modified'),
+          target('c', 'unpublished'),
+          target('outside', 'unknown'),
+        ]}
+      />,
+    );
+    expect(screen.getAllByLabelText('待发布更新')).toHaveLength(1);
+    expect(screen.getByLabelText('待发布更新')).toHaveStyle({ backgroundColor: '#d97706' });
+    expect(screen.getAllByLabelText('未发布')).toHaveLength(1);
+    expect(screen.queryByLabelText('状态未知')).not.toBeInTheDocument();
+    rerender(
+      <ResourcePublicationFolderBadge
+        node={node}
+        targets={['a', 'b', 'c'].map((id) => target(id, 'published'))}
+      />,
+    );
+    expect(screen.queryByLabelText('待发布更新')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('未发布')).not.toBeInTheDocument();
+  });
+
   it('reaches 100% when the last result ends publishing and hides after a short pause', () => {
     vi.useFakeTimers();
     const props = {
