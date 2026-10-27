@@ -1,0 +1,336 @@
+diff --git a/locode-www/apps/locode-public-config.ts b/locode-www/apps/locode-public-config.ts
+index a56f805cc..3571571be 100644
+--- a/locode-www/apps/locode-public-config.ts
++++ b/locode-www/apps/locode-public-config.ts
+@@ -13,6 +13,7 @@ const PUBLIC_CONFIG_KEYS = [
+   'VITE_LOCODE_MCP_STATUS_TOKEN',
+   'VITE_PREVIEW_PUBLIC_BASE',
+   'VITE_SHELL_PUBLIC_BASE',
++  'VITE_SHOW_BRAND_FOOTER',
+ ] as const;
+ 
+ export function createLocodePublicDefines(
+diff --git a/locode-www/docker/web/Dockerfile b/locode-www/docker/web/Dockerfile
+index c60ff8e8c..3b7ac139e 100644
+--- a/locode-www/docker/web/Dockerfile
++++ b/locode-www/docker/web/Dockerfile
+@@ -35,6 +35,9 @@ RUN --mount=type=cache,id=pnpm-web,target=/root/.local/share/pnpm/store \
+ COPY . .
+ 
+ # Vite 构建时配置；运行容器时再传环境变量不会改变已生成的静态资源。
++ARG VITE_SHOW_BRAND_FOOTER=true
++ENV VITE_SHOW_BRAND_FOOTER=${VITE_SHOW_BRAND_FOOTER}
++
+ ARG VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=password
+ ENV VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=${VITE_APPLICATIONS_DEFAULT_LOGIN_MODE}
+ 
+diff --git a/locode-www/packages/editor-plugins/admin/README.md b/locode-www/packages/editor-plugins/admin/README.md
+index 38923be73..1295b8d3e 100644
+--- a/locode-www/packages/editor-plugins/admin/README.md
++++ b/locode-www/packages/editor-plugins/admin/README.md
+@@ -12,6 +12,8 @@
+ 
+ “数据与服务”页面仅对关系型数据库（`serviceType: 'D'`）显示并加载元数据管理；其他资源保留定义和编辑操作。“引入资源”弹窗使用 `selectionMode`，统一隐藏元数据管理且不查询元数据，仅展示资源选择列表。资源编辑弹窗仅在当前类型为数据库时提供连接测试。切换资源或保存资源类型变更后，清空原元数据状态并忽略旧资源尚未完成的表查询。
+ 
++个人设置修改密码以 `userCode` 传递用户代码，不能将其作为 `username` 登录名发送。身份由后端登录会话及原密码、验证码共同校验；成功后清空密码表单并通知宿主重新登录，失败时保留弹窗、清空验证码并刷新，不触发退出。
++
+ ## 这个包负责什么
+ 
+ - `createAdminPlugin(...)`
+diff --git a/locode-www/packages/editor-plugins/admin/src/components/AdminPersonalSettingsView.tsx b/locode-www/packages/editor-plugins/admin/src/components/AdminPersonalSettingsView.tsx
+index 81864b5cd..0fd302cab 100644
+--- a/locode-www/packages/editor-plugins/admin/src/components/AdminPersonalSettingsView.tsx
++++ b/locode-www/packages/editor-plugins/admin/src/components/AdminPersonalSettingsView.tsx
+@@ -718,9 +718,14 @@ export function AdminPersonalSettingsView({
+   }, [invoke, loginNameForm, notifyError, notifySuccess, profile.userCode, refreshProfile]);
+ 
+   const submitPassword = useCallback(async () => {
+-    const values = await passwordForm.validateFields();
++    let values;
++    try {
++      values = await passwordForm.validateFields();
++    } catch {
++      return;
++    }
+     const result = await invoke('changePassword', {
+-      username: profile.userCode,
++      userCode: profile.userCode,
+       password: values.password,
+       newPassword: values.newPassword,
+       checkCode: values.checkCode,
+@@ -732,7 +737,11 @@ export function AdminPersonalSettingsView({
+       return;
+     }
+     notifySuccess(adminText('passwordChanged'));
++    passwordForm.resetFields();
+     setPasswordOpen(false);
++    if (typeof window !== 'undefined') {
++      window.dispatchEvent(new CustomEvent('locode-auth-required'));
++    }
+   }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode, refreshPasswordCaptcha]);
+ 
+   const openBlankOutAccount = useCallback(() => {
+diff --git a/locode-www/packages/editor-ui/README.md b/locode-www/packages/editor-ui/README.md
+index 39fff2ccb..3d9dfc44e 100644
+--- a/locode-www/packages/editor-ui/README.md
++++ b/locode-www/packages/editor-ui/README.md
+@@ -219,3 +219,5 @@ VFS 的 `resolveFileConflict` 负责事务内保存已有本地/远端正文及
+ `handleResolveFileConflicts(fileIds, resolution)` 批量恢复前只确认一次完整原子影响范围，并冻结当时的本地、远端和会话版本。逐组处理时跳过正在编辑、生成、保存、版本变化或提交结果未知的文件，返回明确的成功、跳过和失败结果；关联文件不能拆分恢复，已处理范围不会重复提交。
+ 
+ 远端已移除的记录使用显式 `accept-deletion` 选择，对应“清理本地残留记录”和“清理所选残留记录”。普通批量接受远端仍跳过远端缺失项，不把恢复正文变成删除操作。清理沿用完整范围确认、备份与版本守卫，跳过编辑/生成/保存中的文件；成功后关闭干净旧标签并刷新列表，已处理的定向入口文件不能被重新加入候选。
++
++品牌页脚默认显示。Web 构建参数 `VITE_SHOW_BRAND_FOOTER=false` 可仅在该次构建中移除整个页脚及其占位；未设置或为 true 时保持显示。容器运行时修改环境变量不改变已构建静态资源。该开关不影响顶部品牌、浏览器图标和第三方许可证。
+diff --git a/locode-www/packages/editor-ui/src/ui/StatusBar.test.tsx b/locode-www/packages/editor-ui/src/ui/StatusBar.test.tsx
+index 2feec5c28..d4e648478 100644
+--- a/locode-www/packages/editor-ui/src/ui/StatusBar.test.tsx
++++ b/locode-www/packages/editor-ui/src/ui/StatusBar.test.tsx
+@@ -1,11 +1,23 @@
+ import { cleanup, render, screen } from '@testing-library/react';
+-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+ import { changeLanguage } from '@shenbi/i18n';
+ import { StatusBar } from './StatusBar';
+ import { useBackgroundTaskStore } from '../store/backgroundTaskStore';
+ import { useDiagnosticStore } from '../store/diagnosticStore';
+ 
+ describe('StatusBar', () => {
++  it('removes the complete footer without a placeholder when disabled for this build', () => {
++    vi.stubEnv('VITE_SHOW_BRAND_FOOTER', 'false');
++    const { container } = render(<StatusBar />);
++    expect(container).toBeEmptyDOMElement();
++  });
++
++  it('keeps the default footer when explicitly enabled', () => {
++    vi.stubEnv('VITE_SHOW_BRAND_FOOTER', 'true');
++    render(<StatusBar />);
++    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
++  });
++
+   beforeEach(async () => {
+     useDiagnosticStore.setState({ files: {} });
+     useBackgroundTaskStore.getState().reset();
+@@ -14,6 +26,7 @@ describe('StatusBar', () => {
+ 
+   afterEach(async () => {
+     cleanup();
++    vi.unstubAllEnvs();
+     useDiagnosticStore.getState().clearAllDiagnostics();
+     useBackgroundTaskStore.getState().reset();
+     await changeLanguage('zh-CN');
+diff --git a/locode-www/packages/editor-ui/src/ui/StatusBar.tsx b/locode-www/packages/editor-ui/src/ui/StatusBar.tsx
+index a03fc5f49..9c42679a9 100644
+--- a/locode-www/packages/editor-ui/src/ui/StatusBar.tsx
++++ b/locode-www/packages/editor-ui/src/ui/StatusBar.tsx
+@@ -3,8 +3,18 @@ import { useTranslation } from '@shenbi/i18n';
+ import { companyBranding } from '../assets/branding';
+ import './status-bar.css';
+ 
++declare global {
++  interface ImportMetaEnv {
++    readonly VITE_SHOW_BRAND_FOOTER?: string;
++  }
++  interface ImportMeta {
++    readonly env: ImportMetaEnv;
++  }
++}
++
+ export function StatusBar() {
+   const { t } = useTranslation('editorUi');
++  if (import.meta.env.VITE_SHOW_BRAND_FOOTER === 'false') return null;
+ 
+   return (
+     <footer className="editor-status-bar" aria-label={t('statusBar.brand')} tabIndex={0}>
+diff --git a/locode-www/apps/preview/src/features/admin/AdminPersonalSettingsView.password.test.tsx b/locode-www/apps/preview/src/features/admin/AdminPersonalSettingsView.password.test.tsx
+new file mode 100644
+--- /dev/null
++++ b/locode-www/apps/preview/src/features/admin/AdminPersonalSettingsView.password.test.tsx
+@@ -0,0 +1,189 @@
++import { App as AntdApp, ConfigProvider } from 'antd';
++import zhCN from 'antd/locale/zh_CN';
++import { fireEvent, render, screen, waitFor, within, cleanup } from '@testing-library/react';
++import userEvent from '@testing-library/user-event';
++import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
++import { getAdminPageModule, type AdminHostInvokeRequest } from '@shenbi/editor-plugin-admin';
++import type { PluginContext } from '@shenbi/editor-plugin-api';
++import { AdminPersonalSettingsView } from '../../../../../packages/editor-plugins/admin/src/components/AdminPersonalSettingsView';
++import { createLocodePersonalAdminHostAdapter } from './personal-admin-host';
++import { createLocodeAdminCommandBindings } from '../../../../locode-shell/src/locode/admin-command-bindings';
++import { LocodeApiClient, clearLocodeAuthCache } from '../../../../locode-shell/src/locode/client';
++
++const pageModule = getAdminPageModule('admin.personalSettings')!;
++
++function setup(userCode = 'U000000', loginName = 'admin', failure?: string) {
++  const bodies: Record<string, unknown>[] = [];
++  let captchaLoads = 0;
++  vi.stubGlobal(
++    'fetch',
++    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
++      const url = String(input);
++      let data: unknown = [];
++      if (url.includes('/captcha')) {
++        captchaLoads++;
++        return new Response('captcha', { headers: { 'content-type': 'image/png' } });
++      }
++      if (url.includes('/changePassword')) {
++        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
++        bodies.push(body);
++        // Backend treats username as a login name, never as a user code.
++        if (body.username !== undefined && body.username !== loginName) {
++          return Response.json({ code: 403, message: '用户只能操作自己的账户！' });
++        }
++        if (failure) return Response.json({ code: 611, message: failure });
++        data = { passwordChanged: true, logoutCompleted: true };
++      } else if (url.includes('/currentUser')) {
++        data = { userCode, loginName, userName: '测试管理员' };
++      } else if (url.includes('/canCreateTenant')) data = false;
++      return Response.json({ code: 0, data });
++    }),
++  );
++  const client = new LocodeApiClient();
++  const bindings = createLocodeAdminCommandBindings({
++    locodeDatabaseApiClient: client,
++    locodeDatabaseApi: undefined,
++    locodeFlowApi: undefined,
++    locodeFlowInstanceApi: undefined,
++    locodeDatabaseHost: undefined,
++    locodeDatabaseCommandContext: undefined,
++    locodeFlowCommandContext: undefined,
++  });
++  const adapter = createLocodePersonalAdminHostAdapter({
++    executeCommand: async (id, payload) => {
++      const handler = bindings[id];
++      if (!handler) throw new Error(`Missing command: ${id}`);
++      return handler(payload);
++    },
++  });
++  const execute = vi.fn(async (_id: string, request: AdminHostInvokeRequest) => {
++    try {
++      return await adapter.invoke({
++        request,
++        pageModule,
++        runtimeContext: { userCode, topUnit: 'system' },
++      });
++    } catch (error) {
++      return { ok: false, reason: error instanceof Error ? error.message : String(error) };
++    }
++  });
++  render(
++    <ConfigProvider locale={zhCN}>
++      <AntdApp>
++        <AdminPersonalSettingsView
++          viewId="admin.personalSettings"
++          pageModule={pageModule}
++          pluginContext={{ commands: { execute } } as PluginContext}
++        />
++      </AntdApp>
++    </ConfigProvider>,
++  );
++  return { bodies, captchaLoads: () => captchaLoads };
++}
++
++async function openAndFill() {
++  await screen.findByText('测试管理员');
++  // The icon button is labelled by its enclosing tooltip.
++  const icon = document.querySelector('.lucide-key-round')!;
++  await userEvent.click(icon.closest('button')!);
++  const dialog = await screen.findByRole('dialog');
++  const inputs = dialog.querySelectorAll('input');
++  fireEvent.change(inputs[0]!, { target: { value: 'OldPassword!123' } });
++  fireEvent.change(inputs[1]!, { target: { value: 'NewPassword!456' } });
++  fireEvent.change(inputs[2]!, { target: { value: 'NewPassword!456' } });
++  fireEvent.change(inputs[3]!, { target: { value: 'TEST' } });
++  return dialog;
++}
++
++describe('personal password change through the real host and HTTP client', () => {
++  beforeEach(() => {
++    window.localStorage.clear();
++    vi.stubGlobal(
++      'ResizeObserver',
++      class {
++        observe() {}
++        unobserve() {}
++        disconnect() {}
++      },
++    );
++    vi.stubGlobal('matchMedia', () => ({
++      matches: false,
++      addListener() {},
++      removeListener() {},
++      addEventListener() {},
++      removeEventListener() {},
++    }));
++    vi.stubGlobal(
++      'URL',
++      Object.assign(URL, {
++        createObjectURL: vi.fn(() => 'blob:test-captcha'),
++        revokeObjectURL: vi.fn(),
++      }),
++    );
++  });
++  afterEach(() => {
++    cleanup();
++    clearLocodeAuthCache();
++    vi.restoreAllMocks();
++    vi.unstubAllGlobals();
++  });
++
++  it.each([
++    ['U000000', 'admin'],
++    ['tenant-admin-code', 'jituo-admin'],
++  ])(
++    'passes user code %s without confusing it with the login name',
++    async (userCode, loginName) => {
++      const { bodies } = setup(userCode, loginName);
++      const requireLogin = vi.fn();
++      window.addEventListener('locode-auth-required', requireLogin);
++      try {
++        const dialog = await openAndFill();
++        await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }));
++        await waitFor(() => expect(requireLogin).toHaveBeenCalledTimes(1));
++        expect(bodies).toEqual([
++          {
++            userCode,
++            topUnit: 'system',
++            password: 'OldPassword!123',
++            newPassword: 'NewPassword!456',
++            checkCode: 'TEST',
++          },
++        ]);
++        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
++      } finally {
++        window.removeEventListener('locode-auth-required', requireLogin);
++      }
++    },
++  );
++
++  it.each(['旧密码不匹配', '验证码错误'])(
++    'keeps the dialog and refreshes captcha on HTTP 200 business failure: %s',
++    async (failure) => {
++      const state = setup('U000000', 'admin', failure);
++      const requireLogin = vi.fn();
++      window.addEventListener('locode-auth-required', requireLogin);
++      try {
++        const dialog = await openAndFill();
++        await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }));
++        await screen.findByText(failure);
++        await waitFor(() => expect(state.captchaLoads()).toBe(2));
++        expect(requireLogin).not.toHaveBeenCalled();
++        expect(screen.getByRole('dialog')).toBeTruthy();
++        expect(dialog.querySelectorAll('input')[3]!.value).toBe('');
++        expect(state.bodies).toHaveLength(1);
++      } finally {
++        window.removeEventListener('locode-auth-required', requireLogin);
++      }
++    },
++  );
++
++  it('blocks the write when password confirmation does not match', async () => {
++    const { bodies } = setup();
++    const dialog = await openAndFill();
++    fireEvent.change(dialog.querySelectorAll('input')[2]!, { target: { value: 'Different!123' } });
++    await userEvent.click(within(dialog).getByRole('button', { name: /确\s*定/ }));
++    expect((await screen.findAllByText('密码不一致')).length).toBeGreaterThan(0);
++    expect(bodies).toHaveLength(0);
++  });
++});

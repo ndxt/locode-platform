@@ -1,11 +1,23 @@
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { changeLanguage } from '@shenbi/i18n';
 import { StatusBar } from './StatusBar';
 import { useBackgroundTaskStore } from '../store/backgroundTaskStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 
 describe('StatusBar', () => {
+  it('removes the complete footer without a placeholder when disabled for this build', () => {
+    vi.stubEnv('VITE_SHOW_BRAND_FOOTER', 'false');
+    const { container } = render(<StatusBar />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps the default footer when explicitly enabled', () => {
+    vi.stubEnv('VITE_SHOW_BRAND_FOOTER', 'true');
+    render(<StatusBar />);
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+  });
+
   beforeEach(async () => {
     useDiagnosticStore.setState({ files: {} });
     useBackgroundTaskStore.getState().reset();
@@ -14,6 +26,7 @@ describe('StatusBar', () => {
 
   afterEach(async () => {
     cleanup();
+    vi.unstubAllEnvs();
     useDiagnosticStore.getState().clearAllDiagnostics();
     useBackgroundTaskStore.getState().reset();
     await changeLanguage('zh-CN');

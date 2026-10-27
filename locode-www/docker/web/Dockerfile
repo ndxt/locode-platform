@@ -35,6 +35,9 @@ RUN --mount=type=cache,id=pnpm-web,target=/root/.local/share/pnpm/store \
 COPY . .
 
 # Vite 构建时配置；运行容器时再传环境变量不会改变已生成的静态资源。
+ARG VITE_SHOW_BRAND_FOOTER=true
+ENV VITE_SHOW_BRAND_FOOTER=${VITE_SHOW_BRAND_FOOTER}
+
 ARG VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=password
 ENV VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=${VITE_APPLICATIONS_DEFAULT_LOGIN_MODE}
 

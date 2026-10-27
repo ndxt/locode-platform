@@ -13,6 +13,7 @@ const PUBLIC_CONFIG_KEYS = [
   'VITE_LOCODE_MCP_STATUS_TOKEN',
   'VITE_PREVIEW_PUBLIC_BASE',
   'VITE_SHELL_PUBLIC_BASE',
+  'VITE_SHOW_BRAND_FOOTER',
 ] as const;
 
 export function createLocodePublicDefines(

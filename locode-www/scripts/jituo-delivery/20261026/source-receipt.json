@@ -1,0 +1,21 @@
+{
+  "createdAt": "2026-10-26T08:28:12.185Z",
+  "tag": "0.1.67-jituo-r3-nobrand20261026-we4e86770ad5e",
+  "image": "locode-web:0.1.67-jituo-r3-nobrand20261026-we4e86770ad5e",
+  "fingerprint": "e4e86770ad5e7a6d9d693d09451ad6d021500faea3455e801988d73b5d4b68b6",
+  "source": {
+    "gitHead": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+    "trackedDiffSha256": "73c152457fdffac6bf225b88d1c5089f4d9a939efab77731aa418a0df9ac7423",
+    "untrackedSourceHashes": [
+      {
+        "path": "locode-www/apps/preview/src/features/admin/AdminPersonalSettingsView.password.test.tsx",
+        "sha256": "e6ba1b98d6658f2c7f474e792b15c7f46932c9732fa16e5d633c95a0e6a6d449"
+      }
+    ]
+  },
+  "baselineReleaseSHA256": "ed24f36f2a838f8bafe3728a835a87e8a48ea842fe5aa71026f30cfb68f21f0d",
+  "buildArguments": {
+    "VITE_SHOW_BRAND_FOOTER": "false",
+    "VITE_APPLICATIONS_DEFAULT_LOGIN_MODE": "password"
+  }
+}

@@ -644,3 +644,26 @@ test('frozen frontend context uses tracked files and captured untracked allowlis
   assert.throws(() => safeRemoveTemporary(f.top), /Refusing to clean/);
   assert.equal(fs.existsSync(f.top), true);
 });
+
+test('brand footer is opt-in hidden and changes the planned image identity and Docker arguments', (t) => {
+  const shownFixture = fixture(t);
+  const shown = packageOffline(shownFixture.options, { run: shownFixture.run });
+  const hiddenFixture = fixture(t);
+  hiddenFixture.options.hideBrandFooter = true;
+  const hidden = packageOffline(hiddenFixture.options, { run: hiddenFixture.run });
+  assert.equal(shown.release.buildConfig.web.VITE_SHOW_BRAND_FOOTER, 'true');
+  assert.equal(hidden.release.buildConfig.web.VITE_SHOW_BRAND_FOOTER, 'false');
+  assert.notEqual(shown.release.source.fingerprint, hidden.release.source.fingerprint);
+  for (const [value, item] of [
+    ['true', shownFixture],
+    ['false', hiddenFixture],
+  ]) {
+    const build = item.calls.find(
+      (call) =>
+        call.command === 'docker' &&
+        call.args[0] === 'build' &&
+        call.args.some((arg) => arg.startsWith('locode-web:')),
+    );
+    assert.ok(build.args.includes(`VITE_SHOW_BRAND_FOOTER=${value}`));
+  }
+});

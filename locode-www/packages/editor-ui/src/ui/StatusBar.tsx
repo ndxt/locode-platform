@@ -3,8 +3,18 @@ import { useTranslation } from '@shenbi/i18n';
 import { companyBranding } from '../assets/branding';
 import './status-bar.css';
 
+declare global {
+  interface ImportMetaEnv {
+    readonly VITE_SHOW_BRAND_FOOTER?: string;
+  }
+  interface ImportMeta {
+    readonly env: ImportMetaEnv;
+  }
+}
+
 export function StatusBar() {
   const { t } = useTranslation('editorUi');
+  if (import.meta.env.VITE_SHOW_BRAND_FOOTER === 'false') return null;
 
   return (
     <footer className="editor-status-bar" aria-label={t('statusBar.brand')} tabIndex={0}>

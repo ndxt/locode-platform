@@ -9,6 +9,7 @@ describe('public configuration projection', () => {
   it('projects declared public fields and excludes private and unrecognized fields', () => {
     const projected = createLocodePublicDefines({
       VITE_LOCODE_API_PREFIX: '/custom/api',
+      VITE_SHOW_BRAND_FOOTER: 'false',
       VITE_APPLICATIONS_DEFAULT_LOGIN_MODE: 'ldap',
       VITE_LOCODE_MCP_STATUS_TOKEN: 'browser-status-fixture',
       QWEN_API_KEY: 'private-key-fixture',
@@ -20,6 +21,7 @@ describe('public configuration projection', () => {
     expect(projected).toEqual({
       'import.meta.env.VITE_APPLICATIONS_DEFAULT_LOGIN_MODE': '"ldap"',
       'import.meta.env.VITE_LOCODE_API_PREFIX': '"/custom/api"',
+      'import.meta.env.VITE_SHOW_BRAND_FOOTER': '"false"',
       'import.meta.env.VITE_LOCODE_MCP_STATUS_TOKEN': '"browser-status-fixture"',
     });
     expect(JSON.stringify(projected)).not.toContain('private-');
@@ -43,6 +45,7 @@ describe('public configuration projection', () => {
   it.each(['locode-shell', 'applications', 'preview'])(
     '%s exposes only declared public configuration in development and production',
     async (app) => {
+      vi.stubEnv('VITE_SHOW_BRAND_FOOTER', 'false');
       vi.stubEnv('VITE_UNDECLARED_API_KEY', 'private-prefixed-fixture');
       vi.stubEnv('QWEN_API_KEY', 'private-model-fixture');
       vi.stubEnv('VITE_LOCODE_API_PREFIX', '/configured/api');
@@ -53,6 +56,7 @@ describe('public configuration projection', () => {
       for (const command of ['serve', 'build'] as const) {
         const config = await resolveConfig({ root, configFile: `${root}vite.config.ts` }, command);
         expect(config.env).not.toHaveProperty('VITE_UNDECLARED_API_KEY');
+        expect(config.define?.['import.meta.env.VITE_SHOW_BRAND_FOOTER']).toBe('"false"');
         expect(config.define?.['import.meta.env.VITE_LOCODE_API_PREFIX']).toBe('"/configured/api"');
         expect(JSON.stringify(config.define)).not.toContain('private-');
         expect(config.envDir).toBe(false);

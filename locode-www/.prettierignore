@@ -3,3 +3,12 @@
 skills/locode-ontology/scripts/ontology-validation.mjs
 ../document/shenbi/process/agent-improve/evaluation/native-script*-20261013.json
 ../document/shenbi/process/agent-improve/field/f02-material-read-20261013/**
+
+# Immutable historical delivery evidence, checksums and source snapshots.
+../document/operations/deliveries/jituo-0.1.67-20261021/**
+../document/operations/deliveries/jituo-0.1.67-20261023/**
+../document/operations/deliveries/jituo-0.1.67-20261026/**
+../document/operations/deliveries/loongarch-vastbase-20261022/**
+deploy/loongarch/source/baseline/**
+scripts/jituo-delivery/*/source-receipt.json
+scripts/jituo-delivery/*/untracked-sources.json

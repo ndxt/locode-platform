@@ -53,7 +53,8 @@ export function parseArgs(args) {
   const options = { skipBuild: false, archive: true, plan: false };
   for (let index = 0; index < args.length; index++) {
     const argument = args[index];
-    if (argument === '--skip-build') options.skipBuild = true;
+    if (argument === '--hide-brand-footer') options.hideBrandFooter = true;
+    else if (argument === '--skip-build') options.skipBuild = true;
     else if (argument === '--no-archive') options.archive = false;
     else if (argument === '--plan') options.plan = true;
     else if (argument === '--help' || argument === '-h') options.help = true;
@@ -242,7 +243,14 @@ export function validateBuiltImage(image, expected) {
   }
 }
 
-export function createPlan({ version, source, bases, backendJarSHA256, backendRecipeSHA256 }) {
+export function createPlan({
+  version,
+  source,
+  bases,
+  backendJarSHA256,
+  backendRecipeSHA256,
+  hideBrandFooter = false,
+}) {
   if (!/^\d+\.\d+\.\d+$/.test(version))
     throw new Error('Expected a plain release version in package.json.');
   const buildConfig = {
@@ -251,7 +259,10 @@ export function createPlan({ version, source, bases, backendJarSHA256, backendRe
     backendJarSHA256,
     backendRecipeSHA256,
     frontendContextPolicy: 'git-tracked-and-captured-untracked-source-v1',
-    web: { VITE_APPLICATIONS_DEFAULT_LOGIN_MODE: 'password' },
+    web: {
+      VITE_APPLICATIONS_DEFAULT_LOGIN_MODE: 'password',
+      VITE_SHOW_BRAND_FOOTER: hideBrandFooter ? 'false' : 'true',
+    },
   };
   const fingerprint = digest(JSON.stringify({ source, buildConfig }));
   const tag = `${version}-jituo-r1-g${source.gitHead.slice(0, 12)}-w${fingerprint.slice(0, 12)}`;
@@ -426,6 +437,8 @@ function buildImages(plan, options, repoRoot, run) {
           `NGINX_IMAGE=${plan.buildConfig.bases.nginx.pinnedReference}`,
           '--build-arg',
           'VITE_APPLICATIONS_DEFAULT_LOGIN_MODE=password',
+          '--build-arg',
+          `VITE_SHOW_BRAND_FOOTER=${plan.buildConfig.web.VITE_SHOW_BRAND_FOOTER}`,
         );
       const dockerfile =
         service === 'backend'
@@ -786,6 +799,7 @@ export function packageOffline(options, operations = {}) {
     bases,
     backendJarSHA256,
     backendRecipeSHA256: hashFile(recipe),
+    hideBrandFooter: options.hideBrandFooter,
   });
   if (options.plan) return plan;
   const images = buildImages(plan, options, repoRoot, run);
@@ -949,7 +963,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     const options = parseArgs(process.argv.slice(2));
     if (options.help)
       console.log(
-        'Usage: node scripts/package-jituo-offline.mjs --backend-jar <final.jar> --host-packages <checksummed-dir> --output <new-dir> [--skip-build] [--plan] [--no-archive]\nBuilds/saves local images only. Never pushes images, tags Git, builds Java, or changes running services.',
+        'Usage: node scripts/package-jituo-offline.mjs --backend-jar <final.jar> --host-packages <checksummed-dir> --output <new-dir> [--skip-build] [--hide-brand-footer] [--plan] [--no-archive]\nBuilds/saves local images only. Never pushes images, tags Git, builds Java, or changes running services.',
       );
     else {
       const result = packageOffline(options);
