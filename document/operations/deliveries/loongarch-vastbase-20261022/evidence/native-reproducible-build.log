@@ -1,0 +1,113 @@
+sqlite-jdbc-3.49.1.0.tar.gz: 成功
+sqlite-amalgamation-3490100.zip: 成功
+truffle_attach.c: 成功
+Building OSInfo tool
+Will build using target: Default (detected os: Linux, arch: loongarch64)
+unzip -qo target/sqlite-3.49.1-amal.zip -d target/tmp.3.49.1
+"$JAVA_HOME/bin/javac"  -cp /home/locode/tools/native-build/reproducible/deps/slf4j-api.jar -d target/common-lib -sourcepath src/main/java -h target/common-lib src/main/java/org/sqlite/core/NativeDB.java
+(mv target/tmp.3.49.1/sqlite-amalgamation-3490100 target && rmdir target/tmp.3.49.1) || mv target/tmp.3.49.1/ target/sqlite-amalgamation-3490100
+touch target/sqlite-unpack.log
+perl -p -e "s/sqlite3_api;/sqlite3_api = 0;/g" \
+    target/sqlite-amalgamation-3490100/sqlite3ext.h > target/sqlite-3.49.1-Linux-loongarch64/sqlite3ext.h
+perl -p -e "s/^opendb_out:/  if(!db->mallocFailed && rc==SQLITE_OK){ rc = RegisterExtensionFunctions(db); }\nopendb_out:/;" \
+    target/sqlite-amalgamation-3490100/sqlite3.c > target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c.tmp
+perl -p -e "s/^(static const char \* const sqlite3azCompileOpt.+)$/\1\n\n\/* This has been automatically added by sqlite-jdbc *\/\n  \"JDBC_EXTENSIONS\",/;" \
+    target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c.tmp > target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c
+cat src/main/ext/*.c >> target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c
+gcc -o target/sqlite-3.49.1-Linux-loongarch64/sqlite3.o -c -Itarget/sqlite-3.49.1-Linux-loongarch64 -Itarget/sqlite-amalgamation-3490100 -I/usr/local/jdk17/include -Ilib/inc_linux -Os -fPIC -fvisibility=hidden   -I"/usr/local/jdk17/include" -I"/usr/local/jdk17/include/linux" \
+    -DSQLITE_ENABLE_LOAD_EXTENSION=1 \
+    -DSQLITE_HAVE_ISNAN \
+    -DHAVE_USLEEP=1 \
+    -DSQLITE_ENABLE_COLUMN_METADATA \
+    -DSQLITE_CORE \
+    -DSQLITE_ENABLE_FTS3 \
+    -DSQLITE_ENABLE_FTS3_PARENTHESIS \
+    -DSQLITE_ENABLE_FTS5 \
+    -DSQLITE_ENABLE_RTREE \
+    -DSQLITE_ENABLE_STAT4 \
+    -DSQLITE_ENABLE_DBSTAT_VTAB \
+    -DSQLITE_ENABLE_MATH_FUNCTIONS \
+    -DSQLITE_THREADSAFE=1 \
+    -DSQLITE_DEFAULT_MEMSTATUS=0 \
+    -DSQLITE_DEFAULT_FILE_PERMISSIONS=0666 \
+    -DSQLITE_MAX_VARIABLE_NUMBER=250000 \
+    -DSQLITE_MAX_MMAP_SIZE=1099511627776 \
+    -DSQLITE_MAX_LENGTH=2147483647 \
+    -DSQLITE_MAX_COLUMN=32767 \
+    -DSQLITE_MAX_SQL_LENGTH=1073741824 \
+    -DSQLITE_MAX_FUNCTION_ARG=127 \
+    -DSQLITE_MAX_ATTACHED=125 \
+    -DSQLITE_MAX_PAGE_COUNT=4294967294 \
+    -DSQLITE_DISABLE_PAGECACHE_OVERFLOW_STATS \
+     \
+    target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c
+mv target/common-lib/org_sqlite_core_NativeDB.h target/common-lib/NativeDB.h
+gcc -Itarget/sqlite-3.49.1-Linux-loongarch64 -Itarget/sqlite-amalgamation-3490100 -I/usr/local/jdk17/include -Ilib/inc_linux -Os -fPIC -fvisibility=hidden   -I"/usr/local/jdk17/include" -I"/usr/local/jdk17/include/linux" -I target/common-lib -c -o target/sqlite-3.49.1-Linux-loongarch64/NativeDB.o src/main/java/org/sqlite/core/NativeDB.c
+gcc -Itarget/sqlite-3.49.1-Linux-loongarch64 -Itarget/sqlite-amalgamation-3490100 -I/usr/local/jdk17/include -Ilib/inc_linux -Os -fPIC -fvisibility=hidden   -I"/usr/local/jdk17/include" -I"/usr/local/jdk17/include/linux" -o target/sqlite-3.49.1-Linux-loongarch64/libsqlitejdbc.so target/sqlite-3.49.1-Linux-loongarch64/NativeDB.o target/sqlite-3.49.1-Linux-loongarch64/sqlite3.o -shared -static-libgcc -pthread -lm 
+cp target/sqlite-3.49.1-Linux-loongarch64/libsqlitejdbc.so /tmp/libsqlitejdbc.so
+strip /tmp/libsqlitejdbc.so
+cp /tmp/libsqlitejdbc.so target/sqlite-3.49.1-Linux-loongarch64/libsqlitejdbc.so
+cp target/sqlite-3.49.1-Linux-loongarch64/libsqlitejdbc.so src/main/resources/org/sqlite/native/Linux/loongarch64/libsqlitejdbc.so
+cp target/sqlite-3.49.1-Linux-loongarch64/libsqlitejdbc.so target/classes/org/sqlite/native/Linux/loongarch64/libsqlitejdbc.so
+acb92056694d1d8130a719483fe192674ec69d4ce9e1a097f7ab83126893094d  /home/locode/tools/native/libtruffleattach.so
+d0f264139e30fd47b1ee849a8488fa8a4e76b55a0d9165c1e5026aa1a24ee95c  /home/locode/tools/native/libsqlitejdbc.so
+  % Total    % Received % Xferd  Average Speed   Time    Time     Time  Current
+                                 Dload  Upload   Total   Spent    Left  Speed
+
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:-- --:--:-- --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:01 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:02 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:03 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:04 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:05 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:06 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:07 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:08 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:09 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:10 --:--:--     0
+100   162  100   162    0     0     14      0  0:00:11  0:00:11 --:--:--    34
+
+  0     0    0     0    0     0      0      0 --:--:--  0:00:11 --:--:--     0
+  0     0    0     0    0     0      0      0 --:--:--  0:00:12 --:--:--     0
+100 41125  100 41125    0     0   3311      0  0:00:12  0:00:12 --:--:-- 45847
+target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c: In function ‘openDatabase’:
+target/sqlite-3.49.1-Linux-loongarch64/sqlite3.c:185094:48: warning: implicit declaration of function ‘RegisterExtensionFunctions’; did you mean ‘sqlite3AlterFunctions’? [-Wimplicit-function-declaration]
+   if(!db->mallocFailed && rc==SQLITE_OK){ rc = RegisterExtensionFunctions(db); }
+                                                ^~~~~~~~~~~~~~~~~~~~~~~~~~
+                                                sqlite3AlterFunctions
+src/main/java/org/sqlite/jdbc3/JDBC3ResultSet.java:513: 警告: [removal] Long 中的 Long(long) 已过时, 且标记为待删除
+                    return new Long(val);
+                           ^
+src/main/java/org/sqlite/jdbc3/JDBC3ResultSet.java:515: 警告: [removal] Integer 中的 Integer(int) 已过时, 且标记为待删除
+                    return new Integer((int) val);
+                           ^
+src/main/java/org/sqlite/jdbc3/JDBC3ResultSet.java:518: 警告: [removal] Double 中的 Double(double) 已过时, 且标记为待删除
+                return new Double(getDouble(col));
+                       ^
+src/main/java/org/sqlite/core/CorePreparedStatement.java:123: 警告: [removal] Double 中的 Double(double) 已过时, 且标记为待删除
+                batch(pos, new Double((value / 86400000.0) + 2440587.5));
+                           ^
+src/main/java/org/sqlite/core/CorePreparedStatement.java:127: 警告: [removal] Long 中的 Long(long) 已过时, 且标记为待删除
+                batch(pos, new Long(value / config.getDateMultiplier()));
+                           ^
+src/main/java/org/sqlite/jdbc3/JDBC3PreparedStatement.java:315: 警告: [removal] Double 中的 Double(double) 已过时, 且标记为待删除
+        batch(pos, new Double(value));
+                   ^
+src/main/java/org/sqlite/jdbc3/JDBC3PreparedStatement.java:320: 警告: [removal] Float 中的 Float(float) 已过时, 且标记为待删除
+        batch(pos, new Float(value));
+                   ^
+src/main/java/org/sqlite/jdbc3/JDBC3PreparedStatement.java:325: 警告: [removal] Integer 中的 Integer(int) 已过时, 且标记为待删除
+        batch(pos, new Integer(value));
+                   ^
+src/main/java/org/sqlite/jdbc3/JDBC3PreparedStatement.java:330: 警告: [removal] Long 中的 Long(long) 已过时, 且标记为待删除
+        batch(pos, new Long(value));
+                   ^
+src/main/java/org/sqlite/jdbc3/JDBC3PreparedStatement.java:354: 警告: [removal] Integer 中的 Integer(int) 已过时, 且标记为待删除
+            batch(pos, new Integer(((Short) value).intValue()));
+                       ^
+注: 某些输入文件使用或覆盖了已过时的 API。
+注: 有关详细信息, 请使用 -Xlint:deprecation 重新编译。
+注: src/main/java/org/sqlite/jdbc3/JDBC3Connection.java使用了未经检查或不安全的操作。
+注: 有关详细信息, 请使用 -Xlint:unchecked 重新编译。
+10 个警告

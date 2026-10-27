@@ -1,0 +1,10 @@
+{
+  "service": "locode-agent",
+  "intentionalSignal": "SIGKILL",
+  "beforePID": 5258,
+  "afterPID": 11954,
+  "beforeRestarts": 0,
+  "afterRestarts": 1,
+  "healthOK": true,
+  "recoveredSeconds": 11.094
+}

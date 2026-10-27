@@ -1,0 +1,22 @@
+{
+  "tenant": "loongiso",
+  "application": "loongiso_app",
+  "deniedRead": {
+    "code": 403,
+    "data": {
+      "originMessage": "用户在租户：loongiso下，既不是开发人员、也不是管理员！",
+      "object": null
+    },
+    "message": "用户在租户：loongiso下，既不是开发人员、也不是管理员！"
+  },
+  "deniedWrite": {
+    "code": 403,
+    "data": {
+      "originMessage": "用户在租户：loongiso下，用户没有developer权限！ ",
+      "object": null
+    },
+    "message": "用户在租户：loongiso下，用户没有developer权限！ "
+  },
+  "docId": "f37675afd3524d029dfae20460d8391e",
+  "saveReopen": true
+}

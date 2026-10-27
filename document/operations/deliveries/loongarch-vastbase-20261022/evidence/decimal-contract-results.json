@@ -1,0 +1,103 @@
+{
+  "detail": {
+    "name": "批量中文测试-BATCH-001",
+    "createdAt": "2026-10-22 23:59:59",
+    "amount": "9999999999999999.99",
+    "id": "BATCH-001",
+    "code": "BATCH-001",
+    "status": "DRAFT"
+  },
+  "list": {
+    "objList": [
+      {
+        "name": "批量中文测试-BATCH-001",
+        "createdAt": "2026-10-22 23:59:59",
+        "amount": "9999999999999999.99",
+        "id": "BATCH-001",
+        "code": "BATCH-001",
+        "status": "DRAFT"
+      },
+      {
+        "name": "批量中文测试-BATCH-002",
+        "createdAt": "2026-10-22 23:59:59",
+        "amount": "0.01",
+        "id": "BATCH-002",
+        "code": "BATCH-002",
+        "status": "DRAFT"
+      },
+      {
+        "name": "修改后的国产验收订单",
+        "createdAt": "2026-10-22 13:20:00",
+        "amount": "456.78",
+        "id": "LAB-ORDER-001",
+        "code": "LOONG-001",
+        "status": "APPROVED"
+      },
+      {
+        "name": "稳定性测试用户1",
+        "createdAt": "2026-10-22 13:30:00",
+        "amount": "7.65",
+        "id": "SOAK-U1",
+        "code": "SOAK-U1",
+        "status": "DRAFT"
+      },
+      {
+        "name": "稳定性测试用户2",
+        "createdAt": "2026-10-22 13:30:00",
+        "amount": "7.65",
+        "id": "SOAK-U2",
+        "code": "SOAK-U2",
+        "status": "DRAFT"
+      },
+      {
+        "name": "稳定性测试用户3",
+        "createdAt": "2026-10-22 13:30:00",
+        "amount": "7.65",
+        "id": "SOAK-U3",
+        "code": "SOAK-U3",
+        "status": "DRAFT"
+      },
+      {
+        "name": "稳定性测试用户4",
+        "createdAt": "2026-10-22 13:30:00",
+        "amount": "7.65",
+        "id": "SOAK-U4",
+        "code": "SOAK-U4",
+        "status": "DRAFT"
+      },
+      {
+        "name": "稳定性测试用户5",
+        "createdAt": "2026-10-22 13:30:00",
+        "amount": "7.65",
+        "id": "SOAK-U5",
+        "code": "SOAK-U5",
+        "status": "DRAFT"
+      },
+      {
+        "name": "浏览器修改后的海量订单",
+        "createdAt": "2026-10-22 05:53:30",
+        "amount": "123.45",
+        "id": "08d64b4587b34fa5a0aa96680f3f828f",
+        "code": "UI-1792648410486",
+        "status": "DRAFT"
+      },
+      {
+        "name": "浏览器新增海量订单",
+        "createdAt": "2026-10-22 05:46:09",
+        "amount": "123.45",
+        "id": "b2a646e485f04833a306d99036ab2ecf",
+        "code": "UI-LOONG-001",
+        "status": "DRAFT"
+      }
+    ],
+    "pageDesc": {
+      "pageNo": 1,
+      "pageSize": 20,
+      "rowEnd": 20,
+      "rowStart": 0,
+      "totalRows": 10
+    }
+  },
+  "amountWireType": "decimal-string",
+  "formStringMode": true
+}

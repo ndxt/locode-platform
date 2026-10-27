@@ -1,0 +1,26 @@
+{
+  "operationId": "jjf6PP_0Rl6O4tSHyqAbBw",
+  "operationType": "SNAPSHOT",
+  "state": "SUCCEEDED",
+  "phase": "COMPLETED",
+  "dbApplied": false,
+  "canRetry": false,
+  "expectedRevision": "52",
+  "expectedGeneration": "0",
+  "contentDigest": "31ef5a9a174eb59ac2fdb0414c19b42e87d1fa18906c0f82e7a79368b198982e",
+  "createTime": "2026-10-22 14:50:14.099",
+  "lastUpdateTime": "2026-10-22 14:50:17.717",
+  "checkpoint": {
+    "noChange": false,
+    "branch": "development",
+    "commitId": "fe5cc731fe6ab048a20ae6ca0e08d027ecfc6154"
+  },
+  "result": {
+    "syncStatus": "LOCAL_ONLY",
+    "contentDigest": "31ef5a9a174eb59ac2fdb0414c19b42e87d1fa18906c0f82e7a79368b198982e",
+    "commitId": "fe5cc731fe6ab048a20ae6ca0e08d027ecfc6154",
+    "noChange": false
+  },
+  "commitId": "fe5cc731fe6ab048a20ae6ca0e08d027ecfc6154",
+  "syncStatus": "LOCAL_ONLY"
+}

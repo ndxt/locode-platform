@@ -1,0 +1,24 @@
+{
+  "startedAt": "2026-10-22T07:25:45.414Z",
+  "users": [
+    "lab_user1",
+    "lab_user2",
+    "lab_user3",
+    "lab_user4",
+    "lab_user5"
+  ],
+  "durationTargetSeconds": 1800,
+  "requests": 8790,
+  "complete": true,
+  "elapsedSeconds": 1800.419,
+  "errors": [],
+  "latencyMs": {
+    "min": 2.1713999999919906,
+    "p50": 10.143900000024587,
+    "p95": 43.31180000002496,
+    "p99": 54.45810000000347,
+    "max": 2071.6162000000004,
+    "average": 16.39753343572227
+  },
+  "endedAt": "2026-10-22T07:55:45.829Z"
+}

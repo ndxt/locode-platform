@@ -1,0 +1,82 @@
+{
+  "sampleCount": 340,
+  "samplingSeconds": 5,
+  "firstSampleUTC": "2026-10-22T07:27:17.389117+00:00",
+  "lastSampleUTC": "2026-10-22T07:55:42.290041+00:00",
+  "soakStartedUTC": "2026-10-22T07:25:45.414Z",
+  "soakEndedUTC": "2026-10-22T07:55:45.829Z",
+  "memoryAvailableMiB": {
+    "min": 7827.359375,
+    "max": 8015.75
+  },
+  "swapUsedMiBMax": 0.0,
+  "services": {
+    "locode-backend": {
+      "rssStartMiB": 694.484375,
+      "rssEndMiB": 751.453125,
+      "rssPeakMiB": 752.59375,
+      "cpuMeanPercentOfOneCore": 3.5960656216892994,
+      "cpuMaxPercentOfOneCore": 104.96874678127546,
+      "pids": [
+        5257
+      ]
+    },
+    "locode-agent": {
+      "rssStartMiB": 97.546875,
+      "rssEndMiB": 97.546875,
+      "rssPeakMiB": 97.546875,
+      "cpuMeanPercentOfOneCore": 0.0005864175807843771,
+      "cpuMaxPercentOfOneCore": 0.19879555988590383,
+      "pids": [
+        5258
+      ]
+    },
+    "locode-tasks": {
+      "rssStartMiB": 430.765625,
+      "rssEndMiB": 435.703125,
+      "rssPeakMiB": 435.703125,
+      "cpuMeanPercentOfOneCore": 0.17303760566587773,
+      "cpuMaxPercentOfOneCore": 1.5905317565892543,
+      "pids": [
+        5263
+      ]
+    },
+    "locode-redis": {
+      "rssStartMiB": 6.5625,
+      "rssEndMiB": 6.734375,
+      "rssPeakMiB": 6.734375,
+      "cpuMeanPercentOfOneCore": 0.1249362433349079,
+      "cpuMaxPercentOfOneCore": 0.39797334842210186,
+      "pids": [
+        5256
+      ]
+    },
+    "locode-web": {
+      "rssStartMiB": 6.78125,
+      "rssEndMiB": 6.78125,
+      "rssPeakMiB": 6.78125,
+      "cpuMeanPercentOfOneCore": 0.0,
+      "cpuMaxPercentOfOneCore": 0.0,
+      "pids": [
+        5265
+      ]
+    },
+    "vastbase": {
+      "rssStartMiB": 1916.921875,
+      "rssEndMiB": 1947.671875,
+      "rssPeakMiB": 1947.671875,
+      "cpuMeanPercentOfOneCore": 3.550361965646786,
+      "cpuMaxPercentOfOneCore": 10.934585723842947,
+      "pids": [
+        4121
+      ]
+    }
+  },
+  "scope": "systemd MainPID only; sampling started after runtime restore verification; host timestamps approximately aligned to client using post-run clock samples",
+  "clockAlignment": {
+    "serverWindowStartEpoch": 1792653882.8106432,
+    "serverWindowEndEpoch": 1792655683.2256432,
+    "serverMinusClientSeconds": -62.60335683822632,
+    "historicalWindowAlignment": "approximate, based on three clock samples taken after the run"
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "status": {
+    "initialized": true,
+    "branch": "development",
+    "head": "20924a12ec71cc68c499e619d4fb9baf72e6b086",
+    "localHead": "20924a12ec71cc68c499e619d4fb9baf72e6b086",
+    "repositoryKey": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "projectIdentity": "BjvjFdE-TDGhedCoMdh0sQ",
+    "projectRevision": "54",
+    "generation": "1",
+    "configRevision": "0",
+    "enabled": false
+  },
+  "staleWrite": {
+    "code": 611,
+    "data": {
+      "originMessage": "项目已恢复或导入，旧任务不能继续保存，请先处理本地内容并重新载入。",
+      "object": {
+        "status": "rejected",
+        "code": "PROJECT_GENERATION_CHANGED",
+        "message": "项目已恢复或导入，旧任务不能继续保存，请先处理本地内容并重新载入。",
+        "retryable": false
+      }
+    },
+    "message": "项目已恢复或导入，旧任务不能继续保存，请先处理本地内容并重新载入。"
+  },
+  "restoredPageName": "国产验证说明",
+  "idempotent": true
+}

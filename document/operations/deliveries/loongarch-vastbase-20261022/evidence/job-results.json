@@ -1,0 +1,80 @@
+{
+  "first": {
+    "applicationId": "loonglab_demo",
+    "beginTime": null,
+    "businessDate": "2026-10-22 00:00:00",
+    "createTime": "2026-10-22 13:57:19.755",
+    "creator": null,
+    "dedupeKey": "loonglab|loonglab_orders_list|MANUAL|1792598400000|root|request=loongarch-native-validation-20261022",
+    "endTime": null,
+    "errorMessage": null,
+    "jobState": "PENDING",
+    "lastUpdateTime": "2026-10-22 13:57:19.755",
+    "lastUpdator": null,
+    "nextRetryTime": null,
+    "optApiId": "loonglab_orders_list",
+    "parentRunId": null,
+    "progressJson": null,
+    "progressVersion": 0,
+    "retryAttempt": 0,
+    "runId": "x5z12mm2R4mG11lHeE47ag",
+    "topUnit": "loonglab",
+    "triggerType": "MANUAL"
+  },
+  "duplicate": {
+    "applicationId": "loonglab_demo",
+    "beginTime": null,
+    "businessDate": "2026-10-22 00:00:00",
+    "createTime": "2026-10-22 13:57:19.755",
+    "creator": null,
+    "dedupeKey": "loonglab|loonglab_orders_list|MANUAL|1792598400000|root|request=loongarch-native-validation-20261022",
+    "endTime": null,
+    "errorMessage": null,
+    "jobState": "PENDING",
+    "lastUpdateTime": "2026-10-22 13:57:19.755",
+    "lastUpdator": null,
+    "nextRetryTime": null,
+    "optApiId": "loonglab_orders_list",
+    "parentRunId": null,
+    "progressJson": null,
+    "progressVersion": 0,
+    "retryAttempt": 0,
+    "runId": "x5z12mm2R4mG11lHeE47ag",
+    "topUnit": "loonglab",
+    "triggerType": "MANUAL"
+  },
+  "run": {
+    "applicationId": "loonglab_demo",
+    "beginTime": "2026-10-22 13:57:22.972",
+    "businessDate": "2026-10-22 00:00:00",
+    "createTime": "2026-10-22 13:57:19.755",
+    "creator": null,
+    "dedupeKey": "loonglab|loonglab_orders_list|MANUAL|1792598400000|root|request=loongarch-native-validation-20261022",
+    "endTime": "2026-10-22 13:57:23.107",
+    "errorMessage": null,
+    "jobState": "SUCCESS",
+    "lastUpdateTime": "2026-10-22 13:57:23.107",
+    "lastUpdator": null,
+    "nextRetryTime": null,
+    "optApiId": "loonglab_orders_list",
+    "parentRunId": null,
+    "progressJson": null,
+    "progressVersion": 0,
+    "retryAttempt": 0,
+    "runId": "x5z12mm2R4mG11lHeE47ag",
+    "topUnit": "loonglab",
+    "triggerType": "MANUAL"
+  },
+  "logs": [
+    {
+      "otherMessage": "未找到该执行ID对应的日志，任务不存在或尚未执行完成。",
+      "runId": "x5z12mm2R4mG11lHeE47ag",
+      "state": "pending"
+    }
+  ],
+  "stats": {
+    "day": [],
+    "week": [],
+    "month": []
+  }
+}

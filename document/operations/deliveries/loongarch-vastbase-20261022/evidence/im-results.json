@@ -1,0 +1,21 @@
+{
+  "webSocketTLS": true,
+  "stompConnected": true,
+  "message": {
+    "msgId": "erqxzol5ShuzJdvbo332cA",
+    "msgType": "C",
+    "groupId": null,
+    "sender": "Uipvpnnm",
+    "senderName": "国产验证用户1",
+    "receiver": "U9vk7qbk",
+    "sendTime": "2026-10-22T06:41:24.120+00:00",
+    "msgState": "U",
+    "readTime": null,
+    "contentType": "text",
+    "content": "国产环境IM合成消息-1792651346275",
+    "extraParams": null
+  },
+  "historyPersisted": true,
+  "readState": "R",
+  "senderSpoofOverridden": true
+}

@@ -1,0 +1,222 @@
+{
+  "sourceApplicationId": "loonglab_import",
+  "sourceProjectIdentity": "rpBW9RFWQAWTFTz4i8H8Uw",
+  "packageScope": "FULL",
+  "snapshotType": "DRAFT",
+  "contentDigest": "07aa1261369381a4cf8b034f0ebb41a1944423cbe0d0c9a3ac4f83c90cae5cb7",
+  "nodes": [
+    {
+      "fileType": "page",
+      "id": "zSy381wPSb6M1vEKnC4Ytw",
+      "name": "国产验证说明",
+      "remoteId": "b6TwnXzMQTan6pDp0Ip6vQ",
+      "type": "file",
+      "createdAt": 1792652230809,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792652230809,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "contentRevision": "1",
+      "nodeRevision": "1"
+    }
+  ],
+  "objects": [
+    {
+      "objectKey": {
+        "kind": "application",
+        "portableKey": "loonglab_import"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "loonglab_import"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/application.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "9aea7431066648111d6bbea8ff6edadd"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "9aea7431066648111d6bbea8ff6edadd"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "zSy381wPSb6M1vEKnC4Ytw"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "zSy381wPSb6M1vEKnC4Ytw"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/0",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "e6ca27a04167872d83ac48902357364a"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/module/a2aa096f7743850564022782ee54d62c8dc22f2c7fee5528b97100e835fd0b76-6d338e84773b889b9a314da157d8d9a1541c7e9dc247a4a54dfb15cc8f6f3558.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "b6TwnXzMQTan6pDp0Ip6vQ"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "b6TwnXzMQTan6pDp0Ip6vQ"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产验证说明.page.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "zSy381wPSb6M1vEKnC4Ytw"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "b6TwnXzMQTan6pDp0Ip6vQ"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "b6TwnXzMQTan6pDp0Ip6vQ"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "b6TwnXzMQTan6pDp0Ip6vQ"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    }
+  ],
+  "coverage": {
+    "included": [
+      {
+        "kind": "application",
+        "portableKey": "loonglab_import"
+      },
+      {
+        "kind": "document",
+        "portableKey": "9aea7431066648111d6bbea8ff6edadd"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "zSy381wPSb6M1vEKnC4Ytw"
+      },
+      {
+        "kind": "module",
+        "portableKey": "e6ca27a04167872d83ac48902357364a"
+      },
+      {
+        "kind": "page",
+        "portableKey": "b6TwnXzMQTan6pDp0Ip6vQ"
+      }
+    ],
+    "excluded": [],
+    "diagnostics": []
+  },
+  "counts": {
+    "objects": 5,
+    "files": 5
+  },
+  "sourceType": "CURRENT",
+  "sourceRevision": "1",
+  "targetProjectIdentity": "rpBW9RFWQAWTFTz4i8H8Uw"
+}

@@ -1,0 +1,4 @@
+{
+  "backendSHA256": "8d23a35e357811790a6aaae3246c41cab64ac032433b2bdb5297eac198075ea9",
+  "purpose": "Reserved platform preference namespace fix; remaining R8 runtime unchanged"
+}

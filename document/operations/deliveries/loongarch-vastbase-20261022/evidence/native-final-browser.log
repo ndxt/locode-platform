@@ -1,0 +1,10 @@
+{
+  "browser": "138.0.7204.310",
+  "userAgent": "Mozilla/5.0 (X11; Linux loongarch64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/138.0.0.0 Safari/537.36",
+  "platform": "Linux loongarch64",
+  "secure": true,
+  "locks": "object",
+  "errors": [],
+  "text": "国产海量部署验收\n简体中文\n国\n国产环境实验管理员\n国产海量部署验收\n国产验收订单列表\n共 10 条\n新 增\n订单编号\n\t订单名称\t金额\t状态\t创建时间\t操作\t\n订单编号\n\t\n订单名称\n\t\n金额\n\t\n状态\n\t\n创建时间\n\t\n操作\n\nBATCH-001\t批量中文测试-BATCH-001\t9999999999999999.99\tDRAFT\t2026-10-22 23:59:59\t\n详情\n编辑\n删除\n\nBATCH-002\t批量中文测试-BATCH-002\t0.01\tDRAFT\t2026-10-22 23:59:59\t\n详情\n编辑\n删除\n\nLOONG-001\t修改后的国产验收订单\t456.78\tAPPROVED\t2026-10-22 13:20:00\t\n详情\n编辑\n删除\n\nSOAK-U1\t稳定性测试用户1\t0.80\tDRAFT\t2026-10-22 13:30:00\t\n详情\n编辑\n删除\n\nSOAK-U2\t稳定性测试用户2\t0.80\tDRAFT\t2026-10-22 13:30:00\t\n详情\n编辑\n删除\n\nSOAK-U3\t稳定性测试用户3\t0.80\tDRAFT\t2026-10-22 13:30:00\t\n详情\n编辑\n删除\n\nSOAK-U4\t稳定性测试用户4\t0.80\tDRAFT\t2026-10-22 13:30:00\t\n详情\n编辑\n删除\n\nSOAK-U5\t稳定性测试用户5\t0.80\tDRAFT\t2026-10-22 13:30:00\t\n详情\n编辑\n删除\n\nUI-1792648410486\t浏览器修改后的海量订单\t123.45\tDRAFT\t2026-10-22 05:53:30\t\n详情\n编辑\n删除\n\nUI-LOONG-001\t浏览器新增海量订单\t123.45\tDRAFT\t2026-10-22 05:46:09\t\n详情\n编辑\n删除\n1\n国产验收订单详情\n基本信息\n订单编号\nLOONG-001\n\t\n订单名称\n修改后的国产验收订单\n\t\n金额\n456.78\n\n\n状态\nAPPROVED\n\t\n创建时间\n2026-10-22 13:20:00"
+}
+Running as unit: locode-final-monitor.service

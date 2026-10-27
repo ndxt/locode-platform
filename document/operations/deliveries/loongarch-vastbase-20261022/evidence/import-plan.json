@@ -1,0 +1,138 @@
+{
+  "planId": "7IChFNtDTNSrYnIhbkC0Jw",
+  "fingerprint": "d90cfa42971f723fa2d965acd2777d1152dc7c77a532f702cf9cc4054e736ec8",
+  "expiresAt": "2026-10-22 15:27:10.579",
+  "expectedRevision": "0",
+  "expectedGeneration": "0",
+  "targetProjectIdentity": "rpBW9RFWQAWTFTz4i8H8Uw",
+  "sourceProjectIdentity": "BjvjFdE-TDGhedCoMdh0sQ",
+  "contentDigest": "0cd40b6d1b2215a44dedc1d4f918f97aab7a33b827f775e6efcf4fba865a518d",
+  "packageScope": "PARTIAL",
+  "selection": {
+    "mode": "SELECTED",
+    "requestedNodeIds": [],
+    "requestedObjectKeys": [
+      {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      }
+    ],
+    "requiredObjectKeys": [
+      {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      }
+    ],
+    "contextNodeIds": []
+  },
+  "targetDirectoryId": null,
+  "bindings": [
+    {
+      "source": {
+        "kind": "file-node",
+        "key": {
+          "id": "484deefb5923c6c77366cc89988ba950"
+        }
+      },
+      "target": {
+        "kind": "file-node",
+        "key": {
+          "id": "zSy381wPSb6M1vEKnC4Ytw"
+        }
+      },
+      "mode": "NEW",
+      "requiredAccess": "W",
+      "expectedTargetDigest": null,
+      "exactVersions": {}
+    },
+    {
+      "source": {
+        "kind": "module",
+        "key": {
+          "moduleId": "e8b88ac37fa2fb124e0daf583b94115c"
+        }
+      },
+      "target": {
+        "kind": "module",
+        "key": {
+          "moduleId": "e6ca27a04167872d83ac48902357364a"
+        }
+      },
+      "mode": "EXISTING",
+      "requiredAccess": "W",
+      "expectedTargetDigest": "c3523514e732198006e4f58595b71494917db659fccdda5b33b88f4fcec4a24b",
+      "exactVersions": {}
+    },
+    {
+      "source": {
+        "kind": "page",
+        "key": {
+          "pageId": "484deefb5923c6c77366cc89988ba950"
+        }
+      },
+      "target": {
+        "kind": "page",
+        "key": {
+          "pageId": "b6TwnXzMQTan6pDp0Ip6vQ"
+        }
+      },
+      "mode": "NEW",
+      "requiredAccess": "W",
+      "expectedTargetDigest": null,
+      "exactVersions": {}
+    }
+  ],
+  "actions": [
+    {
+      "sourceKey": {
+        "kind": "file-node",
+        "key": {
+          "id": "484deefb5923c6c77366cc89988ba950"
+        }
+      },
+      "decision": "CREATE",
+      "mappingMode": "CREATED",
+      "expectedMapping": null,
+      "confirmedUpdate": false,
+      "sourceIdentity": null
+    },
+    {
+      "sourceKey": {
+        "kind": "module",
+        "key": {
+          "moduleId": "e8b88ac37fa2fb124e0daf583b94115c"
+        }
+      },
+      "decision": "KEEP_TARGET",
+      "mappingMode": null,
+      "expectedMapping": null,
+      "confirmedUpdate": false,
+      "sourceIdentity": null
+    },
+    {
+      "sourceKey": {
+        "kind": "page",
+        "key": {
+          "pageId": "484deefb5923c6c77366cc89988ba950"
+        }
+      },
+      "decision": "CREATE",
+      "mappingMode": "CREATED",
+      "expectedMapping": null,
+      "confirmedUpdate": false,
+      "sourceIdentity": {
+        "sourceId": "484deefb5923c6c77366cc89988ba950",
+        "matchedExisting": false,
+        "originalIdOccupied": true
+      }
+    }
+  ],
+  "diagnostics": [],
+  "changeCounts": {
+    "CREATE": 2,
+    "UPDATE": 0,
+    "REUSE": 0,
+    "KEEP_TARGET": 1
+  },
+  "canExecute": true
+}

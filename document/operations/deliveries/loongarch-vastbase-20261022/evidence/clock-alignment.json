@@ -1,0 +1,28 @@
+{
+  "samples": [
+    {
+      "clientEpochBefore": 1792656108.4917114,
+      "clientEpochAfter": 1792656108.5764232,
+      "serverEpoch": 1792656045.971699,
+      "roundtripSeconds": 0.08471179008483887,
+      "serverMinusClientSeconds": -62.56236815452576
+    },
+    {
+      "clientEpochBefore": 1792656108.5764327,
+      "clientEpochAfter": 1792656108.6224105,
+      "serverEpoch": 1792656046.0177176,
+      "roundtripSeconds": 0.04597783088684082,
+      "serverMinusClientSeconds": -62.581703901290894
+    },
+    {
+      "clientEpochBefore": 1792656108.622419,
+      "clientEpochAfter": 1792656108.6248748,
+      "serverEpoch": 1792656046.0202901,
+      "roundtripSeconds": 0.0024557113647460938,
+      "serverMinusClientSeconds": -62.60335683822632
+    }
+  ],
+  "serverMinusClientSeconds": -62.60335683822632,
+  "measurementUncertaintySeconds": 0.0012278556823730469,
+  "clientUTC": "2026-10-22T08:01:48.625175+00:00"
+}

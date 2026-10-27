@@ -1,0 +1,18 @@
+GRAAL_OK=42
+SQLITE_OK=42
+acb92056694d1d8130a719483fe192674ec69d4ce9e1a097f7ab83126893094d  /home/locode/tools/native/libtruffleattach.so
+d0f264139e30fd47b1ee849a8488fa8a4e76b55a0d9165c1e5026aa1a24ee95c  /home/locode/tools/native/libsqlitejdbc.so
+	linux-vdso.so.1 (0x000000ffffaa8000)
+	libm.so.6 => /lib/loongarch64-linux-gnu/libm.so.6 (0x000000fff5d58000)
+	libpthread.so.0 => /lib/loongarch64-linux-gnu/libpthread.so.0 (0x000000fff5d2c000)
+	libc.so.6 => /lib/loongarch64-linux-gnu/libc.so.6 (0x000000fff5ba4000)
+	/lib64/ld.so.1 (0x000000fff5f71940)
+[To redirect Truffle log output to a file use one of the following options:
+* '--log.file=<path>' if the option is passed using a guest language launcher.
+* '-Dpolyglot.log.file=<path>' if the option is passed using the host Java launcher.
+* Configure logging using the polyglot embedding API.]
+[engine] WARNING: The polyglot engine uses a fallback runtime that does not support runtime compilation to native code.
+Execution without runtime compilation will negatively impact the guest application performance.
+The following cause was found: The fallback runtime was explicitly selected using the -Dtruffle.UseFallbackRuntime option.
+For more information see: https://www.graalvm.org/latest/reference-manual/embed-languages/#runtime-optimization-support.
+To disable this warning use the '--engine.WarnInterpreterOnly=false' option or the '-Dpolyglot.engine.WarnInterpreterOnly=false' system property.

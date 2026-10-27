@@ -1,0 +1,12 @@
+[
+  {
+    "kind": "platform",
+    "status": 601,
+    "message": "应用不存在：locode"
+  },
+  {
+    "kind": "tenant",
+    "status": 601,
+    "message": "应用不存在：locode"
+  }
+]

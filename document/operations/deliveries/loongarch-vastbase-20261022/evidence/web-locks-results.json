@@ -1,0 +1,8 @@
+{
+  "secureContext": true,
+  "acquired": {
+    "name": "locode-final-acceptance",
+    "mode": "exclusive"
+  },
+  "released": true
+}

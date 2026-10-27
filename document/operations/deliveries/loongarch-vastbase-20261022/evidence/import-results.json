@@ -1,0 +1,42 @@
+{
+  "operationId": "xQeSYkDUSQ6km2k-x3oxvw",
+  "operationType": "IMPORT",
+  "state": "SUCCEEDED",
+  "phase": "COMPLETED",
+  "dbApplied": true,
+  "canRetry": false,
+  "expectedRevision": "0",
+  "expectedGeneration": "0",
+  "contentDigest": "0cd40b6d1b2215a44dedc1d4f918f97aab7a33b827f775e6efcf4fba865a518d",
+  "createTime": "2026-10-22 14:57:10.598",
+  "lastUpdateTime": "2026-10-22 14:57:10.943",
+  "checkpoint": {
+    "appliedRevision": "1",
+    "generation": "1",
+    "dbApplied": true
+  },
+  "result": {
+    "changed": true,
+    "operationId": "xQeSYkDUSQ6km2k-x3oxvw",
+    "appliedRevision": "1",
+    "contentDigest": "0cd40b6d1b2215a44dedc1d4f918f97aab7a33b827f775e6efcf4fba865a518d",
+    "counts": {
+      "CREATE": 2,
+      "UPDATE": 0,
+      "REUSE": 0,
+      "KEEP_TARGET": 1
+    },
+    "generation": "1",
+    "appliedGeneration": "1"
+  },
+  "counts": {
+    "CREATE": 2,
+    "UPDATE": 0,
+    "REUSE": 0,
+    "KEEP_TARGET": 1
+  },
+  "appliedRevision": "1",
+  "appliedGeneration": "1",
+  "generation": "1",
+  "changed": true
+}

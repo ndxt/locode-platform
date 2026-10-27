@@ -1,0 +1,8 @@
+{"node":"v22.16.0","arch":"loong64"}
+libc6	2.28-10.kylin.35k1.0	loongarch64
+nginx	1.18.0-0kylin1.7	all
+nginx-common	1.18.0-0kylin1.7	all
+nginx-core	1.18.0-0kylin1.7	loongarch64
+openssl	1.1.1f-1kylin2.22k0.1	loongarch64
+poppler-utils	0.86.1-0kylin1.6	loongarch64
+python3	3.8.2-0kylin2	loongarch64

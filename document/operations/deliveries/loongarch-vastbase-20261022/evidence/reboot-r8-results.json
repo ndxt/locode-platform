@@ -1,0 +1,9 @@
+{
+  "requestedAt": 1792653646.4884644,
+  "beforeBootId": "90b7f381-d6fd-4a0a-8a76-f9f307a9a999",
+  "sshUnavailableObserved": true,
+  "complete": true,
+  "elapsedSeconds": 46.31,
+  "afterBootId": "6364c68f-fb7a-4588-a17a-2ab2d623c90f",
+  "sshRecoveredSeconds": 51.56
+}

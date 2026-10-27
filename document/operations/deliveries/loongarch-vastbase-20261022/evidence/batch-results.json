@@ -1,0 +1,106 @@
+{
+  "input": [
+    {
+      "id": "BATCH-001",
+      "code": "BATCH-001",
+      "name": "批量中文测试-BATCH-001",
+      "amount": "9999999999999999.99",
+      "status": "DRAFT",
+      "createdAt": "2026-10-22 23:59:59"
+    },
+    {
+      "id": "BATCH-002",
+      "code": "BATCH-002",
+      "name": "批量中文测试-BATCH-002",
+      "amount": "0.01",
+      "status": "DRAFT",
+      "createdAt": "2026-10-22 23:59:59"
+    }
+  ],
+  "output": [
+    {
+      "id": "BATCH-001",
+      "code": "BATCH-001",
+      "name": "批量中文测试-BATCH-001",
+      "amount": "9999999999999999.99",
+      "status": "DRAFT",
+      "createdAt": "2026-10-22 23:59:59"
+    },
+    {
+      "id": "BATCH-002",
+      "code": "BATCH-002",
+      "name": "批量中文测试-BATCH-002",
+      "amount": "0.01",
+      "status": "DRAFT",
+      "createdAt": "2026-10-22 23:59:59"
+    }
+  ],
+  "saved": {
+    "amount": 10000000000000000,
+    "code": "BATCH-001",
+    "createdAt": "2026-10-22 23:59:59",
+    "id": "BATCH-001",
+    "name": "批量中文测试-BATCH-001",
+    "status": "DRAFT"
+  },
+  "failedBatch": {
+    "code": 800,
+    "data": null,
+    "message": "Batch entry 1 insert into lab_order ( id, code, name, amount, status, created_at ) values ( 'ROLLBACK-002', 'BATCH-001', '批量中文测试-ROLLBACK-002', 2, 'DRAFT', '2026-10-22 23:59:59') was aborted: 错误: 重复键违反唯一约束\"uq_lab_order_code\"\n  详细：键值\"(code)=(BATCH-001)\" 已经存在  Call getNextException to see other errors in the batch.\r\nSQL: insert into lab_order ( id, code, name, amount, status, created_at ) values ( ?, ?, ?, ?, ?, ?)\r\nWith data: {\"failedRows\":\"1-2\",\"totalRows\":2}"
+  },
+  "wholeFlowRolledBack": true,
+  "page1": {
+    "objList": [
+      {
+        "amount": 10000000000000000,
+        "code": "BATCH-001",
+        "createdAt": "2026-10-22 23:59:59",
+        "id": "BATCH-001",
+        "name": "批量中文测试-BATCH-001",
+        "status": "DRAFT"
+      },
+      {
+        "amount": 0.01,
+        "code": "BATCH-002",
+        "createdAt": "2026-10-22 23:59:59",
+        "id": "BATCH-002",
+        "name": "批量中文测试-BATCH-002",
+        "status": "DRAFT"
+      }
+    ],
+    "pageDesc": {
+      "pageNo": 1,
+      "pageSize": 2,
+      "rowEnd": 2,
+      "rowStart": 0,
+      "totalRows": 10
+    }
+  },
+  "page2": {
+    "objList": [
+      {
+        "amount": 456.78,
+        "code": "LOONG-001",
+        "createdAt": "2026-10-22 13:20:00",
+        "id": "LAB-ORDER-001",
+        "name": "修改后的国产验收订单",
+        "status": "APPROVED"
+      },
+      {
+        "amount": 7.65,
+        "code": "SOAK-U1",
+        "createdAt": "2026-10-22 13:30:00",
+        "id": "SOAK-U1",
+        "name": "稳定性测试用户1",
+        "status": "DRAFT"
+      }
+    ],
+    "pageDesc": {
+      "pageNo": 2,
+      "pageSize": 2,
+      "rowEnd": 4,
+      "rowStart": 2,
+      "totalRows": 10
+    }
+  }
+}

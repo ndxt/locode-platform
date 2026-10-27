@@ -1,0 +1,17 @@
+{
+  "instance": "42471bacf68f489cabecb6e67186b69d",
+  "submitted": {
+    "observedPriorSubmit": true
+  },
+  "state": "F",
+  "order": {
+    "name": "合成驳回验收订单",
+    "createdAt": "2026-10-22 15:45:03.410763",
+    "amount": "12.34",
+    "id": "REJECT-001",
+    "code": "REJECT-001",
+    "status": "DRAFT"
+  },
+  "oldFailureInstance": "b35406f6861d45a38ff1190b6346e3b9",
+  "oldFailureState": "F"
+}

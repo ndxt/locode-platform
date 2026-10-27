@@ -1,0 +1,432 @@
+{
+  "databaseId": "loonglab_vastbase",
+  "tables": [
+    {
+      "databaseId": "loonglab_vastbase",
+      "tableName": "lab_order",
+      "metadataTableId": "0lMum0c7uO9gtZZH2njPdQ",
+      "draftTableId": "Yd0v4WXbQP2UccT_GW8tOw",
+      "syncStatus": "synced",
+      "physical": {
+        "className": "LabOrder",
+        "columns": [
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "id",
+            "columnType": "varchar",
+            "defaultValue": null,
+            "fieldLabelName": null,
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "primaryKeyOrder": 1,
+            "propertyName": "id",
+            "scale": 0
+          },
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "code",
+            "columnType": "varchar",
+            "defaultValue": null,
+            "fieldLabelName": null,
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "code",
+            "scale": 0
+          },
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "name",
+            "columnType": "varchar",
+            "defaultValue": null,
+            "fieldLabelName": null,
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 100,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "name",
+            "scale": 0
+          },
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "amount",
+            "columnType": "numeric",
+            "defaultValue": "0",
+            "fieldLabelName": null,
+            "fieldType": "decimal",
+            "javaType": "java.math.BigDecimal",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 18,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "amount",
+            "scale": 2
+          },
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "status",
+            "columnType": "varchar",
+            "defaultValue": "'DRAFT'::character varying",
+            "fieldLabelName": null,
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 16,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "status",
+            "scale": 0
+          },
+          {
+            "beanField": null,
+            "columnComment": null,
+            "columnName": "created_at",
+            "columnType": "timestamp",
+            "defaultValue": "now()",
+            "fieldLabelName": null,
+            "fieldType": "timestamp",
+            "javaType": "java.sql.Timestamp",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 29,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "createdAt",
+            "scale": 6
+          }
+        ],
+        "orderBy": null,
+        "packageName": null,
+        "pkName": "pk_国产验收订单",
+        "references": [],
+        "schema": "public",
+        "tableComment": null,
+        "tableLabelName": null,
+        "tableName": "lab_order",
+        "tableType": "T"
+      },
+      "metadata": {
+        "tableId": "0lMum0c7uO9gtZZH2njPdQ",
+        "serviceId": "loonglab_vastbase",
+        "tableName": "lab_order",
+        "tableLabelName": "lab_order",
+        "tableComment": null,
+        "tableType": "T",
+        "accessType": "N",
+        "lastUpdateTime": "2026-10-22 13:09:28.098",
+        "lastUpdator": "Ub3951abab7e04bbf8be23",
+        "fulltextSearch": null,
+        "writeOptLog": null,
+        "objectTitle": null,
+        "tableState": "S",
+        "deleteTagField": null,
+        "checkVersionField": null,
+        "tableSummary": "lab_order lab_order null; id code name amount status created_at",
+        "columns": [
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 18,
+            "columnName": "amount",
+            "columnOrder": 4,
+            "columnType": "numeric",
+            "defaultValue": "0",
+            "fieldLabelName": "amount",
+            "fieldType": "decimal",
+            "javaType": "java.math.BigDecimal",
+            "lastUpdateTime": "2026-10-22 13:09:28.095",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 18,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "amount",
+            "scale": 2,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          },
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 32,
+            "columnName": "code",
+            "columnOrder": 2,
+            "columnType": "varchar",
+            "fieldLabelName": "code",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lastUpdateTime": "2026-10-22 13:09:28.093",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "code",
+            "scale": 0,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          },
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 29,
+            "columnName": "created_at",
+            "columnOrder": 6,
+            "columnType": "timestamp",
+            "defaultValue": "now()",
+            "fieldLabelName": "created_at",
+            "fieldType": "timestamp",
+            "javaType": "java.sql.Timestamp",
+            "lastUpdateTime": "2026-10-22 13:09:28.097",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 29,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "createdAt",
+            "scale": 6,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          },
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 32,
+            "columnName": "id",
+            "columnOrder": 1,
+            "columnType": "varchar",
+            "fieldLabelName": "id",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lastUpdateTime": "2026-10-22 13:09:28.09",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 32,
+            "primaryKey": true,
+            "primaryKeyOrder": 0,
+            "propertyName": "id",
+            "scale": 0,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          },
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 100,
+            "columnName": "name",
+            "columnOrder": 3,
+            "columnType": "varchar",
+            "fieldLabelName": "name",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lastUpdateTime": "2026-10-22 13:09:28.094",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 100,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "name",
+            "scale": 0,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          },
+          {
+            "accessType": "N",
+            "autoIncrement": false,
+            "columnLength": 16,
+            "columnName": "status",
+            "columnOrder": 5,
+            "columnType": "varchar",
+            "defaultValue": "'DRAFT'::character varying",
+            "fieldLabelName": "status",
+            "fieldType": "string",
+            "javaType": "java.lang.String",
+            "lastUpdateTime": "2026-10-22 13:09:28.096",
+            "lastUpdator": "Ub3951abab7e04bbf8be23",
+            "lazyFetch": false,
+            "mandatory": true,
+            "maxLength": 16,
+            "primaryKey": false,
+            "primaryKeyOrder": 0,
+            "propertyName": "status",
+            "scale": 0,
+            "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+          }
+        ],
+        "relations": []
+      },
+      "draft": {
+        "tableId": "Yd0v4WXbQP2UccT_GW8tOw",
+        "serviceId": "loonglab_vastbase",
+        "tableName": "LAB_ORDER",
+        "tableLabelName": "国产验收订单",
+        "tableComment": "合成测试数据",
+        "tableType": "T",
+        "publishStatus": "W",
+        "lastUpdateTime": "2026-10-22 13:04:10.825",
+        "lastUpdator": "Ub3951abab7e04bbf8be23",
+        "metadataJson": {
+          "columns": [
+            {
+              "columnName": "ID",
+              "fieldLabelName": "订单ID",
+              "fieldType": "string",
+              "maxLength": 32,
+              "primaryKey": true,
+              "mandatory": true,
+              "index": 0
+            },
+            {
+              "columnName": "CODE",
+              "fieldLabelName": "订单编号",
+              "fieldType": "string",
+              "maxLength": 32,
+              "mandatory": true,
+              "index": 1
+            },
+            {
+              "columnName": "NAME",
+              "fieldLabelName": "订单名称",
+              "fieldType": "string",
+              "maxLength": 100,
+              "mandatory": true,
+              "index": 2
+            },
+            {
+              "columnName": "AMOUNT",
+              "fieldLabelName": "金额",
+              "fieldType": "decimal",
+              "maxLength": 18,
+              "scale": 2,
+              "mandatory": true,
+              "defaultValue": "0",
+              "index": 3
+            },
+            {
+              "columnName": "STATUS",
+              "fieldLabelName": "状态",
+              "fieldType": "string",
+              "maxLength": 16,
+              "mandatory": true,
+              "defaultValue": "'DRAFT'",
+              "index": 4
+            },
+            {
+              "columnName": "CREATED_AT",
+              "fieldLabelName": "创建时间",
+              "fieldType": "datetime",
+              "mandatory": true,
+              "defaultValue": "CURRENT_TIMESTAMP",
+              "index": 5
+            }
+          ],
+          "indexes": [
+            {
+              "indexName": "UQ_LAB_ORDER_CODE",
+              "indexType": "UNIQUE",
+              "indexFields": [
+                "CODE"
+              ]
+            },
+            {
+              "indexName": "IDX_LAB_ORDER_STATUS",
+              "indexType": "NORMAL",
+              "indexFields": [
+                "STATUS"
+              ]
+            }
+          ]
+        },
+        "columns": [
+          {
+            "columnName": "ID",
+            "fieldLabelName": "订单ID",
+            "fieldType": "string",
+            "maxLength": 32,
+            "primaryKey": true,
+            "mandatory": true,
+            "index": 0
+          },
+          {
+            "columnName": "CODE",
+            "fieldLabelName": "订单编号",
+            "fieldType": "string",
+            "maxLength": 32,
+            "mandatory": true,
+            "index": 1
+          },
+          {
+            "columnName": "NAME",
+            "fieldLabelName": "订单名称",
+            "fieldType": "string",
+            "maxLength": 100,
+            "mandatory": true,
+            "index": 2
+          },
+          {
+            "columnName": "AMOUNT",
+            "fieldLabelName": "金额",
+            "fieldType": "decimal",
+            "maxLength": 18,
+            "scale": 2,
+            "mandatory": true,
+            "defaultValue": "0",
+            "index": 3
+          },
+          {
+            "columnName": "STATUS",
+            "fieldLabelName": "状态",
+            "fieldType": "string",
+            "maxLength": 16,
+            "mandatory": true,
+            "defaultValue": "'DRAFT'",
+            "index": 4
+          },
+          {
+            "columnName": "CREATED_AT",
+            "fieldLabelName": "创建时间",
+            "fieldType": "datetime",
+            "mandatory": true,
+            "defaultValue": "CURRENT_TIMESTAMP",
+            "index": 5
+          }
+        ],
+        "indexes": [
+          {
+            "indexName": "UQ_LAB_ORDER_CODE",
+            "indexType": "UNIQUE",
+            "indexFields": [
+              "CODE"
+            ]
+          },
+          {
+            "indexName": "IDX_LAB_ORDER_STATUS",
+            "indexType": "NORMAL",
+            "indexFields": [
+              "STATUS"
+            ]
+          }
+        ],
+        "viewSql": null
+      }
+    }
+  ]
+}

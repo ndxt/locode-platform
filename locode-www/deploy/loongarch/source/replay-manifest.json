@@ -1,0 +1,17 @@
+{
+  "baseCommit": "4bf723a5e54ff71ebbd327f8f237808d7511b2bb",
+  "deliveryFingerprint": "5460619ac74f24a065db10b948dcf358a4f89e72fec4cd94d006b26d72cdab35",
+  "exactDeliveryTree": "4324aac16510789ca1dd4728176158150c899588",
+  "adaptedSourceTree": "51fcf71cffb12f4a4eb38a3dec400ece899dee3a",
+  "patchReplayVerified": true,
+  "untrackedBaselineSourcesVerified": 11,
+  "originalFullPatchSHA256": "8b3a3c1a1e2da6c70c1f8fe95bbc5806d4324fc4efb91573e34f5b65a301a9ed",
+  "codePatchSHA256": "7729653acfc5445a02025037c81d498134d3a6562df1bae861f81f6521cf1bc0",
+  "codeFileCount": 51,
+  "codeOnlyReplayVerified": true,
+  "notice": "Original adaptedSourceTree includes archived documents/screenshots; this code-only patch excludes them. Runtime/source equality is verified separately.",
+  "replayedCodeTree": "210f2b6f76abd7bdf395e11c45ad0e5271ccbf29",
+  "verificationDate": "2026-10-27",
+  "baselineTreeVerified": true,
+  "runtimeSourceDifferences": []
+}

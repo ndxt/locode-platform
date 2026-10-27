@@ -1,0 +1,7 @@
+{
+  "trustedTLS": true,
+  "secureContext": true,
+  "webLocks": true,
+  "publishedReactBusinessRows": true,
+  "errors": []
+}

@@ -1,0 +1,31 @@
+{
+  "origin": "https://192.168.137.12:18088",
+  "order": {
+    "name": "修改后的国产验收订单",
+    "createdAt": "2026-10-22 13:20:00",
+    "amount": "456.78",
+    "id": "LAB-ORDER-001",
+    "code": "LOONG-001",
+    "status": "APPROVED"
+  },
+  "aiPageId": "484deefb5923c6c77366cc89988ba950",
+  "fileSHA256": "e5236693f2ebe1d33b6528bce7da6f695c3e75ccf02ece8ad3f97b7524fd1ae2",
+  "isolationWritePassed": true,
+  "liveMissingCode": 604,
+  "agentHealth": {
+    "ok": true,
+    "locodeWwwRoot": "/home/locode/restore/acceptance_final/releases/20261022-r1/agent",
+    "skills": {
+      "dirs": [
+        "/home/locode/restore/acceptance_final/releases/20261022-r1/agent/skills"
+      ],
+      "cwd": "/home/locode/restore/acceptance_final/releases/20261022-r1/agent/skills"
+    },
+    "instructions": {
+      "files": [
+        "/home/locode/restore/acceptance_final/releases/20261022-r1/agent/skills/AGENTS.md",
+        "/home/locode/restore/acceptance_final/releases/20261022-r1/agent/skills/AGENTS.txt"
+      ]
+    }
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "code": 0,
+  "data": [
+    {
+      "id": "SYNTHETIC-001",
+      "name": "国产扩展算子",
+      "amount": 123.45
+    }
+  ],
+  "message": "OK"
+}

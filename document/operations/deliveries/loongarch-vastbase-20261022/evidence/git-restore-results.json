@@ -1,0 +1,50 @@
+{
+  "operationId": "aiKU-YqdQ3iqDVo17LvDQQ",
+  "operationType": "RESTORE",
+  "state": "SUCCEEDED",
+  "phase": "COMPLETED",
+  "dbApplied": true,
+  "canRetry": false,
+  "expectedRevision": "53",
+  "expectedGeneration": "0",
+  "contentDigest": "31ef5a9a174eb59ac2fdb0414c19b42e87d1fa18906c0f82e7a79368b198982e",
+  "createTime": "2026-10-22 14:50:43.547",
+  "lastUpdateTime": "2026-10-22 14:50:44.936",
+  "checkpoint": {
+    "branch": "development",
+    "restoreContentDigest": "08e96f7d6e8b3bef97dc9b14b881074f57b5370c98e62bdf31828df83a4f83e9",
+    "appliedRevision": "54",
+    "commitId": "20924a12ec71cc68c499e619d4fb9baf72e6b086",
+    "generation": "1",
+    "dbApplied": true
+  },
+  "result": {
+    "sourceCommitId": "fe5cc731fe6ab048a20ae6ca0e08d027ecfc6154",
+    "syncStatus": "LOCAL_ONLY",
+    "changed": true,
+    "operationId": "aiKU-YqdQ3iqDVo17LvDQQ",
+    "appliedRevision": "54",
+    "restoreContentDigest": "08e96f7d6e8b3bef97dc9b14b881074f57b5370c98e62bdf31828df83a4f83e9",
+    "commitId": "20924a12ec71cc68c499e619d4fb9baf72e6b086",
+    "counts": {
+      "CREATE": 0,
+      "UPDATE": 3,
+      "REMOVE": 0,
+      "REUSE": 31
+    },
+    "generation": "1",
+    "appliedGeneration": "1"
+  },
+  "commitId": "20924a12ec71cc68c499e619d4fb9baf72e6b086",
+  "counts": {
+    "CREATE": 0,
+    "UPDATE": 3,
+    "REMOVE": 0,
+    "REUSE": 31
+  },
+  "syncStatus": "LOCAL_ONLY",
+  "appliedRevision": "54",
+  "appliedGeneration": "1",
+  "generation": "1",
+  "changed": true
+}

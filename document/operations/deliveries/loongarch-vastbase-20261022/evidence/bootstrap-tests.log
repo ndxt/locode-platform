@@ -1,0 +1,216 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] -----------------< net.locode:locode-background-apis >------------------
+[INFO] Building locode-background-apis 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-core/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-core/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-core/1.0-SNAPSHOT/maven-metadata.xml (780 B at 9.6 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-core/1.0-SNAPSHOT/maven-metadata.xml (780 B at 8.9 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml (593 B at 40 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml (593 B at 27 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml (783 B at 87 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml (783 B at 44 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml (998 B at 91 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml (998 B at 53 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml (609 B at 32 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml (609 B at 25 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml (626 B at 57 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml (626 B at 31 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml (994 B at 124 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml (994 B at 62 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 91 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 48 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml (613 B at 68 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml (613 B at 29 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 100 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 59 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 50 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 36 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 59 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 39 kB/s)
+[INFO] Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml
+[INFO] Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 72 kB/s)
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 39 kB/s)
+[INFO] Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/org/jetbrains/annotations/maven-metadata.xml
+[INFO] Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/org/jetbrains/annotations/maven-metadata.xml (1.1 kB at 56 kB/s)
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ locode-background-apis ---
+[INFO] Copying 12 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ locode-background-apis ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ locode-background-apis ---
+[INFO] Copying 4 resources from src\test\resources to target\test-classes
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ locode-background-apis ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 28 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-background-apis/src/test/java/net/locode/platform/config/SafeRedisSessionMapperRedisTest.java: ĳЩ�����ļ�ʹ����δ�����򲻰�ȫ�Ĳ�����
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-background-apis/src/test/java/net/locode/platform/config/SafeRedisSessionMapperRedisTest.java: �й���ϸ��Ϣ, ��ʹ�� -Xlint:unchecked ���±��롣
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ locode-background-apis ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running net.locode.installation.BootstrapSqlTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.186 s -- in net.locode.installation.BootstrapSqlTest
+[INFO] Running net.locode.installation.InstallationCredentialsTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.198 s -- in net.locode.installation.InstallationCredentialsTest
+[INFO] Running net.locode.installation.OfflineInstallerVastbaseTest
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T12:45:14.729+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 17.0.18 with PID 77480 (started by zhang in C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis)
+2026-10-22T12:45:14.734+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-10-22T12:45:15.877+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T12:45:15.883+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T12:45:15.962+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 45 ms. Found 0 Redis repository interfaces.
+2026-10-22T12:45:19.719+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Starting...
+2026-10-22T12:45:19.783+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-locode-apis - Added connection org.postgresql.jdbc.PgConnection@a251135
+2026-10-22T12:45:19.787+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Start completed.
+2026-10-22T12:45:19.891+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 5.862 seconds (process running for 8.794)
+2026-10-22T12:45:27.733+08:00  INFO 77480 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Offline installation complete. Retrieve generated credentials from the private mounted credential file; change both passwords after first login
+2026-10-22T12:45:27.760+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown initiated...
+2026-10-22T12:45:27.762+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T12:45:29.834+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 17.0.18 with PID 77480 (started by zhang in C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis)
+2026-10-22T12:45:29.834+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-10-22T12:45:30.148+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T12:45:30.148+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T12:45:30.230+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 79 ms. Found 0 Redis repository interfaces.
+2026-10-22T12:45:30.455+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Starting...
+2026-10-22T12:45:30.476+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-locode-apis - Added connection org.postgresql.jdbc.PgConnection@5c141c7b
+2026-10-22T12:45:30.477+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Start completed.
+2026-10-22T12:45:30.498+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 0.705 seconds (process running for 19.401)
+2026-10-22T12:45:30.531+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown initiated...
+2026-10-22T12:45:30.553+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T12:45:32.509+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 17.0.18 with PID 77480 (started by zhang in C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis)
+2026-10-22T12:45:32.510+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-10-22T12:45:32.689+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T12:45:32.689+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T12:45:32.697+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 7 ms. Found 0 Redis repository interfaces.
+2026-10-22T12:45:32.892+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Starting...
+2026-10-22T12:45:32.914+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-locode-apis - Added connection org.postgresql.jdbc.PgConnection@100d5018
+2026-10-22T12:45:32.915+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Start completed.
+2026-10-22T12:45:32.939+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 0.464 seconds (process running for 21.841)
+2026-10-22T12:45:39.395+08:00  INFO 77480 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Offline installation complete. Retrieve generated credentials from the private mounted credential file; change both passwords after first login
+2026-10-22T12:45:39.473+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown initiated...
+2026-10-22T12:45:39.475+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T12:45:41.544+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 17.0.18 with PID 77480 (started by zhang in C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis)
+2026-10-22T12:45:41.546+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-10-22T12:45:41.680+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T12:45:41.680+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T12:45:41.689+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 7 ms. Found 0 Redis repository interfaces.
+2026-10-22T12:45:41.846+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Starting...
+2026-10-22T12:45:41.860+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-locode-apis - Added connection org.postgresql.jdbc.PgConnection@4dfe5727
+2026-10-22T12:45:41.861+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Start completed.
+2026-10-22T12:45:41.877+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 0.366 seconds (process running for 30.78)
+2026-10-22T12:45:48.063+08:00  INFO 77480 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Offline installation complete. Retrieve generated credentials from the private mounted credential file; change both passwords after first login
+2026-10-22T12:45:48.801+08:00  INFO 77480 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Installation was already completed; no users, credentials or tenant configuration were changed
+2026-10-22T12:45:48.829+08:00  INFO 77480 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Installation was already completed; no users, credentials or tenant configuration were changed
+2026-10-22T12:45:48.837+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown initiated...
+2026-10-22T12:45:48.838+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown completed.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T12:45:50.904+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Starting ForkedBooter v3.5.6 using Java 17.0.18 with PID 77480 (started by zhang in C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis)
+2026-10-22T12:45:50.904+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : No active profile set, falling back to 1 default profile: "default"
+2026-10-22T12:45:51.030+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T12:45:51.030+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T12:45:51.037+08:00  INFO 77480 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 5 ms. Found 0 Redis repository interfaces.
+2026-10-22T12:45:51.135+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Starting...
+2026-10-22T12:45:51.155+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-locode-apis - Added connection org.postgresql.jdbc.PgConnection@461f295c
+2026-10-22T12:45:51.155+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Start completed.
+2026-10-22T12:45:51.170+08:00  INFO 77480 --- [locode-apis] [           main] o.a.maven.surefire.booter.ForkedBooter   : Started ForkedBooter in 0.294 seconds (process running for 40.072)
+2026-10-22T12:45:51.273+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown initiated...
+2026-10-22T12:45:51.313+08:00  INFO 77480 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-locode-apis - Shutdown completed.
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 39.79 s -- in net.locode.installation.OfflineInstallerVastbaseTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] 
+[INFO] --- jar:3.4.2:jar (default-jar) @ locode-background-apis ---
+[INFO] Building jar: C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis\target\locode-background-apis-1.0-SNAPSHOT.jar
+[INFO] 
+[INFO] --- spring-boot:3.5.15:repackage (repackage) @ locode-background-apis ---
+[INFO] Replacing main artifact C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis\target\locode-background-apis-1.0-SNAPSHOT.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
+[INFO] The original artifact has been renamed to C:\Users\zhang\Code\Centit\locode-platform\locode-www\.locode-work\loongarch-vastbase-20261022\locode-background-apis\target\locode-background-apis-1.0-SNAPSHOT.jar.original
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  56.421 s
+[INFO] Finished at: 2026-10-22T12:45:54+08:00
+[INFO] ------------------------------------------------------------------------

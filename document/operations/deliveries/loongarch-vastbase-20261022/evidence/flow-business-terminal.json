@@ -1,0 +1,81 @@
+{
+  "order": {
+    "amount": 456.78,
+    "code": "LOONG-001",
+    "createdAt": "2026-10-22 13:20:00",
+    "id": "LAB-ORDER-001",
+    "name": "修改后的国产验收订单",
+    "status": "APPROVED"
+  },
+  "instance": {
+    "stageList": [],
+    "flowInst": {
+      "activeNodeInstances": [],
+      "applicationId": "loonglab_demo",
+      "archived": "0",
+      "createTime": "2026-10-22 13:51:56.567",
+      "curStep": null,
+      "deadlineTime": null,
+      "flowCode": "2f2f6a6fea0e4f199bed85c8eb2b413d",
+      "flowGroupId": null,
+      "flowInstId": "9bf5fd526cc14638a49f7d11117fd943",
+      "flowName": null,
+      "flowOptId": "{\"id\":\"LAB-ORDER-001\"}",
+      "flowOptName": "国产订单审批实例",
+      "flowOptTag": null,
+      "flowVersion": 4,
+      "instState": "C",
+      "isSubInst": false,
+      "lastUpdateTime": "2026-10-22 13:51:56.648",
+      "lastUpdator": "U9vk7qbk",
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "optName": null,
+      "pauseTime": null,
+      "preInstId": "",
+      "preNodeInstId": "",
+      "timerStatus": "F",
+      "topUnit": "loonglab",
+      "unitCode": "loonglab",
+      "userCode": "Uipvpnnm",
+      "warningTime": null
+    },
+    "viewFlowInst": {
+      "steps": [
+        {
+          "id": "eae3c9ce5ff34df19b435efba992bb42",
+          "inststate": "1"
+        },
+        {
+          "id": "f4a8b67a801b47c9940a4d8c0c8b9664",
+          "inststate": "1"
+        },
+        {
+          "id": "33bdd260e9c5465e8641077d30598297",
+          "inststate": "1"
+        }
+      ],
+      "nodes": [
+        {
+          "instcount": 1,
+          "id": "2e9637b16b9943699d3ce4734bcc9d9e",
+          "inststate": "complete"
+        },
+        {
+          "instcount": 1,
+          "id": "a4ec1f67b6fb41f6a39dde2fd15953f8",
+          "inststate": "complete"
+        },
+        {
+          "instcount": 0,
+          "id": "4eed882d02114065bb57832283838a84",
+          "inststate": "complete"
+        },
+        {
+          "instcount": 1,
+          "id": "4d779696065646aba71c305d8149b6bb",
+          "inststate": "complete"
+        }
+      ]
+    }
+  }
+}

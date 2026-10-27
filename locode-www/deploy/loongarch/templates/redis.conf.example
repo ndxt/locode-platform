@@ -1,0 +1,10 @@
+bind 127.0.0.1
+port 6379
+protected-mode yes
+requirepass REPLACE_WITH_REDIS_PASSWORD
+dir /home/locode/data/redis
+appendonly yes
+appendfsync everysec
+maxmemory 256mb
+maxmemory-policy noeviction
+logfile /home/locode/logs/redis.log

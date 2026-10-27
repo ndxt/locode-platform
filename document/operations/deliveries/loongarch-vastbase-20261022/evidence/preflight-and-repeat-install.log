@@ -1,0 +1,40 @@
+vb_ctl (Vastbase G100 V3.0 (Build 9) Release) compiled at 2026-06-26 22:55:29 commit 32736 last mr  
+{"version":"v22.16.0","arch":"loong64"}
+Redis server v=7.4.11 sha=00000000:0 malloc=libc bits=64 build=bd55071c36bb3da0
+文件系统        容量  已用  可用 已用% 挂载点
+/dev/nvme0n1p5  307G   19G  272G    7% /home
+Preflight passed; database bootstrap performs PG compatibility, UTF8, ownership, existing-object and lock checks.
+
+  .   ____          _            __ _ _
+ /\\ / ___'_ __ _ _(_)_ __  __ _ \ \ \ \
+( ( )\___ | '_ | '_| | '_ \/ _` | \ \ \ \
+ \\/  ___)| |_)| | | | | || (_| |  ) ) ) )
+  '  |____| .__|_| |_|_| |_\__, | / / / /
+ =========|_|==============|___/=/_/_/_/
+
+ :: Spring Boot ::               (v3.5.15)
+
+2026-10-22T16:11:12.418+08:00  INFO 13954 --- [locode-apis] [           main] n.l.p.config.IdePlatformApplication      : Starting IdePlatformApplication v1.0-SNAPSHOT using Java 17.0.20 with PID 13954 (/home/locode/releases/20261022-r1/backend.jar started by locode in /home/rthf)
+2026-10-22T16:11:12.422+08:00  INFO 13954 --- [locode-apis] [           main] n.l.p.config.IdePlatformApplication      : The following 1 profile is active: "offline-install"
+2026-10-22T16:11:13.341+08:00  INFO 13954 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Multiple Spring Data modules found, entering strict repository configuration mode
+2026-10-22T16:11:13.345+08:00  INFO 13954 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Bootstrapping Spring Data Redis repositories in DEFAULT mode.
+2026-10-22T16:11:13.393+08:00  INFO 13954 --- [locode-apis] [           main] .s.d.r.c.RepositoryConfigurationDelegate : Finished Spring Data repository scanning in 19 ms. Found 0 Redis repository interfaces.
+2026-10-22T16:11:16.306+08:00  INFO 13954 --- [locode-apis] [           main] n.l.p.config.IdePlatformApplication      : Started IdePlatformApplication in 4.601 seconds (process running for 5.541)
+2026-10-22T16:11:16.312+08:00  INFO 13954 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-jituo - Starting...
+2026-10-22T16:11:16.719+08:00  INFO 13954 --- [locode-apis] [           main] com.zaxxer.hikari.pool.HikariPool        : HikariPool-jituo - Added connection org.postgresql.jdbc.PgConnection@43ab0659
+2026-10-22T16:11:16.722+08:00  INFO 13954 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-jituo - Start completed.
+2026-10-22T16:11:16.985+08:00  INFO 13954 --- [locode-apis] [           main] n.locode.installation.OfflineInstaller   : Installation was already completed; no users, credentials or tenant configuration were changed
+2026-10-22T16:11:17.007+08:00  INFO 13954 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-jituo - Shutdown initiated...
+2026-10-22T16:11:17.009+08:00  INFO 13954 --- [locode-apis] [           main] com.zaxxer.hikari.HikariDataSource       : HikariPool-jituo - Shutdown completed.
+Result=success
+ExecMainStatus=0
+ActiveState=inactive
+Run the root Vastbase preflight before initialization.
+openjdk version "17.0.20" 2026-07-21
+OpenJDK Runtime Environment Loongson17.19.26 (build 17.0.20+8)
+OpenJDK 64-Bit Server VM Loongson17.19.26 (build 17.0.20+8, mixed mode, sharing)
+nginx version: nginx/1.18.0 (Ubuntu)
+pdftotext version 0.86.1
+Copyright 2005-2020 The Poppler Developers - http://poppler.freedesktop.org
+Copyright 1996-2011 Glyph & Cog, LLC
+Picked up JAVA_TOOL_OPTIONS: -Dtruffle.UseFallbackRuntime=true -Dtruffle.attach.library=/home/locode/tools/native/libtruffleattach.so -Dorg.sqlite.lib.path=/home/locode/tools/native

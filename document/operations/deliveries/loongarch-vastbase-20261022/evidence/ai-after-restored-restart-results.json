@@ -1,0 +1,32 @@
+{
+  "origin": "https://192.168.137.12:18088",
+  "conversationRestored": true,
+  "actualModelAnswer": "国产环境实验\n国\n国产海量部署验收\n1\n国\n国产环境实验管理员「租户拥有者」\n国产验收订单列表\n国产验收订单表单\n国产验收订单详情\n国产验证说明\n待发布更新\nGET\nSQLite导出导入与属性赋值回归\nPOST\n保存验收订单\nDEL\n删除验收订单\nGET\n原生JS脚本验证\nGET\n原生SQLite导出验证\nPOST\n审批更新订单状态\nGET\n查询验收订单\n海量定时调度验收\nPOST\n海量批量写入与回滚\nGET\n读取验收订单\n国产合成说明\n国产订单审批\n海量业务验收库\n国产React订单\n回收站\n国产验证说明\nContainer\n待发布更新\n组件\n大纲\n子视图\n上下文\n布局\n布局\n容器\n页面模型\n行\n列\n间距\n分割线\n弹性布局\n瀑布流\n分隔面板\n通用\n按钮\n图标\n悬浮按钮\n文本\n标题\n段落文本\n导航\n标签页\n锚点\n面包屑\n下拉菜单\n菜单\n分页\n步骤条\n录入\n输入框\n选择器\n表单\n自动完成\n级联选择\n多选框\n颜色选择器\n日期选择器\n时间选择器\n数字输入框\n单选框\n评分\n滑动输入条\n开关\n提及输入\n穿梭框\n树选择\n文件上传\nDictionaryPicker\nUserPicker\nUnitPicker\nUnitUserPicker\n上传\n展示\n卡片\n表格\n树形控件\n描述列表\n头像\n徽标\n日历\n走马灯\n折叠面板\n空状态\n图片\n气泡卡片\n二维码\n分段控制器\n统计数值\n标签\n时间轴\n文字提示\n漫游式引导\nFlowInstanceView\n反馈\n对话框\n抽屉\n警告提示\n气泡确认框\n进度条\n结果页\n骨架屏\n加载中\n水印\n其他\nApplicationOutlet\nApplicationMenu\nApplicationUserMenu\nApplicationImEntry\nApplicationLoginForm\n固钉\n应用容器\n配置提供器\n回到顶部\nAgentBubble\n统计图表\n折线图\n柱状图\n条形图\n面积图\n饼图\n仪表盘\n27%\nContainer\n100%\n×\nauto\n27%\n边框\n属性\n事件\n高级\n样式\n文件ID\n484deefb5923c6c77366cc89988ba950\n当前节点\nContainer\nID: verify-root\n基础属性\n变体\ndefault\nquery\n方向\nrow\nrow-reverse\ncolumn\ncolumn-reverse\n间隙\n重置\n换行\nnowrap\nwrap\nwrap-reverse\n样式\nAI 智能助手\n回忆页面标题并计算两数之和\nC\nShenBi Max\nShenBi Mini\nopencode/deepseek-v4.1-flash\n子代理\n0\n/\n0\n/\n0\n思考\n高\n中\n低\n关\n16:08:29\n请回忆之前生成页面的标题，并计算2197加3103。用一句话给出标题和计算结果。仅作答，不调用工具，不修改或执行任何内容。\n会话就绪\n111 个工具 · 0 个子代理 · 11 个技能\n16:08:29\n16:08:29\n\n当前上下文中上一次生成的页面标题为「国产验证说明」，2197 加 3103 的结果是 5300。\n\n当前运行结果\n运行完成\n停止：stop · 耗时：22s\n16:08:52\nTrace: trace_56a478db-0753-49d9-aa29-8fdf5b81421c\n助手\n计划\nCtrl/Cmd + Enter\n苏ICP备10211477号-3\n|\n@2018 江苏南大先腾信息产业股份有限公司 版权所有\n咨询热线 025-84207500-100",
+  "secureContext": true,
+  "events": [
+    {
+      "status": 200,
+      "path": "/locode2/agents/health"
+    },
+    {
+      "status": 200,
+      "path": "/locode2/agents/model/options"
+    },
+    {
+      "status": 200,
+      "path": "/locode2/agents/mcp/skills"
+    },
+    {
+      "status": 200,
+      "path": "/locode2/agents/instructions"
+    },
+    {
+      "status": 200,
+      "path": "/locode2/agents/model/stream"
+    },
+    {
+      "status": 200,
+      "path": "/locode2/agents/session/title"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "code": 0,
+  "data": {
+    "resourceId": "loonglab_vastbase",
+    "draftTableId": "Yd0v4WXbQP2UccT_GW8tOw",
+    "executed": [
+      "comment on column LAB_ORDER.ID is '订单ID'",
+      "comment on column LAB_ORDER.CODE is '订单编号'",
+      "comment on column LAB_ORDER.NAME is '订单名称'",
+      "comment on column LAB_ORDER.AMOUNT is '金额'",
+      "comment on column LAB_ORDER.STATUS is '状态'",
+      "comment on column LAB_ORDER.CREATED_AT is '创建时间'"
+    ],
+    "remaining": [],
+    "automaticRetryAllowed": false,
+    "attemptId": "f4a3a5e51a4e797aa6ab272039d1ffff",
+    "errors": [],
+    "status": "published",
+    "metadataTableId": "0lMum0c7uO9gtZZH2njPdQ"
+  },
+  "message": "发布成功！"
+}

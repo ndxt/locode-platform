@@ -1,0 +1,153 @@
+{
+  "order": {
+    "amount": 456.78,
+    "code": "LOONG-001",
+    "createdAt": "2026-10-22 13:20:00",
+    "id": "LAB-ORDER-001",
+    "name": "修改后的国产验收订单",
+    "status": "DRAFT"
+  },
+  "instance": {
+    "stageList": [],
+    "flowInst": {
+      "activeNodeInstances": [
+        {
+          "createTime": "2026-10-22 13:50:34.685",
+          "deadlineTime": null,
+          "flowInstId": "b35406f6861d45a38ff1190b6346e3b9",
+          "flowOptId": null,
+          "flowOptName": null,
+          "grantor": null,
+          "isRecycle": null,
+          "lastUpdateTime": null,
+          "lastUpdator": "Uipvpnnm",
+          "node": null,
+          "nodeCode": null,
+          "nodeId": "c4f4a9c0802c446fa86c69e8a3e2bf7f",
+          "nodeInstId": "8a4f12b633af42e0a79c7f2d20a3dfe3",
+          "nodeName": null,
+          "nodeOptDesc": null,
+          "nodeOptTag": null,
+          "nodeParam": null,
+          "nodeState": "N",
+          "optParamsJson": null,
+          "parentToken": "",
+          "pauseTime": null,
+          "prevNodeInstId": null,
+          "roleCode": null,
+          "roleType": "EN",
+          "runToken": "T",
+          "stageCode": null,
+          "startTime": null,
+          "subFlowInstId": null,
+          "taskAssign": false,
+          "taskAssigned": "S",
+          "timerStatus": "F",
+          "tokenGeneration": 1,
+          "trainsUsers": null,
+          "transPath": null,
+          "trunkToken": "T",
+          "unitCode": null,
+          "userCode": "U9vk7qbk",
+          "warningTime": null
+        }
+      ],
+      "applicationId": "loonglab_demo",
+      "archived": "0",
+      "createTime": "2026-10-22 13:50:34.68",
+      "curStep": null,
+      "deadlineTime": null,
+      "flowCode": "2f2f6a6fea0e4f199bed85c8eb2b413d",
+      "flowGroupId": null,
+      "flowInstId": "b35406f6861d45a38ff1190b6346e3b9",
+      "flowName": null,
+      "flowOptId": "{\"id\":\"LAB-ORDER-001\"}",
+      "flowOptName": "国产订单审批实例",
+      "flowOptTag": null,
+      "flowVersion": 3,
+      "instState": "N",
+      "isSubInst": false,
+      "lastUpdateTime": null,
+      "lastUpdator": null,
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "optName": null,
+      "pauseTime": null,
+      "preInstId": "",
+      "preNodeInstId": "",
+      "timerStatus": "F",
+      "topUnit": "loonglab",
+      "unitCode": "loonglab",
+      "userCode": "Uipvpnnm",
+      "warningTime": null
+    },
+    "viewFlowInst": {
+      "steps": [
+        {
+          "id": "402389a1ed68420dbdd585e96260e5d3",
+          "inststate": "-1"
+        },
+        {
+          "id": "916fa1a9a1354c7198c114b5875e73b8",
+          "inststate": "1"
+        },
+        {
+          "id": "4c7b96bc82a8485a88369b5e71e1a59b",
+          "inststate": "-1"
+        }
+      ],
+      "nodes": [
+        {
+          "instcount": 0,
+          "id": "34088d5a7a674bc483f7f49987a206a8",
+          "inststate": "ready"
+        },
+        {
+          "instcount": 0,
+          "id": "240d904d15ba4d16be5873d686e49eb8",
+          "inststate": "complete"
+        },
+        {
+          "instcount": 0,
+          "id": "c833470f71c64c739339770f12d5c965",
+          "inststate": "ready"
+        },
+        {
+          "instcount": 1,
+          "id": "c4f4a9c0802c446fa86c69e8a3e2bf7f",
+          "inststate": "waiting"
+        }
+      ]
+    }
+  },
+  "logs": [
+    {
+      "logId": "pQ-b9DB2SaKarQDykm03Rw",
+      "optApiId": "loonglab_orders_save",
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "applicationId": "loonglab_demo",
+      "topUnit": "loonglab",
+      "requestIp": "192.168.137.12",
+      "requestParams": "null",
+      "runBeginTime": "2026-10-22 13:50:34.773",
+      "runDuringTime": 9,
+      "runType": "保存验收订单",
+      "runner": null,
+      "otherMessage": "java.sql.SQLException: 错误: 在字段 \"code\" 中空值违反了非空约束\n  详细：失败, 行包含(4a47055063bb4e3ea307e9ebd41c082b, null, null, 0, DRAFT, 2026-10-22 13:50:34.774768).\r\nSQL: insert into lab_order ( id ) values ( ?)\r\nWith data: \"4a47055063bb4e3ea307e9ebd41c082b\"",
+      "errorPieces": 1,
+      "successPieces": 0,
+      "apiType": 1,
+      "runId": "a960715996fc4e279426903825cc6ea9",
+      "nodeCount": 2,
+      "nodeOutcomeCount": 0,
+      "nodeSuccessPieces": 0,
+      "nodeErrorPieces": 0,
+      "nodeSuccessCount": 0,
+      "nodeErrorCount": 1,
+      "nodeWarningCount": 0,
+      "warningPieces": 0,
+      "cancelled": false,
+      "deadlineExceeded": false,
+      "limitExceeded": false
+    }
+  ]
+}

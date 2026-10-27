@@ -1,0 +1,33 @@
+{
+  "objList": [
+    {
+      "applicationId": "loonglab_demo",
+      "beginTime": "2026-10-22 14:52:33.316",
+      "businessDate": "2026-10-22 00:00:00",
+      "createTime": "2026-10-22 14:52:30.033",
+      "creator": null,
+      "dedupeKey": "loonglab_native_cron|1792598400000|CRON|root|0",
+      "endTime": "2026-10-22 14:52:33.426",
+      "errorMessage": null,
+      "jobState": "SUCCESS",
+      "lastUpdateTime": "2026-10-22 14:52:33.426",
+      "lastUpdator": null,
+      "nextRetryTime": null,
+      "optApiId": "loonglab_native_cron",
+      "parentRunId": null,
+      "progressJson": null,
+      "progressVersion": 0,
+      "retryAttempt": 0,
+      "runId": "s3oexp4IT4m1JKlqFI-blg",
+      "topUnit": "loonglab",
+      "triggerType": "CRON"
+    }
+  ],
+  "pageDesc": {
+    "pageNo": 1,
+    "pageSize": 20,
+    "rowEnd": 20,
+    "rowStart": 0,
+    "totalRows": 1
+  }
+}

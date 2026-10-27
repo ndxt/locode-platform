@@ -1,0 +1,54 @@
+{
+  "windowStartUTC": "2026-10-22T07:24:42.810643+00:00",
+  "windowEndUTC": "2026-10-22T07:54:43.225643+00:00",
+  "journal": {
+    "locode-backend": {
+      "renderedTextBytes": 533523,
+      "lines": 2269
+    },
+    "locode-agent": {
+      "renderedTextBytes": 0,
+      "lines": 0
+    },
+    "locode-tasks": {
+      "renderedTextBytes": 0,
+      "lines": 0
+    },
+    "locode-redis": {
+      "renderedTextBytes": 0,
+      "lines": 0
+    },
+    "locode-web": {
+      "renderedTextBytes": 0,
+      "lines": 0
+    }
+  },
+  "nginxAccess": {
+    "records": 8875,
+    "bytes": 1177408
+  },
+  "automaticRestarts": {
+    "locode-backend": 0,
+    "locode-agent": 0,
+    "locode-tasks": 0,
+    "locode-redis": 0,
+    "locode-web": 0
+  },
+  "databaseLogMetrics": {
+    "newRecords": 1,
+    "detailTextBytes": 227,
+    "tableTotalBytesAtEnd": 155648
+  },
+  "notes": [
+    "Journal bytes are rendered text bytes, not physical compressed journal allocation.",
+    "Nginx bytes count actual append records in the same window.",
+    "System load includes initial independent restore checks; this is a lab stability run, not isolated peak capacity.",
+    "Host/client clocks differed by about 62.6 seconds after the run; this historical alignment is approximate."
+  ],
+  "clockAlignment": {
+    "serverWindowStartEpoch": 1792653882.8106432,
+    "serverWindowEndEpoch": 1792655683.2256432,
+    "serverMinusClientSeconds": -62.60335683822632,
+    "historicalWindowAlignment": "approximate, based on three clock samples taken after the run"
+  }
+}

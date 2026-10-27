@@ -1,0 +1,24 @@
+{
+  "passed": true,
+  "browserSwitches": [
+    {
+      "from": "交通厅租户",
+      "to": "乐扣平台",
+      "code": 0,
+      "persistedTopUnit": "system"
+    },
+    {
+      "from": "乐扣平台",
+      "to": "交通厅租户",
+      "code": 0,
+      "persistedTopUnit": "Tl1gbdn7"
+    }
+  ],
+  "reloadRetainedTenant": true,
+  "noPreferenceWarning": true,
+  "tenantAdminSave": true,
+  "userPreferencesIsolated": true,
+  "missingBusinessApplicationRejected": true,
+  "anonymousWriteRejected": true,
+  "secureContext": true
+}

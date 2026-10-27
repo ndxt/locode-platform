@@ -1,0 +1,133 @@
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ------------------< net.locode:locode-platform-core >-------------------
+[INFO] Building locode-platform-core 1.0-SNAPSHOT
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml
+Progress (1): 783 B
+Progress (2): 783 B | 783 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml (783 B at 7.7 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode-platform-adaptor/1.0-SNAPSHOT/maven-metadata.xml (783 B at 7.3 kB/s)
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml
+Progress (1): 593 B
+Progress (2): 593 B | 593 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml (593 B at 59 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/net/locode/locode/1.0-SNAPSHOT/maven-metadata.xml (593 B at 37 kB/s)
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 998 B
+Progress (2): 998 B | 998 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml (998 B at 125 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-es-client/JDK17-SNAPSHOT/maven-metadata.xml (998 B at 62 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 609 B
+Progress (2): 609 B | 609 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml (609 B at 87 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-commons/JDK17-SNAPSHOT/maven-metadata.xml (609 B at 38 kB/s)
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 626 B
+Progress (2): 626 B | 626 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml (626 B at 70 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/framework/centit-framework-dependencies/JDK17-SNAPSHOT/maven-metadata.xml (626 B at 48 kB/s)
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 994 B
+Progress (2): 994 B | 994 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml (994 B at 90 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-utils/JDK17-SNAPSHOT/maven-metadata.xml (994 B at 58 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 1.0 kB
+Progress (2): 1.0 kB | 1.0 kB
+                             
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 83 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 59 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 613 B
+Progress (2): 613 B | 613 B
+                           
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml (613 B at 77 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence/JDK17-SNAPSHOT/maven-metadata.xml (613 B at 44 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 1.0 kB
+Progress (2): 1.0 kB | 1.0 kB
+                             
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 111 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-report-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 67 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 1.0 kB
+Progress (2): 1.0 kB | 1.0 kB
+                             
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 77 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-office-utils/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 42 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 1.0 kB
+Progress (2): 1.0 kB | 1.0 kB
+                             
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 72 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-database-datasource/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 46 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml
+Downloading from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml
+Progress (1): 1.0 kB
+Progress (2): 1.0 kB | 1.0 kB
+                             
+Downloaded from locode: http://nexus.centit.com:8081/nexus/content/repositories/centit-snapshots/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 84 kB/s)
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/com/centit/support/centit-persistence-jdbc/JDK17-SNAPSHOT/maven-metadata.xml (1.0 kB at 50 kB/s)
+Downloading from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/org/jetbrains/annotations/maven-metadata.xml
+Progress (1): 1.1 kB
+                    
+Downloaded from centit-nexus: http://nexus.centit.com:8081/nexus/content/groups/centit-default-group/org/jetbrains/annotations/maven-metadata.xml (1.1 kB at 49 kB/s)
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ locode-platform-core ---
+[INFO] Copying 12 resources from src\main\resources to target\classes
+[INFO] 
+[INFO] --- compiler:3.14.1:compile (default-compile) @ locode-platform-core ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ locode-platform-core ---
+[INFO] Copying 245 resources from src\test\resources to target\test-classes
+[INFO] 
+[INFO] --- compiler:3.14.1:testCompile (default-testCompile) @ locode-platform-core ---
+[INFO] Recompiling the module because of changed source code.
+[INFO] Compiling 417 source files with javac [debug parameters release 17] to target\test-classes
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-platform-core/src/test/java/net/locode/platform/application/dao/ApplicationVersionOperationH2Test.java: ĳЩ�����ļ�ʹ�û򸲸����ѹ�ʱ�� API��
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-platform-core/src/test/java/net/locode/platform/application/dao/ApplicationVersionOperationH2Test.java: �й���ϸ��Ϣ, ��ʹ�� -Xlint:deprecation ���±��롣
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-platform-core/src/test/java/net/locode/platform/application/service/impl/ApplicationConfigurationSafetyTest.java: ĳЩ�����ļ�ʹ����δ�����򲻰�ȫ�Ĳ�����
+[INFO] /C:/Users/zhang/Code/Centit/locode-platform/locode-www/.locode-work/loongarch-vastbase-20261022/locode-platform-core/src/test/java/net/locode/platform/application/service/impl/ApplicationConfigurationSafetyTest.java: �й���ϸ��Ϣ, ��ʹ�� -Xlint:unchecked ���±��롣
+[INFO] 
+[INFO] --- surefire:3.5.6:test (default-test) @ locode-platform-core ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running net.locode.platform.dde.engine.bizopt.logic.DdeOperatorSafetyContractTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.423 s -- in net.locode.platform.dde.engine.bizopt.logic.DdeOperatorSafetyContractTest
+[INFO] Running net.locode.platform.ontology.validation.OilOutboundGeneratedOperatorsTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.061 s -- in net.locode.platform.ontology.validation.OilOutboundGeneratedOperatorsTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  30.982 s
+[INFO] Finished at: 2026-10-22T15:33:23+08:00
+[INFO] ------------------------------------------------------------------------

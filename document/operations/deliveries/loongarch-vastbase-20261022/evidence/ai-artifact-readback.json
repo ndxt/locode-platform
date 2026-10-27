@@ -1,0 +1,265 @@
+{
+  "page": {
+    "appPageDefinition": null,
+    "applicationId": "loonglab_demo",
+    "dataStructure": {
+      "params": {}
+    },
+    "deleted": false,
+    "lastUpdateTime": "2026-10-22 13:59:37.554",
+    "lastUpdator": "Ub3951abab7e04bbf8be23",
+    "modelComment": null,
+    "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+    "pageDefinition": {
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "description": "国产验证说明：展示国产化环境（龙芯、麒麟、Vastbase）原生部署的验证结论，供验收人员查看",
+      "aliases": [
+        "国产环境验证说明",
+        "国产化部署说明"
+      ],
+      "viewport": {
+        "mode": "content",
+        "widthMode": "fill"
+      },
+      "paramsSchema": {},
+      "body": {
+        "id": "verify-root",
+        "component": "Container",
+        "props": {
+          "direction": "column",
+          "gap": 16,
+          "style": {
+            "background": "#f5f7fa",
+            "padding": 24,
+            "minHeight": "100%",
+            "boxSizing": "border-box"
+          }
+        },
+        "children": [
+          {
+            "id": "verify-card",
+            "component": "Card",
+            "props": {
+              "variant": "outlined",
+              "styles": {
+                "body": {
+                  "padding": 24
+                }
+              }
+            },
+            "children": [
+              {
+                "id": "verify-content",
+                "component": "Container",
+                "props": {
+                  "direction": "column",
+                  "gap": 12
+                },
+                "children": [
+                  {
+                    "id": "verify-title",
+                    "component": "Typography.Title",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": "国产环境验证成功"
+                  },
+                  {
+                    "id": "verify-description",
+                    "component": "Typography.Paragraph",
+                    "props": {
+                      "type": "secondary"
+                    },
+                    "children": "龙芯、麒麟、Vastbase原生部署验证"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pageId": "484deefb5923c6c77366cc89988ba950",
+    "pageName": "国产验证说明",
+    "pageTag": null,
+    "publishTime": null,
+    "sourceId": null,
+    "topUnit": "loonglab"
+  },
+  "status": {
+    "contentRevision": "24",
+    "draftDigest": "b476e9bde8d94dfb5845ebab885918a10b224c9fe9e7ba90a61749875c2b84d9",
+    "fileType": "page",
+    "hasPublishedVersion": false,
+    "message": null,
+    "pageId": "484deefb5923c6c77366cc89988ba950",
+    "pageName": "国产验证说明",
+    "publishTime": null,
+    "publishedDigest": null,
+    "status": "unpublished"
+  },
+  "published": {
+    "appPageDefinition": null,
+    "applicationId": "loonglab_demo",
+    "dataStructure": {
+      "params": {}
+    },
+    "deleted": false,
+    "lastUpdateTime": "2026-10-22 14:03:07.384",
+    "lastUpdator": "Ub3951abab7e04bbf8be23",
+    "modelComment": null,
+    "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+    "pageDefinition": {
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "description": "国产验证说明：展示国产化环境（龙芯、麒麟、Vastbase）原生部署的验证结论，供验收人员查看",
+      "aliases": [
+        "国产环境验证说明",
+        "国产化部署说明"
+      ],
+      "viewport": {
+        "mode": "content",
+        "widthMode": "fill"
+      },
+      "paramsSchema": {},
+      "body": {
+        "id": "verify-root",
+        "component": "Container",
+        "props": {
+          "direction": "column",
+          "gap": 16,
+          "style": {
+            "background": "#f5f7fa",
+            "padding": 24,
+            "minHeight": "100%",
+            "boxSizing": "border-box"
+          }
+        },
+        "children": [
+          {
+            "id": "verify-card",
+            "component": "Card",
+            "props": {
+              "variant": "outlined",
+              "styles": {
+                "body": {
+                  "padding": 24
+                }
+              }
+            },
+            "children": [
+              {
+                "id": "verify-content",
+                "component": "Container",
+                "props": {
+                  "direction": "column",
+                  "gap": 12
+                },
+                "children": [
+                  {
+                    "id": "verify-title",
+                    "component": "Typography.Title",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": "国产环境验证成功"
+                  },
+                  {
+                    "id": "verify-description",
+                    "component": "Typography.Paragraph",
+                    "props": {
+                      "type": "secondary"
+                    },
+                    "children": "龙芯、麒麟、Vastbase原生部署验证"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pageId": "484deefb5923c6c77366cc89988ba950",
+    "pageName": "国产验证说明",
+    "pageTag": null,
+    "publishTime": "2026-10-22 14:03:07.384",
+    "sourceId": null,
+    "topUnit": "loonglab"
+  },
+  "read": {
+    "page": {
+      "moduleId": "e8b88ac37fa2fb124e0daf583b94115c",
+      "description": "国产验证说明：展示国产化环境（龙芯、麒麟、Vastbase）原生部署的验证结论，供验收人员查看",
+      "aliases": [
+        "国产环境验证说明",
+        "国产化部署说明"
+      ],
+      "viewport": {
+        "mode": "content",
+        "widthMode": "fill"
+      },
+      "paramsSchema": {},
+      "body": {
+        "id": "verify-root",
+        "component": "Container",
+        "props": {
+          "direction": "column",
+          "gap": 16,
+          "style": {
+            "background": "#f5f7fa",
+            "padding": 24,
+            "minHeight": "100%",
+            "boxSizing": "border-box"
+          }
+        },
+        "children": [
+          {
+            "id": "verify-card",
+            "component": "Card",
+            "props": {
+              "variant": "outlined",
+              "styles": {
+                "body": {
+                  "padding": 24
+                }
+              }
+            },
+            "children": [
+              {
+                "id": "verify-content",
+                "component": "Container",
+                "props": {
+                  "direction": "column",
+                  "gap": 12
+                },
+                "children": [
+                  {
+                    "id": "verify-title",
+                    "component": "Typography.Title",
+                    "props": {
+                      "level": 3
+                    },
+                    "children": "国产环境验证成功"
+                  },
+                  {
+                    "id": "verify-description",
+                    "component": "Typography.Paragraph",
+                    "props": {
+                      "type": "secondary"
+                    },
+                    "children": "龙芯、麒麟、Vastbase原生部署验证"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "structure": {
+      "params": {}
+    },
+    "pageId": "484deefb5923c6c77366cc89988ba950",
+    "applicationId": "loonglab_demo",
+    "topUnit": "loonglab"
+  }
+}

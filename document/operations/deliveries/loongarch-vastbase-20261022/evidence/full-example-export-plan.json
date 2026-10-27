@@ -1,0 +1,2688 @@
+{
+  "sourceApplicationId": "loonglab_demo",
+  "sourceProjectIdentity": "BjvjFdE-TDGhedCoMdh0sQ",
+  "packageScope": "FULL",
+  "snapshotType": "DRAFT",
+  "contentDigest": "62bc01e446c2f59a3f6542f95a121180a6d9c4fbd732f4ee3fe175aa1ee2ce97",
+  "nodes": [
+    {
+      "name": "海量业务验收库",
+      "docType": "tableDesign",
+      "id": "4d1a6f2908424141a0c86b2316d91c07",
+      "remoteId": "4d1a6f2908424141a0c86b2316d91c07",
+      "type": "file",
+      "fileType": "db",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792652474001,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "34",
+      "contentRevision": "34"
+    },
+    {
+      "name": "查询验收订单",
+      "id": "loonglab_orders_list",
+      "remoteId": "loonglab_orders_list",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "G",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792652844206,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "41",
+      "contentRevision": "41"
+    },
+    {
+      "name": "保存验收订单",
+      "id": "loonglab_orders_save",
+      "remoteId": "loonglab_orders_save",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "P",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "读取验收订单",
+      "id": "loonglab_orders_detail",
+      "remoteId": "loonglab_orders_detail",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "G",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792652844353,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "42",
+      "contentRevision": "42"
+    },
+    {
+      "name": "删除验收订单",
+      "id": "loonglab_orders_delete",
+      "remoteId": "loonglab_orders_delete",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "D",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "国产验收订单表单",
+      "id": "117ded72312f42e8a432baf423355e02",
+      "remoteId": "117ded72312f42e8a432baf423355e02",
+      "type": "file",
+      "fileType": "page",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792652844551,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "43",
+      "contentRevision": "43"
+    },
+    {
+      "name": "国产验收订单详情",
+      "id": "913702bd8f8044149efc116a8f0c8f18",
+      "remoteId": "913702bd8f8044149efc116a8f0c8f18",
+      "type": "file",
+      "fileType": "page",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "国产验收订单列表",
+      "id": "45dab8e1f68b42349b65c944c4b571e6",
+      "remoteId": "45dab8e1f68b42349b65c944c4b571e6",
+      "type": "file",
+      "fileType": "page",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "国产订单审批",
+      "id": "2f2f6a6fea0e4f199bed85c8eb2b413d",
+      "remoteId": "2f2f6a6fea0e4f199bed85c8eb2b413d",
+      "type": "file",
+      "fileType": "flow",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "审批更新订单状态",
+      "id": "loonglab_orders_approval",
+      "remoteId": "loonglab_orders_approval",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "P",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "id": "484deefb5923c6c77366cc89988ba950",
+      "type": "file",
+      "fileType": "page",
+      "name": "国产验证说明",
+      "remoteId": "484deefb5923c6c77366cc89988ba950",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "原生JS脚本验证",
+      "id": "loonglab_native_script",
+      "remoteId": "loonglab_native_script",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "G",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "原生SQLite导出验证",
+      "id": "loonglab_native_sqlite",
+      "remoteId": "loonglab_native_sqlite",
+      "type": "file",
+      "fileType": "api",
+      "apiTaskType": "G",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "国产React订单",
+      "id": "87b40202ff3f40b2a94b14b45a5dd9e4",
+      "remoteId": "87b40202ff3f40b2a94b14b45a5dd9e4",
+      "type": "file",
+      "fileType": "react-page",
+      "createdAt": 1792651844426,
+      "createdBy": "Ub3951abab7e04bbf8be23",
+      "updatedAt": 1792651844426,
+      "updatedBy": "Ub3951abab7e04bbf8be23",
+      "nodeRevision": "29",
+      "contentRevision": "29"
+    },
+    {
+      "name": "海量定时调度验收",
+      "id": "loonglab_native_cron",
+      "remoteId": "loonglab_native_cron",
+      "type": "file",
+      "fileType": "api",
+      "createdAt": 1792651899976,
+      "updatedAt": 1792652169471,
+      "apiTaskType": "T",
+      "nodeRevision": "33",
+      "contentRevision": "33"
+    },
+    {
+      "name": "海量批量写入与回滚",
+      "id": "loonglab_orders_batch",
+      "remoteId": "loonglab_orders_batch",
+      "type": "file",
+      "fileType": "api",
+      "createdAt": 1792651970271,
+      "updatedAt": 1792652526856,
+      "apiTaskType": "P",
+      "nodeRevision": "35",
+      "contentRevision": "35"
+    },
+    {
+      "name": "国产合成说明",
+      "docType": "requirement",
+      "id": "f37675afd3524d029dfae20460d8391e",
+      "remoteId": "f37675afd3524d029dfae20460d8391e",
+      "type": "file",
+      "fileType": "md",
+      "createdAt": 1792652527504,
+      "updatedAt": 1792652527590,
+      "nodeRevision": "37",
+      "contentRevision": "37"
+    },
+    {
+      "name": "SQLite导出导入与属性赋值回归",
+      "id": "loonglab_sqlite_roundtrip",
+      "remoteId": "loonglab_sqlite_roundtrip",
+      "type": "file",
+      "fileType": "api",
+      "createdAt": 1792653523979,
+      "updatedAt": 1792653553927,
+      "apiTaskType": "G",
+      "nodeRevision": "45",
+      "contentRevision": "45"
+    }
+  ],
+  "objects": [
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_native_cron"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "海量定时调度验收.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "0bc66877e88ef18dacb21c0055745461a1df0a4d62c14058cb5ff3db7103da08",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/390b12e7cbe3cfe381b67468535ac15476f0d35e71f406ac1b0830232642acf1-eac49a152788934b5c5cec0efe4526bf28cd61e9d59168bc91b3a701221124e7.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_native_script"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "原生JS脚本验证.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "cb278a30c4f356846adabbecbfcb360c76583841832b3d5f0e47124581baa217",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/cddfdae01ff5c9241ac738042213fd676b9c7747736d6e2263f272470301232f-f84e90682cedd3815b6277cf95bc8aec72e521d81823e2678b3e3a9703cd0783.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_native_sqlite"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "原生SQLite导出验证.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "7f816de006d1b1bebc8570efda6286e8059701569f13df68f3ecda8457ac8f0e",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/89f012cb0657947b16fb65d0073d88574242d5c7a980dcdb0a397da53b43ff8c-d59e1a8ad91c328a24618e248278cb1dcf28cd0556d13bd0d844ea81f6aa6769.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_approval"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "审批更新订单状态.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "cb76e2906e2857da989771a2968985f356dbe71818693ae48b8d581c43f65f4f",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/7315ca037e2c16eb59e3f0f83bf3321913260330a0b307f4f283d09311762bdb-105426d71d61a915c3f7d8b7dc76416e112ae5b4e2f13473a9f2b98e81fcc328.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_batch"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "海量批量写入与回滚.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "f4f631583d746e3353a16ebadd11319fb5fac2f0a1e6968b6a2d72d140793ad5",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/586a40f5a16888b6969330c9a0cd3ea525a3d2345d2a48d57abd67635450cbce-9685efdc3bad8d4d853e3d68739ab1186c90c0cad778504ca8e4796a50c961d2.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_delete"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "删除验收订单.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "10cab9548533f139e5937071afbb52a6ec58af359a9f28d5550422cdcd1b24aa",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/f862cf91251a1895c9acd6f55bab5c6659a589d7bf57809dbeeef2a99cb4571c-39d771b2235c85a83f0863e8aecd44deb1d0569311d30efc1078be745efb5b65.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_detail"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "读取验收订单.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "4606cad95c91fdff0a9c4831568e935d04d4f74e64ac35e112ca89c22f3429ac",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/666ec1f9d186c6fdb579521ed2c3c1c87f15d970a49bb64272cb7bbf38eeef50-6182042b1b9df07a83210096fa521ef0587fdd8344707e0747a5d8e609263e14.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_list"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "查询验收订单.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "67cf3b0ad52ee82f77d97f75f32fae3d5daf2c1a206b214ab3f0d6b6a4473fd7",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/70661134435c47451cbf847aa3eb3cd7a6ef1bd68e104030a8d036778d09b69e-dc6b4d31eeef9ddc9096557424a72d8cd3130a27f8d4b7b1e1dabceddcc6723b.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_orders_save"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "保存验收订单.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "c03c81d8fd9202fab06a317cefccabb9d4954b7d91c2791acf68f1edd496c958",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/7ef2370ffe510103cf6deaadc3788dda194d39bdd855c17d002af08e698c2447-5a28d64838f3759ad19d18a761072a5acc7d862a02706dce40c07430cc7ae33f.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "optApiId": "loonglab_sqlite_roundtrip"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "SQLite导出导入与属性赋值回归.api.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "c1821d8c0c660bd76bd07c2526afbc629a05100015f54cb543f3ced2a4378bee",
+          "locations": [
+            {
+              "path": ".locode/design/published/api/db96a556aeac8c40c775f5bd6a1dd08e6e402918c9b157a32a062c87e031266d-bdf3925f40fa8664b040f1e225ac2871b1b040b05fd77a5984aa441c31921efd.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "application",
+        "portableKey": "loonglab_demo"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "loonglab_demo"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/application.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "0a6e6023d6c39222ce4d90a9fbaab302"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "0a6e6023d6c39222ce4d90a9fbaab302"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": "海量业务验收库.db.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "document",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "docId": "f37675afd3524d029dfae20460d8391e"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": "国产合成说明.md.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "117ded72312f42e8a432baf423355e02"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/5",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/8",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/7",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "484deefb5923c6c77366cc89988ba950"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/10",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/0",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/13",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/6",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "f37675afd3524d029dfae20460d8391e"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/16",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_cron"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_native_cron"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/14",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_script"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_native_script"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/11",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_native_sqlite"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/12",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_approval"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/9",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_batch"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/15",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_delete"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/4",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_detail"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/3",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_list"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_list"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/1",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_save"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_orders_save"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/2",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "id": "loonglab_sqlite_roundtrip"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/workspace-nodes.json",
+              "pointer": "/17",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "flowCode": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产订单审批.flow.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "4",
+          "locations": [
+            {
+              "path": ".locode/design/published/flow/baaf6dbd0118a17fdc0681efc04ad6485502a2e65a71b4e04b1257475ff66fe8-622bc13a25d8abe82a03e97cd94cfd40ac67f6721338402b9ea0b083d4aabb31.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "moduleId": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/module/c57d96351e66ca7a741fcd2f8a8973b3097335f2a1a632788d1bb0b3a54e10a9-6d338e84773b889b9a314da157d8d9a1541c7e9dc247a4a54dfb15cc8f6f3558.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "117ded72312f42e8a432baf423355e02"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产验收订单表单.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "e148390e9b90579c54331b9790f517d003d5b96c293aa63c5487574ebea4299e",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/9af5a8f4bd0b1ffdc0eaebfe5aa8deb1fd7d1892918c7ede10a074285f627967-76ea65ed886c47a4d5fc33f600ea3604245658edae723b183e90dc4e70715ef2.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产验收订单列表.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "a3c36dc4b0bfc0781552e186fedd5ec1e9fa15b9577d4284af1babf5f0d66e1c",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/e5abb8ec7b09213404658e9e8a408ff22d3b210259faed49ec4c2a0e8e4853a9-8cafc04925a2ccc305a5f8aef096e3292fc4bf3ca734ca9091b3252c91401b75.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "484deefb5923c6c77366cc89988ba950"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产验证说明.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "b476e9bde8d94dfb5845ebab885918a10b224c9fe9e7ba90a61749875c2b84d9",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/a541332b5e4b0473ea4541a05684338aa49c8fb4b35d6a976e27673dbc3b6e66-1f8f79c4032fdbf45bc5d7beba27d6ad38617aa93a076950bd58d293b4cb74c3.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产React订单.page.tsx.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "350ecb360ff10fc6a0bc7c91565e4c4871f8f88bb50dabd3898a2aa174a2d6c3",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/18a08e05808545fbbe59d5e4e65b83e6283719714fc563dde697b5845f4a4ce2-5b77ed9ab054c0e0cca9fbb25f63c28c744402640ec67c0f5012eb4950267e17.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "pageId": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": "国产验收订单详情.page.json",
+              "role": "BODY"
+            }
+          ]
+        },
+        {
+          "state": "PUBLISHED",
+          "version": "73bf8098adee929c64afea7ff9d14625be89b93c5189378d441c6e8776d90549",
+          "locations": [
+            {
+              "path": ".locode/design/published/page/51bd1b8038a4c81979e3607c0373178edad1af61bbef6e8e257bbf85739bc2bc-888e073b594210639bd978c977016a3a3a8b92b859893954ca209a24326390c6.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "resource-binding",
+        "portableKey": "sha256:35e233bbeec9c8ab0cee30d7929791077e5681161292f675caacc7e7642ef0b0"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "applicationId": "loonglab_demo",
+        "resourceId": "loonglab_vastbase"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/config/resource-binding/ab8b92baeb216d30727f4dd2c97f38a8e9ee81ccac3eb18f3bde61880ab7280d-6d338e84773b889b9a314da157d8d9a1541c7e9dc247a4a54dfb15cc8f6f3558.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "scope": "TENANT",
+      "sourceKey": {
+        "serviceId": "loonglab_vastbase"
+      },
+      "definitions": [
+        {
+          "state": "CURRENT",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/resources/services/20b8c0905fbce98da8892495a358a10d7f7441c12854adaa33d4a1834df74d8a-6d338e84773b889b9a314da157d8d9a1541c7e9dc247a4a54dfb15cc8f6f3558.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ],
+      "serviceName": "海量业务验收库",
+      "serviceType": "D"
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "definitions": [
+        {
+          "state": "FORMAL_BASELINE",
+          "version": null,
+          "locations": [
+            {
+              "path": ".locode/design/tables/metadata/30d2b273e99d78c952275c1a65227d8955ba63febdb958491d41b92d1eb983da-3a5df835fa9fef1bcc69e51de851724b40035f2c8b811da11f5df83248616c87.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "Yd0v4WXbQP2UccT_GW8tOw"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "Yd0v4WXbQP2UccT_GW8tOw"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/design/tables/draft/f90c63dd61cd58a5a7b1f96b46a35d6adc6dc896f0ee9da7d041146054f82783-ba2cf0f4f0144984592bd40940ba1d85b96a07afe321cd001bb960a013e9813c.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "objectKey": {
+        "kind": "table",
+        "portableKey": "yKO60zytS3qwITLFa2TQAw"
+      },
+      "scope": "PROJECT",
+      "sourceKey": {
+        "tableId": "yKO60zytS3qwITLFa2TQAw"
+      },
+      "definitions": [
+        {
+          "state": "DRAFT",
+          "version": "0",
+          "locations": [
+            {
+              "path": ".locode/design/tables/draft/4f7a40935e196b1aade7e03ee5541d9967bf2820824d2c2fc5c65511eef0580f-ba2cf0f4f0144984592bd40940ba1d85b96a07afe321cd001bb960a013e9813c.json",
+              "role": "BODY"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "dependencies": [
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.dataOptDescJson.nodes[1].callParams.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.nodes[1].config.tableId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "referencePath": "$.schemaProps.gatewayEditorDocument.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "document",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "Yd0v4WXbQP2UccT_GW8tOw"
+      },
+      "referencePath": "$.docContent.tables[0].sources.draft.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "document",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "toObjectKey": {
+        "kind": "table",
+        "portableKey": "yKO60zytS3qwITLFa2TQAw"
+      },
+      "referencePath": "$.docContent.tables[1].sources.draft.id",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "toObjectKey": {
+        "kind": "document",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      "toObjectKey": {
+        "kind": "document",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_cron"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_script"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_list"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_save"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      "referencePath": "$.remoteId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "referencePath": "$.flowJsonDesc.nodeList[2].optCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      "referencePath": "$.nodeList[2].optCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.nodeList[0].moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.nodeList[1].moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.nodeList[2].moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.nodeList[3].moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "referencePath": "$.flowJsonDesc.nodeList[1].optCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      "toObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "referencePath": "$.nodeList[1].optCode",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "toObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "referencePath": "$.dataStructure.methods.loadDetail.body[0].then[1].gatewayFileId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "toObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_save"
+      },
+      "referencePath": "$.dataStructure.methods.handleSubmit.body[1].gatewayFileId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "toObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_delete"
+      },
+      "referencePath": "$.dataStructure.methods.handleDeleteRow.body[0].gatewayFileId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "toObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_list"
+      },
+      "referencePath": "$.dataStructure.methods.query.body[1].gatewayFileId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "toObjectKey": {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_detail"
+      },
+      "referencePath": "$.dataStructure.methods.fetchDetail.body[1].gatewayFileId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      "toObjectKey": {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      "referencePath": "$.pageDefinition.moduleId",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "resource-binding",
+        "portableKey": "sha256:35e233bbeec9c8ab0cee30d7929791077e5681161292f675caacc7e7642ef0b0"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "referencePath": "$.resourceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "toObjectKey": {
+        "kind": "resource-binding",
+        "portableKey": "sha256:35e233bbeec9c8ab0cee30d7929791077e5681161292f675caacc7e7642ef0b0"
+      },
+      "referencePath": "$.authorizationBinding",
+      "dependencyType": "PROJECT",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "referencePath": "$.serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "table",
+        "portableKey": "Yd0v4WXbQP2UccT_GW8tOw"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "referencePath": "$.serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    },
+    {
+      "fromObjectKey": {
+        "kind": "table",
+        "portableKey": "yKO60zytS3qwITLFa2TQAw"
+      },
+      "toObjectKey": {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      "referencePath": "$.serviceId",
+      "dependencyType": "RESOURCE",
+      "required": true
+    }
+  ],
+  "coverage": {
+    "included": [
+      {
+        "kind": "api",
+        "portableKey": "loonglab_native_cron"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_native_script"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_approval"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_batch"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_delete"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_detail"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_list"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_orders_save"
+      },
+      {
+        "kind": "api",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      {
+        "kind": "application",
+        "portableKey": "loonglab_demo"
+      },
+      {
+        "kind": "document",
+        "portableKey": "0a6e6023d6c39222ce4d90a9fbaab302"
+      },
+      {
+        "kind": "document",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      {
+        "kind": "document",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "4d1a6f2908424141a0c86b2316d91c07"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "f37675afd3524d029dfae20460d8391e"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_cron"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_script"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_native_sqlite"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_approval"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_batch"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_delete"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_detail"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_list"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_orders_save"
+      },
+      {
+        "kind": "file-node",
+        "portableKey": "loonglab_sqlite_roundtrip"
+      },
+      {
+        "kind": "flow",
+        "portableKey": "2f2f6a6fea0e4f199bed85c8eb2b413d"
+      },
+      {
+        "kind": "module",
+        "portableKey": "e8b88ac37fa2fb124e0daf583b94115c"
+      },
+      {
+        "kind": "page",
+        "portableKey": "117ded72312f42e8a432baf423355e02"
+      },
+      {
+        "kind": "page",
+        "portableKey": "45dab8e1f68b42349b65c944c4b571e6"
+      },
+      {
+        "kind": "page",
+        "portableKey": "484deefb5923c6c77366cc89988ba950"
+      },
+      {
+        "kind": "page",
+        "portableKey": "87b40202ff3f40b2a94b14b45a5dd9e4"
+      },
+      {
+        "kind": "page",
+        "portableKey": "913702bd8f8044149efc116a8f0c8f18"
+      },
+      {
+        "kind": "resource-binding",
+        "portableKey": "sha256:35e233bbeec9c8ab0cee30d7929791077e5681161292f675caacc7e7642ef0b0"
+      },
+      {
+        "kind": "service",
+        "portableKey": "loonglab_vastbase"
+      },
+      {
+        "kind": "table",
+        "portableKey": "0lMum0c7uO9gtZZH2njPdQ"
+      },
+      {
+        "kind": "table",
+        "portableKey": "Yd0v4WXbQP2UccT_GW8tOw"
+      },
+      {
+        "kind": "table",
+        "portableKey": "yKO60zytS3qwITLFa2TQAw"
+      }
+    ],
+    "excluded": [],
+    "diagnostics": [
+      {
+        "code": "snapshot.scheduling_runtime_receipt_excluded",
+        "severity": "INFO",
+        "message": "接口的上次/下次运行时间是运行调度回执，已明确排除；定时配置和发布凭据仍保留。",
+        "objectKey": {
+          "kind": "api",
+          "portableKey": "loonglab_native_cron"
+        },
+        "referencePath": "$.lastRunTime"
+      },
+      {
+        "code": "snapshot.scheduling_runtime_receipt_excluded",
+        "severity": "INFO",
+        "message": "接口的上次/下次运行时间是运行调度回执，已明确排除；定时配置和发布凭据仍保留。",
+        "objectKey": {
+          "kind": "api",
+          "portableKey": "loonglab_native_cron"
+        },
+        "referencePath": "$.nextRunTime"
+      }
+    ]
+  },
+  "counts": {
+    "objects": 44,
+    "files": 43
+  },
+  "sourceType": "CURRENT",
+  "sourceRevision": "85",
+  "versionId": null,
+  "sourceCommitId": null,
+  "selection": {
+    "mode": "ALL",
+    "requestedNodeIds": [],
+    "requestedObjectKeys": [],
+    "requiredObjectKeys": [],
+    "contextNodeIds": []
+  },
+  "planId": "z6XPiOunTTGtQfk95JjZnA",
+  "fingerprint": "5e16e0682bec9645b385248b6fb24cbd104034953920ba8a68430f39d051f2d3",
+  "expiresAt": "2026-10-22 16:15:04.885",
+  "canDownload": true
+}

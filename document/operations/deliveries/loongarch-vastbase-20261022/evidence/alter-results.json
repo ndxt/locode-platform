@@ -1,0 +1,17 @@
+{
+  "code": 0,
+  "data": {
+    "resourceId": "loonglab_vastbase",
+    "draftTableId": "yKO60zytS3qwITLFa2TQAw",
+    "executed": [
+      "alter table LAB_ORDER_ITEM add column   NOTE varchar(80)"
+    ],
+    "remaining": [],
+    "automaticRetryAllowed": false,
+    "attemptId": "d1a2a5d3e26e0a322438350695e85d8b",
+    "errors": [],
+    "status": "published",
+    "metadataTableId": "YT8qucsvEct7rQUI4yDxhw"
+  },
+  "message": "发布成功！"
+}

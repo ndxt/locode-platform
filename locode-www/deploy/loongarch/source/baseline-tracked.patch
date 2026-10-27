@@ -1,0 +1,770 @@
+diff --git a/document/operations/Description/jituo-ubuntu22-existing-docker.md b/document/operations/Description/jituo-ubuntu22-existing-docker.md
+index 848f7ea99..8a4c2b93a 100644
+--- a/document/operations/Description/jituo-ubuntu22-existing-docker.md
++++ b/document/operations/Description/jituo-ubuntu22-existing-docker.md
+@@ -1,3 +1,5 @@
++> 2026-10-21 重新构建版；Ubuntu 22.04 / amd64，复用客户 Docker 28.3.2 与 Compose v2.24.7。仅用于专用新库首次安装，不作为已有环境升级脚本。
++
+ # 济拓 Ubuntu 22.04 离线安装手册（已有 Docker 版）
+ 
+ 交付日期：2026-10-20。业务镜像版本：0.1.67。本版用于济拓首次安装，目标为 Ubuntu 22.04、amd64/x86_64、Docker 28.3.2（客户提供build 578ccf6）、Docker Compose v2.24.7。
+@@ -43,9 +45,9 @@ Compose文件采用name、profiles、pull_policy: never、普通bind挂载、hea
+ 
+ ```bash
+ cd ~
+-sha256sum --check jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker.tar.gz.sha256
++sha256sum --check jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker-20261021.tar.gz.sha256
+ sudo mkdir -m 0755 /opt/jituo-locode
+-sudo tar -xzf jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker.tar.gz --strip-components=1 -C /opt/jituo-locode
++sudo tar -xzf jituo-offline-0.1.67-ubuntu22.04-amd64-existing-docker-20261021.tar.gz --strip-components=1 -C /opt/jituo-locode
+ cd /opt/jituo-locode
+ sha256sum --check SHA256SUMS
+ ```
+@@ -95,7 +97,7 @@ MySQL专用新数据目录从首次启动即使用lower_case_table_names=1。初
+ 
+ ## 5. 初始账号与网页验证
+ 
+-默认入口为http://客户服务器IP:8088/locode2/。现场管理员在私密终端查看：
++默认入口为http://客户服务器IP:8088/locode2/。内置 Agent 的跨标签页写保护需要浏览器安全上下文，局域网 IP 应按 docs/https.md 配置并信任 HTTPS 证书。HTTP 首页可访问不代表 Agent 已满足浏览器条件。现场管理员在私密终端查看：
+ 
+ ```bash
+ sudo cat state/credentials.json
+@@ -118,7 +120,7 @@ sudo bash bin/locode.sh check-model
+ 
+ 未配置时探针返回退出码3和MODEL_NOT_CONFIGURED，基础安装可以完成。真实模型接入还需验证普通对话、流式、工具调用及多轮；模型地址与密钥留到客户现场，不在公开资料中填写。自签证书应配置正确的CA，不关闭证书校验。
+ 
+-当前业务镜像仍有“未配置却显示默认模型”的已知问题，暂不发送AI消息。此次只适配安装环境，未修改业务镜像，不能将探针正确提示视为AI界面缺陷已修复。
++本轮后台、Web、Agent 已基于 2026-10-21 拉取合并的代码重新构建。内网模型按约定尚未配置，不发送模型对话；探针正确提示仅证明配置检查有效，模型与相关 AI 功能须现场另验。
+ 
+ ## 7. 启停、备份、恢复和诊断
+ 
+@@ -137,8 +139,8 @@ sudo bash bin/locode.sh check-model
+ 
+ ## 8. 验证边界和已知问题
+ 
+-本次针对Ubuntu22.04用户态、Docker28.3.2、Compose2.24.7进行独立兼容性验证，实际结果见verification/README.zh-CN.md及02-验证手册.pdf；前次24/26的记录在baseline-*目录中明确标注，不作为本次客户实机已通过的证明。
++本包重新构建三个业务镜像，MySQL/Redis 基础镜像固定记录。针对 Ubuntu22.04 用户态、Docker28.3.2、Compose2.24.7 的本轮实际验证结果见 verification/README.zh-CN.md 及 02-验证手册.pdf；不沿用旧包的验证通过结论。
+ 
+-四项业务问题仍保留：Git预览失效后的原操作恢复阻塞、网页帮助内容为空、未配模型显示默认模型、个人设置引用缺失locode应用。此次适配不宣称修复这些问题，当前为安装验证交付候选，完整业务验收尚未通过。客户应用和真实模型验收后再按合同范围确认。
++历史版本记录过 Git 操作恢复、帮助内容、未配模型默认值和个人设置引用问题。旧包记录不作为新包已通过的证明；本次实际已验项目及剩余问题以 verification/README.zh-CN.md 为准，未验证功能不得视为已修复。客户应用、客户实机和内网模型仍需现场验收。
+ 
+ 外链图片、外网Git、在线搜索/地图、Figma URL导入、PlantUML公网渲染、云SSO、短信或邮件需相应服务，不承诺完全断网可用。页面本地运行资源、Vditor公式/高亮/Mermaid和协议PDF包含在原业务镜像中，既有专项证据与本次安装验证分别记录。
+diff --git a/locode-background-apis/pom.xml b/locode-background-apis/pom.xml
+index 7d801dda7..02398919d 100644
+--- a/locode-background-apis/pom.xml
++++ b/locode-background-apis/pom.xml
+@@ -138,7 +138,38 @@
+         </dependency>
+ 
+     </dependencies>
++    <profiles>
++        <profile>
++            <id>offline-distribution</id>
++            <build>
++                <plugins>
++                    <plugin>
++                        <groupId>org.apache.maven.plugins</groupId>
++                        <artifactId>maven-jar-plugin</artifactId>
++                        <version>3.4.2</version>
++                        <configuration>
++                            <!-- Also exclude stale target/classes copies; overrides alone do not remove secrets. -->
++                            <excludes>
++                                <exclude>application.yaml</exclude>
++                                <exclude>application-local-*.yaml</exclude>
++                                <exclude>db/bootstrap/initData.sql</exclude>
++                                <exclude>**/*.jks</exclude>
++                                <exclude>**/*.p12</exclude>
++                                <exclude>**/*.pfx</exclude>
++                                <exclude>**/.env*</exclude>
++                            </excludes>
++                        </configuration>
++                    </plugin>
++                </plugins>
++            </build>
++        </profile>
++    </profiles>
+     <build>
++        <resources>
++            <resource>
++                <directory>src/main/resources</directory>
++            </resource>
++        </resources>
+         <plugins>
+             <!--<plugin>
+                 <groupId>org.apache.maven.plugins</groupId>
+diff --git a/locode-background-apis/scripts/README.md b/locode-background-apis/scripts/README.md
+index 8e28d286c..741cbd4cf 100644
+--- a/locode-background-apis/scripts/README.md
++++ b/locode-background-apis/scripts/README.md
+@@ -3,3 +3,60 @@
+ Publishing, deployment, local H2 startup and pure function tests remain in this directory.
+ 
+ See [operations documentation](../../document/operations/README.md) for environment, build, deployment and recovery instructions.
++
++## Explicit offline first installation
++
++Build the delivery JAR with `-Poffline-distribution`. This excludes company development
++configuration, local fixed-account seed data and private certificate formats from the archive.
++The server requires an external customer configuration; supply it with
++`SPRING_CONFIG_LOCATION=file:/config/application-jituo.yaml`.
++
++The same JAR has a separate, non-web first-install entry point:
++
++```sh
++java -jar /locode.jar --locode.bootstrap.enabled=true
++```
++
++This exact explicit argument selects a small bootstrap context. It starts no HTTP endpoint,
++application startup jobs or Quartz scheduler, and exits when installation finishes. A normal
++server process does not supply the argument. Both processes must use the same customer
++database configuration and `framework.app.psw-encrypt-type=BCrypt`.
++
++First installation requires an empty dedicated MySQL 8 database initialized with
++`lower_case_table_names=1`. It executes only the ordered classpath manifest
++`db/bootstrap/mysql8-first-install.json`; it never scans deployment SQL directories and never
++executes metadata cleanup or other existing-customer data migrations. The October 19 project
++identity script is included after the October 2 structure migrations; on a new database it
++asserts that no project needs backfilling. This entry point is not an upgrade tool.
++
++Inputs use the prefix `LOCODE_BOOTSTRAP_`:
++
++| Suffix | Meaning |
++| --- | --- |
++| `CREDENTIALS_FILE` | Required absolute path on an owner-only mounted directory; generated file mode is 0600 on Linux |
++| `PLATFORM_LOGIN` | Initial platform administrator login, default `admin` |
++| `TENANT_LOGIN` | Initial customer tenant owner/administrator login, default `jituo-admin` |
++| `TENANT_CODE`, `TENANT_NAME` | Customer tenant identity, defaults `jituo`, `济拓` |
++| `TENANT_USE_LIMIT_DAYS` | Explicit positive tenant validity in days |
++| `TENANT_USER_NUMBER_LIMIT`, `TENANT_UNIT_NUMBER_LIMIT` | Explicit positive user and organization quotas |
++| `TENANT_APP_NUMBER_LIMIT`, `TENANT_SERVICE_NUMBER_LIMIT` | Explicit positive application and data-service quotas |
++| `TENANT_FILE_SPACE_LIMIT`, `TENANT_DATA_SPACE_LIMIT` | Explicit positive storage quotas in bytes |
++
++Passwords are randomly generated in the process and written only to the private credential
++file. They are never accepted as process arguments or printed. The customer tenant is created
++through `TenantManager`, including its root organization, owner membership/group role and five
++built-in tenant dictionaries. Platform reference data comes from `referenceData.sql`. No customer
++business application, datasource, role/menu authorization or project is fabricated.
++
++`f_installation_bootstrap` records the package baseline, installation ID, stage and current SQL
++script. `COMPLETE` retries perform schema/receipt checks without changing accounts or credentials.
++Account initialization is one database transaction: a failure leaves `SCHEMA_READY` and no
++business rows; retry requires the same credential file and an empty business schema. A failed or
++interrupted schema step (`SCHEMA_FAILED`/`SCHEMA_RUNNING`) is refused on retry because MySQL DDL
++cannot be assumed to roll back. Inspect the journal and the dedicated new database before any
++manual recovery; the installer never drops or overwrites an existing database.
++
++Opt-in MySQL integration tests require `LOCODE_BOOTSTRAP_TEST_MYSQL=jdbc:mysql://127.0.0.1:PORT/`
++and `LOCODE_BOOTSTRAP_TEST_PASSWORD` for a dedicated local test container. Tests create and remove
++only randomly named `locode_bootstrap_test_*` databases there. Run
++`mvn -f locode-background-apis/pom.xml test -Dtest=BootstrapSqlTest,InstallationCredentialsTest,OfflineInstallerMySqlTest -DskipTests=false`.
+diff --git a/locode-background-apis/scripts/start-local-h2.ps1 b/locode-background-apis/scripts/start-local-h2.ps1
+index 03876e06c..fee8b9e9a 100644
+--- a/locode-background-apis/scripts/start-local-h2.ps1
++++ b/locode-background-apis/scripts/start-local-h2.ps1
+@@ -57,8 +57,9 @@ if (!(Test-Path -LiteralPath "$databasePath.mv.db")) {
+         })
+     })
+     $seed = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/initData.sql'))
++    $referenceData = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/referenceData.sql'))
+     $initializationFile = Join-Path $runtimeDirectory 'initialize.sql'
+-    [IO.File]::WriteAllText($initializationFile, $schema + "`n" + $seed, [Text.UTF8Encoding]::new($false))
++    [IO.File]::WriteAllText($initializationFile, $schema + "`n" + $seed + "`n" + $referenceData, [Text.UTF8Encoding]::new($false))
+     $databaseUrl = 'jdbc:h2:file:' + $databasePath.Replace('\', '/') + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE'
+     & $java -cp $H2Jar org.h2.tools.RunScript -url $databaseUrl -user sa -script $initializationFile
+     if ($LASTEXITCODE -ne 0) { throw "Database initialization failed. Inspect $databasePath.mv.db before retrying." }
+diff --git a/locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java b/locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java
+index 9fdcab1c8..b9e2dea3b 100644
+--- a/locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java
++++ b/locode-background-apis/src/main/java/net/locode/platform/config/IdePlatformApplication.java
+@@ -11,6 +11,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
+ public class IdePlatformApplication {
+ 
+     public static void main(String[] args) {
++        if (java.util.Arrays.asList(args).contains("--locode.bootstrap.enabled=true")) {
++            net.locode.installation.OfflineInstallationApplication.run(args);
++            return;
++        }
+         SpringApplication.run(IdePlatformApplication.class, args);
+     }
+ 
+diff --git a/locode-background-apis/src/main/resources/db/bootstrap/initData.sql b/locode-background-apis/src/main/resources/db/bootstrap/initData.sql
+index 106ed1583..c1238f261 100644
+--- a/locode-background-apis/src/main/resources/db/bootstrap/initData.sql
++++ b/locode-background-apis/src/main/resources/db/bootstrap/initData.sql
+@@ -1,3 +1,4 @@
++-- Local development accounts only; load referenceData.sql afterwards. Offline installs generate accounts.
+ -- 初始化用户 admin， 密码 abc@LOCO1 通过 framework.app.psw-encrypt-type 指定加密方式，默认 BCrypt
+ -- BCrypt:$2a$10$LrVkQvUp1r0z5L9D4TvFL.RAJR4cQky7Y5Q3BPBQ/fzouKknIUp3a
+ -- SM3_SALT:vYQi9r5G61v-94yKfeb5bi-96AGq3l3-mHraUUM__7A
+@@ -25,372 +26,3 @@ VALUES('zzcwTs7S76agcKWr15211', 'system', 'U0000000', 'system', 'ZY', 'CM', 1, '
+ INSERT INTO f_work_group
+ (group_id, user_code, role_code, user_order, auth_desc, creator, create_time, TOP_UNIT, AUTH_PARAMS)
+ VALUES('system', 'U0000000', 'tenantOwner', 1, '系统内置租户', 'U0000000', '2025-12-26 00:00:00', 'system', NULL);
+-
+--- 初始化文件库
+-INSERT INTO f_file_library_info
+-(library_id, library_name, library_type, top_unit, creator, create_time, own_unit, own_user, last_updator, last_update_time)
+-VALUES('locode', '乐扣平台文件库', 'I', 'system', 'U0000000', '2025-12-24 00:00:00', 'system', 'U0000000', 'U0000000', '2025-12-24 00:00:00');
+-
+-INSERT INTO f_file_folder_info
+-(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+-VALUES('locode', 'locode', 'root', '/', 'P', 'W', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+-INSERT INTO f_file_folder_info
+-(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+-VALUES('locode-attachments', 'locode', 'attachments', 'locode', 'P', 'T', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+-INSERT INTO f_file_folder_info
+-(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+-VALUES('locode-avatar', 'locode', 'avatar', 'locode', 'A', 'G', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+-INSERT INTO f_file_folder_info
+-(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+-VALUES('locode-static', 'locode', 'static', 'locode', 'A', 'W', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+-INSERT INTO f_file_folder_info
+-(folder_id, library_id, folder_name, parent_folder, read_power, write_power, creator, create_time, last_updator, last_update_time)
+-VALUES('locode-help-doc', 'locode', 'helpDocs', 'locode', 'A', 'G', 'U0000000', '2025-12-24 00:00:00', 'U0000000', '2025-12-24 00:00:00');
+-
+--- 初始化数据字典
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+-VALUES('system-DT', '机构类别', 'S', 'L', '平台内置的字典，用于创建子机构时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-27 14:31:33', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+-VALUES('system-PR', '职位级别', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-30 14:40:54', NULL, NULL, NULL, NULL, NULL, 'system');
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+-VALUES('system-RT', '行政职务', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-08-09 13:56:11', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+-VALUES('system-ST', '用户岗位', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT)
+-VALUES('system-RL', '用户机构关系', 'S', 'L', '平台内置的字典，用于关联用户和单位时指定', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"关系"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-06-13 14:16:59', NULL, 'public', '1', 'U0MudzXA', NULL, 'system');
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, NEED_CACHE, TOP_UNIT, OPT_TYPE, CREATE_TIME, LAST_UPDATE_TIME, creator, last_updator, SOURCE_ID)
+-VALUES('serviceType', '数据与服务类型', 'F', 'L', NULL, '{"dataCode":"","dataValue":"","dataOrder":"","parentCode":"","extraCode2":"","dataDesc":"","dataStatus":"F"}', NULL, 'system', NULL, '2026-04-08', '2026-04-08', 'U0000000', 'U0000000', NULL);
+-
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('databaseType', '关系数据库类别', 'F', 'L', '关系数据库类别', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"},"extraCode2":{"isUse":"F","value":"扩展编码2"}}', '2026-01-12 14:16:33', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('ClickHouse', 'ClickHouses数据库参数', 'F', 'L', 'ClickHouses 数据库 连接池配置参数', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"},"extraCode2":{"isUse":"F","value":"扩展编码2"}}', '2024-05-28 15:00:04', NULL, 'platform', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('DB2', 'DB2数据库默认参数', 'F', 'L', 'DB2数据库 连接池配置参数', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-04-19 16:44:38', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('DM', '达梦数据库默认参数', 'F', 'L', '达梦数据库连接池默认参数', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-04-19 16:41:57', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('kingbase', '人大金仓', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"},"extraCode2":{"isUse":"F","value":"扩展编码2"}}', '2026-01-12 14:25:33', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('MySQL', 'MySQL', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"},"extraCode2":{"isUse":"F","value":"扩展编码2"}}', '2026-01-12 14:25:44', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('ORACLE', 'ORACLE', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-04-13 14:12:18', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('PostgreSQL', 'PostgreSQL', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-23 14:43:59', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('SQLServer', 'SQLServer', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-23 14:43:59', NULL, '', '1', NULL, NULL, 'system', NULL);
+-
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('mongodbProperty', 'mongodb数据库资源配置', 'F', 'L', 'mongodb数据库资源配置属性和默认值', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-04-19 16:45:08', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('ESProperty', 'ES服务配置', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-01-12 15:33:22', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('FTPProperty', 'FTP配置项', 'F', 'L', 'FTP配置项', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2022-05-11 13:44:51', NULL, 'platform', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('rabbitMQProperty', 'rabbitMQ数据库资源配置', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-23 14:43:59', NULL, '', '1', NULL, NULL, 'system', NULL);
+-INSERT INTO f_data_catalog
+-(CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('redisProperty', 'redis数据库资源配置', 'F', 'L', '', '{"dataCode":{"isUse":"T","value":"编码"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2021-12-23 14:43:59', NULL, '', '1', NULL, NULL, 'system', NULL);
+-
+-INSERT INTO f_data_catalog (CATALOG_CODE, CATALOG_NAME, CATALOG_STYLE, CATALOG_TYPE, CATALOG_DESC, FIELD_DESC, LAST_UPDATE_TIME, CREATE_TIME, OPT_TYPE, NEED_CACHE, CREATOR, last_updator, TOP_UNIT, source_id)
+-VALUES('dataBaseProperty', '数据库资源配置', 'F', 'L', '数据库连接池 属性列表', '{"dataCode":{"isUse":"T","value":"编码"},"dataOrder":{"isUse":"T","value":"排序"},"dataValue":{"isUse":"T","value":"名称"},"dataTag":{"isUse":"T","value":"启用"},"dataDesc":{"isUse":"T","value":"描述"},"extraCode":{"isUse":"F","value":"扩展编码"}}', '2023-11-17 11:05:47', NULL, '', '1', NULL, NULL, 'system', NULL);
+--- 字典明细
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-DT', 'A', NULL, NULL, 'T', '一般机构', 'U', '', '2021-12-21 09:58:40', 1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-PR', 'A0', NULL, NULL, 'T', '普通等级', 'U', NULL, '2022-02-23 14:36:21',  1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-RT', 'YG', '', NULL, 'T', '普通员工', 'U', '', '2023-08-09 13:56:11',  1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-ST', 'PT', NULL, NULL, 'T', '日常岗位', 'U', '', '2022-06-13 14:16:59',  1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-RL', 'T', NULL, NULL, 'T', '从属关系', 'U', '', '2022-06-13 14:16:59',  1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, EXTRA_CODE, PARENT_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('system-RL', 'F', NULL, NULL, 'T', '工作关系', 'U', '', '2022-06-13 14:16:59',  1);
+-
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'D', NULL, NULL, 'T', '关系型数据库', NULL, NULL, 1, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'E', NULL, NULL, 'T', 'ES', NULL, NULL, 6, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'F', NULL, NULL, 'T', 'FTP服务', NULL, NULL, 3, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'H', NULL, NULL, 'T', 'Restful服务', NULL, NULL, 2, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'I', NULL, NULL, 'T', 'IM服务', NULL, NULL, 9, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'K', NULL, NULL, 'T', 'Kafka', NULL, NULL, 7, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'L', NULL, NULL, 'T', '邮件服务', NULL, NULL, 8, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'M', NULL, NULL, 'T', 'MongoDb', NULL, NULL, 4, '2026-04-08');
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, DATA_ORDER, LAST_UPDATE_TIME)
+-VALUES('serviceType', 'R', NULL, NULL, 'T', 'Redis', NULL, NULL, 5, '2026-04-08');
+-
+--- in ('databaseType', 'ClickHouse', 'DB2', 'DM', 'kingbase','MySQL','ORACLE','PostgreSQL','SQLServer','mongodbProperty','ESProperty','FTPProperty','rabbitMQProperty','redisProperty')
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ClickHouse', 'defaultPort', '', '', 'T', '8123', 'S', '默认端口', '2024-05-28 15:00:04', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ClickHouse', 'pattern', '', '', 'T', 'jdbc:clickhouse://%s:%s/%s', 'S', '链接串模版', '2024-05-28 15:00:04', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'ClickHouse', '', '', 'T', 'ClickHouse', 'S', 'ClickHouse（焦点）', '2026-01-12 14:16:33', 6);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'DB2', '', '', 'T', 'DB2', 'U', '', '2026-01-12 14:16:33', 7);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'DM', '', '', 'T', '达梦', 'U', '', '2026-01-12 14:16:33', 4);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'kingbase', '', '', 'T', '人大金仓', 'S', '人大金仓kingbase8', '2026-01-12 14:16:33', 8);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'MySQL', '', '', 'T', 'MySQL', 'U', '', '2026-01-12 14:16:33', 1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'ORACLE', '', '', 'T', 'ORACLE', 'U', '', '2026-01-12 14:16:33', 3);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'PostgreSQL', '', '', 'T', 'PostgreSQL', 'U', '', '2026-01-12 14:16:33', 2);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('databaseType', 'SQLServer', '', '', 'T', 'SQLServer', 'U', '', '2026-01-12 14:16:33', 5);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('DB2', 'defaultPort', NULL, NULL, 'T', '5000', 'U', '', '2022-04-19 16:44:38', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('DB2', 'pattern', NULL, NULL, 'T', 'jdbc:db2://%s:%s/%s:progressiveStreaming=2', 'U', '', '2022-04-19 16:44:38', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('DM', 'defaultPort', NULL, NULL, 'T', '5236', 'U', '', '2022-04-19 16:41:57', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('DM', 'pattern', NULL, NULL, 'T', 'jdbc:dm://%s:%s/%s', 'U', '', '2022-04-19 16:41:57', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'authenticationEnabled', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'connectionRequestTimeout', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'connectTimeout', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'HttpClientConfigCallback', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'RequestConfigCallback', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'setConnectTimeout', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'setIoThreadCount', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'setSoTimeout', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ESProperty', 'socketTimeout', NULL, NULL, 'T', '1', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('FTPProperty', 'ftpPort', NULL, NULL, 'T', 'ftpPort', 'U', 'ftp服务端口', '2022-05-11 13:44:51', 0);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('FTPProperty', 'proxyHost', NULL, NULL, 'T', 'proxyHost', 'U', '代理主机', '2022-05-11 13:44:51', 2);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('FTPProperty', 'proxyPort', NULL, NULL, 'T', 'proxyPort', 'U', '代理端口', '2022-05-11 13:44:51', 3);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('FTPProperty', 'proxyType', NULL, NULL, 'T', 'proxyType', 'U', 'proxyType，代理类别：http、direct、socks', '2022-05-11 13:44:51', 1);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('kingbase', 'defaultPort', NULL, NULL, 'T', '54321', 'U', '', '2026-01-12 14:25:33', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('kingbase', 'pattern', NULL, NULL, 'T', 'jdbc:kingbase8://%s:%s/%s', 'U', '', '2026-01-12 14:25:33', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('mongodbProperty', 'maxConnectionIdleTime', NULL, NULL, 'T', '120', 'U', '', '2022-04-19 16:45:08', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('mongodbProperty', 'maxSize', NULL, NULL, 'T', '100', 'U', '', '2022-04-19 16:45:08', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('mongodbProperty', 'maxWaitQueueSize', NULL, NULL, 'T', '500', 'U', '', '2022-04-19 16:45:08', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('mongodbProperty', 'maxWaitTime', NULL, NULL, 'T', '60', 'U', '', '2022-04-19 16:45:08', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('mongodbProperty', 'minSize', NULL, NULL, 'T', '3', 'U', '', '2022-04-19 16:45:08', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('MySQL', 'defaultPort', '', '', 'T', '3306', 'U', '', '2026-01-12 14:25:44', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('MySQL', 'pattern', '', '', 'T', 'jdbc:mysql://%s:%s/%s?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC', 'U', '', '2026-01-12 14:25:44', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ORACLE', 'defaultPort', NULL, NULL, 'T', '1521', 'U', '', '2022-04-13 14:12:18', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('ORACLE', 'pattern', NULL, NULL, 'T', 'jdbc:oracle:thin:@%s:%s:%s', 'U', '', '2022-04-13 14:12:18', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('PostgreSQL', 'defaultPort', NULL, NULL, 'T', '5432', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('PostgreSQL', 'pattern', NULL, NULL, 'T', 'jdbc:postgresql://%s:%s/%s', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('rabbitMQProperty', 'retry.enabled', NULL, NULL, 'T', 'true', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('rabbitMQProperty', 'template.replyTimeout', NULL, NULL, 'T', '5000', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('redisProperty', 'maxActive', NULL, NULL, 'T', '50', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('redisProperty', 'maxIdle', NULL, NULL, 'T', '10', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('redisProperty', 'maxWait', NULL, NULL, 'T', '1000', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('redisProperty', 'testOnBorrow', NULL, NULL, 'T', 'true', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('SQLServer', 'defaultPort', NULL, NULL, 'T', '1433', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-INSERT INTO f_data_dictionary
+-(CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('SQLServer', 'pattern', NULL, NULL, 'T', 'jdbc:sqlserver://%s:%s;DatabaseName=%s', 'U', NULL, '2021-12-23 14:43:59', NULL);
+-
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'connectionInitSqls', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'connectionTimeout', '', NULL, 'T', 'connectionTimeout', 'S', '', '2023-11-17 11:05:52',  1);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'driverClassName', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'exceptionSorter', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'filters', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'initialSize', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'maxActive', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'maxIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'maxLifetime', '', NULL, 'T', 'maxLifetime', 'S', NULL, '2023-11-17 11:05:52',  2);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'maxOpenPreparedStatements', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'maxWait', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'minEvictableIdleTimeMillis', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'minIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'numTestsPerEvictionRun', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'poolPreparedStatements', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'proxyFilters', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'testOnBorrow', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'testOnReturn', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'testWhileIdle', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'timeBetweenEvictionRunsMillis', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'validationQuery', '', NULL, 'T', '10', 'U', '', '2023-11-17 11:05:52', NULL);
+-INSERT INTO f_data_dictionary (CATALOG_CODE, DATA_CODE, PARENT_CODE, EXTRA_CODE, DATA_STATUS, DATA_VALUE, DATA_STYLE, DATA_DESC, LAST_UPDATE_TIME, DATA_ORDER)
+-VALUES('dataBaseProperty', 'validationTimeout', '', NULL, 'T', 'validationTimeout', 'S', '', '2023-11-17 11:05:52',  3);
+-
+--- 初始化内置校验规则
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('between', 'system', 'sz', '数值范围', 'checkValue >= param1 and checkValue<=param2', 0, '{"param1":{"name":"最小值","type":"double"},"param2":{"name":"最大值","type":"double"}}', '数值{checkValue}需要介于{param1}与{param2}之间', '数值范围校验', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('email', 'system', 'yw', 'email', 'regexMatch( ''^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$'', checkValue)', 0, '{}', '字符串{checkValue}不符合email格式', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('idCard', 'system', 'yw', '身份证号码', 'checkIdCardNo(ckeckValue)', 0, '{}', '字符串{checkValue}不符合身份证号码的规律', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('isInDictionary', 'system', 'sz', '是否在数据字典中', 'inDictionary(checkValue, param1)', 0, '{"param1":{"name":"数据字典类别代码","type":"string"}}', '数值{checkValue}不在数据字典{param1}中', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('length', 'system', 'sc', '字符串长度范围', 'strlen(checkValue) >  param1 and strlen( checkValue) <  param2', 2, '{"param1":{"name":"最小长度","type":"integer"},"param2":{"name":"最大长度","type":"integer"}}', '字符串{checkValue}的长度要介于{param1}和{param2}之间', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('match', 'system', 'sc', '通配符匹配', 'match(param1, checkValue)', 1, '{"param1":{"name":"匹配模式","type":"string"}}', '字符串{checkValue}不匹配模式{param1}', '匹配模式中*/%  ?/_ 为通配符', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('max', 'system', 'sz', '最大值', 'checkValue <= param1', 1, '{"param1":{"name":"最大值","type":"integer"}}', '数值{checkValue}超过了最大值{param1}', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('min', 'system', 'sz', '最小值', 'checkValue >= param1', 1, '{"param1":{"name":"最小值","type":"integer"}}', '数值{checkValue}需要大于{param1}', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('mobile', 'system', 'yw', '电话号码', 'regexMatch(''0\\d{2,3}[-]?\\d{7,8}|0\\d{2,3}\\s?\\d{7,8}|1[3-9]\\d{9}'',  checkValue)', 0, '{}', '字符串{checkValue}不符合电话号码格式。', '固定电话，手机号码都可以', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('regexMatch', 'system', 'sc', '自定义正则表达式', 'regexMatch(param1,checkValue)', 1, '{"param1":{"name":"正则表达式","type":"string"}}', '字符串{checkValue}不匹配{param1}。', '', NULL);
+-INSERT INTO f_data_check_rule
+-(RULE_ID, TOP_UNIT, RULE_TYPE, RULE_NAME, RULE_FORMULA, RULE_PARAM_SUM, RULE_PARAM_DESC, FAULT_MESSAGE, RULE_DESC, source_id)
+-VALUES('telephone', 'system', 'yw', '手机号码', 'regexMatch( ''^1[3-9]\\d(9)$'', checkValue)', 1, '{}', '字符串{checkValue}不符合手机号码格式。', '', NULL);
+-
+-
+-INSERT INTO f_role_info
+-(ROLE_CODE, ROLE_NAME, ROLE_TYPE, TOP_UNIT, ROLE_DESC, LAST_UPDATE_TIME, CREATE_TIME, CREATOR, LAST_UPDATOR, APPLICATION_ID)
+-VALUES('anonymous', '匿名角色', 'F', 'system', '开放的接口，不需要登录就可以访问', '2022-01-11 17:59:45', '2019-12-04 11:23:51', 'u0000000', 'u0000000', NULL);
+-INSERT INTO f_role_info
+-(ROLE_CODE, ROLE_NAME, ROLE_TYPE, TOP_UNIT, ROLE_DESC, LAST_UPDATE_TIME, CREATE_TIME, CREATOR, LAST_UPDATOR, APPLICATION_ID)
+-VALUES('public', '公共角色', 'F', 'system', '所有登录的用户都具备的权限', '2022-02-28 11:26:08', '2019-12-22 20:44:38', 'u0000000', 'u0000000', NULL);
+diff --git a/locode-www/scripts/package-jituo-offline.mjs b/locode-www/scripts/package-jituo-offline.mjs
+index 817d4fd86..3c3aa228c 100644
+--- a/locode-www/scripts/package-jituo-offline.mjs
++++ b/locode-www/scripts/package-jituo-offline.mjs
+@@ -50,13 +50,23 @@ export function hashFile(file) {
+ }
+ 
+ export function parseArgs(args) {
+-  const options = { skipBuild: false, archive: true, plan: false };
++  const options = {
++    skipBuild: false,
++    archive: true,
++    plan: false,
++    hostProfile: 'ubuntu24.04-offline',
++  };
+   for (let index = 0; index < args.length; index++) {
+     const argument = args[index];
+     if (argument === '--skip-build') options.skipBuild = true;
+     else if (argument === '--no-archive') options.archive = false;
+     else if (argument === '--plan') options.plan = true;
+-    else if (argument === '--help' || argument === '-h') options.help = true;
++    else if (argument === '--host-profile') {
++      const value = args[++index];
++      if (!['ubuntu24.04-offline', 'ubuntu22.04-existing-docker'].includes(value))
++        throw new Error('Unsupported host profile');
++      options.hostProfile = value;
++    } else if (argument === '--help' || argument === '-h') options.help = true;
+     else if (['--backend-jar', '--host-packages', '--output'].includes(argument)) {
+       const value = args[++index];
+       if (!value || value.startsWith('--')) throw new Error(`Missing value for ${argument}`);
+@@ -70,9 +80,15 @@ export function parseArgs(args) {
+     } else throw new Error(`Unknown argument: ${argument}`);
+   }
+   if (!options.help) {
+-    for (const key of ['backendJar', 'hostPackages', 'output']) {
++    for (const key of [
++      'backendJar',
++      'output',
++      ...(options.hostProfile === 'ubuntu24.04-offline' ? ['hostPackages'] : []),
++    ]) {
+       if (!options[key]) throw new Error(`Required argument: ${key}`);
+     }
++    if (options.hostProfile === 'ubuntu22.04-existing-docker' && options.hostPackages)
++      throw new Error('Existing-Docker delivery must not supply host packages');
+   }
+   return options;
+ }
+@@ -764,7 +780,23 @@ export function packageOffline(options, operations = {}) {
+   const archive = `${options.output}.tar.gz`;
+   if (options.archive && (fs.existsSync(archive) || fs.existsSync(`${archive}.sha256`)))
+     throw new Error('Delivery archive already exists.');
+-  const hostPackages = verifyHostPackages(options.hostPackages);
++  const hostProfile = options.hostProfile ?? 'ubuntu24.04-offline';
++  if (!['ubuntu24.04-offline', 'ubuntu22.04-existing-docker'].includes(hostProfile))
++    throw new Error('Unsupported host profile');
++  const existingDocker = hostProfile === 'ubuntu22.04-existing-docker';
++  if (existingDocker && options.hostPackages)
++    throw new Error('Existing-Docker delivery must not supply host packages');
++  const hostPackages = existingDocker
++    ? {
++        mode: 'existing-docker-only',
++        supplied: false,
++        os: 'Ubuntu 22.04',
++        architecture: 'amd64',
++        customerDockerVersion: '28.3.2',
++        customerDockerBuild: '578ccf6',
++        customerComposeVersion: '2.24.7',
++      }
++    : verifyHostPackages(options.hostPackages);
+   const backendJarSHA256 = hashFile(options.backendJar);
+   const backendLibraries = jarLibraries(options.backendJar);
+   const source = captureSource(repoRoot, options.output, run);
+@@ -805,11 +837,16 @@ export function packageOffline(options, operations = {}) {
+   }
+   const manual = path.resolve(
+     repoRoot,
+-    '../document/operations/Description/jituo-offline-installation.md',
++    existingDocker
++      ? '../document/operations/Description/jituo-ubuntu22-existing-docker.md'
++      : '../document/operations/Description/jituo-offline-installation.md',
+   );
+   copyFile(manual, path.join(options.output, 'docs/installation.md'));
+   copyFile(manual, path.join(options.output, 'README.zh-CN.md'));
+-  fs.cpSync(options.hostPackages, path.join(options.output, 'host-packages'), { recursive: true });
++  if (!existingDocker)
++    fs.cpSync(options.hostPackages, path.join(options.output, 'host-packages'), {
++      recursive: true,
++    });
+   fs.mkdirSync(path.join(options.output, 'images'), { recursive: true });
+   fs.mkdirSync(path.join(options.output, 'third-party'), { recursive: true });
+   const imageArchive = path.join(options.output, 'images/all.tar');
+@@ -887,6 +924,19 @@ export function packageOffline(options, operations = {}) {
+       bytes: fs.statSync(options.backendJar).size,
+     },
+     hostPackages,
++    delivery: {
++      profile: hostProfile,
++      imagesRebuilt: true,
++      runtimeBaseline: existingDocker
++        ? {
++            os: 'Ubuntu 22.04',
++            architecture: 'amd64',
++            dockerVersion: '28.3.2',
++            dockerClientBuild: '578ccf6',
++            composeVersion: '2.24.7',
++          }
++        : null,
++    },
+     images: thirdParty.images,
+     sourceNotice:
+       'Includes the recorded working-tree changes and untracked source files; this is not a clean-HEAD-only release.',
+@@ -900,7 +950,7 @@ export function packageOffline(options, operations = {}) {
+     [
+       `RELEASE_TAG=${plan.tag}`,
+       `RELEASE_SOURCE_FINGERPRINT=${plan.fingerprint}`,
+-      'TARGET_HOST_PROFILE=ubuntu24.04-offline',
++      `TARGET_HOST_PROFILE=${hostProfile}`,
+       ...Object.entries(plan.images).map(
+         ([service, reference]) => `${service.toUpperCase()}_IMAGE=${reference}`,
+       ),
+@@ -949,7 +999,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
+     const options = parseArgs(process.argv.slice(2));
+     if (options.help)
+       console.log(
+-        'Usage: node scripts/package-jituo-offline.mjs --backend-jar <final.jar> --host-packages <checksummed-dir> --output <new-dir> [--skip-build] [--plan] [--no-archive]\nBuilds/saves local images only. Never pushes images, tags Git, builds Java, or changes running services.',
++        'Usage: node scripts/package-jituo-offline.mjs --backend-jar <final.jar> [--host-profile ubuntu22.04-existing-docker | --host-packages <checksummed-dir>] --output <new-dir> [--skip-build] [--plan] [--no-archive]\nBuilds/saves local images only. Never pushes images, tags Git, builds Java, or changes running services.',
+       );
+     else {
+       const result = packageOffline(options);
+diff --git a/locode-www/scripts/package-jituo-offline.test.mjs b/locode-www/scripts/package-jituo-offline.test.mjs
+index 1ee9e31fc..206adc603 100644
+--- a/locode-www/scripts/package-jituo-offline.test.mjs
++++ b/locode-www/scripts/package-jituo-offline.test.mjs
+@@ -338,6 +338,65 @@ test('host package integrity rejects corruption, missing metadata checksums and
+   assert.throws(() => verifyHostPackages(root), /escapes/);
+ });
+ 
++test('Ubuntu22 fresh rebuild exports current images without host packages or a historical bundle', (t) => {
++  const f = fixture(t);
++  write(
++    path.join(
++      f.options.repoRoot,
++      '../document/operations/Description/jituo-ubuntu22-existing-docker.md',
++    ),
++    '# Ubuntu22 fresh install\n',
++  );
++  const { hostPackages: _hostPackages, ...options } = f.options;
++  const result = packageOffline(
++    { ...options, hostProfile: 'ubuntu22.04-existing-docker' },
++    { run: f.run },
++  );
++  assert.equal(result.release.delivery.imagesRebuilt, true);
++  assert.equal(result.release.delivery.profile, 'ubuntu22.04-existing-docker');
++  assert.equal(result.release.hostPackages.supplied, false);
++  assert.equal(result.release.delivery.runtimeBaseline.dockerVersion, '28.3.2');
++  assert.equal(result.release.delivery.runtimeBaseline.composeVersion, '2.24.7');
++  assert.equal(fs.existsSync(path.join(options.output, 'host-packages')), false);
++  assert.match(
++    fs.readFileSync(path.join(options.output, 'docs/installation.md'), 'utf8'),
++    /Ubuntu22 fresh install/,
++  );
++  assert.match(
++    fs.readFileSync(path.join(options.output, 'release.env'), 'utf8'),
++    /TARGET_HOST_PROFILE=ubuntu22.04-existing-docker/,
++  );
++  assert.equal(
++    f.calls.filter((call) => call.command === 'docker' && call.args[0] === 'build').length,
++    3,
++  );
++  assert.throws(
++    () =>
++      parseArgs([
++        '--backend-jar',
++        'a.jar',
++        '--host-profile',
++        'ubuntu22.04-existing-docker',
++        '--host-packages',
++        'debs',
++        '--output',
++        'out',
++      ]),
++    /must not supply/,
++  );
++  assert.equal(
++    parseArgs([
++      '--backend-jar',
++      'a.jar',
++      '--host-profile',
++      'ubuntu22.04-existing-docker',
++      '--output',
++      'out',
++    ]).hostProfile,
++    'ubuntu22.04-existing-docker',
++  );
++});
++
+ test('fingerprint binds tracked changes, untracked sources, backend binary and frozen build configuration', () => {
+   const input = {
+     version: '0.1.67',

@@ -1,0 +1,18 @@
+{
+  "instance": "ba01cd40778b498586f97250733ad129",
+  "state": "C",
+  "message": {
+    "msgId": "uOHghcinQAO8P9_6ALZjxQ",
+    "msgType": "S",
+    "groupId": null,
+    "sender": "system",
+    "senderName": "系统通知",
+    "receiver": "Uipvpnnm",
+    "sendTime": "2026-10-22T07:18:47.950+00:00",
+    "msgState": "U",
+    "readTime": null,
+    "contentType": "text",
+    "content": "业务国产R6通知回归(ba01cd40778b498586f97250733ad129) 的订单审批(5ba50b58f1c74eb3840c4330350e3fd8) 环节审批通过。",
+    "extraParams": "{\"topUnit\":\"loonglab\",\"moduleId\":\"workflow\",\"optMethod\":\"warning\",\"optTag\":\"5ba50b58f1c74eb3840c4330350e3fd8\"}"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "order": {
+    "amount": 456.78,
+    "code": "LOONG-001",
+    "createdAt": "2026-10-22 13:20:00",
+    "id": "LAB-ORDER-001",
+    "name": "修改后的国产验收订单",
+    "status": "APPROVED"
+  },
+  "flowState": "C",
+  "userCode": "Ub3951abab7e04bbf8be23",
+  "fileBytes": 76,
+  "script": [
+    {
+      "id": "SYNTHETIC-001",
+      "name": "国产扩展算子",
+      "amount": 123.45
+    }
+  ]
+}
