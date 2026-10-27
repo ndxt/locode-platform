@@ -105,7 +105,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '4.1.0');
+  assert.equal(initialized.serverInfo?.version, '5.0.0');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
@@ -119,6 +119,11 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   for (const tool of listedTools.tools)
     assert.equal('acceptancePlan' in (tool.inputSchema.properties ?? {}), false);
   const listedToolNames = listedTools.tools?.map((tool) => tool.name) ?? [];
+  assert.equal(
+    listedToolNames.some((name) => /^(?:mcp__locode_)?test(?:__|_)/.test(name)),
+    false,
+    'Retired Test Center tools must not be bundled or aliased',
+  );
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
   assert.equal(listedToolNames.includes('flow_layout'), true);

@@ -2122,7 +2122,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:4.1.0
+        specifier: workspace:5.0.0
         version: link:../locode-skills
       pdf-parse:
         specifier: ^2.4.5

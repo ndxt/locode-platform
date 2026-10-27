@@ -1,19 +1,26 @@
-# Locode MCP 4.0.0 / Skills 4.0.0 发布检查清单
+# Locode MCP 5.0.0 / Skills 5.0.0 发布检查清单
 
-发布状态由 `release.json` 记录。本次须单独记录 4.0.0 的最终安装包摘要和验证结果；
+发布状态由 `release.json` 记录。本次须单独记录 5.0.0 的最终安装包摘要和验证结果；
 `VALIDATION-3.0.0.md` 等历史记录不能替代本次验收。
-仅在两个 4.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
+仅在两个 5.0.0 包通过官方 registry 下载后的隔离验收后，才将状态切换为 `published`。
 npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立部署与验收。
 部署前端连接向导前还应确认目标后端支持所需契约。
 
 以下保留完整发布流程。新的 `npm publish` 与 dist-tag 变更需要用户明确授权；
 不得把旧 1.6.1 重新标记为包含本次重构。
 
+## 本次删除项
+
+- 核对成品工具列表不含旧 `mcp__locode_test__*`，且没有兼容别名。
+- 核对 11 个 Skills 内容与 canonical 摘要完全一致，不含 saved-test/API-test 旧指引。
+- 菜单使用原生 GET/PUT `/app/module/menu/{applicationId}`，写入冻结 generation 与菜单 fingerprint；目标后端必须提供该契约。
+- 本机安装后验证实际新进程；既有聊天工具缓存与磁盘安装分开记录。
+
 ## 候选准备
 
-- MCP package/plugin 与 Skills 版本统一为 4.0.0，精确依赖 `workspace:4.0.0`。
+- MCP package/plugin 与 Skills 版本统一为 5.0.0，精确依赖 `workspace:5.0.0`。
   同步 pnpm lockfile 的依赖声明、当前版本测试和安装示例；历史版本记录保持原样。
-  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `4.0.0`，不得含 `workspace:`。
+  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `5.0.0`，不得含 `workspace:`。
 - `release.json` 默认 `candidate`，绑定这一对精确版本。前端不请求 registry；候选或
   版本不匹配时拒绝所有配置生成，禁用令牌创建并复制、Session 和高级手工配置复制，
   保留历史令牌查看与撤销。不推荐旧 npm 包连接新后端。
@@ -22,7 +29,7 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 - README 与新 release notes 统一：有效 Workspace V2 是前提；Commit 原子保存草稿和
   目录节点，不自动 publish；菜单不创建隐藏权限 API，不级联回收业务页面/API；
   `gateway_run mode: "draft"` 与 published 独立，草稿实测不代替运行权限验收。
-- 明确 4.0.0 的破坏性契约：文件树移除 `flatNodes/children`，差异移除原始 `before/after`，
+- 明确 5.0.0 的破坏性契约：文件树移除 `flatNodes/children`，差异移除原始 `before/after`，
   按 revision/digest 绑定续页；数据库字段保存必须携带 `expectedFingerprint`。
   未知提交按 `read-before-retry` 只查原回执，不能照旧重新发送 commit POST。
 - 保留从更早版本迁移的说明：`context_get` 不再返回 `artifacts`，消费端改用
@@ -80,12 +87,12 @@ npm 发布不包含后端或浏览器编辑器部署；这些组件需要独立�
 --no-fund <skills.tgz> <mcp.tgz>`）。不得 link 工作区，不使用 NODE_PATH，不改 tarball
 package.json 来绕过依赖。使用安装后的真实 CLI：
 
-- `--version` 与 stdio initialize 返回 4.0.0；dummy auth `doctor --offline` 退出 0。
+- `--version` 与 stdio initialize 返回 5.0.0；dummy auth `doctor --offline` 退出 0。
 - 实际调用紧凑 `context_get`、分页 `file_search`、稳定 ID `file_read` 以及带描述的上下文，
   确认不存在依赖 `context.artifacts` 的旧消费路径；`gateway_run` 断言保留原始响应信封。
 - skill_list/read 和资源读取能取得全部 10 个技能，包含 ontology、无 application-map；原生安装回归使用
   隔离 home，不写真实用户目录。检查 gateway_run schema 包含 draft/published。
-- `skill_list.bundleVersion` 为 4.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
+- `skill_list.bundleVersion` 为 5.0.0，所有目录摘要与候选真源一致；实际调用 `flow_layout` 验证
   operation/scope/manualRoutes、保护诊断与完整候选文档。新图无节点穿透，旧图默认保护；
   工具不发起项目读写，不能只依赖 tools/list 或连接绿灯判定新版本生效。
 - 同一大于 64 KiB 的 API 分别走 inline 和 localFiles 的 Validate、Diff、Stage、Commit；

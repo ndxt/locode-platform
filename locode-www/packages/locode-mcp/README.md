@@ -3,8 +3,12 @@
 Development plans are ordinary Markdown (`docType: plan`) read and saved through the existing
 file and artifact tools. Developers choose which tasks to delegate and when to update progress.
 There is no plan binding, progress projection, special plan tool, or plan-wide acceptance input.
-Native test/publication/approval results and uncertain-operation receipts remain independent.
-These source changes have not been published and do not change the npm 4.1.0 release history.
+Native validation/publication/approval results and uncertain-operation receipts remain independent.
+Version 5.0.0 removes the retired Test Center tools and saved-test workflows. Use artifact validation and explicitly authorized runtime/API checks; static validation is not runtime acceptance. Upgrade MCP and Skills together, then reconnect the client.
+
+Menu saves require the native GET/PUT `/app/module/menu/{applicationId}` snapshot/batch contract,
+with frozen project generation and menu fingerprint. Deploy a backend that provides this contract
+before upgrading clients; there is no fallback to per-module writes.
 
 `artifact_publish` supports saved `flow` drafts with a fresh preview and exact reviewed digest.
 The native backend locks/checks the draft before release; readback requires the same semantic
@@ -22,7 +26,7 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 4.1.0 MCP package is paired with `@locode2/skills@4.1.0` and adds the `locode-requirements`
+The 5.0.0 MCP package is paired with `@locode2/skills@5.0.0` and includes the `locode-requirements`
 Skill for traceable Locode requirement drafting. It fixes the artifact contract
 for existing database `tableDesign` documents: `artifact_diff`, `artifact_validate`,
 `artifact_stage` and `artifact_commit` accept only `fileType: db`, explicit `docType: tableDesign`,
@@ -106,7 +110,7 @@ consumers before upgrading. External MCP and embedded Agent tools follow the sam
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@4.1.0 serve
+npx --yes @locode2/mcp@5.0.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -141,7 +145,7 @@ between Redis and H2.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@4.1.0 doctor
+npx --yes @locode2/mcp@5.0.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -189,7 +193,7 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@4.1.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@5.0.0 doctor --offline
 ```
 
 ## Portable skills
@@ -209,7 +213,7 @@ does not authorize a save or batch rewrite. Root/per-transition `editorLayout` p
 and routes, while per-node/group/stage `editorLayout` preserves ownership and fixed markers.
 New overlapping or unrouted graphs are rejected before writes; existing drafts receive geometry
 warnings without implicit relayout. Page ActionChains are unaffected. Reconnect local clients
-after upgrading. Verify MCP initialize version 4.1.0, skill_list bundleVersion 4.1.0, current
+after upgrading. Verify MCP initialize version 5.0.0, skill_list bundleVersion 5.0.0, current
 Skill digests, tool options and result shape; a green connection indicator alone does not prove
 that the active process loaded the new package. Re-read locode and locode-flow in the new session.
 
@@ -221,14 +225,14 @@ Set new workflows' actual business owner in `attrs.moduleId` and preserve it on 
 `moduleId`, directory or stage argument is not a substitute. Validation, staging and unfinished
 commits check the submitted topology, while completed commits keep their idempotent receipts.
 
-The 11 Locode Skills are published independently as `@locode2/skills@4.1.0`.
+The 11 Locode Skills are published independently as `@locode2/skills@5.0.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@4.1.0 install --client codex
-npx --yes @locode2/skills@4.1.0 doctor --client codex
+npx --yes @locode2/skills@5.0.0 install --client codex
+npx --yes @locode2/skills@5.0.0 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -306,7 +310,7 @@ apply the new behavior.
 
 ## Commands
 
-源码构建会打包共享 `@local/claude-code-agent-locode-mcp`，因此将它声明为工作区开发依赖，使 pnpm 先构建共享包及其流程布局依赖。共享私有包不作为发布后的运行时依赖。公开 CLI 将 `@locode2/skills` 与 `pdf-parse` 声明为运行时依赖；PDF.js 的原生 canvas 与 worker 通过已安装的 PDF 包解析，不内联到 CommonJS CLI。本地 PDF 分发修复尚未重新发布到 npm，已发布 4.1.0 的历史状态保持。
+源码构建会打包共享 `@local/claude-code-agent-locode-mcp`，因此将它声明为工作区开发依赖，使 pnpm 先构建共享包及其流程布局依赖。共享私有包不作为发布后的运行时依赖。公开 CLI 将 `@locode2/skills` 与 `pdf-parse` 声明为运行时依赖；PDF.js 的原生 canvas 与 worker 通过已安装的 PDF 包解析，不内联到 CommonJS CLI。5.0.0 包含此 PDF 分发修复。
 
 - `serve` (default): run the stdio MCP server.
 - `setup --client <name>`: install the client-specific native skills and print a path-free MCP config.

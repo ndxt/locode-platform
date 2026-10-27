@@ -1,4 +1,5 @@
 {
+  "mcpFiveUpgradeNotice": "5.0.0 removes the retired Test Center tools and saved-test guidance. Update both MCP and local Skills, then restart or reconnect your client. Artifact validation and runtime acceptance remain separate checks.",
   "theDesignerDidNotReturnAnOpenResult": "The designer did not return an open result",
   "unsavedLocalContentHasBeenPreserved": "Unsaved local content has been preserved",
   "taskDetails": "Task Details",

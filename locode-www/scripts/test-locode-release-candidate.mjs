@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync, spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -174,6 +175,21 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   rpc.notify('notifications/initialized', {});
   const listed = await rpc.request('tools/list', {});
   const names = new Set(listed.tools.map((tool) => tool.name));
+  assert.equal(
+    [...names].some((name) => /^(?:mcp__locode_)?test(?:__|_)/.test(name)),
+    false,
+    'Retired Test Center tools must not be advertised',
+  );
+  for (const [skill, path] of [
+    ['locode', 'references/saved-test-workflow.md'],
+    ['locode-api', 'references/api-test-workflow.md'],
+  ]) {
+    assert.equal(
+      existsSync(join(skillsRoot, 'dist/skills', skill, path)),
+      false,
+      `Retired guide: ${path}`,
+    );
+  }
   for (const name of Object.values(tools)) assert.ok(names.has(name), `Missing tool ${name}`);
   assert.equal(
     [...names].some((name) => name.includes('application_map')),
@@ -219,7 +235,7 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     assert.ok(skillList.skills.some((skill) => skill.name === name));
   }
   const resources = await rpc.request('resources/list', {});
-  for (const name of ['locode', 'locode-flow', 'locode-ontology']) {
+  for (const { name } of skillList.skills) {
     const uri = `locode://skills/${name}/SKILL.md`;
     const resource = resources.resources.find((entry) => entry.uri === uri);
     assert.ok(resource, `Missing skill resource ${name}`);
@@ -395,8 +411,8 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   assert.deepEqual(
     menuWrites.map((request) => [request.method, request.path]),
     [
-      ['POST', '/app/module'],
-      ['DELETE', '/app/module/candidate-menu'],
+      ['PUT', `/app/module/menu/${applicationId}`],
+      ['PUT', `/app/module/menu/${applicationId}`],
     ],
   );
   assert.equal(
@@ -782,6 +798,7 @@ function createBackend() {
   ]);
   const application = { applicationId, topUnit, appName: 'Candidate test', generation: '7' };
   let revision = 0;
+  let menuRevision = 0;
   const fileTree = { version: 1, applicationId, updatedAt: '', nodes: [], tombstones: [] };
   const server = createServer(async (request, response) => {
     const path = new URL(request.url, 'http://localhost').pathname.replace(/^\/api/, '');
@@ -797,6 +814,21 @@ function createBackend() {
     if (path === '/app/info') return send({ list: [application], pageDesc: { totalRows: 1 } });
     if (path === `/app/info/${applicationId}`) return send(application);
     if (path === `/app/module/list/${applicationId}`) return send([...modules.values()]);
+    if (path === `/app/module/menu/${applicationId}`) {
+      if (method === 'PUT') {
+        assert.equal(request.headers['x-project-generation'], '7');
+        assert.equal(body.expectedFingerprint, `menu-${menuRevision}`);
+        for (const id of body.deleteModuleIds) modules.delete(id);
+        for (const patch of body.updates) Object.assign(modules.get(patch.moduleId), patch);
+        for (const row of body.creates) modules.set(row.moduleId, row);
+        menuRevision++;
+      } else assert.equal(method, 'GET');
+      return send({
+        applicationId,
+        fingerprint: `menu-${menuRevision}`,
+        modules: [...modules.values()].filter((row) => row.moduleType === 'O'),
+      });
+    }
     if (path === `/app/workspace/${applicationId}/snapshot`) {
       return send({ mode: 'v2', revision: String(revision), generation: '7', fileTree });
     }
@@ -886,14 +918,6 @@ function createBackend() {
     if (path.startsWith('/dde/run/')) return send({ endpoint: 'published' });
     if (path.startsWith('/dde/info/') && drafts.has(path.split('/').at(-1)))
       return send(drafts.get(path.split('/').at(-1)));
-    if (path === '/app/module' && method === 'POST') {
-      modules.set(body.moduleId, body);
-      return send(body);
-    }
-    if (path.startsWith('/app/module/') && method === 'DELETE') {
-      modules.delete(path.slice('/app/module/'.length));
-      return send({});
-    }
     unexpected.push({ method, path });
     response.statusCode = 500;
     response.end(JSON.stringify({ code: 500, message: `Unexpected request ${method} ${path}` }));

@@ -1,4 +1,5 @@
 {
+  "mcpFiveUpgradeNotice": "5.0.0 已移除旧测试中心工具及用例指引。请同时更新 MCP 和本机 Skills，再重启或重连客户端。工件静态校验和实际运行验收仍需分别完成。",
   "theDesignerDidNotReturnAnOpenResult": "设计器未返回打开结果",
   "unsavedLocalContentHasBeenPreserved": "本地未保存内容已保留",
   "taskDetails": "Issue 详情",

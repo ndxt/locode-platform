@@ -678,6 +678,10 @@ export function CodexMcpSetupDialog({
           </div>
         ) : null}
 
+        {!releaseIssue ? (
+          <antd.Alert type="info" showIcon message={previewText('mcpFiveUpgradeNotice')} />
+        ) : null}
+
         {releaseIssue ? <antd.Alert type="warning" showIcon message={releaseIssue} /> : null}
 
         {!releaseIssue && resolvedTargetApplication.bindingState === 'unbound' ? (

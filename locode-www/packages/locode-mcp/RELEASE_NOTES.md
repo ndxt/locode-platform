@@ -1,7 +1,15 @@
-# 未发布的源码变更
+# @locode2/mcp 5.0.0
 
-- 本地公开 CLI 源码构建将 `pdf-parse` 作为外置运行时依赖，保留 PDF.js 原生 canvas 与 worker 的包内路径，修正内联到 CommonJS 后的 `DOMMatrix` 初始化失败。该修复尚未重新发布到 npm，不改变已发布 4.1.0 的历史状态。
-- SOP 简化为普通 Markdown 计划指导和明确委托后的持续开发。删除专用计划读写、绑定、自动进度投影和计划验收映射，不保留旧工具别名；已有文件读写、原生 CAS、权限和未知操作回执保留。这些变更尚未发布，不改变 npm 4.1.0 的历史状态。
+与 `@locode2/skills@5.0.0` 精确配套，仍提供 11 个 Skills。本次删除公开工具，升级主版本。
+
+- 删除测试中心的页面/API 测试上下文、测试用例保存/运行和旧静态测试工具，共 7 个工具，不保留别名。删除配套 saved-test/API-test 工作流指引。
+- 菜单保存使用原生 GET/PUT `/app/module/menu/{applicationId}` 原子批次，绑定项目 generation 和菜单 fingerprint，不再拆成逐条模块写入；须使用提供该接口的配套后端。
+- 保留 `artifact_validate` 等工件校验及明确授权的 API/页面运行检查；静态校验、草稿保存、发布和运行验收分别报告。
+- 计划改用普通 Markdown，删除专用计划读写、绑定、进度投影和计划验收映射；原生版本校验、权限与未知操作回执继续生效。
+- `pdf-parse` 作为外置运行时依赖，保留 PDF.js 原生 canvas 与 worker 的包内路径，修复 CommonJS 内联导致的 `DOMMatrix` 初始化失败。
+- 同步当前数据库、工作流布局、本体和页面指导，以 canonical Skills 清单和内容摘要为准。
+
+升级时同时更新 MCP 固定版本与本机 Skills，重启或重连客户端，核对 initialize、bundleVersion 均为 5.0.0 及全部摘要。旧会话缓存不代表新版工具。npm 发布不部署服务器或浏览器页面，配套服务端仍需单独验收。
 
 ---
 
