@@ -15,3 +15,4 @@
 
 历史监控、配置和i18n资料见Git b9177d40d原platform目录。构建/部署源码变更先做本地/隔离验证，实际远端发布和数据库操作由新明确意图执行。
 | OPS-07 | MCP/Skills 多客户端共存检查 | 5.0.0 本机更新后，Codex/Claude 两个目录的 11 个技能均为官方新摘要；OpenCode doctor 仍将 Claude 目录列为同名冲突，故 `doctor --client all` 总状态失败；无旧测试中心工具或指引。详见 [5.0.0 验证记录](../../locode-www/packages/locode-mcp/VALIDATION-5.0.0.md)。 | 明确共存目录发现与同名副本策略，保留未知或用户修改副本保护；通过双客户端共存和外来目录回归后，在后续新版本修复，不覆盖重发 5.0.0。 |
+| OPS-08 | 历史 Java Pod 终止清理 | 镜像 55 发布验收时发现旧 `:29` Pod 自 2026-07-12 已处于 Terminating；当前 Service Ready endpoints 仅指向 55，新部署 1/1 Ready；本轮未强删旧 Pod。见 [后台55发布记录](process/backend-55-20261027.md)。 | 管理员检查旧 Pod 所在节点、卷和终止状态，确认数据与进程后按既有集群维护流程清理；不得把本轮镜像发布授权当作强制删除历史 Pod 的授权。 |
