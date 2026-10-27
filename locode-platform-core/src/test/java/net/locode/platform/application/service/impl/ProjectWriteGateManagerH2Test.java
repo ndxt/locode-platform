@@ -305,7 +305,8 @@ class ProjectWriteGateManagerH2Test {
         for (Field field : type.getDeclaredFields()) {
             Column column = field.getAnnotation(Column.class); if (column == null) continue;
             String sqlType = field.getType() == JSONObject.class ? "clob" : field.getType() == java.util.Date.class ? "timestamp"
-                    : field.getType() == Long.class ? "bigint" : field.getType() == Integer.class ? "int" : "varchar(2000)";
+                    : field.getType() == Long.class ? "bigint" : field.getType() == Integer.class ? "int"
+                    : "DOC_CONTENT".equals(column.name()) ? "clob" : "varchar(2000)";
             columns.add(column.name() + " " + sqlType + (field.isAnnotationPresent(Id.class) ? " primary key" : ""));
         }
         jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
