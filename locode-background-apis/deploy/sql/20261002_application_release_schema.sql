@@ -117,7 +117,7 @@ BEGIN
     END IF;
     IF EXISTS (SELECT 1 FROM F_APPLICATION_VERSION WHERE TOP_UNIT IS NOT NULL AND APPLICATION_ID IS NOT NULL AND VERSION_LABEL IS NOT NULL GROUP BY TOP_UNIT,APPLICATION_ID,VERSION_LABEL HAVING COUNT(*)>1)
         OR EXISTS (SELECT 1 FROM F_APPLICATION_VERSION WHERE OPERATION_ID IS NOT NULL GROUP BY OPERATION_ID HAVING COUNT(*)>1)
-        OR EXISTS (SELECT 1 FROM F_APPLICATION_VERSION WHERE REPOSITORY_KEY IS NOT NULL AND TAG_NAME IS NOT NULL GROUP BY REPOSITORY_KEY,TAG_NAME HAVING COUNT(*)>1) THEN
+        OR EXISTS (SELECT 1 FROM F_APPLICATION_VERSION WHERE PROJECT_IDENTITY IS NOT NULL AND TAG_NAME IS NOT NULL GROUP BY PROJECT_IDENTITY,TAG_NAME HAVING COUNT(*)>1) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S09 duplicate label/operation/repository tag; resolve before unique indexes';
     END IF;
 
@@ -128,7 +128,7 @@ BEGIN
         ALTER TABLE F_APPLICATION_VERSION ADD UNIQUE KEY uk_version_operation(OPERATION_ID);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='uk_version_tag') THEN
-        ALTER TABLE F_APPLICATION_VERSION ADD UNIQUE KEY uk_version_tag(REPOSITORY_KEY,TAG_NAME);
+        ALTER TABLE F_APPLICATION_VERSION ADD UNIQUE KEY uk_version_tag(PROJECT_IDENTITY,TAG_NAME);
     END IF;
     IF NOT EXISTS (SELECT 1 FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='idx_version_project_state') THEN
         ALTER TABLE F_APPLICATION_VERSION ADD KEY idx_version_project_state(TOP_UNIT,APPLICATION_ID,RELEASE_STATE,CREATE_TIME);
@@ -136,7 +136,7 @@ BEGIN
     IF NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='PRIMARY') <=> 'APP_VERSION_ID')
         OR NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='uk_version_label' AND non_unique=0 AND sub_part IS NULL) <=> 'TOP_UNIT,APPLICATION_ID,VERSION_LABEL')
         OR NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='uk_version_operation' AND non_unique=0 AND sub_part IS NULL) <=> 'OPERATION_ID')
-        OR NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='uk_version_tag' AND non_unique=0 AND sub_part IS NULL) <=> 'REPOSITORY_KEY,TAG_NAME')
+        OR NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='uk_version_tag' AND non_unique=0 AND sub_part IS NULL) <=> 'PROJECT_IDENTITY,TAG_NAME')
         OR NOT ((SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index) FROM information_schema.statistics WHERE table_schema=DATABASE() AND table_name='F_APPLICATION_VERSION' AND index_name='idx_version_project_state' AND non_unique=1 AND sub_part IS NULL) <=> 'TOP_UNIT,APPLICATION_ID,RELEASE_STATE,CREATE_TIME') THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S09 existing release index definition mismatch';
     END IF;

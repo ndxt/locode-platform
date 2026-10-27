@@ -24,5 +24,7 @@ public interface ApplicationVersionOperationManager {
     ApplicationVersionOperation markFailed(String appId, String operationId, ApplicationVersionOperation.Phase expectedPhase, String errorCode, String safeDetail, UserInfo user);
     ApplicationVersionOperation markNeedsReview(String appId, String operationId, ApplicationVersionOperation.Phase expectedPhase, String errorCode, String safeDetail, UserInfo user);
     ApplicationVersionOperation retry(String appId, String operationId, ApplicationVersionOperation.Phase expectedPhase, UserInfo user);
+    JSONObject abandonGitSync(String appId, String operationId, JSONObject command, UserInfo user);
+    JSONObject abandonManualGitSync(String appId, String operationId, JSONObject command, UserInfo user);
     int recoverInterruptedOperations();
 }

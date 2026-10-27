@@ -129,17 +129,17 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 | OPERATION_ID | char(22) ASCII binary，PK | 服务端 UUID22 |
 | TOP_UNIT、APPLICATION_ID | varchar(32)，NOT NULL | 服务端实际租户/项目 |
 | PROJECT_IDENTITY | char(22) ASCII binary，NOT NULL | 防止同名重建项目接管旧操作 |
-| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT；各自独立持久写入口，同步/重试续用原操作，不另建类型记录 |
+| OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT / GIT_SYNC；自动推送续用原保存/发布/恢复操作，独立手动同步使用 GIT_SYNC，重试均续用原操作 |
 | IDEMPOTENCY_KEY | varchar(64) ASCII binary，NOT NULL | 客户端发请求前生成并保存，限定无空白可打印 ASCII `[!-~]{1,64}`，不从标签或时间拼猜 |
 | REQUEST_FINGERPRINT | char(64) ASCII binary，NOT NULL | 不含秘密的原执行计划输入摘要；同键异输入拒绝 |
-| OPERATION_STATE | varchar(16) ASCII binary，NOT NULL | RUNNING / NEEDS_REVIEW / FAILED / SUCCEEDED |
+| OPERATION_STATE | varchar(16) ASCII binary，NOT NULL | RUNNING / NEEDS_REVIEW / FAILED / SUCCEEDED / ABANDONED；后者用于显式停止自动Git后续动作或手动同步，保留已完成与未知事实 |
 | OPERATION_PHASE | varchar(32) ASCII binary，NOT NULL | 当前确切处理阶段，和业务版本状态分开 |
 | EXPECTED_REVISION、EXPECTED_GENERATION | bigint，NOT NULL | 持久写操作均来自原计划；RESTORE写入前在真实项目行锁内重新核验原计数和配置修订 |
 | EXPECTED_HEAD | varchar(64) ASCII binary，可空 | Git 原预期父提交；空 ref 的情况由冻结 Git 信息区分 |
 | CONTENT_DIGEST | char(64) ASCII binary，可空 | 冻结内容摘要，确定后不可用重采样产物替换 |
 | ARTIFACT_KEY | varchar(255)，可空 | 服务端受控持久目录/文件的相对定位键，不是客户端路径 |
 | PROTECTION_ARTIFACT_KEY | varchar(255)，可空 | RESTORE 的目标研发保护快照 |
-| FROZEN_INPUT_JSON | longtext，可空，Fastjson2 JSON | 固定选择/依赖/目标目录/映射/冲突决定、来源 SHA/versionId、配置修订和 Git 地址/ref/预期远端信息；不存 Token 或任意可执行命令 |
+| FROZEN_INPUT_JSON | longtext，可空，Fastjson2 JSON | 固定选择/依赖/目标目录/映射/冲突决定、来源 SHA/versionId、配置修订和 Git 地址/ref/预期远端信息；发布恢复另冻结来源tag对象/commit/原包及研发投影摘要，模块导入另关联sessionId和阶段；不存 Token 或可执行命令 |
 | CHECKPOINT_JSON | longtext，可空，Fastjson2 JSON | 已完成的commit/tag/远端refs等证据；RESTORE额外保存同事务准确结果的不可变原生ZIP（Base64）和完整treeDigest，公开响应不返回正文/路径 |
 | RESULT_JSON | longtext，可空，Fastjson2 JSON | 固定回执，包含 appliedRevision/generation、数量、来源说明和版本 ID |
 | ERROR_CODE、ERROR_DETAIL | varchar(64)、varchar(2000)，可空 | 稳定错误类别与脱敏诊断，长度限额，不记录秘密或全部正文 |
@@ -153,7 +153,8 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 - RUNNING：当前进程正在执行原请求；HTTP 超时本身不改变该状态。
 - NEEDS_REVIEW：进程重启发现未决操作或副作用结果不明，等待显式核对；不自动续跑。
 - FAILED：已确认该步骤失败，保留全部已完成证据；可以按原计划重试，不自动释放标签或冻结包。
-- SUCCEEDED：该操作目标及回执已证实完成。IMPORT 的成功是开发态已写入，RELEASE 的成功必须同时对应 RELEASED，SNAPSHOT 返回 LOCAL_ONLY 或 REMOTE_SYNCED 的确切同步结果。
+- SUCCEEDED：该操作目标及回执已证实完成。IMPORT须区分IMPORT_DESIGN与IMPORT_CONTENT：前者只证明设计阶段完成，不能称整个模块完成；后者证明依赖工件开发态已写入。RELEASE的成功同时对应RELEASED，SNAPSHOT按实际本地及远端证据返回同步状态。
+- ABANDONED：原用户明确停止自动Git后续动作，或通过独立入口停止手动同步；保留最后证实phase、已应用内容、原回执及所有已完成或未知的commit/ref/tag/远端事实，不表示Git完成，不允许重试转RUNNING或改标SUCCEEDED。自动停止覆盖SNAPSHOT、RELEASE及已DB_APPLIED的RESTORE；RELEASE原未完成发布记录及label/tag预留保留，不改为RELEASED。
 
 SNAPSHOT 本地成功但推送失败，原操作保持 FAILED/NEEDS_REVIEW 且保存 LOCAL_COMMITTED 证据；读取必须明确“本地已提交、远端未确认”，后续只补原推送。RESTORE 的 DB 已提交但 Git 后续失败，返回派生结果码 DB_APPLIED_GIT_PENDING；它不是新版本状态或另一个数据库操作。
 
@@ -162,19 +163,59 @@ EXPORT_PLAN 是短期只读冻结包，不进入 operation 表，也不分配持
 ### 5.1 创建与提交顺序
 
 1. 校验计划和真实权限，在短平台事务中先插入原 operation 和幂等键；RELEASE 同事务保留版本记录与唯一标签。事务失败前不做 Git、文件或领域写入。
-2. 在受控持久暂存根写冻结包，完成校验后持久化 ARTIFACT_KEY/digest；路径由 operationId 派生。RESTORE 额外保存保护快照；任何必需产物缺失都阻止副作用。
+2. 在受控持久暂存根写冻结包，完成校验后持久化ARTIFACT_KEY/digest；路径由operationId派生。RESTORE额外保存保护快照；发布来源再保存已核验的原RELEASE包。任何必需产物缺失均在DB写入前阻断，并从原操作恢复存储或核对，不自动换包。
 3. Git 操作持进程内物理仓库串行锁，校验 expectedHead，生成 commit/tag 并分阶段保存证据。普通 push 后重新核验远端，不 force push。
 4. RESTORE/IMPORT 锁真实项目行，再锁 workspace/领域行；复核 revision/generation、资源摘要与绑定。内容、workspace、映射、revision/generation 以及 operation 的 DB_APPLIED 与固定回执在同一平台事务提交。所有活动路径统一锁顺序，不能与旧 workspace-first 路径形成反序。
 5. 事务提交后失效缓存；RESTORE 的 Git 后续记录可以另失败，IMPORT 不自动保存 Git。当前幂等重读先查询原操作，不再次进入领域写事务。
 6. RELEASE 最后在短平台事务内写 RELEASED/releaseTime 与 operation SUCCEEDED；远端已成功而这一步失败时，由原操作的远端证据核对后补记，不重新采样。
 
-RESTORE 的 ARTIFACT_KEY/CONTENT_DIGEST 始终指原 source 包，PROTECTION_ARTIFACT_KEY 指原目标保护包。VERSION事务内全部领域写与markChanged后，使用MANDATORY `captureInVersionTransaction`采集确切原生结果，在内存中压缩为含manifest的原生ZIP，以Base64写入 `restoreAppliedArchive.zipBase64`；每路径字节摘要构成的treeDigest、restoreContentDigest与captureRevision一并写入原CHECKPOINT_JSON，与DB_APPLIED和计数同提交。事务内不做Git、网络或文件IO。ZIP回读按现有归档条目/压缩大小/单文件/总量限额严格验证，普通journal patch和public result仍限256KiB，后续阶段不能替换冻结正文。避免将完整树文本多次JSON转义后作为大SQL参数发送。
+RESTORE的ARTIFACT_KEY/CONTENT_DIGEST指实际要应用的FULL DRAFT source包（`restore-source.zip`）；开发SHA来源即原DRAFT，发布来源是独立研发投影。PROTECTION_ARTIFACT_KEY指当前目标保护包`protection.zip`。发布来源另在CHECKPOINT_JSON.releaseArtifactKey记录`restore-release.zip`，保留原RELEASE字节；FROZEN_INPUT_JSON的sourceContentDigest是原包摘要，projectedContentDigest是研发投影摘要，连同sourceVersionId/sourceTagName/sourceTagObjectId/sourceCommitId进入计划fingerprint，不在执行或重试中重解析tag。VERSION事务内全部领域写与markChanged后，使用MANDATORY `captureInVersionTransaction`采集确切原生结果，在内存中压缩为含manifest的原生ZIP，以Base64写入`restoreAppliedArchive.zipBase64`；每路径字节摘要构成的treeDigest、restoreContentDigest与captureRevision一并写入原CHECKPOINT_JSON，与DB_APPLIED和计数同提交。事务内不做Git、网络或文件IO。ZIP回读按现有归档限额验证，普通journal patch和public result仍限256KiB，后续阶段不能替换冻结正文。
+
+DB_APPLIED的checkpoint及result中，sourceContentDigest始终表示实际交给Apply的DRAFT源包，与计划projectedContentDigest相同；完成回执只能追加相同值，不能以原RELEASE摘要覆盖。发布恢复完成时另用releaseSourceContentDigest公开所选原RELEASE摘要，同时保留projectedContentDigest及确切已应用结果的restoreContentDigest。开发SHA恢复的源包与投影相同，不产生releaseSourceContentDigest。完成回执失败后，原操作依据自身冻结proof和已核验阶段续办，不重做Apply、提交或推送，也不修改已有摘要证据。
 
 DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内部restoreArtifactKey并创建expectedHead之后的向前commit；读取ZIP/commit须逐路径原字节匹配冻结树。后来普通CONTENT修改可改变在线revision，但generation/configRevision/repositoryKey/identity和原Git保护条件必须仍成立，续Git不得采入后来内容。Git待补状态由RESTORE+dbApplied+非SUCCEEDED派生DB_APPLIED_GIT_PENDING，不污染不可变回执。原结果损坏、代数/配置/HEAD变化时阻断原重试，不能重新Apply或换原产物。
 
+发布恢复提交的父提交只取原计划中的当前开发HEAD；原发布commit/tag作为来源证明，不成为merge父提交，不reset或force push，不移动发布分支/tag。ARTIFACT_READY重试回读冻结来源、投影及保护证据，继续原Apply；DB_APPLIED之后不要求重新读取来源tag或三个前置包来重做转换，只核对同事务应用结果和既有Git提交/推送证据。并发或证据错误须明确返回原操作核对入口；原结果未知不能换键、换包或重新落库。
+
+自动Git保存、发布或已落库恢复因配置/HEAD等变化无法续办时，原操作提供显式收口：POST `/app/version/{applicationId}/operations/{operationId}/abandon`，严格body为`{expectedState,expectedPhase,confirmStopGitSync:true}`。expectedState只允许FAILED/NEEDS_REVIEW。阶段按类型严格匹配：SNAPSHOT允许ARTIFACT_READY/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED；RELEASE另允许TAG_CREATED/TAG_PUSHED；这两类不得有dbApplied=true。RESTORE必须dbApplied=true，允许DB_APPLIED/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED。PREPARED、RUNNING、成功状态及手动GIT_SYNC拒绝此入口。ARTIFACT_READY可能已有未确认Git副作用，停止不能证明未创建提交或ref。服务端校验原creator与当前真实项目权限，在操作行锁内核对state/phase及适用的dbApplied；并发变化拒绝，相同确认重复读取同一终态。公开回执为state=ABANDONED、原phase/dbApplied、checkpoint.gitSyncAbandoned=true、syncStatus=GIT_SYNC_ABANDONED、canRetry=false；canAbandonGitSync按同一矩阵表示此出口可用。该入口不要求旧gitConfigRevision仍相同，不访问Git、不回写草稿或改变项目计数，也不修复/删除损坏证据；仅追加停止决定的时间/操作者。RELEASE保持原未完成状态、label和tag预留，不能作为RELEASED版本读取。
+
+确认前先核对本地和远端事实，推送可能已发生而回执未知；停止不撤销远端提交。客户端只在取得匹配原operationId及上述终态证明后清除原待处理跟踪，再通过现有安全工作区重载读取当前DB，保留dirty保护。后续需Git同步时执行正常Git保存的新预检，不能把本次ABANDONED说成推送成功。公司MySQL部署须先显式执行[状态CHECK增量迁移](../../../locode-background-apis/deploy/sql/20261027_restore_git_abandonment.sql)，不由服务启动执行；bootstrap及初建验证器同步五种状态，迁移只更改CHECK、不更新原操作行。
+
 每个 Git commit/tag 携原 operationId，便于“副作用完成但阶段记录失败”时核对。冻结配置保存 configRevision、无密 repositoryUrl/repositoryKey、branch/tagName；待重试时配置已改变应阻断并展示差异，不能把旧提交推到新配置的仓库。
 
+### 手动 Git 同步
+
+`POST /app/git/{applicationId}/sync-plans` 接收 `{}` 或 `{skippedRefs:[完整ref名]}`，冻结当前本地/远端对象 ID、项目身份、配置修订和引用处理方向。仅处理固定 `development`、`release` 分支及 `V` tag；开发与发布分支各自快进，不相互合并。预览下载受控对象但不修改本地分支/tag 或平台内容。分叉、tag 不同对象、外应用内容或非法归档均为逐引用冲突，允许明确跳过并重新预检。
+
+执行 `/syncs` 严格接收原 `planId/fingerprint/expectedRevision/expectedGeneration/configRevision` 和新的 `idempotencyKey`。请求创建 `GIT_SYNC` 持久操作，逐 ref 使用原双方 ID 核对，只允许缺失引用创建或同分支快进；不 force push，不移动既有 tag。每项完成后追加紧凑 `synchronizedRefs` 证据，最后再次只读核验所有未跳过引用，防止部分完成期间发生漂移而误报成功。预检先核持久证据容量，超限可跳过部分引用分批处理，不能写到一半才因回执超限卡住。
+
+部分成功或结果未知保持 NEEDS_REVIEW，原键查询/重试不重复已证实的步骤。停止入口 `/app/version/{applicationId}/operations/{operationId}/sync-abandonments` 严格接收 `expectedState/expectedPhase/confirmStopSync:true`，仅本人 GIT_SYNC 的 FAILED/NEEDS_REVIEW 可转 ABANDONED，checkpoint 追加 `manualSyncAbandoned`，保留已同步和未知事实。停止后可以新预检，不能把停止解释为同步成功。手动同步从不更新平台草稿、正式定义或业务数据库；将固定 Git 内容应用为草稿仍须单独恢复预检。
+
 进程启动只把遗留 RUNNING 记录标为 NEEDS_REVIEW，不拉取、导入、提交或推送。核对/重试仍需当前权限及进程内锁；依据本地与远端真实 commit/tag/DB_APPLIED 回执补既定步骤，禁止无证据手工设为成功。未决操作产物不参与普通过期清理，已完成产物的清理策略不能删除 Git 来源、保护点或用户文件。
+
+### 5.2 模块导入持久会话
+
+`F_APPLICATION_IMPORT_SESSION`保存真实租户、应用、projectIdentity、creator、创建幂等键/输入摘要、sessionRevision、完整来源artifactKey/contentDigest及context/plan/result。完整来源、选择、目标目录、来源数据库清单、逐库映射、真实draft/doc、各阶段计划和已接受操作证明持久保存；读取同时验证当前权限与原creator。创建会话不生成IMPORT写操作，不写业务草稿或DDL。`GET import-sessions?idempotencyKey=...`核对创建结果；`GET import-sessions/{sessionId}`恢复固定来源及阶段。
+
+公开写入只经`/app/version/{applicationId}/import-sessions/{sessionId}/...`阶段接口：
+
+| 阶段接口 | 请求与作用 | 状态/完成证据 |
+| --- | --- | --- |
+| POST import-sessions | uploadId、selection、targetDirectoryId、idempotencyKey | SOURCE_FROZEN；保存完整原包，不依赖后续upload TTL |
+| POST design-plans | databaseMappings、designTargets、expectedSessionRevision、expectedRevision、expectedGeneration | 逐源库显式目标，允许多对一；冻结真实draft/doc及指纹、当前资源generation与冲突 |
+| POST designs | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 原IMPORT操作stage=IMPORT_DESIGN；同事务保存共享草稿、tableDesign、workspace及阶段回执，不执行DDL/写正式metadata |
+| POST verifications | idempotencyKey | 从WAITING_PUBLICATION核验正常发布后的设计指纹、物理结构、metadata及关系；记录真实metadataId和摘要；通过为METADATA_VERIFIED，未通过继续等待 |
+| POST import-plans | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | 从固定来源及真实已核验绑定规划剩余开发工件；不把draftId充作metadataId |
+| POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容/映射/workspace及DB_APPLIED同事务，成功后会话读取派生COMPLETED |
+| POST abandon | expectedSessionRevision | 可核对原操作后ABANDONED；不撤销已写设计/用户DDL，不允许未知操作换键绕过 |
+
+设计写入使用CONTENT/共享资源门禁，增加相关projectRevision而不制造版本恢复generation；剩余工件使用既有VERSION门禁。设计无表时仍完成全部来源库映射，可直接进入METADATA_VERIFIED；零表来源库不能隐藏。FULL与PARTIAL均冻结完整原包的数据库清单并逐源显式映射；选择数量/选中表数另计，不把“0张选中表”当作缺少来源库。多个源库汇入同一目标时按目标serviceId+规范表名检查碰撞，不能静默合并或覆盖已有不同草稿。
+
+新建设计文档的名称在预检阶段分配并冻结：按目标同父目录全部原生工件的文件名与扩展名、不区分大小写检查占用，重名依次使用`名称(2)`、`名称(3)`。计划的`designDocuments`及`designs[].docName`提供拟创建名称供确认预览，完成后的会话继续展示该名称与文档身份。执行通过原完整workspace增量提交并核对冻结的projectRevision/generation，不覆盖同名已有文档或其布局。冻结后发生并发占名或工作区修订变化时，原计划拒绝执行，必须重新预检；不在执行或重试中自动改名，也不改写已接受的旧计划。
+
+正常表发布沿`metadata→tableDesign/共享草稿→Diff/SQL预览→明确DDL发布→物理读回/metadata同步→真实绑定`，复用当前表发布链路，不由会话自动补DDL。verifications本身只读物理结构并持久证据；不是发布命令。同键核验返回原证据，结构修复后需新核验键；后续计划/执行仍复核证据未漂移。待DDL的会话不冻结整个应用；新的项目修订进入新的阶段计划，不修改已接受操作的原冻结输入。
+
+未执行阶段计划有效期30分钟，已接受操作不依赖内存plan/upload。每次写前保存该阶段幂等键，超时先查会话nested operation及原operations接口；RUNNING/NEEDS_REVIEW或结果未知时只能核对/续原操作。预检冲突允许调整尚未接受的映射/目标并重做计划；明确放弃后可新建会话，已成功设计及物理事实保留。源码/元数据/资源授权或归属错误必须给出对应修复或重新预检入口，不将等待状态冒充完成。
 
 ## 6. 持久来源映射
 
@@ -217,7 +258,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 
 | 归属 | 字段及更新规则 |
 | --- | --- |
-| gitConfig 可公开配置 | configVersion、enabled、repositoryUrl、authType=TOKEN、developmentBranch、releaseBranch、tagPrefix、authorName、authorEmail；只允许 HTTP/HTTPS clone URL |
+| gitConfig 可公开配置 | configVersion、enabled（仅远程开关）、repositoryUrl、authType=TOKEN、authorName、authorEmail；只允许 HTTP/HTTPS clone URL。开发分支 `development`、发布分支 `release`、Tag 前缀 `V` 为后端常量，不接收或存储可配置字段 |
 | gitConfig 服务端秘密 | encryptionVersion、tokenCiphertext；仅专用后端读，普通项目实体序列化、日志、操作 JSON、Git/ZIP 都排除；不增加凭据引用表 |
 | appSetUp 运行设置 | logLevel、loginPage、frameworkPage、pageCode、powerLimit、heartbeat、i18n、useCss/cssCode、useJs/jsCode、useRoute/routeCode、publicApiDoc，共14个RUNTIME_FIELDS键；loginPage/frameworkPage为source/id引用对象，pageCode为独立业务入口；IM 配置继续在 appSetUp.im |
 | ApplicationInfo 实体字段 | appName、applicationDesc、logoFileId 等保持原归属；可移植业务 DTO 不顺带写 gitConfig、IM群、成员、凭据或目标项目 ID |
@@ -236,13 +277,16 @@ Git Token 复用框架安全库：`SecurityOptUtils.encodeSecurityString(token, 
 
 ## 8. 同项目恢复的资源与运行保护
 
-- 恢复是完整项目开发态 replace，项目 identity、ID、租户、Git 配置及运行关联不由包覆盖；所有删除项预览。跨项目包或 PARTIAL 包不能进入此路径。
+- 恢复是完整项目开发态replace，项目identity、ID、租户、Git配置及运行关联不由包覆盖；所有删除项预览。开发来源必须同应用FULL DRAFT；发布来源必须本应用已核验RELEASED版本的FULL RELEASE，先明确投影为FULL DRAFT。跨应用与PARTIAL包进入模块导入路径，不进入Git恢复。
 - 资源定义快照是来源说明，不通过同项目Git恢复回写整个租户或重绑定业务引用。恢复不检查历史字段值、引用完整性或资源类型/能力是否仍适合正文；资源关联写入仍核对真实项目/租户与ResourceAdmin权限，表草稿写入核对实际服务权限和共享影响。不能用源W标识给目标加权。
-- 表结构只恢复TableStruct草稿原始内容和状态，不对比MetaTable/Column/Relation、不重算发布状态、不更新正式元数据、不执行DDL、不修改业务行。接口、页面、流程只恢复研发草稿，不发布、不覆盖正式版本。共享表草稿可能影响其他项目时仍核对真实权限与项目范围。
+- 开发SHA恢复TableStruct草稿原文和状态；发布版本恢复从归档FORMAL_BASELINE元数据派生真实TableStruct与V2 tableDesign，状态为N并清历史发布/物理声明。当前仍须关联原同一授权资源，按真实serviceId+表名核验已有草稿；实际同名草稿未进入保护包时明确阻断，不静默覆盖。两路径均不更新正式MetaTable/Column/Relation、不执行DDL或修改业务行。共享影响不能证明时保留保护。
+- 正式页面/API转同对象草稿并清发布/运行回执；流程转同flowCode的0，native节点/边与flowJsonDesc明确身份字段一致分配新全局主键，不复制正式子行PK、不替换表达式或普通文本。当前正式页面/API、正版本流程及运行实例保持。RELEASE里真实DRAFT/0照实转换，不伪造正版本；本体保持文档研发态，不写OntologyDefine或自动领域发布。
 - 恢复移除角色前检查 UserRole、移除模块/上下文前检查运行实例等引用。不得复用会级联删用户分配的方法：`RolePowerManagerImpl.deleteRole():74–82` 与 `ApplicationManagerImpl.deleteApplication():276–284` 明确会删除 UserRole。必要删除被引用时完整恢复计划阻断，不声称一部分跳过后已完整恢复。
 - 固定源版本、当前保护快照和已应用检查点都通过统一归档格式校验并可回读，允许保存未完成的业务正文；来源身份、原生主键、JSON/目录结构、路径、bytes/SHA和摘要仍需有效。项目内容、权限、workspace、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
 - Git 保存/发布记录不是被恢复的项目设计，不回退本合同表中的历史操作和版本；既有来源映射目标被恢复移除后，下次导入命中不存在/回收目标应报告冲突，不能自动复活。
 - 第 5/6 类已有记录和实体文件在版本操作前后保持；版本操作日志、保护产物、operation 回执与测试样例准备的已说明增量单独计量，不把正常审计误判为迁移运行数据。
+
+阻断须提供可用处理出口：资源失效先恢复合法关联/权限后重做预检；未保护同名草稿先在本应用ER中显式关联后生成新保护计划；共享表/角色用户分配/正式模块引用不能证明可移除时，先在对应资源或领域页面处理，或改用保留现状的模块导入。BODY身份、包损坏或跨应用来源换用正确完整来源；revision/HEAD/配置变化重新预检。DB_APPLIED后的未决恢复必须留在原operation查询/重试，不能用新恢复覆盖未知结果。
 
 ## 9. 后续迁移执行顺序与门槛
 

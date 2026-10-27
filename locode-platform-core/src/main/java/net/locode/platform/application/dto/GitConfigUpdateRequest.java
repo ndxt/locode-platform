@@ -16,14 +16,11 @@ import java.util.Set;
 public class GitConfigUpdateRequest implements Serializable {
     private static final long serialVersionUID = 1L;
     private static final Set<String> FIELDS = Set.of("expectedConfigRevision", "enabled", "repositoryUrl",
-            "developmentBranch", "releaseBranch", "tagPrefix", "authorName", "authorEmail",
+            "authorName", "authorEmail",
             "credentialAction", "token");
     private String expectedConfigRevision;
     private Boolean enabled;
     private String repositoryUrl;
-    private String developmentBranch;
-    private String releaseBranch;
-    private String tagPrefix;
     private String authorName;
     private String authorEmail;
     private String credentialAction;

@@ -21,8 +21,29 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 const readJson = (filename) => JSON.parse(fs.readFileSync(filename, 'utf8'));
 const archiveSchema = ajv.compile(readJson(archiveSchemaPath));
 const commandSchema = ajv.compile(readJson(path.join(schemaRoot, 'version-command.schema.json')));
-const endpointSchemas = new Map(['snapshotPlan', 'exportPlan', 'importPlan', 'snapshotExecute',
-  'objectCommit', 'releasePlan', 'releaseExecute', 'importExecute', 'restorePlan', 'restoreExecute', 'retry'].map((name) =>
+const endpointRoutes = {
+  snapshotPlan: 'POST /app/git/{applicationId}/snapshot-plans',
+  snapshotExecute: 'POST /app/git/{applicationId}/snapshots',
+  syncPlan: 'POST /app/git/{applicationId}/sync-plans',
+  syncExecute: 'POST /app/git/{applicationId}/syncs',
+  manualSyncAbandon: 'POST /app/version/{applicationId}/operations/{operationId}/sync-abandonments',
+  objectCommit: 'POST /app/git/{applicationId}/object-commits',
+  exportPlan: 'POST /app/version/{applicationId}/export-plans',
+  releasePlan: 'POST /app/version/{applicationId}/release-plans',
+  releaseExecute: 'POST /app/version/{applicationId}/releases',
+  restorePlan: 'POST /app/version/{applicationId}/restore-plans',
+  restoreExecute: 'POST /app/version/{applicationId}/restores',
+  importSessionCreate: 'POST /app/version/{applicationId}/import-sessions',
+  importDesignPlan: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/design-plans',
+  importDesignExecute: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/designs',
+  importVerification: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/verifications',
+  importContentPlan: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/import-plans',
+  importContentExecute: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/imports',
+  importSessionAbandon: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/abandon',
+  retry: 'POST /app/version/{applicationId}/operations/{operationId}/retries',
+  operationAbandon: 'POST /app/version/{applicationId}/operations/{operationId}/abandon',
+};
+const endpointSchemas = new Map(Object.keys(endpointRoutes).map((name) =>
   [name, ajv.getSchema(`urn:locode:version-command:v2#/definitions/${name}`)]));
 const sha = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const normalized = (value) => {
@@ -42,10 +63,13 @@ const businessDigest = (manifest) => sha(Buffer.from(canonical(Object.fromEntrie
 const clone = (value) => structuredClone(value);
 const validRevision = (value) => typeof value === 'string'
   && /^(0|[1-9][0-9]*)$/.test(value) && BigInt(value) <= 9223372036854775807n;
-const checkCommand = ({ requestSchema, body }) => endpointSchemas.get(requestSchema)?.(body)
+const checkCommand = ({ requestSchema, endpoint, body }) => endpointRoutes[requestSchema] === endpoint
+  && endpointSchemas.get(requestSchema)?.(body)
   && commandSchema(body)
-  && ['sourceRevision', 'expectedRevision', 'expectedGeneration', 'configRevision']
-    .every((field) => body?.[field] == null || validRevision(body[field]));
+  && ['sourceRevision', 'expectedRevision', 'expectedGeneration', 'expectedSessionRevision', 'configRevision']
+    .every((field) => body?.[field] == null || validRevision(body[field]))
+  && (requestSchema !== 'importDesignPlan'
+    || new Set(body.databaseMappings.map((row) => row.sourceServiceId)).size === body.databaseMappings.length);
 
 function loadPackage(name) {
   const base = path.join(fixtureRoot, name);
@@ -115,15 +139,10 @@ function checkArchive(manifest, files) {
   }
   for (const ref of manifest.dependencies) {
     if (!objects.has(objectKey(ref.fromObjectKey))) failures.add('DANGLING_SOURCE');
-    const target = objects.get(objectKey(ref.toObjectKey));
     if ((ref.dependencyType === 'EXTERNAL_FILE') !== (ref.toObjectKey.kind === 'external-file')) {
       failures.add('REFERENCE_TYPE');
     }
-    if (ref.dependencyType !== 'EXTERNAL_FILE' && !target) failures.add('DANGLING_REFERENCE');
-    if (ref.required && ref.toObjectKey.kind === 'flow' && ref.version != null && target
-      && !target.definitions.some((definition) => definition.version === ref.version)) {
-      failures.add('MISSING_EXACT_VERSION');
-    }
+    // Native source storage preserves declarations. Import separately proves targets and exact versions.
   }
   const included = new Set(manifest.coverage.included.map(objectKey));
   if (included.size !== objects.size || [...objects.keys()].some((key) => !included.has(key))) {
@@ -328,19 +347,34 @@ failArchive('Extra unlisted file rejected', (m, files) => { files.set('extra.jso
 failArchive('Missing declared location rejected', (m) => {
   m.objects[0].definitions[0].locations[0].path = '.locode/missing.json';
 }, 'UNLISTED_LOCATION');
-failArchive('Unresolved required reference rejected', (m) => {
-  m.dependencies[0].toObjectKey = { kind: 'api', portableKey: 'missing-api' };
-}, 'DANGLING_REFERENCE');
-failArchive('Missing exact formal version rejected', (m) => {
-  m.dependencies.push({ fromObjectKey: { kind: 'api', portableKey: 'api-query' },
-    toObjectKey: { kind: 'flow', portableKey: 'flow-main' }, referencePath: '/normalizedBindings/flow',
-    dependencyType: 'PROJECT', required: true, version: '999' });
-}, 'MISSING_EXACT_VERSION');
+const incompleteReferences = clone(full.manifest);
+incompleteReferences.dependencies[0].toObjectKey = { kind: 'api', portableKey: 'missing-api' };
+incompleteReferences.dependencies.push({ fromObjectKey: { kind: 'api', portableKey: 'api-query' },
+  toObjectKey: { kind: 'flow', portableKey: 'flow-main' }, referencePath: '/normalizedBindings/flow',
+  dependencyType: 'PROJECT', required: true, version: '999' });
+incompleteReferences.contentDigest = businessDigest(incompleteReferences);
+pass('Source storage preserves unresolved and exact-version declarations for strict import preflight',
+  checkArchive(incompleteReferences, full.files).size === 0);
 failArchive('Excluded record kind rejected', (m) => { m.objects[0].objectKey.kind = 'user-role'; }, 'SCHEMA');
 failArchive('Partial cannot claim FULL selection contract', (m) => { m.packageScope = 'FULL'; }, 'SCHEMA', partial);
 failArchive('Coverage cannot silently omit an object', (m) => { m.coverage.included.pop(); }, 'COVERAGE');
 
 const commands = readJson(path.join(fixtureRoot, 'commands.json')).valid;
+for (const [requestSchema, body] of [
+  ['syncPlan', { skippedRefs: 'refs/tags/v1' }],
+  ['syncPlan', { skippedRefs: ['refs/tags/v1', 'refs/tags/v1'] }],
+  ['syncPlan', { force: true }],
+  ['manualSyncAbandon', { expectedState: 'RUNNING', expectedPhase: 'PREPARED', confirmStopSync: true }],
+  ['manualSyncAbandon', { expectedState: 'FAILED', expectedPhase: 'DB_APPLIED', confirmStopSync: true }],
+  ['manualSyncAbandon', { expectedState: 'FAILED', expectedPhase: 'PREPARED', confirmStopSync: false }],
+]) {
+  assert(!checkCommand({ requestSchema, endpoint: endpointRoutes[requestSchema], body }), `${requestSchema} rejects unsafe sync input`);
+  negative++;
+}
+const frozenSync = commands.find((item) => item.requestSchema === 'syncExecute');
+for (const mutate of [(body) => { body.expectedHead = null; }, (body) => { body.expectedGeneration = 3; }, (body) => { delete body.configRevision; }]) {
+  const invalid = clone(frozenSync); mutate(invalid.body); assert(!checkCommand(invalid), 'Sync execution preserves the strict frozen six-field contract'); negative++;
+}
 for (const command of commands) pass(`Request ${command.endpoint} (${command.requestSchema})`,
   checkCommand(command));
 for (const [label, mutate, index] of [
@@ -367,11 +401,15 @@ for (const index of [7, 8]) {
   const command = clone(commands[index]); command.body = {};
   assert(!checkCommand(command), `No body accepted by ${command.endpoint}`); negative++;
 }
-assert(!checkCommand({ requestSchema: 'restoreExecute', body: {} }), 'Restore requires the complete frozen execution request'); negative++;
+assert(!checkCommand({ requestSchema: 'restoreExecute', endpoint: endpointRoutes.restoreExecute, body: {} }), 'Restore requires the complete frozen execution request'); negative++;
 const restorePlan = commands.find((item) => item.requestSchema === 'restorePlan');
+const releaseRestorePlan = commands.find((item) => item.requestSchema === 'restorePlan' && item.body.versionId);
 const restoreExecute = commands.find((item) => item.requestSchema === 'restoreExecute');
 for (const [label, original, mutate] of [
   ['Restore source is a fixed full SHA', restorePlan, (c) => { c.sourceCommitId = 'master'; }],
+  ['Restore release identity is a platform version ID', releaseRestorePlan, (c) => { c.versionId = 'v1.0.0'; }],
+  ['Restore chooses one source', releaseRestorePlan, (c) => { c.sourceCommitId = 'f'.repeat(40); }],
+  ['Restore requires a source', restorePlan, (c) => { delete c.sourceCommitId; }],
   ['Restore does not accept partial selection', restorePlan, (c) => { c.selection = { mode: 'SELECTED', nodeIds: ['dir-category'], objectKeys: [] }; }],
   ['Restore requires original expected head', restoreExecute, (c) => { delete c.expectedHead; }],
   ['Restore requires original config revision', restoreExecute, (c) => { delete c.configRevision; }],
@@ -380,6 +418,53 @@ for (const [label, original, mutate] of [
   ['Restore does not accept caller-supplied changes', restoreExecute, (c) => { c.changes = []; }],
 ]) {
   const command = clone(original); mutate(command.body);
+  assert(!checkCommand(command), label); negative++;
+}
+const designPlan = commands.find((item) => item.requestSchema === 'importDesignPlan');
+pass('Distinct source databases may explicitly map to the same target database',
+  checkCommand(designPlan) && designPlan.body.databaseMappings.length === 2
+  && new Set(designPlan.body.databaseMappings.map((row) => row.targetServiceId)).size === 1);
+for (const [label, requestSchema, mutate] of [
+  ['Session creation needs its original idempotency key', 'importSessionCreate', (c) => { delete c.idempotencyKey; }],
+  ['Session source selection is frozen at creation', 'importContentPlan', (c) => { c.selection = { mode: 'ALL', nodeIds: [], objectKeys: [] }; }],
+  ['Session content planning does not trust another upload', 'importContentPlan', (c) => { c.uploadId = 'another-upload'; }],
+  ['Design mapping names the source database', 'importDesignPlan', (c) => { delete c.databaseMappings[0].sourceServiceId; }],
+  ['Each source database has one mapping', 'importDesignPlan', (c) => { c.databaseMappings[1].sourceServiceId = c.databaseMappings[0].sourceServiceId; }],
+  ['Design plan requires session revision', 'importDesignPlan', (c) => { delete c.expectedSessionRevision; }],
+  ['Design plan rejects session revision overflow', 'importDesignPlan', (c) => { c.expectedSessionRevision = '9223372036854775808'; }],
+  ['Design execution requires a frozen plan', 'importDesignExecute', (c) => { delete c.planId; }],
+  ['Verification does not accept manufactured metadata IDs', 'importVerification', (c) => { c.targetMetadataTableId = 'fake'; }],
+  ['Abandon requires current session revision', 'importSessionAbandon', (c) => { delete c.expectedSessionRevision; }],
+  ['Abandon rejects session revision overflow', 'importSessionAbandon', (c) => { c.expectedSessionRevision = '9223372036854775808'; }],
+  ['Abandon cannot forge a failed operation receipt', 'importSessionAbandon', (c) => { c.abandonmentVerified = true; }],
+]) {
+  const command = clone(commands.find((item) => item.requestSchema === requestSchema)); mutate(command.body);
+  assert(!checkCommand(command), label); negative++;
+}
+for (const [requestSchema, endpoint] of [
+  ['importContentPlan', 'POST /app/version/{applicationId}/import-plans'],
+  ['importContentExecute', 'POST /app/version/{applicationId}/imports'],
+]) {
+  const command = clone(commands.find((item) => item.requestSchema === requestSchema)); command.endpoint = endpoint;
+  assert(!checkCommand(command), `Removed direct import endpoint ${endpoint}`); negative++;
+}
+const stopGitSync = commands.find((item) => item.requestSchema === 'operationAbandon');
+for (const [label, mutate] of [
+  ['Stopping Git sync requires explicit confirmation', (c) => { delete c.confirmStopGitSync; }],
+  ['Stopping Git sync rejects false confirmation', (c) => { c.confirmStopGitSync = false; }],
+  ['Stopping Git sync rejects a string confirmation', (c) => { c.confirmStopGitSync = 'true'; }],
+  ['Stopping Git sync requires original state', (c) => { delete c.expectedState; }],
+  ['Stopping Git sync requires original phase', (c) => { delete c.expectedPhase; }],
+  ['Running operation cannot stop Git sync', (c) => { c.expectedState = 'RUNNING'; }],
+  ['Successful operation cannot be relabeled abandoned', (c) => { c.expectedState = 'SUCCEEDED'; }],
+  ['Caller cannot supply terminal abandoned state', (c) => { c.expectedState = 'ABANDONED'; }],
+  ['Prepared operation has no stop-eligible original effects', (c) => { c.expectedPhase = 'PREPARED'; }],
+  ['Stopping Git sync does not accept completed phase', (c) => { c.expectedPhase = 'COMPLETED'; }],
+  ['Caller does not select operation type', (c) => { c.operationType = 'RESTORE'; }],
+  ['Caller cannot manufacture DB applied proof', (c) => { c.dbApplied = true; }],
+  ['Stopping Git sync preserves the original operation facts', (c) => { c.expectedRevision = '99'; }],
+]) {
+  const command = clone(stopGitSync); mutate(command.body);
   assert(!checkCommand(command), label); negative++;
 }
 console.log(`S01 contract vectors: ${positive} positive assertions and ${negative} rejection assertions passed.`);

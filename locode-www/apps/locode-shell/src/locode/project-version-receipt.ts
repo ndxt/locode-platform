@@ -1,5 +1,45 @@
 import { isProjectCounter } from './workspace-sync-protocol';
 
+/** Table design preparation writes content, without replacing the editor epoch. */
+export function isProjectImportDesignReceipt(
+  receipt: Record<string, unknown>,
+  expectedGeneration: string,
+  expectedRevision: unknown,
+): boolean {
+  if (
+    !isProjectCounter(expectedRevision) ||
+    !isProjectCounter(receipt.appliedRevision) ||
+    receipt.dbApplied !== true ||
+    receipt.changed !== true ||
+    receipt.operationType !== 'IMPORT' ||
+    receipt.stage !== 'IMPORT_DESIGN' ||
+    receipt.state !== 'SUCCEEDED' ||
+    receipt.phase !== 'COMPLETED' ||
+    receipt.expectedGeneration !== expectedGeneration ||
+    receipt.generation !== expectedGeneration ||
+    receipt.appliedGeneration !== expectedGeneration ||
+    receipt.expectedRevision !== expectedRevision ||
+    BigInt(receipt.appliedRevision) <= BigInt(expectedRevision)
+  )
+    return false;
+  for (const nested of [receipt.result, receipt.checkpoint]) {
+    if (!nested || typeof nested !== 'object' || Array.isArray(nested)) continue;
+    const evidence = nested as Record<string, unknown>;
+    for (const key of [
+      'stage',
+      'changed',
+      'expectedRevision',
+      'expectedGeneration',
+      'appliedRevision',
+      'appliedGeneration',
+      'generation',
+    ]) {
+      if (Object.hasOwn(evidence, key) && evidence[key] !== receipt[key]) return false;
+    }
+  }
+  return true;
+}
+
 /** A known original no-op receipt keeps both frozen project counters unchanged. */
 export function isUnchangedProjectVersionReceipt(
   receipt: Record<string, unknown>,

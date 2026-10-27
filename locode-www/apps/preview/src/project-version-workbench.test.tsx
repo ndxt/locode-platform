@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Modal } from 'antd';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { changeLanguage } from '@shenbi/i18n';
 import { VersionWorkbenchView } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
@@ -32,12 +33,149 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  await act(async () => Modal.destroyAll());
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   await changeLanguage('zh-CN');
 });
 describe('project version workbench', () => {
+  it('requires explicit ref skipping and another preflight before manual sync while leaving platform restore separate', async () => {
+    const base = {
+      planId: 'sync-plan',
+      fingerprint: 'a'.repeat(64),
+      expectedRevision: '1',
+      expectedGeneration: '0',
+      configRevision: '2',
+      skippedRefs: [],
+      canExecute: false,
+      rows: [
+        {
+          ref: 'refs/heads/development',
+          kind: 'BRANCH',
+          action: 'CONFLICT',
+          localObjectId: 'a'.repeat(40),
+          remoteObjectId: 'b'.repeat(40),
+        },
+        { ref: 'refs/tags/V1', kind: 'TAG', action: 'FETCH', remoteObjectId: 'c'.repeat(40) },
+      ],
+    };
+    const checked = {
+      ...base,
+      planId: 'sync-replanned',
+      skippedRefs: ['refs/heads/development'],
+      canExecute: true,
+    };
+    const execute = vi.fn(async (command: string, payload?: unknown) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.history) return [];
+      if (command === IDS.syncPlan) return payload ? checked : base;
+      if (command === IDS.sync)
+        return {
+          operationId: 'sync-op',
+          operationType: 'GIT_SYNC',
+          state: 'SUCCEEDED',
+          dbApplied: false,
+        };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '手动同步' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/FETCH 只更新本地 Git，不恢复平台草稿/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeDisabled();
+    fireEvent.click(within(dialog).getAllByRole('checkbox')[1]!);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.syncPlan)).toHaveLength(1);
+    fireEvent.click(within(dialog).getByRole('button', { name: '按跳过选择重新预检' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.syncPlan, {
+        skippedRefs: ['refs/heads/development'],
+      }),
+    );
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '确认同步' })).toBeEnabled(),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认同步' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.sync, { plan: checked }));
+    expect(
+      execute.mock.calls.some(([command]) => command === IDS.restore || command === IDS.import),
+    ).toBe(false);
+  });
+
+  it('keeps local Git save available and hides manual synchronization when the remote is disabled', async () => {
+    const execute = vi.fn(async (command: string) =>
+      command === IDS.pending ? null : command === IDS.status ? { enabled: false } : [],
+    );
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'local-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.status, undefined));
+    expect(screen.queryByRole('button', { name: '手动同步' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled();
+    expect(screen.getByText(/本地 Git 始终可保存和发布 tag/)).toBeInTheDocument();
+  });
+
+  it('ends inaccessible local tracking explicitly and reloads the clean workspace only on a separate action', async () => {
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending)
+        return {
+          state: 'LOCAL_INACCESSIBLE',
+          canEndLocalTracking: true,
+          idempotencyKey: 'original-key',
+        };
+      if (command === IDS.status) return { enabled: true };
+      if (command === IDS.history) return [];
+      if (command === IDS.endLocalTracking)
+        return { trackingEnded: true, requiresOriginalEnvironmentVerification: true };
+      if (command === IDS.reloadWorkspace) return { reloading: true };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          { backend: { applicationId: 'app' }, commands: { execute } } as unknown as PluginContext
+        }
+      />,
+    );
+    const end = await screen.findByRole('button', { name: '结束当前本地跟踪' });
+    expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
+    fireEvent.click(end);
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/不撤销或重放服务端操作/)).toBeInTheDocument();
+    fireEvent.click(await within(dialog).findByRole('button', { name: '确认结束并保留原记录' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.endLocalTracking, {
+        idempotencyKey: 'original-key',
+        confirmEndLocalTracking: true,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled(),
+    );
+    expect(
+      execute.mock.calls.some(
+        ([command]) =>
+          command === IDS.reloadWorkspace || command === IDS.retry || command === IDS.restore,
+      ),
+    ).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
+  });
+
   it('saves a full development snapshot without displaying or blocking on business coverage errors', async () => {
     const diagnostic = {
       severity: 'ERROR',
@@ -89,7 +227,9 @@ describe('project version workbench', () => {
     expect(confirm).toBeEnabled();
     expect(screen.queryByText('开发中的引用尚未闭合')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Git 原样保存和恢复项目内容，业务校验由各自编辑页面负责。'),
+      screen.getByText(
+        '保存当前研发内容到开发分支。页面、接口使用草稿，流程使用 0；保留表设计和研发文档。此操作不执行领域发布。',
+      ),
     ).toBeInTheDocument();
     const download = screen.getByRole('button', { name: '下载预览包' });
     fireEvent.click(download);
@@ -564,576 +704,46 @@ describe('project version workbench', () => {
       }),
     ).toEqual([]);
   });
-  it('maps source databases only to associated target databases before previewing the selected template', async () => {
-    const apiKey = { kind: 'api', portableKey: 'source-stock-api' };
-    const databaseKey = { kind: 'service', portableKey: 'source-h2' };
-    const unusedKey = { kind: 'document', portableKey: 'unused-document' };
-    const uploaded = {
-      uploadId: 'database-template',
-      nodes: [
-        { id: 'stock-file', type: 'file', name: '库存查询.api.json' },
-        { id: 'doc-file', type: 'file', name: '未选说明.json' },
-      ],
-      objects: [
-        {
-          objectKey: { kind: 'file-node', portableKey: 'stock-file' },
-          sourceKey: { id: 'stock-file' },
-        },
-        {
-          objectKey: { kind: 'file-node', portableKey: 'doc-file' },
-          sourceKey: { id: 'doc-file' },
-        },
-        {
-          objectKey: apiKey,
-          sourceKey: { optApiId: 'source-stock-api' },
-          definitions: [
-            { state: 'DRAFT', locations: [{ role: 'BODY', path: '接口/库存查询.api.json' }] },
-          ],
-        },
-        {
-          objectKey: unusedKey,
-          sourceKey: { docId: 'unused-document' },
-          definitions: [
-            { state: 'CURRENT', locations: [{ role: 'BODY', path: '文档/未选说明.json' }] },
-          ],
-        },
-        {
-          objectKey: databaseKey,
-          sourceKey: { serviceId: 'source-h2' },
-          serviceName: '来源 H2 数据库',
-          serviceType: 'D',
-          definitions: [
-            {
-              state: 'CURRENT',
-              locations: [{ role: 'BODY', path: '.locode/services/source-h2.json' }],
-            },
-          ],
-        },
-        {
-          objectKey: { kind: 'service', portableKey: 'source-http' },
-          sourceKey: { serviceId: 'source-http' },
-          serviceName: '来源 HTTP 服务',
-          serviceType: 'H',
-          definitions: [],
-        },
-      ],
-      dependencies: [
-        {
-          fromObjectKey: { kind: 'file-node', portableKey: 'stock-file' },
-          toObjectKey: apiKey,
-          dependencyType: 'PROJECT',
-          required: true,
-          referencePath: '$.remoteId',
-        },
-        {
-          fromObjectKey: { kind: 'file-node', portableKey: 'doc-file' },
-          toObjectKey: unusedKey,
-          dependencyType: 'PROJECT',
-          required: true,
-          referencePath: '$.remoteId',
-        },
-        {
-          fromObjectKey: apiKey,
-          toObjectKey: databaseKey,
-          dependencyType: 'RESOURCE',
-          required: true,
-          referencePath: '$.steps.query.config.databaseId',
-        },
-      ],
-      coverage: {
-        diagnostics: [{ severity: 'ERROR', objectKey: unusedKey, message: '未选文档的引用问题' }],
-      },
+  it('previews a published tag as drafts and requires review before restoring the development branch', async () => {
+    const plan = {
+      ...releasePlan,
+      sourceType: 'RELEASE',
+      sourceVersionId: 'v2',
+      sourceTagName: 'v2.0',
+      sourceCommitId: 'b'.repeat(40),
+      changes: [],
     };
-    const execute = vi.fn(async (command: string, payload?: unknown) => {
-      if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: false };
-      if (command === IDS.history) return [];
-      if (command === IDS.upload) return uploaded;
-      if (command === IDS.targetOptions)
-        return {
-          generation: '4',
-          projectRevision: '9',
-          directories: [],
-          resources: [
-            { kind: 'service', key: { serviceId: 'target-h2' }, name: '目标 H2', serviceType: 'D' },
-            {
-              kind: 'service',
-              key: { serviceId: 'target-http' },
-              name: '目标 HTTP',
-              serviceType: 'H',
-            },
-            {
-              kind: 'service',
-              key: { serviceId: 'target-redis' },
-              name: '目标 Redis',
-              serviceType: 'R',
-            },
-          ],
-        };
-      if (command === IDS.importPlan) {
-        const selection = (payload as { selection: { nodeIds: string[] } }).selection;
-        return selection.nodeIds.includes('doc-file')
-          ? {
-              planId: 'selected-doc-plan',
-              canExecute: false,
-              diagnostics: [{ severity: 'ERROR', message: '本次已选文档的引用问题' }],
-              actions: [],
-            }
-          : { planId: 'database-plan', canExecute: true, diagnostics: [], actions: [] };
-      }
-      throw new Error(command);
-    });
-    const view = render(
-      <VersionWorkbenchView
-        pluginContext={
-          {
-            backend: { applicationId: 'target-app' },
-            commands: { execute },
-          } as unknown as PluginContext
-        }
-      />,
-    );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
-    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
-      target: { files: [new File(['zip'], 'template.zip')] },
-    });
-    await screen.findByText('数据库映射');
-    expect(screen.getByText('接口/库存查询.api.json')).toBeInTheDocument();
-    expect(screen.getByText('文档/未选说明.json')).toBeInTheDocument();
-    expect(screen.queryByText('未选文档的引用问题')).not.toBeInTheDocument();
-    expect(screen.getByText('source-h2')).toBeInTheDocument();
-    expect(screen.getByText('$.steps.query.config.databaseId（必需）')).toBeInTheDocument();
-    const preview = screen.getByRole('button', { name: '预览导入计划' });
-    expect(preview).toBeDisabled();
-    fireEvent.click(screen.getByLabelText('选择目录或对象'));
-    const documentNode = screen.getByText('未选说明.json').closest('.ant-tree-treenode')!;
-    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
-    expect(preview).toBeEnabled();
-    expect(screen.queryByText('数据库映射')).not.toBeInTheDocument();
-    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
-    const node = screen.getByText('库存查询.api.json').closest('.ant-tree-treenode')!;
-    fireEvent.click(node.querySelector('.ant-tree-checkbox')!);
-    expect(preview).toBeDisabled();
-    const database = screen.getByRole('combobox', { name: '来源 H2 数据库目标数据库' });
-    const databaseRow = database.closest('tr')!;
-    expect(within(databaseRow).queryByText('高级：明确绑定原键')).not.toBeInTheDocument();
-    fireEvent.mouseDown(database.closest('.ant-select')!);
-    expect(await screen.findByText('目标 H2 (target-h2)')).toBeInTheDocument();
-    expect(screen.queryByText('目标 HTTP (target-http)')).not.toBeInTheDocument();
-    expect(screen.queryByText('目标 Redis (target-redis)')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByText('目标 H2 (target-h2)'));
-    expect(preview).toBeEnabled();
-    fireEvent.click(preview);
-    await screen.findByRole('button', { name: '确认添加到当前项目' });
-    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
-      uploadId: 'database-template',
-      selection: { mode: 'SELECTED', nodeIds: ['stock-file'], objectKeys: [] },
-      targetDirectoryId: null,
-      moduleBindings: [],
-      resourceBindings: [{ source: databaseKey, target: { serviceId: 'target-h2' } }],
-      confirmedUpdateKeys: [],
-      expectedRevision: '9',
-      expectedGeneration: '4',
-    });
-    expect(screen.queryByText('未选文档的引用问题')).not.toBeInTheDocument();
-    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }));
-    fireEvent.click(node.querySelector('.ant-tree-checkbox')!);
-    fireEvent.click(documentNode.querySelector('.ant-tree-checkbox')!);
-    expect(preview).toBeEnabled();
-    expect(screen.queryByText('数据库映射')).not.toBeInTheDocument();
-    fireEvent.click(preview);
-    await screen.findByText('本次已选文档的引用问题');
-    expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
-    expect(execute).toHaveBeenLastCalledWith(
-      IDS.importPlan,
-      expect.objectContaining({
-        selection: { mode: 'SELECTED', nodeIds: ['doc-file'], objectKeys: [] },
-        resourceBindings: [],
-      }),
-    );
-  });
-
-  it('requires a selected update confirmation and re-plans with the original project counters before execution', async () => {
-    const execute = vi.fn(async (command: string, payload?: unknown) => {
-      if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: false };
-      if (command === IDS.history || command === IDS.releases) return [];
-      if (command === IDS.upload) return source;
-      if (command === IDS.targetOptions)
-        return { generation: '4', projectRevision: '9', directories: [], resources: [] };
-      if (command === IDS.importPlan) {
-        const body = payload as { confirmedUpdateKeys: unknown[] };
-        return {
-          planId: body.confirmedUpdateKeys.length ? 'confirmed' : 'initial',
-          fingerprint: 'hash',
-          expectedGeneration: '4',
-          expectedRevision: '9',
-          canExecute: Boolean(body.confirmedUpdateKeys.length),
-          diagnostics: body.confirmedUpdateKeys.length ? [] : [diagnostic],
-          actions: [
-            {
-              sourceKey: { kind: 'page', key: { pageId: 'source' } },
-              decision: body.confirmedUpdateKeys.length ? 'UPDATE' : 'REUSE',
-              mappingMode: 'CREATED',
-            },
-          ],
-        };
-      }
-      if (command === IDS.import)
-        return { state: 'SUCCEEDED', operationId: 'original', dbApplied: true, generation: '5' };
-      throw new Error(command);
-    });
-    const context = {
-      backend: { applicationId: 'B' },
-      commands: { execute },
-    } as unknown as PluginContext;
-    const view = render(<VersionWorkbenchView pluginContext={context} />);
-    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
-    await screen.findByText('选择项目 ZIP 包');
-    const input = view.container.querySelector('input[type="file"]') as HTMLInputElement;
-    fireEvent.change(input, {
-      target: { files: [new File(['zip'], 'project.zip', { type: 'application/zip' })] },
-    });
-    await screen.findByText('预览导入计划');
-    fireEvent.click(screen.getByText('预览导入计划'));
-    const update = await screen.findByLabelText('更新 页面 / page-source');
-    expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
-    fireEvent.click(update);
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '确认所选更新并重新预检' })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByText('确认所选更新并重新预检'));
-    await waitFor(
-      () => expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeEnabled(),
-      { timeout: 5000 },
-    );
-    const plans = execute.mock.calls.filter(([command]) => command === IDS.importPlan);
-    expect(plans.map(([, payload]) => payload)).toEqual([
-      {
-        uploadId: 'upload',
-        selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
-        targetDirectoryId: null,
-        moduleBindings: [],
-        resourceBindings: [],
-        confirmedUpdateKeys: [],
-        expectedRevision: '9',
-        expectedGeneration: '4',
-      },
-      {
-        uploadId: 'upload',
-        selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
-        targetDirectoryId: null,
-        moduleBindings: [],
-        resourceBindings: [],
-        confirmedUpdateKeys: [key],
-        expectedRevision: '9',
-        expectedGeneration: '4',
-      },
-    ]);
-    fireEvent.click(screen.getByRole('button', { name: '确认添加到当前项目' }));
-    await waitFor(() =>
-      expect(execute).toHaveBeenCalledWith(
-        IDS.import,
-        expect.objectContaining({ plan: expect.objectContaining({ planId: 'confirmed' }) }),
-      ),
-    );
-    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
-  });
-
-  it('binds authorized native resources, an exact page version, an external file and a relation through the frozen import plan', async () => {
-    const pageKey = { kind: 'page', portableKey: 'page-portable' };
-    const ruleKey = { kind: 'rule', portableKey: 'rule-portable' };
-    const fileKey = { kind: 'external-file', portableKey: 'file-portable' };
-    const relationKey = { kind: 'relation', portableKey: 'relation-portable' };
-    const uploaded = {
-      uploadId: 'upload-bindings',
-      nodes: [],
-      objects: [
-        {
-          objectKey: pageKey,
-          sourceKey: { pageId: 'source-page' },
-          definitions: [{ locations: [{ path: '工作台/主页.page.tsx.json', role: 'BODY' }] }],
-        },
-        {
-          objectKey: ruleKey,
-          sourceKey: { ruleId: 'source-rule' },
-          definitions: [{ locations: [{ path: '.locode/rules/姓名校验.json', role: 'BODY' }] }],
-        },
-        {
-          objectKey: relationKey,
-          sourceKey: { relationId: 'source-relation' },
-          definitions: [{ locations: [{ path: '.locode/relations/客户关系.json', role: 'BODY' }] }],
-        },
-      ],
-      dependencies: [
-        {
-          fromObjectKey: ruleKey,
-          toObjectKey: pageKey,
-          referencePath: '$.page',
-          dependencyType: 'PROJECT',
-          required: true,
-          version: '5',
-        },
-        {
-          fromObjectKey: pageKey,
-          toObjectKey: fileKey,
-          referencePath: '$.logo.fileId',
-          dependencyType: 'EXTERNAL_FILE',
-          required: true,
-        },
-      ],
-    };
-    const execute = vi.fn(async (command: string, payload?: unknown) => {
-      if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: false };
-      if (command === IDS.history) return [];
-      if (command === IDS.upload) return uploaded;
-      if (command === IDS.targetOptions)
-        return {
-          generation: '4',
-          projectRevision: '9',
-          directories: [],
-          resources: [{ kind: 'rule', key: { ruleId: 'target-rule' }, name: '目标姓名校验' }],
-        };
-      if (command === IDS.importPlan)
-        return {
-          planId: 'bound-plan',
-          canExecute: true,
-          diagnostics: [],
-          actions: [
-            { sourceKey: { kind: 'page', key: { pageId: 'source-page' } }, decision: 'REUSE' },
-          ],
-          bindings: [
-            {
-              source: { kind: 'rule', key: { ruleId: 'source-rule' } },
-              target: { kind: 'rule', key: { ruleId: 'target-rule' } },
-              requiredAccess: 'R',
-              exactVersions: {},
-            },
-            {
-              source: { kind: 'page', key: { pageId: 'source-page' } },
-              target: { kind: 'page', key: { pageId: 'target-page' } },
-              requiredAccess: 'R',
-              exactVersions: { '5': '9' },
-            },
-          ],
-        };
-      if (command === IDS.import)
-        return { state: 'SUCCEEDED', operationId: 'original', generation: '5', dbApplied: true };
-      throw new Error(command + String(payload));
-    });
-    const view = render(
-      <VersionWorkbenchView
-        pluginContext={
-          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
-        }
-      />,
-    );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
-    await screen.findByText('选择项目 ZIP 包');
-    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
-      target: { files: [new File(['zip'], 'bindings.zip')] },
-    });
-    await screen.findByText('$.logo.fileId（必需）');
-    const ruleSelect = screen.getByRole('combobox', {
-      name: '.locode/rules/姓名校验.json目标对象',
-    });
-    fireEvent.mouseDown(ruleSelect.closest('.ant-select')!);
-    fireEvent.click(await screen.findByText('目标姓名校验'));
-    const manual = (label: string, field: string, value: string) => {
-      const checkbox = screen.getByLabelText(label);
-      const details = checkbox.closest('details')!;
-      fireEvent.click(within(details).getByText('高级：明确绑定原键'));
-      fireEvent.click(checkbox);
-      fireEvent.change(screen.getByLabelText(field), { target: { value } });
-    };
-    manual('明确绑定到其他已有页面', '工作台/主页.page.tsx.json目标pageId', 'target-page');
-    manual('明确绑定到其他已有包外文件', '包外文件 / file-portable目标fileId', 'target-file');
-    manual(
-      '明确绑定到其他已有表关系',
-      '.locode/relations/客户关系.json目标relationId',
-      'target-relation',
-    );
-    fireEvent.click(screen.getByText('预览导入计划'));
-    await screen.findByText('请为工作台/主页.page.tsx.json填写每个来源版本对应的精确目标版本');
-    expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(0);
-    fireEvent.change(screen.getByLabelText('工作台/主页.page.tsx.json来源版本5的目标版本'), {
-      target: { value: '9' },
-    });
-    fireEvent.click(screen.getByText('预览导入计划'));
-    await screen.findByText('最终引用与映射');
-    await waitFor(() => expect(screen.getByText('5 → 9')).toBeVisible());
-    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
-      uploadId: 'upload-bindings',
-      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
-      targetDirectoryId: null,
-      moduleBindings: [],
-      resourceBindings: [
-        { source: pageKey, target: { pageId: 'target-page' }, exactVersions: { '5': '9' } },
-        { source: ruleKey, target: { ruleId: 'target-rule' } },
-        { source: relationKey, target: { relationId: 'target-relation' } },
-        { source: fileKey, target: { fileId: 'target-file' } },
-      ],
-      confirmedUpdateKeys: [],
-      expectedRevision: '9',
-      expectedGeneration: '4',
-    });
-    fireEvent.click(screen.getByRole('button', { name: '确认添加到当前项目' }));
-    await waitFor(() =>
-      expect(execute).toHaveBeenCalledWith(IDS.import, {
-        plan: expect.objectContaining({ planId: 'bound-plan' }),
-      }),
-    );
-    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
-  });
-
-  it('requires the complete native RolePower tuple while external roles retain their single key', async () => {
-    const powerKey = { kind: 'role', portableKey: 'power-source' };
-    const roleKey = { kind: 'role', portableKey: 'external-role' };
-    const sourcePath = '.locode/role-powers/审批权限.json';
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.status) return { enabled: true };
       if (command === IDS.history) return [];
-      if (command === IDS.upload)
-        return {
-          uploadId: 'role-upload',
-          nodes: [],
-          objects: [
-            {
-              objectKey: powerKey,
-              sourceKey: { roleCode: 'source-role', optApiId: 'source-api' },
-              definitions: [{ locations: [{ path: sourcePath, role: 'BODY' }] }],
-            },
-          ],
-          dependencies: [
-            {
-              fromObjectKey: powerKey,
-              toObjectKey: roleKey,
-              referencePath: '$.roleCode',
-              dependencyType: 'RESOURCE',
-              required: true,
-            },
-          ],
-        };
-      if (command === IDS.targetOptions)
-        return {
-          generation: '4',
-          projectRevision: '9',
-          directories: [],
-          resources: [{ kind: 'role', key: { roleCode: 'listed-role' }, name: '已授权角色' }],
-        };
-      if (command === IDS.importPlan)
-        return { planId: 'role-plan', canExecute: true, diagnostics: [], actions: [] };
+      if (command === IDS.releases)
+        return [{ versionId: 'v2', versionLabel: '2.0', state: 'RELEASED' }];
+      if (command === IDS.restorePlan) return plan;
+      if (command === IDS.restore)
+        return { operationId: 'restore-v2', operationType: 'RESTORE', state: 'SUCCEEDED' };
       throw new Error(command);
     });
-    const view = render(
+    render(
       <VersionWorkbenchView
         pluginContext={
-          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
+          { backend: { applicationId: 'A' }, commands: { execute } } as unknown as PluginContext
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
-    await screen.findByText('选择项目 ZIP 包');
-    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
-      target: { files: [new File(['zip'], 'roles.zip')] },
-    });
-    const powerRow = (await screen.findByText(sourcePath)).closest('tr')!;
-    const roleRow = screen.getByText('$.roleCode（必需）').closest('tr')!;
-    for (const row of [powerRow, roleRow]) {
-      fireEvent.click(within(row).getByText('高级：明确绑定原键'));
-      fireEvent.click(within(row).getByLabelText('明确绑定到其他已有角色'));
-    }
-    fireEvent.change(screen.getByLabelText(`${sourcePath}目标roleCode`), {
-      target: { value: 'target-role' },
-    });
-    fireEvent.change(screen.getByLabelText('角色 / external-role目标roleCode'), {
-      target: { value: 'target-external-role' },
-    });
-    expect(within(roleRow).queryByLabelText('角色 / external-role目标optApiId')).toBeNull();
-    fireEvent.click(screen.getByText('预览导入计划'));
-    await screen.findByText(`请为${sourcePath}选择目标对象或填写完整的明确绑定原键`);
-    expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(0);
-    fireEvent.change(screen.getByLabelText(`${sourcePath}目标optApiId`), {
-      target: { value: 'target-api' },
-    });
-    fireEvent.click(screen.getByText('预览导入计划'));
-    await screen.findByRole('button', { name: '确认添加到当前项目' });
-    expect(execute).toHaveBeenCalledWith(IDS.importPlan, {
-      uploadId: 'role-upload',
-      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
-      targetDirectoryId: null,
-      moduleBindings: [],
-      resourceBindings: [
-        { source: powerKey, target: { roleCode: 'target-role', optApiId: 'target-api' } },
-        { source: roleKey, target: { roleCode: 'target-external-role' } },
-      ],
-      confirmedUpdateKeys: [],
-      expectedRevision: '9',
-      expectedGeneration: '4',
-    });
-    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
-  });
-
-  it('keeps a missing required external project object blocked by the server plan', async () => {
-    const externalKey = { kind: 'api', portableKey: 'missing-project-api' };
-    const execute = vi.fn(async (command: string) => {
-      if (command === IDS.pending) return null;
-      if (command === IDS.status) return { enabled: false };
-      if (command === IDS.history) return [];
-      if (command === IDS.upload)
-        return {
-          ...source,
-          dependencies: [
-            {
-              fromObjectKey: key,
-              toObjectKey: externalKey,
-              referencePath: '$.events.load.api',
-              dependencyType: 'PROJECT',
-              required: true,
-              version: '7',
-            },
-          ],
-        };
-      if (command === IDS.targetOptions)
-        return { generation: '4', projectRevision: '9', directories: [], resources: [] };
-      if (command === IDS.importPlan)
-        return {
-          planId: 'blocked',
-          canExecute: false,
-          diagnostics: [
-            {
-              code: 'dependency_missing',
-              severity: 'ERROR',
-              referencePath: '$.events.load.api',
-              message: '项目依赖对象缺失',
-            },
-          ],
-        };
-      throw new Error(command);
-    });
-    const view = render(
-      <VersionWorkbenchView
-        pluginContext={
-          { backend: { applicationId: 'B' }, commands: { execute } } as unknown as PluginContext
-        }
-      />,
+    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
+    await screen.findByText('v2.0');
+    expect(execute).toHaveBeenCalledWith(IDS.restorePlan, { versionId: 'v2' });
+    const confirm = screen.getByRole('button', { name: '确认全量恢复' });
+    expect(confirm).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: '已核对具体变更，确认用此提交全量替换当前项目开发态' }),
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模板' }));
-    await screen.findByText('选择项目 ZIP 包');
-    fireEvent.change(view.container.querySelector('input[type="file"]')!, {
-      target: { files: [new File(['zip'], 'missing.zip')] },
-    });
-    await screen.findByText('$.events.load.api（必需）');
-    expect(screen.getByLabelText('接口 / missing-project-api来源版本7的目标版本')).toHaveValue('');
-    fireEvent.click(screen.getByText('预览导入计划'));
-    await screen.findByText('项目依赖对象缺失');
-    expect(screen.getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
-    expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
-    expect(execute.mock.calls.filter(([command]) => command === IDS.targetOptions)).toHaveLength(1);
+    fireEvent.click(confirm);
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.restore, { plan }));
+    expect(execute.mock.calls.some(([command]) => command === IDS.release)).toBe(false);
   });
-
   it('restores the confirmed native-key plan without displaying or blocking on business coverage errors', async () => {
     const sourceCommitId = 'a'.repeat(40);
     const plan = {
@@ -1204,6 +814,58 @@ describe('project version workbench', () => {
     expect(execute.mock.calls.filter(([command]) => command === IDS.restore)).toHaveLength(1);
     expect(screen.getByRole('button', { name: '预览恢复' })).toBeDisabled();
   });
+
+  it.each(['RESTORE', 'SNAPSHOT', 'RELEASE'])(
+    'requires explicit confirmation before stopping %s automatic push and offers a workspace reload',
+    async (operationType) => {
+      const original = {
+        operationId: 'restore-original',
+        operationType,
+        state: operationType === 'RESTORE' ? 'NEEDS_REVIEW' : 'FAILED',
+        phase: operationType === 'RESTORE' ? 'DB_APPLIED' : 'LOCAL_COMMITTED',
+        dbApplied: operationType === 'RESTORE',
+        canAbandonGitSync: true,
+        canRetry: true,
+      };
+      const execute = vi.fn(async (command: string) => {
+        if (command === IDS.pending || command === IDS.recover) return original;
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.history) return [];
+        if (command === IDS.abandonGitSync)
+          return {
+            ...original,
+            state: 'ABANDONED',
+            canAbandonGitSync: false,
+            canRetry: false,
+            checkpoint: { gitSyncAbandoned: true },
+          };
+        if (command === IDS.reloadWorkspace) return { reloading: true };
+        throw new Error(command);
+      });
+      const context = {
+        backend: { applicationId: 'B' },
+        commands: { execute },
+      } as unknown as PluginContext;
+      render(<VersionWorkbenchView pluginContext={context} />);
+      fireEvent.click(await screen.findByRole('button', { name: '停止后续自动推送' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(within(dialog).getByText(/本地 commit、分支或 tag/)).toBeInTheDocument();
+      expect(execute.mock.calls.some(([command]) => command === IDS.abandonGitSync)).toBe(false);
+      fireEvent.click(within(dialog).getByRole('button', { name: '确认停止并保留全部已完成内容' }));
+      await screen.findByText('已停止续办');
+      expect(execute).toHaveBeenCalledWith(IDS.abandonGitSync, {
+        operationId: 'restore-original',
+        confirmStopGitSync: true,
+      });
+      fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
+      await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
+      expect(
+        execute.mock.calls.some(([command]) =>
+          [IDS.restore, IDS.retry, IDS.release].includes(command as typeof IDS.restore),
+        ),
+      ).toBe(false);
+    },
+  );
 
   it('compares fixed Git commits and displays their unmodified file text using only read commands', async () => {
     const oldCommit = 'a'.repeat(40),

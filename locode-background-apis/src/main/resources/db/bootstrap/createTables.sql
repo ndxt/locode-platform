@@ -150,7 +150,7 @@ CREATE TABLE `f_application_version` (
   PRIMARY KEY (`APP_VERSION_ID`),
   UNIQUE KEY `uk_version_label` (`TOP_UNIT`,`APPLICATION_ID`,`VERSION_LABEL`),
   UNIQUE KEY `uk_version_operation` (`OPERATION_ID`),
-  UNIQUE KEY `uk_version_tag` (`REPOSITORY_KEY`,`TAG_NAME`),
+  UNIQUE KEY `uk_version_tag` (`PROJECT_IDENTITY`,`TAG_NAME`),
   KEY `idx_version_project_state` (`TOP_UNIT`,`APPLICATION_ID`,`RELEASE_STATE`,`CREATE_TIME`),
   CONSTRAINT `ck_version_release_state` CHECK (((`RELEASE_STATE` is null) or (`RELEASE_STATE` in (_ascii'PREPARING',_ascii'SYNC_PENDING',_ascii'RELEASED',_ascii'FAILED'))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -188,8 +188,8 @@ CREATE TABLE `f_application_version_operation` (
   KEY `idx_operation_project_state` (`TOP_UNIT`,`APPLICATION_ID`,`OPERATION_STATE`,`CREATE_TIME`),
   CONSTRAINT `ck_operation_phase` CHECK ((`OPERATION_PHASE` in (_utf8mb4'PREPARED',_utf8mb4'ARTIFACT_READY',_utf8mb4'DB_APPLIED',_utf8mb4'LOCAL_COMMITTED',_utf8mb4'TAG_CREATED',_utf8mb4'BRANCH_PUSHED',_utf8mb4'TAG_PUSHED',_utf8mb4'REMOTE_VERIFIED',_utf8mb4'COMPLETED'))),
   CONSTRAINT `ck_operation_revision` CHECK (((`EXPECTED_REVISION` >= 0) and (`EXPECTED_GENERATION` >= 0))),
-  CONSTRAINT `ck_operation_state` CHECK ((`OPERATION_STATE` in (_utf8mb4'RUNNING',_utf8mb4'NEEDS_REVIEW',_utf8mb4'FAILED',_utf8mb4'SUCCEEDED'))),
-  CONSTRAINT `ck_operation_type` CHECK ((`OPERATION_TYPE` in (_utf8mb4'SNAPSHOT',_utf8mb4'RESTORE',_utf8mb4'RELEASE',_utf8mb4'IMPORT')))
+  CONSTRAINT `ck_operation_state` CHECK ((`OPERATION_STATE` in (_utf8mb4'RUNNING',_utf8mb4'NEEDS_REVIEW',_utf8mb4'FAILED',_utf8mb4'SUCCEEDED',_utf8mb4'ABANDONED'))),
+  CONSTRAINT `ck_operation_type` CHECK ((`OPERATION_TYPE` in (_utf8mb4'SNAPSHOT',_utf8mb4'RESTORE',_utf8mb4'RELEASE',_utf8mb4'IMPORT',_utf8mb4'GIT_SYNC')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
 
@@ -1690,3 +1690,26 @@ FROM `f_flow_node_instance` cc
 JOIN `f_flow_instance` aa ON aa.`FLOW_INST_ID` = cc.`FLOW_INST_ID`
 JOIN `f_flow_node_info` bb ON cc.`NODE_ID` = bb.`NODE_ID`
 GROUP BY aa.`FLOW_INST_ID`;
+
+-- Explicit migration only. This file does not publish or modify business database structures.
+CREATE TABLE IF NOT EXISTS f_application_import_session (
+  SESSION_ID varchar(22) NOT NULL,
+  TOP_UNIT varchar(32) NOT NULL,
+  APPLICATION_ID varchar(32) NOT NULL,
+  PROJECT_IDENTITY varchar(22) NOT NULL,
+  CREATOR varchar(32) NOT NULL,
+  IDEMPOTENCY_KEY varchar(64) NOT NULL,
+  REQUEST_FINGERPRINT varchar(64) NOT NULL,
+  SESSION_STATE varchar(32) NOT NULL,
+  SESSION_REVISION bigint NOT NULL,
+  CONTENT_DIGEST varchar(64) NOT NULL,
+  ARTIFACT_KEY varchar(255) NOT NULL,
+  CONTEXT_JSON longtext NOT NULL,
+  PLAN_JSON longtext,
+  RESULT_JSON longtext,
+  CREATE_TIME datetime NOT NULL,
+  LAST_UPDATE_TIME datetime NOT NULL,
+  PRIMARY KEY (SESSION_ID),
+  UNIQUE KEY uk_import_session_key (APPLICATION_ID,PROJECT_IDENTITY,CREATOR,IDEMPOTENCY_KEY),
+  KEY idx_import_session_scope (TOP_UNIT,APPLICATION_ID,CREATOR,CREATE_TIME)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

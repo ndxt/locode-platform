@@ -232,20 +232,15 @@ function applicationSettingsUpdate(payload: unknown): Record<string, unknown> {
 }
 
 function gitConfigurationUpdate(record: Record<string, unknown>): Record<string, unknown> {
+  if (['developmentBranch', 'releaseBranch', 'tagPrefix'].some((key) => key in record))
+    throw shellError(() => shellText('messages.invalidGitConfigurationField'));
   const body: Record<string, unknown> = {
     expectedConfigRevision: requireDecimalRevision(record, 'expectedConfigRevision'),
   };
   if (typeof record.enabled !== 'boolean')
     throw shellError(() => shellText('messages.invalidGitEnabledState'));
   body.enabled = record.enabled;
-  for (const key of [
-    'repositoryUrl',
-    'developmentBranch',
-    'releaseBranch',
-    'tagPrefix',
-    'authorName',
-    'authorEmail',
-  ] as const) {
+  for (const key of ['repositoryUrl', 'authorName', 'authorEmail'] as const) {
     if (typeof record[key] !== 'string')
       throw shellError(() => shellText('messages.invalidGitConfigurationField'));
     body[key] = record[key].trim();
@@ -699,6 +694,24 @@ export function createLocodeAdminCommandBindings({
       ? createProjectVersionCommandBindings({
           client: locodeDatabaseApiClient,
           applicationId: databaseHostApplicationId,
+          getTrackingScope: async () => {
+            const application = await locodeDatabaseApiClient.request<Record<string, unknown>>(
+              `/app/info/${encodeURIComponent(databaseHostApplicationId)}`,
+            );
+            if (
+              application.applicationId !== databaseHostApplicationId ||
+              application.topUnit !== databaseHostTopUnit
+            )
+              throw shellError(() => shellText('messages.versionTrackingScopeRequired'));
+            return {
+              environment: locodeDatabaseApiClient.getApiScope(),
+              applicationId: databaseHostApplicationId,
+              topUnit: databaseHostTopUnit,
+              userCode: locodeDatabaseHost?.userCode ?? '',
+              projectIdentity:
+                typeof application.projectIdentity === 'string' ? application.projectIdentity : '',
+            };
+          },
           withProjectReplacement,
           reloadWorkspace,
         })

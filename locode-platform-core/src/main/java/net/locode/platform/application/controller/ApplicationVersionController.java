@@ -30,20 +30,31 @@ public class ApplicationVersionController extends BaseController {
     @Autowired private ProjectGitManager projectGitManager;
     @Autowired private ProjectReleaseManager releaseManager;
     @Autowired private ProjectExchangeManager exchangeManager;
-    @Autowired private ProjectImportPlanManager importPlans;
+    @Autowired private ProjectImportSessionManager importSessions;
     @Autowired private ProjectImportManager importManager;
     @Autowired private ProjectRestoreManager restoreManager;
+    @Autowired private ProjectGitSyncManager syncManager;
 
-    @Operation(summary = "预览固定提交的全项目开发态恢复", description = "同项目FULL DRAFT原键恢复，列出新增、修改、移除和保护诊断，不写项目内容")
+    @Operation(summary = "明确停止后续手动Git同步", description = "保留已完成引用和未知结果证据，不回滚、不重放原步骤；后续操作需新预检")
+    @PostMapping("/{applicationId}/operations/{operationId}/sync-abandonments")
+    @WrapUpResponseBody
+    public JSONObject abandonManualSync(@PathVariable String applicationId, @PathVariable String operationId,
+                                       @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.abandonManualGitSync(applicationId, operationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "预览固定开发提交或发布版本的研发态恢复", description = "sourceCommitId与versionId严格二选一；发布版本先转换为同项目草稿，列出增改删和保护诊断，不写项目内容")
     @PostMapping("/{applicationId}/restore-plans")
     @WrapUpResponseBody
     public JSONObject restorePlan(@PathVariable String applicationId, @RequestBody JSONObject body,
                                   HttpServletRequest request) throws Exception {
-        if (body == null || !body.keySet().equals(java.util.Set.of("sourceCommitId"))
-                || !(body.get("sourceCommitId") instanceof String commitId) || !commitId.matches("[0-9a-f]{40}")) {
-            throw GitConfigValidator.error("invalid_request");
-        }
-        return restoreManager.plan(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
+        if (body != null && body.keySet().equals(java.util.Set.of("sourceCommitId"))
+                && body.get("sourceCommitId") instanceof String commitId && commitId.matches("[0-9a-f]{40}"))
+            return restoreManager.plan(applicationId, commitId, SessionDataUtils.assertGetSessionUser(request));
+        if (body != null && body.keySet().equals(java.util.Set.of("versionId"))
+                && body.get("versionId") instanceof String versionId && versionId.matches("[A-Za-z0-9_-]{22}"))
+            return restoreManager.planRelease(applicationId, versionId, SessionDataUtils.assertGetSessionUser(request));
+        throw GitConfigValidator.error("invalid_request");
     }
 
     @Operation(summary = "执行冻结的全项目开发态恢复", description = "原键开发内容、代数、确切恢复产物和回执同事务提交，随后创建向前Git提交，不执行发布或物理DDL")
@@ -126,18 +137,67 @@ public class ApplicationVersionController extends BaseController {
         return exchangeManager.upload(applicationId, file.getBytes(), SessionDataUtils.assertGetSessionUser(request));
     }
 
-    @Operation(summary = "预览增量导入计划", description = "选择源内容、目标目录及资源绑定，不覆盖整个项目")
-    @PostMapping("/{applicationId}/import-plans")
+    @Operation(summary = "冻结模块导入持久会话", description = "仅保存完整来源与选择，不写草稿、元数据或物理DDL")
+    @PostMapping("/{applicationId}/import-sessions")
     @WrapUpResponseBody
-    public JSONObject importPlan(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) {
-        return importPlans.plan(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    public JSONObject createImportSession(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.create(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
     }
 
-    @Operation(summary = "执行冻结的增量导入计划", description = "写入草稿，替换主键和明确的引用；不执行发布或物理DDL")
-    @PostMapping("/{applicationId}/imports")
+    @Operation(summary = "查询本人模块导入会话", description = "可按原创建幂等键核对未知结果")
+    @GetMapping("/{applicationId}/import-sessions")
     @WrapUpResponseBody
-    public JSONObject importPackage(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
-        return importManager.execute(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    public JSONArray importSessions(@PathVariable String applicationId, @RequestParam(required = false) String idempotencyKey, HttpServletRequest request) {
+        return importSessions.list(applicationId, idempotencyKey, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "恢复冻结来源及模块导入阶段")
+    @GetMapping("/{applicationId}/import-sessions/{sessionId}")
+    @WrapUpResponseBody
+    public JSONObject importSession(@PathVariable String applicationId, @PathVariable String sessionId, HttpServletRequest request) {
+        return importSessions.get(applicationId, sessionId, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "预览逐来源数据库映射及真实设计草稿计划")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/design-plans")
+    @WrapUpResponseBody
+    public JSONObject importDesignPlan(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.designPlan(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "写入真实共享表草稿与设计文档", description = "不执行物理DDL或工件发布，等待用户正常发布及同步元数据")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/designs")
+    @WrapUpResponseBody
+    public JSONObject importDesign(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.design(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "只读核验物理数据库与元数据后持久记录证据")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/verifications")
+    @WrapUpResponseBody
+    public JSONObject verifyImport(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.verify(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "预览已核验数据库绑定后的依赖草稿导入计划")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/import-plans")
+    @WrapUpResponseBody
+    public JSONObject importPlan(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.importPlan(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "执行冻结的模块草稿导入", description = "页面及API只写草稿、流程只写0；不发布或执行物理DDL")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/imports")
+    @WrapUpResponseBody
+    public JSONObject importPackage(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) throws Exception {
+        return importSessions.execute(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "放弃已核对的模块导入会话", description = "不回滚已写设计或用户发布的DDL；未知原操作必须先核对，不允许换键绕过")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/abandon")
+    @WrapUpResponseBody
+    public JSONObject abandonImport(@PathVariable String applicationId, @PathVariable String sessionId, @RequestBody JSONObject body, HttpServletRequest request) {
+        return importSessions.abandon(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
     }
 
     @Operation(summary = "按原幂等键查询操作", description = "请求超时后核对原结果，不重新执行")
@@ -155,6 +215,14 @@ public class ApplicationVersionController extends BaseController {
         return operationManager.getOperation(applicationId, operationId, SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "停止自动Git操作的后续动作", description = "适用于保存、发布及已落库恢复；保留已完成或未知的提交/ref/tag、草稿与原证据，终态ABANDONED，不撤销或标为同步成功")
+    @PostMapping("/{applicationId}/operations/{operationId}/abandon")
+    @WrapUpResponseBody
+    public JSONObject abandonGitSync(@PathVariable String applicationId, @PathVariable String operationId,
+                                            @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.abandonGitSync(applicationId, operationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
     @Operation(summary = "核对并重试原操作", description = "核验冻结包与Git证据，只继续确切缺项")
     @PostMapping("/{applicationId}/operations/{operationId}/retries")
     @WrapUpResponseBody
@@ -167,6 +235,7 @@ public class ApplicationVersionController extends BaseController {
         if (original.getType() == ApplicationVersionOperation.Type.RELEASE) return releaseManager.retry(applicationId, operationId, user);
         if (original.getType() == ApplicationVersionOperation.Type.IMPORT) return importManager.retry(applicationId, operationId, user);
         if (original.getType() == ApplicationVersionOperation.Type.RESTORE) return restoreManager.retry(applicationId, operationId, user);
+        if (original.getType() == ApplicationVersionOperation.Type.GIT_SYNC) return syncManager.retry(applicationId, operationId, user);
         throw GitConfigValidator.error("invalid_request");
     }
 

@@ -49,6 +49,12 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
 
     @Override
     public JSONObject plan(String appId, JSONObject body, UserInfo user) {
+        if (body == null || !(body.get("uploadId") instanceof String uploadId)) throw error("input");
+        return planArchive(appId, body, exchange.uploadedArchive(appId, uploadId, user), user);
+    }
+
+    @Override
+    public JSONObject planArchive(String appId, JSONObject body, ProjectArchivePackage uploaded, UserInfo user) {
         ApplicationInfo app = authorized(appId, user);
         if (body == null || !body.keySet().equals(FIELDS) || !(body.get("uploadId") instanceof String uploadId)
                 || !(body.get("selection") instanceof JSONObject selection) || !(body.get("moduleBindings") instanceof JSONArray moduleChoices)
@@ -56,7 +62,6 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 || body.get("targetDirectoryId") != null && !(body.get("targetDirectoryId") instanceof String)) throw error("input");
         long revision = revision(body.get("expectedRevision")), generation = revision(body.get("expectedGeneration"));
         if (app.getProjectRevision() != revision || app.getGeneration() != generation) throw error("stale");
-        ProjectArchivePackage uploaded = exchange.uploadedArchive(appId, uploadId, user);
         ProjectArchivePackage archive = snapshots.selectArchive(uploaded, selection(uploaded, selection), user.getUserCode());
         List<TypedKey> selected = archive.manifest().getJSONArray("objects").stream().map(value -> {
             JSONObject row = (JSONObject) value; return TypedKey.of(row.getJSONObject("objectKey").getString("kind"), row.getJSONObject("sourceKey"));
@@ -65,14 +70,22 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected, shadows);
         Map<TypedKey, List<ProjectImportDefinition>> definitions = group(candidates);
         Map<TypedKey, String> requiredResources = new LinkedHashMap<>();
+        Map<TypedKey, String> requiredProjects = new LinkedHashMap<>();
         for (ProjectImportDefinition definition : candidates) if (!ProjectImportDraftSource.context(definition)) {
             SnapshotDefinition nativeRow = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if (RESOURCES.contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); String access = ProjectSnapshotReferences.requiredResourceAccess(nativeRow, reference);
                 requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");
+            } else if (Set.of("page", "api", "flow", "role").contains(reference.kind())) {
+                TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey());
+                if (!definitions.containsKey(key)) requiredProjects.put(key, "R");
             }
         }
-        Set<TypedKey> choiceSources = new HashSet<>(definitions.keySet()); choiceSources.addAll(requiredResources.keySet());
+        for (ProjectArchiveIO.DecodedDefinition row : ProjectArchiveIO.decodeDefinitions(uploaded)) {
+            if ("service".equals(row.objectKey().getString("kind")) && "D".equals(row.body().getString("serviceType")))
+                requiredResources.putIfAbsent(TypedKey.of("service", row.sourceKey()), "R");
+        }
+        Set<TypedKey> choiceSources = new HashSet<>(definitions.keySet()); choiceSources.addAll(requiredResources.keySet()); choiceSources.addAll(requiredProjects.keySet());
         Map<TypedKey, Choice> choices = new LinkedHashMap<>();
         choices(moduleChoices, choiceSources, true, choices); choices(resourceChoices, choiceSources, false, choices);
         Set<TypedKey> confirmed = requestedKeys(confirmations, selected);
@@ -118,12 +131,17 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             }
         }
         for (TypedKey key : writes) if (!targetKeys.containsKey(key)) targetKeys.put(key, composite(key, definitions.get(key).get(0).body(), appId, targetKeys));
-        for (TypedKey key : choices.keySet()) if (!writes.contains(key) && !requiredResources.containsKey(key)) throw error("binding_conflict");
+        for (TypedKey key : choices.keySet()) if (!writes.contains(key) && !requiredResources.containsKey(key) && !requiredProjects.containsKey(key)) throw error("binding_conflict");
         List<Binding> provisional = new ArrayList<>();
         for (TypedKey key : writes) provisional.add(new Binding(key, targetKeys.get(key), bound.contains(key) ? "EXISTING" : "NEW", "W", bound.contains(key) ? "0".repeat(64) : null, versions(choices.get(key))));
         for (Map.Entry<TypedKey, String> resource : requiredResources.entrySet()) {
             TypedKey key = resource.getKey(); Choice choice = choices.get(key);
+            if ("service".equals(key.kind()) && choice == null) throw error("binding_conflict");
             provisional.add(new Binding(key, choice == null ? key : choice.target(), "external-file".equals(key.kind()) ? "EXTERNAL_FILE" : "RESOURCE", resource.getValue(), "0".repeat(64), versions(choice)));
+        }
+        for (TypedKey key : requiredProjects.keySet()) {
+            Choice choice = choices.get(key);
+            if (choice != null) provisional.add(new Binding(key, choice.target(), "EXISTING", "R", "0".repeat(64), versions(choice)));
         }
         ProjectImportBindingVerifier sourceVerifier = ProjectImportDraftSource.withSourceEvidence(archive, selected, shadows, verifier);
         Map<TypedKey, BindingProof> proofs = sourceVerifier.proveBindings(app, user, candidates, provisional);
@@ -291,7 +309,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         if (!body.keySet().equals(Set.of("mode", "nodeIds", "objectKeys")) || !(body.get("mode") instanceof String mode)
                 || !Set.of("ALL", "SELECTED").contains(mode) || !(body.get("nodeIds") instanceof JSONArray nodes) || !(body.get("objectKeys") instanceof JSONArray objects)
                 || nodes.stream().anyMatch(value -> !(value instanceof String)) || objects.stream().anyMatch(value -> !(value instanceof JSONObject))) throw error("input");
-        return new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.valueOf(archive.manifest().getString("snapshotType")), ProjectSnapshotRequest.SelectionMode.valueOf(mode), nodes.toJavaList(String.class), objects.toJavaList(JSONObject.class));
+        return new ProjectSnapshotRequest("DRAFT".equals(archive.manifest().getString("snapshotType")) ? ProjectSnapshotRequest.SnapshotType.CURRENT : ProjectSnapshotRequest.SnapshotType.RELEASE, ProjectSnapshotRequest.SelectionMode.valueOf(mode), nodes.toJavaList(String.class), objects.toJavaList(JSONObject.class));
     }
     private static ObjectException error(String key) { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_plan." + key)); }
 }

@@ -40,10 +40,12 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     @Autowired private ProjectVersionArtifactManager artifacts;
     @Autowired private ApplicationVersionOperationManager operations;
     @Autowired private GitRepoManager repositories;
+    @Autowired private ProjectReleaseManager releases;
+    @Autowired private ReleasedDraftProjection releasedDraftProjection;
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> REQUIRED = Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision");
     private final Map<String, RestorePlan> plans = new LinkedHashMap<>();
-    private record RestorePlan(String owner, JSONObject facts, FrozenPlan applyPlan, long expiry, long bytes) { }
+    private record RestorePlan(String owner, JSONObject facts, FrozenPlan applyPlan, ProjectArchivePackage releasedArchive, long expiry, long bytes) { }
     private record FailureReason(String code, String detail) { }
     private static final Set<String> BLOCKED_REASONS = Set.of("APPLICATION_UNAVAILABLE", "PROTECTION_REVISION_CHANGED",
             "ORIGINAL_KEY_OCCUPIED", "PROTECTION_CONTENT_CHANGED", "PLAN_INVALID", "TARGET_CHANGED", "TARGET_CONTENT_CHANGED",
@@ -61,28 +63,55 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         ApplicationInfo before = application(appId, user);
         ProjectArchivePackage source = ProjectArchiveIO.readTree(repositories.readCommit(before, sourceCommitId));
         assertArchive(before, source);
+        return preparePlan(before, source, null, JSONObject.of("sourceType", "DRAFT", "sourceCommitId", sourceCommitId,
+                "sourceContentDigest", source.manifest().getString("contentDigest")), user);
+    }
+
+    @Override
+    public JSONObject planRelease(String appId, String versionId, UserInfo user) throws Exception {
+        if (versionId == null || !versionId.matches("[A-Za-z0-9_-]{22}")) throw error("input");
+        ApplicationInfo before = application(appId, user);
+        JSONObject version = releases.get(appId, versionId, user);
+        ProjectArchivePackage released = releases.getReleasedArchive(appId, versionId, user);
+        sha(version.getString("commitId"), false); sha(version.getString("tagObjectId"), false);
+        if (!versionId.equals(version.getString("versionId")) || !"RELEASED".equals(version.getString("state"))
+                || version.getString("tagName") == null || version.getString("tagName").isBlank()
+                || !Objects.equals(version.getString("contentDigest"), released.manifest().getString("contentDigest"))) throw error("archive_invalid");
+        JSONObject proof = JSONObject.of("sourceType", "RELEASE", "sourceVersionId", versionId, "sourceTagName", version.getString("tagName"),
+                "sourceTagObjectId", version.getString("tagObjectId"), "sourceCommitId", version.getString("commitId"),
+                "sourceContentDigest", released.manifest().getString("contentDigest"));
+        return preparePlan(before, null, released, proof, user);
+    }
+
+    private JSONObject preparePlan(ApplicationInfo before, ProjectArchivePackage source, ProjectArchivePackage released,
+                                   JSONObject proof, UserInfo user) throws Exception {
+        String appId = before.getApplicationId();
         ProjectArchivePackage protection = snapshots.capture(appId, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                 ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), user);
         ApplicationInfo current = application(appId, user);
         assertSameState(before, current);
         assertArchive(current, protection);
         if (!current.getProjectRevision().toString().equals(protection.manifest().getString("captureRevision"))) throw error("stale_plan");
+        if (released != null) source = releasedDraftProjection.project(current, released, protection);
+        assertArchive(current, source);
         FrozenPlan prepared = applyManager.prepare(appId, source, protection, user);
         if (!prepared.expectedProjectIdentity().equals(current.getProjectIdentity()) || !prepared.expectedProjectRevision().equals(current.getProjectRevision())
                 || !prepared.expectedGeneration().equals(current.getGeneration())) throw error("stale_plan");
-        JSONObject config = config(current); String branch = config.getString("developmentBranch");
-        JSONObject local = repositories.getRepositoryStatus(current, branch), remote = repositories.getRemoteStatus(current);
+        JSONObject config = config(current); String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
+        JSONObject local = repositories.getRepositoryStatus(current, branch);
+        JSONObject remote = config.getBooleanValue("enabled") ? repositories.getRemoteStatus(current) : new JSONObject();
         JSONObject facts = JSONObject.of("planId", UuidOpt.getUuidAsString22(), "applicationId", appId, "topUnit", current.getTopUnit(),
                 "projectIdentity", current.getProjectIdentity(), "expectedRevision", current.getProjectRevision().toString(), "expectedGeneration", current.getGeneration().toString(),
                 "configRevision", current.getGitConfigRevision().toString(), "repositoryKey", repositories.repositoryKey(current), "branch", branch,
                 "enabled", config.getBooleanValue("enabled"), "expectedHead", local.get("head"), "expectedRemoteHead", remote.get("developmentHead"),
-                "sourceCommitId", sourceCommitId, "contentDigest", source.manifest().getString("contentDigest"),
+                "contentDigest", source.manifest().getString("contentDigest"), "projectedContentDigest", source.manifest().getString("contentDigest"),
                 "protectionContentDigest", protection.manifest().getString("contentDigest"), "restorePlan", prepared.toFacts());
+        facts.putAll(proof);
         sha(facts.getString("expectedHead"), true); sha(facts.getString("expectedRemoteHead"), true);
         assertFrozen(application(appId, user), facts, true, null);
         String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(facts)); facts.put("fingerprint", fingerprint);
         long expiry = System.currentTimeMillis() + TTL;
-        remember(new RestorePlan(user.getUserCode(), facts, prepared, expiry, bytes(source) + bytes(protection)));
+        remember(new RestorePlan(user.getUserCode(), facts, prepared, released, expiry, bytes(source) + bytes(protection) + (released == null ? 0 : bytes(released))));
         JSONObject view = copy(facts); view.remove("topUnit"); view.remove("restorePlan"); view.remove("expectedRemoteHead");
         view.put("expiresAt", new Date(expiry)); view.put("canExecute", true);
         JSONObject counts = new JSONObject();
@@ -109,11 +138,12 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         return repositories.withRepositoryLock(app, () -> {
             ApplicationInfo current = application(appId, user); assertFrozen(current, plan.facts(), true, null);
             assertHeads(current, plan.facts());
-            JSONObject input = copy(plan.facts()); input.put("note", "Project restore from " + input.getString("sourceCommitId"));
+            JSONObject input = copy(plan.facts()); input.put("note", "Project restore from " + ("RELEASE".equals(input.getString("sourceType"))
+                    ? input.getString("sourceTagName") + " (" + input.getString("sourceCommitId") + ")" : input.getString("sourceCommitId")));
             OperationBeginResult begin = operations.begin(appId, ApplicationVersionOperation.Type.RESTORE, command.getString("idempotencyKey"), requestFingerprint,
                     command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
             if (!begin.created()) return operations.getOperation(appId, begin.operation().getOperationId(), user);
-            return run(appId, begin.operation(), plan.applyPlan().sourceArchive(), plan.applyPlan().protectionArchive(), user);
+            return run(appId, begin.operation(), plan.applyPlan().sourceArchive(), plan.applyPlan().protectionArchive(), plan.releasedArchive(), user);
         });
     }
 
@@ -121,7 +151,8 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     public JSONObject retry(String appId, String operationId, UserInfo user) throws Exception {
         ApplicationVersionOperation original = operations.getInternal(appId, operationId, user);
         if (original.getType() != ApplicationVersionOperation.Type.RESTORE) throw error("operation_type");
-        if (original.getState() == ApplicationVersionOperation.State.SUCCEEDED) return operations.getOperation(appId, operationId, user);
+        if (Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(original.getState()))
+            return operations.getOperation(appId, operationId, user);
         if (original.getState() == ApplicationVersionOperation.State.RUNNING || !Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY,
                 ApplicationVersionOperation.Phase.DB_APPLIED, ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.BRANCH_PUSHED,
                 ApplicationVersionOperation.Phase.REMOTE_VERIFIED).contains(original.getPhase())) throw error("review_required");
@@ -132,11 +163,12 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
             try {
                 operation = operations.getInternal(appId, operationId, user);
                 assertFrozen(application(appId, user), operation.getFrozenInputJson(), operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY, operation);
-                ProjectArchivePackage source = null, protection = null;
+                ProjectArchivePackage source = null, protection = null, released = null;
                 if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
                     stage = "READ_RETRY_ARTIFACTS";
                     source = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
                     protection = artifacts.read(operation.getProtectionArtifactKey(), operation.getFrozenInputJson().getString("protectionContentDigest"));
+                    released = releaseArtifact(operation); verifySourceProof(operation, source, released);
                     frozen(operation, source, protection); assertHeads(app, operation.getFrozenInputJson());
                 } else {
                     stage = "VERIFY_RETRY_EVIDENCE";
@@ -145,7 +177,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 }
                 stage = "RETRY_JOURNAL";
                 operation = operations.retry(appId, operationId, operation.getPhase(), user);
-                return run(appId, operation, source, protection, user);
+                return run(appId, operation, source, protection, released, user);
             } catch (Exception failure) {
                 logFailure(appId, operation, stage, failure);
                 throw failure;
@@ -153,16 +185,20 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         });
     }
 
-    private JSONObject run(String appId, ApplicationVersionOperation operation, ProjectArchivePackage source, ProjectArchivePackage protection, UserInfo user) throws Exception {
+    private JSONObject run(String appId, ApplicationVersionOperation operation, ProjectArchivePackage source, ProjectArchivePackage protection,
+                           ProjectArchivePackage released, UserInfo user) throws Exception {
         String stage = "PREPARE_ARTIFACTS";
         try {
             JSONObject input = operation.getFrozenInputJson();
             if (operation.getPhase() == ApplicationVersionOperation.Phase.PREPARED) {
                 frozen(operation, source, protection);
+                verifySourceProof(operation, source, released);
+                JSONObject evidence = new JSONObject();
+                if (released != null) evidence.put("releaseArtifactKey", artifacts.write(operation.getOperationId(), "restore-release", released));
                 String sourceKey = artifacts.write(operation.getOperationId(), "restore-source", source);
                 String protectionKey = artifacts.write(operation.getOperationId(), "protection", protection);
                 operation = operations.recordPhase(appId, operation.getOperationId(), operation.getPhase(), ApplicationVersionOperation.Phase.ARTIFACT_READY,
-                        new JSONObject(), sourceKey, protectionKey, source.manifest().getString("contentDigest"), user);
+                        evidence, sourceKey, protectionKey, source.manifest().getString("contentDigest"), user);
             }
             if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
                 stage = "VERIFY_PRE_APPLY_STATE";
@@ -170,6 +206,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 stage = "READ_FROZEN_ARTIFACTS";
                 source = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
                 protection = artifacts.read(operation.getProtectionArtifactKey(), input.getString("protectionContentDigest"));
+                verifySourceProof(operation, source, releaseArtifact(operation));
                 stage = "APPLY_DATABASE";
                 applyManager.apply(appId, frozen(operation, source, protection).withOperationId(operation.getOperationId()), user);
                 stage = "READ_DATABASE_RECEIPT";
@@ -208,8 +245,17 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
                 }
             }
             stage = "COMPLETE_OPERATION";
-            operations.markSucceeded(appId, operation.getOperationId(), operation.getPhase(), JSONObject.of("commitId", commitId, "sourceCommitId", input.getString("sourceCommitId"),
-                    "restoreContentDigest", applied.manifest().getString("contentDigest"), "syncStatus", input.getBooleanValue("enabled") ? "REMOTE_VERIFIED" : "LOCAL_ONLY"), user);
+            JSONObject result = JSONObject.of("commitId", commitId, "sourceCommitId", input.getString("sourceCommitId"),
+                    "sourceType", input.getString("sourceType"), "sourceContentDigest", input.getString("projectedContentDigest"),
+                    "projectedContentDigest", input.getString("projectedContentDigest"),
+                    "restoreContentDigest", applied.manifest().getString("contentDigest"), "syncStatus", input.getBooleanValue("enabled") ? "REMOTE_VERIFIED" : "LOCAL_ONLY");
+            if ("RELEASE".equals(input.getString("sourceType"))) {
+                // Apply's immutable source receipt names the DRAFT projection; the selected
+                // RELEASE archive is a separate fact and must never replace that receipt.
+                result.put("releaseSourceContentDigest", input.getString("sourceContentDigest"));
+                for (String field : List.of("sourceVersionId", "sourceTagName", "sourceTagObjectId")) result.put(field, input.get(field));
+            }
+            operations.markSucceeded(appId, operation.getOperationId(), operation.getPhase(), result, user);
         } catch (Exception failure) {
             logFailure(appId, operation, stage, failure);
             FailureReason reason = failureReason(failure);
@@ -295,6 +341,33 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
         return stored;
     }
 
+    private ProjectArchivePackage releaseArtifact(ApplicationVersionOperation operation) throws Exception {
+        if (!"RELEASE".equals(operation.getFrozenInputJson().getString("sourceType"))) return null;
+        String key = operation.getCheckpointJson().getString("releaseArtifactKey");
+        if (!("operations/" + operation.getOperationId() + "/restore-release.zip").equals(key)) throw error("review_required");
+        return artifacts.read(key, operation.getFrozenInputJson().getString("sourceContentDigest"));
+    }
+
+    private static void verifySourceProof(ApplicationVersionOperation operation, ProjectArchivePackage source,
+                                          ProjectArchivePackage released) {
+        JSONObject input = operation.getFrozenInputJson();
+        if (!Objects.equals(input.getString("projectedContentDigest"), source.manifest().getString("contentDigest"))) throw error("review_required");
+        if ("DRAFT".equals(input.getString("sourceType"))) {
+            if (released != null || !Objects.equals(input.getString("sourceContentDigest"), input.getString("projectedContentDigest"))) throw error("review_required");
+            return;
+        }
+        if (!"RELEASE".equals(input.getString("sourceType")) || released == null
+                || input.getString("sourceVersionId") == null || !input.getString("sourceVersionId").matches("[A-Za-z0-9_-]{22}")
+                || input.getString("sourceTagName") == null || input.getString("sourceTagName").isBlank()) throw error("review_required");
+        sha(input.getString("sourceCommitId"), false); sha(input.getString("sourceTagObjectId"), false);
+        ProjectArchiveIO.validate(released); JSONObject manifest = released.manifest();
+        if (!"RELEASE".equals(manifest.getString("snapshotType")) || !"FULL".equals(manifest.getString("packageScope"))
+                || !Objects.equals(operation.getApplicationId(), manifest.getString("sourceApplicationId"))
+                || !Objects.equals(operation.getTopUnit(), manifest.getString("sourceTopUnit"))
+                || !Objects.equals(operation.getProjectIdentity(), manifest.getString("sourceProjectIdentity"))
+                || !Objects.equals(input.getString("sourceContentDigest"), manifest.getString("contentDigest"))) throw error("review_required");
+    }
+
     private FrozenPlan frozen(ApplicationVersionOperation operation, ProjectArchivePackage source, ProjectArchivePackage protection) {
         JSONObject input = operation.getFrozenInputJson(); if (input == null || source == null || protection == null) throw error("review_required");
         FrozenPlan plan = FrozenPlan.fromFacts(input.getJSONObject("restorePlan"), source, protection);
@@ -310,13 +383,14 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
     }
     private void assertHeads(ApplicationInfo app, JSONObject input) throws Exception {
         if (!Objects.equals(input.get("expectedHead"), repositories.getRepositoryStatus(app, input.getString("branch")).get("head"))) throw error("head_changed");
-        if (!Objects.equals(input.get("expectedRemoteHead"), repositories.getRemoteStatus(app).get("developmentHead"))) throw error("remote_head_changed");
+        if (input.getBooleanValue("enabled")
+                && !Objects.equals(input.get("expectedRemoteHead"), repositories.getRemoteStatus(app).get("developmentHead"))) throw error("remote_head_changed");
     }
     private void assertFrozen(ApplicationInfo app, JSONObject input, boolean beforeApply, ApplicationVersionOperation operation) {
         String expectedGeneration = beforeApply ? input == null ? null : input.getString("expectedGeneration") : operation == null || operation.getResultJson() == null ? null : operation.getResultJson().getString("appliedGeneration");
         if (input == null || !app.getApplicationId().equals(input.getString("applicationId")) || !app.getTopUnit().equals(input.getString("topUnit")) || !app.getProjectIdentity().equals(input.getString("projectIdentity"))
                 || !app.getGitConfigRevision().toString().equals(input.getString("configRevision")) || !repositories.repositoryKey(app).equals(input.getString("repositoryKey"))
-                || !app.getGeneration().toString().equals(expectedGeneration) || !config(app).getString("developmentBranch").equals(input.getString("branch"))
+                || !app.getGeneration().toString().equals(expectedGeneration) || !GitConfigValidator.DEVELOPMENT_BRANCH.equals(input.getString("branch"))
                 || config(app).getBooleanValue("enabled") != input.getBooleanValue("enabled") || beforeApply && !app.getProjectRevision().toString().equals(input.getString("expectedRevision"))) throw error("stale_plan");
     }
     private void assertSameState(ApplicationInfo before, ApplicationInfo after) {

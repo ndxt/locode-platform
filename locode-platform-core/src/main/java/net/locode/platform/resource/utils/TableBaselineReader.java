@@ -25,10 +25,18 @@ public final class TableBaselineReader {
     /** Table presence and kind for a single table: "T", "V", or null when absent. */
     public static String tableType(Connection connection, String schema, String table) throws SQLException {
         try (ResultSet rs = connection.getMetaData().getTables(connection.getCatalog(), schema, table, new String[]{"TABLE", "VIEW"})) {
-            // H2 2.3.x reports plain tables as BASE TABLE; anything that is not a view is a table.
-            if (rs.next()) return "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE")) ? "V" : "T";
+            if (rs.next()) return tableType(rs.getString("TABLE_TYPE"));
         }
         return null;
+    }
+
+    /** JDBC table kinds and the canonical domain kinds; unknown kinds are not ordinary tables. */
+    public static String tableType(String nativeType) {
+        return switch (TableStructureState.key(nativeType)) {
+            case "T", "TABLE", "BASE TABLE" -> "T";
+            case "V", "VIEW" -> "V";
+            default -> throw new IllegalArgumentException("Unsupported native table type");
+        };
     }
 
     /** JDBC visibility alone is not proof of absence; permission errors preserve metadata. */

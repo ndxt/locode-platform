@@ -35,8 +35,8 @@ BEGIN
         UNIQUE KEY uk_operation_idempotency (TOP_UNIT, APPLICATION_ID, IDEMPOTENCY_KEY),
         KEY idx_operation_project_state (TOP_UNIT, APPLICATION_ID, OPERATION_STATE, CREATE_TIME),
         CONSTRAINT ck_operation_revision CHECK (EXPECTED_REVISION >= 0 AND EXPECTED_GENERATION >= 0),
-        CONSTRAINT ck_operation_type CHECK (OPERATION_TYPE IN ('SNAPSHOT','RESTORE','RELEASE','IMPORT')),
-        CONSTRAINT ck_operation_state CHECK (OPERATION_STATE IN ('RUNNING','NEEDS_REVIEW','FAILED','SUCCEEDED')),
+        CONSTRAINT ck_operation_type CHECK (OPERATION_TYPE IN ('SNAPSHOT','RESTORE','RELEASE','IMPORT','GIT_SYNC')),
+        CONSTRAINT ck_operation_state CHECK (OPERATION_STATE IN ('RUNNING','NEEDS_REVIEW','FAILED','SUCCEEDED','ABANDONED')),
         CONSTRAINT ck_operation_phase CHECK (OPERATION_PHASE IN ('PREPARED','ARTIFACT_READY','DB_APPLIED','LOCAL_COMMITTED','TAG_CREATED','BRANCH_PUSHED','TAG_PUSHED','REMOTE_VERIFIED','COMPLETED'))
     ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 
@@ -111,8 +111,8 @@ BEGIN
                 '[[:space:]`()]+','')),'_ascii',''),'_utf8mb4',''),'_utf8','')
             <> CASE tables.constraint_name
                 WHEN 'ck_operation_revision' THEN 'expected_revision>=0andexpected_generation>=0'
-                WHEN 'ck_operation_type' THEN 'operation_typein''snapshot'',''restore'',''release'',''import'''
-                WHEN 'ck_operation_state' THEN 'operation_statein''running'',''needs_review'',''failed'',''succeeded'''
+                WHEN 'ck_operation_type' THEN 'operation_typein''snapshot'',''restore'',''release'',''import'',''git_sync'''
+                WHEN 'ck_operation_state' THEN 'operation_statein''running'',''needs_review'',''failed'',''succeeded'',''abandoned'''
                 WHEN 'ck_operation_phase' THEN 'operation_phasein''prepared'',''artifact_ready'',''db_applied'',''local_committed'',''tag_created'',''branch_pushed'',''tag_pushed'',''remote_verified'',''completed'''
                 ELSE '' END) THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='S05 conflicting operation check expressions';
@@ -122,7 +122,7 @@ BEGIN
         OR IDEMPOTENCY_KEY NOT REGEXP '^[!-~]{1,64}$' OR REQUEST_FINGERPRINT NOT REGEXP '^[0-9a-f]{64}$'
         OR (CONTENT_DIGEST IS NOT NULL AND CONTENT_DIGEST NOT REGEXP '^[0-9a-f]{64}$')
         OR (EXPECTED_HEAD IS NOT NULL AND EXPECTED_HEAD NOT REGEXP '^([0-9a-f]{40}|[0-9a-f]{64})$')
-        OR OPERATION_TYPE NOT IN ('SNAPSHOT','RESTORE','RELEASE','IMPORT') OR OPERATION_STATE NOT IN ('RUNNING','NEEDS_REVIEW','FAILED','SUCCEEDED')
+        OR OPERATION_TYPE NOT IN ('SNAPSHOT','RESTORE','RELEASE','IMPORT','GIT_SYNC') OR OPERATION_STATE NOT IN ('RUNNING','NEEDS_REVIEW','FAILED','SUCCEEDED','ABANDONED')
         OR OPERATION_PHASE NOT IN ('PREPARED','ARTIFACT_READY','DB_APPLIED','LOCAL_COMMITTED','TAG_CREATED','BRANCH_PUSHED','TAG_PUSHED','REMOTE_VERIFIED','COMPLETED')
         OR (FROZEN_INPUT_JSON IS NOT NULL AND NOT JSON_VALID(FROZEN_INPUT_JSON))
         OR (CHECKPOINT_JSON IS NOT NULL AND NOT JSON_VALID(CHECKPOINT_JSON)) OR (RESULT_JSON IS NOT NULL AND NOT JSON_VALID(RESULT_JSON))) THEN

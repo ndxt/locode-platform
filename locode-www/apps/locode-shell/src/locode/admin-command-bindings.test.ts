@@ -410,9 +410,6 @@ describe('createLocodeAdminCommandBindings', () => {
       expectedConfigRevision: '9007199254740993',
       enabled: true,
       repositoryUrl: 'https://git.example/group/repo.git',
-      developmentBranch: 'development',
-      releaseBranch: 'release',
-      tagPrefix: 'v',
       authorName: 'Locode',
       authorEmail: 'locode@example.com',
       credentialAction: 'REPLACE',
@@ -451,6 +448,15 @@ describe('createLocodeAdminCommandBindings', () => {
         credentialAction: 'KEEP',
       }),
     ).toThrow('不能同时提交');
+    for (const field of ['developmentBranch', 'releaseBranch', 'tagPrefix']) {
+      expect(() =>
+        bindings[APP_SETTINGS_GIT_COMMAND_IDS.saveConfig]!({
+          applicationId: 'app/1',
+          ...config,
+          [field]: 'custom',
+        }),
+      ).toThrow();
+    }
     expect(request).not.toHaveBeenCalled();
   });
 

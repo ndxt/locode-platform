@@ -332,7 +332,7 @@
     "theVersionOperationIsUnfinishedCheckAndFinishItBeforeReloading": "版本操作尚未结束，请先核对原操作并完成处理后重新加载",
     "gitComparisonRequiresTwoCompleteCommitIds": "Git 比较只接受两个完整提交",
     "theProjectZipSizeDoesNotMeetTheRequirements": "项目ZIP包大小不符合要求",
-    "restorePreflightAcceptsOnlyTheSourceCommit": "恢复预检只接受来源提交",
+    "restorePreflightAcceptsOnlyTheSourceCommit": "恢复预检只接受一个来源提交或发布版本",
     "theOriginalOperationRecordIsMissing": "没有原操作记录",
     "theOriginalOperationCannotBeRetriedCheckItFirst": "原操作不可重试，请先核对",
     "theHostCannotFreezeTheWorkspaceForASafeImport": "当前宿主尚未提供安全导入的工作区冻结能力",
@@ -493,6 +493,9 @@
     "recoveryRemoteUnavailable": "远端目录或正文尚未核验，请查看本地副本，或使用下方恢复入口重新载入。",
     "recoveryRemoteReady": "远端目录和受影响正文已核验。先备份本地内容和原同步任务，再采用远端版本。",
     "recoveryGenerationRequired": "本地项目版本基线不可用。请在同步恢复中选择本地副本或当前远端恢复。",
+    "versionTrackingScopeRequired": "项目、租户或当前用户身份尚未就绪，请重新打开工作区后核对版本操作。",
+    "versionOperationUnavailable": "版本操作不存在或不属于当前项目身份及原用户。",
+    "versionTrackingUnavailableHelp": "服务端明确表示当前身份或环境无法核对这条原操作。可结束当前本地跟踪，并保留原记录；原操作仍须在原身份和环境中核对，此提示不表示操作失败或未提交。",
     "recoveryLocalUnavailable": "没有可用本地正文，文件可能尚未下载；本地版本暂不可用于恢复。",
     "recoveryRemoteAbsent": "远端目录中已无此文件，无法从远端恢复正文；可查看本地副本或清理残留记录。"
   }

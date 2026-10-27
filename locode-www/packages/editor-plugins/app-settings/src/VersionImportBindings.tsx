@@ -161,7 +161,7 @@ export function importBindingChoices(
 ) {
   const selected = selectedVersionObjectTokens(source, selection);
   return importBindingSources(source).flatMap((row) => {
-    if (row.source.kind === 'service' && row.serviceType === 'D' && !selected.has(row.token))
+    if (!(row.source.kind === 'service' && row.serviceType === 'D') && !selected.has(row.token))
       return [];
     const draft = drafts[row.token];
     if (!draft) return [];
@@ -196,9 +196,7 @@ export function missingDatabaseMappings(
   source: VersionRecord,
   targets: VersionRecord | undefined,
   drafts: ImportBindingDrafts,
-  selection: VersionSelection,
 ) {
-  const selected = selectedVersionObjectTokens(source, selection);
   const allowed = new Set(
     versionRows(targets?.resources ?? [])
       .filter((row) => row.kind === 'service' && row.serviceType === 'D')
@@ -208,7 +206,6 @@ export function missingDatabaseMappings(
     (row) =>
       row.source.kind === 'service' &&
       row.serviceType === 'D' &&
-      selected.has(row.token) &&
       !allowed.has(drafts[row.token]?.target.serviceId ?? ''),
   );
 }
@@ -217,15 +214,21 @@ export function VersionImportBindings({
   targets,
   value,
   onChange,
+  selection,
 }: {
   source: VersionRecord;
   targets: VersionRecord | undefined;
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
+  selection: VersionSelection;
 }) {
   useCurrentLocale();
+  const selected = selectedVersionObjectTokens(source, selection);
   const sources = importBindingSources(source).filter(
-    (row) => row.source.kind !== 'service' || row.serviceType !== 'D',
+    (row) =>
+      selected.has(row.token) &&
+      !['table', 'relation'].includes(row.source.kind) &&
+      (row.source.kind !== 'service' || row.serviceType !== 'D'),
   );
   const options = versionRows(targets?.resources ?? []);
   const update = (row: BindingSource, draft?: ImportBindingDraft) => {
@@ -407,18 +410,15 @@ export function VersionDatabaseMappings({
   targets,
   value,
   onChange,
-  selection,
 }: {
   source: VersionRecord;
   targets: VersionRecord | undefined;
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
-  selection: VersionSelection;
 }) {
   useCurrentLocale();
-  const selected = selectedVersionObjectTokens(source, selection);
   const databases = importBindingSources(source).filter(
-    (row) => row.source.kind === 'service' && row.serviceType === 'D' && selected.has(row.token),
+    (row) => row.source.kind === 'service' && row.serviceType === 'D',
   );
   if (!databases.length) return null;
   const options = versionRows(targets?.resources ?? []).filter(
@@ -426,7 +426,9 @@ export function VersionDatabaseMappings({
   );
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      <strong>{i18n.t('bindings.databaseMappings', { ns: 'pluginAppSettings' })}</strong>
+      <strong>
+        {i18n.t('bindings.databaseMappings', { ns: 'pluginAppSettings' })} ({databases.length})
+      </strong>
       <p className="version-help">
         {i18n.t('bindings.databaseMappingHelp', { ns: 'pluginAppSettings' })}
       </p>

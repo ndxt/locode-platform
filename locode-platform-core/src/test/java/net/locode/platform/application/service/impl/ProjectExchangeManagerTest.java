@@ -61,6 +61,10 @@ class ProjectExchangeManagerTest {
             Assertions.assertFalse(row.containsKey("serviceProperties"));
             Assertions.assertFalse(row.containsKey("password"));
             Assertions.assertFalse(row.toJSONString().contains("not-for-preview"));
+            Assertions.assertEquals(1, uploaded.getIntValue("databaseCount"));
+            Assertions.assertEquals(1, uploaded.getJSONObject("counts").getIntValue("databases"));
+            Assertions.assertEquals("service", uploaded.getJSONArray("databases").getJSONObject(0).getString("serviceId"));
+            Assertions.assertFalse(uploaded.getJSONArray("databases").toJSONString().contains("not-for-preview"));
             Assertions.assertEquals(archive.manifest(), manager.uploadedArchive("app", uploaded.getString("uploadId"), user).manifest());
         }
     }
@@ -97,6 +101,9 @@ class ProjectExchangeManagerTest {
             Assertions.assertEquals(plan.getString("contentDigest"), downloaded.manifest().getString("contentDigest"));
             Assertions.assertEquals("3", downloaded.manifest().getString("captureRevision"));
             Assertions.assertTrue(new String(downloaded.files().get("业务/类别/类别.page.json"), java.nio.charset.StandardCharsets.UTF_8).contains("\n"));
+            Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(downloaded).stream()
+                    .anyMatch(value -> "table".equals(value.objectKey().getString("kind")) && "DRAFT".equals(value.state())));
+            Mockito.verify(snapshots).capture(Mockito.eq("app"), Mockito.argThat(request -> request.snapshotType() == ProjectSnapshotRequest.SnapshotType.CURRENT), Mockito.same(user));
             Mockito.verifyNoInteractions(releases);
         }
     }

@@ -100,6 +100,20 @@ class ProjectImportBindingVerifierH2Test {
     }
 
     @Test
+    void packageExternalPageBindingRequiresExplicitExistingAuthorizedNativeTarget() {
+        jdbc.update("insert into F_PAGE_DRAFT (PAGE_ID,APPLICATION_ID,TOP_UNIT,PAGE_DEFINITION) values ('target-page','B','tenant','{}'),('foreign-page','C','tenant','{}')");
+        Binding bound = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-external")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "EXISTING", "R", DIGEST, Map.of());
+        BindingProof proof = verifier.proveAuthorized(application(), List.of(), List.of(bound)).get(bound.source());
+        Assertions.assertTrue(proof.existing(), "Actual target must exist"); Assertions.assertTrue(proof.authorized(), "Actual tenant and application must authorize the target"); Assertions.assertTrue(proof.compatible(), "Only the explicit existing target is compatible without a packaged source definition");
+        Binding foreign = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "foreign-page")), "EXISTING", "R", DIGEST, Map.of());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(foreign)).get(bound.source()).authorized());
+        Binding missing = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "missing-page")), "EXISTING", "R", DIGEST, Map.of());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(missing)).get(bound.source()).existing());
+        Binding invented = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "new-page")), "NEW", "W", null, Map.of());
+        Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(invented)).get(bound.source()).compatible());
+    }
+
+    @Test
     void actualProjectIsRereadAndAuthorizationUsesActualTenantAndIdentity() {
         ApplicationInfo expected = application(); UserInfo user = new UserInfo(); user.setUserCode("developer");
         try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {

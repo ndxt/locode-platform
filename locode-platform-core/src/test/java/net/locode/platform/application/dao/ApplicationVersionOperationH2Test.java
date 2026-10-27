@@ -180,7 +180,7 @@ class ApplicationVersionOperationH2Test {
         if (type == ApplicationVersion.class) {
             jdbc.execute("create unique index uk_version_label on F_APPLICATION_VERSION(TOP_UNIT,APPLICATION_ID,VERSION_LABEL)");
             jdbc.execute("create unique index uk_version_operation on F_APPLICATION_VERSION(OPERATION_ID)");
-            jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(REPOSITORY_KEY,TAG_NAME)");
+            jdbc.execute("create unique index uk_version_tag on F_APPLICATION_VERSION(PROJECT_IDENTITY,TAG_NAME)");
         }
     }
 

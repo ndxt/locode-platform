@@ -1,6 +1,9 @@
 import { shellText, shellError } from './i18n';
 import { metadataConflictFamily } from './workspace-sync-conflicts';
-import { isUnchangedProjectVersionReceipt } from './project-version-receipt';
+import {
+  isProjectImportDesignReceipt,
+  isUnchangedProjectVersionReceipt,
+} from './project-version-receipt';
 import {
   equivalentGatewayDocuments,
   equivalentJson,
@@ -9098,6 +9101,27 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               );
             // No native content or epoch changed. Preserve clean tabs and cache,
             // and release the real maintenance guard without adopting a new epoch.
+            return result;
+          }
+          if (isProjectImportDesignReceipt(result, expectedGeneration, expectedRevision)) {
+            const snapshot = await this.workspaceSyncClient.getSnapshot();
+            if (
+              snapshot.generation !== expectedGeneration ||
+              snapshot.projectRevision !== result.appliedRevision
+            )
+              throw shellError(() =>
+                shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
+              );
+            const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
+              notify: false,
+            });
+            if (!applied)
+              throw shellError(() =>
+                shellText('messages.projectTreeReplacementFailedReloadTheWorkspace'),
+              );
+            await onReplaced();
+            outbox.adoptRecoveryRevision(snapshot.revision);
+            this.notifyWorkspace(projectId, { recycleChanged: true });
             return result;
           }
           if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))

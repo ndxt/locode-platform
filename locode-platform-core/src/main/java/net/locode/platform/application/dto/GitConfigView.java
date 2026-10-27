@@ -14,9 +14,6 @@ public class GitConfigView implements Serializable {
     private boolean enabled;
     private String repositoryUrl;
     private String authType;
-    private String developmentBranch;
-    private String releaseBranch;
-    private String tagPrefix;
     private String authorName;
     private String authorEmail;
     private boolean hasCredential;

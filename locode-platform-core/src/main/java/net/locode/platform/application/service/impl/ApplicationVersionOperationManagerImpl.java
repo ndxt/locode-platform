@@ -36,10 +36,11 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         "authorization", "cookie", "secret", "privatekey", "apikey", "gitconfig", "credentialkey", "serverpath", "absolutepath", "filepath", "artifactpath", "storagepath");
     private static final Set<String> SAFE_EVIDENCE = Set.of("commitId", "localCommitId", "tagName", "tagObjectId", "branch", "branchRef", "branchHead", "tagRef", "tagHead",
         "remoteCommitId", "remoteHead", "remoteRefs", "remoteVerified", "appliedRevision", "appliedGeneration", "generation", "counts", "versionId", "dbApplied",
-        "syncStatus", "pushStatus", "noChange", "restoreContentDigest");
+        "syncStatus", "pushStatus", "noChange", "restoreContentDigest", "gitSyncAbandoned", "abandonedAt", "abandonedBy", "synchronizedRefs", "manualSyncAbandoned");
     private static final Set<String> SAFE_RESULT = Set.of("operationId", "operationType", "state", "phase", "dbApplied", "commitId", "localCommitId", "tagName", "tagObjectId",
         "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
-        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "changed", "restoreContentDigest");
+        "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "changed", "restoreContentDigest", "sourceType", "sourceTagName", "sourceTagObjectId",
+        "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest", "stage", "sessionId", "expectedRevision", "expectedGeneration", "projectRevision", "synchronizedRefs", "skippedRefs");
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -54,7 +55,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
     public OperationBeginResult beginInTransaction(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
             String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
         if (!TransactionSynchronizationManager.isActualTransactionActive()) throw invalid("domain_transaction_required");
-        if (type != ApplicationVersionOperation.Type.RELEASE) throw invalid("phase_conflict");
+        if (type != ApplicationVersionOperation.Type.RELEASE && type != ApplicationVersionOperation.Type.IMPORT) throw invalid("phase_conflict");
         return beginIntent(appId, type, key, fingerprint, expectedRevision, expectedGeneration, frozenInput, user);
     }
 
@@ -166,14 +167,22 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
 
     private ApplicationVersionOperation complete(ApplicationVersionOperation operation, ApplicationVersionOperation.Phase expected, JSONObject result, UserInfo user) {
         boolean permitted = switch (operation.getType()) {
+            case GIT_SYNC -> expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
             case IMPORT -> expected == ApplicationVersionOperation.Phase.DB_APPLIED;
-            case RELEASE -> expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
+            case RELEASE -> expected == ApplicationVersionOperation.Phase.TAG_CREATED
+                    || expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
             case SNAPSHOT -> expected == ApplicationVersionOperation.Phase.LOCAL_COMMITTED || expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
             case RESTORE -> expected == ApplicationVersionOperation.Phase.DB_APPLIED || expected == ApplicationVersionOperation.Phase.LOCAL_COMMITTED || expected == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
         };
         if (operation.getState() != ApplicationVersionOperation.State.RUNNING || !permitted) throw invalid("phase_conflict");
         JSONObject receipt = safeCopy(result, 256 << 10);
         if (receipt == null || receipt.isEmpty()) throw invalid("input");
+        if (operation.getType() == ApplicationVersionOperation.Type.RELEASE && expected == ApplicationVersionOperation.Phase.TAG_CREATED) {
+            JSONObject repository = operation.getFrozenInputJson() == null ? null : operation.getFrozenInputJson().getJSONObject("repository");
+            if (repository == null || !Boolean.FALSE.equals(repository.get("enabled"))
+                    || !Boolean.FALSE.equals(receipt.get("remoteVerified")) || !"LOCAL_ONLY".equals(receipt.getString("syncStatus")))
+                throw invalid("phase_conflict");
+        }
         operation.setResultJson(append(operation.getResultJson(), receipt));
         operation.setOperationState(ApplicationVersionOperation.State.SUCCEEDED.name()); operation.setOperationPhase(ApplicationVersionOperation.Phase.COMPLETED.name());
         operation.setErrorCode(null); operation.setErrorDetail(null); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
@@ -189,7 +198,8 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
     }
     private ApplicationVersionOperation markAttention(String appId, String id, ApplicationVersionOperation.Phase expected, ApplicationVersionOperation.State next, String code, String detail, UserInfo user) {
         ApplicationVersionOperation operation = locked(appId, id, expected, user); ApplicationVersionOperation.State previous = operation.getState();
-        if (previous == ApplicationVersionOperation.State.SUCCEEDED || code == null || !code.matches("[A-Za-z0-9_.-]{1,64}")) throw invalid("phase_conflict");
+        if (Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(previous)
+                || code == null || !code.matches("[A-Za-z0-9_.-]{1,64}")) throw invalid("phase_conflict");
         validateDetail(detail); operation.setOperationState(next.name()); operation.setErrorCode(code); operation.setErrorDetail(detail);
         save(operation, previous, expected, user); return operation;
     }
@@ -200,6 +210,58 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         if (!Set.of(ApplicationVersionOperation.State.FAILED, ApplicationVersionOperation.State.NEEDS_REVIEW).contains(previous)) throw invalid("phase_conflict");
         operation.setOperationState(ApplicationVersionOperation.State.RUNNING.name()); operation.setErrorCode(null); operation.setErrorDetail(null);
         save(operation, previous, expected, user); return operation;
+    }
+
+    /** A journal-only terminal decision. It never calls a repository or mutates the applied project. */
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public JSONObject abandonGitSync(String appId, String id, JSONObject command, UserInfo user) {
+        if (command == null || !command.keySet().equals(Set.of("expectedState", "expectedPhase", "confirmStopGitSync"))
+                || !Boolean.TRUE.equals(command.get("confirmStopGitSync")) || !(command.get("expectedState") instanceof String state)
+                || !Set.of("FAILED", "NEEDS_REVIEW").contains(state) || !(command.get("expectedPhase") instanceof String phase)
+                || !Set.of("ARTIFACT_READY", "DB_APPLIED", "LOCAL_COMMITTED", "TAG_CREATED", "BRANCH_PUSHED", "TAG_PUSHED", "REMOTE_VERIFIED").contains(phase)) throw invalid("input");
+        ApplicationVersionOperation.Phase expected = ApplicationVersionOperation.Phase.valueOf(phase);
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (!automaticGitSyncCanStop(operation)) throw invalid("phase_conflict");
+        if (operation.getState() == ApplicationVersionOperation.State.ABANDONED) {
+            if (operation.getCheckpointJson() == null || !operation.getCheckpointJson().getBooleanValue("gitSyncAbandoned")
+                    || !state.equals(operation.getCheckpointJson().getString("abandonedFromState"))) throw invalid("phase_conflict");
+            return view(operation);
+        }
+        if (!state.equals(operation.getOperationState())) throw invalid("phase_conflict");
+        ApplicationVersionOperation.State previous = operation.getState();
+        JSONObject checkpoint = operation.getCheckpointJson() == null ? new JSONObject() : copy(operation.getCheckpointJson());
+        String archiveField = ProjectRestoreAppliedArchiveSupport.ARCHIVE_FIELD;
+        Object appliedArchive = checkpoint.remove(archiveField);
+        checkpoint = append(checkpoint, JSONObject.of("gitSyncAbandoned", true,
+                "abandonedAt", new Date(), "abandonedBy", user.getUserCode(), "abandonedFromState", state));
+        // Stopping future writes must remain possible when the frozen result itself needs review.
+        // Preserve the exact opaque evidence without decoding or repairing it.
+        if (appliedArchive != null) checkpoint.put(archiveField, appliedArchive);
+        operation.setCheckpointJson(checkpoint);
+        operation.setOperationState(ApplicationVersionOperation.State.ABANDONED.name());
+        // Keep the last verified phase, immutable result, errors and all commit/ref/remote evidence.
+        save(operation, previous, expected, user); return view(operation);
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public JSONObject abandonManualGitSync(String appId, String id, JSONObject command, UserInfo user) {
+        if (command == null || !command.keySet().equals(Set.of("expectedState", "expectedPhase", "confirmStopSync"))
+                || !Boolean.TRUE.equals(command.get("confirmStopSync")) || !(command.get("expectedState") instanceof String state)
+                || !Set.of("FAILED", "NEEDS_REVIEW").contains(state) || !(command.get("expectedPhase") instanceof String phase)
+                || !Set.of("PREPARED", "REMOTE_VERIFIED").contains(phase)) throw invalid("input");
+        ApplicationVersionOperation.Phase expected = ApplicationVersionOperation.Phase.valueOf(phase);
+        ApplicationVersionOperation operation = locked(appId, id, expected, user);
+        if (operation.getType() != ApplicationVersionOperation.Type.GIT_SYNC) throw invalid("phase_conflict");
+        if (operation.getState() == ApplicationVersionOperation.State.ABANDONED) {
+            if (!state.equals(operation.getCheckpointJson().getString("abandonedFromState"))) throw invalid("phase_conflict");
+            return view(operation);
+        }
+        if (!state.equals(operation.getOperationState())) throw invalid("phase_conflict");
+        ApplicationVersionOperation.State previous = operation.getState();
+        operation.setCheckpointJson(append(operation.getCheckpointJson(), JSONObject.of("manualSyncAbandoned", true,
+                "abandonedFromState", state, "abandonedAt", new Date().getTime(), "abandonedBy", user.getUserCode())));
+        operation.setOperationState(ApplicationVersionOperation.State.ABANDONED.name());
+        save(operation, previous, expected, user); return view(operation);
     }
 
     @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -224,6 +286,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
             return type == ApplicationVersionOperation.Type.RESTORE && from == ApplicationVersionOperation.Phase.DB_APPLIED;
         if (from == to) return true; // Append more evidence at the same verified stage.
         return switch (type) {
+            case GIT_SYNC -> from == ApplicationVersionOperation.Phase.PREPARED && to == ApplicationVersionOperation.Phase.REMOTE_VERIFIED;
             case IMPORT -> from == ApplicationVersionOperation.Phase.PREPARED && to == ApplicationVersionOperation.Phase.ARTIFACT_READY;
             case SNAPSHOT -> edge(from, to, ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY,
                 ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.BRANCH_PUSHED, ApplicationVersionOperation.Phase.REMOTE_VERIFIED);
@@ -283,8 +346,8 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         if (depth > 64) throw invalid("input");
         if (value instanceof Map<?, ?> object) for (Map.Entry<?, ?> entry : object.entrySet()) {
             String key = String.valueOf(entry.getKey()); if (FORBIDDEN.contains(key.replace("_", "").replace("-", "").toLowerCase(java.util.Locale.ROOT))) throw invalid("unsafe_input");
-            if ("repositoryUrl".equals(key) && entry.getValue() != null) {
-                try { URI uri = URI.create(entry.getValue().toString()); if (!Set.of("http", "https").contains(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) throw invalid("unsafe_input"); }
+            if ("repositoryUrl".equals(key) && entry.getValue() != null && !"".equals(entry.getValue())) {
+                try { URI uri = URI.create(entry.getValue().toString()); if (!("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) || uri.getHost() == null || uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null) throw invalid("unsafe_input"); }
                 catch (IllegalArgumentException error) { throw invalid("unsafe_input"); }
             }
             assertSafe(entry.getValue(), depth + 1);
@@ -320,13 +383,35 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
                 "phase", operation.getOperationPhase(), "dbApplied", evidence.getBooleanValue("dbApplied"), "canRetry", Set.of("FAILED", "NEEDS_REVIEW").contains(operation.getOperationState()),
                 "expectedRevision", String.valueOf(operation.getExpectedRevision()), "expectedGeneration", String.valueOf(operation.getExpectedGeneration()),
                 "contentDigest", operation.getContentDigest(), "createTime", operation.getCreateTime(), "lastUpdateTime", operation.getLastUpdateTime(), "checkpoint", evidence, "result", result);
-        for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "appliedGeneration", "generation")) {
+        for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "appliedGeneration", "generation", "stage", "sessionId",
+                "sourceType", "sourceTagName", "sourceTagObjectId", "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest")) {
             if (result.containsKey(field)) view.put(field, result.get(field)); else if (evidence.containsKey(field)) view.put(field, evidence.get(field));
         }
         if (evidence.getBooleanValue("dbApplied") && result.get("changed") instanceof Boolean) view.put("changed", result.get("changed"));
-        if (operation.getType() == ApplicationVersionOperation.Type.RESTORE && evidence.getBooleanValue("dbApplied")
-                && operation.getState() != ApplicationVersionOperation.State.SUCCEEDED) view.put("syncStatus", "DB_APPLIED_GIT_PENDING");
+        boolean restoreApplied = operation.getType() == ApplicationVersionOperation.Type.RESTORE && evidence.getBooleanValue("dbApplied");
+        view.put("canAbandonManualSync", operation.getType() == ApplicationVersionOperation.Type.GIT_SYNC
+                && Set.of(ApplicationVersionOperation.State.FAILED, ApplicationVersionOperation.State.NEEDS_REVIEW).contains(operation.getState()));
+        view.put("canAbandonGitSync", automaticGitSyncCanStop(operation)
+                && Set.of(ApplicationVersionOperation.State.FAILED, ApplicationVersionOperation.State.NEEDS_REVIEW).contains(operation.getState()));
+        if (operation.getState() == ApplicationVersionOperation.State.ABANDONED && evidence.getBooleanValue("gitSyncAbandoned")) view.put("syncStatus", "GIT_SYNC_ABANDONED");
+        else if (restoreApplied && operation.getState() != ApplicationVersionOperation.State.SUCCEEDED) view.put("syncStatus", "DB_APPLIED_GIT_PENDING");
         if (operation.getErrorCode() != null) view.put("error", JSONObject.of("code", operation.getErrorCode(), "detail", operation.getErrorDetail())); return view;
+    }
+    private static boolean automaticGitSyncCanStop(ApplicationVersionOperation operation) {
+        boolean dbApplied = operation.getCheckpointJson() != null && operation.getCheckpointJson().getBooleanValue("dbApplied");
+        return switch (operation.getType()) {
+            case SNAPSHOT -> !dbApplied && Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY,
+                    ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.BRANCH_PUSHED,
+                    ApplicationVersionOperation.Phase.REMOTE_VERIFIED).contains(operation.getPhase());
+            case RELEASE -> !dbApplied && Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY,
+                    ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.TAG_CREATED,
+                    ApplicationVersionOperation.Phase.BRANCH_PUSHED, ApplicationVersionOperation.Phase.TAG_PUSHED,
+                    ApplicationVersionOperation.Phase.REMOTE_VERIFIED).contains(operation.getPhase());
+            case RESTORE -> dbApplied && Set.of(ApplicationVersionOperation.Phase.DB_APPLIED,
+                    ApplicationVersionOperation.Phase.LOCAL_COMMITTED, ApplicationVersionOperation.Phase.BRANCH_PUSHED,
+                    ApplicationVersionOperation.Phase.REMOTE_VERIFIED).contains(operation.getPhase());
+            default -> false;
+        };
     }
     private static JSONObject publicFields(JSONObject value, Set<String> fields) {
         JSONObject result = new JSONObject(); if (value != null) for (String field : fields) if (value.containsKey(field)) result.put(field, copyValue(value.get(field))); return result;

@@ -1,0 +1,210 @@
+package net.locode.platform.application.service.impl;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.*;
+import net.locode.platform.application.dto.ProjectArchivePackage;
+import net.locode.platform.application.dto.ProjectSnapshotRequest;
+import net.locode.platform.application.po.ApplicationImportSession;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationVersionOperation;
+import net.locode.platform.application.service.*;
+import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.resource.dao.TableStructDao;
+import net.locode.platform.resource.service.MetaDataManager;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.mockito.AdditionalAnswers;
+import org.mockito.Mockito;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/** Real platform transactions, durable source ZIP, session CAS, write gate and operation journal. */
+class ProjectImportSessionStagesH2Test {
+    @TempDir Path storage;
+
+    @Test
+    void completeNoTableSessionUsesTheExistingFrozenImportAndReturnsOnlyOriginalReceiptOnReplay() throws Exception {
+        Environment env = new Environment(storage); env.wireImport();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject source = env.manager.create("app", env.create("full-session"), env.base.user); String id = source.getString("sessionId");
+            JSONObject design = env.manager.designPlan("app", id, env.designPlan(source), env.base.user);
+            Assertions.assertEquals("METADATA_VERIFIED", env.manager.design("app", id, env.write(design, "full-design"), env.base.user).getString("state"));
+            JSONObject plan = env.manager.importPlan("app", id, JSONObject.of("moduleBindings", new JSONArray(), "resourceBindings", new JSONArray(),
+                    "confirmedUpdateKeys", new JSONArray(), "expectedRevision", "3", "expectedGeneration", "7"), env.base.user);
+            Assertions.assertTrue(plan.getBooleanValue("canExecute"));
+            JSONObject command = env.write(plan, "full-import"), completed = env.manager.execute("app", id, command, env.base.user);
+            Assertions.assertEquals("COMPLETED", completed.getString("state")); Assertions.assertEquals("SUCCEEDED", completed.getJSONObject("operation").getString("state"));
+            Assertions.assertFalse(completed.getJSONObject("operation").getBooleanValue("changed"));
+            JSONObject replay = env.manager.execute("app", id, command, env.base.user);
+            Assertions.assertEquals(completed.getJSONObject("operation").getString("operationId"), replay.getJSONObject("operation").getString("operationId"));
+            Assertions.assertEquals(2, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            env.base.assertCounters(3, 7); Assertions.assertEquals(0, env.base.designCount()); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    @Test
+    void noTableDesignReceiptRecoveryDoesNotReplayDomainWritesAndCanBeAbandonedAfterRestart() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject session = env.manager.create("app", env.create("create-key"), env.base.user);
+            String id = session.getString("sessionId"); JSONObject plan = env.manager.designPlan("app", id, env.designPlan(session), env.base.user);
+            // Lose only success acknowledgement after the domain/session/DB_APPLIED transaction committed.
+            Mockito.doThrow(new IllegalStateException("Synthetic receipt interruption"))
+                    .doAnswer(call -> env.realOperations.markSucceeded(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4)))
+                    .when(env.operations).markSucceeded(Mockito.eq("app"), Mockito.anyString(), Mockito.eq(ApplicationVersionOperation.Phase.DB_APPLIED), Mockito.any(), Mockito.any());
+            JSONObject interrupted = env.manager.design("app", id, env.write(plan, "design-key"), env.base.user);
+            JSONObject operation = interrupted.getJSONObject("operation"); String operationId = operation.getString("operationId");
+            Assertions.assertEquals("METADATA_VERIFIED", interrupted.getString("state")); Assertions.assertEquals("NEEDS_REVIEW", operation.getString("state"));
+            Assertions.assertTrue(operation.getBooleanValue("dbApplied")); Assertions.assertFalse(operation.getBooleanValue("changed"));
+            Assertions.assertEquals("IMPORT_DESIGN", operation.getString("stage")); Assertions.assertEquals("7", operation.getString("appliedGeneration"));
+            String committedSessionRevision = interrupted.getString("sessionRevision");
+            env.base.assertCounters(3L, 7L); Assertions.assertEquals(0, env.base.designCount());
+            // A new manager has no upload or in-memory plan cache to depend on.
+            ProjectImportSessionManagerImpl restarted = env.manager();
+            Mockito.when(env.exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenThrow(new IllegalStateException("Upload expired"));
+            JSONObject recovered = restarted.retryDesign("app", operationId, env.base.user);
+            Assertions.assertEquals("SUCCEEDED", recovered.getJSONObject("operation").getString("state"));
+            Assertions.assertEquals(committedSessionRevision, recovered.getString("sessionRevision"));
+            Assertions.assertEquals(1, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Mockito.verifyNoInteractions(env.drafts, env.metadata);
+            JSONObject verified = restarted.verify("app", id, JSONObject.of("idempotencyKey", "verify-key"), env.base.user);
+            Assertions.assertEquals("METADATA_VERIFIED", verified.getString("state"));
+            JSONObject abandoned = restarted.abandon("app", id, JSONObject.of("expectedSessionRevision", verified.getString("sessionRevision")), env.base.user);
+            Assertions.assertEquals("ABANDONED", abandoned.getString("state")); Assertions.assertTrue(abandoned.getBooleanValue("abandonmentVerified"));
+            Assertions.assertEquals(operationId, abandoned.getString("abandonedOperationId"));
+            Assertions.assertEquals("ABANDONED", restarted.create("app", env.create("create-key"), env.base.user).getString("state"), "Original creation key is resolved before consulting an expired upload");
+            env.base.assertCounters(3L, 7L); Assertions.assertEquals(0, env.base.designCount());
+        }
+    }
+
+    @Test
+    void abandonLocksTheOriginalOperationBeforeRetryCanChangeItsState() throws Exception {
+        Environment env = new Environment(storage); String id, operationId, revision;
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject session = env.manager.create("app", env.create("race"), env.base.user); id = session.getString("sessionId");
+            env.manager.designPlan("app", id, env.designPlan(session), env.base.user);
+            operationId = env.base.transaction.execute(status -> {
+                var accepted = env.realOperations.beginInTransaction("app", ApplicationVersionOperation.Type.IMPORT, "race-original", "b".repeat(64), "3", "7",
+                        JSONObject.of("sessionId", id, "stage", "IMPORT_DESIGN", "designPlan", env.sessions.getObjectById(id).getPlanJson().getJSONObject("design")), env.base.user);
+                ApplicationImportSession row = env.sessions.lock(id); row.getContextJson().put("activeOperationId", accepted.operation().getOperationId()); row.getContextJson().put("activeStage", "IMPORT_DESIGN"); env.sessions.advance(row, row.getSessionRevision()); return accepted.operation().getOperationId();
+            });
+            env.base.jdbc.update("update F_APPLICATION_VERSION_OPERATION set OPERATION_STATE='FAILED' where OPERATION_ID=?", operationId);
+            revision = env.manager.get("app", id, env.base.user).getString("sessionRevision");
+        }
+        CountDownLatch locked = new CountDownLatch(1), retryReached = new CountDownLatch(1), continueAbandon = new CountDownLatch(1); ApplicationVersionOperationDao observed = Mockito.spy(env.journal);
+        Mockito.doAnswer(call -> {
+            ApplicationVersionOperation original = (ApplicationVersionOperation) call.callRealMethod();
+            locked.countDown(); if (!continueAbandon.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Test latch timed out"); return original;
+        }).when(observed).findForUpdate(operationId);
+        Mockito.doAnswer(call -> { retryReached.countDown(); return env.realOperations.retry(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)); })
+                .when(env.operations).retry(Mockito.eq("app"), Mockito.eq(operationId), Mockito.eq(ApplicationVersionOperation.Phase.PREPARED), Mockito.any());
+        ReflectionTestUtils.setField(env.manager, "operationDao", observed);
+        var workers = Executors.newFixedThreadPool(2);
+        try {
+            var abandon = workers.submit(() -> { try (var security = Mockito.mockStatic(SecurityMetadata.class)) { return env.manager.abandon("app", id, JSONObject.of("expectedSessionRevision", revision), env.base.user); } });
+            Assertions.assertTrue(locked.await(5, TimeUnit.SECONDS));
+            var retry = workers.submit(() -> { try (var security = Mockito.mockStatic(SecurityMetadata.class)) { return env.manager.retryDesign("app", operationId, env.base.user); } });
+            Assertions.assertTrue(retryReached.await(5, TimeUnit.SECONDS));
+            Assertions.assertThrows(TimeoutException.class, () -> retry.get(200, TimeUnit.MILLISECONDS), "Retry must wait for the same original operation row held by abandon");
+            continueAbandon.countDown(); Assertions.assertEquals("ABANDONED", abandon.get(5, TimeUnit.SECONDS).getString("state"));
+            JSONObject result = retry.get(5, TimeUnit.SECONDS);
+            Assertions.assertEquals("ABANDONED", result.getString("state")); Assertions.assertFalse(result.getJSONObject("operation").getBooleanValue("dbApplied"));
+            env.base.assertCounters(3, 7); Assertions.assertEquals(0, env.base.designCount()); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        } finally { continueAbandon.countDown(); workers.shutdownNow(); }
+    }
+
+    @Test
+    void unknownOriginalOperationBlocksAbandonAndNewSessionIntentUntilOriginalRecovery() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject first = env.manager.create("app", env.create("first"), env.base.user), second = env.manager.create("app", env.create("second"), env.base.user);
+            JSONObject firstPlan = env.manager.designPlan("app", first.getString("sessionId"), env.designPlan(first), env.base.user);
+            JSONObject secondPlan = env.manager.designPlan("app", second.getString("sessionId"), env.designPlan(second), env.base.user);
+            String operationId = env.base.transaction.execute(status -> {
+                var accepted = env.realOperations.beginInTransaction("app", ApplicationVersionOperation.Type.IMPORT, "unknown-stage", "a".repeat(64), "3", "7",
+                        JSONObject.of("sessionId", first.getString("sessionId"), "stage", "IMPORT_DESIGN", "designPlan", env.sessions.getObjectById(first.getString("sessionId")).getPlanJson().getJSONObject("design")), env.base.user);
+                ApplicationImportSession row = env.sessions.lock(first.getString("sessionId")); row.getContextJson().put("activeOperationId", accepted.operation().getOperationId()); row.getContextJson().put("activeStage", "IMPORT_DESIGN");
+                Assertions.assertEquals(1, env.sessions.advance(row, row.getSessionRevision())); return accepted.operation().getOperationId();
+            });
+            env.base.jdbc.update("update F_APPLICATION_VERSION_OPERATION set OPERATION_STATE='NEEDS_REVIEW' where OPERATION_ID=?", operationId);
+            JSONObject pending = env.manager.get("app", first.getString("sessionId"), env.base.user);
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.abandon("app", first.getString("sessionId"), JSONObject.of("expectedSessionRevision", pending.getString("sessionRevision")), env.base.user));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.design("app", second.getString("sessionId"), env.write(secondPlan, "new-key-bypass"), env.base.user));
+            Assertions.assertEquals(1, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            JSONObject recovered = env.manager.retryDesign("app", operationId, env.base.user);
+            Assertions.assertEquals("SUCCEEDED", recovered.getJSONObject("operation").getString("state"));
+            Assertions.assertEquals("SOURCE_FROZEN", env.manager.get("app", second.getString("sessionId"), env.base.user).getString("state"));
+            env.base.assertCounters(3L, 7L); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    private static final class Environment {
+        final ProjectWriteGateManagerH2Test.Environment base = new ProjectWriteGateManagerH2Test.Environment();
+        final ApplicationImportSessionDao sessions = new ApplicationImportSessionDao();
+        final ApplicationVersionOperationDao journal = new ApplicationVersionOperationDao();
+        final ProjectExchangeManager exchange = Mockito.mock(ProjectExchangeManager.class);
+        final TableStructDao drafts = Mockito.mock(TableStructDao.class);
+        final MetaDataManager metadata = Mockito.mock(MetaDataManager.class);
+        final ApplicationVersionOperationManager realOperations, operations;
+        final ProjectVersionArtifactManager artifacts;
+        final ProjectImportSessionManagerImpl manager;
+        Environment(Path storage) throws Exception {
+            ProjectWriteGateManagerH2Test.schema(base.jdbc, ApplicationImportSession.class); ProjectWriteGateManagerH2Test.schema(base.jdbc, ApplicationVersionOperation.class);
+            base.jdbc.execute("create unique index UK_SESSION_CREATION on F_APPLICATION_IMPORT_SESSION(APPLICATION_ID,PROJECT_IDENTITY,CREATOR,IDEMPOTENCY_KEY)");
+            base.jdbc.execute("create unique index UK_JOURNAL_KEY on F_APPLICATION_VERSION_OPERATION(TOP_UNIT,APPLICATION_ID,IDEMPOTENCY_KEY)");
+            sessions.setDataSource(base.applications.getDataSource()); journal.setDataSource(base.applications.getDataSource());
+            ApplicationVersionOperationManagerImpl journalManager = new ApplicationVersionOperationManagerImpl(); ReflectionTestUtils.setField(journalManager, "applicationInfoDao", base.applications); ReflectionTestUtils.setField(journalManager, "operationDao", journal);
+            ProxyFactory proxy = new ProxyFactory(journalManager); proxy.setInterfaces(ApplicationVersionOperationManager.class); proxy.addAdvice(new TransactionInterceptor(base.transactions, new AnnotationTransactionAttributeSource()));
+            realOperations = (ApplicationVersionOperationManager) proxy.getProxy(); operations = Mockito.mock(ApplicationVersionOperationManager.class, AdditionalAnswers.delegatesTo(realOperations));
+            ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig appConfig = new ApplicationProperties.AppConfig(); appConfig.setRepoDir(storage.toString()); properties.setApp(appConfig); artifacts = new ProjectVersionArtifactManagerImpl(properties);
+            ApplicationInfo source = new ApplicationInfo(); source.setApplicationId("source"); source.setTopUnit("tenant"); source.setProjectIdentity("S".repeat(22)); source.setProjectRevision(1L);
+            var definition = new SnapshotDefinition("application", JSONObject.of("applicationId", "source"), "CURRENT", null, null, "PROJECT", JSONObject.of("applicationId", "source", "appName", "source", "topUnit", "tenant"));
+            ProjectArchivePackage archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(source, new JSONObject(), List.of(definition), new JSONArray()), new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
+            Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenReturn(archive); manager = manager();
+        }
+        ProjectImportSessionManagerImpl manager() {
+            ProjectImportSessionManagerImpl value = new ProjectImportSessionManagerImpl();
+            ReflectionTestUtils.setField(value, "sessions", sessions); ReflectionTestUtils.setField(value, "operationDao", journal); ReflectionTestUtils.setField(value, "applications", base.applications);
+            ReflectionTestUtils.setField(value, "operations", operations); ReflectionTestUtils.setField(value, "transactions", base.transactions); ReflectionTestUtils.setField(value, "gate", base.gate);
+            ReflectionTestUtils.setField(value, "workspace", base.workspace); ReflectionTestUtils.setField(value, "artifacts", artifacts); ReflectionTestUtils.setField(value, "exchange", exchange);
+            ReflectionTestUtils.setField(value, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(value, "drafts", drafts); ReflectionTestUtils.setField(value, "metadata", metadata); return value;
+        }
+        void wireImport() {
+            ProjectImportMappingManager mappings = Mockito.mock(ProjectImportMappingManager.class); ProjectImportNativeTargetLoader targets = Mockito.mock(ProjectImportNativeTargetLoader.class);
+            ProjectImportBindingVerifier verifier = Mockito.mock(ProjectImportBindingVerifier.class);
+            Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenReturn(Map.of());
+            Mockito.when(verifier.lockForImport(Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenReturn(verifier);
+            ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", base.applications);
+            ProjectImportPlanManagerImpl plans = new ProjectImportPlanManagerImpl(); ReflectionTestUtils.setField(plans, "applications", base.applications);
+            ReflectionTestUtils.setField(plans, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(plans, "mappings", mappings);
+            ReflectionTestUtils.setField(plans, "targets", targets); ReflectionTestUtils.setField(plans, "verifier", verifier); ReflectionTestUtils.setField(plans, "references", references);
+            ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl(); ReflectionTestUtils.setField(apply, "applications", base.applications);
+            ReflectionTestUtils.setField(apply, "gate", base.gate); ReflectionTestUtils.setField(apply, "operations", operations); ReflectionTestUtils.setField(apply, "references", references);
+            ReflectionTestUtils.setField(apply, "verifier", verifier); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mappings);
+            ReflectionTestUtils.setField(apply, "drafts", Mockito.mock(ProjectImportDraftWriter.class));
+            ProxyFactory proxy = new ProxyFactory(apply); proxy.setInterfaces(ProjectImportApplyManager.class); proxy.addAdvice(new TransactionInterceptor(base.transactions, new AnnotationTransactionAttributeSource()));
+            ProjectImportManagerImpl imports = new ProjectImportManagerImpl(); ReflectionTestUtils.setField(imports, "plans", plans); ReflectionTestUtils.setField(imports, "applyManager", proxy.getProxy());
+            ReflectionTestUtils.setField(imports, "artifacts", artifacts); ReflectionTestUtils.setField(imports, "operations", operations);
+            @SuppressWarnings("unchecked") org.springframework.beans.factory.ObjectProvider<ProjectImportSessionManager> provider = Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+            Mockito.when(provider.getObject()).thenReturn(manager); ReflectionTestUtils.setField(imports, "sessions", provider);
+            ReflectionTestUtils.setField(manager, "plans", plans); ReflectionTestUtils.setField(manager, "imports", imports);
+        }
+        JSONObject create(String key) { return JSONObject.of("uploadId", "upload", "selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()), "targetDirectoryId", null, "idempotencyKey", key); }
+        JSONObject designPlan(JSONObject session) { return JSONObject.of("databaseMappings", new JSONArray(), "designTargets", new JSONArray(), "expectedSessionRevision", session.getString("sessionRevision"), "expectedRevision", "3", "expectedGeneration", "7"); }
+        JSONObject write(JSONObject plan, String key) { return JSONObject.of("planId", plan.getString("planId"), "fingerprint", plan.getString("fingerprint"), "expectedRevision", plan.getString("expectedRevision"), "expectedGeneration", plan.getString("expectedGeneration"), "idempotencyKey", key); }
+    }
+}

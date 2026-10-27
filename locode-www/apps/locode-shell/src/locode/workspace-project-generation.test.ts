@@ -27,6 +27,7 @@ function fixture() {
   const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
   let generation = '0';
   let revision = '9';
+  let projectRevision = '25';
   const node = {
     id: 'page-node',
     remoteId: 'page-native',
@@ -41,7 +42,7 @@ function fixture() {
   };
   const request = vi.fn(async (path: string) => {
     if (path === '/page/info/clearRecycle') return {};
-    const counters = { generation, projectRevision: '25' };
+    const counters = { generation, projectRevision };
     if (path.endsWith('/snapshot'))
       return {
         ...counters,
@@ -79,6 +80,11 @@ function fixture() {
     baseVfs,
     create,
     request,
+    design: () => {
+      projectRevision = '26';
+      revision = '10';
+      node.name = '设计更新后的页面';
+    },
     restore: () => {
       generation = '1';
       revision = '2';
@@ -231,6 +237,69 @@ describe('Workspace project generation', () => {
       expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
     },
   );
+
+  it('refreshes a committed import design in the same epoch and retains a writable editor', async () => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
+    const close = vi.fn(async () => undefined);
+    const receipt = {
+      ...noChangeReceipt,
+      stage: 'IMPORT_DESIGN',
+      changed: true,
+      appliedRevision: '26',
+      result: { changed: true, appliedRevision: '26' },
+    };
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => {
+          f.design();
+          return receipt;
+        },
+        close,
+      ),
+    ).resolves.toEqual(receipt);
+    expect(close).toHaveBeenCalledOnce();
+    expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:project-revision')).toBe(
+      '26',
+    );
+    expect(await f.baseVfs.getWorkspaceMeta(f.projectId, 'workspace-sync:revision')).toBe('10');
+  });
+
+  it.each([
+    { stage: 'IMPORT_CONTENT' },
+    { operationType: 'RESTORE' },
+    { appliedRevision: '25' },
+    { expectedRevision: '24' },
+    { checkpoint: { appliedGeneration: '1' } },
+  ])('rejects an unproven same-generation content receipt %o', async (overrides) => {
+    const f = fixture();
+    const adapter = f.create();
+    await adapter.initialize(f.projectId);
+    await adapter.captureReadyProjectGeneration(f.projectId);
+    const close = vi.fn(async () => undefined);
+    await expect(
+      adapter.withProjectReplacement(
+        f.projectId,
+        '0',
+        async () => ({
+          ...noChangeReceipt,
+          stage: 'IMPORT_DESIGN',
+          changed: true,
+          appliedRevision: '26',
+          result: { changed: true, appliedRevision: '26' },
+          ...overrides,
+        }),
+        close,
+      ),
+    ).rejects.toThrow();
+    expect(close).not.toHaveBeenCalled();
+    expect(() => adapter.captureProjectGeneration(f.projectId)).toThrow('旧编辑内容');
+  });
 
   it('refuses dirty inactive sessions and durable unsent operations before running the import action', async () => {
     const f = fixture();

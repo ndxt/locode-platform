@@ -70,9 +70,9 @@ class GitColdRepositoryTest {
         Assertions.assertEquals(second, status.getString("head")); Assertions.assertNull(status.getString("localHead"));
         try (Git git = cache()) {
             Repository repository = git.getRepository(); Assertions.assertTrue(repository.isBare());
-            Assertions.assertEquals("refs/heads/master", repository.getFullBranch());
+            Assertions.assertEquals("refs/heads/" + GitConfigValidator.DEVELOPMENT_BRANCH, repository.getFullBranch());
             Assertions.assertNull(repository.exactRef("refs/heads/" + development()));
-            Assertions.assertEquals(second, repository.exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());
+            Assertions.assertEquals(second, repository.exactRef(cacheRef("refs/heads/" + development())).getObjectId().name());
             Assertions.assertFalse(Files.exists(Path.of(manager.buildLocalRepoPath(app)).resolve("index")));
         }
         Assertions.assertTrue(manager.fetches > 0); Assertions.assertEquals(second, remoteHead(development()));
@@ -91,7 +91,7 @@ class GitColdRepositoryTest {
         Assertions.assertEquals(ProjectArchiveIO.readTree(files).manifest(), ProjectArchiveIO.readTree(stored).manifest());
         try (Git git = cache()) {
             Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
-            Assertions.assertEquals(commit, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());
+            Assertions.assertEquals(commit, git.getRepository().exactRef(cacheRef("refs/heads/" + development())).getObjectId().name());
         }
         Assertions.assertEquals(commit, remoteHead(development()));
     }
@@ -112,7 +112,7 @@ class GitColdRepositoryTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.readCommit(app, boundary));
         try (Git git = cache()) {
             Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
-            Assertions.assertEquals(latest, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name());
+            Assertions.assertEquals(latest, git.getRepository().exactRef(cacheRef("refs/heads/" + development())).getObjectId().name());
         }
         Assertions.assertEquals(latest, remoteHead(development()));
     }
@@ -186,7 +186,7 @@ class GitColdRepositoryTest {
         // Simulate an external remote rewrite. Production refresh has no force update path.
         try (Git git = Git.open(remote.toFile())) { RefUpdate update = git.getRepository().updateRef("refs/heads/" + development()); update.setNewObjectId(ObjectId.fromString(first)); update.setForceUpdate(true); update.update(); }
         Assertions.assertThrows(ObjectException.class, () -> manager.getRepositoryStatus(app, development()));
-        try (Git git = cache()) { Assertions.assertEquals(second, git.getRepository().exactRef("refs/locode-cache/heads/" + development()).getObjectId().name()); }
+        try (Git git = cache()) { Assertions.assertEquals(second, git.getRepository().exactRef(cacheRef("refs/heads/" + development())).getObjectId().name()); }
         try (Git git = Git.open(remote.toFile())) { RefUpdate update = git.getRepository().updateRef("refs/heads/" + development()); update.setForceUpdate(true); update.delete(); }
         Assertions.assertThrows(ObjectException.class, () -> manager.createSnapshotCommit(app, nativeFiles("next"), development(), second, "E".repeat(22), "save"));
         try (Git git = cache()) { Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development())); }
@@ -195,7 +195,7 @@ class GitColdRepositoryTest {
     @Test
     void fixedReleaseCommitCanBeReadFromConfiguredAnnotatedTagWithoutCreatingLocalTag() throws Exception {
         String release = seed(null, null, GitVersionPackageTest.nativeFiles("release", DOCUMENT, "RELEASE"));
-        String name = app.getGitConfig().getString("tagPrefix") + "1", tag;
+        String name = GitConfigValidator.TAG_PREFIX + "1", tag;
         try (Git git = Git.open(remote.toFile()); ObjectInserter inserter = git.getRepository().newObjectInserter(); RevWalk walk = new RevWalk(git.getRepository())) {
             TagBuilder builder = new TagBuilder(); builder.setTag(name); builder.setObjectId(walk.parseCommit(ObjectId.fromString(release)));
             builder.setTagger(new PersonIdent("Fixture", "fixture@example.test")); builder.setMessage("Published release\n");
@@ -204,15 +204,15 @@ class GitColdRepositoryTest {
         Assertions.assertEquals("RELEASE", ProjectArchiveIO.readTree(manager.readCommit(app, release)).manifest().getString("snapshotType"));
         try (Git git = cache()) {
             Assertions.assertNull(git.getRepository().exactRef("refs/tags/" + name));
-            Assertions.assertEquals(tag, git.getRepository().exactRef("refs/locode-cache/tags/" + name).getObjectId().name());
+            Assertions.assertEquals(tag, git.getRepository().exactRef(cacheRef("refs/tags/" + name)).getObjectId().name());
             Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
         }
     }
 
     @Test
     void configuredReleaseBranchRejectsDraftTreeAndUnconfiguredBranchIsNotFetched() throws Exception {
-        seed(app.getGitConfig().getString("releaseBranch"), null, nativeFiles("draft"));
-        Assertions.assertThrows(ObjectException.class, () -> manager.getRepositoryStatus(app, app.getGitConfig().getString("releaseBranch")));
+        seed(GitConfigValidator.RELEASE_BRANCH, null, nativeFiles("draft"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getRepositoryStatus(app, GitConfigValidator.RELEASE_BRANCH));
         int reads = manager.reads;
         Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, "unconfigured", 100));
         Assertions.assertEquals(reads, manager.reads); assertNoProjectRefs();
@@ -230,15 +230,16 @@ class GitColdRepositoryTest {
     }
 
     private Map<String, byte[]> nativeFiles(String content) throws Exception { return GitVersionPackageTest.nativeFiles(content, DOCUMENT, "DRAFT"); }
-    private String development() { return app.getGitConfig().getString("developmentBranch"); }
+    private String development() { return GitConfigValidator.DEVELOPMENT_BRANCH; }
     private byte[] bytes(String value) { return value.getBytes(StandardCharsets.UTF_8); }
     private Git cache() throws Exception { return Git.open(Path.of(manager.buildLocalRepoPath(app)).toFile()); }
+    private String cacheRef(String ref) { return "refs/locode-cache/" + manager.repositoryKey(app) + "/" + ref.substring("refs/".length()); }
     private String remoteHead(String branch) throws Exception { try (Git git = Git.open(remote.toFile())) { Ref ref = git.getRepository().exactRef("refs/heads/" + branch); return ref == null ? null : ref.getObjectId().name(); } }
     private void assertNoProjectRefs() throws Exception {
         try (Git git = cache()) {
             Assertions.assertNull(git.getRepository().exactRef("refs/heads/" + development()));
-            Assertions.assertNull(git.getRepository().exactRef("refs/locode-cache/heads/" + development()));
-            Assertions.assertNull(git.getRepository().exactRef("refs/locode-cache/heads/" + app.getGitConfig().getString("releaseBranch")));
+            Assertions.assertNull(git.getRepository().exactRef(cacheRef("refs/heads/" + development())));
+            Assertions.assertNull(git.getRepository().exactRef(cacheRef("refs/heads/" + GitConfigValidator.RELEASE_BRANCH)));
         }
     }
 

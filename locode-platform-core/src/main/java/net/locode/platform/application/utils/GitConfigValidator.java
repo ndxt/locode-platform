@@ -5,7 +5,6 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dto.GitConfigUpdateRequest;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
-import org.eclipse.jgit.lib.Repository;
 
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -14,15 +13,17 @@ import java.util.Set;
 /** Git配置唯一字段和校验规则，不读取旧Git/运行配置。 */
 public final class GitConfigValidator {
     public static final int CONFIG_VERSION = 2;
+    public static final String DEVELOPMENT_BRANCH = "development";
+    public static final String RELEASE_BRANCH = "release";
+    public static final String TAG_PREFIX = "V";
     public static final Set<String> STORED_FIELDS = Set.of("configVersion", "enabled", "repositoryUrl", "authType",
-            "developmentBranch", "releaseBranch", "tagPrefix", "authorName", "authorEmail",
+            "authorName", "authorEmail",
             "encryptionVersion", "tokenCiphertext");
     private GitConfigValidator() { }
 
     public static JSONObject defaults(String projectIdentity) {
         if (projectIdentity == null || !projectIdentity.matches("[A-Za-z0-9_-]{22}")) throw error("identity_required");
         return JSONObject.of("configVersion", CONFIG_VERSION, "enabled", false, "repositoryUrl", "", "authType", "TOKEN",
-                "developmentBranch", "development", "releaseBranch", "release", "tagPrefix", "v",
                 "authorName", "Locode", "authorEmail", "locode@localhost");
     }
 
@@ -42,9 +43,6 @@ public final class GitConfigValidator {
         JSONObject defaults = defaults(projectIdentity);
         JSONObject result = JSONObject.of("configVersion", CONFIG_VERSION, "enabled", request.getEnabled(),
                 "repositoryUrl", trim(request.getRepositoryUrl()), "authType", "TOKEN",
-                "developmentBranch", value(request.getDevelopmentBranch(), defaults.getString("developmentBranch")),
-                "releaseBranch", value(request.getReleaseBranch(), defaults.getString("releaseBranch")),
-                "tagPrefix", value(request.getTagPrefix(), defaults.getString("tagPrefix")),
                 "authorName", value(request.getAuthorName(), defaults.getString("authorName")),
                 "authorEmail", value(request.getAuthorEmail(), defaults.getString("authorEmail")));
         validatePublic(result);
@@ -69,23 +67,15 @@ public final class GitConfigValidator {
     }
 
     public static void validatePublic(JSONObject config) {
+        if (config == null || !STORED_FIELDS.containsAll(config.keySet())) throw error("invalid_request");
         if (!(config.get("enabled") instanceof Boolean)) throw error("invalid_request");
         String url = config.getString("repositoryUrl");
         if (StringUtils.isNotBlank(url)) validateRepositoryUrl(url);
         else if (config.getBooleanValue("enabled")) throw error("url_required");
-        branch(config.getString("developmentBranch")); branch(config.getString("releaseBranch"));
-        String prefix = config.getString("tagPrefix");
-        if (StringUtils.isBlank(prefix) || prefix.length() > 200 || !Repository.isValidRefName("refs/tags/" + prefix + "version"))
-            throw error("invalid_ref");
         String name = config.getString("authorName"), email = config.getString("authorEmail");
         if (StringUtils.isBlank(name) || name.length() > 200 || containsControl(name) || name.contains("<") || name.contains(">")
                 || StringUtils.isBlank(email) || email.length() > 254 || containsControl(email) || !email.matches("[^\\s<>@]+@[^\\s<>@]+"))
             throw error("invalid_author");
-    }
-
-    private static void branch(String value) {
-        if (StringUtils.isBlank(value) || value.length() > 240 || value.startsWith("refs/")
-                || !Repository.isValidRefName("refs/heads/" + value)) throw error("invalid_ref");
     }
 
     public static boolean containsControl(String value) { return value != null && value.chars().anyMatch(c -> c < 32 || c == 127); }

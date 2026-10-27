@@ -73,6 +73,67 @@ class ProjectRestoreApplyManagerH2Test {
     private static final String IDENTITY = "I".repeat(22), OPERATION = "O".repeat(22);
 
     @Test
+    void releasedBaselineCreatesDraftGraphAndTableDesignWithoutChangingFormalRowsOrPhysicalTable() {
+        Environment env = new Environment(); env.addTable(false); ProjectSnapshotManager collector = env.snapshotCollector();
+        MetaTableDao formalTables = new MetaTableDao(); formalTables.setDataSource(env.data);
+        MetaColumnDao formalColumns = new MetaColumnDao(); formalColumns.setDataSource(env.data);
+        MetaTable metadata = new MetaTable(); metadata.setTableId("release-metadata"); metadata.setServiceId("database");
+        metadata.setTableName("ORIGINAL_TABLE"); metadata.setTableType("T"); metadata.setTableLabelName("Released table"); formalTables.saveNewObject(metadata);
+        net.locode.platform.resource.po.MetaColumn column = new net.locode.platform.resource.po.MetaColumn();
+        column.setTableId(metadata.getTableId()); column.setColumnName("ID"); column.setFieldType("Integer");
+        column.setColumnType("INTEGER"); column.setColumnLength(10); column.setPrimaryKey(true); column.setMandatory(true); formalColumns.saveNewObject(column);
+        ApplicationDocument design = new ApplicationDocument(); design.setDocId("release-design"); design.setApplicationId("B");
+        design.setDocType("tableDesign"); design.setDocName("Historical ER");
+        design.setDocContent(JSONObject.of("type", "database-er-module-table-design", "format", "unified", "version", 2,
+                "resources", JSONArray.of(JSONObject.of("resourceId", "database")), "tables", JSONArray.of(JSONObject.of("id", "local-table", "resourceId", "database", "tableName", "ORIGINAL_TABLE",
+                        "sources", JSONObject.of("metadata", JSONObject.of("id", metadata.getTableId(), "columns", new JSONArray()), "draft", JSONObject.of("id", "original-table")))),
+                "graph", JSONObject.of("tables", new JSONArray())).toJSONString()); env.documents.saveNewObject(design);
+        FlowInfo published = new FlowInfo(); published.setFlowCode("release-flow"); published.setFlowVersion(7); published.setApplicationId("B");
+        published.setTopUnit("tenant"); published.setModuleId("original-update"); published.setFlowName("Formal historical flow"); published.setFlowState("B");
+        NodeInfo node = new NodeInfo(); node.setNodeId("published-node"); node.setFlowCode(published.getFlowCode()); node.setFlowVersion(7); node.setNodeName("Formal node");
+        node.setNodeCode("business-code"); node.setOptParam(JSONObject.of("expression", "published-node ordinary text")); env.nodes.saveNewObject(node);
+        FlowTransition transition = new FlowTransition(); transition.setTransId("published-transition"); transition.setFlowCode(published.getFlowCode()); transition.setFlowVersion(7);
+        transition.setStartNodeId(node.getNodeId()); transition.setEndNodeId(node.getNodeId()); env.transitions.saveNewObject(transition);
+        published.setFirstNodeId(node.getNodeId()); published.setFlowJsonDesc(JSONObject.of("nodeList", JSONArray.of(ProjectImportNativeKeys.entity(node)), "transList", JSONArray.of(ProjectImportNativeKeys.entity(transition))));
+        env.flows.saveNewObject(published);
+        env.jdbc.execute("create table RESTORE_PHYSICAL_SENTINEL(ID integer primary key, CURRENT_VALUE varchar(50))");
+        env.jdbc.update("insert into RESTORE_PHYSICAL_SENTINEL values(1,'physical unchanged')");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            ProjectArchivePackage released = collector.capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.RELEASE,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            ProjectArchivePackage protection = collector.capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                    ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), env.user);
+            JSONObject formalFlow = ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(published.getFlowCode(), 7));
+            JSONObject formalNode = ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId()));
+            JSONObject formalTransition = ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId()));
+            JSONObject formalMetadata = ProjectImportNativeKeys.entity(formalTables.getObjectById(metadata.getTableId()));
+            ReleasedDraftProjection projection = new ReleasedDraftProjection(); wire(projection, "tableDrafts", env.tables);
+            ProjectArchivePackage projected = projection.project(env.application(), released, protection);
+            FrozenPlan plan = env.register(env.restore.prepare("B", projected, protection, env.user)); env.apply(plan);
+            FlowInfo actual = env.flows.getFlowDefineWithReferencesById(published.getFlowCode(), 0);
+            Assertions.assertEquals("A", actual.getFlowState()); Assertions.assertNull(actual.getFirstNodeId());
+            Assertions.assertEquals(1, actual.getNodeList().size()); Assertions.assertEquals(1, actual.getTransList().size());
+            Assertions.assertNotEquals(node.getNodeId(), actual.getNodeList().get(0).getNodeId());
+            Assertions.assertNotEquals(transition.getTransId(), actual.getTransList().get(0).getTransId());
+            Assertions.assertEquals(actual.getNodeList().get(0).getNodeId(), actual.getTransList().get(0).getStartNodeId());
+            Assertions.assertEquals(actual.getNodeList().get(0).getNodeId(), actual.getFlowJsonDesc().getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
+            Assertions.assertEquals(formalFlow, ProjectImportNativeKeys.entity(env.flows.getFlowDefineById(published.getFlowCode(), 7)));
+            Assertions.assertEquals(formalNode, ProjectImportNativeKeys.entity(env.nodes.getObjectById(node.getNodeId())));
+            Assertions.assertEquals(formalTransition, ProjectImportNativeKeys.entity(env.transitions.getObjectById(transition.getTransId())));
+            Assertions.assertEquals(formalMetadata, ProjectImportNativeKeys.entity(formalTables.getObjectById(metadata.getTableId())));
+            TableStruct draft = env.tables.getObjectById("original-table");
+            Assertions.assertEquals("N", draft.getPublishStatus()); Assertions.assertEquals("Released table", draft.getTableLabelName());
+            JSONObject actualDesign = JSON.parseObject(env.documents.getObjectById("release-design").getDocContent());
+            JSONObject source = actualDesign.getJSONArray("tables").getJSONObject(0).getJSONObject("sources");
+            Assertions.assertEquals(Set.of("draft"), source.keySet()); Assertions.assertEquals(draft.getTableId(), source.getJSONObject("draft").getString("id"));
+            Assertions.assertEquals(draft.getDraftFingerprint(), source.getJSONObject("draft").getString("draftFingerprint"));
+            Assertions.assertEquals("physical unchanged", env.jdbc.queryForObject("select CURRENT_VALUE from RESTORE_PHYSICAL_SENTINEL where ID=1", String.class));
+            Assertions.assertEquals(1, env.jdbc.queryForObject("select count(*) from F_META_COLUMN where TABLE_ID='release-metadata'", Integer.class));
+            env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
     void flowRestoreReplacesOnlyTheDraftGraphAndIgnoresFormalGraphChangesInItsCas() {
         Environment env = new Environment();
         FlowInfo draft = new FlowInfo(); draft.setFlowCode("original-flow"); draft.setFlowVersion(0);
@@ -535,7 +596,9 @@ class ProjectRestoreApplyManagerH2Test {
             ProjectArchivePackage zipped = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(archive));
             List<ProjectArchiveIO.DecodedDefinition> pageBodies = ProjectArchiveIO.decodeDefinitions(zipped).stream()
                     .filter(row -> "page".equals(row.objectKey().getString("kind"))).toList();
-            Assertions.assertEquals(2, pageBodies.size());
+            Assertions.assertEquals(1, pageBodies.size());
+            Assertions.assertTrue(pageBodies.stream().allMatch(row -> "DRAFT".equals(row.state())
+                    && "original-page".equals(row.sourceKey().getString("pageId"))));
             for (ProjectArchiveIO.DecodedDefinition definition : pageBodies) {
                 JSONObject body = definition.body();
                 for (String field : List.of("pageDefinition", "appPageDefinition", "dataStructure"))

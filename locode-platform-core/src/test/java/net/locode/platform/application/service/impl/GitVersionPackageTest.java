@@ -151,7 +151,7 @@ class GitVersionPackageTest {
     @Test
     void keepsIdePathsAndReadsFixedCommitWithoutChangingRepository() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
-        String branch = app.getGitConfig().getString("developmentBranch");
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         JSONObject first = manager.createSnapshotCommit(app, nativeFiles("正文", "设计/子目录/需求.md.json", "DRAFT"), branch, null, "0000000000000000000001", "first");
         String oldId = first.getString("commitId");
         JSONObject next = manager.createSnapshotCommit(app, nativeFiles("新正文", "设计/新需求.md.json", "DRAFT"), branch, oldId, "0000000000000000000002", "second");
@@ -219,12 +219,12 @@ class GitVersionPackageTest {
     @Test
     void projectHistoryStopsAtTheFirstUnmanagedAncestorAndDoesNotExposeEarlierManagedCommits() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
-        String branch = app.getGitConfig().getString("developmentBranch");
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         Path repository = Path.of(manager.buildLocalRepoPath(app));
         Map<String, byte[]> nativeTree = nativeFiles("正文", "资料/计划.md.json", "DRAFT");
-        String earlier = seedRepositoryCommit(repository, branch, null, nativeTree);
-        String boundary = seedRepositoryCommit(repository, branch, earlier, Map.of("README.md", bytes("ordinary repository")));
-        String first = seedRepositoryCommit(repository, branch, boundary, nativeTree);
+        String earlier = seedRepositoryCommit(app, repository, branch, null, nativeTree);
+        String boundary = seedRepositoryCommit(app, repository, branch, earlier, Map.of("README.md", bytes("ordinary repository")));
+        String first = seedRepositoryCommit(app, repository, branch, boundary, nativeTree);
         String latest = manager.createSnapshotCommit(app, nativeFiles("新正文", "资料/计划.md.json", "DRAFT"),
                 branch, first, "0000000000000000000001", "changed").getString("commitId");
         var history = manager.getCommits(app, branch, 100);
@@ -240,22 +240,25 @@ class GitVersionPackageTest {
     @Test
     void projectHistoryRejectsAnUnmanagedHeadAndAnAncestorWithACorruptManifest() throws Exception {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
-        String branch = app.getGitConfig().getString("developmentBranch");
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         Path repository = Path.of(manager.buildLocalRepoPath(app));
-        String unmanaged = seedRepositoryCommit(repository, branch, null, Map.of("README.md", bytes("ordinary repository")));
+        String unmanaged = seedRepositoryCommit(app, repository, branch, null, Map.of("README.md", bytes("ordinary repository")));
         Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, branch, 100));
         Map<String, byte[]> malformed = new LinkedHashMap<>(nativeFiles("正文", "资料/计划.md.json", "DRAFT"));
         malformed.put(ProjectArchiveIO.MANIFEST_PATH, bytes("{}"));
-        String corrupt = seedRepositoryCommit(repository, branch, unmanaged, malformed);
-        seedRepositoryCommit(repository, branch, corrupt, nativeFiles("新正文", "资料/计划.md.json", "DRAFT"));
+        String corrupt = seedRepositoryCommit(app, repository, branch, unmanaged, malformed);
+        seedRepositoryCommit(app, repository, branch, corrupt, nativeFiles("新正文", "资料/计划.md.json", "DRAFT"));
         Assertions.assertThrows(ObjectException.class, () -> manager.getCommits(app, branch, 100));
     }
 
     /** Raw fixture commits allow testing non-managed ancestry without weakening product write validation. */
-    static String seedRepositoryCommit(Path directory, String branch, String parent, Map<String, byte[]> files) throws Exception {
+    static String seedRepositoryCommit(ApplicationInfo app, Path directory, String branch, String parent, Map<String, byte[]> files) throws Exception {
         if (!Files.exists(directory)) {
             Files.createDirectories(directory);
-            try (Git ignored = Git.init().setBare(true).setDirectory(directory.toFile()).call()) { }
+            try (Git initialized = Git.init().setBare(true).setDirectory(directory.toFile()).call()) {
+                StoredConfig stored = initialized.getRepository().getConfig(); stored.setString("locode", "project", "identity", app.getProjectIdentity());
+                stored.setString("locode", "project", "applicationId", app.getApplicationId()); stored.setString("locode", "project", "topUnit", app.getTopUnit()); stored.save();
+            }
         }
         try (Git git = Git.open(directory.toFile()); ObjectInserter inserter = git.getRepository().newObjectInserter()) {
             DirCache cache = DirCache.newInCore(); DirCacheBuilder builder = cache.builder();
@@ -284,17 +287,17 @@ class GitVersionPackageTest {
         GitRepoManagerImpl manager = manager(); ApplicationInfo app = app();
         String commit = manager.createSnapshotCommit(app, nativeFiles("已发布", "资料/计划.md.json", "RELEASE"),
                 "release", null, "0000000000000000000001", "release").getString("commitId");
-        JSONObject tag = manager.withRepositoryLock(app, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "first"));
+        JSONObject tag = manager.withRepositoryLock(app, () -> manager.createAnnotatedTag(app, "V1", commit, "0000000000000000000001", "first"));
         Assertions.assertTrue(tag.getBooleanValue("created"));
-        JSONObject repeated = manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "first");
+        JSONObject repeated = manager.createAnnotatedTag(app, "V1", commit, "0000000000000000000001", "first");
         Assertions.assertFalse(repeated.getBooleanValue("created"));
         Assertions.assertEquals(tag.getString("tagObjectId"), repeated.getString("tagObjectId"));
-        Assertions.assertEquals("0000000000000000000001", manager.readTag(app, "v/1").getString("operationId"));
-        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000002", "first"));
-        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "v/1", commit, "0000000000000000000001", "changed"));
+        Assertions.assertEquals("0000000000000000000001", manager.readTag(app, "V1").getString("operationId"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "V1", commit, "0000000000000000000002", "first"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "V1", commit, "0000000000000000000001", "changed"));
         Assertions.assertNull(manager.readTag(app, "missing"));
         Assertions.assertThrows(ObjectException.class, () -> manager.createAnnotatedTag(app, "../invalid", commit, "0000000000000000000001", "first"));
-        Assertions.assertEquals(commit, manager.readTag(app, "v/1").getString("commitId"));
+        Assertions.assertEquals(commit, manager.readTag(app, "V1").getString("commitId"));
         Assertions.assertEquals(commit, manager.getRepositoryStatus(app, "release").getString("head"));
     }
 }

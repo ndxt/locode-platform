@@ -389,7 +389,7 @@ class ProjectArchiveIOTest {
         ProjectArchivePackage archive = fixture("full-package");
         Path real = Files.createDirectories(temporary.resolve("real-root"));
         Path link = temporary.resolve("link-root");
-        Files.createSymbolicLink(link, real);
+        createSymbolicLinkOrSkip(link, real);
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.writeDirectory(link, archive));
     }
 
@@ -398,4 +398,18 @@ class ProjectArchiveIOTest {
         for (int index = 0; index <= bytes.length - 4; index++) if (buffer.getInt(index) == value) return index;
         throw new AssertionError("ZIP signature missing");
     }
+    private void createSymbolicLinkOrSkip(Path link, Path target) throws java.io.IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (java.nio.file.FileSystemException failure) {
+            String reason = failure.getReason();
+            boolean privilegeMissing = "客户端没有所需的特权。".equals(reason)
+                    || "A required privilege is not held by the client.".equals(reason);
+            if (!System.getProperty("os.name", "").startsWith("Windows") || !privilegeMissing) throw failure;
+            org.junit.jupiter.api.Assumptions.abort("Windows symbolic-link privilege missing at " + link + ": " + failure.getReason());
+        } catch (UnsupportedOperationException failure) {
+            org.junit.jupiter.api.Assumptions.abort("Test filesystem does not support symbolic links");
+        }
+    }
+
 }

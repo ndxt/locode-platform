@@ -11,9 +11,6 @@ import { APP_SETTINGS_GIT_COMMAND_IDS } from './settings-workbench-commands';
 type GitSettingsValues = {
   enabled: boolean;
   repositoryUrl: string;
-  developmentBranch: string;
-  releaseBranch: string;
-  tagPrefix: string;
   authorName: string;
   authorEmail: string;
   credentialAction: 'KEEP' | 'REPLACE' | 'CLEAR';
@@ -37,9 +34,6 @@ type ConnectionDiagnostics = {
 const EMPTY_VALUES: GitSettingsValues = {
   enabled: false,
   repositoryUrl: '',
-  developmentBranch: 'development',
-  releaseBranch: 'release',
-  tagPrefix: 'v',
   authorName: '',
   authorEmail: '',
   credentialAction: 'KEEP',
@@ -81,9 +75,6 @@ function readConfiguration(value: unknown): GitConfiguration {
     enabled: record.enabled,
     hasCredential: record.hasCredential,
     repositoryUrl: readString(record, 'repositoryUrl'),
-    developmentBranch: readString(record, 'developmentBranch'),
-    releaseBranch: readString(record, 'releaseBranch'),
-    tagPrefix: readString(record, 'tagPrefix'),
     authorName: readString(record, 'authorName'),
     authorEmail: readString(record, 'authorEmail'),
   };
@@ -228,9 +219,6 @@ export function GitSettingsSection({
         expectedConfigRevision: configuration.configRevision,
         enabled: values.enabled,
         repositoryUrl: values.repositoryUrl.trim(),
-        developmentBranch: values.developmentBranch.trim(),
-        releaseBranch: values.releaseBranch.trim(),
-        tagPrefix: values.tagPrefix.trim(),
         authorName: values.authorName.trim(),
         authorEmail: values.authorEmail.trim(),
         credentialAction: values.credentialAction,
@@ -320,6 +308,7 @@ export function GitSettingsSection({
         <div className="settings-basic-fields settings-basic-fields--2-col">
           <Form.Item
             label={i18n.t('git.enable', { ns: 'pluginAppSettings' })}
+            extra={i18n.t('git.localAlwaysHelp', { ns: 'pluginAppSettings' })}
             name="enabled"
             valuePropName="checked"
           >
@@ -345,21 +334,6 @@ export function GitSettingsSection({
               aria-label={i18n.t('git.repositoryUrlInput', { ns: 'pluginAppSettings' })}
               placeholder={i18n.t('git.cloneUrlPlaceholder', { ns: 'pluginAppSettings' })}
             />
-          </Form.Item>
-          <Form.Item
-            label={i18n.t('git.developmentBranch', { ns: 'pluginAppSettings' })}
-            name="developmentBranch"
-          >
-            <Input aria-label={i18n.t('git.developmentBranchInput', { ns: 'pluginAppSettings' })} />
-          </Form.Item>
-          <Form.Item
-            label={i18n.t('git.releaseBranch', { ns: 'pluginAppSettings' })}
-            name="releaseBranch"
-          >
-            <Input aria-label={i18n.t('git.releaseBranchInput', { ns: 'pluginAppSettings' })} />
-          </Form.Item>
-          <Form.Item label={i18n.t('git.tagPrefix', { ns: 'pluginAppSettings' })} name="tagPrefix">
-            <Input aria-label={i18n.t('git.tagPrefixInput', { ns: 'pluginAppSettings' })} />
           </Form.Item>
           <Form.Item label={i18n.t('git.author', { ns: 'pluginAppSettings' })} name="authorName">
             <Input aria-label={i18n.t('git.authorInput', { ns: 'pluginAppSettings' })} />
@@ -445,6 +419,9 @@ export function GitSettingsSection({
           </Button>
         </div>
       </Form>
+      <p className="settings-git-hint">
+        {i18n.t('git.fixedVersionPolicy', { ns: 'pluginAppSettings' })}
+      </p>
       {diagnostics ? (
         <Alert
           className="settings-git-diagnostics"

@@ -1,11 +1,27 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROJECT_VERSION_COMMANDS as IDS } from '@shenbi/editor-plugin-app-settings';
-import { LocodeApiClient } from './client';
-import { createProjectVersionCommandBindings } from './project-version-bindings';
+import { LocodeApiClient, LocodeApiError } from './client';
+import {
+  createProjectVersionCommandBindings as createBindings,
+  projectVersionTrackingKey,
+} from './project-version-bindings';
+const trackingScope = {
+  environment: 'http://localhost/apis/locode',
+  topUnit: 'tenant',
+  userCode: 'developer',
+  applicationId: 'B',
+  projectIdentity: 'B'.repeat(22),
+};
+const pendingStorageKey = projectVersionTrackingKey(trackingScope);
+const createProjectVersionCommandBindings = (
+  input: Omit<Parameters<typeof createBindings>[0], 'getTrackingScope'> &
+    Partial<Pick<Parameters<typeof createBindings>[0], 'getTrackingScope'>>,
+) => createBindings({ getTrackingScope: async () => trackingScope, ...input });
 
 describe('version host commands', () => {
   const plan = {
+    sessionId: 'session-1',
     planId: '0000000000000000000001',
     fingerprint: 'a'.repeat(64),
     expectedRevision: '7',
@@ -15,12 +31,275 @@ describe('version host commands', () => {
     canExecute: true,
   };
   beforeEach(() => localStorage.clear());
-  const pending = () => JSON.parse(localStorage.getItem('locode:project-version:B')!);
+  const pending = () => JSON.parse(localStorage.getItem(pendingStorageKey)!);
   const client = () => {
     const value = new LocodeApiClient();
-    vi.spyOn(value, 'request').mockResolvedValue({ state: 'SUCCEEDED', operationId: 'original' });
+    vi.spyOn(value, 'request').mockImplementation(async (path) =>
+      path.endsWith('/imports') || path.endsWith('/designs')
+        ? { sessionId: 'session-1', operation: { state: 'SUCCEEDED', operationId: 'original' } }
+        : { state: 'SUCCEEDED', operationId: 'original' },
+    );
     return value;
   };
+
+  it('isolates actors, API environments and stable project identities', async () => {
+    for (const difference of [
+      { userCode: 'another-user' },
+      { topUnit: 'another-tenant' },
+      { environment: 'https://another.example/api' },
+      { projectIdentity: 'C'.repeat(22) },
+    ]) {
+      localStorage.clear();
+      const other = { ...trackingScope, ...difference };
+      const original = JSON.stringify({
+        scope: other,
+        kind: 'restore',
+        command: { idempotencyKey: 'other-original' },
+      });
+      localStorage.setItem(projectVersionTrackingKey(other), original);
+      const api = client();
+      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+      await expect(bindings[IDS.pending]!()).resolves.toBeNull();
+      expect(api.request).not.toHaveBeenCalled();
+      expect(localStorage.getItem(projectVersionTrackingKey(other))).toBe(original);
+    }
+  });
+
+  const unavailable = () =>
+    new LocodeApiError(
+      '版本操作不存在或不属于当前项目身份及原用户。',
+      701,
+      { code: 701 },
+      { httpStatus: 200, businessCode: 701 },
+    );
+
+  it('explicitly isolates inaccessible scoped evidence after rechecking the original key without server writes or workspace mutation', async () => {
+    const original = JSON.stringify({
+      scope: trackingScope,
+      kind: 'restore',
+      command: { idempotencyKey: 'inaccessible-original' },
+    });
+    localStorage.setItem(pendingStorageKey, original);
+    const api = client();
+    vi.mocked(api.request).mockRejectedValue(unavailable());
+    const reload = vi.fn(async (beforeReload: () => void) => beforeReload()),
+      replacement = vi.fn();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      reloadWorkspace: reload,
+      withProjectReplacement: replacement,
+    });
+    await expect(bindings[IDS.pending]!()).resolves.toMatchObject({
+      state: 'LOCAL_INACCESSIBLE',
+      canEndLocalTracking: true,
+    });
+    expect(localStorage.getItem(pendingStorageKey)).toBe(original);
+    await expect(
+      bindings[IDS.endLocalTracking]!({
+        idempotencyKey: 'inaccessible-original',
+        confirmEndLocalTracking: true,
+      }),
+    ).resolves.toMatchObject({ trackingEnded: true });
+    expect(localStorage.getItem(pendingStorageKey)).toBeNull();
+    const evidenceKeys = Object.keys(localStorage).filter((key) =>
+      key.startsWith('locode:project-version-detached:'),
+    );
+    expect(evidenceKeys).toHaveLength(1);
+    expect(JSON.parse(localStorage.getItem(evidenceKeys[0]!)!).original).toEqual(
+      JSON.parse(original),
+    );
+    expect(
+      vi
+        .mocked(api.request)
+        .mock.calls.every(
+          ([path, options]) =>
+            path === '/app/version/B/operations' &&
+            !options?.method &&
+            options?.query?.idempotencyKey === 'inaccessible-original',
+        ),
+    ).toBe(true);
+    expect(replacement).not.toHaveBeenCalled();
+    expect(reload).not.toHaveBeenCalled();
+    await expect(bindings[IDS.reloadWorkspace]!()).resolves.toEqual({ reloading: true });
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it('retains evidence for transport, auth, unrelated validation and unknown outcomes', async () => {
+    for (const failure of [
+      new TypeError('Failed to fetch'),
+      new Error('版本操作不存在或不属于当前项目身份及原用户。'),
+      new LocodeApiError('版本操作不存在或不属于当前项目身份及原用户。', 503),
+      new LocodeApiError('登录已过期', 401),
+      new LocodeApiError('另一项校验错误', 701, {}, { httpStatus: 200, businessCode: 701 }),
+      null,
+    ]) {
+      localStorage.clear();
+      const original = JSON.stringify({
+        scope: trackingScope,
+        kind: 'restore',
+        command: { idempotencyKey: 'unknown-original' },
+      });
+      localStorage.setItem(pendingStorageKey, original);
+      const api = client();
+      if (failure) vi.mocked(api.request).mockRejectedValue(failure);
+      else vi.mocked(api.request).mockResolvedValue(null);
+      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+      await expect(
+        bindings[IDS.endLocalTracking]!({
+          idempotencyKey: 'unknown-original',
+          confirmEndLocalTracking: true,
+        }),
+      ).rejects.toThrow();
+      expect(localStorage.getItem(pendingStorageKey)).toBe(original);
+      expect(
+        Object.keys(localStorage).some((key) => key.startsWith('locode:project-version-detached:')),
+      ).toBe(false);
+    }
+  });
+
+  it('retains a newer tracker created during the inaccessible-result recheck', async () => {
+    localStorage.setItem(
+      pendingStorageKey,
+      JSON.stringify({ kind: 'snapshot', command: { idempotencyKey: 'first' } }),
+    );
+    const newer = JSON.stringify({ kind: 'snapshot', command: { idempotencyKey: 'newer' } });
+    const api = client();
+    vi.mocked(api.request).mockImplementation(async () => {
+      localStorage.setItem(pendingStorageKey, newer);
+      throw unavailable();
+    });
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    await expect(
+      bindings[IDS.endLocalTracking]!({ idempotencyKey: 'first', confirmEndLocalTracking: true }),
+    ).rejects.toThrow();
+    expect(localStorage.getItem(pendingStorageKey)).toBe(newer);
+  });
+
+  it('previews manual ref skips and freezes only six sync fields without replacing the workspace', async () => {
+    const api = client(),
+      replacement = vi.fn();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: replacement,
+    });
+    await bindings[IDS.syncPlan]!();
+    expect(api.request).toHaveBeenLastCalledWith('/app/git/B/sync-plans', {
+      method: 'POST',
+      body: {},
+    });
+    await bindings[IDS.syncPlan]!({ skippedRefs: ['refs/tags/v1'] });
+    expect(api.request).toHaveBeenLastCalledWith('/app/git/B/sync-plans', {
+      method: 'POST',
+      body: { skippedRefs: ['refs/tags/v1'] },
+    });
+    expect(() => bindings[IDS.syncPlan]!({ skippedRefs: 'refs/tags/v1' })).toThrow();
+    expect(() =>
+      bindings[IDS.syncPlan]!({ skippedRefs: ['refs/tags/v1', 'refs/tags/v1'] }),
+    ).toThrow();
+    await bindings[IDS.sync]!({ plan });
+    expect(pending().kind).toBe('sync');
+    expect(pending().scope).toEqual(trackingScope);
+    expect(Object.keys(pending().command).sort()).toEqual(
+      [
+        'planId',
+        'fingerprint',
+        'expectedRevision',
+        'expectedGeneration',
+        'configRevision',
+        'idempotencyKey',
+      ].sort(),
+    );
+    expect(api.request).toHaveBeenLastCalledWith('/app/git/B/syncs', {
+      method: 'POST',
+      body: pending().command,
+    });
+    expect(replacement).not.toHaveBeenCalled();
+  });
+
+  it('stops only the original manual sync with durable proof and never dismisses a partial Git result as an unapplied database failure', async () => {
+    localStorage.setItem(
+      pendingStorageKey,
+      JSON.stringify({
+        scope: trackingScope,
+        kind: 'sync',
+        command: { idempotencyKey: 'sync-original' },
+      }),
+    );
+    const api = client();
+    vi.mocked(api.request).mockImplementation(async (path) =>
+      path.endsWith('/sync-abandonments')
+        ? {
+            operationId: 'sync-op',
+            operationType: 'GIT_SYNC',
+            state: 'ABANDONED',
+            dbApplied: false,
+            checkpoint: { manualSyncAbandoned: true },
+          }
+        : {
+            operationId: 'sync-op',
+            operationType: 'GIT_SYNC',
+            state: 'FAILED',
+            phase: 'PREPARED',
+            dbApplied: false,
+            canAbandonManualSync: true,
+          },
+    );
+    const replacement = vi.fn();
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: replacement,
+    });
+    await expect(
+      bindings[IDS.dismiss]!({ operationId: 'sync-op', acknowledgedFailure: true }),
+    ).rejects.toThrow();
+    await bindings[IDS.abandonManualSync]!({ operationId: 'sync-op', confirmStopSync: true });
+    expect(api.request).toHaveBeenLastCalledWith(
+      '/app/version/B/operations/sync-op/sync-abandonments',
+      {
+        method: 'POST',
+        body: { expectedState: 'FAILED', expectedPhase: 'PREPARED', confirmStopSync: true },
+      },
+    );
+    expect(localStorage.getItem(pendingStorageKey)).toBeNull();
+    expect(replacement).not.toHaveBeenCalled();
+  });
+
+  it('retries the original timed-out manual sync without a new sync request or VFS replacement', async () => {
+    const api = client(),
+      replacement = vi.fn();
+    vi.mocked(api.request).mockImplementation(async (path) => {
+      if (path.endsWith('/syncs')) throw new TypeError('Connection lost');
+      return path.endsWith('/retries')
+        ? { operationId: 'sync-op', operationType: 'GIT_SYNC', state: 'SUCCEEDED' }
+        : {
+            operationId: 'sync-op',
+            operationType: 'GIT_SYNC',
+            state: 'NEEDS_REVIEW',
+            phase: 'PREPARED',
+            dbApplied: false,
+            canRetry: true,
+          };
+    });
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: replacement,
+    });
+    await expect(bindings[IDS.sync]!({ plan })).rejects.toThrow('Connection lost');
+    const original = pending().command;
+    await bindings[IDS.retry]!({ operationId: 'sync-op' });
+    expect(pending().command).toEqual(original);
+    expect(
+      vi.mocked(api.request).mock.calls.filter(([path]) => path.endsWith('/syncs')),
+    ).toHaveLength(1);
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/operations/sync-op/retries', {
+      method: 'POST',
+    });
+    expect(replacement).not.toHaveBeenCalled();
+  });
 
   it('reopens a clean editor through the host without writing project counters or Git', async () => {
     const api = client();
@@ -46,7 +325,7 @@ describe('version host commands', () => {
   it('keeps an unfinished version operation and refuses reload before asking the host', async () => {
     const api = client();
     const original = JSON.stringify({ kind: 'restore', command: { idempotencyKey: 'original' } });
-    localStorage.setItem('locode:project-version:B', original);
+    localStorage.setItem(pendingStorageKey, original);
     const reloadWorkspace = vi.fn(async () => undefined);
     const bindings = createProjectVersionCommandBindings({
       client: api,
@@ -56,7 +335,7 @@ describe('version host commands', () => {
     await expect(bindings[IDS.reloadWorkspace]!()).rejects.toThrow('核对原操作');
     expect(reloadWorkspace).not.toHaveBeenCalled();
     expect(api.request).not.toHaveBeenCalled();
-    expect(localStorage.getItem('locode:project-version:B')).toBe(original);
+    expect(localStorage.getItem(pendingStorageKey)).toBe(original);
   });
 
   it('rechecks the operation tracker immediately before reload and preserves a newly started request', async () => {
@@ -70,7 +349,7 @@ describe('version host commands', () => {
       client: api,
       applicationId: 'B',
       reloadWorkspace: async (beforeReload) => {
-        localStorage.setItem('locode:project-version:B', original);
+        localStorage.setItem(pendingStorageKey, original);
         beforeReload();
         reload();
       },
@@ -78,7 +357,7 @@ describe('version host commands', () => {
     await expect(bindings[IDS.reloadWorkspace]!()).rejects.toThrow('核对原操作');
     expect(reload).not.toHaveBeenCalled();
     expect(api.request).not.toHaveBeenCalled();
-    expect(localStorage.getItem('locode:project-version:B')).toBe(original);
+    expect(localStorage.getItem(pendingStorageKey)).toBe(original);
   });
 
   it('persists the exact command before transport and recovers the original key after timeout', async () => {
@@ -135,8 +414,8 @@ describe('version host commands', () => {
     vi.mocked(api.request).mockImplementation(async (path, options) => {
       expect(inside).toBe(true);
       expect(pending().command).toEqual(options?.body);
-      expect(path).toBe('/app/version/B/imports');
-      return { state: 'SUCCEEDED' };
+      expect(path).toBe('/app/version/B/import-sessions/session-1/imports');
+      return { sessionId: 'session-1', operation: { state: 'SUCCEEDED' } };
     });
     const bindings = createProjectVersionCommandBindings({
       client: api,
@@ -264,14 +543,14 @@ describe('version host commands', () => {
     await expect(
       bindings[IDS.dismiss]!({ acknowledgedFailure: true, operationId: 'original' }),
     ).rejects.toThrow('核对');
-    expect(localStorage.getItem('locode:project-version:B')).not.toBeNull();
+    expect(localStorage.getItem(pendingStorageKey)).not.toBeNull();
     vi.mocked(api.request).mockResolvedValue({
       state: 'FAILED',
       operationId: 'original',
       dbApplied: false,
     });
     await bindings[IDS.dismiss]!({ acknowledgedFailure: true, operationId: 'original' });
-    expect(localStorage.getItem('locode:project-version:B')).toBeNull();
+    expect(localStorage.getItem(pendingStorageKey)).toBeNull();
     expect(
       vi
         .mocked(api.request)
@@ -302,6 +581,7 @@ describe('version host commands', () => {
       generation: '4',
       projectRevision: '9',
       directories: [{ id: 'target-dir', name: '已有功能' }],
+      designDocuments: [],
       resources: [{ kind: 'module', key: { moduleId: 'module-b' }, name: '目标模块' }],
     });
   });
@@ -340,6 +620,7 @@ describe('version host commands', () => {
       ],
     });
     const frozen = {
+      sessionId: 'session-1',
       uploadId: 'upload',
       selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
       targetDirectoryId: null,
@@ -352,10 +633,14 @@ describe('version host commands', () => {
       expectedGeneration: '4',
     };
     await bindings[IDS.importPlan]!(frozen);
-    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/import-plans', {
-      method: 'POST',
-      body: frozen,
-    });
+    const { sessionId, ...body } = frozen;
+    expect(api.request).toHaveBeenLastCalledWith(
+      `/app/version/B/import-sessions/${sessionId}/import-plans`,
+      {
+        method: 'POST',
+        body,
+      },
+    );
     expect(
       vi.mocked(api.request).mock.calls.filter(([path]) => path.endsWith('/snapshot')),
     ).toHaveLength(1);
@@ -440,6 +725,190 @@ describe('version host commands', () => {
     });
     expect(pending().workspaceReplacedGeneration).toBe('3');
   });
+
+  it('previews a released tag by version identity and rejects ambiguous restore sources', async () => {
+    const api = client();
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    await bindings[IDS.restorePlan]!({ versionId: 'release-v2' });
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/restore-plans', {
+      method: 'POST',
+      body: { versionId: 'release-v2' },
+    });
+    await expect(
+      bindings[IDS.restorePlan]!({ versionId: 'release-v2', sourceCommitId: 'a'.repeat(40) }),
+    ).rejects.toThrow();
+    await expect(bindings[IDS.restorePlan]!({ tag: 'v2' })).rejects.toThrow();
+    expect(api.request).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('tracks design writes inside the real workspace guard and recovers the original operation', async () => {
+    const api = client();
+    const guard = vi.fn(async (_generation: string, action: () => Promise<unknown>) => action());
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      withProjectReplacement: guard,
+    });
+    await bindings[IDS.importDesign]!({ plan });
+    expect(guard).toHaveBeenCalledWith('2', expect.any(Function));
+    expect(pending().kind).toBe('import-design');
+    expect(pending().sessionId).toBe('session-1');
+    expect(api.request).toHaveBeenCalledWith('/app/version/B/import-sessions/session-1/designs', {
+      method: 'POST',
+      body: pending().command,
+    });
+    const originalKey = pending().command.idempotencyKey;
+    await bindings[IDS.recover]!();
+    expect(api.request).toHaveBeenLastCalledWith('/app/version/B/operations', {
+      query: { idempotencyKey: originalKey },
+    });
+    expect(guard).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['FAILED', false, true, true],
+    ['SUCCEEDED', true, true, true],
+    ['NEEDS_REVIEW', true, true, false],
+    ['FAILED', false, false, false],
+  ])(
+    'clears abandoned original tracking only with durable proof: %s/%s/%s',
+    async (state, dbApplied, proven, cleared) => {
+      const api = client();
+      localStorage.setItem(
+        pendingStorageKey,
+        JSON.stringify({
+          kind: 'import-design',
+          sessionId: 'session-1',
+          command: { idempotencyKey: 'original-key' },
+        }),
+      );
+      vi.mocked(api.request).mockImplementation(async (path) =>
+        path.endsWith('/abandon')
+          ? {
+              sessionId: 'session-1',
+              state: 'ABANDONED',
+              abandonmentVerified: proven,
+              abandonedOperationId: 'original',
+            }
+          : { operationId: 'original', state, dbApplied },
+      );
+      const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+      await bindings[IDS.abandonImportSession]!({
+        sessionId: 'session-1',
+        expectedSessionRevision: '4',
+      });
+      expect(api.request).toHaveBeenCalledWith('/app/version/B/import-sessions/session-1/abandon', {
+        method: 'POST',
+        body: { expectedSessionRevision: '4' },
+      });
+      expect(localStorage.getItem(pendingStorageKey) === null).toBe(cleared);
+    },
+  );
+
+  it.each(['restore', 'snapshot', 'release'] as const)(
+    'explicitly stops only the original %s automatic push and retains local evidence unless the server proves abandonment',
+    async (kind) => {
+      const api = client();
+      localStorage.setItem(
+        pendingStorageKey,
+        JSON.stringify({
+          kind,
+          command: { idempotencyKey: 'original-key', expectedGeneration: '2' },
+        }),
+      );
+      const original = {
+        operationId: 'restore-original',
+        operationType: kind.toUpperCase(),
+        state: 'NEEDS_REVIEW',
+        phase: kind === 'restore' ? 'DB_APPLIED' : 'LOCAL_COMMITTED',
+        dbApplied: kind === 'restore',
+        canAbandonGitSync: true,
+      };
+      const stopped = {
+        ...original,
+        state: 'ABANDONED',
+        canAbandonGitSync: false,
+        canRetry: false,
+        checkpoint: { gitSyncAbandoned: true },
+      };
+      vi.mocked(api.request).mockImplementation(async (path) =>
+        path.endsWith('/abandon') ? stopped : original,
+      );
+      const guard = vi.fn(async () => {
+        throw new Error('old editor frozen');
+      });
+      const reload = vi.fn(async (check: () => void) => check());
+      const bindings = createProjectVersionCommandBindings({
+        client: api,
+        applicationId: 'B',
+        withProjectReplacement: guard,
+        reloadWorkspace: reload,
+      });
+      await expect(
+        bindings[IDS.abandonGitSync]!({ operationId: 'restore-original' }),
+      ).rejects.toThrow();
+      expect(localStorage.length).toBe(1);
+      expect(vi.mocked(api.request).mock.calls.every(([, options]) => !options?.method)).toBe(true);
+      await expect(
+        bindings[IDS.dismiss]!({ operationId: 'restore-original', acknowledgedFailure: true }),
+      ).rejects.toThrow();
+      for (const invalid of [
+        { ...stopped, checkpoint: {} },
+        { ...stopped, operationType: 'IMPORT' },
+        { ...stopped, dbApplied: kind !== 'restore' },
+      ]) {
+        vi.mocked(api.request).mockImplementation(async (path) =>
+          path.endsWith('/abandon') ? invalid : original,
+        );
+        await expect(
+          bindings[IDS.abandonGitSync]!({
+            operationId: 'restore-original',
+            confirmStopGitSync: true,
+          }),
+        ).rejects.toThrow();
+        expect(localStorage.length).toBe(1);
+        vi.mocked(api.request).mockResolvedValue(invalid);
+        await expect(bindings[IDS.dismiss]!()).rejects.toThrow();
+        expect(localStorage.length).toBe(1);
+      }
+      vi.mocked(api.request).mockImplementation(async (path) =>
+        path.endsWith('/abandon') ? stopped : original,
+      );
+      await expect(
+        bindings[IDS.abandonGitSync]!({
+          operationId: 'restore-original',
+          confirmStopGitSync: true,
+        }),
+      ).resolves.toEqual(stopped);
+      expect(api.request).toHaveBeenLastCalledWith(
+        '/app/version/B/operations/restore-original/abandon',
+        {
+          method: 'POST',
+          body: {
+            expectedState: 'NEEDS_REVIEW',
+            expectedPhase: original.phase,
+            confirmStopGitSync: true,
+          },
+        },
+      );
+      expect(localStorage.length).toBe(0);
+      expect(guard).not.toHaveBeenCalled();
+      localStorage.setItem(
+        pendingStorageKey,
+        JSON.stringify({
+          kind,
+          command: { idempotencyKey: 'original-key', expectedGeneration: '2' },
+        }),
+      );
+      vi.mocked(api.request).mockResolvedValue(stopped);
+      await expect(bindings[IDS.dismiss]!()).resolves.toEqual({ dismissed: true });
+      expect(localStorage.length).toBe(0);
+      expect(guard).not.toHaveBeenCalled();
+      await expect(bindings[IDS.reloadWorkspace]!()).resolves.toEqual({ reloading: true });
+      expect(reload).toHaveBeenCalledOnce();
+    },
+  );
 
   it('refuses dirty or incomplete restore plans before recording any intent', async () => {
     const api = client();

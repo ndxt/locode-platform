@@ -30,7 +30,7 @@ final class ProjectSnapshotReferences {
     static boolean requiresFormalMetadataReference(SnapshotDefinition definition, SnapshotReference reference) {
         if (!"document".equals(definition.kind()) || !"tableDesign".equals(definition.body().getString("docType"))) return false;
         return "table".equals(reference.kind()) && reference.path().matches("\\$\\.docContent\\.tables\\[[0-9]+\\]\\.sources\\.metadata\\.id")
-                || "relation".equals(reference.kind()) && reference.path().matches("\\$\\.docContent\\.(graph\\.)?relations\\[[0-9]+\\]\\.metadataRelationId");
+                || "relation".equals(reference.kind()) && reference.path().matches("\\$\\.docContent\\.(graph\\.)?relations\\[[0-9]+\\]\\.(data\\.)?metadataRelationId");
     }
 
     static List<SnapshotReference> extract(SnapshotDefinition definition) {
@@ -390,7 +390,7 @@ final class ProjectSnapshotReferences {
                     // Pending metadata is preserved during import/export, never remapped as a verified reference.
                     if (OntologyDocumentValues.hasImplementationReference(reference)) {
                         String kind = reference.getString("kind");
-                        if ("dde-api".equals(kind)) collector.add("api", reference.get("optApiId"), path + ".implementation.optApiId", null);
+                        if ("dde-api".equals(kind)) collector.add("api", reference.get("optApiId"), path + ".implementation.optApiId", reference.getString("version"));
                         if ("workflow".equals(kind)) {
                             collector.add("flow", reference.get("flowCode"), path + ".implementation.flowCode", reference.getString("version"));
                             collector.add("api", reference.get("startApiId"), path + ".implementation.startApiId", null);
@@ -542,6 +542,8 @@ final class ProjectSnapshotReferences {
             JSONObject relation = object(relations.get(i), prefix + "[" + i + "]", collector);
             if (relation == null) continue;
             collector.add("relation", relation.get("metadataRelationId"), prefix + "[" + i + "].metadataRelationId", null);
+            JSONObject data = object(relation.get("data"), prefix + "[" + i + "].data", collector);
+            if (data != null) collector.add("relation", data.get("metadataRelationId"), prefix + "[" + i + "].data.metadataRelationId", null);
         }
     }
 }

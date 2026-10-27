@@ -30,8 +30,8 @@
       }
     },
     {
-      "requestSchema": "importPlan",
-      "endpoint": "POST /app/version/{applicationId}/import-plans",
+      "requestSchema": "importSessionCreate",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions",
       "body": {
         "uploadId": "upload-01",
         "selection": {
@@ -42,16 +42,12 @@
           "objectKeys": []
         },
         "targetDirectoryId": null,
-        "moduleBindings": [],
-        "resourceBindings": [],
-        "confirmedUpdateKeys": [],
-        "expectedRevision": "0",
-        "expectedGeneration": "3"
+        "idempotencyKey": "original-session-create"
       }
     },
     {
-      "requestSchema": "importExecute",
-      "endpoint": "POST /app/version/{applicationId}/imports",
+      "requestSchema": "importContentExecute",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/imports",
       "body": {
         "planId": "ABCDEFGHIJKLMNOPQRSTUV",
         "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -129,6 +125,183 @@
         "sourceId": "doc-plan",
         "idempotencyKey": "original-document-commit",
         "expectedGeneration": "3"
+      }
+    },
+    {
+      "requestSchema": "restorePlan",
+      "endpoint": "POST /app/version/{applicationId}/restore-plans",
+      "body": {
+        "versionId": "ABCDEFGHIJKLMNOPQRSTUV"
+      }
+    },
+    {
+      "requestSchema": "importDesignPlan",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/design-plans",
+      "body": {
+        "databaseMappings": [
+          {
+            "sourceServiceId": "source-db-a",
+            "targetServiceId": "target-db"
+          },
+          {
+            "sourceServiceId": "source-db-b",
+            "targetServiceId": "target-db"
+          }
+        ],
+        "designTargets": [
+          {
+            "targetServiceId": "target-db",
+            "docId": null,
+            "moduleId": "target-module"
+          }
+        ],
+        "expectedSessionRevision": "0",
+        "expectedRevision": "9",
+        "expectedGeneration": "3"
+      }
+    },
+    {
+      "requestSchema": "importDesignExecute",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/designs",
+      "body": {
+        "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+        "fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "idempotencyKey": "request-key-01",
+        "expectedRevision": "0",
+        "expectedGeneration": "3"
+      }
+    },
+    {
+      "requestSchema": "importVerification",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/verifications",
+      "body": {
+        "idempotencyKey": "physical-and-metadata-check-01"
+      }
+    },
+    {
+      "requestSchema": "importContentPlan",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/import-plans",
+      "body": {
+        "moduleBindings": [],
+        "resourceBindings": [],
+        "confirmedUpdateKeys": [],
+        "expectedRevision": "10",
+        "expectedGeneration": "3"
+      }
+    },
+    {
+      "requestSchema": "importSessionAbandon",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/abandon",
+      "body": {
+        "expectedSessionRevision": "3"
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "FAILED",
+        "expectedPhase": "DB_APPLIED",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "LOCAL_COMMITTED",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "syncPlan",
+      "endpoint": "POST /app/git/{applicationId}/sync-plans",
+      "body": {}
+    },
+    {
+      "requestSchema": "syncPlan",
+      "endpoint": "POST /app/git/{applicationId}/sync-plans",
+      "body": {
+        "skippedRefs": [
+          "refs/heads/development",
+          "refs/tags/v1"
+        ]
+      }
+    },
+    {
+      "requestSchema": "syncExecute",
+      "endpoint": "POST /app/git/{applicationId}/syncs",
+      "body": {
+        "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+        "fingerprint": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "expectedRevision": "9007199254740993",
+        "expectedGeneration": "3",
+        "configRevision": "1",
+        "idempotencyKey": "manual-sync-original"
+      }
+    },
+    {
+      "requestSchema": "manualSyncAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/sync-abandonments",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "PREPARED",
+        "confirmStopSync": true
+      }
+    },
+    {
+      "requestSchema": "manualSyncAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/sync-abandonments",
+      "body": {
+        "expectedState": "FAILED",
+        "expectedPhase": "REMOTE_VERIFIED",
+        "confirmStopSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "ARTIFACT_READY",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "TAG_CREATED",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "BRANCH_PUSHED",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "TAG_PUSHED",
+        "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationAbandon",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/abandon",
+      "body": {
+        "expectedState": "NEEDS_REVIEW",
+        "expectedPhase": "REMOTE_VERIFIED",
+        "confirmStopGitSync": true
       }
     }
   ]

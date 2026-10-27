@@ -81,15 +81,12 @@ class ProjectObjectCurrentTest {
     }
 
     @Test
-    void publishedOnlyPageReturnsNativeFormalWithoutCreatingDraft() {
+    void publishedOnlyPageHasNoCurrentDevelopmentObjectAndDoesNotCreateDraft() {
         PageDefine formal = new PageDefine(); formal.setPageId("page"); formal.setApplicationId("app"); formal.setTopUnit("tenant");
         formal.setPageDefinition(JSONObject.of("body", JSONObject.of("text", "formal"))); formal.setSourceId("original-page");
         Mockito.when(pages.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(formal));
-        JSONObject current = current("page", "page");
-        Assertions.assertEquals("PUBLISHED", current.getString("state")); Assertions.assertTrue(current.getString("version").matches("[0-9a-f]{64}"));
-        Assertions.assertInstanceOf(JSONObject.class, current.getJSONObject("body").get("pageDefinition"));
-        Assertions.assertEquals(formal.getPageDefinition(), current.getJSONObject("body").getJSONObject("pageDefinition"));
-        Assertions.assertEquals("original-page", current.getJSONObject("body").getString("sourceId")); assertReadOnly();
+        Assertions.assertThrows(ObjectException.class, () -> current("page", "page"));
+        Mockito.verifyNoInteractions(pages); assertReadOnly();
     }
 
     @Test
@@ -104,20 +101,17 @@ class ProjectObjectCurrentTest {
     }
 
     @Test
-    void publishedOnlyApiReturnsFullFormalInsteadOfDraftGetterOrDocumentationView() {
+    void publishedOnlyApiHasNoCurrentDevelopmentObjectAndDoesNotCreateDraft() {
         OptApiInfo formal = new OptApiInfo(); formal.setOptApiId("api"); formal.copyFrom(apiDraft()); formal.setExtProps(JSONObject.of("opaque", "original JSON"));
         Mockito.when(apis.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(formal));
-        JSONObject current = current("api", "api");
-        Assertions.assertEquals("PUBLISHED", current.getString("state")); Assertions.assertTrue(current.getString("version").matches("[0-9a-f]{64}"));
-        Assertions.assertEquals(formal.getDataOptDescJson(), current.getJSONObject("body").getJSONObject("dataOptDescJson"));
-        Assertions.assertEquals(formal.getExtProps(), current.getJSONObject("body").getJSONObject("extProps"));
-        Assertions.assertEquals("api", current.getJSONObject("body").getString("sourceId")); assertReadOnly();
+        Assertions.assertThrows(ObjectException.class, () -> current("api", "api"));
+        Mockito.verifyNoInteractions(apis); assertReadOnly();
     }
 
     @Test
     void currentWorkflowPrefersDraftAndIncludesNativeNodesAndTransitions() {
-        FlowInfo draft = flow(0), formal = flow(2);
-        Mockito.when(flows.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(formal, draft));
+        FlowInfo draft = flow(0);
+        Mockito.when(flows.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft));
         Mockito.when(flows.getFlowDefineWithReferencesById("flow", 0)).thenReturn(draft);
         JSONObject current = current("flow", "flow"); JSONObject body = current.getJSONObject("body");
         Assertions.assertEquals("DRAFT", current.getString("state")); Assertions.assertEquals("0", current.getString("version"));
@@ -125,18 +119,15 @@ class ProjectObjectCurrentTest {
         Assertions.assertEquals("start", body.getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
         Assertions.assertEquals("edge", body.getJSONArray("transList").getJSONObject(0).getString("transId"));
         Assertions.assertNull(draft.getSourceId());
+        Mockito.verify(flows).listObjectsBySql(Mockito.eq("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? and FLOW_VERSION = 0"),
+                org.mockito.AdditionalMatchers.aryEq(new Object[]{"app", "flow"}));
         Mockito.verify(flows, Mockito.never()).getFlowDefineWithReferencesById("flow", 2); assertReadOnly();
     }
 
     @Test
-    void publishedOnlyWorkflowReadsLatestNativeAggregate() {
-        FlowInfo first = flow(1), latest = flow(2);
-        Mockito.when(flows.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(first, latest));
-        Mockito.when(flows.getFlowDefineWithReferencesById("flow", 2)).thenReturn(latest);
-        JSONObject current = current("flow", "flow");
-        Assertions.assertEquals("PUBLISHED", current.getString("state")); Assertions.assertEquals("2", current.getString("version"));
-        Assertions.assertEquals(2, current.getJSONObject("body").getIntValue("flowVersion"));
-        Assertions.assertEquals("flow", current.getJSONObject("body").getString("sourceId")); assertReadOnly();
+    void publishedOnlyWorkflowHasNoCurrentDevelopmentObjectAndDoesNotLoadFormalAggregate() {
+        Assertions.assertThrows(ObjectException.class, () -> current("flow", "flow"));
+        Mockito.verify(flows, Mockito.never()).getFlowDefineWithReferencesById(Mockito.anyString(), Mockito.anyInt()); assertReadOnly();
     }
 
     @Test

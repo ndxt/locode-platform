@@ -146,6 +146,10 @@ public final class ProjectArchiveIO {
                 Object nativeBody = pointer(json.get(path), location.getString("pointer"), path);
                 if (!(nativeBody instanceof JSONObject body)) throw invalid("json", path);
                 for (String field : sourceKey.keySet()) if (!sourceKey.get(field).equals(body.get(field))) throw invalid("source_key", kind);
+                if ("RELEASE".equals(manifest.getString("snapshotType")) && "DRAFT".equals(definition.getString("state"))
+                        && !("flow".equals(kind) && "0".equals(definition.getString("version"))
+                        && body.get("flowVersion") instanceof Number && "0".equals(body.getString("flowVersion"))
+                        && object.getJSONArray("definitions").size() == 1)) throw invalid("scope", "DRAFT");
                 if ("document".equals(kind)) {
                     ProjectDocumentArchiveFormat.validateArchive(body);
                 }
@@ -351,8 +355,6 @@ public final class ProjectArchiveIO {
         for (String field : List.of("requestedObjectKeys", "requiredObjectKeys")) for (Object value : selection.getJSONArray(field)) {
             if (!objects.containsKey(key(value))) throw invalid("selection", field);
         }
-        if ("RELEASE".equals(manifest.getString("snapshotType"))) for (JSONObject object : objects.values())
-            for (Object definition : object.getJSONArray("definitions")) if ("DRAFT".equals(((JSONObject) definition).getString("state"))) throw invalid("scope", "DRAFT");
         if ("FULL".equals(manifest.getString("packageScope")) && objects.values().stream().noneMatch(object -> "application".equals(object.getJSONObject("objectKey").getString("kind"))
                 && manifest.getString("sourceApplicationId").equals(object.getJSONObject("sourceKey").getString("applicationId")))) throw invalid("context", "application");
     }

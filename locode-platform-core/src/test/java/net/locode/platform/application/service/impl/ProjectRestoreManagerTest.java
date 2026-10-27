@@ -8,6 +8,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationVersionOperationDao;
 import net.locode.platform.application.dto.OperationBeginResult;
 import net.locode.platform.application.dto.ProjectArchivePackage;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -15,6 +16,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
 import net.locode.platform.application.service.ProjectRestoreApplyManager;
+import net.locode.platform.application.service.ProjectReleaseManager;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Change;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.Decision;
 import net.locode.platform.application.service.ProjectRestoreApplyManager.FrozenPlan;
@@ -30,9 +32,14 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.slf4j.LoggerFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.RefUpdate;
+import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -47,12 +54,13 @@ class ProjectRestoreManagerTest {
     private TestRepository repository;
     private ProjectSnapshotManager snapshots;
     private ProjectRestoreApplyManager apply;
+    private ProjectReleaseManager releases;
     private ApplicationVersionOperationManager operations;
     private ApplicationInfo app;
     private UserInfo user;
     private ProjectArchivePackage source, protection, applied;
     private String sourceCommit, originalHead;
-    private boolean failApply, failCommitEvidence, failMaterialize;
+    private boolean failApply, failCommitEvidence, failMaterialize, failCompletion;
     private final Map<String, ApplicationVersionOperation> journal = new LinkedHashMap<>();
 
     @BeforeEach
@@ -77,6 +85,7 @@ class ProjectRestoreManagerTest {
                     List.of(new Change(document, Decision.UPDATE, "0".repeat(64))), List.of());
         });
         manager = new ProjectRestoreManagerImpl(); wire(manager, "applications", applications); wire(manager, "snapshots", snapshots); wire(manager, "applyManager", apply); wire(manager, "artifacts", artifacts); wire(manager, "operations", operations); wire(manager, "repositories", repository);
+        releases = Mockito.mock(ProjectReleaseManager.class); wire(manager, "releases", releases); wire(manager, "releasedDraftProjection", new ReleasedDraftProjection());
         Mockito.when(operations.getInternalByIdempotency(Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> journal.get(call.getArgument(1)));
         Mockito.when(operations.begin(Mockito.anyString(), Mockito.eq(ApplicationVersionOperation.Type.RESTORE), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> {
             ApplicationVersionOperation op = new ApplicationVersionOperation(); op.setOperationId(String.format("%022d", journal.size() + 1)); op.setApplicationId(app.getApplicationId()); op.setTopUnit(app.getTopUnit()); op.setProjectIdentity(app.getProjectIdentity());
@@ -105,7 +114,10 @@ class ProjectRestoreManagerTest {
             app.setProjectRevision(8L); app.setGeneration(3L);
             operation().getCheckpointJson().putAll(ProjectRestoreAppliedArchiveSupport.checkpoint(applied));
             operation().getCheckpointJson().put("dbApplied", true); operation().getCheckpointJson().put("appliedRevision", "8"); operation().getCheckpointJson().put("generation", "3");
-            JSONObject result = JSONObject.of("operationId", operation().getOperationId(), "changed", true, "appliedRevision", "8", "appliedGeneration", "3", "generation", "3", "restoreContentDigest", applied.manifest().getString("contentDigest"));
+            String appliedSourceDigest = plan.sourceArchive().manifest().getString("contentDigest");
+            operation().getCheckpointJson().put("sourceContentDigest", appliedSourceDigest);
+            JSONObject result = JSONObject.of("operationId", operation().getOperationId(), "sourceContentDigest", appliedSourceDigest,
+                    "changed", true, "appliedRevision", "8", "appliedGeneration", "3", "generation", "3", "restoreContentDigest", applied.manifest().getString("contentDigest"));
             operation().setResultJson(result); operation().setOperationPhase("DB_APPLIED");
             if (failMaterialize) {
                 // The exact database result is frozen even when the following file stage fails.
@@ -113,12 +125,181 @@ class ProjectRestoreManagerTest {
             }
             return result;
         });
+        ApplicationVersionOperationManagerImpl completionJournal = new ApplicationVersionOperationManagerImpl();
+        ApplicationVersionOperationDao completionDao = Mockito.mock(ApplicationVersionOperationDao.class);
+        wire(completionJournal, "applicationInfoDao", applications); wire(completionJournal, "operationDao", completionDao);
+        Mockito.when(completionDao.findForUpdate(Mockito.anyString())).thenAnswer(call -> operation());
+        Mockito.when(completionDao.compareAndSet(Mockito.any(), Mockito.anyString(), Mockito.anyString())).thenReturn(1);
         Mockito.when(operations.markSucceeded(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> {
-            Assertions.assertEquals(operation().getPhase(), call.getArgument(2)); operation().getResultJson().putAll((JSONObject) call.getArgument(3)); operation().setOperationPhase("COMPLETED"); operation().setOperationState("SUCCEEDED"); return operation();
+            if (failCompletion) throw new IllegalStateException("Final journal transaction failed");
+            return completionJournal.markSucceeded(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3), call.getArgument(4));
         });
         Mockito.when(operations.markFailed(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> { operation().setOperationState("FAILED"); operation().setErrorCode(call.getArgument(3)); operation().setErrorDetail(call.getArgument(4)); return operation(); });
         Mockito.when(operations.markNeedsReview(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenAnswer(call -> { operation().setOperationState("NEEDS_REVIEW"); operation().setErrorCode(call.getArgument(3)); return operation(); });
         Mockito.when(operations.retry(Mockito.anyString(), Mockito.anyString(), Mockito.any(), Mockito.same(user))).thenAnswer(call -> { Assertions.assertEquals(operation().getPhase(), call.getArgument(2)); operation().setOperationState("RUNNING"); return operation(); });
+    }
+
+    @Test
+    void localReleaseUsesFrozenTripleArtifactsAndCreatesOnlyAForwardDevelopmentCommitWithoutRemote() throws Exception {
+        app.getGitConfig().put("repositoryUrl", ""); repository.remoteReadsForbidden = true;
+        ProjectArchivePackage released = ReleasedDraftProjectionTest.fixture(app, true, false);
+        String versionId = "V".repeat(22), releaseBranch = GitConfigValidator.RELEASE_BRANCH;
+        String releaseCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(released), releaseBranch, null, "R".repeat(22), "Published snapshot").getString("commitId");
+        String tag = GitConfigValidator.TAG_PREFIX + "restore-1";
+        JSONObject tagBefore = repository.createAnnotatedTag(app, tag, releaseCommit, "R".repeat(22), "Published version");
+        Mockito.when(releases.get(app.getApplicationId(), versionId, user)).thenReturn(JSONObject.of("versionId", versionId, "state", "RELEASED",
+                "commitId", releaseCommit, "tagName", tag, "tagObjectId", tagBefore.getString("tagObjectId"), "contentDigest", released.manifest().getString("contentDigest")));
+        Mockito.when(releases.getReleasedArchive(app.getApplicationId(), versionId, user)).thenReturn(released);
+        protection = ReleasedDraftProjectionTest.fixture(app, false, true);
+        wire(manager, "releasedDraftProjection", ReleasedDraftProjectionTest.projection(protection));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject plan = manager.planRelease(app.getApplicationId(), versionId, user);
+            source = Mockito.mockingDetails(apply).getInvocations().stream().filter(call -> call.getMethod().getName().equals("prepare"))
+                    .reduce((left, right) -> right).orElseThrow().getArgument(1);
+            JSONObject appliedManifest = source.manifest(); appliedManifest.put("captureRevision", "8");
+            applied = ProjectArchiveIO.prepare(new ProjectArchivePackage(appliedManifest, source.files()));
+            Assertions.assertEquals("RELEASE", plan.getString("sourceType")); Assertions.assertEquals(versionId, plan.getString("sourceVersionId"));
+            Assertions.assertEquals(released.manifest().getString("contentDigest"), plan.getString("sourceContentDigest"));
+            Assertions.assertNotEquals(plan.getString("sourceContentDigest"), plan.getString("projectedContentDigest"));
+            Mockito.clearInvocations(releases);
+            JSONObject result = manager.execute(app.getApplicationId(), command(plan), user);
+            Assertions.assertEquals("SUCCEEDED", result.getString("state"));
+            Assertions.assertEquals("LOCAL_ONLY", result.getJSONObject("result").getString("syncStatus"));
+            Assertions.assertEquals(released.manifest(), artifacts.read(operation().getCheckpointJson().getString("releaseArtifactKey"), plan.getString("sourceContentDigest")).manifest());
+            Assertions.assertEquals(versionId, operation().getResultJson().getString("sourceVersionId"));
+            String commit = operation().getCheckpointJson().getString("commitId");
+            assertTree(applied, commit);
+            Assertions.assertEquals(originalHead, repository.getCommits(app, branch(), 100).getJSONObject(1).getString("commitId"));
+            Assertions.assertEquals(3, repository.getCommits(app, branch(), 100).size());
+            Assertions.assertEquals(releaseCommit, repository.getRepositoryStatus(app, releaseBranch).getString("head"));
+            Assertions.assertEquals(tagBefore.getString("tagObjectId"), repository.readTag(app, tag).getString("tagObjectId"));
+            Assertions.assertEquals(releaseCommit, repository.readTag(app, tag).getString("commitId"));
+            Mockito.verifyNoInteractions(releases);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void appliedReleaseRetriesOnlyCompletionAndPreservesDistinctSourceDigests(boolean remoteEnabled) throws Exception {
+        repository.remoteReadsForbidden = !remoteEnabled;
+        ProjectArchivePackage released = ReleasedDraftProjectionTest.fixture(app, true, false);
+        String releaseCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(released), GitConfigValidator.RELEASE_BRANCH,
+                null, "R".repeat(22), "Release before restore").getString("commitId");
+        String versionId = "V".repeat(22), tag = GitConfigValidator.TAG_PREFIX + "completion";
+        JSONObject tagBefore = repository.createAnnotatedTag(app, tag, releaseCommit, "R".repeat(22), "Selected release");
+        // Seed the release branch locally before enabling the mocked remote transport.
+        app.getGitConfig().put("enabled", remoteEnabled);
+        Mockito.when(releases.get(app.getApplicationId(), versionId, user)).thenReturn(JSONObject.of("versionId", versionId,
+                "state", "RELEASED", "commitId", releaseCommit, "tagName", tag, "tagObjectId", tagBefore.getString("tagObjectId"),
+                "contentDigest", released.manifest().getString("contentDigest")));
+        Mockito.when(releases.getReleasedArchive(app.getApplicationId(), versionId, user)).thenReturn(released);
+        protection = ReleasedDraftProjectionTest.fixture(app, false, true);
+        wire(manager, "releasedDraftProjection", ReleasedDraftProjectionTest.projection(protection));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject plan = manager.planRelease(app.getApplicationId(), versionId, user);
+            source = Mockito.mockingDetails(apply).getInvocations().stream().filter(call -> call.getMethod().getName().equals("prepare"))
+                    .reduce((left, right) -> right).orElseThrow().getArgument(1);
+            JSONObject appliedManifest = source.manifest(); appliedManifest.put("captureRevision", "8");
+            applied = ProjectArchiveIO.prepare(new ProjectArchivePackage(appliedManifest, source.files()));
+            failCompletion = true;
+            JSONObject failed = manager.execute(app.getApplicationId(), command(plan), user);
+            Assertions.assertEquals("NEEDS_REVIEW", failed.getString("state"));
+            Assertions.assertEquals(remoteEnabled ? "REMOTE_VERIFIED" : "LOCAL_COMMITTED", failed.getString("phase"));
+            String commit = operation().getCheckpointJson().getString("commitId");
+            byte[] frozenInput = ProjectArchiveSupport.canonicalBytes(operation().getFrozenInputJson());
+            byte[] checkpoint = ProjectArchiveSupport.canonicalBytes(operation().getCheckpointJson());
+            JSONObject databaseReceipt = JSON.parseObject(operation().getResultJson().toJSONString());
+            Assertions.assertEquals(plan.getString("projectedContentDigest"), databaseReceipt.getString("sourceContentDigest"));
+            Assertions.assertNotEquals(plan.getString("sourceContentDigest"), databaseReceipt.getString("sourceContentDigest"));
+            repository = Mockito.spy(repository); wire(manager, "repositories", repository);
+            Mockito.clearInvocations(apply, snapshots, releases); failCompletion = false;
+
+            JSONObject completed = manager.retry(app.getApplicationId(), operation().getOperationId(), user);
+
+            Assertions.assertEquals("SUCCEEDED", completed.getString("state"));
+            JSONObject result = completed.getJSONObject("result");
+            Assertions.assertEquals(plan.getString("projectedContentDigest"), result.getString("sourceContentDigest"));
+            Assertions.assertEquals(plan.getString("projectedContentDigest"), result.getString("projectedContentDigest"));
+            Assertions.assertEquals(plan.getString("sourceContentDigest"), result.getString("releaseSourceContentDigest"));
+            Assertions.assertEquals(applied.manifest().getString("contentDigest"), result.getString("restoreContentDigest"));
+            Assertions.assertEquals(commit, result.getString("commitId"));
+            databaseReceipt.forEach((key, value) -> Assertions.assertEquals(value, result.get(key), key));
+            Assertions.assertArrayEquals(frozenInput, ProjectArchiveSupport.canonicalBytes(operation().getFrozenInputJson()));
+            Assertions.assertArrayEquals(checkpoint, ProjectArchiveSupport.canonicalBytes(operation().getCheckpointJson()));
+            Mockito.verifyNoInteractions(apply, snapshots, releases);
+            Mockito.verify(repository, Mockito.never()).createSnapshotCommit(Mockito.any(), Mockito.anyMap(), Mockito.anyString(), Mockito.any(), Mockito.anyString(), Mockito.anyString());
+            Mockito.verify(repository, Mockito.never()).pushBranch(Mockito.any(), Mockito.anyString(), Mockito.anyString(), Mockito.any());
+        }
+    }
+
+    @Test
+    void releaseTagMovedAfterPlanCannotReplaceTheFrozenRestoreSource() throws Exception {
+        ProjectArchivePackage released = ReleasedDraftProjectionTest.fixture(app, true, false);
+        String versionId = "V".repeat(22), tag = GitConfigValidator.TAG_PREFIX + "frozen-source";
+        String releasedCommit = repository.createSnapshotCommit(app, ProjectArchiveIO.treeFiles(released), GitConfigValidator.RELEASE_BRANCH,
+                null, "R".repeat(22), "Release before restore").getString("commitId");
+        JSONObject originalTag = repository.createAnnotatedTag(app, tag, releasedCommit, "R".repeat(22), "Original release");
+        Mockito.when(releases.get(app.getApplicationId(), versionId, user)).thenReturn(JSONObject.of("versionId", versionId, "state", "RELEASED", "commitId", releasedCommit,
+                "tagName", tag, "tagObjectId", originalTag.getString("tagObjectId"), "contentDigest", released.manifest().getString("contentDigest")));
+        Mockito.when(releases.getReleasedArchive(app.getApplicationId(), versionId, user)).thenReturn(released);
+        protection = ReleasedDraftProjectionTest.fixture(app, false, true); wire(manager, "releasedDraftProjection", ReleasedDraftProjectionTest.projection(protection));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject plan = manager.planRelease(app.getApplicationId(), versionId, user);
+            source = Mockito.mockingDetails(apply).getInvocations().stream().filter(call -> call.getMethod().getName().equals("prepare"))
+                    .reduce((left, right) -> right).orElseThrow().getArgument(1);
+            // Simulate an external client replacing the tag after the verified plan was frozen.
+            try (var git = new FileRepositoryBuilder().setGitDir(Path.of(repository.buildLocalRepoPath(app)).toFile()).build()) {
+                RefUpdate moved = git.updateRef("refs/tags/" + tag); moved.setExpectedOldObjectId(ObjectId.fromString(originalTag.getString("tagObjectId")));
+                moved.setNewObjectId(ObjectId.fromString(originalHead)); moved.setForceUpdate(true); Assertions.assertEquals(RefUpdate.Result.FORCED, moved.update());
+            }
+            Mockito.clearInvocations(releases);
+            Assertions.assertEquals("SUCCEEDED", manager.execute(app.getApplicationId(), command(plan), user).getString("state"));
+            Assertions.assertEquals(originalTag.getString("tagObjectId"), operation().getFrozenInputJson().getString("sourceTagObjectId"));
+            Assertions.assertEquals(releasedCommit, operation().getResultJson().getString("sourceCommitId"));
+            Assertions.assertEquals(released.manifest(), artifacts.read(operation().getCheckpointJson().getString("releaseArtifactKey"), plan.getString("sourceContentDigest")).manifest());
+            try (var git = new FileRepositoryBuilder().setGitDir(Path.of(repository.buildLocalRepoPath(app)).toFile()).build()) {
+                Assertions.assertEquals(originalHead, git.exactRef("refs/tags/" + tag).getObjectId().name());
+            }
+            Mockito.verifyNoInteractions(releases);
+        }
+    }
+
+    @Test
+    void mismatchedReleaseRecordAndArchiveAreRejectedBeforeProtectionOrDraftPlanning() throws Exception {
+        String versionId = "V".repeat(22); ProjectArchivePackage released = ReleasedDraftProjectionTest.fixture(app, true, false);
+        Mockito.when(releases.get(app.getApplicationId(), versionId, user)).thenReturn(JSONObject.of("versionId", versionId, "state", "RELEASED", "commitId", sourceCommit,
+                "tagName", "release/mismatch", "tagObjectId", "a".repeat(40), "contentDigest", "f".repeat(64)));
+        Mockito.when(releases.getReleasedArchive(app.getApplicationId(), versionId, user)).thenReturn(released);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(ObjectException.class, () -> manager.planRelease(app.getApplicationId(), versionId, user));
+            Mockito.verifyNoInteractions(snapshots, apply, operations);
+        }
+    }
+
+    @Test
+    void releaseRetryAfterDatabaseApplyDoesNotReadTagOrAnySourceArtifactsAgain() throws Exception {
+        app.getGitConfig().put("enabled", true); repository.failPush = true;
+        ProjectArchivePackage released = ReleasedDraftProjectionTest.fixture(app, true, false);
+        String versionId = "V".repeat(22);
+        Mockito.when(releases.get(app.getApplicationId(), versionId, user)).thenReturn(JSONObject.of("versionId", versionId, "state", "RELEASED",
+                "commitId", sourceCommit, "tagName", "release/frozen", "tagObjectId", "a".repeat(40), "contentDigest", released.manifest().getString("contentDigest")));
+        Mockito.when(releases.getReleasedArchive(app.getApplicationId(), versionId, user)).thenReturn(released);
+        protection = ReleasedDraftProjectionTest.fixture(app, false, true);
+        wire(manager, "releasedDraftProjection", ReleasedDraftProjectionTest.projection(protection));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject plan = manager.planRelease(app.getApplicationId(), versionId, user);
+            source = Mockito.mockingDetails(apply).getInvocations().stream().filter(call -> call.getMethod().getName().equals("prepare"))
+                    .reduce((left, right) -> right).orElseThrow().getArgument(1);
+            JSONObject failed = manager.execute(app.getApplicationId(), command(plan), user);
+            Assertions.assertEquals("DB_APPLIED_GIT_PENDING", failed.getString("status"));
+            Files.delete(artifactPath(operation().getArtifactKey())); Files.delete(artifactPath(operation().getProtectionArtifactKey()));
+            Files.delete(artifactPath(operation().getCheckpointJson().getString("releaseArtifactKey")));
+            app.setProjectRevision(9L); repository.failPush = false;
+            Mockito.clearInvocations(releases, snapshots, apply);
+            JSONObject retried = manager.retry(app.getApplicationId(), operation().getOperationId(), user);
+            Assertions.assertEquals("SUCCEEDED", retried.getString("state"));
+            Mockito.verifyNoInteractions(releases, snapshots, apply);
+        }
     }
 
     @Test
@@ -349,7 +530,7 @@ class ProjectRestoreManagerTest {
     private static String logText(ListAppender<ILoggingEvent> logs) { StringBuilder text = new StringBuilder(); for (ILoggingEvent event : logs.list) { text.append(event.getFormattedMessage()); if (event.getThrowableProxy() != null) text.append(ThrowableProxyUtil.asString(event.getThrowableProxy())); } return text.toString(); }
     private ApplicationVersionOperation operation() { return journal.values().iterator().next(); }
     private JSONObject view() { ApplicationVersionOperation op = operation(); JSONObject result = JSONObject.of("operationId", op.getOperationId(), "state", op.getOperationState(), "phase", op.getOperationPhase(), "result", op.getResultJson(), "dbApplied", op.getCheckpointJson().getBooleanValue("dbApplied")); if (op.getState() != ApplicationVersionOperation.State.SUCCEEDED && op.getCheckpointJson().getBooleanValue("dbApplied")) result.put("status", "DB_APPLIED_GIT_PENDING"); return result; }
-    private String branch() { return app.getGitConfig().getString("developmentBranch"); }
+    private String branch() { return GitConfigValidator.DEVELOPMENT_BRANCH; }
     private Path artifactPath(String key) { return directory.resolve("project-version-artifacts").resolve(key); }
     private void assertTree(ProjectArchivePackage expected, String commit) throws Exception { Map<String, byte[]> actual = repository.readCommit(app, commit), tree = ProjectArchiveIO.treeFiles(expected); Assertions.assertEquals(tree.keySet(), actual.keySet()); for (String path : tree.keySet()) Assertions.assertArrayEquals(tree.get(path), actual.get(path), path); }
     private static void wire(Object target, String field, Object value) { ReflectionTestUtils.setField(target, field, value); }
@@ -358,9 +539,12 @@ class ProjectRestoreManagerTest {
         JSONObject manifest = original.manifest(); manifest.put("captureRevision", revision); return ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files));
     }
     private static class TestRepository extends GitRepoManagerImpl {
-        boolean failPush; String remote;
+        boolean failPush, remoteReadsForbidden; String remote;
         TestRepository(ApplicationProperties properties) { super(properties); }
-        @Override public JSONObject getRemoteStatus(ApplicationInfo app) { return JSONObject.of("enabled", app.getGitConfig().getBooleanValue("enabled"), "developmentHead", remote); }
+        @Override public JSONObject getRemoteStatus(ApplicationInfo app) {
+            if (remoteReadsForbidden) throw new AssertionError("Local restore must not read a remote");
+            return JSONObject.of("enabled", app.getGitConfig().getBooleanValue("enabled"), "developmentHead", remote);
+        }
         @Override public JSONObject pushBranch(ApplicationInfo app, String branch, String commitId, String expectedHead) {
             if (failPush) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Explicit remote failure");
             if (!Objects.equals(remote, expectedHead) && !commitId.equals(remote)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Remote head changed");

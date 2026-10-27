@@ -23,8 +23,8 @@ import java.util.Date;
 @Schema(title = "项目版本操作记录")
 public class ApplicationVersionOperation implements Serializable {
     private static final long serialVersionUID = 1L;
-    public enum Type { SNAPSHOT, RESTORE, RELEASE, IMPORT }
-    public enum State { RUNNING, NEEDS_REVIEW, FAILED, SUCCEEDED }
+    public enum Type { SNAPSHOT, RESTORE, RELEASE, IMPORT, GIT_SYNC }
+    public enum State { RUNNING, NEEDS_REVIEW, FAILED, SUCCEEDED, ABANDONED }
     public enum Phase { PREPARED, ARTIFACT_READY, DB_APPLIED, LOCAL_COMMITTED, TAG_CREATED, BRANCH_PUSHED, TAG_PUSHED, REMOTE_VERIFIED, COMPLETED }
 
     @Id @Column(name = "OPERATION_ID", length = 22) @ValueGenerator(strategy = GeneratorType.UUID22)

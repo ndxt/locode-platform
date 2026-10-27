@@ -17,7 +17,6 @@ import {
   Table,
   Tabs,
   Tag,
-  Upload,
 } from 'antd';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { GitBranch, RefreshCw } from 'lucide-react';
@@ -26,22 +25,15 @@ import {
   versionRecord,
   versionRows,
   versionString,
-  versionImportUpdateKeys,
   type VersionRecord,
   type VersionSelection,
 } from './version-commands';
 import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
-import {
-  VersionImportBindings,
-  VersionDatabaseMappings,
-  importBindingChoices,
-  importBindingSources,
-  missingDatabaseMappings,
-  type ImportBindingDrafts,
-} from './VersionImportBindings';
+import { importBindingSources } from './VersionImportBindings';
+import { VersionImportSessionPanel } from './VersionImportSessionPanel';
 import './version-style.css';
 type Plan = {
-  kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore';
+  kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore' | 'sync';
   data: VersionRecord;
   updateKeys?: VersionRecord[];
   confirmedUpdateKeys?: VersionRecord[];
@@ -51,6 +43,12 @@ type Plan = {
 };
 type Invoke = (command: string, payload?: unknown) => Promise<unknown>;
 const OPERATION_NAMES: Record<string, string> = {
+  get LOCAL_INACCESSIBLE() {
+    return i18n.t('operations.localTrackingUnavailable', { ns: 'pluginAppSettings' });
+  },
+  get ABANDONED() {
+    return i18n.t('operations.abandoned', { ns: 'pluginAppSettings' });
+  },
   get SUCCEEDED() {
     return i18n.t('operations.succeeded', { ns: 'pluginAppSettings' });
   },
@@ -160,256 +158,144 @@ function Counts({ value }: { value: unknown }) {
     </Space>
   );
 }
-function PackagePanel({
-  mode,
-  invoke,
-  onPlan,
-}: {
-  mode: 'export' | 'import';
-  invoke: Invoke;
-  onPlan: (value: Plan) => void;
-}) {
+function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan) => void }) {
   useCurrentLocale();
   const [source, setSource] = React.useState<VersionRecord>();
   const [selection, setSelection] = React.useState<VersionSelection>(ALL_VERSION_CONTENT);
   const [sourceType, setSourceType] = React.useState<'CURRENT' | 'RELEASE'>('CURRENT');
   const [releases, setReleases] = React.useState<VersionRecord[]>([]);
   const [versionId, setVersionId] = React.useState<string>();
-  const [targets, setTargets] = React.useState<VersionRecord>();
-  const [directory, setDirectory] = React.useState<string>();
-  const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
   const [error, setError] = useDisplayMessageState();
   const [busy, setBusy] = React.useState(false);
-  const needsDatabaseMappings = Boolean(
-    mode === 'import' &&
-    source &&
-    missingDatabaseMappings(source, targets, bindings, selection).length,
-  );
-  const request = async (task: () => Promise<void>) => {
+  const requestSequence = React.useRef(0);
+  const request = async (task: (isCurrent: () => boolean) => Promise<void>) => {
+    const sequence = ++requestSequence.current;
+    const isCurrent = () => sequence === requestSequence.current;
     setBusy(true);
     setError(() => '');
     try {
-      await task();
+      await task(isCurrent);
     } catch (failure) {
-      setError(() =>
-        failure instanceof Error
-          ? failure.message
-          : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
-      );
+      if (isCurrent())
+        setError(() =>
+          failure instanceof Error
+            ? failure.message
+            : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
+        );
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
   React.useEffect(() => {
-    if (mode === 'export')
-      void invoke(COMMANDS.releases)
-        .then((value) => setReleases(versionRows(value)))
-        .catch(() => {});
-  }, [invoke, mode]);
-  const load = () =>
-    request(async () => {
-      setSource(undefined);
-      setSelection(ALL_VERSION_CONTENT);
-      setSource(
-        versionRecord(
-          await invoke(COMMANDS.source, {
-            sourceType,
-            ...(sourceType === 'RELEASE' ? { versionId } : {}),
-          }),
-        ),
-      );
-    });
-  const preview = () =>
-    request(async () => {
-      if (!source) return;
-      if (mode === 'export') {
-        const data = versionRecord(
-          await invoke(COMMANDS.exportPlan, {
-            sourceType,
-            selection,
-            ...(sourceType === 'CURRENT'
-              ? { sourceRevision: source.sourceRevision }
-              : { versionId }),
-          }),
-        );
-        onPlan({ kind: 'export', data });
-      } else {
-        if (!targets)
-          throw createDisplayError(() =>
-            i18n.t('version.readTargetBeforePreview', { ns: 'pluginAppSettings' }),
+    let current = true;
+    void invoke(COMMANDS.releases)
+      .then((value) => {
+        if (current) setReleases(versionRows(value));
+      })
+      .catch((failure) => {
+        if (current)
+          setError(() =>
+            failure instanceof Error
+              ? failure.message
+              : i18n.t('feedback.operationFailed', { ns: 'pluginAppSettings' }),
           );
-        const selectedBindings = importBindingChoices(source, bindings, selection);
-        const command = {
-          uploadId: source.uploadId,
-          selection,
-          targetDirectoryId: directory ?? null,
-          moduleBindings: selectedBindings.filter((row) => row.source.kind === 'module'),
-          resourceBindings: selectedBindings.filter((row) => row.source.kind !== 'module'),
-          confirmedUpdateKeys: [],
-          expectedRevision: targets.projectRevision,
-          expectedGeneration: targets.generation,
-        };
-        const replan = async (confirmedUpdateKeys: VersionRecord[]) =>
-          versionRecord(await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys }));
-        const data = await replan([]);
-        onPlan({
-          kind: 'import',
-          data,
-          source,
-          targets,
-          updateKeys: versionImportUpdateKeys(source, data),
-          replan,
-        });
-      }
-    });
+      });
+    return () => {
+      current = false;
+      requestSequence.current++;
+    };
+  }, [invoke, setError]);
   return (
-    <Card
-      title={
-        mode === 'export'
-          ? i18n.t('package.exportDevelopment', { ns: 'pluginAppSettings' })
-          : i18n.t('package.importModule', { ns: 'pluginAppSettings' })
-      }
-    >
-      <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+    <Card title={i18n.t('package.exportDevelopment', { ns: 'pluginAppSettings' })}>
+      <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
         {error && <Alert type="error" title={error} showIcon />}
-        <p className="version-help">
-          {mode === 'export'
-            ? i18n.t('package.exportHelp', { ns: 'pluginAppSettings' })
-            : i18n.t('package.importHelp', { ns: 'pluginAppSettings' })}
-        </p>
-        {mode === 'export' ? (
-          <Space wrap>
+        <p className="version-help">{i18n.t('package.exportHelp', { ns: 'pluginAppSettings' })}</p>
+        <Space wrap>
+          <Select
+            value={sourceType}
+            disabled={busy}
+            onChange={(value) => {
+              setSourceType(value);
+              setSource(undefined);
+            }}
+            options={[
+              {
+                label: i18n.t('package.currentDevelopment', { ns: 'pluginAppSettings' }),
+                value: 'CURRENT',
+              },
+              {
+                label: i18n.t('package.releasedVersion', { ns: 'pluginAppSettings' }),
+                value: 'RELEASE',
+              },
+            ]}
+          />
+          {sourceType === 'RELEASE' && (
             <Select
-              value={sourceType}
+              placeholder={i18n.t('package.selectRelease', { ns: 'pluginAppSettings' })}
+              value={versionId}
+              disabled={busy}
               onChange={(value) => {
-                setSourceType(value);
+                setVersionId(value);
                 setSource(undefined);
               }}
-              options={[
-                {
-                  get label() {
-                    return i18n.t('package.currentDevelopment', { ns: 'pluginAppSettings' });
-                  },
-                  value: 'CURRENT',
-                },
-                {
-                  get label() {
-                    return i18n.t('package.releasedVersion', { ns: 'pluginAppSettings' });
-                  },
-                  value: 'RELEASE',
-                },
-              ]}
+              style={{ minWidth: 180 }}
+              options={releases
+                .filter((row) => row.state === 'RELEASED')
+                .map((row) => ({
+                  label: versionString(row.versionLabel),
+                  value: versionString(row.versionId),
+                }))}
             />
-            {sourceType === 'RELEASE' && (
-              <Select
-                placeholder={i18n.t('package.selectRelease', { ns: 'pluginAppSettings' })}
-                value={versionId}
-                onChange={(value) => {
-                  setVersionId(value);
-                  setSource(undefined);
-                }}
-                style={{ minWidth: 180 }}
-                options={releases
-                  .filter((row) => row.state === 'RELEASED')
-                  .map((row) => ({
-                    label: versionString(row.versionLabel),
-                    value: versionString(row.versionId),
-                  }))}
-              />
-            )}
-            <Button
-              loading={busy}
-              disabled={sourceType === 'RELEASE' && !versionId}
-              onClick={() => void load()}
-            >
-              {i18n.t('package.readContent', { ns: 'pluginAppSettings' })}
-            </Button>
-          </Space>
-        ) : (
-          <Upload
-            accept=".zip"
-            showUploadList={false}
-            beforeUpload={(file) => {
-              if (file.size > 64 * 1024 * 1024) {
-                setError(() => i18n.t('package.sizeLimit', { ns: 'pluginAppSettings' }));
-                return false;
-              }
-              void request(async () => {
+          )}
+          <Button
+            loading={busy}
+            disabled={sourceType === 'RELEASE' && !versionId}
+            onClick={() =>
+              void request(async (isCurrent) => {
                 setSource(undefined);
                 setSelection(ALL_VERSION_CONTENT);
-                setBindings({});
-                setDirectory(undefined);
-                const original = versionRecord(await invoke(COMMANDS.upload, { file }));
-                const target = versionRecord(await invoke(COMMANDS.targetOptions));
-                setTargets(target);
-                setSource(original);
-              });
-              return false;
-            }}
+                const value = versionRecord(
+                  await invoke(COMMANDS.source, {
+                    sourceType,
+                    ...(sourceType === 'RELEASE' ? { versionId } : {}),
+                  }),
+                );
+                if (isCurrent()) setSource(value);
+              })
+            }
           >
-            <Button loading={busy}>
-              {i18n.t('package.chooseZip', { ns: 'pluginAppSettings' })}
-            </Button>
-          </Upload>
-        )}
+            {i18n.t('package.readContent', { ns: 'pluginAppSettings' })}
+          </Button>
+        </Space>
         {source && (
           <>
             <Counts value={source.counts} />
             <VersionSelectionView source={source} selection={selection} onChange={setSelection} />
-            {mode === 'import' && (
-              <>
-                <Select
-                  allowClear
-                  placeholder={i18n.t('package.importAtRoot', { ns: 'pluginAppSettings' })}
-                  value={directory}
-                  onChange={setDirectory}
-                  style={{ width: '100%' }}
-                  options={versionRows(targets?.directories ?? []).map((row) => ({
-                    label: versionString(row.name),
-                    value: versionString(row.id),
-                  }))}
-                />
-                <VersionDatabaseMappings
-                  source={source}
-                  targets={targets}
-                  value={bindings}
-                  onChange={setBindings}
-                  selection={selection}
-                />
-                {needsDatabaseMappings && (
-                  <Alert
-                    type="info"
-                    showIcon
-                    title={i18n.t('bindings.databaseMappingsRequired', {
-                      ns: 'pluginAppSettings',
-                    })}
-                  />
-                )}
-                <VersionImportBindings
-                  source={source}
-                  targets={targets}
-                  value={bindings}
-                  onChange={setBindings}
-                />
-              </>
-            )}
-            {mode === 'export' && (
-              <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
-            )}
+            <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
             <Button
               type="primary"
               loading={busy}
-              onClick={() => void preview()}
               disabled={
-                needsDatabaseMappings ||
-                (selection.mode === 'SELECTED' &&
-                  !selection.nodeIds.length &&
-                  !selection.objectKeys.length)
+                selection.mode === 'SELECTED' &&
+                !selection.nodeIds.length &&
+                !selection.objectKeys.length
+              }
+              onClick={() =>
+                void request(async (isCurrent) => {
+                  const data = versionRecord(
+                    await invoke(COMMANDS.exportPlan, {
+                      sourceType,
+                      selection,
+                      ...(sourceType === 'CURRENT'
+                        ? { sourceRevision: source.sourceRevision }
+                        : { versionId }),
+                    }),
+                  );
+                  if (isCurrent()) onPlan({ kind: 'export', data });
+                })
               }
             >
-              {mode === 'export'
-                ? i18n.t('package.previewExport', { ns: 'pluginAppSettings' })
-                : i18n.t('package.previewImport', { ns: 'pluginAppSettings' })}
+              {i18n.t('package.previewExport', { ns: 'pluginAppSettings' })}
             </Button>
           </>
         )}
@@ -442,7 +328,9 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [selectedUpdates, setSelectedUpdates] = React.useState<VersionRecord[]>([]);
   const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
-  const blockingOperation = Boolean(operation && operation.state !== 'SUCCEEDED');
+  const blockingOperation = Boolean(
+    operation && !['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)),
+  );
   const finishedOperation = React.useRef<{ scope: typeof scope; operationId: string } | undefined>(
     undefined,
   );
@@ -455,6 +343,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [busy, setBusy] = React.useState(false);
   const [label, setLabel] = React.useState('');
   const [note, setNote] = React.useState('');
+  const [syncSkippedRefs, setSyncSkippedRefs] = React.useState<string[]>([]);
   const [commit, setCommit] = React.useState<VersionRecord>();
   const [filePath, setFilePath] = React.useState<string>();
   const [fileText, setFileText] = React.useState('');
@@ -585,6 +474,20 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       const data = versionRecord(await invoke(COMMANDS.restorePlan, { sourceCommitId }));
       if (isCurrent()) setPlan({ kind: 'restore', data });
     });
+  const openSyncPlan = (skippedRefs?: string[]) =>
+    working(async (isCurrent) => {
+      const data = versionRecord(
+        await invoke(COMMANDS.syncPlan, skippedRefs === undefined ? undefined : { skippedRefs }),
+      );
+      if (!isCurrent()) return;
+      setSyncSkippedRefs(Array.isArray(data.skippedRefs) ? data.skippedRefs.map(String) : []);
+      setPlan({ kind: 'sync', data });
+    });
+  const openReleaseRestorePlan = (versionId: unknown) =>
+    working(async (isCurrent) => {
+      const data = versionRecord(await invoke(COMMANDS.restorePlan, { versionId }));
+      if (isCurrent()) setPlan({ kind: 'restore', data });
+    });
   const compareCommits = () =>
     working(async () => {
       if (!oldCommit || !newCommit) return;
@@ -622,15 +525,17 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
         if (isCurrent()) setPlan(undefined);
         return;
       }
-      if (plan.kind !== 'import' && !(await finishSucceededOperation(isCurrent))) return;
+      if (!(await finishSucceededOperation(isCurrent))) return;
       const command =
         plan.kind === 'snapshot'
           ? COMMANDS.snapshot
-          : plan.kind === 'release'
-            ? COMMANDS.release
-            : plan.kind === 'restore'
-              ? COMMANDS.restore
-              : COMMANDS.import;
+          : plan.kind === 'sync'
+            ? COMMANDS.sync
+            : plan.kind === 'release'
+              ? COMMANDS.release
+              : plan.kind === 'restore'
+                ? COMMANDS.restore
+                : COMMANDS.import;
       const result = versionRecord(
         await invoke(command, { plan: plan.data, ...(plan.kind === 'snapshot' ? { note } : {}) }),
       );
@@ -681,17 +586,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             {Boolean(operation.error) && (
               <Alert type="warning" title={versionString(versionRecord(operation.error).detail)} />
             )}
-            {operation.dbApplied === true && operation.state !== 'SUCCEEDED' && (
-              <Alert
-                type="info"
-                showIcon
-                title={
-                  operation.operationType === 'RESTORE'
-                    ? i18n.t('operations.restoreGitPendingHelp', { ns: 'pluginAppSettings' })
-                    : i18n.t('operations.databaseCommittedHelp', { ns: 'pluginAppSettings' })
-                }
-              />
-            )}
+            {operation.dbApplied === true &&
+              !['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)) && (
+                <Alert
+                  type="info"
+                  showIcon
+                  title={
+                    operation.operationType === 'RESTORE'
+                      ? i18n.t('operations.restoreGitPendingHelp', { ns: 'pluginAppSettings' })
+                      : i18n.t('operations.databaseCommittedHelp', { ns: 'pluginAppSettings' })
+                  }
+                />
+              )}
             {operation.state === 'UNKNOWN' && (
               <Alert
                 type="warning"
@@ -699,7 +605,63 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 title={i18n.t('operations.unknownResultHelp', { ns: 'pluginAppSettings' })}
               />
             )}
+            {operation.state === 'LOCAL_INACCESSIBLE' && (
+              <Alert
+                type="warning"
+                showIcon
+                title={i18n.t('operations.localTrackingUnavailableHelp', {
+                  ns: 'pluginAppSettings',
+                })}
+              />
+            )}
+            {operation.state === 'ABANDONED' && (
+              <Alert
+                type="warning"
+                showIcon
+                title={i18n.t(
+                  operation.operationType === 'GIT_SYNC'
+                    ? 'git.manualSyncAbandonedHelp'
+                    : 'operations.gitSyncAbandonedHelp',
+                  { ns: 'pluginAppSettings' },
+                )}
+              />
+            )}
             <Space>
+              {operation.canEndLocalTracking === true &&
+                operation.state === 'LOCAL_INACCESSIBLE' && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      Modal.confirm({
+                        title: i18n.t('operations.endLocalTracking', { ns: 'pluginAppSettings' }),
+                        content: i18n.t('operations.endLocalTrackingHelp', {
+                          ns: 'pluginAppSettings',
+                        }),
+                        okText: i18n.t('operations.confirmEndLocalTracking', {
+                          ns: 'pluginAppSettings',
+                        }),
+                        cancelText: i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' }),
+                        onOk: async () =>
+                          working(async (isCurrent) => {
+                            const result = versionRecord(
+                              await invoke(COMMANDS.endLocalTracking, {
+                                idempotencyKey: operation.idempotencyKey,
+                                confirmEndLocalTracking: true,
+                              }),
+                            );
+                            if (!isCurrent()) return;
+                            if (result.trackingEnded !== true)
+                              throw createDisplayError(() =>
+                                i18n.t('version.invalidResponse', { ns: 'pluginAppSettings' }),
+                              );
+                            setOperation(undefined);
+                          }),
+                      })
+                    }
+                  >
+                    {i18n.t('operations.endLocalTracking', { ns: 'pluginAppSettings' })}
+                  </Button>
+                )}
               <Button
                 disabled={busy || operationTrackingFinished}
                 onClick={() =>
@@ -727,7 +689,71 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   {i18n.t('operations.retryOriginal', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
-              {operation.state === 'SUCCEEDED' && (
+              {operation.canAbandonManualSync === true && (
+                <Button
+                  danger
+                  disabled={busy}
+                  onClick={() =>
+                    Modal.confirm({
+                      title: i18n.t('git.stopManualSync', { ns: 'pluginAppSettings' }),
+                      content: i18n.t('git.stopManualSyncHelp', { ns: 'pluginAppSettings' }),
+                      okText: i18n.t('git.confirmStopManualSync', { ns: 'pluginAppSettings' }),
+                      cancelText: i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' }),
+                      onOk: async () =>
+                        working(async (isCurrent) => {
+                          const result = versionRecord(
+                            await invoke(COMMANDS.abandonManualSync, {
+                              operationId: operation.operationId,
+                              confirmStopSync: true,
+                            }),
+                          );
+                          if (!isCurrent()) return;
+                          finishedOperation.current = {
+                            scope,
+                            operationId: versionString(result.operationId),
+                          };
+                          await showOperation(result, isCurrent);
+                        }),
+                    })
+                  }
+                >
+                  {i18n.t('git.stopManualSync', { ns: 'pluginAppSettings' })}
+                </Button>
+              )}
+              {operation.canAbandonGitSync === true && (
+                <Button
+                  danger
+                  disabled={busy}
+                  onClick={() =>
+                    Modal.confirm({
+                      title: i18n.t('operations.abandonGitSync', { ns: 'pluginAppSettings' }),
+                      content: i18n.t('operations.abandonGitSyncHelp', { ns: 'pluginAppSettings' }),
+                      okText: i18n.t('operations.confirmAbandonGitSync', {
+                        ns: 'pluginAppSettings',
+                      }),
+                      cancelText: i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' }),
+                      onOk: async () =>
+                        working(async (isCurrent) => {
+                          const result = versionRecord(
+                            await invoke(COMMANDS.abandonGitSync, {
+                              operationId: operation.operationId,
+                              confirmStopGitSync: true,
+                            }),
+                          );
+                          if (!isCurrent()) return;
+                          finishedOperation.current = {
+                            scope,
+                            operationId: versionString(result.operationId),
+                          };
+                          await showOperation(result, isCurrent);
+                        }),
+                    })
+                  }
+                >
+                  {i18n.t('operations.abandonGitSync', { ns: 'pluginAppSettings' })}
+                </Button>
+              )}
+              {['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)) && (
                 <Button
                   disabled={busy}
                   onClick={() =>
@@ -741,37 +767,40 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   {i18n.t('operations.finish', { ns: 'pluginAppSettings' })}
                 </Button>
               )}
-              {operation.state === 'FAILED' && operation.dbApplied === false && (
-                <Button
-                  disabled={busy}
-                  onClick={() =>
-                    Modal.confirm({
-                      get title() {
-                        return i18n.t('operations.endFailedTitle', { ns: 'pluginAppSettings' });
-                      },
-                      get content() {
-                        return i18n.t('operations.endFailedHelp', { ns: 'pluginAppSettings' });
-                      },
-                      get okText() {
-                        return i18n.t('operations.endTracking', { ns: 'pluginAppSettings' });
-                      },
-                      get cancelText() {
-                        return i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' });
-                      },
-                      onOk: async () =>
-                        working(async () => {
-                          await invoke(COMMANDS.dismiss, {
-                            operationId: operation.operationId,
-                            acknowledgedFailure: true,
-                          });
-                          setOperation(undefined);
-                        }),
-                    })
-                  }
-                >
-                  {i18n.t('operations.endFailed', { ns: 'pluginAppSettings' })}
-                </Button>
-              )}
+              {operation.state === 'FAILED' &&
+                operation.dbApplied === false &&
+                operation.canAbandonGitSync !== true &&
+                operation.operationType !== 'GIT_SYNC' && (
+                  <Button
+                    disabled={busy}
+                    onClick={() =>
+                      Modal.confirm({
+                        get title() {
+                          return i18n.t('operations.endFailedTitle', { ns: 'pluginAppSettings' });
+                        },
+                        get content() {
+                          return i18n.t('operations.endFailedHelp', { ns: 'pluginAppSettings' });
+                        },
+                        get okText() {
+                          return i18n.t('operations.endTracking', { ns: 'pluginAppSettings' });
+                        },
+                        get cancelText() {
+                          return i18n.t('operations.keepVerifying', { ns: 'pluginAppSettings' });
+                        },
+                        onOk: async () =>
+                          working(async () => {
+                            await invoke(COMMANDS.dismiss, {
+                              operationId: operation.operationId,
+                              acknowledgedFailure: true,
+                            });
+                            setOperation(undefined);
+                          }),
+                      })
+                    }
+                  >
+                    {i18n.t('operations.endFailed', { ns: 'pluginAppSettings' })}
+                  </Button>
+                )}
             </Space>
           </Space>
         </Card>
@@ -811,6 +840,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       {i18n.t('git.fullSnapshotHelp', { ns: 'pluginAppSettings' })}
                     </span>
                   </Space>
+                  <p className="version-help">
+                    {i18n.t('git.localAlwaysHelp', { ns: 'pluginAppSettings' })}
+                  </p>
+                  <p className="version-help">
+                    {i18n.t('git.fixedVersionPolicy', { ns: 'pluginAppSettings' })}
+                  </p>
                   <Input.TextArea
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
@@ -825,6 +860,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                   >
                     {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
                   </Button>
+                  {status?.enabled === true && (
+                    <Button
+                      disabled={busy || blockingOperation}
+                      onClick={() => void openSyncPlan()}
+                    >
+                      {i18n.t('git.manualSync', { ns: 'pluginAppSettings' })}
+                    </Button>
+                  )}
                   <Table
                     rowKey="commitId"
                     size="small"
@@ -1065,6 +1108,18 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                           </Button>
                         ),
                       },
+                      {
+                        title: i18n.t('version.restoreDevelopment', { ns: 'pluginAppSettings' }),
+                        render: (_, row) => (
+                          <Button
+                            type="link"
+                            disabled={busy || blockingOperation || row.state !== 'RELEASED'}
+                            onClick={() => void openReleaseRestorePlan(row.versionId)}
+                          >
+                            {i18n.t('version.previewReleaseRestore', { ns: 'pluginAppSettings' })}
+                          </Button>
+                        ),
+                      },
                     ]}
                   />
                 </Space>
@@ -1076,14 +1131,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
             get label() {
               return i18n.t('package.exportContent', { ns: 'pluginAppSettings' });
             },
-            children: (
-              <PackagePanel
-                key={`${appId}-export`}
-                mode="export"
-                invoke={invoke}
-                onPlan={setPlan}
-              />
-            ),
+            children: <ExportPanel key={`${appId}-export`} invoke={invoke} onPlan={setPlan} />,
           },
           {
             key: 'import',
@@ -1091,11 +1139,20 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               return i18n.t('package.import', { ns: 'pluginAppSettings' });
             },
             children: (
-              <PackagePanel
+              <VersionImportSessionPanel
                 key={`${appId}-import`}
-                mode="import"
                 invoke={invoke}
                 onPlan={setPlan}
+                operation={operation}
+                onAbandon={(result) => {
+                  if (
+                    result.abandonmentVerified === true &&
+                    result.abandonedOperationId === operation?.operationId
+                  )
+                    setOperation(undefined);
+                }}
+                beforeWrite={() => finishSucceededOperation(() => activeScope.current === scope)}
+                onOperation={(result) => showOperation(result, () => activeScope.current === scope)}
               />
             ),
           },
@@ -1130,27 +1187,31 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       <Modal
         open={Boolean(plan)}
         title={
-          plan?.kind === 'export'
-            ? i18n.t('package.exportPreview', { ns: 'pluginAppSettings' })
-            : plan?.kind === 'import'
-              ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
-              : plan?.kind === 'restore'
-                ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
-                : plan?.kind === 'release'
-                  ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
-                  : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
+          plan?.kind === 'sync'
+            ? i18n.t('git.syncPreview', { ns: 'pluginAppSettings' })
+            : plan?.kind === 'export'
+              ? i18n.t('package.exportPreview', { ns: 'pluginAppSettings' })
+              : plan?.kind === 'import'
+                ? i18n.t('package.importPreview', { ns: 'pluginAppSettings' })
+                : plan?.kind === 'restore'
+                  ? i18n.t('version.restorePreview', { ns: 'pluginAppSettings' })
+                  : plan?.kind === 'release'
+                    ? i18n.t('release.previewTitle', { ns: 'pluginAppSettings' })
+                    : i18n.t('git.savePreview', { ns: 'pluginAppSettings' })
         }
         onCancel={() => setPlan(undefined)}
         okText={
-          plan?.kind === 'export'
-            ? i18n.t('package.downloadZip', { ns: 'pluginAppSettings' })
-            : plan?.kind === 'import'
-              ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
-              : plan?.kind === 'restore'
-                ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
-                : plan?.kind === 'release'
-                  ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
-                  : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
+          plan?.kind === 'sync'
+            ? i18n.t('git.confirmSync', { ns: 'pluginAppSettings' })
+            : plan?.kind === 'export'
+              ? i18n.t('package.downloadZip', { ns: 'pluginAppSettings' })
+              : plan?.kind === 'import'
+                ? i18n.t('package.confirmAdd', { ns: 'pluginAppSettings' })
+                : plan?.kind === 'restore'
+                  ? i18n.t('version.confirmFullRestore', { ns: 'pluginAppSettings' })
+                  : plan?.kind === 'release'
+                    ? i18n.t('release.confirmPublish', { ns: 'pluginAppSettings' })
+                    : i18n.t('git.confirmSave', { ns: 'pluginAppSettings' })
         }
         onOk={() => void executePlan()}
         confirmLoading={busy}
@@ -1158,14 +1219,68 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
           disabled:
             plan?.data.canExecute === false ||
             (plan?.kind === 'restore' && (!restoreConfirmed || plan.data.canExecute !== true)) ||
-            ((plan?.kind === 'import' ? Boolean(operation) : blockingOperation) &&
-              plan?.kind !== 'export'),
+            (blockingOperation && plan?.kind !== 'export'),
         }}
         width={720}
       >
         {plan && (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
             <Counts value={plan.data.changeCounts ?? plan.data.counts} />
+            {plan.kind === 'sync' && (
+              <>
+                <Alert
+                  type="info"
+                  showIcon
+                  title={i18n.t('git.syncHelp', { ns: 'pluginAppSettings' })}
+                />
+                <Alert
+                  type="warning"
+                  showIcon
+                  title={i18n.t('git.syncConflictHelp', { ns: 'pluginAppSettings' })}
+                />
+                <Table
+                  size="small"
+                  rowKey={(row) => versionString(row.ref)}
+                  pagination={false}
+                  dataSource={versionRows(plan.data.rows ?? [])}
+                  rowSelection={{
+                    selectedRowKeys: syncSkippedRefs,
+                    onChange: (keys) => {
+                      setSyncSkippedRefs(keys.map(String));
+                      setPlan({ ...plan, data: { ...plan.data, canExecute: false } });
+                    },
+                  }}
+                  columns={[
+                    { title: i18n.t('git.syncRef', { ns: 'pluginAppSettings' }), dataIndex: 'ref' },
+                    {
+                      title: i18n.t('git.syncKind', { ns: 'pluginAppSettings' }),
+                      dataIndex: 'kind',
+                    },
+                    {
+                      title: i18n.t('git.syncAction', { ns: 'pluginAppSettings' }),
+                      dataIndex: 'action',
+                    },
+                    {
+                      title: i18n.t('git.syncLocal', { ns: 'pluginAppSettings' }),
+                      dataIndex: 'localObjectId',
+                      ellipsis: true,
+                    },
+                    {
+                      title: i18n.t('git.syncRemote', { ns: 'pluginAppSettings' }),
+                      dataIndex: 'remoteObjectId',
+                      ellipsis: true,
+                    },
+                    {
+                      title: i18n.t('git.syncReason', { ns: 'pluginAppSettings' }),
+                      dataIndex: 'reason',
+                    },
+                  ]}
+                />
+                <Button disabled={busy} onClick={() => void openSyncPlan(syncSkippedRefs)}>
+                  {i18n.t('git.replanSync', { ns: 'pluginAppSettings' })}
+                </Button>
+              </>
+            )}
             {plan.kind === 'snapshot' && (
               <>
                 <Alert
@@ -1202,9 +1317,20 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 <Alert
                   type="warning"
                   showIcon
-                  title={i18n.t('version.fullRestoreHelp', { ns: 'pluginAppSettings' })}
+                  title={i18n.t(
+                    plan.data.sourceType === 'RELEASE'
+                      ? 'version.releaseRestoreHelp'
+                      : 'version.fullRestoreHelp',
+                    { ns: 'pluginAppSettings' },
+                  )}
                   description={i18n.t('version.restoreReviewHelp', { ns: 'pluginAppSettings' })}
                 />
+                {plan.data.sourceType === 'RELEASE' && (
+                  <span>
+                    {i18n.t('version.sourceTagPrefix', { ns: 'pluginAppSettings' })}
+                    <code>{versionString(plan.data.sourceTagName)}</code>
+                  </span>
+                )}
                 <span>
                   {i18n.t('version.sourceCommitPrefix', { ns: 'pluginAppSettings' })}
                   <code>{versionString(plan.data.sourceCommitId)}</code>

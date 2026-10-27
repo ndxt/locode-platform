@@ -74,7 +74,7 @@ class ProjectImportDraftSourceTest {
     }
 
     @Test
-    void exactNativeFlowHistoryIsProofEvidenceWhileOnlyCurrentDraftIsWriteCandidate() {
+    void currentFlowSourceDoesNotAcquireHistoryThroughAnExactVersionReference() {
         LoadedProject loaded = ProjectSnapshotManagerTest.mixed();
         JSONObject api = JSONObject.of("optApiId", "create-history", "applicationId", "app", "moduleId", "business", "dataOptDescJson", JSONObject.of("nodes",
                 JSONArray.of(JSONObject.of("id", "call", "type", "createFlow", "callParams", JSONObject.of("flowCode", "approval", "optParams", JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))))), "edges", new JSONArray()));
@@ -86,9 +86,7 @@ class ProjectImportDraftSourceTest {
         Assertions.assertEquals(List.of("0"), candidates.stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).toList());
         AtomicReference<List<ProjectImportDefinition>> seen = new AtomicReference<>(); ProjectImportBindingVerifier actual = (app, user, definitions, bindings) -> { seen.set(definitions); return Map.of(); };
         var proof = ProjectImportDraftSource.withSourceEvidence(archive, selected, List.of(), actual); proof.proveBindings(null, null, candidates, List.of());
-        Assertions.assertEquals(Set.of("0", "1", "2"), seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).collect(java.util.stream.Collectors.toSet()));
-        ProjectImportDefinition historical = seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind()) && "1".equals(value.version())).findFirst().orElseThrow();
-        Assertions.assertEquals("PUBLISHED", historical.state()); Assertions.assertEquals(1, historical.body().getJSONArray("nodeList").getJSONObject(0).getIntValue("flowVersion"));
+        Assertions.assertEquals(Set.of("0"), seen.get().stream().filter(value -> "flow".equals(value.sourceKey().kind())).map(ProjectImportDefinition::version).collect(java.util.stream.Collectors.toSet()));
     }
 
     @Test

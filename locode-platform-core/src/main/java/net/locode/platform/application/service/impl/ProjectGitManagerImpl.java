@@ -50,7 +50,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     public JSONObject status(String appId, UserInfo user) throws Exception {
         ApplicationInfo app = app(appId, user);
         JSONObject config = config(app);
-        JSONObject view = gitRepoManager.getRepositoryStatus(app, config.getString("developmentBranch"));
+        JSONObject view = gitRepoManager.getRepositoryStatus(app, GitConfigValidator.DEVELOPMENT_BRANCH);
         view.put("projectIdentity", app.getProjectIdentity()); view.put("projectRevision", app.getProjectRevision().toString());
         view.put("generation", app.getGeneration().toString()); view.put("configRevision", app.getGitConfigRevision().toString());
         view.put("enabled", config.getBooleanValue("enabled"));
@@ -60,13 +60,13 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     @Override
     public JSONArray commits(String appId, int count, UserInfo user) throws Exception {
         ApplicationInfo app = app(appId, user);
-        return gitRepoManager.getCommits(app, config(app).getString("developmentBranch"), count);
+        return gitRepoManager.getCommits(app, GitConfigValidator.DEVELOPMENT_BRANCH, count);
     }
 
     @Override
     public JSONObject objectHistory(String appId, String kind, String sourceId, int count, UserInfo user) throws Exception {
         ApplicationInfo app = app(appId, user);
-        return gitRepoManager.getObjectHistory(app, config(app).getString("developmentBranch"), kind, sourceId, count);
+        return gitRepoManager.getObjectHistory(app, GitConfigValidator.DEVELOPMENT_BRANCH, kind, sourceId, count);
     }
 
     @Override
@@ -93,7 +93,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
             ApplicationInfo before = app(appId, user);
             if (command.containsKey("expectedGeneration") && !before.getGeneration().toString().equals(command.getString("expectedGeneration"))) throw error("stale_plan");
             JSONObject config = config(before);
-            String branch = config.getString("developmentBranch");
+            String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
             String parent = gitRepoManager.getRepositoryStatus(before, branch).getString("head");
             JSONObject remote = gitRepoManager.getRemoteStatus(before);
             ProjectArchivePackage captured = capture(appId, user);
@@ -150,7 +150,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
         if (!Objects.equals(before.getProjectRevision(), app.getProjectRevision()) || !Objects.equals(before.getGeneration(), app.getGeneration())
                 || !archive.manifest().getString("captureRevision").equals(app.getProjectRevision().toString())) throw error("stale_plan");
         JSONObject config = config(app);
-        String branch = config.getString("developmentBranch");
+        String branch = GitConfigValidator.DEVELOPMENT_BRANCH;
         JSONObject local = gitRepoManager.getRepositoryStatus(app, branch), remote;
         JSONArray diagnostics = new JSONArray();
         boolean valid = true;
@@ -229,7 +229,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
     public JSONObject retrySnapshot(String appId, String id, UserInfo user) throws Exception {
         ApplicationVersionOperation original = operationManager.getInternal(appId, id, user);
         if (original.getType() != ApplicationVersionOperation.Type.SNAPSHOT) throw error("operation_type");
-        if (original.getState() == ApplicationVersionOperation.State.SUCCEEDED) return operationManager.getOperation(appId, id, user);
+        if (Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(original.getState())) return operationManager.getOperation(appId, id, user);
         if (original.getState() == ApplicationVersionOperation.State.RUNNING || original.getPhase() == ApplicationVersionOperation.Phase.PREPARED) throw error("review_required");
         ApplicationInfo app = app(appId, user); assertFrozen(app, original.getFrozenInputJson(), false);
         return gitRepoManager.withRepositoryLock(app, () -> {

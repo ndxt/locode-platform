@@ -17,6 +17,7 @@ import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.utils.GitConfigValidator;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.application.utils.ProjectExchangeTableDesign;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.dao.OptDataScopeDao;
@@ -85,20 +86,12 @@ public class ProjectSnapshotDatabaseLoader {
         String state = "DRAFT", version = "0", fileType = "page".equals(kind) ? null : kind;
         if ("page".equals(kind)) {
             Object draft = single(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ? and PAGE_ID = ?", keys));
-            if (draft != null) body = entity(draft);
-            else {
-                PageDefine formal = single(pages.listObjectsBySql("select * from F_PAGE_DEFINE where APPLICATION_ID = ? and PAGE_ID = ?", keys));
-                if (!PagePublicationDigest.hasDefinition(formal)) throw objectError("object_unavailable");
-                body = entity(formal); state = "PUBLISHED"; version = PagePublicationDigest.digest(formal);
-            }
+            if (draft == null) throw objectError("object_unavailable");
+            body = entity(draft);
         } else if ("api".equals(kind)) {
             Object draft = single(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ? and OPT_API_ID = ?", keys));
-            if (draft != null) body = entity(draft);
-            else {
-                OptApiInfo formal = single(apis.listObjectsBySql("select * from F_OPT_API_INFO where APPLICATION_ID = ? and OPT_API_ID = ?", keys));
-                if (!ApiPublicationDigest.hasDefinition(formal)) throw objectError("object_unavailable");
-                body = entity(formal); state = "PUBLISHED"; version = ApiPublicationDigest.digest(formal);
-            }
+            if (draft == null) throw objectError("object_unavailable");
+            body = entity(draft);
             excludeSchedulingReceipts(body, "api", "optApiId", new JSONArray());
         } else if ("document".equals(kind)) {
             ApplicationDocument document = single(documents.listObjectsBySql(
@@ -107,18 +100,11 @@ public class ProjectSnapshotDatabaseLoader {
             body = entity(document); state = "CURRENT"; version = null;
             fileType = documentFileType(document.getDocType(), document.getDocContent());
         } else {
-            FlowInfo selected = null;
-            for (FlowInfo value : safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? order by FLOW_VERSION desc", keys))) {
-                if (value.getFlowVersion() == null || value.getFlowVersion() < 0) throw objectError("object_unavailable");
-                if (value.getFlowVersion() == 0) { selected = value; break; }
-                if (selected == null || value.getFlowVersion() > selected.getFlowVersion()) selected = value;
-            }
+            FlowInfo selected = single(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? and FLOW_VERSION = 0", keys));
             if (selected == null || Boolean.TRUE.equals(selected.isDeleted())) throw objectError("object_unavailable");
+            if (!Integer.valueOf(0).equals(selected.getFlowVersion())) throw objectError("object_unavailable");
             FlowInfo full = flows.getFlowDefineWithReferencesById(sourceId, selected.getFlowVersion());
             if (full == null || !Objects.equals(selected.getFlowVersion(), full.getFlowVersion())) throw objectError("object_unavailable");
-            if (full.getFlowVersion() > 0) {
-                state = "PUBLISHED"; version = full.getFlowVersion().toString();
-            }
             body = flowBody(full);
         }
         if (!Objects.equals(sourceId, body.getString(field)) || !Objects.equals(appId, body.getString("applicationId"))
@@ -166,31 +152,40 @@ public class ProjectSnapshotDatabaseLoader {
         addRows(definitions, "i18n", messages.listObjectsByProperties(Map.of("applicationId", id)), "applicationId", "msgKey");
 
         // select *显式包括LOB与删除标识，避免DAO默认列表只带摘要而悄悄丢正文。
-        for (Object value : safe(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ?", new Object[]{id})))
-            add(definitions, "page", "DRAFT", "0", null, "PROJECT", entity(value), "pageId");
-        for (PageDefine value : safe(pages.listObjectsBySql("select * from F_PAGE_DEFINE where APPLICATION_ID = ?", new Object[]{id}))) {
+        if (snapshotType != ProjectSnapshotRequest.SnapshotType.RELEASE) {
+            for (Object value : safe(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ?", new Object[]{id})))
+                add(definitions, "page", "DRAFT", "0", null, "PROJECT", entity(value), "pageId");
+        } else for (PageDefine value : safe(pages.listObjectsBySql("select * from F_PAGE_DEFINE where APPLICATION_ID = ?", new Object[]{id}))) {
             if (!PagePublicationDigest.hasDefinition(value)) {
                 unavailable(diagnostics, "page_not_published", "WARN", "page", "pageId", value.getPageId()); continue;
             }
             add(definitions, "page", "PUBLISHED", PagePublicationDigest.digest(value), null, "PROJECT", entity(value), "pageId");
         }
-        for (Object value : safe(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ?", new Object[]{id}))) {
-            JSONObject body = entity(value); excludeSchedulingReceipts(body, "api", "optApiId", diagnostics);
-            add(definitions, "api", "DRAFT", "0", "api", "PROJECT", body, "optApiId");
-        }
-        for (OptApiInfo value : safe(apis.listObjectsBySql("select * from F_OPT_API_INFO where APPLICATION_ID = ?", new Object[]{id}))) {
+        if (snapshotType != ProjectSnapshotRequest.SnapshotType.RELEASE) {
+            for (Object value : safe(apiDrafts.listObjectsBySql("select * from F_OPT_API_DRAFT where APPLICATION_ID = ?", new Object[]{id}))) {
+                JSONObject body = entity(value); excludeSchedulingReceipts(body, "api", "optApiId", diagnostics);
+                add(definitions, "api", "DRAFT", "0", "api", "PROJECT", body, "optApiId");
+            }
+        } else for (OptApiInfo value : safe(apis.listObjectsBySql("select * from F_OPT_API_INFO where APPLICATION_ID = ?", new Object[]{id}))) {
             if (!ApiPublicationDigest.hasDefinition(value)) {
                 unavailable(diagnostics, "api_not_published", "WARN", "api", "optApiId", value.getOptApiId()); continue;
             }
             JSONObject body = entity(value); excludeSchedulingReceipts(body, "api", "optApiId", diagnostics);
             add(definitions, "api", "PUBLISHED", ApiPublicationDigest.digest(value), "api", "PROJECT", body, "optApiId");
         }
+        Map<String, FlowInfo> selectedFlows = new TreeMap<>();
         for (FlowInfo value : safe(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ?", new Object[]{id}))) {
             if (Boolean.TRUE.equals(value.isDeleted())) {
                 unavailable(diagnostics, "definition_deleted", "INFO", "flow", "flowCode", value.getFlowCode()); continue;
             }
             int version = value.getFlowVersion() == null ? -1 : value.getFlowVersion();
             if (version < 0) { diagnostic(diagnostics, "flow_version_invalid", "ERROR", value.getFlowCode()); continue; }
+            if (snapshotType != ProjectSnapshotRequest.SnapshotType.RELEASE && version != 0) continue;
+            FlowInfo selected = selectedFlows.get(value.getFlowCode());
+            if (selected == null || selected.getFlowVersion() < version) selectedFlows.put(value.getFlowCode(), value);
+        }
+        for (FlowInfo value : selectedFlows.values()) {
+            int version = value.getFlowVersion();
             FlowInfo full = flows.getFlowDefineWithReferencesById(value.getFlowCode(), version);
             if (full == null) { diagnostic(diagnostics, "flow_definition_missing", "ERROR", value.getFlowCode()); continue; }
             JSONObject body = flowBody(full);
@@ -240,10 +235,8 @@ public class ProjectSnapshotDatabaseLoader {
             String roleCode = body.getString("roleCode");
             if (projectRoles.stream().noneMatch(role -> roleCode.equals(role.getRoleCode()))) {
                 RoleInfo external = roles.getObjectById(roleCode);
-                if (external == null || !("F".equals(external.getRoleType()) && "system".equals(external.getTopUnit()) || "D".equals(external.getRoleType())
-                        && Objects.equals(application.getTopUnit(), external.getTopUnit())))
-                    diagnostic(diagnostics, "external_role_invalid", "ERROR", roleCode);
-                else if (definitions.stream().noneMatch(definition -> "role".equals(definition.kind())
+                if (external != null && ("F".equals(external.getRoleType()) && "system".equals(external.getTopUnit()) || "D".equals(external.getRoleType())
+                        && Objects.equals(application.getTopUnit(), external.getTopUnit())) && definitions.stream().noneMatch(definition -> "role".equals(definition.kind())
                         && definition.sourceKey().size() == 1 && roleCode.equals(definition.sourceKey().getString("roleCode"))))
                     add(definitions, "role", "CURRENT", null, null, "TENANT", entity(external), "roleCode");
             }
@@ -296,8 +289,8 @@ public class ProjectSnapshotDatabaseLoader {
         for (SnapshotDefinition definition : discoveryDefinitions(definitions, snapshotType)) {
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition)) {
                 if ("table".equals(reference.kind())) {
-                    Set<String> selected = reference.path().contains(".sources.draft") ? draftTableIds : metadataTableIds;
-                    selected.add(reference.sourceKey().getString("tableId"));
+                    if (!reference.path().contains(".sources.draft")) metadataTableIds.add(reference.sourceKey().getString("tableId"));
+                    else if (snapshotType == ProjectSnapshotRequest.SnapshotType.DRAFT) draftTableIds.add(reference.sourceKey().getString("tableId"));
                 }
                 if ("relation".equals(reference.kind())) metadataRelationIds.add(reference.sourceKey().getString("relationId"));
             }
@@ -369,9 +362,30 @@ public class ProjectSnapshotDatabaseLoader {
                         && Objects.equals(id, role.getApplicationId()) && Objects.equals(application.getTopUnit(), role.getTopUnit());
                 boolean externalRole = role != null && ("D".equals(role.getRoleType()) && Objects.equals(application.getTopUnit(), role.getTopUnit())
                         || "F".equals(role.getRoleType()) && "system".equals(role.getTopUnit()));
-                if (!projectRole && !externalRole) diagnostic(diagnostics, "external_role_invalid", "ERROR", roleId);
-                else add(definitions, "role", "CURRENT", null, null, projectRole ? "PROJECT" : "TENANT", entity(role), "roleCode");
+                if (projectRole || externalRole)
+                    add(definitions, "role", "CURRENT", null, null, projectRole ? "PROJECT" : "TENANT", entity(role), "roleCode");
             }
+        }
+        if (snapshotType != ProjectSnapshotRequest.SnapshotType.DRAFT) {
+            Map<String, JSONObject> metadata = new LinkedHashMap<>();
+            List<JSONObject> capturedRelations = new ArrayList<>(), capturedServices = new ArrayList<>();
+            for (SnapshotDefinition definition : definitions) {
+                if ("table".equals(definition.kind()) && "FORMAL_BASELINE".equals(definition.state()))
+                    metadata.put(definition.sourceKey().getString("tableId"), definition.body());
+                if ("relation".equals(definition.kind())) capturedRelations.add(definition.body());
+                if ("service".equals(definition.kind())) capturedServices.add(definition.body());
+            }
+            for (SnapshotDefinition definition : definitions) {
+                if (!"document".equals(definition.kind()) || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(definition.body().getString("docType"))) continue;
+                String content = definition.body().getString("docContent");
+                if (content == null || !JSON.isValid(content)) continue; // The native JSON boundary reports malformed storage.
+                Object parsed = JSON.parse(content);
+                JSONObject projected = ProjectExchangeTableDesign.project(parsed instanceof JSONObject value ? value : null,
+                        metadata, capturedRelations, capturedServices);
+                definition.body().put("docContent", JSON.toJSONString(projected, JSONWriter.Feature.WriteMapNullValue));
+                diagnostic(diagnostics, "table_design_metadata_projection", "INFO", definition.sourceKey().getString("docId"));
+            }
+            diagnostic(diagnostics, "metadata_reference_scope", "INFO", id);
         }
         return new LoadedProject(application, workspace, definitions, diagnostics);
     }
@@ -381,12 +395,6 @@ public class ProjectSnapshotDatabaseLoader {
         for (SnapshotDefinition value : values) candidates.computeIfAbsent(value.token(), ignored -> new ArrayList<>()).add(value);
         List<SnapshotDefinition> result = new ArrayList<>();
         for (List<SnapshotDefinition> definitions : candidates.values()) result.addAll(ProjectSnapshotManagerImpl.defaultDefinitions(definitions, type));
-        // 当前定义明示旧精确版本时仍读取其资源/表依赖；未被引用的历史定义不能扩大项目范围。
-        for (int index = 0; index < result.size(); index++) for (SnapshotReference reference : ProjectSnapshotReferences.extract(result.get(index))) {
-            if (!"flow".equals(reference.kind()) || reference.version() == null) continue;
-            for (SnapshotDefinition candidate : candidates.getOrDefault(reference.token(), List.of()))
-                if (reference.version().equals(candidate.version()) && !Boolean.TRUE.equals(candidate.body().get("deleted")) && !result.contains(candidate)) result.add(candidate);
-        }
         return result;
     }
 

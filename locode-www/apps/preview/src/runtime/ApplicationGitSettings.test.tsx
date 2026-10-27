@@ -15,9 +15,6 @@ const CONFIGURATION = {
   hasCredential: true,
 
   repositoryUrl: 'https://git.example/group/repo.git',
-  developmentBranch: 'development',
-  releaseBranch: 'release',
-  tagPrefix: 'v',
   authorName: 'Locode',
   authorEmail: 'locode@localhost',
 };
@@ -128,9 +125,9 @@ describe('application Git settings', () => {
     await mount(context);
     await chooseCredential('设置/替换 Token');
     const token = screen.getByLabelText('Git 新 Token');
-    const branch = screen.getByRole('textbox', { name: 'Git 开发分支' });
+    const author = screen.getByRole('textbox', { name: 'Git 提交者' });
     fireEvent.change(token, { target: { value: 'unsubmitted-token' } });
-    fireEvent.change(branch, { target: { value: '我的开发分支' } });
+    fireEvent.change(author, { target: { value: '我的提交作者' } });
     const readCount = execute.mock.calls.filter(
       ([command]) => command === APP_SETTINGS_GIT_COMMAND_IDS.readConfig,
     ).length;
@@ -139,8 +136,8 @@ describe('application Git settings', () => {
 
     expect(screen.getByLabelText('New Git Token')).toBe(token);
     expect(token).toHaveValue('unsubmitted-token');
-    expect(screen.getByRole('textbox', { name: 'Git development branch' })).toBe(branch);
-    expect(branch).toHaveValue('我的开发分支');
+    expect(screen.getByRole('textbox', { name: 'Git commit author' })).toBe(author);
+    expect(author).toHaveValue('我的提交作者');
     expect(screen.getByText('Unsaved changes. Save Git configuration first.')).toBeVisible();
     expect(
       execute.mock.calls.filter(([command]) => command === APP_SETTINGS_GIT_COMMAND_IDS.readConfig),
@@ -154,7 +151,7 @@ describe('application Git settings', () => {
       expect(execute).toHaveBeenCalledWith(
         APP_SETTINGS_GIT_COMMAND_IDS.saveConfig,
         expect.objectContaining({
-          developmentBranch: '我的开发分支',
+          authorName: '我的提交作者',
           token: 'unsubmitted-token',
           credentialAction: 'REPLACE',
           expectedConfigRevision: CONFIGURATION.configRevision,
@@ -205,9 +202,10 @@ describe('application Git settings', () => {
   it('reads only public configuration and distinguishes read verification from unverified writes', async () => {
     const { context, execute } = createHost();
     await mount(context);
-    expect(screen.getByRole('textbox', { name: 'Git 开发分支' })).toHaveValue('development');
-    expect(screen.getByRole('textbox', { name: 'Git 发布分支' })).toHaveValue('release');
-    expect(screen.getByRole('textbox', { name: 'Git Tag 前缀' })).toHaveValue('v');
+    expect(screen.queryByRole('textbox', { name: 'Git 开发分支' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Git 发布分支' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Git Tag 前缀' })).not.toBeInTheDocument();
+    expect(screen.getByText(/development.*release.*V/)).toBeVisible();
     expect(screen.queryByText(/项目标识/)).not.toBeInTheDocument();
     expect(screen.queryByDisplayValue('server-secret-must-not-render')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Git 新 Token')).toHaveValue('');
@@ -223,8 +221,8 @@ describe('application Git settings', () => {
   it('saves public fields with KEEP and the original revision, then reads the new configuration', async () => {
     const { context, execute } = createHost();
     await mount(context);
-    fireEvent.change(screen.getByRole('textbox', { name: 'Git 开发分支' }), {
-      target: { value: 'feature/work' },
+    fireEvent.change(screen.getByRole('textbox', { name: 'Git 提交者' }), {
+      target: { value: 'New author' },
     });
     expect(screen.getByRole('button', { name: '检测 Git 连接' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '保存 Git 配置' }));
@@ -234,7 +232,7 @@ describe('application Git settings', () => {
         expect.objectContaining({
           applicationId: 'app-a',
           expectedConfigRevision: CONFIGURATION.configRevision,
-          developmentBranch: 'feature/work',
+          authorName: 'New author',
           credentialAction: 'KEEP',
         }),
       ),
@@ -246,6 +244,8 @@ describe('application Git settings', () => {
     expect(payload).not.toHaveProperty('gitConfig');
     expect(payload).not.toHaveProperty('appSetUp');
     expect(payload).not.toHaveProperty('projectIdentity');
+    for (const field of ['developmentBranch', 'releaseBranch', 'tagPrefix'])
+      expect(payload).not.toHaveProperty(field);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '检测 Git 连接' })).toBeEnabled(),
     );

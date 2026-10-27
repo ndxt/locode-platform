@@ -305,9 +305,6 @@ describe('IM settings form', () => {
           enabled: false,
 
           repositoryUrl: '',
-          developmentBranch: 'development',
-          releaseBranch: 'release',
-          tagPrefix: 'v',
           authorName: 'Locode',
           authorEmail: 'locode@localhost',
         };
@@ -455,9 +452,6 @@ describe('IM settings form', () => {
           enabled: false,
 
           repositoryUrl: '',
-          developmentBranch: 'development',
-          releaseBranch: 'release',
-          tagPrefix: 'v',
           authorName: 'Locode',
           authorEmail: 'locode@localhost',
         };
@@ -545,9 +539,6 @@ describe('IM settings form', () => {
           enabled: false,
 
           repositoryUrl: '',
-          developmentBranch: 'development',
-          releaseBranch: 'release',
-          tagPrefix: 'v',
           authorName: 'Locode',
           authorEmail: 'locode@localhost',
         };

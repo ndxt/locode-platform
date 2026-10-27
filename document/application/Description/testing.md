@@ -2,7 +2,79 @@
 
 历史验收分为workspace组织P0–P7与原生版本S01–S15，分母和时间窗口分开。workspace组织的开发库切换、真实MySQL附件/来源/引用/回收往返已有证据，不能扩成所有角色和所有生产环境已验收。
 
-## 原生版本当期范围
+## 2026-10-27 版本与模块导入整改验证
+
+本轮代码与现行合同已按 [整改方案](version-exchange-remediation-plan.md) 更新，采用保留底层能力的定向重构。下表为本地代码验证；公司环境部署及真实业务验收另列，不能混算。
+
+| 检查 | 实际结果 | 范围和限制 |
+| --- | --- | --- |
+| core/adaptor 定向 Maven 测试 | 545 项，542 通过、3 跳过，0 失败/错误；BUILD SUCCESS | 使用 `-DskipTests=false`；含来源、冻结包、typed绑定、真实 H2 导入阶段/CAS/重试并发、正式 tag→草稿恢复、临时 bare Git、固定分支与项目目录、手动同步重试/漂移/容量、三类自动推送显式停止 |
+| 版本宿主与实际 VFS 代数 | 60 项通过 | 原幂等键、同代数表设计回执、新代数导入、原恢复回执、显式停止后允许干净重载 |
+| preview 版本工作台与导入会话 UI | 32 项通过 | 全 N 库多对一映射、DDL待办与核验、发布tag恢复、放弃会话/停止Git确认；单worker、testTimeout=15000避免并行编译竞争，不访问公司后台 |
+| TypeScript | locode-shell 与 app-settings type-check 均通过 | 不代表生产 bundle 或浏览器/真实后台联调验收 |
+| 命令/fixture 合同脚本 | 63 正向 + 83 拒绝断言通过 | 严格session阶段、恢复来源二选一、手动同步及操作终止；只做机器合同验证 |
+| 状态/数据库Schema脚本 | 44 断言通过 | Java enum、bootstrap、后台测试 SQL及显式 CHECK迁移一致性；真实部署另列 |
+| 最终 Git 设置及版本工作台 UI | 42 项通过 | 最新中英文文案及控件；两语言 JSON 有效，preview 生产资源含最新文案 |
+| 定向 ESLint | 已匹配TS文件0错误 | 4个TSX文件被现有配置忽略，未计入lint通过；其类型与行为分别由上项检查 |
+| H2 物理分类与会话核验后续回归 | 136 项后台测试通过；6 项前端测试及相关 type-check 通过 | 覆盖真实 H2 回读、正常结构及漂移拒绝、精确差异回执；为后续独立窗口，不与上述 545 项简单累加。最终构建、部署重验和真实会话结果另列 |
+
+Maven复现：仓库根运行 `mvn -pl locode-platform-core -am test '-DskipTests=false' '-Dtest=Project*Test,ReleasedDraftProjectionTest,Git*Test,ApplicationImportSessionH2Test,ApplicationVersionOperation*Test' '-Dsurefire.failIfNoSpecifiedTests=false' -B`。
+
+符号链接三项分别验证：归档根自身为链接时拒绝、存储树内部链接越界时拒绝、配置根的祖先链接合法时允许。普通可写目录无法代替 Windows 的创建符号链接特权。按用户要求，已在 `D:\projects\RunData\locodeHome\temp` 下的独立 `locode-version-tests-*` 子目录重跑两组归档测试：63项中60通过、3项仍因“客户端没有所需的特权。”跳过。跳过仅识别 Windows 明确的特权不足错误；其他文件系统错误继续失败。
+
+指定该测试目录必须在测试 JVM 启动前设置 `JAVA_TOOL_OPTIONS=-Djava.io.tmpdir=<独立测试子目录>`，测试命令结束后恢复原环境变量。不只向已启动 JVM 的 Surefire 系统属性传 `java.io.tmpdir`，因为 Java 可能已缓存旧临时路径。回执中的真实链接路径已确认位于指定目录。三个跳过项保留待具备特权的环境验证，不计通过；未修改本机账户策略或要求生产服务提升权限。
+
+部署准备见 [运行操作](operations.md)：新增会话控制表和操作状态 CHECK 扩展是显式迁移，均不等同导入过程自动执行业务 DDL。没有重放任何历史未知操作，没有启动 locode-timed-task-agent。
+
+## 2026-10-27 公司默认环境部署与实测
+
+- 已在公司默认 MySQL `locodetest` 执行 `20261027_application_import_session.sql` 与 `20261027_restore_git_abandonment.sql`。会话表 16 列及索引核验通过，`ck_operation_state` 包含 `ABANDONED` 且 `ENFORCED=YES`。原有 10 条操作记录迁移前后摘要均为 `d8c2ffefd382cd67a1b6975ed080debbcd6ead2d73452eec8d99af4c3cf041db`，没有改写历史操作。
+- 私有部署备份与结构回执位于 `D:/projects/RunData/locodeHome/temp/version-control-migration-20261027-1424/`，不作为仓库测试输入。迁移只修改平台控制表，不执行应用 DDL。
+- 停止原后台后，core/reactor install、API package（均 `skipTests`、`forceCreation=true`）、前端 `pnpm install --frozen-lockfile` 及 applications/preview 定向编译完成；打包结果不计为测试通过。8080、5173、8890、3100 已启动，后台与两个前端代理的 loginConfig 均 code 0，刷新后已有登录态自动恢复。未启动 timed-task-agent/8081 或已删除的 IM/5180。
+- 在真实 UI 中由 `TestOnt02` 导出当前开发内容：113 对象、72 payload 文件、1 数据库。原生 `ProjectArchiveIO.readZip`、ZIP CRC、72 项长度/SHA256 校验通过；8 页面、10 接口、3 流程均为 DRAFT/0，3 表均为 FORMAL_BASELINE，ER 的 3 个成员只有 metadata 来源；未发现连接凭据。ZIP SHA256 为 `fdaadefa0b9c7534a2150d832e28122586804b3ba92d6736ab76f2d11ec7e9cd`。
+- `TestImport01` 原导入会话 `cAO7arNCT8SHTxcxRqFDVA` 曾冻结来源并预检 `TestOnt02:H2 → TestImport01:H2` 的 3 张表设计；该测试会话随后按用户授权清理，重新验收必须创建新会话，不能重放原操作。
+- 现场发现旧前端操作跟踪查询不可用时没有结束跟踪出口，导致重载及新写被阻止；按明确结果与未知结果分流修复，不清浏览器存储或改后台操作状态绕过。
+- 本轮用户明确不保留旧测试版本后，停后台清理 1 条导入会话、2 条版本、10 条操作测试记录，并执行 `20261027_project_local_git.sql` 与 `20261027_git_conventions.sql`。旧配置三键残留 0，操作类型 CHECK 包含 GIT_SYNC，tag 唯一索引为 PROJECT_IDENTITY/TAG_NAME；业务定义、正式元数据和物理库未删除。repo-dir 旧文件删除被自动审批策略拒绝，文件仍在旧目录；新实现使用项目代码目录，不读取旧目录，未删除远程 refs。
+- 新版 core/reactor install、API package 均成功；前端 frozen install、Node 依赖构建及 preview/applications 最终构建成功。真实 TestOnt01 保存操作 `_ySSjXrOQNWIoQbvvsd63A` 为 SUCCEEDED/COMPLETED、remoteVerified=true，development commit 为 `bbcaa466abf7dd6290a1554dc519cb6f363cf547`；发布操作 `wBYS9Sp1TXugpjGQkldYRA` 同样远端核验成功，版本 `Vqa-20261027-1` 为 RELEASED，release commit 为 `6ba3b86a56f1d44f25b925ab31a072c9c735ebad`。本地 Git 位于 repo-dir/TestOnt01。
+- `Vqa-20261027-1` 恢复操作 `zgWRtNCyQbSPnhRaZ9PqAQ` 已完成。现场发现完成回执把原 RELEASE 摘要写入已保存投影摘要的同名字段，触发不可变证据校验；修复保留 `sourceContentDigest` 的实际投影含义，并新增 `releaseSourceContentDigest`。新增相关 45 项定向回归通过后重新部署，通过原操作续办为 SUCCEEDED，未重放数据库恢复。最终 development commit 为 `c8c8dfa5d5375f37035e4802478cdc03806d8d3c`，release 和原 tag 不变。
+- 恢复前后正式内容九组、运行态十组摘要均一致：包括 43 正式页面、67 正式接口、8 正版本流程、28 实例、43 节点/任务。绑定库 22 张实际表、11,785 条业务记录及物理结构摘要不变；24 元数据表名中原先就有 2 个缺少物理表，未将该既有差异计为恢复变化。开发态代数 1→2，页面/API 草稿为 43/67，流程 0 为 9。
+- 手动同步操作 `_mV7diYhTXGVVIEUoxH9hg` 为 SUCCEEDED/COMPLETED、remoteVerified=true；development、release、Vqa-20261027-1 三项均为 NONE（两端对象一致），跳过 0。续办和手动同步后，开发态九组摘要与恢复后首次基线一致，revision=151、generation=2，证明未二次写平台内容。
+- 新导入会话 `6f74cbV7RcKpbGuEniJ6pw` 的设计操作 `8MwhlH4IR5eE3F2tOTD7gA` 在 ARTIFACT_READY 明确失败：新 ER 文档名与目标同级文件重名，整个设计事务回滚，目标 revision 仍 9。现已修复预检分配可用 `(2)` 等文件名，并在确认前显示名称；新增真实资源写门禁/DAO/Workspace/ER guard 路径、并发占名及重放回归，12 项后台及 5 项前端测试通过。真实旧失败会话经显式结束跟踪、放弃后保留记录，不篡改原冻结计划。
+- 后续新会话 `m1W3c56bTrWsqIV_4jOg8A` 已生成目标 ER 文档 `8u8bz7zST2aX9X4f8vnjxw`。`LEAVE_APPROVAL_RECORD`、`LEAVE_REQUEST`、`LEAVE_FLOW_OPERATION` 三表经正常原生发布入口执行 DDL 并成功读回；42 列与来源元数据的逐项结构核验通过。目标真实 metadata ID 分别为 `0vDHnxcslH4fWi4Zlz8rbg`、`8GQnc9ThJM1m7HnXhRLcjg`、`AA_2SJ89fmujVlR5yA32sA`。私有 `native-three-table-publication.json` 保存发布回执、SQL 指纹与分层摘要，不输出业务正文或凭据。
+- 会话核验随后暴露 H2 `BASE TABLE` 分类缺口：JDBC 的真实表类型为 `BASE TABLE`，比较侧仅将 `TABLE` 归一为 `T`，导致三张已正常发布的表误报 `metadata_stale`。已修复共同物理分类归一化，并完成上述 136 项后台、6 项前端及 type-check 回归；没有用改写物理证据、重做 DDL 或放松漂移检查绕过。重新部署后，原会话 `m1W3c56bTrWsqIV_4jOg8A` 核验已进入 `METADATA_VERIFIED`，展示三张真实目标 metadata ID。
+- H2 核验及精确诊断修复的 core/reactor 与 API 构建、applications/preview 两个前端生产构建均成功；后台 PID 为 3356，8080 及 5173/8890 代理 loginConfig 均 HTTP 200、code 0，浏览器刷新后自动恢复登录。打包不计测试通过，timed-task-agent 仍未启动。
+- 最后修正会话下拉显示滞后：选中项使用当前已读会话状态，不新增读取或写入请求。7 项定向前端测试、app-settings/preview 两项 type-check 通过，5173/8890 Vite 模块均 HTTP 200，真实页面显示“导入完成”。此纯显示修复晚于上述生产构建，经 Vite 热更新验收，未重新打生产包；不得将先前构建算作含此修复的制品。Git 配置两处文案也已在页面确认：开关名为“Git 远程仓库”，帮助中删除历史 Tag 名称说明，保留固定分支/大写 V 及只读连接检测说明。
+- 该会话按下节的三项闭合子集执行真实 `IMPORT_CONTENT`，操作 `cZpeic8URXSk3oABYGlkyQ` 的持久回执为 `IMPORT/SUCCEEDED/COMPLETED`、`dbApplied=true`，会话显示导入完成，UI 已正常结束本地跟踪。最终预览与执行范围为 13 对象：新增 5、更新 0、复用 5、保留 3；没有开始 FULL 新会话或伪造缺失的角色、版本绑定。此次实际通过的内容代表为每日打卡 API、`111.flow.json` 和三张表的 ER/元数据链路，不包含八个受阻页面。
+- 导入后只读 `target-after-final-import.json` 与紧邻 `target-before-final-import.json` 比较：正式九组与运行态十组的行数和 SHA256 全部不变；revision 13→14、generation 2→3，API 草稿 2→3、流程 0 数量 1→2。页面草稿仍为 1 且摘要不变；模块 3、角色 0、资源关联 1、i18n 0 的各自摘要不变。文档仍为 6，文档/工作区组摘要随文件目录写入变化；应用行摘要随计数更新变化。
+- 最终内容导入前后的独立业务库 JDBC 探针均因 H2 文件被后台占用而返回 SQLState/错误码 90020，`physicalBaselineObtained=false`，不能计为最终物理结构或业务行不变的独立证明。原生工具已取得导入前六份 metadata/physical 完整快照；导入后 generation 2→3，原 MCP 会话及 `context_get` 均返回 `PROJECT_GENERATION_CHANGED`，未取得该渠道的 after 证据。未绕过保护；若继续此项，只能建立新的合法 MCP 项目会话后进行新的只读核验，不重放导入。此前三表正常 DDL、42 列原生核验及会话 `METADATA_VERIFIED` 是已完成的另一组证据；未修改 H2 连接参数或停服绕过占用。
+- 当前已完成的真实范围为 TestOnt01 保存、发布、历史 tag 恢复原操作续办、手动同步，以及上述目标子集的设计→正常 DDL→元数据核验→内容导入及平台读回。完整 TestOnt02 包的页面闭包、精确流程版本 1 及缺业务角色仍未通过最终导入，也没有据此宣称 FULL 已真实预检拒绝；不将子集成功扩成全包或所有业务工件已验收。
+
+### 当前导出包的只读依赖核对
+
+对 `D:/projects/RunData/temp/project-package (5).zip` 的 manifest、原生引用及公司库做只读核对，核对过程未改源项目、目标项目或包内容。以下保留当时的来源证据与选择依据，不表示 FULL 导入已在真实环境被拒绝；三项候选的后续真实子集成功及读回结果见上文。
+
+| 必需引用 | 源库事实 | 目标库事实 |
+| --- | --- | --- |
+| API `d0561fc04e0ce709109a8a8e44a7b923` → flow `4dc3fec45e26e8669577577ff70c0fe8`，`optParams.flowVersion=1` | 该流程只有版本 0，没有版本 1；后台及编辑器两处声明一致 | 只读时 TestImport01 没有任何正式流程版本，不能用导入的 0 补成 1 |
+| API `e16329a688cb73c2b0938d` → flow `27b897e0cd0898659d8259`，`optParams.flowVersion=1` | 该流程存在 0 和 1，版本 1 的状态为 B；包仍按 CURRENT 规则只带 0 | 源库存在版本 1 不等于目标已有对应版本；目标仍须真实正式版本绑定 |
+
+本体及其文档 `68e1341555bb4d89b53e448c66cc6021` 的 policies 必需引用 `employee`、`hrManager`、`deptManager`。包中无这三个角色定义；源允许租户/内置角色的只读查询及目标合法候选均未命中它们。目标当时仅有租户 D 角色 `ROntAdmin001` 与内置 F 角色 `public`、`anonymous` 可选，不能为通过预检伪造角色、权限或摘要，也不自动把业务角色都改绑为公共角色。
+
+必需闭包存在循环：flow `27b897e0cd0898659d8259` → 操作页面 → API `e16329a688cb73c2b0938d` → 同流程版本 1；flow `4dc3fec45e26e8669577577ff70c0fe8` → 页面 `405f06e4fb60a2ce0e0528c7d08e94e3` → API `d0561fc04e0ce709109a8a8e44a7b923` → 同流程版本 1。业务模块 `ec26343ccf0f08fc2b71c4` 的 pageCode 又连接“我的请假”及提交 API，八个页面均直接或间接落入该阻碍链。当前不能把“先只导这两个流程 0、再发布”当作已可执行的闭包方案；同一个 FULL 会话也没有先单独写流程的阶段。
+
+允许的显式出口是：经业务确认，在源项目正常编辑入口修复实际引用后重新导出；或准备真正适用、授权的目标正式流程和角色，再显式绑定并重新预检。流程版本可将源 1 映射到目标真实正式版本 N，不能用 0 或任意数字充当证明；源目标同版本号也不证明业务等价。若本次只验证可满足范围，应显式放弃原会话并新选闭合子集，跳过调用方时也处理其 required 依赖者，不修改冻结包绕过校验。
+
+下列三项候选先离线调用生产 `selectArchive` 与 `extractForImport`：形成 13 对象闭包，严格引用提取诊断为 0。离线检查本身只证明来源选择自洽；后续已在上文会话中完成逐库映射、正常 DDL 发布、目标元数据/绑定核验及真实子集导入。
+
+| 选择文件 | 业务对象 key | file nodeId |
+| --- | --- | --- |
+| `每日打卡/打卡录入.api.json` | api `mu4rb3usd2t4wc` | `mu4rb3usd2t4wc` |
+| `111.flow.json` | flow `mv0mqxuto6i3qj` | `mv0mqxuto6i3qj` |
+| `考勤管理系统【内置文件数据库】.db.json` | document `9c4d235868712784a4921e766ae7949c` | `e22731d6b19c5af5b8ce458c0e324e5c` |
+
+对应选择为 `{"mode":"SELECTED","nodeIds":["mu4rb3usd2t4wc","mv0mqxuto6i3qj","e22731d6b19c5af5b8ce458c0e324e5c"],"objectKeys":[]}`。ER 自动纳入 `LEAVE_REQUEST`（`EWEB4B4-YBF7LaWaB6MjVw`）、`LEAVE_APPROVAL_RECORD`（`AyrqEoL7ORL43bDdxRhP3g`）、`LEAVE_FLOW_OPERATION`（`X2aGIz5tzLaMKtxJfnqhqQ`）及 common 模块、来源数据库和授权描述；当前包没有无需额外业务准备即可纳入的页面代表。
+
+## 原生版本历史范围
 
 2026-10-03一期必要代表路径已完成：Restore明确null/LOB、草稿V1与正式V2、独立ZIP CREATE/REUSE/typed UPDATE、dirty拒绝/clean刷新、原receipt/Done、A/B四次只读允许/拒绝。S15仍PARTIAL，不称全一期交付。
 

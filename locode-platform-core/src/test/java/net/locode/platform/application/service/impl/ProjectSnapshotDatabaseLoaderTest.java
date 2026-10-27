@@ -3,6 +3,7 @@ package net.locode.platform.application.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
+import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
@@ -10,6 +11,8 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.dao.OptApiDraftDao;
+import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDraft;
@@ -49,7 +52,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         er.setDocContent(JSONObject.of("format", "unified", "tables", JSONArray.of(
                 JSONObject.of("id", "local-one", "resourceId", "service", "sources", JSONObject.of("draft", JSONObject.of("id", "draft-one"), "metadata", JSONObject.of("id", "formal-one"))),
                 JSONObject.of("id", "local-two", "resourceId", "service", "sources", JSONObject.of("metadata", JSONObject.of("id", "formal-two")))),
-                "graph", JSONObject.of("relations", JSONArray.of(JSONObject.of("id", "local-edge", "source", "local-one", "target", "local-two", "metadataRelationId", "declared-relation")))).toJSONString());
+                "graph", JSONObject.of("relations", JSONArray.of(JSONObject.of("id", "local-edge", "source", "local-one", "target", "local-two", "data", JSONObject.of("metadataRelationId", "declared-relation"))))).toJSONString());
         Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null)).thenReturn(List.of(er));
         bindService(app.getTopUnit());
         TableStruct draft = new TableStruct(); draft.setTableId("draft-one"); draft.setServiceId("service"); draft.setMetadataJson(JSONObject.of("columns", new JSONArray()));
@@ -68,6 +71,17 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertEquals(1, loaded.definitions().stream().filter(value -> "table".equals(value.kind()) && "formal-one".equals(value.sourceKey().getString("tableId"))).findFirst().orElseThrow().body().getJSONArray("columns").size());
         Assertions.assertFalse(loaded.definitions().stream().anyMatch(value -> "draft-one".equals(value.sourceKey().getString("tableId")) && "FORMAL_BASELINE".equals(value.state())));
         Mockito.verify(mock("relations", MetaRelationDao.class), Mockito.never()).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class));
+        Mockito.clearInvocations(mock("tableDrafts", TableStructDao.class));
+        LoadedProject exchange = loader.load(app, ProjectSnapshotRequest.SnapshotType.CURRENT);
+        Assertions.assertFalse(has(exchange, "table", "DRAFT", "tableId", "draft-one"));
+        Mockito.verifyNoInteractions(mock("tableDrafts", TableStructDao.class));
+        JSONObject projected = JSONObject.parseObject(exchange.definitions().stream().filter(value -> "er".equals(value.sourceKey().getString("docId")))
+                .findFirst().orElseThrow().body().getString("docContent"));
+        Assertions.assertEquals("unified", projected.getString("format"));
+        Assertions.assertTrue(projected.getJSONArray("tables").stream().map(value -> ((JSONObject) value).getJSONObject("sources"))
+                .allMatch(value -> value.size() == 1 && value.containsKey("metadata")));
+        Assertions.assertEquals(er.getDocContent(), loaded.definitions().stream().filter(value -> "er".equals(value.sourceKey().getString("docId")))
+                .findFirst().orElseThrow().body().getString("docContent"));
         assertNoWritesOrRuntimeDaos();
     }
 
@@ -87,7 +101,7 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void publishedWorkflowVersionsAreCapturedWithoutRunnableStateOrFirstNodeChecks() {
+    void sourceLoadsOnlySelectedWorkflowBodyWithoutRunnableStateOrFirstNodeChecks() {
         ApplicationInfo app = application();
         FlowInfo draft = workflow(0, "A"); FlowInfo valid = workflow(1, "B"); FlowInfo invalid = workflow(2, "D"); invalid.setFirstNodeId("missing");
         FlowInfoDao dao = mock("flows", FlowInfoDao.class);
@@ -97,9 +111,10 @@ class ProjectSnapshotDatabaseLoaderTest {
         Mockito.when(dao.getFlowDefineWithReferencesById("flow", 2)).thenReturn(invalid);
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertTrue(has(loaded, "flow", "DRAFT", "flowCode", "flow"));
-        Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "1".equals(value.version())));
-        Assertions.assertTrue(loaded.definitions().stream().anyMatch(value -> "flow".equals(value.kind()) && "PUBLISHED".equals(value.state()) && "2".equals(value.version())));
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById("flow", 1);
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById("flow", 2);
         Assertions.assertFalse(loaded.diagnostics().stream().anyMatch(value -> "snapshot.flow_not_runnable".equals(((JSONObject) value).getString("code"))));
+        loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.RELEASE);
         List<SnapshotDefinition> release = ProjectSnapshotManagerImpl.defaultDefinitions(
                 loaded.definitions().stream().filter(value -> "flow".equals(value.kind())).toList(), ProjectSnapshotRequest.SnapshotType.RELEASE);
         Assertions.assertEquals(List.of("2"), release.stream().map(SnapshotDefinition::version).toList());
@@ -109,15 +124,46 @@ class ProjectSnapshotDatabaseLoaderTest {
     }
 
     @Test
-    void currentPublishedWorkflowIsReadableWithoutRuntimeReadinessChecks() {
+    void singleGitObjectRequiresDraftAndNeverFallsBackToPublishedPageApiOrFlow() {
         FlowInfo published = workflow(2, "D"); published.setTopUnit("tenant"); published.setFirstNodeId("missing");
         FlowInfoDao dao = mock("flows", FlowInfoDao.class);
         Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(published));
-        Mockito.when(dao.getFlowDefineWithReferencesById("flow", 2)).thenReturn(published);
+        for (String kind : List.of("page", "api", "flow"))
+            Assertions.assertThrows(ObjectException.class, () -> loader.loadObject(application(), kind, kind));
+        Mockito.verifyNoInteractions(mock("pages", net.locode.platform.page.dao.PageDefineDao.class), mock("apis", OptApiInfoDao.class));
+        Mockito.verify(dao, Mockito.never()).getFlowDefineWithReferencesById(Mockito.anyString(), Mockito.anyInt());
+        FlowInfo draft = workflow(0, "D"); draft.setTopUnit("tenant"); draft.setFirstNodeId("missing");
+        Mockito.when(dao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft));
+        Mockito.when(dao.getFlowDefineWithReferencesById("flow", 0)).thenReturn(draft);
         SnapshotDefinition definition = loader.loadObject(application(), "flow", "flow");
-        Assertions.assertEquals("PUBLISHED", definition.state()); Assertions.assertEquals("2", definition.version());
-        Assertions.assertEquals("D", definition.body().getString("flowState"));
+        Assertions.assertEquals("DRAFT", definition.state()); Assertions.assertEquals("0", definition.version());
         Assertions.assertEquals("missing", definition.body().getString("firstNodeId"));
+        assertNoWritesOrRuntimeDaos();
+    }
+
+    @Test
+    void dependencyDiscoveryNeverFollowsAnExactVersionIntoAnotherSourceDefinition() {
+        FlowInfo draft = workflow(0, "A"), historical = workflow(1, "B"), published = workflow(2, "B");
+        FlowInfoDao flowDao = mock("flows", FlowInfoDao.class);
+        Mockito.when(flowDao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(draft, historical, published));
+        for (FlowInfo flow : List.of(draft, historical, published)) {
+            flow.getNodeList().get(0).setRoleType("RO"); flow.getNodeList().get(0).setRoleCode("role-version-" + flow.getFlowVersion());
+            Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", flow.getFlowVersion())).thenReturn(flow);
+        }
+        OptApiDraft api = new OptApiDraft(); api.setOptApiId("create-flow"); api.setApplicationId("app");
+        api.setDataOptDescJson(JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "createFlow", "callParams",
+                JSONObject.of("flowCode", "flow", "optParams", JSONObject.of("flowVersion", 1))))));
+        Mockito.when(mock("apiDrafts", OptApiDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
+        RoleInfoDao roleDao = mock("roles", RoleInfoDao.class);
+        loader.load(application(), ProjectSnapshotRequest.SnapshotType.CURRENT);
+        Mockito.verify(roleDao).getObjectById("role-version-0");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-1");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-2");
+        Mockito.clearInvocations(roleDao);
+        loader.load(application(), ProjectSnapshotRequest.SnapshotType.RELEASE);
+        Mockito.verify(roleDao).getObjectById("role-version-2");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-0");
+        Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-1");
         assertNoWritesOrRuntimeDaos();
     }
 
@@ -190,15 +236,15 @@ class ProjectSnapshotDatabaseLoaderTest {
         JSONObject originalPage = JSONObject.of("body", JSONObject.of("componentName", "div", "text", "原生字符串"));
         page.setPageDefinition(originalPage); page.setPublishTime(new Date(1700000000123L));
         Mockito.when(mock("pageDrafts", PageDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(page));
-        OptApiInfo api = new OptApiInfo(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
+        OptApiDraft api = new OptApiDraft(); api.setOptApiId("api"); api.setApplicationId("app"); api.setCreator("source-author");
         api.setTaskCron("0 0 * * * ?"); api.setPublishTime(new Date(1700000000123L));
         api.setDataOptDescJson(JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "start", "type", "start", "callParams", new JSONObject())), "edges", new JSONArray()));
         api.setLastRunTime(new Date(1700000000223L)); api.setNextRunTime(new Date(1700000000323L));
-        Mockito.when(mock("apis", OptApiInfoDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
-        FlowInfo flow = workflow(1, "B"); flow.setFlowPublishTime(new Date(1700000000123L));
+        Mockito.when(mock("apiDrafts", OptApiDraftDao.class).listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(api));
+        FlowInfo flow = workflow(0, "B"); flow.setFlowPublishTime(new Date(1700000000123L));
         FlowInfoDao flowDao = mock("flows", FlowInfoDao.class);
         Mockito.when(flowDao.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(flow));
-        Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", 1)).thenReturn(flow);
+        Mockito.when(flowDao.getFlowDefineWithReferencesById("flow", 0)).thenReturn(flow);
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertEquals(originalWorkspace, loaded.definitions().stream().filter(value -> "workspace".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
         SnapshotDefinition nativePage = loaded.definitions().stream().filter(value -> "page".equals(value.kind())).findFirst().orElseThrow();
@@ -233,7 +279,9 @@ class ProjectSnapshotDatabaseLoaderTest {
         tenantRole.setTopUnit("other-tenant");
         LoadedProject denied = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "role".equals(value.kind())));
-        Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertFalse(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
+        Assertions.assertEquals("tenant-reviewer", denied.definitions().stream().filter(value -> "flow".equals(value.kind()))
+                .findFirst().orElseThrow().body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
         assertNoWritesOrRuntimeDaos();
     }
 

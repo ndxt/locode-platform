@@ -332,7 +332,7 @@
     "theVersionOperationIsUnfinishedCheckAndFinishItBeforeReloading": "The version operation is unfinished. Check and finish it before reloading",
     "gitComparisonRequiresTwoCompleteCommitIds": "Git comparison requires two complete commit IDs",
     "theProjectZipSizeDoesNotMeetTheRequirements": "The project ZIP size does not meet the requirements",
-    "restorePreflightAcceptsOnlyTheSourceCommit": "Restore preflight accepts only the source commit",
+    "restorePreflightAcceptsOnlyTheSourceCommit": "Restore preflight requires either a source commit or a released version",
     "theOriginalOperationRecordIsMissing": "The original operation record is missing",
     "theOriginalOperationCannotBeRetriedCheckItFirst": "The original operation cannot be retried. Check it first",
     "theHostCannotFreezeTheWorkspaceForASafeImport": "The host cannot freeze the workspace for a safe import",
@@ -493,6 +493,9 @@
     "recoveryRemoteUnavailable": "The remote directory or body could not be verified. Review the local copy or rebuild below.",
     "recoveryRemoteReady": "The remote directory and affected bodies are verified. Back up local contents and original jobs before accepting the remote version.",
     "recoveryGenerationRequired": "The local project baseline is unavailable. Choose a local copy or the current remote workspace in synchronization recovery.",
+    "versionTrackingScopeRequired": "The project, tenant or current user is not ready. Reopen the workspace before checking version operations.",
+    "versionOperationUnavailable": "The version operation is missing or does not belong to the current project identity and original user.",
+    "versionTrackingUnavailableHelp": "The server explicitly says this original operation cannot be checked in the current identity or environment. You may end this local tracker while retaining its evidence. Check the original operation in its original identity and environment; this does not mean it failed or did not commit.",
     "recoveryLocalUnavailable": "No local body is available. The file may not have been downloaded; the local version cannot currently be used for recovery.",
     "recoveryRemoteAbsent": "The remote directory no longer contains this file. Its body cannot be restored from remote; review the local copy or clean up leftover records."
   }
