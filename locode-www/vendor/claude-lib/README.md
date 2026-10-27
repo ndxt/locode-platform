@@ -70,6 +70,12 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 429/Retry-After 保持原有限调度策略；认证、协议解析与业务错误不进入连续重试。已出现语义内容的
 流中断保持 incomplete/error 终态。其他调用者不传此选项时保持原策略。子 Agent 的既有执行时限仍生效。
 
+模型服务返回 HTTP 错误时，OpenAI 与 Anthropic 适配器会在错误消息中保留 JSON 错误码和
+限长、脱敏后的原因，例如 `HTTP 401. [api_key_expired] This API key has expired.`。
+同一摘要用于界面、代理回传和服务端 Trace；仍保留 `http_401` 等分类及原重试规则。
+已配置凭证、URL 敏感参数、路径和回显 JSON 正文会被清除，不传递原始错误响应体。
+非 JSON、HTML 或超过 65,536 字符上限的响应仅显示 HTTP 状态。
+
 ### 上下文来源观测（Claude / Max 引擎）
 
 `context_usage.breakdown` 仍是实际出站投影的六类估算：system、tool schema、message、tool

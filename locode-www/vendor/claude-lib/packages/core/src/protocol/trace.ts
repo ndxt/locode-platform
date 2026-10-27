@@ -238,7 +238,7 @@ export function sanitizeTraceErrorDetails(value: unknown): Record<string, unknow
     const issues = input.issues
       .filter((item): item is string => typeof item === 'string')
       .slice(0, 4)
-      .map(sanitizeTraceIssue)
+      .map(sanitizeTraceDiagnosticText)
       .filter((item): item is string => Boolean(item));
     if (issues.length > 0) output.issues = issues;
   }
@@ -264,7 +264,7 @@ export function sanitizeTraceErrorDetails(value: unknown): Record<string, unknow
   return Object.keys(output).length > 0 ? output : undefined;
 }
 
-function sanitizeTraceIssue(value: string): string | undefined {
+export function sanitizeTraceDiagnosticText(value: string): string | undefined {
   let issue = value.replace(/[\r\n\0]+/g, ' ').trim();
   if (!issue) return undefined;
 

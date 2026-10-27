@@ -12,6 +12,7 @@ import type { RuntimeToolSchema } from '../protocol/tools.js';
 import { isRawToolInput } from '../tools/toolInputAdmission.js';
 import { debug, normalizeError, type ModelDebugOptions } from './modelDebug.js';
 import { createModelRequestHeaders } from './modelHeaders.js';
+import { createProviderHttpError } from './modelProviderError.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
@@ -1028,7 +1029,12 @@ async function fetchAnthropicResponse(input: {
         attempt = 0;
         continue;
       }
-      const structured = modelRequestError(input.requestId, response.status, text);
+      const structured = createProviderHttpError(
+        input.requestId,
+        response.status,
+        text,
+        input.options,
+      );
       emitAgentTrace(input.options.trace, {
         source: 'core.model.upstream',
         level: 'error',
@@ -1148,26 +1154,6 @@ function anthropicBetaHeader(
 function betaHeaderValues(value: string | string[] | undefined): string[] {
   if (!value) return [];
   return Array.isArray(value) ? value : value.split(',');
-}
-
-function modelRequestError(requestId: string, status: number, body: string): Error {
-  const normalized = body.toLowerCase();
-  const code =
-    normalized.includes('prompt') &&
-    (normalized.includes('too long') || normalized.includes('maximum context'))
-      ? 'prompt_too_long'
-      : `http_${status}`;
-  return createStructuredModelError({
-    code,
-    message: `Model request failed (${code}): HTTP ${status}.`,
-    source: 'provider',
-    retryable: status === 429 || status >= 500,
-    diagnostics: createModelStreamDiagnostics(requestId, {
-      transportEnd: 'http_error',
-      protocolOutcome: 'provider_failed',
-    }),
-    details: { status, body },
-  });
 }
 
 function anthropicTransportError(

@@ -3,6 +3,7 @@ import type { ModelProviderProfile } from './modelProfiles/types.js';
 import type { OpenAICompatibleModelAdapterOptions } from './model.js';
 import { debug } from './modelDebug.js';
 import { createModelStreamDiagnostics, createStructuredModelError } from './modelErrors.js';
+import { createProviderHttpError } from './modelProviderError.js';
 import { createAgentTraceContext, emitAgentTrace, toAgentTraceError } from '../protocol/trace.js';
 import { buildRequestBody, resolveMaxTokensField, resolveToolChoice } from './modelRequest.js';
 
@@ -223,7 +224,7 @@ export async function fetchModelResponse(input: {
       const body = await response.text().catch(() => '');
       lease?.release({ success: false, status: response.status, headers: response.headers });
       lease = undefined;
-      const error = modelRequestError(input.requestId, response.status, body);
+      const error = createProviderHttpError(input.requestId, response.status, body, input.options);
       if (attempt < maxRetries && retryStatusCodes.has(response.status)) {
         emitAgentTrace(input.options.trace, {
           source: 'core.model.upstream',
@@ -362,26 +363,6 @@ export async function fetchModelResponse(input: {
       return { type: 'error', error: structured };
     }
   }
-}
-
-function modelRequestError(requestId: string, status: number, body: string): Error {
-  const normalized = body.toLowerCase();
-  const code =
-    normalized.includes('prompt') &&
-    (normalized.includes('too long') || normalized.includes('maximum context'))
-      ? 'prompt_too_long'
-      : `http_${status}`;
-  return createStructuredModelError({
-    code,
-    message: `Model request failed (${code}): HTTP ${status}.`,
-    source: 'provider',
-    retryable: status === 429 || status >= 500,
-    diagnostics: createModelStreamDiagnostics(requestId, {
-      transportEnd: 'http_error',
-      protocolOutcome: 'provider_failed',
-    }),
-    details: { status, body },
-  });
 }
 
 function transportError(
