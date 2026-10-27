@@ -57,12 +57,13 @@ if (!(Test-Path -LiteralPath "$databasePath.mv.db")) {
         })
     })
     $seed = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/initData.sql'))
+    $referenceData = [IO.File]::ReadAllText((Join-Path $repoRoot 'locode-background-apis/src/main/resources/db/bootstrap/referenceData.sql'))
     $initializationFile = Join-Path $runtimeDirectory 'initialize.sql'
-    [IO.File]::WriteAllText($initializationFile, $schema + "`n" + $seed, [Text.UTF8Encoding]::new($false))
+    [IO.File]::WriteAllText($initializationFile, $schema + "`n" + $seed + "`n" + $referenceData, [Text.UTF8Encoding]::new($false))
     $databaseUrl = 'jdbc:h2:file:' + $databasePath.Replace('\', '/') + ';MODE=MySQL;DATABASE_TO_LOWER=TRUE;CASE_INSENSITIVE_IDENTIFIERS=TRUE'
     & $java -cp $H2Jar org.h2.tools.RunScript -url $databaseUrl -user sa -script $initializationFile
     if ($LASTEXITCODE -ne 0) { throw "Database initialization failed. Inspect $databasePath.mv.db before retrying." }
-    'Initialized from locode-background-apis/src/main/resources/db/bootstrap/createTables.sql and initData.sql' | Set-Content $initializationMarker
+    'Initialized from locode-background-apis/src/main/resources/db/bootstrap/createTables.sql, initData.sql and referenceData.sql' | Set-Content $initializationMarker
 }
 
 $javaArgs = @('-Xms256m', '-Xmx1536m', '-jar', "`"$jar`"",

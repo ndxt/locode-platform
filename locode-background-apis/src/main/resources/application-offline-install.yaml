@@ -1,0 +1,16 @@
+# Loaded only by the explicit, non-web --locode.bootstrap.enabled=true process.
+# Database settings and BCrypt must come from the same customer config used by the main server.
+locode:
+  bootstrap:
+    credentials-file: ${LOCODE_BOOTSTRAP_CREDENTIALS_FILE:}
+    platform-login: ${LOCODE_BOOTSTRAP_PLATFORM_LOGIN:admin}
+    tenant-login: ${LOCODE_BOOTSTRAP_TENANT_LOGIN:jituo-admin}
+    tenant-code: ${LOCODE_BOOTSTRAP_TENANT_CODE:jituo}
+    tenant-name: ${LOCODE_BOOTSTRAP_TENANT_NAME:济拓}
+    tenant-use-limit-days: ${LOCODE_BOOTSTRAP_TENANT_USE_LIMIT_DAYS:0}
+    tenant-user-number-limit: ${LOCODE_BOOTSTRAP_TENANT_USER_NUMBER_LIMIT:0}
+    tenant-unit-number-limit: ${LOCODE_BOOTSTRAP_TENANT_UNIT_NUMBER_LIMIT:0}
+    tenant-app-number-limit: ${LOCODE_BOOTSTRAP_TENANT_APP_NUMBER_LIMIT:0}
+    tenant-service-number-limit: ${LOCODE_BOOTSTRAP_TENANT_SERVICE_NUMBER_LIMIT:0}
+    tenant-file-space-limit: ${LOCODE_BOOTSTRAP_TENANT_FILE_SPACE_LIMIT:0}
+    tenant-data-space-limit: ${LOCODE_BOOTSTRAP_TENANT_DATA_SPACE_LIMIT:0}

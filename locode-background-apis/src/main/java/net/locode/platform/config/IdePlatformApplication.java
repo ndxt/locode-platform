@@ -11,6 +11,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 public class IdePlatformApplication {
 
     public static void main(String[] args) {
+        if (java.util.Arrays.asList(args).contains("--locode.bootstrap.enabled=true")) {
+            net.locode.installation.OfflineInstallationApplication.run(args);
+            return;
+        }
         SpringApplication.run(IdePlatformApplication.class, args);
     }
 

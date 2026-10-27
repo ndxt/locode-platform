@@ -1,0 +1,10 @@
+{
+  "formatVersion": 1,
+  "baselineId": "mysql8-first-install-20261021-v2",
+  "mysqlMajor": 8,
+  "lowerCaseTableNames": 1,
+  "scripts": [
+    "db/bootstrap/createTables.sql"
+  ],
+  "referenceData": "db/bootstrap/referenceData.sql"
+}

@@ -138,6 +138,32 @@
         </dependency>
 
     </dependencies>
+    <profiles>
+        <profile>
+            <id>offline-distribution</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-jar-plugin</artifactId>
+                        <version>3.4.2</version>
+                        <configuration>
+                            <!-- Also exclude stale target/classes copies; overrides alone do not remove secrets. -->
+                            <excludes>
+                                <exclude>application.yaml</exclude>
+                                <exclude>application-local-*.yaml</exclude>
+                                <exclude>db/bootstrap/initData.sql</exclude>
+                                <exclude>**/*.jks</exclude>
+                                <exclude>**/*.p12</exclude>
+                                <exclude>**/*.pfx</exclude>
+                                <exclude>**/.env*</exclude>
+                            </excludes>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
     <build>
         <plugins>
             <!--<plugin>
