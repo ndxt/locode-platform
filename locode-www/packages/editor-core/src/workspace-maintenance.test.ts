@@ -14,6 +14,7 @@ const registrations: Array<{ dispose(): void }> = [];
 afterEach(() => {
   registrations.splice(0).forEach((item) => item.dispose());
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 function browser() {
   const data = new Map<string, string>();
@@ -73,13 +74,29 @@ function browser() {
         const opts =
           typeof options === 'function'
             ? {}
-            : (options as { mode?: string; ifAvailable?: boolean });
+            : (options as { mode?: string; ifAvailable?: boolean; signal?: AbortSignal });
         const run =
           typeof options === 'function' ? (options as (lock: unknown) => unknown) : callback!;
         if (opts.ifAvailable && held.some((item) => item.name === name))
           return Promise.resolve(run(null));
         return new Promise((resolve, reject) => {
-          queue.push({ name, mode: opts.mode ?? 'exclusive', callback: run, resolve, reject });
+          if (opts.signal?.aborted) {
+            reject(opts.signal.reason);
+            return;
+          }
+          const job = { name, mode: opts.mode ?? 'exclusive', callback: run, resolve, reject };
+          opts.signal?.addEventListener(
+            'abort',
+            () => {
+              const index = queue.indexOf(job);
+              if (index >= 0) {
+                queue.splice(index, 1);
+                reject(opts.signal?.reason);
+              }
+            },
+            { once: true },
+          );
+          queue.push(job);
           drain();
         });
       },
@@ -88,6 +105,58 @@ function browser() {
   return { data, held, win };
 }
 describe('workspace maintenance', () => {
+  it('bounds queued lock waits and never starts a task after timeout', async () => {
+    browser();
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const held = withWorkspaceMaintenance(
+      'timeout-scope',
+      [],
+      async () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await Promise.resolve();
+    const task = vi.fn(async () => {});
+    const queued = withWorkspaceMaintenance('timeout-scope', [], task);
+    const rejected = expect(queued).rejects.toMatchObject({ code: 'WORKSPACE_LOCK_TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await rejected;
+    expect(task).not.toHaveBeenCalled();
+    finish();
+    await held;
+    await Promise.resolve();
+    expect(task).not.toHaveBeenCalled();
+  });
+
+  it('cancels a queued request explicitly without interrupting an acquired task', async () => {
+    browser();
+    vi.useFakeTimers();
+    let finish!: () => void;
+    const held = withWorkspaceMaintenance(
+      'cancel-scope',
+      [],
+      async () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    await Promise.resolve();
+    const controller = new AbortController();
+    const task = vi.fn(async () => {});
+    const queued = withWorkspaceMaintenance('cancel-scope', [], task, {
+      signal: controller.signal,
+    });
+    const rejected = expect(queued).rejects.toMatchObject({ code: 'WORKSPACE_LOCK_CANCELLED' });
+    controller.abort();
+    await rejected;
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(task).not.toHaveBeenCalled();
+    expect(finish).toBeTypeOf('function');
+    finish();
+    await held;
+  });
   it('freezes the whole project including new files and refuses writes started inside replacement', async () => {
     browser();
     const scope = crypto.randomUUID();

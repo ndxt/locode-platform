@@ -236,17 +236,64 @@ export async function readWorkspaceProtection(
 }
 
 /** Local VFS writes share this lock; repair waits for saves already in progress. */
+async function requestWorkspaceLock<T>(
+  scope: string,
+  mode: 'shared' | 'exclusive',
+  task: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const controller = new AbortController();
+  let started = false;
+  let timedOut = false;
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener('abort', cancel, { once: true });
+  const timer = setTimeout(() => {
+    if (!started) {
+      timedOut = true;
+      controller.abort();
+    }
+  }, 30_000);
+  try {
+    return await locks()!.request(
+      lockName(scope),
+      { mode, signal: controller.signal },
+      async () => {
+        started = true;
+        clearTimeout(timer);
+        signal?.removeEventListener('abort', cancel);
+        return task();
+      },
+    );
+  } catch (error) {
+    if (!started && controller.signal.aborted)
+      throw Object.assign(
+        createEditorCoreDisplayError(
+          timedOut
+            ? '等待工作区锁超过30秒，请核对占用任务后重试；本次写入尚未开始'
+            : '已取消尚未开始的工作区锁等待',
+          timedOut ? 'maintenance.lockWaitTimeout' : 'maintenance.lockWaitCancelled',
+        ),
+        { code: timedOut ? 'WORKSPACE_LOCK_TIMEOUT' : 'WORKSPACE_LOCK_CANCELLED' },
+      );
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+  }
+}
 export async function withWorkspaceWrite<T>(scope: string, task: () => Promise<T>): Promise<T> {
   // A write started during a whole-project replacement must not wait and then
   // silently use the replacement's new epoch.
   assertWorkspaceWritable(scope, '*');
-  return locks() ? locks()!.request(lockName(scope), { mode: 'shared' }, task) : task();
+  return locks() ? requestWorkspaceLock(scope, 'shared', task) : task();
 }
 
 export async function withWorkspaceMaintenance<T>(
   scope: string,
   fileIds: string[],
   task: () => Promise<T>,
+  options?: { signal?: AbortSignal | undefined },
 ): Promise<T> {
   const run = async () => {
     const key = `${prefix(scope)}repair`;
@@ -264,7 +311,7 @@ export async function withWorkspaceMaintenance<T>(
         window.dispatchEvent(new Event('locode:workspace-maintenance'));
     }
   };
-  if (locks()) return locks()!.request(lockName(scope), run);
+  if (locks()) return requestWorkspaceLock(scope, 'exclusive', run, options?.signal);
   if (typeof window !== 'undefined')
     throw createEditorCoreDisplayError(
       '当前浏览器无法安全协调跨标签修复，请使用支持 Web Locks 的浏览器',

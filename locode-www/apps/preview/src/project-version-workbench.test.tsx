@@ -709,19 +709,27 @@ describe('project version workbench', () => {
       }),
     ).toEqual([]);
   });
-  it('reviews document and file-node rebinding separately and recalculates confirmations from each new plan', async () => {
-    const docKey = { kind: 'document', portableKey: 'source-design' };
-    const nodeKey = { kind: 'file-node', portableKey: 'source-node' };
+  it('reviews independent API rebinding separately and recalculates confirmations from each new plan', async () => {
+    const firstApiKey = { kind: 'api', portableKey: 'first-api' };
+    const secondApiKey = { kind: 'api', portableKey: 'second-api' };
     const frozenSource = {
       ...source,
       objects: [
         ...source.objects,
         {
-          objectKey: docKey,
-          sourceKey: { docId: 'source-doc' },
-          definitions: [{ state: 'CURRENT', locations: [{ role: 'BODY', path: '模型.db.json' }] }],
+          objectKey: firstApiKey,
+          sourceKey: { optApiId: 'first-api-id' },
+          definitions: [
+            { state: 'CURRENT', locations: [{ role: 'BODY', path: '第一接口.api.json' }] },
+          ],
         },
-        { objectKey: nodeKey, sourceKey: { id: 'source-file' } },
+        {
+          objectKey: secondApiKey,
+          sourceKey: { optApiId: 'second-api-id' },
+          definitions: [
+            { state: 'DRAFT', locations: [{ role: 'BODY', path: '第二接口.api.json' }] },
+          ],
+        },
       ],
     };
     const rebind = (kind: string, sourceKey: object, previous: object, target: object) => ({
@@ -732,21 +740,21 @@ describe('project version workbench', () => {
       targetKey: { kind, sourceKey: target },
       message: '需确认新的目标关联',
     });
-    const docDiagnostic = rebind(
-      'document',
-      { docId: 'source-doc' },
-      { docId: 'deleted-doc' },
-      { docId: 'new-doc' },
+    const firstDiagnostic = rebind(
+      'api',
+      { optApiId: 'first-api-id' },
+      { optApiId: 'previous-api-one' },
+      { optApiId: 'target-api-one' },
     );
-    const nodeDiagnostic = rebind(
-      'file-node',
-      { id: 'source-file' },
-      { id: 'deleted-node' },
-      { id: 'new-node' },
+    const secondDiagnostic = rebind(
+      'api',
+      { optApiId: 'second-api-id' },
+      { optApiId: 'previous-api-two' },
+      { optApiId: 'target-api-two' },
     );
     const diagnostics = [
-      [docDiagnostic, nodeDiagnostic],
-      [nodeDiagnostic, diagnostic],
+      [firstDiagnostic, secondDiagnostic],
+      [secondDiagnostic, diagnostic],
       [diagnostic],
       [],
     ];
@@ -775,8 +783,8 @@ describe('project version workbench', () => {
           canExecute: index === 3,
           diagnostics: diagnostics[index],
           actions: [
-            { sourceKey: docKey, decision: 'REUSE', confirmedUpdate: index > 0 },
-            { sourceKey: nodeKey, decision: 'REUSE', confirmedUpdate: index > 1 },
+            { sourceKey: firstApiKey, decision: 'REUSE', confirmedUpdate: index > 0 },
+            { sourceKey: secondApiKey, decision: 'REUSE', confirmedUpdate: index > 1 },
           ],
         };
       }
@@ -804,38 +812,44 @@ describe('project version workbench', () => {
     await waitFor(() =>
       expect(within(dialog).getByText(/此确认只改变关联，不覆盖新目标内容/)).toBeVisible(),
     );
-    expect(within(dialog).getByText(/旧目标：.*deleted-doc.*新目标：.*new-doc/)).toBeVisible();
-    expect(within(dialog).getByText(/旧目标：.*deleted-node.*新目标：.*new-node/)).toBeVisible();
+    expect(
+      within(dialog).getByText(/旧目标：.*previous-api-one.*新目标：.*target-api-one/),
+    ).toBeVisible();
+    expect(
+      within(dialog).getByText(/旧目标：.*previous-api-two.*新目标：.*target-api-two/),
+    ).toBeVisible();
     expect(within(dialog).getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
-    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2);
+    expect(within(dialog).getAllByRole('checkbox', { name: /确认重新绑定/ })).toHaveLength(2);
     expect(
       within(dialog)
         .getAllByRole('checkbox')
         .every((box) => !(box as HTMLInputElement).checked),
     ).toBe(true);
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: '确认重新绑定 模型.db.json' }));
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: '确认重新绑定 第一接口.api.json' }),
+    );
     fireEvent.click(within(dialog).getByRole('button', { name: '确认重新绑定' }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         IDS.importPlan,
-        expect.objectContaining({ confirmedUpdateKeys: [docKey] }),
+        expect.objectContaining({ confirmedUpdateKeys: [firstApiKey] }),
       ),
     );
-    const update = await within(dialog).findByRole('checkbox', { name: '更新 页面 / page-source' });
+    const update = await within(dialog).findByRole('checkbox', { name: '更新 pageId: source' });
     expect(update).not.toBeChecked();
     const node = within(dialog).getByRole('checkbox', {
-      name: '确认重新绑定 file-node / source-node',
+      name: '确认重新绑定 第二接口.api.json',
     });
     expect(node).not.toBeChecked();
     expect(
-      within(dialog).queryByRole('checkbox', { name: '确认重新绑定 模型.db.json' }),
+      within(dialog).queryByRole('checkbox', { name: '确认重新绑定 第一接口.api.json' }),
     ).not.toBeInTheDocument();
     fireEvent.click(node);
     fireEvent.click(within(dialog).getByRole('button', { name: '确认所选更改并重新预检' }));
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         IDS.importPlan,
-        expect.objectContaining({ confirmedUpdateKeys: [docKey, nodeKey] }),
+        expect.objectContaining({ confirmedUpdateKeys: [firstApiKey, secondApiKey] }),
       ),
     );
     await waitFor(() =>
@@ -844,7 +858,7 @@ describe('project version workbench', () => {
       ).not.toBeInTheDocument(),
     );
     const refreshedUpdate = within(dialog).getByRole('checkbox', {
-      name: '更新 页面 / page-source',
+      name: '更新 pageId: source',
     });
     expect(refreshedUpdate).not.toBeChecked();
     expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
@@ -853,7 +867,7 @@ describe('project version workbench', () => {
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith(
         IDS.importPlan,
-        expect.objectContaining({ confirmedUpdateKeys: [docKey, nodeKey, key] }),
+        expect.objectContaining({ confirmedUpdateKeys: [firstApiKey, secondApiKey, key] }),
       ),
     );
     const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
@@ -866,13 +880,119 @@ describe('project version workbench', () => {
         plan: expect.objectContaining({
           planId: 'rebind-plan-3',
           actions: [
-            { sourceKey: docKey, decision: 'REUSE', confirmedUpdate: true },
-            { sourceKey: nodeKey, decision: 'REUSE', confirmedUpdate: true },
+            { sourceKey: firstApiKey, decision: 'REUSE', confirmedUpdate: true },
+            { sourceKey: secondApiKey, decision: 'REUSE', confirmedUpdate: true },
           ],
         }),
       }),
     );
   }, 15000);
+  it('requires another reviewed plan after explicit skipping and labels the result as partial', async () => {
+    const roleKey = { kind: 'role', portableKey: 'role-power-key' };
+    const native = { roleCode: 'employee', optApiId: 'associated-api' };
+    const frozenSource = {
+      nodes: [],
+      objects: [
+        { objectKey: roleKey, sourceKey: native },
+        {
+          objectKey: { kind: 'api', portableKey: 'associated-api-key' },
+          sourceKey: { optApiId: 'associated-api' },
+          definitions: [{ locations: [{ role: 'BODY', path: '提交接口.api.json' }] }],
+        },
+      ],
+      dependencies: [],
+    };
+    const execute = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.importSessions)
+        return [{ sessionId: 'skip-session', state: 'METADATA_VERIFIED' }];
+      if (command === IDS.importSession)
+        return {
+          sessionId: 'skip-session',
+          state: 'METADATA_VERIFIED',
+          sourceAvailable: true,
+          source: frozenSource,
+          selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+          nextActions: ['abandon'],
+          diagnostics: [],
+        };
+      if (command === IDS.targetOptions)
+        return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.importPlan) {
+        const skipped = (payload as { skippedObjectKeys: unknown[] }).skippedObjectKeys;
+        return {
+          planId: skipped.length ? 'partial-plan' : 'full-plan',
+          canExecute: true,
+          skippedObjectKeys: skipped,
+          scope: skipped.length ? 'PARTIAL' : 'FULL',
+          skippedObjects: skipped.length,
+          diagnostics: [],
+          actions: [
+            {
+              sourceKey: { kind: 'role', key: native },
+              decision: skipped.length ? 'SKIP' : 'REUSE',
+            },
+          ],
+        };
+      }
+      if (command === IDS.import)
+        return {
+          operationId: 'partial-op',
+          operationType: 'IMPORT',
+          state: 'SUCCEEDED',
+          result: { scope: 'PARTIAL', skippedObjects: 1 },
+        };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'skip-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    await waitFor(() => expect(sessions).toBeEnabled());
+    fireEvent.mouseDown(sessions.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/skip-session ·/));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    const dialog = await screen.findByRole('dialog');
+    const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(
+      within(dialog).getByRole('checkbox', { name: '明确跳过 employee → 提交接口.api.json' }),
+    );
+    expect(confirm).toBeDisabled();
+    expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
+    fireEvent.click(within(dialog).getByRole('button', { name: '按跳过选择重新预检' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({ skippedObjectKeys: [roleKey] }),
+      ),
+    );
+    expect(await within(dialog).findByText(/本次为部分导入：明确跳过 1 项/)).toBeVisible();
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '确认添加到当前项目' })).toBeEnabled(),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认添加到当前项目' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.import, {
+        plan: expect.objectContaining({
+          planId: 'partial-plan',
+          scope: 'PARTIAL',
+          skippedObjects: 1,
+        }),
+      }),
+    );
+  }, 15000);
+
   it('previews a published tag as drafts and requires review before restoring the development branch', async () => {
     const plan = {
       ...releasePlan,

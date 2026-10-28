@@ -93,9 +93,9 @@ public final class ProjectArchiveIO {
         ProjectArchiveSchema.validate(manifest);
         try { GitConfigValidator.parseRevision(manifest.getString("captureRevision")); }
         catch (ObjectException error) { throw invalid("schema", "captureRevision"); }
-        if (files.size() + 1 > limits.maxEntries()) throw invalid("limits", "entries");
+        if (files.size() + 1 > limits.maxEntries()) throw capacity("entries", files.size() + 1L, limits.maxEntries());
         long total = ProjectArchiveSupport.canonicalBytes(manifest).length;
-        if (total > limits.maxFileBytes()) throw invalid("limits", MANIFEST_PATH);
+        if (total > limits.maxFileBytes()) throw capacity(MANIFEST_PATH + " bytes", total, limits.maxFileBytes());
         Map<String, JSONObject> listed = new LinkedHashMap<>();
         Set<String> folded = new HashSet<>();
         for (Object value : manifest.getJSONArray("files")) {
@@ -158,7 +158,8 @@ public final class ProjectArchiveIO {
         for (String path : listed.keySet()) if (!CONTEXT_FILES.contains(path) && !locationOwners.containsKey(path)) throw invalid("extra_entry", path);
         validateInventory(manifest, objects);
         if (!ProjectArchiveSupport.contentDigest(manifest).equals(manifest.getString("contentDigest"))) throw invalid("content_digest", "");
-        if ((long) files.size() + 1 + directories(files.keySet()).size() > limits.maxEntries()) throw invalid("limits", "entries");
+        long entries = (long) files.size() + 1 + directories(files.keySet()).size();
+        if (entries > limits.maxEntries()) throw capacity("entries", entries, limits.maxEntries());
         return new ValidatedArchive(manifest, json);
     }
 
@@ -188,7 +189,8 @@ public final class ProjectArchiveIO {
 
     /** Git trees use the same bounded byte-level manifest and whole-package checks as ZIP input. */
     public static ProjectArchivePackage readTree(Map<String, byte[]> source) {
-        if (source == null || source.size() > DEFAULT_LIMITS.maxEntries()) throw invalid("limits", "entries");
+        if (source == null) throw invalid("context", "entries");
+        if (source.size() > DEFAULT_LIMITS.maxEntries()) throw capacity("entries", source.size(), DEFAULT_LIMITS.maxEntries());
         Map<String, byte[]> files = new LinkedHashMap<>(); Set<String> folded = new HashSet<>(); long total = 0;
         for (Map.Entry<String, byte[]> entry : source.entrySet()) {
             validatePath(entry.getKey());
@@ -211,7 +213,7 @@ public final class ProjectArchiveIO {
             for (var iterator = paths.iterator(); iterator.hasNext();) {
                 Path path = iterator.next();
                 if (path.equals(root)) continue;
-                if (++count > limits.maxEntries()) throw invalid("limits", "entries");
+                if (++count > limits.maxEntries()) throw capacity("entries", count, limits.maxEntries());
                 String relative = root.relativize(path).toString().replace('\\', '/');
                 validatePath(relative);
                 if (isLinkOrSpecial(path)) throw invalid("link", relative);
@@ -239,14 +241,15 @@ public final class ProjectArchiveIO {
             }
         }
         byte[] bytes = output.toByteArray();
-        if (bytes.length > DEFAULT_LIMITS.maxZipBytes()) throw invalid("limits", "zip");
+        if (bytes.length > DEFAULT_LIMITS.maxZipBytes()) throw capacity("zip bytes", bytes.length, DEFAULT_LIMITS.maxZipBytes());
         return bytes;
     }
 
     public static ProjectArchivePackage readZip(byte[] bytes) throws IOException { return readZip(bytes, DEFAULT_LIMITS); }
 
     public static ProjectArchivePackage readZip(byte[] bytes, Limits limits) throws IOException {
-        if (bytes == null || bytes.length > limits.maxZipBytes()) throw invalid("limits", "zip");
+        if (bytes == null) throw invalid("context", "zip");
+        if (bytes.length > limits.maxZipBytes()) throw capacity("zip bytes", bytes.length, limits.maxZipBytes());
         Map<String, ZipFact> central = zipDirectory(bytes, limits);
         Map<String, byte[]> files = new LinkedHashMap<>();
         Set<String> seen = new HashSet<>();
@@ -446,13 +449,18 @@ public final class ProjectArchiveIO {
     }
 
     private static long boundedTotal(long total, long size, Limits limits, String path) {
-        if (size > limits.maxFileBytes() || total > limits.maxTotalBytes() - size) throw invalid("limits", path);
+        if (size > limits.maxFileBytes()) throw capacity(path + " bytes", size, limits.maxFileBytes());
+        if (total > limits.maxTotalBytes() - size) throw capacity("total bytes (" + path + ")", total + size, limits.maxTotalBytes());
         return total + size;
+    }
+
+    private static ObjectException capacity(String subject, long actual, long limit) {
+        return invalid("limits", subject + ": " + actual + " > " + limit);
     }
 
     private static byte[] readBounded(InputStream input, long max, String path) throws IOException {
         ByteArrayOutputStream output = new ByteArrayOutputStream(); byte[] buffer = new byte[8192]; int length;
-        while ((length = input.read(buffer)) != -1) { if ((long) output.size() + length > max) throw invalid("limits", path); output.write(buffer, 0, length); }
+        while ((length = input.read(buffer)) != -1) { if ((long) output.size() + length > max) throw capacity(path + " bytes", (long) output.size() + length, max); output.write(buffer, 0, length); }
         return output.toByteArray();
     }
 

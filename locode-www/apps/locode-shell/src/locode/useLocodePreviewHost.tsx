@@ -25,6 +25,7 @@ import {
   saveLocodePersonalAppSet,
 } from './application';
 import { isPasswordExpiredError, useLocodeAuth } from './auth';
+import { LocodeAuthUnavailable } from './LocodeAuthUnavailable';
 import { LocodeApiClient, resolveLocodeApiPrefix, resolveLocodeTenantRole } from './client';
 import type { LocodeShellContext } from './context';
 import { draftDigestMigration } from './draft-digest';
@@ -1429,6 +1430,23 @@ export function useLocodePreviewHost({
   }, [auth.state.status, backendApplications, locodeClient]);
 
   useEffect(() => {
+    if (auth.state.status === 'unavailable') {
+      custom({
+        closable: false,
+        maskClosable: false,
+        showCloseButton: false,
+        content: (
+          <LocodeAuthUnavailable
+            error={auth.state.error}
+            onRetry={() => {
+              closeCustom();
+              void auth.refreshSession();
+            }}
+          />
+        ),
+      });
+      return;
+    }
     if (auth.state.status === 'unauthenticated') {
       stripAuthPageUrlParams();
       custom({
@@ -1560,6 +1578,8 @@ export function useLocodePreviewHost({
     auth.loadCaptcha,
     auth.login,
     auth.state.status,
+    auth.state.error,
+    auth.refreshSession,
     closeCustom,
     custom,
     auth.loadFreshCaptcha,

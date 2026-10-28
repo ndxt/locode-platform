@@ -40,6 +40,10 @@ const endpointRoutes = {
   importContentPlan: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/import-plans',
   importContentExecute: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/imports',
   importSessionAbandon: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/abandon',
+  operationResolution: 'POST /app/version/{applicationId}/operations/resolutions',
+  operationReconciliation: 'POST /app/version/{applicationId}/operations/{operationId}/reconciliations',
+  trackingReset: 'POST /app/version/{applicationId}/operations/tracking-resets',
+  importSessionTakeover: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/takeovers',
   retry: 'POST /app/version/{applicationId}/operations/{operationId}/retries',
   operationAbandon: 'POST /app/version/{applicationId}/operations/{operationId}/abandon',
 };
@@ -433,6 +437,9 @@ for (const [field, kind, target] of [
   assert(!checkCommand(command), 'Obsolete version-binding input is rejected'); negative++;
 }
 const designPlan = commands.find((item) => item.requestSchema === 'importDesignPlan');
+const sourceChoicePlan = clone(designPlan);
+sourceChoicePlan.body.tableChoices = [{ targetServiceId: 'target-db', tableName: 'ORDERS', sourceTableId: 'source-table-a' }];
+pass('Same-name table groups carry an explicit chosen source', checkCommand(sourceChoicePlan));
 pass('Distinct source databases may explicitly map to the same target database',
   checkCommand(designPlan) && designPlan.body.databaseMappings.length === 2
   && new Set(designPlan.body.databaseMappings.map((row) => row.targetServiceId)).size === 1);
@@ -443,6 +450,14 @@ for (const [label, requestSchema, mutate] of [
   ['Design mapping names the source database', 'importDesignPlan', (c) => { delete c.databaseMappings[0].sourceServiceId; }],
   ['Each source database has one mapping', 'importDesignPlan', (c) => { c.databaseMappings[1].sourceServiceId = c.databaseMappings[0].sourceServiceId; }],
   ['Design plan requires session revision', 'importDesignPlan', (c) => { delete c.expectedSessionRevision; }],
+  ['Design plan rejects the removed ER target selector', 'importDesignPlan', (c) => { c.designTargets = []; }],
+  ['Table source choice needs the source identity', 'importDesignPlan', (c) => { c.tableChoices = [{ targetServiceId: 'target-db', tableName: 'ORDERS' }]; }],
+  ['Skipped objects require portable keys', 'importContentPlan', (c) => { c.skippedObjectKeys = [{ kind: 'role', sourceKey: { roleCode: 'role-a' } }]; }],
+  ['Resolution keeps the original counter as a string', 'operationResolution', (c) => { c.command.expectedGeneration = 2; }],
+  ['Resolution rejects invented operation types', 'operationResolution', (c) => { c.kind = 'replace'; }],
+  ['Reconciliation freezes the original phase', 'operationReconciliation', (c) => { delete c.expectedPhase; }],
+  ['Tracking reset requires evidence SHA256', 'trackingReset', (c) => { c.evidenceDigest = 'not-a-digest'; }],
+  ['Session takeover requires a reason', 'importSessionTakeover', (c) => { c.reason = ''; }],
   ['Design plan rejects session revision overflow', 'importDesignPlan', (c) => { c.expectedSessionRevision = '9223372036854775808'; }],
   ['Design execution requires a frozen plan', 'importDesignExecute', (c) => { delete c.planId; }],
   ['Verification does not accept manufactured metadata IDs', 'importVerification', (c) => { c.targetMetadataTableId = 'fake'; }],

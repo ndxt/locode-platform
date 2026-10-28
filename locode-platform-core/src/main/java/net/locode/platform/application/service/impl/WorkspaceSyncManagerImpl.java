@@ -1927,6 +1927,31 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                         Objects.equals(remoteId, tombstone.getString("remoteId")));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public void validateImportNodes(String applicationId, List<JSONObject> incoming) {
+        if (incoming == null || incoming.size() > 10000) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_plan.input"));
+        String content = applicationDocumentManager.getDocumentContent(applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        Object raw = content == null || content.isBlank() ? null : JSON.parseObject(content).get("fileTree");
+        JSONObject manifest = normalizeManifest(raw, applicationId);
+        for (JSONObject node : incoming) {
+            for (Object value : array(manifest.get("tombstones"))) {
+                JSONObject recycled = object(value);
+                if (Objects.equals(recycled.get("id"), node.get("id")) || node.get("remoteId") != null && Objects.equals(recycled.get("remoteId"), node.get("remoteId"))) {
+                    if (!Objects.equals(recycled.get("id"), node.get("id"))) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_apply.target_changed"));
+                    for (String field : List.of("type", "fileType", "remoteId", "docType")) if (!Objects.equals(recycled.get(field), node.get(field)))
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_apply.target_changed"));
+                }
+            }
+            WorkspaceSyncOperation operation = new WorkspaceSyncOperation(); operation.setKind("metadata"); operation.setNodeId(node.getString("id"));
+            operation.setRemoteId(node.getString("remoteId")); operation.setFileType(node.getString("fileType"));
+            JSONObject old = findNode(array(manifest.get("nodes")), node.getString("id"));
+            JSONObject merged = old == null ? new JSONObject() : deepCopy(old); merged.putAll(node); operation.setNode(merged);
+            validateExistingNodeIdentity(manifest, operation); manifest = applyManifestOperation(manifest, operation, "0", "import-preview");
+        }
+        validateManifest(manifest);
+    }
+
     private void validateManifest(JSONObject manifest) {
         repairOrphanParents(manifest);
         JSONArray nodes = array(manifest.get("nodes"));

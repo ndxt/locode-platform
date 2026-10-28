@@ -400,7 +400,7 @@
     "selectAssociatedDatabase": "Select an associated application database",
     "noAssociatedDatabases": "The application has no selectable associated databases",
     "targetRequired": "Select a target object for {{name}} or enter its complete native binding key",
-    "reuseHelp": "Reuse existing objects accessible in the current project. External resources and files remain references; the server blocks import if required external project objects are missing.",
+    "reuseHelp": "Select real accessible targets. Database bindings remain verified; dictionary, rule and formula content overwrites targets. Missing runtime references are reported, while native ownership and authorization remain verified.",
     "sourceReferences": "Source and reference locations",
     "required": "(required)",
     "optional": "(optional)",
@@ -450,7 +450,27 @@
     "confirmAbandonGitSync": "Confirm stop and retain completed work",
     "abandonGitSyncHelp": "Stopping retains completed platform drafts, local commits, branches and tags, and does not report a successful push. Some pushes may already have reached the remote; inspect Git state. An incomplete release does not become published. Run new preflight to save or create a new version. After stopping a restore, you may reload a clean workspace.",
     "gitSyncAbandonedHelp": "Further automatic push stopped. Completed platform drafts and local commits/tags remain. This operation is not reported as pushed successfully, and an incomplete release stays unpublished. Inspect Git state, then run new preflight to save or create a new version.",
-    "abandoned": "Continuation stopped"
+    "abandoned": "Continuation stopped",
+    "serverRecords": "Original server operations awaiting review",
+    "checkServer": "Check original server operations",
+    "resumeTracking": "Resume tracking this operation",
+    "corruptTrackingHelp": "The local record cannot be parsed safely. Preserve and isolate the evidence, then check original server operations. A missing record does not prove that no write committed.",
+    "isolateTracking": "Isolate damaged tracking and check",
+    "isolateTrackingHelp": "Archive the original record and digest, then quarantine active tracking. Server data is unchanged and past writes are not declared failed. New writes remain protected; resume a server operation or request an administrator review and reset.",
+    "resetTracking": "Administrator review and tracking reset",
+    "resetReason": "Reason for the reviewed reset",
+    "resetTrackingHelp": "Tenant administrators or project managers only. The server checks active operations, advances the project generation and invalidates old workspace queues. This does not declare past writes unapplied. A clean workspace reload follows immediately.",
+    "resolveUnknown": "Verify whether the original intent was accepted",
+    "resolveUnknownHelp": "The server checks the original idempotency key. Accepted operations remain tracked; only an unaccepted intent is stopped and fenced against late requests. No replacement operation is created.",
+    "reconcile": "Verify the original import commit",
+    "reconcileHelp": "The server verifies the original executor and transaction evidence, completing its receipt or stopping a proven uncommitted operation. Import and DDL are not replayed.",
+    "finishAndReload": "End tracking and reload the clean workspace",
+    "corruptLocalState": "Damaged local tracking: review required",
+    "quarantinedState": "Evidence quarantined: server review required",
+    "serverReviewState": "Server operation tracking can be resumed",
+    "cancelWait": "Cancel a wait that has not started",
+    "waitCancelled": "Cancellation requested before the version write starts. Exit follows completion of current synchronization; no new version write was sent.",
+    "noCancellableWait": "There is no cancellable unstarted wait. Review the original receipt for accepted or unknown operations."
   },
   "actions": {
     "create": "Create",
@@ -461,7 +481,8 @@
     "copy": "Copy",
     "updateObject": "Update {{name}}",
     "rebindObject": "Confirm rebinding {{name}}",
-    "rebindFileEntry": "Confirm rebinding the workspace file entry for “{{name}}”"
+    "rebindFileEntry": "Confirm rebinding the workspace file entry for “{{name}}”",
+    "skip": "Explicitly skip"
   },
   "package": {
     "exportDevelopment": "Export content package",
@@ -498,7 +519,11 @@
     "preflightAccess": "Preflight access permissions",
     "write": "Write",
     "read": "Read",
-    "referenceOnlyHelp": "Shared resources remain references. This operation does not publish designs or modify the business database."
+    "referenceOnlyHelp": "Database bindings remain verified; dictionaries, rules and formulas follow the reviewed source overwrite plan. Content import executes no DDL or domain publication.",
+    "skipHelp": "Objects may be explicitly skipped. Run preflight again after selection; linked file entries follow their artifact. Native ownership and authorization dependencies still apply. Prepared skips are changed through design preflight; only additional skips can be added here.",
+    "partialImportHelp": "This is a partial import: {{count}} objects explicitly skipped. Skipped content is not written and unresolved related dependencies remain reported.",
+    "skipObject": "Explicitly skip {{name}}",
+    "replanSkips": "Run preflight with skipped objects"
   },
   "release": {
     "publish": "Publish version",
@@ -524,21 +549,25 @@
     "new": "Start a new module import",
     "freeze": "Freeze selection and start session",
     "databaseCount": "Source application has {{count}} databases",
-    "designTarget": "Table design for {{name}}",
-    "newDesign": "Create a design document",
     "previewDesigns": "Preview database mappings and designs",
-    "publishHelp": "Table designs are saved. Review them in the database designer, preview SQL and publish through the normal workflow. Then return to verify. Dependent content has not yet been imported.",
+    "publishHelp": "Table designs are prepared. Review the complete structures and publish SQL normally in the database designer. Matching existing physical structures need no repeated DDL; verify before importing dependent content.",
     "verify": "Verify physical tables and metadata",
     "table": "Table",
     "database": "Target database",
     "design": "Design document",
+    "designFiles": "ER file preview",
+    "designFilesHelp": "ER files retain their source file identity, with workspace entries synchronized alongside them. A file can contain several tables and is listed separately here.",
+    "createDesignFile": "Create file",
+    "replaceDesignFile": "Replace file content",
+    "createTableDraft": "Create table draft",
+    "replaceTableDraft": "Replace existing draft from source",
     "draft": "Table draft",
     "metadata": "Verified metadata",
     "previewDrafts": "Preview draft import",
     "completed": "Module import completed. Pages and APIs are drafts; workflows are version 0.",
     "designPreview": "Database and table design preview",
     "confirmDesigns": "Create table designs",
-    "designHelp": "Save target table designs and drafts without executing DDL. With no tables, this step confirms database mappings only.",
+    "designHelp": "Save ER files and paired entries by source file identity. Same-name target table drafts use the selected source. This does not execute DDL. With no tables, only database mappings are confirmed.",
     "action": "Action",
     "states": {
       "SOURCE_FROZEN": "Source frozen",
@@ -554,7 +583,7 @@
     "abandon": "Abandon this import session",
     "confirmAbandon": "Abandon and retain completed work",
     "keepSession": "Continue this session",
-    "resolutionHelp": "Change mappings and run preflight again to resolve mapping conflicts. Confirm individual overwrites in the import preview. To skip content, abandon this session and select a new scope; required dependencies are checked together. Waiting for publication holds no project write lock.",
+    "resolutionHelp": "Map each source database explicitly. ER files and entries follow normal file identities. Run preflight again to adjust mappings or designs; same-name drafts use the chosen source. Review designs and publish SQL normally. Check unknown writes through their original operation. Abandonment preserves completed facts.",
     "abandonHelp": "You can start again with a different scope or database mapping. Existing designs, published tables and metadata remain. Query and resolve any write with an unknown outcome first; abandonment cannot bypass an unconfirmed write.",
     "abandonedHelp": "Session abandoned. Completed work remains. Start a new module import to choose another scope or mapping.",
     "actions": {
@@ -562,6 +591,7 @@
       "sync-metadata": "Synchronize target metadata, then verify again",
       "review-design": "Review and correct the target table design",
       "reverify": "Verify physical tables and metadata again",
+      "continue": "Continue import",
       "abandon": "Abandon this session and retain completed work",
       "create-session": "Select a new scope and create another session",
       "query-operation": "Check the original operation outcome",
@@ -571,7 +601,9 @@
       "review-unverified": "Review the unverified structure items below",
       "publish-relation": "Publish the logical relation in table design, then verify again",
       "change-database-mappings": "Change individual source database mappings",
-      "replan": "Run preflight and review a new plan"
+      "replan": "Run preflight and review a new plan",
+      "rename-source-file": "Rename the source file normally and export again",
+      "change-target-directory": "Select the target directory in a new session"
     },
     "refreshTargets": "Refresh target resources and bindings",
     "usedDatabaseCount": "Selected content uses {{count}} source databases",
@@ -580,6 +612,33 @@
     "layers": {
       "metadata": "Metadata",
       "physical": "Physical structure"
-    }
+    },
+    "tableSource": "Source for the same-name table",
+    "tableSourceLabel": "Source structure for {{database}} / {{table}}",
+    "selectTableSource": "Explicitly choose a source structure",
+    "replanTableSources": "Run preflight with selected sources",
+    "takeover": "Review and take over this session",
+    "takeoverReason": "Reason for reviewed takeover",
+    "takeoverHelp": "Authorized project managers or tenant administrators only. Original ownership and completed designs, DDL and operation facts remain recorded. Takeover does not replay operations.",
+    "restoreSource": "Restore the identical frozen source ZIP",
+    "reviewPublication": "Review unfinished table publication",
+    "reviewPublicationHelp": "Read the original attempt and verify the current physical table independently. No DDL or automatic retry runs. Follow the result to synchronize metadata, preview again and publish manually.",
+    "verifyPublishAttempt": "Verify this publication attempt",
+    "noPublishAttempts": "There are no unfinished publication attempts to review.",
+    "publishActions": {
+      "SYNC_METADATA_AND_PREVIEW": "The physical table exists. Synchronize metadata normally, then preview again; do not repeat the original DDL.",
+      "PREVIEW_PUBLISH": "Preview current design and physical facts again before deciding whether to publish."
+    },
+    "partialCompleted": "Partial import completed with {{count}} skipped objects. This is not a complete import of the source FULL package.",
+    "verificationEvidence": "Verification and unverified evidence",
+    "unverifiedItems": "Inspect {{count}} unverified items",
+    "verificationStates": {
+      "NOT_REQUIRED": "Not required",
+      "NOT_VERIFIED": "Not verified",
+      "VERIFIED": "Verified",
+      "PARTIALLY_VERIFIED": "Partially verified; unverified items remain"
+    },
+    "designSkipHelp": "Explicitly skip selected artifacts and run preflight again; the result is reported as partial. Entries follow their artifacts and every source database still needs mapping. Change prepared skips here and prepare designs again to remove them.",
+    "designSkipObject": "Explicitly skip during preparation: {{name}}"
   }
 }

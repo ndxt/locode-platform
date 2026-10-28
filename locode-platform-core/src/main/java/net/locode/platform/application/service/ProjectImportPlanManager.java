@@ -9,5 +9,7 @@ import net.locode.platform.system.po.UserInfo;
 public interface ProjectImportPlanManager {
     JSONObject plan(String applicationId, JSONObject command, UserInfo user);
     JSONObject planArchive(String applicationId, JSONObject command, ProjectArchivePackage archive, UserInfo user);
+    JSONObject planArchivePrepared(String applicationId, JSONObject command, ProjectArchivePackage archive,
+                                  com.alibaba.fastjson2.JSONArray preparedBindings, UserInfo user);
     FrozenPlan getFrozenPlan(String applicationId, String planId, String fingerprint, UserInfo user);
 }

@@ -218,6 +218,7 @@ public class ProjectGitManagerImpl implements ProjectGitManager {
             ApplicationInfo current = app(appId, user); assertFrozen(current, plan.facts(), true);
             if (!Objects.equals(gitRepoManager.getRepositoryStatus(current, plan.facts().getString("branch")).get("head"), command.get("expectedHead"))) throw error("stale_plan");
             JSONObject input = copy(plan.facts()); input.put("note", note(command));
+            input.put("tracking", JSONObject.of("kind", "snapshot", "command", copy(command)));
             OperationBeginResult begin = operationManager.begin(appId, ApplicationVersionOperation.Type.SNAPSHOT, command.getString("idempotencyKey"),
                     fingerprint, command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
             if (!begin.created()) return operationManager.getOperation(appId, begin.operation().getOperationId(), user);

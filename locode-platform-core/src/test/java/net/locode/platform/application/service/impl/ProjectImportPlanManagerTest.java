@@ -74,6 +74,14 @@ class ProjectImportPlanManagerTest {
         ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "exchange", exchange);
         ReflectionTestUtils.setField(manager, "snapshots", snapshots); ReflectionTestUtils.setField(manager, "mappings", mappings);
         ReflectionTestUtils.setField(manager, "targets", targets); ReflectionTestUtils.setField(manager, "verifier", verifier); ReflectionTestUtils.setField(manager, "references", references);
+        ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "modules", modules); ReflectionTestUtils.setField(identities, "targets", targets);
+        ReflectionTestUtils.setField(manager, "identities", identities);
+        ReflectionTestUtils.setField(manager, "workspace", Mockito.mock(net.locode.platform.application.service.WorkspaceSyncManager.class));
+        Mockito.when(targets.loadNativeTargets(Mockito.any(), Mockito.anyList())).thenAnswer(call -> {
+            Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> result = new LinkedHashMap<>();
+            for (TypedKey key : (List<TypedKey>) call.getArgument(1)) result.put(key, new ProjectImportNativeTargetLoader.NativeTarget(key, true, true, false, false, "W", null, List.of(), false));
+            return result;
+        });
     }
 
     @Test
@@ -128,6 +136,25 @@ class ProjectImportPlanManagerTest {
     }
 
     @Test
+    void anExplicitSkippedPermissionIsFrozenAsPartialWithoutClaimingOrProvingItsNativeBinding() {
+        JSONObject object = archive.manifest().getJSONArray("objects").stream().map(value -> (JSONObject) value)
+                .filter(value -> "role".equals(value.getJSONObject("objectKey").getString("kind")) && value.getJSONObject("sourceKey").containsKey("optApiId")).findFirst().orElseThrow();
+        TypedKey grant = TypedKey.of("role", object.getJSONObject("sourceKey"));
+        JSONObject command = command(); command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys", JSONArray.of(object.getJSONObject("objectKey"))));
+        command.put("skippedObjectKeys", JSONArray.of(object.getJSONObject("objectKey")));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject preview = manager.plan("B", command, user);
+            Assertions.assertTrue(preview.getBooleanValue("canExecute"), preview.toJSONString()); Assertions.assertEquals("PARTIAL", preview.getString("scope"));
+            Assertions.assertEquals(1, preview.getIntValue("skippedObjects"));
+            FrozenPlan plan = manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user);
+            Assertions.assertNull(plan.bindings().get(grant)); Assertions.assertEquals(Decision.SKIP, plan.actions().stream().filter(value -> value.sourceKey().equals(grant)).findFirst().orElseThrow().decision());
+            Assertions.assertEquals(plan.digest(), FrozenPlan.fromFacts(plan.toFacts(), plan.archive()).digest());
+            JSONObject invalid = command(); invalid.put("skippedObjectKeys", JSONArray.of(JSONObject.of("kind", "role", "portableKey", "not-in-this-selection")));
+            Assertions.assertThrows(ObjectException.class, () -> manager.plan("B", invalid, user));
+        }
+    }
+
+    @Test
     void unverifiedNewTargetKeepsPreciseDiagnosticsAndCannotBecomeAnExecutablePlan() {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenReturn(Map.of());
@@ -138,7 +165,7 @@ class ProjectImportPlanManagerTest {
     }
 
     @Test
-    void unavailableMappingNeedsExplicitExistingChoiceAndSeparateConfirmationWithoutOverwritingContent() {
+    void unavailableMappedFileKeepsItsIdentityAndIsRestoredOrRecreatedWithoutAnUnrelatedRebind() {
         TypedKey source = TypedKey.of("document", JSONObject.of("docId", "plan"));
         TypedKey oldTarget = TypedKey.of("document", JSONObject.of("docId", "old-document"));
         TypedKey newTarget = TypedKey.of("document", JSONObject.of("docId", "prepared-document"));
@@ -149,25 +176,17 @@ class ProjectImportPlanManagerTest {
             for (var state : List.of(ProjectImportMappingManager.TargetState.MISSING, ProjectImportMappingManager.TargetState.RECYCLED)) {
                 Mockito.when(mappings.resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyList(), Mockito.same(targets)))
                         .thenReturn(List.of(new ProjectImportMappingManager.ResolvedMapping(source.projectMappingKey(), prior, null, false, state)));
-                JSONObject missingChoice = manager.plan("B", command(), user);
-                Assertions.assertFalse(missingChoice.getBooleanValue("canExecute"));
-                Assertions.assertTrue(missingChoice.getJSONArray("diagnostics").stream().anyMatch(value -> "rebind_target_required".equals(((JSONObject) value).getString("code"))));
-                JSONObject explicit = command(); explicit.put("resourceBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "document", "portableKey", "plan"), "target", newTarget.key())));
-                JSONObject preview = manager.plan("B", explicit, user);
-                Assertions.assertFalse(preview.getBooleanValue("canExecute"));
-                JSONObject diagnostic = preview.getJSONArray("diagnostics").stream().map(value -> (JSONObject) value)
-                        .filter(value -> "rebind_confirmation_required".equals(value.getString("code"))).findFirst().orElseThrow();
-                Assertions.assertEquals(oldTarget.key(), diagnostic.getJSONObject("previousTargetKey").getJSONObject("sourceKey"));
-                Assertions.assertEquals(newTarget.key(), diagnostic.getJSONObject("targetKey").getJSONObject("sourceKey"));
-                explicit.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "document", "portableKey", "plan")));
-                JSONObject confirmed = manager.plan("B", explicit, user);
-                Assertions.assertTrue(confirmed.getBooleanValue("canExecute"), confirmed.toJSONString());
-                FrozenPlan frozen = manager.getFrozenPlan("B", confirmed.getString("planId"), confirmed.getString("fingerprint"), user);
+                JSONObject preview = manager.plan("B", command(), user);
+                Assertions.assertTrue(preview.getBooleanValue("canExecute"), preview.toJSONString());
+                FrozenPlan frozen = manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user);
                 var action = frozen.actions().stream().filter(value -> source.equals(value.sourceKey())).findFirst().orElseThrow();
-                Assertions.assertEquals(Decision.REUSE, action.decision()); Assertions.assertEquals("BOUND", action.mappingMode()); Assertions.assertTrue(action.confirmedUpdate());
-                Assertions.assertEquals(oldTarget.projectMappingKey(), action.expectedMapping().targetKey()); Assertions.assertEquals("CREATED", action.expectedMapping().mappingMode());
-                Assertions.assertEquals(newTarget, frozen.bindings().get(source).target());
+                Assertions.assertEquals(state == ProjectImportMappingManager.TargetState.MISSING ? Decision.CREATE : Decision.UPDATE, action.decision());
+                Assertions.assertEquals("CREATED", action.mappingMode()); Assertions.assertTrue(action.confirmedUpdate());
+                Assertions.assertEquals(oldTarget, frozen.bindings().get(source).target());
+                Assertions.assertEquals(oldTarget.projectMappingKey(), action.expectedMapping().targetKey());
                 Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+                JSONObject explicit = command(); explicit.put("resourceBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "document", "portableKey", "plan"), "target", newTarget.key())));
+                Assertions.assertThrows(ObjectException.class, () -> manager.plan("B", explicit, user));
             }
         }
     }
@@ -208,6 +227,46 @@ class ProjectImportPlanManagerTest {
             Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
             Mockito.verify(mappings).resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.argThat(keys -> !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "public")).projectMappingKey())
                     && !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "tenant-role")).projectMappingKey())), Mockito.same(targets));
+        }
+    }
+
+    @Test
+    void missingNativePermissionTargetsReturnAnErrorPlanWithBindingAndExplicitSkipExits() {
+        LoadedProject original = ProjectSnapshotManagerTest.mixed();
+        TypedKey grant = TypedKey.of("role", JSONObject.of("roleCode", "missing-role", "optApiId", "missing-api"));
+        List<SnapshotDefinition> sourceDefinitions = new java.util.ArrayList<>();
+        original.definitions().stream().filter(value -> "application".equals(value.kind())).forEach(sourceDefinitions::add);
+        sourceDefinitions.add(new SnapshotDefinition("role", grant.key(), "CURRENT", null, null, "PROJECT",
+                JSONObject.of("roleCode", "missing-role", "optApiId", "missing-api", "powerType", "A")));
+        archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(original.application(), new JSONObject(), sourceDefinitions, new JSONArray()),
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        ProjectExchangeManager exchange = (ProjectExchangeManager) ReflectionTestUtils.getField(manager, "exchange");
+        Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenReturn(archive);
+        JSONObject command = command(); command.put("selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject preview = manager.plan("B", command, user);
+            Assertions.assertFalse(preview.getBooleanValue("canExecute"));
+            Assertions.assertEquals(2, preview.getJSONArray("diagnostics").stream().map(value -> (JSONObject) value)
+                    .filter(value -> "native_dependency_unbound".equals(value.getString("code")) && "ERROR".equals(value.getString("severity"))).count());
+            Assertions.assertTrue(preview.getJSONArray("actions").stream().map(value -> (JSONObject) value)
+                    .anyMatch(value -> "role".equals(value.getJSONObject("sourceKey").getString("kind")) && grant.key().equals(value.getJSONObject("sourceKey").getJSONObject("key"))));
+            Assertions.assertThrows(ObjectException.class, () -> manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user));
+
+            JSONObject skipped = new JSONObject(command); skipped.put("skippedObjectKeys", JSONArray.of(JSONObject.of("kind", "role", "portableKey", grant.portableKey())));
+            Assertions.assertTrue(skipped.containsKey("targetDirectoryId")); Assertions.assertNull(skipped.get("targetDirectoryId"));
+            JSONObject skipView = manager.plan("B", skipped, user); Assertions.assertTrue(skipView.getBooleanValue("canExecute"), skipView.toJSONString());
+            FrozenPlan skipPlan = manager.getFrozenPlan("B", skipView.getString("planId"), skipView.getString("fingerprint"), user);
+            Assertions.assertTrue(skipPlan.bindings().bindings().isEmpty()); Assertions.assertEquals("PARTIAL", skipView.getString("scope"));
+            Assertions.assertEquals(Decision.SKIP, skipPlan.actions().stream().filter(value -> grant.equals(value.sourceKey())).findFirst().orElseThrow().decision());
+
+            JSONObject bound = new JSONObject(command); bound.put("resourceBindings", JSONArray.of(
+                    JSONObject.of("source", JSONObject.of("kind", "role", "portableKey", "missing-role"), "target", JSONObject.of("roleCode", "authorized-role")),
+                    JSONObject.of("source", JSONObject.of("kind", "api", "portableKey", "missing-api"), "target", JSONObject.of("optApiId", "authorized-api"))));
+            JSONObject boundView = manager.plan("B", bound, user); Assertions.assertTrue(boundView.getBooleanValue("canExecute"), boundView.toJSONString());
+            FrozenPlan plan = manager.getFrozenPlan("B", boundView.getString("planId"), boundView.getString("fingerprint"), user);
+            Assertions.assertEquals(JSONObject.of("roleCode", "authorized-role", "optApiId", "authorized-api"), plan.bindings().get(grant).target().key());
+            Assertions.assertEquals("EXISTING", plan.bindings().get(TypedKey.of("role", JSONObject.of("roleCode", "missing-role"))).mode());
+            Mockito.verify(mappings, Mockito.never()).recordMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyList(), Mockito.any());
         }
     }
 

@@ -39,11 +39,11 @@ import java.util.Date;
 import java.util.List;
 
 /** Actual table drafts, shared resource gate, ordinary document guard and workspace name validation. */
-class ProjectImportDesignNamesH2Test {
+class ProjectImportErPreparationH2Test {
     @TempDir Path storage;
 
     @Test
-    void threeTableDesignGetsItsOwnNameAndPreservesAnUnrelatedExistingErOnReplay() throws Exception {
+    void sourceErKeepsItsFileNameAndLayoutAndPreservesAnUnrelatedExistingErOnReplay() throws Exception {
         Environment env = new Environment(storage);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             env.seedExistingDesign();
@@ -54,7 +54,7 @@ class ProjectImportDesignNamesH2Test {
             Assertions.assertTrue(plan.getBooleanValue("canExecute"));
             Assertions.assertEquals(3, plan.getJSONArray("designs").size());
             JSONObject plannedDocument = plan.getJSONArray("designDocuments").getJSONObject(0);
-            Assertions.assertEquals("Design Database(2)", plannedDocument.getString("docName"));
+            Assertions.assertEquals("Source ER", plannedDocument.getString("docName"));
             Assertions.assertNotEquals(original.getDocId(), plannedDocument.getString("docId"));
             JSONObject command = env.write(plan, "design-three"), completed = env.manager.design("app", session.getString("sessionId"), command, env.base.user);
             Assertions.assertEquals("WAITING_PUBLICATION", completed.getString("state"));
@@ -64,10 +64,12 @@ class ProjectImportDesignNamesH2Test {
             Assertions.assertEquals(originalBody, env.documents.getDocumentById(original.getDocId()).getDocContent());
             Assertions.assertArrayEquals(originalTree, ProjectArchiveSupport.canonicalBytes(env.node(original.getDocId())));
             ApplicationDocument imported = env.documents.getDocumentById(plannedDocument.getString("docId"));
-            Assertions.assertEquals("Design Database(2)", imported.getDocName());
+            Assertions.assertEquals("Source ER", imported.getDocName());
             JSONObject content = JSONObject.parseObject(imported.getDocContent());
             Assertions.assertEquals(3, content.getJSONArray("tables").size());
             Assertions.assertEquals(3, content.getJSONObject("graph").getJSONArray("tables").size());
+            Assertions.assertEquals("source-extension", content.getString("extension"));
+            Assertions.assertEquals(120, content.getJSONObject("graph").getJSONArray("tables").getJSONObject(0).getJSONObject("position").getIntValue("x"));
             for (Object value : content.getJSONArray("tables")) {
                 JSONObject table = (JSONObject) value, source = table.getJSONObject("sources").getJSONObject("draft");
                 TableStruct actual = env.drafts.getObjectById(source.getString("id"));
@@ -80,7 +82,9 @@ class ProjectImportDesignNamesH2Test {
             Assertions.assertArrayEquals(storedDrafts, env.draftState());
             Assertions.assertArrayEquals(ProjectArchiveSupport.canonicalBytes(snapshot), ProjectArchiveSupport.canonicalBytes(env.base.workspace.getSnapshot("app")));
             Assertions.assertEquals(1, env.count("F_APPLICATION_VERSION_OPERATION")); env.base.assertCounters(5, 7);
-            Mockito.verify(env.guard, Mockito.times(1)).beforeWrite(Mockito.argThat(value -> imported.getDocId().equals(value.getDocId())), Mockito.anyString(), Mockito.eq("author"));
+            Mockito.verify(env.guard, Mockito.times(1)).previewImport(Mockito.argThat(value -> imported.getDocId().equals(value.getDocId())), Mockito.anyString(), Mockito.eq("author"), Mockito.eq(true));
+            Assertions.assertEquals(2, env.count("F_APPLICATION_IMPORT_MAPPING"));
+            Assertions.assertTrue(completed.getJSONObject("operation").getJSONObject("result").toJSONString().length() < 2048);
         }
     }
 
@@ -103,6 +107,74 @@ class ProjectImportDesignNamesH2Test {
         }
     }
 
+    @Test
+    void sameNameSharedDraftIsOverwrittenInPlaceAndWaitingSessionCanReplanWithoutPublishingMetadata() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.seedExistingDesign();
+            JSONObject stale = table("old-source", "IMPORTED_A"); stale.getJSONArray("columns").getJSONObject(0).put("columnName", "OLD_COLUMN");
+            TableStruct existing = ProjectMetadataDraftProjection.draft(stale, "target-db", "existing-shared-draft", "old-source"); existing.setPublishStatus("P");
+            env.base.transaction.executeWithoutResult(status -> env.drafts.saveNewObject(existing));
+            JSONObject source = env.create("overwrite-shared-draft"), plan = env.plan(source);
+            JSONObject selected = plan.getJSONArray("designs").stream().map(value -> (JSONObject) value).filter(value -> "IMPORTED_A".equals(value.getString("tableName"))).findFirst().orElseThrow();
+            Assertions.assertEquals("existing-shared-draft", selected.getString("targetDraftId"));
+            JSONObject written = env.manager.design("app", source.getString("sessionId"), env.write(plan, "overwrite-first"), env.base.user);
+            Assertions.assertEquals("SUCCEEDED", written.getJSONObject("operation").getString("state"));
+            TableStruct actual = env.drafts.getObjectById("existing-shared-draft");
+            Assertions.assertEquals("W", actual.getPublishStatus()); Assertions.assertEquals("IMPORTED_A", actual.getSourceId());
+            Assertions.assertEquals("ID", actual.getMetadataJson().getJSONArray("columns").getJSONObject(0).getString("columnName"));
+            Assertions.assertEquals(4, env.count("F_TABLE_STRUCT")); Assertions.assertEquals(0, env.count("F_META_TABLE"));
+            JSONObject replanned = env.plan(written);
+            Assertions.assertTrue(replanned.getBooleanValue("canExecute"));
+            Assertions.assertEquals(plan.getJSONArray("designDocuments").getJSONObject(0).getString("docId"), replanned.getJSONArray("designDocuments").getJSONObject(0).getString("docId"));
+            Assertions.assertEquals("existing-shared-draft", replanned.getJSONArray("designs").stream().map(value -> (JSONObject) value).filter(value -> "IMPORTED_A".equals(value.getString("tableName"))).findFirst().orElseThrow().getString("targetDraftId"));
+            Assertions.assertEquals("WAITING_PUBLICATION", env.sessions.getObjectById(source.getString("sessionId")).getSessionState());
+            Assertions.assertEquals(1, env.count("F_APPLICATION_VERSION_OPERATION")); Assertions.assertEquals(0, env.count("F_META_TABLE"));
+        }
+    }
+
+    @Test
+    void aDifferentActiveFileWithTheSameNameIsAnActionablePreviewErrorAndNeverGetsOverwritten() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.seedExistingDesign(); ApplicationDocument competing = env.documents.getDocumentById("existing-design");
+            competing.setDocName("Source ER");
+            env.base.transaction.executeWithoutResult(status -> env.base.gate.execute("app", "7", env.base.user, ProjectWriteGateManager.WriteMode.CONTENT,
+                    () -> env.base.workspace.commitArtifact("app", WorkspaceSyncOperation.document("update", competing, null), env.base.user)));
+            JSONObject created = env.create("name-conflict"), plan = env.plan(created);
+            Assertions.assertFalse(plan.getBooleanValue("canExecute"));
+            JSONObject diagnostic = plan.getJSONArray("diagnostics").getJSONObject(0);
+            Assertions.assertEquals("import.session.file_name_conflict", diagnostic.getString("code"));
+            Assertions.assertEquals("Source ER", diagnostic.getString("fileName")); Assertions.assertTrue(diagnostic.getJSONArray("resolutionActions").contains("change-target-directory"));
+            Assertions.assertEquals(1, env.count("F_TABLE_STRUCT")); Assertions.assertEquals(0, env.count("F_APPLICATION_VERSION_OPERATION"));
+        }
+    }
+
+    @Test
+    void aRecycledMappedErIsRestoredAndReplacedAtItsOriginalFileIdentityWithoutChoosingAnotherDocument() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.seedExistingDesign(); JSONObject first = env.create("first-file-identity"), firstPlan = env.plan(first);
+            JSONObject firstReceipt = env.manager.design("app", first.getString("sessionId"), env.write(firstPlan, "first-file-write"), env.base.user);
+            Assertions.assertEquals("SUCCEEDED", firstReceipt.getJSONObject("operation").getString("state"));
+            String mappedId = firstPlan.getJSONArray("designDocuments").getJSONObject(0).getString("docId");
+            ApplicationDocument mapped = env.documents.getDocumentById(mappedId);
+            env.base.transaction.executeWithoutResult(status -> env.base.gate.execute("app", "7", env.base.user, ProjectWriteGateManager.WriteMode.CONTENT,
+                    () -> env.base.workspace.commitArtifact("app", WorkspaceSyncOperation.document("delete", mapped, null), env.base.user)));
+            Assertions.assertTrue(env.documents.getDocumentById(mappedId).isDeleted());
+            Assertions.assertTrue(env.base.workspace.getSnapshot("app").getJSONObject("fileTree").getJSONArray("tombstones").stream().anyMatch(value -> mappedId.equals(((JSONObject) value).getString("remoteId"))));
+            JSONObject next = env.create("reimport-same-file"), plan = env.plan(next);
+            JSONObject planned = plan.getJSONArray("designDocuments").getJSONObject(0);
+            Assertions.assertTrue(plan.getBooleanValue("canExecute")); Assertions.assertTrue(planned.getBooleanValue("restoring")); Assertions.assertEquals(mappedId, planned.getString("docId"));
+            JSONObject restored = env.manager.design("app", next.getString("sessionId"), env.write(plan, "restore-file-write"), env.base.user);
+            Assertions.assertEquals("SUCCEEDED", restored.getJSONObject("operation").getString("state"));
+            Assertions.assertFalse(env.documents.getDocumentById(mappedId).isDeleted()); Assertions.assertEquals(mappedId, env.node(mappedId).getString("remoteId"));
+            Assertions.assertFalse(env.base.workspace.getSnapshot("app").getJSONObject("fileTree").getJSONArray("tombstones").stream().anyMatch(value -> mappedId.equals(((JSONObject) value).getString("remoteId"))));
+            Assertions.assertEquals(2, env.count("F_APPLICATION_IMPORT_MAPPING")); Assertions.assertEquals(4, env.count("F_TABLE_STRUCT")); Assertions.assertEquals(0, env.count("F_META_TABLE"));
+            Assertions.assertFalse(env.documents.getDocumentById("existing-design").isDeleted());
+        }
+    }
+
     private static final class Environment {
         final ProjectWriteGateManagerH2Test.Environment base = new ProjectWriteGateManagerH2Test.Environment();
         final ApplicationImportSessionDao sessions = new ApplicationImportSessionDao();
@@ -115,7 +187,7 @@ class ProjectImportDesignNamesH2Test {
 
         Environment(Path storage) throws Exception {
             for (Class<?> type : List.of(ApplicationImportSession.class, ApplicationVersionOperation.class, ApplicationResources.class,
-                    DataService.class, TableStruct.class, MetaTable.class, MetaColumn.class, MetaRelation.class, ModuleInfo.class)) schema(base.jdbc, type);
+                    DataService.class, TableStruct.class, MetaTable.class, MetaColumn.class, MetaRelation.class, ModuleInfo.class, ApplicationImportMapping.class)) schema(base.jdbc, type);
             base.jdbc.execute("alter table F_APPLICATION_DOCUMENT alter column DOC_CONTENT clob");
             base.jdbc.execute("create unique index UK_DESIGN_IMPORT_KEY on F_APPLICATION_VERSION_OPERATION(TOP_UNIT,APPLICATION_ID,IDEMPOTENCY_KEY)");
             var data = base.applications.getDataSource();
@@ -139,21 +211,31 @@ class ProjectImportDesignNamesH2Test {
             Object workspace = AopTestUtils.getTargetObject(base.workspace);
             Object documentService = ReflectionTestUtils.getField(workspace, "applicationDocumentManager");
             Object documentManager = AopTestUtils.getTargetObject(documentService);
+            wire(documentManager, "projectWriteGate", base.gate);
             StaticListableBeanFactory guards = new StaticListableBeanFactory(); guards.addBean("tableDesignGuard", guard);
-            wire(documentManager, "writeGuards", guards.getBeanProvider(ApplicationDocumentWriteGuard.class)); wire(documentManager, "projectWriteTargetResolver", scopes);
+            wire(documentManager, "writeGuards", guards.getBeanProvider(ApplicationDocumentWriteGuard.class)); wire(documentManager, "projectWriteTargetResolver", scopes); wire(documentManager, "tableDesignWriteGuard", guard);
             ApplicationVersionOperationManagerImpl operationManager = new ApplicationVersionOperationManagerImpl();
             wire(operationManager, "applicationInfoDao", base.applications); wire(operationManager, "operationDao", journal);
             ProxyFactory proxy = new ProxyFactory(operationManager); proxy.setInterfaces(ApplicationVersionOperationManager.class);
             proxy.addAdvice(new TransactionInterceptor(base.transactions, new AnnotationTransactionAttributeSource()));
             ApplicationProperties properties = new ApplicationProperties(); ApplicationProperties.AppConfig config = new ApplicationProperties.AppConfig(); config.setRepoDir(storage.toString()); properties.setApp(config);
             ProjectExchangeManager exchange = Mockito.mock(ProjectExchangeManager.class);
-            Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenReturn(source());
+            ProjectArchivePackage source = source();
+            Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.any())).thenReturn(source);
             ModuleInfoDao modules = new ModuleInfoDao(); modules.setDataSource(data);
+            ApplicationImportMappingDao mappingDao = new ApplicationImportMappingDao(); mappingDao.setDataSource(data);
+            ProjectImportMappingManagerImpl mappings = new ProjectImportMappingManagerImpl(); wire(mappings, "applicationInfoDao", base.applications); wire(mappings, "mappingDao", mappingDao);
+            ProjectImportNativeTargetLoader targets = new ProjectImportNativeTargetLoader(); wire(targets, "applications", base.applications); wire(targets, "modules", modules); wire(targets, "documents", documents);
+            ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); wire(identities, "modules", modules); wire(identities, "targets", targets);
+            ProjectImportDraftWriter writer = new ProjectImportDraftWriter(); wire(writer, "gate", base.gate); wire(writer, "modules", modules); wire(writer, "documents", documentService);
+            ProjectImportErPreparationManager er = new ProjectImportErPreparationManager(); wire(er, "identities", identities); wire(er, "targets", targets); wire(er, "mappings", mappings);
+            wire(er, "writer", writer); wire(er, "workspace", base.workspace); wire(er, "gate", base.gate);
             wire(manager, "sessions", sessions); wire(manager, "operationDao", journal); wire(manager, "applications", base.applications);
             wire(manager, "documents", documents); wire(manager, "modules", modules); wire(manager, "services", services); wire(manager, "drafts", drafts);
             wire(manager, "resourcePermissions", permissions); wire(manager, "resourceWrites", resources); wire(manager, "gate", base.gate); wire(manager, "workspace", base.workspace);
             wire(manager, "metadata", metadata); wire(manager, "exchange", exchange); wire(manager, "snapshots", new ProjectSnapshotManagerImpl());
             wire(manager, "artifacts", new ProjectVersionArtifactManagerImpl(properties)); wire(manager, "operations", proxy.getProxy()); wire(manager, "transactions", base.transactions);
+            wire(manager, "erPreparation", er); wire(manager, "nativeTargets", targets);
         }
 
         void seedExistingDesign() {
@@ -173,7 +255,7 @@ class ProjectImportDesignNamesH2Test {
         }
 
         JSONObject create(String key) throws Exception { return manager.create("app", JSONObject.of("uploadId", "source", "selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()), "targetDirectoryId", null, "idempotencyKey", key), base.user); }
-        JSONObject plan(JSONObject session) throws Exception { return manager.designPlan("app", session.getString("sessionId"), JSONObject.of("databaseMappings", JSONArray.of(JSONObject.of("sourceServiceId", "source-db", "targetServiceId", "target-db")), "designTargets", new JSONArray(), "expectedSessionRevision", session.getString("sessionRevision"), "expectedRevision", "4", "expectedGeneration", "7"), base.user); }
+        JSONObject plan(JSONObject session) throws Exception { return manager.designPlan("app", session.getString("sessionId"), JSONObject.of("databaseMappings", JSONArray.of(JSONObject.of("sourceServiceId", "source-db", "targetServiceId", "target-db")), "tableChoices", new JSONArray(), "expectedSessionRevision", session.getString("sessionRevision"), "expectedRevision", base.applications.getObjectById("app").getProjectRevision().toString(), "expectedGeneration", "7"), base.user); }
         JSONObject write(JSONObject plan, String key) { return JSONObject.of("planId", plan.getString("planId"), "fingerprint", plan.getString("fingerprint"), "expectedRevision", plan.getString("expectedRevision"), "expectedGeneration", plan.getString("expectedGeneration"), "idempotencyKey", key); }
         int count(String table) { return base.jdbc.queryForObject("select count(*) from " + table, Integer.class); }
         byte[] draftState() { return ProjectArchiveSupport.canonicalBytes(drafts.listObjectsBySql("select * from F_TABLE_STRUCT order by TABLE_ID", new Object[]{}).stream().map(value -> JSONObject.of("tableId", value.getTableId(), "fingerprint", value.getDraftFingerprint(), "lastUpdateTime", value.getLastUpdateTime())).toList()); }
@@ -186,7 +268,20 @@ class ProjectImportDesignNamesH2Test {
         definitions.add(new SnapshotDefinition("application", JSONObject.of("applicationId", "source"), "CURRENT", null, null, "PROJECT", JSONObject.of("applicationId", "source", "topUnit", "tenant", "appName", "Source")));
         definitions.add(new SnapshotDefinition("service", JSONObject.of("serviceId", "source-db"), "CURRENT", null, null, "TENANT", JSONObject.of("serviceId", "source-db", "serviceName", "Source database", "serviceType", "D", "topUnit", "tenant")));
         for (String name : List.of("IMPORTED_A", "IMPORTED_B", "IMPORTED_C")) definitions.add(new SnapshotDefinition("table", JSONObject.of("tableId", name), "FORMAL_BASELINE", null, null, "PROJECT", table(name, name)));
-        return new ProjectSnapshotManagerImpl().assemble(new LoadedProject(app, new JSONObject(), definitions, new JSONArray()),
+        JSONArray members = new JSONArray(), positions = new JSONArray(), ids = new JSONArray();
+        for (String name : List.of("IMPORTED_A", "IMPORTED_B", "IMPORTED_C")) {
+            members.add(JSONObject.of("id", name, "resourceId", "source-db", "tableName", name,
+                    "sources", JSONObject.of("metadata", JSONObject.of("id", name))));
+            positions.add(JSONObject.of("id", name, "position", JSONObject.of("x", 120, "y", 240))); ids.add(name);
+        }
+        JSONObject content = JSONObject.of("type", "database-er-module-table-design", "version", 2, "format", "unified", "extension", "source-extension",
+                "resources", JSONArray.of(JSONObject.of("resourceId", "source-db")), "tables", members,
+                "graph", JSONObject.of("tables", positions, "tableIds", ids, "relations", new JSONArray(), "groups", new JSONArray()));
+        definitions.add(new SnapshotDefinition("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "db", "PROJECT",
+                JSONObject.of("applicationId", "source", "docId", "source-er", "docName", "Source ER", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN, "docContent", content.toJSONString())));
+        JSONObject node = JSONObject.of("id", "source-er-node", "type", "file", "fileType", "db", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+                "remoteId", "source-er", "name", "Source ER", "createdAt", 1L, "updatedAt", 1L);
+        return new ProjectSnapshotManagerImpl().assemble(new LoadedProject(app, JSONObject.of("nodes", JSONArray.of(node), "tombstones", new JSONArray()), definitions, new JSONArray()),
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");
     }
 

@@ -1,6 +1,7 @@
 package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.UuidOpt;
@@ -11,6 +12,7 @@ import net.locode.platform.application.dto.OperationBeginResult;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -28,22 +30,25 @@ import java.util.*;
 
 /** Short journal transactions only. Git and domain writes are orchestrated by their owning manager. */
 @Service("applicationVersionOperationManager")
-@Transactional
+@Transactional(timeout = 30)
 public class ApplicationVersionOperationManagerImpl implements ApplicationVersionOperationManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
     @Autowired private ApplicationVersionOperationDao operationDao;
+    @Autowired private ProjectWriteGateManager writeGate;
     private static final Set<String> FORBIDDEN = Set.of("token", "gittoken", "tokenciphertext", "accesstoken", "password", "credentials", "credentialaction",
         "authorization", "cookie", "secret", "privatekey", "apikey", "gitconfig", "credentialkey", "serverpath", "absolutepath", "filepath", "artifactpath", "storagepath");
     private static final Set<String> SAFE_EVIDENCE = Set.of("commitId", "localCommitId", "tagName", "tagObjectId", "branch", "branchRef", "branchHead", "tagRef", "tagHead",
         "remoteCommitId", "remoteHead", "remoteRefs", "remoteVerified", "appliedRevision", "appliedGeneration", "generation", "counts", "versionId", "dbApplied",
-        "syncStatus", "pushStatus", "noChange", "restoreContentDigest", "gitSyncAbandoned", "abandonedAt", "abandonedBy", "synchronizedRefs", "manualSyncAbandoned");
+        "syncStatus", "pushStatus", "noChange", "restoreContentDigest", "gitSyncAbandoned", "abandonedAt", "abandonedBy", "synchronizedRefs", "manualSyncAbandoned",
+        "notAccepted", "resolvedBy", "reconciledBy", "reconciledAt", "reviewOperator", "reviewReason");
     private static final Set<String> SAFE_RESULT = Set.of("operationId", "operationType", "state", "phase", "dbApplied", "commitId", "localCommitId", "tagName", "tagObjectId",
         "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
         "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "changed", "restoreContentDigest", "sourceType", "sourceTagName", "sourceTagObjectId",
-        "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest", "stage", "sessionId", "expectedRevision", "expectedGeneration", "projectRevision", "synchronizedRefs", "skippedRefs");
+        "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest", "stage", "sessionId", "expectedRevision", "expectedGeneration", "projectRevision", "synchronizedRefs", "skippedRefs", "scope", "skippedObjects",
+        "designCount", "writtenDocuments", "designDigest", "preparedBindingsDigest", "warningCount");
 
     @Override
-    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public OperationBeginResult begin(String appId, ApplicationVersionOperation.Type type, String key, String fingerprint,
             String expectedRevision, String expectedGeneration, JSONObject frozenInput, UserInfo user) {
         if (type == ApplicationVersionOperation.Type.RELEASE) throw invalid("domain_transaction_required");
@@ -99,6 +104,175 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         ApplicationVersionOperation operation = operationDao.getObjectById(id); assertScope(operation, app, user); return operation;
     }
 
+    @Override @Transactional(propagation = Propagation.MANDATORY)
+    public ApplicationVersionOperation getForUpdate(String appId, String id, UserInfo user) {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw invalid("domain_transaction_required");
+        ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        ApplicationVersionOperation operation = operationDao.findForUpdate(id);
+        assertScope(operation, app, user);
+        return operation;
+    }
+
+    @Override @Transactional(readOnly = true)
+    public JSONArray listPending(String appId, UserInfo user) {
+        ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user);
+        JSONArray result = new JSONArray();
+        List<ApplicationVersionOperation> pending = operationDao.listPending(app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity());
+        if (pending != null) for (ApplicationVersionOperation operation : pending) {
+            if (owns(operation, user)) result.add(view(operation));
+        }
+        return result;
+    }
+
+    /** Reserving the key under the same App lock as beginIntent fences a delayed request. */
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
+    public JSONObject resolveUnaccepted(String appId, JSONObject tracking, UserInfo user) {
+        JSONObject evidence = validateTracking(tracking);
+        JSONObject command = evidence.getJSONObject("command");
+        ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        String key = command.getString("idempotencyKey");
+        ApplicationVersionOperation old = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), key, true);
+        if (old != null) {
+            assertScope(old, app, user);
+            boolean stopped = old.getState() == ApplicationVersionOperation.State.ABANDONED
+                    && old.getCheckpointJson() != null && old.getCheckpointJson().getBooleanValue("notAccepted");
+            if (stopped && !Objects.equals(old.getFrozenInputJson().getJSONObject("tracking"), evidence)) throw invalid("idempotency_conflict");
+            return JSONObject.of("resolution", stopped ? "NOT_ACCEPTED" : "EXISTING", "operation", view(old));
+        }
+        ApplicationVersionOperation operation = new ApplicationVersionOperation();
+        operation.setOperationId(UuidOpt.getUuidAsString22()); operation.setTopUnit(app.getTopUnit()); operation.setApplicationId(app.getApplicationId());
+        operation.setProjectIdentity(app.getProjectIdentity()); operation.setOperationType(trackingType(evidence.getString("kind")).name());
+        operation.setIdempotencyKey(key); operation.setRequestFingerprint(ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(evidence)));
+        operation.setOperationState("ABANDONED"); operation.setOperationPhase("PREPARED");
+        operation.setExpectedRevision(revision(command.getString("expectedRevision"))); operation.setExpectedGeneration(revision(command.getString("expectedGeneration")));
+        operation.setFrozenInputJson(JSONObject.of("tracking", evidence));
+        operation.setCheckpointJson(JSONObject.of("notAccepted", true, "resolvedBy", user.getUserCode()));
+        Date now = new Date(); operation.setCreateTime(now); operation.setLastUpdateTime(now); operation.setCreator(user.getUserCode()); operation.setLastOperator(user.getUserCode());
+        if (operationDao.insertIntent(operation) != 1) throw invalid("cas_conflict");
+        return JSONObject.of("resolution", "NOT_ACCEPTED", "operation", view(operation));
+    }
+
+    /** IMPORT effects and DB_APPLIED are atomic under the App/operation locks. No external DDL is replayed. */
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
+    public JSONObject reconcile(String appId, String id, JSONObject command, UserInfo user) {
+        validateReview(command, false);
+        ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        ApplicationVersionOperation operation = operationDao.findForUpdate(id); assertScope(operation, app, user);
+        assertReviewState(operation, command);
+        if (operation.getType() != ApplicationVersionOperation.Type.IMPORT) throw invalid("phase_conflict");
+        ApplicationVersionOperation.State previous = operation.getState(); ApplicationVersionOperation.Phase phase = operation.getPhase();
+        if (Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(previous)) return view(operation);
+        JSONObject checkpoint = operation.getCheckpointJson() == null ? new JSONObject() : copy(operation.getCheckpointJson());
+        boolean applied = checkpoint.getBooleanValue("dbApplied");
+        if (applied) {
+            if (phase != ApplicationVersionOperation.Phase.DB_APPLIED || operation.getResultJson() == null || operation.getResultJson().isEmpty()) throw invalid("evidence_conflict");
+            operation.setOperationState("SUCCEEDED"); operation.setOperationPhase("COMPLETED"); operation.setErrorCode(null); operation.setErrorDetail(null);
+        } else {
+            if (!Set.of(ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY).contains(phase)) throw invalid("evidence_conflict");
+            operation.setOperationState("FAILED"); operation.setErrorCode("IMPORT_RECONCILED_NOT_APPLIED");
+            operation.setErrorDetail(I18nSupport.getMessage("error.project_version_operation.import_not_applied"));
+        }
+        checkpoint.put("reconciledBy", user.getUserCode()); checkpoint.put("reconciledAt", new Date().getTime()); operation.setCheckpointJson(checkpoint);
+        save(operation, previous, phase, user); return view(operation);
+    }
+
+    @Override @Transactional(propagation = Propagation.REQUIRED, timeout = 30)
+    public JSONObject takeOver(String appId, String id, JSONObject command, UserInfo user) {
+        validateReview(command, true);
+        ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        String group = SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId());
+        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(group)) throw invalid("authorization");
+        ApplicationVersionOperation operation = operationDao.findForUpdate(id); assertProjectScope(operation, app);
+        assertReviewState(operation, command);
+        if (operation.getType() != ApplicationVersionOperation.Type.IMPORT) throw invalid("phase_conflict");
+        JSONObject checkpoint = operation.getCheckpointJson() == null ? new JSONObject() : copy(operation.getCheckpointJson());
+        checkpoint.put("reviewOperator", user.getUserCode()); checkpoint.put("reviewReason", command.getString("reason"));
+        operation.setCheckpointJson(checkpoint);
+        save(operation, operation.getState(), operation.getPhase(), user);
+        return view(operation);
+    }
+
+    private static void validateReview(JSONObject command, boolean takeover) {
+        Set<String> fields = takeover ? Set.of("expectedState", "expectedPhase", "reason") : Set.of("expectedState", "expectedPhase");
+        if (command == null || !command.keySet().equals(fields) || !(command.get("expectedState") instanceof String)
+                || !(command.get("expectedPhase") instanceof String)) throw invalid("input");
+        if (takeover && (!(command.get("reason") instanceof String reason) || reason.isBlank() || reason.length() > 500)) throw invalid("input");
+        if (takeover) validateDetail(command.getString("reason"));
+    }
+
+    /** An explicit administrator barrier invalidates delayed commands whose local key was lost. */
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
+    public JSONObject resetTracking(String appId, JSONObject command, UserInfo user) {
+        if (command == null || !command.keySet().equals(Set.of("expectedRevision", "expectedGeneration", "idempotencyKey", "evidenceDigest", "reason"))
+                || command.values().stream().anyMatch(value -> !(value instanceof String)) || command.getString("reason").isBlank()
+                || command.getString("reason").length() > 500) throw invalid("input");
+        validateKey(command.getString("idempotencyKey")); validateDigest(command.getString("evidenceDigest")); validateDetail(command.getString("reason"));
+        long revision = revision(command.getString("expectedRevision")), generation = revision(command.getString("expectedGeneration"));
+        ApplicationInfo app = authorize(applicationInfoDao.getApplicationForUpdate(appId), user);
+        String group = SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId());
+        if (!SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode()) && !ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(group)) throw invalid("authorization");
+        String fingerprint = ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(command));
+        ApplicationVersionOperation original = operationDao.findByKey(app.getTopUnit(), app.getApplicationId(), command.getString("idempotencyKey"), true);
+        if (original != null) {
+            assertScope(original, app, user);
+            if (!fingerprint.equals(original.getRequestFingerprint()) || original.getResultJson() == null
+                    || !"TRACKING_RESET".equals(original.getResultJson().getString("resolution"))) throw invalid("idempotency_conflict");
+            return copy(original.getResultJson());
+        }
+        if (!Objects.equals(app.getProjectRevision(), revision) || !Objects.equals(app.getGeneration(), generation)) throw invalid("revision_conflict");
+        List<ApplicationVersionOperation> uncertain = operationDao.listObjectsBySql("select * from F_APPLICATION_VERSION_OPERATION where TOP_UNIT=? and APPLICATION_ID=? "
+                        + "and PROJECT_IDENTITY=? and OPERATION_STATE in ('RUNNING','NEEDS_REVIEW') order by OPERATION_ID for update",
+                new Object[]{app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity()});
+        if (uncertain != null && !uncertain.isEmpty()) throw invalid("pending_review_required");
+        JSONObject result = writeGate.execute(appId, command.getString("expectedGeneration"), user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
+            writeGate.markChanged(appId);
+            return writeGate.projectState(appId);
+        });
+        ApplicationVersionOperation journal = new ApplicationVersionOperation();
+        journal.setOperationId(UuidOpt.getUuidAsString22()); journal.setTopUnit(app.getTopUnit()); journal.setApplicationId(app.getApplicationId());
+        journal.setProjectIdentity(app.getProjectIdentity()); journal.setOperationType("IMPORT"); journal.setIdempotencyKey(command.getString("idempotencyKey"));
+        journal.setRequestFingerprint(fingerprint); journal.setOperationState("ABANDONED"); journal.setOperationPhase("PREPARED");
+        journal.setExpectedRevision(revision); journal.setExpectedGeneration(generation); journal.setFrozenInputJson(copy(command));
+        result.put("resolution", "TRACKING_RESET"); result.put("operationId", journal.getOperationId()); result.put("evidenceDigest", command.getString("evidenceDigest"));
+        journal.setCheckpointJson(JSONObject.of("trackingReset", true));
+        Date now = new Date(); journal.setCreateTime(now); journal.setLastUpdateTime(now); journal.setCreator(user.getUserCode()); journal.setLastOperator(user.getUserCode());
+        if (operationDao.insertIntent(journal) != 1) throw invalid("cas_conflict");
+        journal.setResultJson(result); save(journal, ApplicationVersionOperation.State.ABANDONED, ApplicationVersionOperation.Phase.PREPARED, user);
+        return copy(result);
+    }
+    private static void assertReviewState(ApplicationVersionOperation operation, JSONObject command) {
+        if (!operation.getOperationState().equals(command.getString("expectedState")) || !operation.getOperationPhase().equals(command.getString("expectedPhase"))) throw invalid("phase_conflict");
+    }
+    private static ApplicationVersionOperation.Type trackingType(String kind) {
+        if (kind == null) throw invalid("input");
+        return switch (kind) {
+            case "snapshot" -> ApplicationVersionOperation.Type.SNAPSHOT;
+            case "release" -> ApplicationVersionOperation.Type.RELEASE;
+            case "import", "import-design" -> ApplicationVersionOperation.Type.IMPORT;
+            case "restore" -> ApplicationVersionOperation.Type.RESTORE;
+            case "sync" -> ApplicationVersionOperation.Type.GIT_SYNC;
+            default -> throw invalid("input");
+        };
+    }
+    private static JSONObject validateTracking(JSONObject tracking) {
+        if (tracking == null || !Set.of("kind", "command", "sessionId").containsAll(tracking.keySet())
+                || !(tracking.get("command") instanceof JSONObject command)) throw invalid("input");
+        trackingType(tracking.getString("kind"));
+        if (!Set.of("planId", "fingerprint", "idempotencyKey", "expectedRevision", "expectedGeneration", "expectedHead", "configRevision", "note").containsAll(command.keySet())) throw invalid("input");
+        if (!(command.get("planId") instanceof String id) || !id.matches("[A-Za-z0-9_-]{22}")
+                || !(command.get("fingerprint") instanceof String fingerprint) || !(command.get("idempotencyKey") instanceof String key)
+                || !(command.get("expectedRevision") instanceof String expectedRevision) || !(command.get("expectedGeneration") instanceof String expectedGeneration)) throw invalid("input");
+        validateDigest(fingerprint); validateKey(key); revision(expectedRevision); revision(expectedGeneration);
+        if (command.get("expectedHead") != null && (!(command.get("expectedHead") instanceof String head) || !head.matches("[0-9a-f]{40}|[0-9a-f]{64}"))) throw invalid("input");
+        if (command.containsKey("configRevision")) {
+            if (!(command.get("configRevision") instanceof String configRevision)) throw invalid("input");
+            revision(configRevision);
+        }
+        if (command.get("note") != null && (!(command.get("note") instanceof String note) || note.length() > 2000 || note.indexOf('\u0000') >= 0)) throw invalid("input");
+        if (tracking.containsKey("sessionId") && (!(tracking.get("sessionId") instanceof String session) || !session.matches("[A-Za-z0-9_-]{22}"))) throw invalid("input");
+        return safeCopy(tracking, 32 << 10);
+    }
+
     @Override @Transactional(readOnly = true)
     public ApplicationVersionOperation getInternalByIdempotency(String appId, String key, UserInfo user) {
         ApplicationInfo app = authorize(applicationInfoDao.getObjectById(appId), user); validateKey(key);
@@ -113,7 +287,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         ApplicationVersionOperation operation = getInternalByIdempotency(appId, key, user); return operation == null ? null : view(operation);
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApplicationVersionOperation recordPhase(String appId, String id, ApplicationVersionOperation.Phase expected, ApplicationVersionOperation.Phase next,
             JSONObject checkpoint, String artifactKey, String protectionKey, String digest, UserInfo user) {
         ApplicationVersionOperation operation = locked(appId, id, expected, user);
@@ -149,7 +323,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApplicationVersionOperation markSucceeded(String appId, String id, ApplicationVersionOperation.Phase expected, JSONObject result, UserInfo user) {
         ApplicationVersionOperation operation = locked(appId, id, expected, user);
         if (operation.getType() == ApplicationVersionOperation.Type.RELEASE) throw invalid("domain_transaction_required");
@@ -188,11 +362,11 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         operation.setErrorCode(null); operation.setErrorDetail(null); save(operation, ApplicationVersionOperation.State.RUNNING, expected, user); return operation;
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApplicationVersionOperation markFailed(String appId, String id, ApplicationVersionOperation.Phase expected, String code, String detail, UserInfo user) {
         return markAttention(appId, id, expected, ApplicationVersionOperation.State.FAILED, code, detail, user);
     }
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApplicationVersionOperation markNeedsReview(String appId, String id, ApplicationVersionOperation.Phase expected, String code, String detail, UserInfo user) {
         return markAttention(appId, id, expected, ApplicationVersionOperation.State.NEEDS_REVIEW, code, detail, user);
     }
@@ -204,7 +378,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         save(operation, previous, expected, user); return operation;
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public ApplicationVersionOperation retry(String appId, String id, ApplicationVersionOperation.Phase expected, UserInfo user) {
         ApplicationVersionOperation operation = locked(appId, id, expected, user); ApplicationVersionOperation.State previous = operation.getState();
         if (!Set.of(ApplicationVersionOperation.State.FAILED, ApplicationVersionOperation.State.NEEDS_REVIEW).contains(previous)) throw invalid("phase_conflict");
@@ -213,7 +387,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
     }
 
     /** A journal-only terminal decision. It never calls a repository or mutates the applied project. */
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public JSONObject abandonGitSync(String appId, String id, JSONObject command, UserInfo user) {
         if (command == null || !command.keySet().equals(Set.of("expectedState", "expectedPhase", "confirmStopGitSync"))
                 || !Boolean.TRUE.equals(command.get("confirmStopGitSync")) || !(command.get("expectedState") instanceof String state)
@@ -243,7 +417,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         save(operation, previous, expected, user); return view(operation);
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public JSONObject abandonManualGitSync(String appId, String id, JSONObject command, UserInfo user) {
         if (command == null || !command.keySet().equals(Set.of("expectedState", "expectedPhase", "confirmStopSync"))
                 || !Boolean.TRUE.equals(command.get("confirmStopSync")) || !(command.get("expectedState") instanceof String state)
@@ -264,7 +438,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         save(operation, previous, expected, user); return view(operation);
     }
 
-    @Override @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Override @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)
     public int recoverInterruptedOperations() {
         try { operationDao.assertSchemaAvailable(); }
         catch (RuntimeException error) { throw invalid("migration_required"); }
@@ -372,8 +546,16 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
                 || app.getProjectIdentity() == null || !app.getProjectIdentity().matches("[A-Za-z0-9_-]{22}")) throw invalid("migration_required"); return app;
     }
     private static void assertScope(ApplicationVersionOperation operation, ApplicationInfo app, UserInfo user) {
+        assertProjectScope(operation, app);
+        if (!owns(operation, user)) throw invalid("operation_unavailable");
+    }
+    private static boolean owns(ApplicationVersionOperation operation, UserInfo user) {
+        String reviewer = operation.getCheckpointJson() == null ? null : operation.getCheckpointJson().getString("reviewOperator");
+        return user.getUserCode().equals(reviewer == null ? operation.getCreator() : reviewer);
+    }
+    private static void assertProjectScope(ApplicationVersionOperation operation, ApplicationInfo app) {
         if (operation == null || !app.getTopUnit().equals(operation.getTopUnit()) || !app.getApplicationId().equals(operation.getApplicationId())
-                || !app.getProjectIdentity().equals(operation.getProjectIdentity()) || !user.getUserCode().equals(operation.getCreator())) throw invalid("operation_unavailable");
+                || !app.getProjectIdentity().equals(operation.getProjectIdentity())) throw invalid("operation_unavailable");
         try { operation.getType(); operation.getState(); operation.getPhase(); }
         catch (RuntimeException error) { throw invalid("operation_unavailable"); }
     }
@@ -383,6 +565,10 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
                 "phase", operation.getOperationPhase(), "dbApplied", evidence.getBooleanValue("dbApplied"), "canRetry", Set.of("FAILED", "NEEDS_REVIEW").contains(operation.getOperationState()),
                 "expectedRevision", String.valueOf(operation.getExpectedRevision()), "expectedGeneration", String.valueOf(operation.getExpectedGeneration()),
                 "contentDigest", operation.getContentDigest(), "createTime", operation.getCreateTime(), "lastUpdateTime", operation.getLastUpdateTime(), "checkpoint", evidence, "result", result);
+        view.put("canReconcile", operation.getType() == ApplicationVersionOperation.Type.IMPORT
+                && !Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(operation.getState()));
+        JSONObject input = operation.getFrozenInputJson();
+        if (input != null && input.get("tracking") instanceof JSONObject tracking) view.put("tracking", validateTracking(tracking));
         for (String field : List.of("commitId", "tagName", "tagObjectId", "counts", "syncStatus", "appliedRevision", "appliedGeneration", "generation", "stage", "sessionId",
                 "sourceType", "sourceTagName", "sourceTagObjectId", "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest")) {
             if (result.containsKey(field)) view.put(field, result.get(field)); else if (evidence.containsKey(field)) view.put(field, evidence.get(field));

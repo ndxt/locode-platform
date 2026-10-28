@@ -50,6 +50,7 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
         JSONObject input = JSONObject.of("planId", command.getString("planId"), "applyPlan", plan.toFacts(),
                 "sourceProjectIdentity", plan.archive().manifest().getString("sourceProjectIdentity"),
                 "contentDigest", plan.archive().manifest().getString("contentDigest"));
+        input.put("tracking", JSONObject.of("kind", "import", "command", new JSONObject(command)));
         OperationBeginResult begin = operations.begin(appId, ApplicationVersionOperation.Type.IMPORT, command.getString("idempotencyKey"),
                 requestFingerprint, command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
         if (!begin.created()) return operations.getOperation(appId, begin.operation().getOperationId(), user);

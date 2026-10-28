@@ -4,6 +4,7 @@ import type { LocodeShellContext } from './context';
 import { useLoginConfig } from './login-config';
 import {
   LocodeApiClient,
+  LocodeApiError,
   LOCODE_USER_PROFILE_UPDATED_EVENT,
   clearLocodeAuthCache,
   clearLocodeAutoLoginCredential,
@@ -42,7 +43,8 @@ export interface LocodeSessionInfo {
 }
 
 export interface LocodeAuthState {
-  status: 'checking' | 'authenticated' | 'unauthenticated';
+  status: 'checking' | 'authenticated' | 'unauthenticated' | 'unavailable';
+  error?: string;
   user?: LocodeSessionUser;
   loginInfo?: LocodeSessionInfo;
 }
@@ -356,7 +358,10 @@ function persistAutoLoginCredential(user: LocodeSessionUser, loginInfo: LocodeSe
 }
 
 function isUnauthorizedError(error: unknown): boolean {
-  return isRecord(error) && (error.status === 401 || error.status === 302);
+  return (
+    error instanceof LocodeApiError &&
+    [error.httpStatus, error.businessCode].some((code) => code === 401 || code === 302)
+  );
 }
 
 function getNestedRecord(record: Record<string, unknown>, key: string): Record<string, unknown> {
@@ -647,17 +652,35 @@ export function useLocodeAuth(
         if (!autoLoginBody) {
           throw error;
         }
-        await client.request('/sys/auth/autoLogin', {
-          method: 'POST',
-          body: autoLoginBody,
-          unauthorizedMode: 'throw',
-        });
+        try {
+          await client.request('/sys/auth/autoLogin', {
+            method: 'POST',
+            body: autoLoginBody,
+            unauthorizedMode: 'throw',
+          });
+        } catch (error) {
+          if (
+            error instanceof LocodeApiError &&
+            error.httpStatus === 200 &&
+            error.category === 'validation'
+          ) {
+            markUnauthenticated();
+            return false;
+          }
+          throw error;
+        }
         userResponse = await loadCurrentUser();
       }
       return await loadSession(userResponse);
-    } catch {
+    } catch (error) {
       if (refreshTicketRef.current === ticket) {
-        markUnauthenticated();
+        if (isUnauthorizedError(error)) markUnauthenticated();
+        else
+          setState((previous) => ({
+            ...previous,
+            status: 'unavailable',
+            error: error instanceof Error ? error.message : String(error),
+          }));
       }
       return false;
     }

@@ -1,5 +1,17 @@
 import React from 'react';
-import { Alert, Button, Card, Modal, Select, Space, Table, Tag, Upload } from 'antd';
+import {
+  Alert,
+  Button,
+  Card,
+  Checkbox,
+  Input,
+  Modal,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Upload,
+} from 'antd';
 import { useCurrentLocale, useDisplayMessageState } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import {
@@ -11,7 +23,12 @@ import {
   type VersionRecord,
   type VersionSelection,
 } from './version-commands';
-import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
+import {
+  ALL_VERSION_CONTENT,
+  VersionSelectionView,
+  selectedVersionObjectTokens,
+} from './VersionSelection';
+import { VersionDiagnostics, describeVersionSource } from './VersionDiagnostics';
 import {
   VersionDatabaseMappings,
   VersionImportBindings,
@@ -27,7 +44,8 @@ type ImportPreview = {
   source: VersionRecord;
   targets: VersionRecord;
   updateKeys: VersionRecord[];
-  replan: (keys: VersionRecord[]) => Promise<VersionRecord>;
+  designSkippedObjectKeys?: VersionRecord[];
+  replan: (keys: VersionRecord[], skippedObjectKeys?: VersionRecord[]) => Promise<VersionRecord>;
 };
 type Props = {
   invoke: (command: string, payload?: unknown) => Promise<unknown>;
@@ -68,6 +86,46 @@ const diagnosticDetail = (row: VersionRecord) => (
   </Space>
 );
 
+const designDocumentsView = (value: unknown) => {
+  const documents = versionRows(value ?? []);
+  if (!documents.length) return null;
+  return (
+    <section aria-label={text('designFiles')}>
+      <h4>{text('designFiles')}</h4>
+      <p>{text('designFilesHelp')}</p>
+      <Table
+        size="small"
+        pagination={false}
+        rowKey={(row) => versionString(row.docId)}
+        dataSource={documents}
+        columns={[
+          {
+            title: text('design'),
+            render: (_, row) => (
+              <Space orientation="vertical" size={0}>
+                <span>{versionString(row.docName)}</span>
+                <small>{versionString(row.docId)}</small>
+              </Space>
+            ),
+          },
+          {
+            title: text('action'),
+            render: (_, row) =>
+              row.action === 'CREATE'
+                ? text('createDesignFile')
+                : row.action === 'UPDATE'
+                  ? text('replaceDesignFile')
+                  : versionString(row.action),
+          },
+        ]}
+      />
+    </section>
+  );
+};
+
+const tableDraftAction = (row: VersionRecord) =>
+  text(row.expectedDraftFingerprint == null ? 'createTableDraft' : 'replaceTableDraft');
+
 /** One durable source, explicit database mappings, then separately reviewed writes. */
 export function VersionImportSessionPanel({
   invoke,
@@ -85,9 +143,17 @@ export function VersionImportSessionPanel({
   const [sessions, setSessions] = React.useState<VersionRecord[]>([]);
   const [session, setSession] = React.useState<VersionRecord>();
   const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
-  const [designTargets, setDesignTargets] = React.useState<Record<string, string>>({});
+  const [tableChoices, setTableChoices] = React.useState<VersionRecord[]>([]);
+  const [designSkips, setDesignSkips] = React.useState<VersionRecord[]>([]);
+  const [sourceTableNames, setSourceTableNames] = React.useState<Record<string, string>>({});
   const [designPlan, setDesignPlan] = React.useState<VersionRecord>();
   const [confirmAbandon, setConfirmAbandon] = React.useState(false);
+  const [takeoverReason, setTakeoverReason] = React.useState('');
+  const [publishReview, setPublishReview] = React.useState<{
+    table: VersionRecord;
+    attempts: VersionRecord[];
+    nextAction?: string;
+  }>();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = useDisplayMessageState();
   const sequence = React.useRef(0);
@@ -143,11 +209,9 @@ export function VersionImportSessionPanel({
     // A new receipt is read back; it never repeats the write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [operation?.operationId, operation?.state]);
-  const openSession = async (id: string) => {
-    setDesignPlan(undefined);
-    setBindings({});
-    setDesignTargets({});
-    const value = await read(id);
+  const loadSessionTargets = async (value: VersionRecord) => {
+    setTableChoices(versionRows(value.tableChoices ?? []));
+    setDesignSkips(versionRows(value.skippedObjectKeys ?? []));
     if (value.sourceAvailable !== true) {
       setTargets(undefined);
       return;
@@ -164,6 +228,19 @@ export function VersionImportSessionPanel({
         };
     }
     setBindings(mapped);
+  };
+  const openSession = async (id: string) => {
+    setDesignPlan(undefined);
+    setBindings({});
+    setTableChoices([]);
+    setSourceTableNames({});
+    const summary = sessions.find((row) => row.sessionId === id);
+    if (summary?.canTakeOver === true) {
+      setSession(summary);
+      setTargets(undefined);
+      return;
+    }
+    await loadSessionTargets(await read(id));
   };
   const create = async () => {
     if (!source) return;
@@ -189,22 +266,26 @@ export function VersionImportSessionPanel({
         sourceServiceId: versionString(row.nativeKey?.serviceId),
         targetServiceId: bindings[row.token]?.target.serviceId,
       }));
-    const selectedTargets = [...new Set(databaseMappings.map((row) => row.targetServiceId))];
-    setDesignPlan(
-      versionRecord(
-        await invoke(COMMANDS.importDesignPlan, {
-          sessionId,
-          databaseMappings,
-          designTargets: selectedTargets.map((targetServiceId) => ({
-            targetServiceId,
-            ...(designTargets[targetServiceId!] ? { docId: designTargets[targetServiceId!] } : {}),
-          })),
-          expectedSessionRevision: session.sessionRevision,
-          expectedRevision: currentTargets.projectRevision,
-          expectedGeneration: currentTargets.generation,
-        }),
-      ),
+    const planned = versionRecord(
+      await invoke(COMMANDS.importDesignPlan, {
+        sessionId,
+        databaseMappings,
+        tableChoices,
+        skippedObjectKeys: designSkips,
+        expectedSessionRevision: session.sessionRevision,
+        expectedRevision: currentTargets.projectRevision,
+        expectedGeneration: currentTargets.generation,
+      }),
     );
+    setDesignPlan(planned);
+    const names: Record<string, string> = {};
+    for (const row of versionRows(planned.designs ?? []))
+      if (row.sourceTableId && row.tableName)
+        names[versionString(row.sourceTableId)] = versionString(row.tableName);
+    for (const group of versionRows(planned.tableGroups ?? []))
+      for (const candidate of versionRows(group.candidates ?? []))
+        names[versionString(candidate.sourceTableId)] = versionString(group.tableName);
+    setSourceTableNames(names);
     await read(sessionId);
   };
   const prepareImport = async () => {
@@ -228,8 +309,13 @@ export function VersionImportSessionPanel({
       expectedRevision: target.projectRevision,
       expectedGeneration: target.generation,
     };
-    const replan = async (confirmedUpdateKeys: VersionRecord[]) =>
-      versionRecord(await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys }));
+    const replan = async (
+      confirmedUpdateKeys: VersionRecord[],
+      skippedObjectKeys: VersionRecord[] = [],
+    ) =>
+      versionRecord(
+        await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys, skippedObjectKeys }),
+      );
     const data = await replan([]);
     onPlan({
       kind: 'import',
@@ -237,6 +323,7 @@ export function VersionImportSessionPanel({
       source: frozenSource,
       targets: target,
       updateKeys: versionImportUpdateKeys(frozenSource, data),
+      designSkippedObjectKeys: versionRows(session.skippedObjectKeys ?? []),
       replan,
     });
   };
@@ -272,7 +359,7 @@ export function VersionImportSessionPanel({
             {text('refresh')}
           </Button>
           <Button
-            disabled={busy || blocked}
+            disabled={busy}
             onClick={() => {
               setSession(undefined);
               setSource(undefined);
@@ -301,7 +388,7 @@ export function VersionImportSessionPanel({
                 return false;
               }}
             >
-              <Button loading={busy} disabled={blocked}>
+              <Button loading={busy}>
                 {i18n.t('package.chooseZip', { ns: 'pluginAppSettings' })}
               </Button>
             </Upload>
@@ -349,6 +436,11 @@ export function VersionImportSessionPanel({
         {session && (
           <>
             <Tag>{text(`states.${state}`)}</Tag>
+            {Boolean(session.verificationStatus) && (
+              <Tag color={session.verificationStatus === 'VERIFIED' ? 'success' : 'warning'}>
+                {text(`verificationStates.${String(session.verificationStatus)}`)}
+              </Tag>
+            )}
             {typeof session.databaseCount === 'number' && (
               <span>{text('databaseCount', { count: session.databaseCount })}</span>
             )}
@@ -360,11 +452,7 @@ export function VersionImportSessionPanel({
                 <Alert type="info" showIcon title={text('resolutionHelp')} />
                 <Button
                   danger
-                  disabled={
-                    busy ||
-                    (session.sourceAvailable === false &&
-                      !(session.nextActions as string[]).includes('abandon'))
-                  }
+                  disabled={busy || !((session.nextActions ?? []) as string[]).includes('abandon')}
                   onClick={() => setConfirmAbandon(true)}
                 >
                   {text('abandon')}
@@ -372,70 +460,171 @@ export function VersionImportSessionPanel({
               </>
             )}
             {state === 'ABANDONED' && <Alert type="info" showIcon title={text('abandonedHelp')} />}
-            {session.sourceAvailable === false &&
-              (session.nextActions as string[]).includes('query-operation') && (
+            {session.operation && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void work(async () => {
+                    const value = await read(sessionId);
+                    if (value.operation)
+                      await onOperation(
+                        versionRecord(
+                          await invoke(COMMANDS.resumeTracking, {
+                            operationId: versionRecord(value.operation).operationId,
+                          }),
+                        ),
+                      );
+                  })
+                }
+              >
+                {text('reviewOperation')}
+              </Button>
+            )}
+            {frozenSource &&
+              ['SOURCE_FROZEN', 'WAITING_PUBLICATION', 'METADATA_VERIFIED'].includes(state) && (
+                <>
+                  <VersionDatabaseMappings
+                    source={frozenSource}
+                    targets={targets}
+                    value={bindings}
+                    onChange={(value) => {
+                      setBindings(value);
+                      setTableChoices([]);
+                      setDesignPlan(undefined);
+                    }}
+                  />
+                  <details>
+                    <summary>{i18n.t('actions.skip', { ns: 'pluginAppSettings' })}</summary>
+                    <p>{text('designSkipHelp')}</p>
+                    <Table
+                      size="small"
+                      pagination={{ pageSize: 8 }}
+                      rowKey={(row) => JSON.stringify(row.objectKey)}
+                      dataSource={versionRows(frozenSource.objects ?? []).filter((object) => {
+                        const key = versionRecord(object.objectKey);
+                        return (
+                          selectedVersionObjectTokens(frozenSource, frozenSelection).has(
+                            JSON.stringify([key.kind, key.portableKey]),
+                          ) &&
+                          !['application', 'file-node', 'directory'].includes(
+                            versionString(key.kind),
+                          ) &&
+                          !(key.kind === 'service' && object.serviceType === 'D')
+                        );
+                      })}
+                      columns={[
+                        {
+                          title: i18n.t('package.sourceObject', { ns: 'pluginAppSettings' }),
+                          render: (_, row) => {
+                            const key = versionRecord(row.objectKey),
+                              description = describeVersionSource(frozenSource, key);
+                            const table = versionRows(session.designs ?? []).find(
+                              (table) =>
+                                table.sourceTableId === versionRecord(row.sourceKey).tableId,
+                            );
+                            return `${description.kindName} · ${versionString(table?.tableName) || sourceTableNames[versionString(versionRecord(row.sourceKey).tableId)] || description.name}`;
+                          },
+                        },
+                        {
+                          title: i18n.t('actions.skip', { ns: 'pluginAppSettings' }),
+                          render: (_, row) => {
+                            const key = versionRecord(row.objectKey);
+                            return (
+                              <Checkbox
+                                aria-label={text('designSkipObject', {
+                                  name:
+                                    sourceTableNames[
+                                      versionString(versionRecord(row.sourceKey).tableId)
+                                    ] || describeVersionSource(frozenSource, key).name,
+                                })}
+                                checked={designSkips.some(
+                                  (value) =>
+                                    value.kind === key.kind &&
+                                    value.portableKey === key.portableKey,
+                                )}
+                                onChange={(event) => {
+                                  setDesignSkips((previous) =>
+                                    event.target.checked
+                                      ? [...previous, key]
+                                      : previous.filter(
+                                          (value) =>
+                                            value.kind !== key.kind ||
+                                            value.portableKey !== key.portableKey,
+                                        ),
+                                  );
+                                  setTableChoices([]);
+                                  setDesignPlan(undefined);
+                                }}
+                              />
+                            );
+                          },
+                        },
+                      ]}
+                    />
+                  </details>
+                  <Button
+                    type="primary"
+                    loading={busy}
+                    disabled={
+                      blocked ||
+                      Boolean(missingDatabaseMappings(frozenSource, targets, bindings).length)
+                    }
+                    onClick={() => void work(planDesigns)}
+                  >
+                    {text('previewDesigns')}
+                  </Button>
+                </>
+              )}
+            {session.canTakeOver === true && (
+              <Space orientation="vertical">
+                <Alert type="warning" title={text('takeoverHelp')} />
+                <Input
+                  aria-label={text('takeoverReason')}
+                  placeholder={text('takeoverReason')}
+                  value={takeoverReason}
+                  onChange={(event) => setTakeoverReason(event.target.value)}
+                />
                 <Button
-                  disabled={busy}
+                  disabled={busy || !takeoverReason.trim()}
                   onClick={() =>
                     void work(async () => {
-                      const value = await read(sessionId);
-                      if (value.operation) await onOperation(versionRecord(value.operation));
+                      const value = versionRecord(
+                        await invoke(COMMANDS.takeOverImportSession, {
+                          sessionId,
+                          expectedSessionRevision: session.sessionRevision,
+                          reason: takeoverReason.trim(),
+                        }),
+                      );
+                      setSession(value);
+                      await loadSessionTargets(value);
+                      await list();
                     })
                   }
                 >
-                  {text('reviewOperation')}
+                  {text('takeover')}
                 </Button>
-              )}
-            {frozenSource && state === 'SOURCE_FROZEN' && (
-              <>
-                <VersionDatabaseMappings
-                  source={frozenSource}
-                  targets={targets}
-                  value={bindings}
-                  onChange={(value) => {
-                    setBindings(value);
-                    setDesignPlan(undefined);
-                  }}
-                />
-                {[
-                  ...new Set(
-                    Object.values(bindings)
-                      .map((row) => row.target.serviceId)
-                      .filter(Boolean),
-                  ),
-                ].map((serviceId) => (
-                  <Space key={serviceId}>
-                    <span>{serviceId}</span>
-                    <Select
-                      aria-label={text('designTarget', { name: serviceId })}
-                      allowClear
-                      placeholder={text('newDesign')}
-                      value={designTargets[serviceId!] ?? null}
-                      style={{ minWidth: 240 }}
-                      options={versionRows(targets?.designDocuments ?? []).map((row) => ({
-                        value: versionString(row.docId),
-                        label: versionString(row.name),
-                      }))}
-                      onChange={(id) => {
-                        setDesignTargets((previous) => ({ ...previous, [serviceId!]: id ?? '' }));
-                        setDesignPlan(undefined);
-                      }}
-                    />
-                  </Space>
-                ))}
-                <Button
-                  type="primary"
-                  loading={busy}
-                  disabled={
-                    blocked ||
-                    Boolean(missingDatabaseMappings(frozenSource, targets, bindings).length)
-                  }
-                  onClick={() => void work(planDesigns)}
-                >
-                  {text('previewDesigns')}
-                </Button>
-              </>
+              </Space>
             )}
+            {session.sourceAvailable === false &&
+              ((session.nextActions ?? []) as string[]).includes('restore-source') && (
+                <Upload
+                  accept=".zip"
+                  showUploadList={false}
+                  beforeUpload={(file) => {
+                    void work(async () => {
+                      const value = versionRecord(
+                        await invoke(COMMANDS.restoreImportSource, { sessionId, file }),
+                      );
+                      setSession(value);
+                      await loadSessionTargets(value);
+                      await list();
+                    });
+                    return false;
+                  }}
+                >
+                  <Button disabled={busy}>{text('restoreSource')}</Button>
+                </Upload>
+              )}
             {frozenSource && state === 'WAITING_PUBLICATION' && (
               <>
                 <Alert type="info" showIcon title={text('publishHelp')} />
@@ -472,20 +661,57 @@ export function VersionImportSessionPanel({
                 columns={[
                   { title: text('table'), render: (_, row) => versionString(row.tableName) },
                   { title: text('database'), dataIndex: 'targetServiceId' },
+                  { title: text('action'), render: (_, row) => tableDraftAction(row) },
+                  { title: text('draft'), dataIndex: 'targetDraftId' },
+                  { title: text('metadata'), dataIndex: 'targetMetadataTableId' },
                   {
-                    title: text('design'),
+                    title: text('verificationEvidence'),
                     render: (_, row) => (
-                      <Space orientation="vertical" size={0}>
-                        <span>{versionString(row.docName)}</span>
-                        <small>{versionString(row.docId)}</small>
+                      <Space orientation="vertical">
+                        {Boolean(row.verificationStatus) && (
+                          <span>
+                            {text(`verificationStates.${String(row.verificationStatus)}`)}
+                          </span>
+                        )}
+                        {Array.isArray(row.unverified) && row.unverified.length > 0 && (
+                          <details>
+                            <summary>
+                              {text('unverifiedItems', { count: row.unverified.length })}
+                            </summary>
+                            <pre style={{ whiteSpace: 'pre-wrap' }}>
+                              {JSON.stringify(row.unverified, null, 2)}
+                            </pre>
+                          </details>
+                        )}
                       </Space>
                     ),
                   },
-                  { title: text('draft'), dataIndex: 'targetDraftId' },
-                  { title: text('metadata'), dataIndex: 'targetMetadataTableId' },
+                  {
+                    title: text('reviewPublication'),
+                    render: (_, row) => (
+                      <Button
+                        disabled={busy}
+                        onClick={() =>
+                          void work(async () => {
+                            setPublishReview({
+                              table: row,
+                              attempts: versionRows(
+                                await invoke(COMMANDS.publishAttempts, {
+                                  tableId: row.targetDraftId,
+                                }),
+                              ),
+                            });
+                          })
+                        }
+                      >
+                        {text('reviewPublication')}
+                      </Button>
+                    ),
+                  },
                 ]}
               />
             )}
+            {designDocumentsView(session.designDocuments)}
             {versionRows(session.diagnostics ?? []).map((row, index) => (
               <Alert
                 key={index}
@@ -524,7 +750,30 @@ export function VersionImportSessionPanel({
                 </Button>
               </>
             )}
-            {state === 'COMPLETED' && <Alert type="success" showIcon title={text('completed')} />}
+            {state === 'COMPLETED' && (
+              <Alert
+                type="success"
+                showIcon
+                title={
+                  versionRecord(versionRecord(session.operation ?? {}).result ?? {}).scope ===
+                  'PARTIAL'
+                    ? text('partialCompleted', {
+                        count: Number(
+                          versionRecord(versionRecord(session.operation ?? {}).result ?? {})
+                            .skippedObjects ?? 0,
+                        ),
+                      })
+                    : text('completed')
+                }
+              />
+            )}
+            {state === 'COMPLETED' && Boolean(session.importReport) && (
+              <VersionDiagnostics
+                value={versionRecord(session.importReport).diagnostics}
+                source={frozenSource}
+                canExecute={true}
+              />
+            )}
           </>
         )}
       </Space>
@@ -554,6 +803,51 @@ export function VersionImportSessionPanel({
         <p>{text('abandonHelp')}</p>
       </Modal>
       <Modal
+        open={Boolean(publishReview)}
+        title={text('reviewPublication')}
+        onCancel={() => setPublishReview(undefined)}
+        footer={null}
+      >
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Alert type="info" title={text('reviewPublicationHelp')} />
+          <strong>{versionString(publishReview?.table.tableName)}</strong>
+          {publishReview?.nextAction && (
+            <Alert type="info" title={text(`publishActions.${publishReview.nextAction}`)} />
+          )}
+          {!publishReview?.attempts.length && <span>{text('noPublishAttempts')}</span>}
+          {publishReview?.attempts.map((attempt) => (
+            <Space key={versionString(attempt.attemptId)} orientation="vertical">
+              <span>{`${versionString(attempt.attemptId)} · ${versionString(attempt.status)} · ${String(attempt.publishTime ?? '')}`}</span>
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void work(async () => {
+                    const result = versionRecord(
+                      await invoke(COMMANDS.reconcilePublishAttempt, {
+                        tableId: publishReview.table.targetDraftId,
+                        attemptId: attempt.attemptId,
+                        receiptFingerprint: attempt.receiptFingerprint,
+                      }),
+                    );
+                    setPublishReview({
+                      ...publishReview,
+                      nextAction: versionString(result.nextAction),
+                      attempts: versionRows(
+                        await invoke(COMMANDS.publishAttempts, {
+                          tableId: publishReview.table.targetDraftId,
+                        }),
+                      ),
+                    });
+                  })
+                }
+              >
+                {text('verifyPublishAttempt')}
+              </Button>
+            </Space>
+          ))}
+        </Space>
+      </Modal>
+      <Modal
         open={Boolean(designPlan)}
         title={text('designPreview')}
         onCancel={() => setDesignPlan(undefined)}
@@ -571,6 +865,68 @@ export function VersionImportSessionPanel({
         }
       >
         <Alert type="info" showIcon title={text('designHelp')} />
+        {versionRows(designPlan?.tableGroups ?? []).some(
+          (row) => versionRows(row.candidates ?? []).length > 1,
+        ) && (
+          <Table
+            size="small"
+            pagination={false}
+            rowKey={(row) => JSON.stringify([row.targetServiceId, row.tableName])}
+            dataSource={versionRows(designPlan?.tableGroups ?? []).filter(
+              (row) => versionRows(row.candidates ?? []).length > 1,
+            )}
+            columns={[
+              { title: text('table'), dataIndex: 'tableName' },
+              { title: text('database'), dataIndex: 'targetServiceId' },
+              {
+                title: text('tableSource'),
+                render: (_, row) => (
+                  <Select
+                    aria-label={text('tableSourceLabel', {
+                      database: row.targetServiceId,
+                      table: row.tableName,
+                    })}
+                    style={{ minWidth: 260 }}
+                    placeholder={text('selectTableSource')}
+                    value={
+                      tableChoices.find(
+                        (choice) =>
+                          choice.targetServiceId === row.targetServiceId &&
+                          choice.tableName === row.tableName,
+                      )?.sourceTableId ?? row.chosenSourceTableId
+                    }
+                    options={versionRows(row.candidates ?? []).map((candidate) => ({
+                      value: versionString(candidate.sourceTableId),
+                      label: `${versionString(versionRows(frozenSource?.databases ?? []).find((database) => database.serviceId === candidate.sourceServiceId)?.serviceName) || versionString(candidate.sourceServiceId)} / ${versionString(candidate.tableName)} / ${versionString(candidate.sourceTableId)}`,
+                    }))}
+                    onChange={(sourceTableId) => {
+                      setTableChoices((previous) => [
+                        ...previous.filter(
+                          (choice) =>
+                            choice.targetServiceId !== row.targetServiceId ||
+                            choice.tableName !== row.tableName,
+                        ),
+                        {
+                          targetServiceId: row.targetServiceId,
+                          tableName: row.tableName,
+                          sourceTableId,
+                        },
+                      ]);
+                      setDesignPlan((previous) => previous && { ...previous, canExecute: false });
+                    }}
+                  />
+                ),
+              },
+            ]}
+          />
+        )}
+        {versionRows(designPlan?.tableGroups ?? []).some(
+          (row) => versionRows(row.candidates ?? []).length > 1,
+        ) && (
+          <Button disabled={busy || blocked} onClick={() => void work(planDesigns)}>
+            {text('replanTableSources')}
+          </Button>
+        )}
         {versionRows(designPlan?.diagnostics ?? []).map((row, index) => (
           <Alert
             key={index}
@@ -587,10 +943,11 @@ export function VersionImportSessionPanel({
           columns={[
             { title: text('table'), dataIndex: 'tableName' },
             { title: text('database'), dataIndex: 'targetServiceId' },
-            { title: text('design'), dataIndex: 'docName' },
-            { title: text('action'), dataIndex: 'action' },
+            { title: text('draft'), dataIndex: 'targetDraftId' },
+            { title: text('action'), render: (_, row) => tableDraftAction(row) },
           ]}
         />
+        {designDocumentsView(designPlan?.designDocuments)}
       </Modal>
     </Card>
   );

@@ -133,7 +133,7 @@ public class ApplicationVersionController extends BaseController {
     @WrapUpResponseBody
     public JSONObject upload(@PathVariable String applicationId, @RequestParam("file") MultipartFile file,
                              HttpServletRequest request) throws Exception {
-        if (file.isEmpty() || file.getSize() > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()) throw GitConfigValidator.error("invalid_request");
+        assertUploadSize(file);
         return exchangeManager.upload(applicationId, file.getBytes(), SessionDataUtils.assertGetSessionUser(request));
     }
 
@@ -144,7 +144,7 @@ public class ApplicationVersionController extends BaseController {
         return importSessions.create(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
     }
 
-    @Operation(summary = "查询本人模块导入会话", description = "可按原创建幂等键核对未知结果")
+    @Operation(summary = "查询可续办的模块导入会话", description = "可按原创建幂等键核对未知结果；管理员可读取待接管会话安全摘要")
     @GetMapping("/{applicationId}/import-sessions")
     @WrapUpResponseBody
     public JSONArray importSessions(@PathVariable String applicationId, @RequestParam(required = false) String idempotencyKey, HttpServletRequest request) {
@@ -200,12 +200,73 @@ public class ApplicationVersionController extends BaseController {
         return importSessions.abandon(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "管理员接管模块导入会话", description = "保留原创建人与已执行事实，记录接管人及理由，不重放写入")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/takeovers")
+    @WrapUpResponseBody
+    public JSONObject takeOverImport(@PathVariable String applicationId, @PathVariable String sessionId,
+            @RequestBody JSONObject body, HttpServletRequest request) {
+        return importSessions.takeOver(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "恢复导入会话冻结的原始包", description = "只允许与原manifest摘要、内容摘要及来源身份完全相同的包，不改变原导入意图")
+    @PostMapping(value = "/{applicationId}/import-sessions/{sessionId}/source-restorations", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @WrapUpResponseBody
+    public JSONObject restoreImportSource(@PathVariable String applicationId, @PathVariable String sessionId,
+            @RequestParam("file") MultipartFile file, HttpServletRequest request) throws Exception {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        assertUploadSize(file);
+        try (java.io.InputStream input = file.getInputStream()) {
+            return importSessions.restoreSource(applicationId, sessionId, input, user);
+        }
+    }
+
+    private static void assertUploadSize(MultipartFile file) {
+        if (file.isEmpty()) throw GitConfigValidator.error("invalid_request");
+        if (file.getSize() > ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes())
+            throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.project_archive.limits",
+                            "zip bytes: " + file.getSize() + " > " + ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes()));
+    }
+
     @Operation(summary = "按原幂等键查询操作", description = "请求超时后核对原结果，不重新执行")
     @GetMapping("/{applicationId}/operations")
     @WrapUpResponseBody
-    public JSONObject operationByKey(@PathVariable String applicationId, @RequestParam String idempotencyKey,
-                                    HttpServletRequest request) {
-        return operationManager.getByIdempotency(applicationId, idempotencyKey, SessionDataUtils.assertGetSessionUser(request));
+    public Object operationByKey(@PathVariable String applicationId, @RequestParam(required = false) String idempotencyKey,
+                                @RequestParam(defaultValue = "false") boolean pending, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        if (pending && idempotencyKey == null) return operationManager.listPending(applicationId, user);
+        if (pending || idempotencyKey == null) throw GitConfigValidator.error("invalid_request");
+        return operationManager.getByIdempotency(applicationId, idempotencyKey, user);
+    }
+
+    @Operation(summary = "核对未接受的原意图并关闭原幂等键")
+    @PostMapping("/{applicationId}/operations/resolutions")
+    @WrapUpResponseBody
+    public JSONObject resolveOperation(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.resolveUnaccepted(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "管理员核实损坏跟踪并失效尚未接受的旧代数请求")
+    @PostMapping("/{applicationId}/operations/tracking-resets")
+    @WrapUpResponseBody
+    public JSONObject resetTracking(@PathVariable String applicationId, @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.resetTracking(applicationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "核实导入提交事实并恢复原操作状态", description = "只核实平台事务，不重放内容或DDL")
+    @PostMapping("/{applicationId}/operations/{operationId}/reconciliations")
+    @WrapUpResponseBody
+    public JSONObject reconcileOperation(@PathVariable String applicationId, @PathVariable String operationId,
+                                        @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.reconcile(applicationId, operationId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "管理员显式接管原导入操作的核实和续办")
+    @PostMapping("/{applicationId}/operations/{operationId}/takeovers")
+    @WrapUpResponseBody
+    public JSONObject takeOverOperation(@PathVariable String applicationId, @PathVariable String operationId,
+                                       @RequestBody JSONObject body, HttpServletRequest request) {
+        return operationManager.takeOver(applicationId, operationId, body, SessionDataUtils.assertGetSessionUser(request));
     }
 
     @Operation(summary = "查询持久操作阶段与结果")

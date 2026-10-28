@@ -9046,6 +9046,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     expectedGeneration: string,
     action: () => Promise<T>,
     onReplaced: () => Promise<void>,
+    options?: { signal?: AbortSignal | undefined },
   ): Promise<T> {
     if (this.captureProjectGeneration(projectId) !== expectedGeneration)
       throw shellError(() =>
@@ -9056,63 +9057,97 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     // Existing sends finish before taking the maintenance lock (the same lock
     // order as recovery); new saves and edits are frozen by the wildcard marker.
     return outbox.recover(() =>
-      withWorkspaceMaintenance(this.maintenanceScope(projectId), ['*'], async () => {
-        if (outbox.getGeneration() !== expectedGeneration)
-          throw shellError(() =>
-            shellText('messages.theProjectGenerationDoesNotMatchTheFrozenPlanRunPreflightAgain'),
-          );
-        const protectedFiles = await this.reconciliationProtection(projectId);
-        const records = await readOutboxMetadata(this.syncPersistence, projectId);
-        if (records.length || Object.keys(protectedFiles).length)
-          throw shellError(() =>
-            shellText('messages.theWorkspaceIsNotCleanParameter', {
-              value1:
-                Object.values(protectedFiles)[0] ??
-                shellText('messages.aSynchronizationOperationIsUnfinished'),
-            }),
-          );
-        const expectedRevision = await this.syncPersistence.getWorkspaceMeta<string>(
-          projectId,
-          'workspace-sync:project-revision',
-        );
-        let started = false;
-        try {
-          started = true;
-          const result = await action();
-          if (!isRecord(result))
+      withWorkspaceMaintenance(
+        this.maintenanceScope(projectId),
+        ['*'],
+        async () => {
+          if (outbox.getGeneration() !== expectedGeneration)
             throw shellError(() =>
-              shellText('messages.theProjectOperationReceiptIsInvalidCheckTheOriginalOperation'),
+              shellText('messages.theProjectGenerationDoesNotMatchTheFrozenPlanRunPreflightAgain'),
             );
-          if (result.dbApplied !== true) {
-            if (result.state === 'FAILED' && result.dbApplied === false) return result;
+          const protectedFiles = await this.reconciliationProtection(projectId);
+          const records = await readOutboxMetadata(this.syncPersistence, projectId);
+          if (records.length || Object.keys(protectedFiles).length)
             throw shellError(() =>
-              shellText(
-                'messages.theProjectOperationDatabaseResultIsUnconfirmedCheckTheOriginalOperation',
-              ),
+              shellText('messages.theWorkspaceIsNotCleanParameter', {
+                value1:
+                  Object.values(protectedFiles)[0] ??
+                  shellText('messages.aSynchronizationOperationIsUnfinished'),
+              }),
             );
-          }
-          const generation = result.generation;
-          if (result.changed === false) {
-            if (!isUnchangedProjectVersionReceipt(result, expectedGeneration, expectedRevision))
+          const expectedRevision = await this.syncPersistence.getWorkspaceMeta<string>(
+            projectId,
+            'workspace-sync:project-revision',
+          );
+          let started = false;
+          try {
+            if (options?.signal?.aborted)
+              throw new DOMException(
+                'Workspace operation cancelled before acceptance',
+                'AbortError',
+              );
+            started = true;
+            const result = await action();
+            if (!isRecord(result))
+              throw shellError(() =>
+                shellText('messages.theProjectOperationReceiptIsInvalidCheckTheOriginalOperation'),
+              );
+            if (result.dbApplied !== true) {
+              if (result.state === 'FAILED' && result.dbApplied === false) return result;
               throw shellError(() =>
                 shellText(
-                  'messages.theUnchangedProjectReceiptDoesNotMatchTheFrozenCountersCheckThe',
+                  'messages.theProjectOperationDatabaseResultIsUnconfirmedCheckTheOriginalOperation',
                 ),
               );
-            // No native content or epoch changed. Preserve clean tabs and cache,
-            // and release the real maintenance guard without adopting a new epoch.
-            return result;
-          }
-          if (isProjectImportDesignReceipt(result, expectedGeneration, expectedRevision)) {
+            }
+            const generation = result.generation;
+            if (result.changed === false) {
+              if (!isUnchangedProjectVersionReceipt(result, expectedGeneration, expectedRevision))
+                throw shellError(() =>
+                  shellText(
+                    'messages.theUnchangedProjectReceiptDoesNotMatchTheFrozenCountersCheckThe',
+                  ),
+                );
+              // No native content or epoch changed. Preserve clean tabs and cache,
+              // and release the real maintenance guard without adopting a new epoch.
+              return result;
+            }
+            if (isProjectImportDesignReceipt(result, expectedGeneration, expectedRevision)) {
+              const snapshot = await this.workspaceSyncClient.getSnapshot();
+              if (
+                snapshot.generation !== expectedGeneration ||
+                snapshot.projectRevision !== result.appliedRevision
+              )
+                throw shellError(() =>
+                  shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
+                );
+              const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
+                notify: false,
+              });
+              if (!applied)
+                throw shellError(() =>
+                  shellText('messages.projectTreeReplacementFailedReloadTheWorkspace'),
+                );
+              await onReplaced();
+              outbox.adoptRecoveryRevision(snapshot.revision);
+              this.notifyWorkspace(projectId, { recycleChanged: true });
+              return result;
+            }
+            if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))
+              throw shellError(() =>
+                shellText(
+                  'messages.theProjectOperationHasNoCommittedGenerationCheckTheOriginalOperation',
+                ),
+              );
+            // This read follows the original committed receipt. It never changes
+            // the generation used by the POST or adopts an unrelated later epoch.
             const snapshot = await this.workspaceSyncClient.getSnapshot();
-            if (
-              snapshot.generation !== expectedGeneration ||
-              snapshot.projectRevision !== result.appliedRevision
-            )
+            if (snapshot.generation !== generation)
               throw shellError(() =>
                 shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
               );
             const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
+              replaceGeneration: { expectedGeneration },
               notify: false,
             });
             if (!applied)
@@ -9120,48 +9155,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                 shellText('messages.projectTreeReplacementFailedReloadTheWorkspace'),
               );
             await onReplaced();
-            outbox.adoptRecoveryRevision(snapshot.revision);
+            outbox.adoptReplacementGeneration(expectedGeneration, generation, snapshot.revision);
             this.notifyWorkspace(projectId, { recycleChanged: true });
             return result;
-          }
-          if (!isProjectCounter(generation) || BigInt(generation) <= BigInt(expectedGeneration))
-            throw shellError(() =>
-              shellText(
-                'messages.theProjectOperationHasNoCommittedGenerationCheckTheOriginalOperation',
-              ),
-            );
-          // This read follows the original committed receipt. It never changes
-          // the generation used by the POST or adopts an unrelated later epoch.
-          const snapshot = await this.workspaceSyncClient.getSnapshot();
-          if (snapshot.generation !== generation)
-            throw shellError(() =>
-              shellText('messages.theProjectChangedAgainAfterTheOperationReloadTheWorkspace'),
-            );
-          const applied = await this.applyWorkspaceSyncSnapshot(projectId, snapshot, {
-            replaceGeneration: { expectedGeneration },
-            notify: false,
-          });
-          if (!applied)
-            throw shellError(() =>
-              shellText('messages.projectTreeReplacementFailedReloadTheWorkspace'),
-            );
-          await onReplaced();
-          outbox.adoptReplacementGeneration(expectedGeneration, generation, snapshot.revision);
-          this.notifyWorkspace(projectId, { recycleChanged: true });
-          return result;
-        } catch (error) {
-          if (started) {
-            // A lost response can hide a committed import. Preserve the original
-            // pending operation and freeze this editor until its receipt is checked.
-            try {
-              outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
-            } catch {
-              /* report original error */
+          } catch (error) {
+            if (started) {
+              // A lost response can hide a committed import. Preserve the original
+              // pending operation and freeze this editor until its receipt is checked.
+              try {
+                outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
+              } catch {
+                /* report original error */
+              }
             }
+            throw error;
           }
-          throw error;
-        }
-      }),
+        },
+        options,
+      ),
     );
   }
   private async queueWorkspaceOperations(

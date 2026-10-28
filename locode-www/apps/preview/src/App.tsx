@@ -90,6 +90,7 @@ import {
   type JobStatusController,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import { LocodeAuthUnavailable } from '../../locode-shell/src/locode/LocodeAuthUnavailable';
 import { FLOW_HOST_COMMAND_IDS } from '@shenbi/editor-plugin-workflow';
 import {
   createMcpActivityController,
@@ -709,6 +710,15 @@ function PreviewDocumentsPage() {
     : undefined;
   const topUnit = context.bootstrapTopUnit ?? auth.state.loginInfo?.topUnit;
 
+  if (auth.state.status === 'unavailable')
+    return (
+      <LocodeAuthUnavailable
+        error={auth.state.error}
+        onRetry={() => {
+          void auth.refreshSession();
+        }}
+      />
+    );
   return (
     <DocumentsShell
       status={auth.state.status}
@@ -2218,8 +2228,8 @@ function PreviewShellAppContent({
         reloadWorkspace: async (beforeReload) => {
           await workspaceState.reloadWorkspace(() => window.location.reload(), beforeReload);
         },
-        withProjectReplacement: async (generation, action) => {
-          const receipt = await workspaceState.withProjectReplacement(generation, action);
+        withProjectReplacement: async (generation, action, options) => {
+          const receipt = await workspaceState.withProjectReplacement(generation, action, options);
           if (
             locodeDatabaseApiClient &&
             receipt &&

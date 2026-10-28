@@ -46,5 +46,7 @@
   "alias.tasksRemain": "The local copy still has synchronization tasks. Resolve them first.",
   "alias.conflictsRemain": "The local copy still has other conflicts. Resolve them first.",
   "alias.stateChanged": "The local copy synchronization state changed. Refresh and try again.",
-  "alias.archiveMismatch": "The local copy has a different archive record. Refresh and try again."
+  "alias.archiveMismatch": "The local copy has a different archive record. Refresh and try again.",
+  "maintenance.lockWaitTimeout": "Workspace lock wait exceeded 30 seconds. Review the task holding the lock and retry; this write has not started.",
+  "maintenance.lockWaitCancelled": "Cancelled the workspace lock wait before the task started."
 }

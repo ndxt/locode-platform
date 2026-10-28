@@ -238,6 +238,33 @@ class WorkspaceDocumentModuleH2Test {
     }
 
     @Test
+    void importedModuleProjectionPersistsAndCannotMoveTheDocumentToAForeignModule() {
+        String id = UUID.randomUUID().toString().replace("-", "");
+        save("create", draft(id, "module-one", "Before"));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            environment.transaction.execute(status -> environment.gate.execute("app", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(draft(id, "module-two", "Imported"), "author")));
+            Assertions.assertEquals("module-two", environment.jdbc.queryForObject("select MODULE_ID from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, id));
+            String generation = environment.applications.getObjectById("app").getGeneration().toString();
+            Assertions.assertThrows(ObjectException.class, () -> environment.transaction.execute(status -> environment.gate.execute("app", generation, environment.user, ProjectWriteGateManager.WriteMode.VERSION,
+                    () -> documents.saveImportedDocument(draft(id, "foreign-module", "Forbidden"), "author"))));
+            Assertions.assertEquals("module-two", documents.getDocumentById(id).getModuleId()); Assertions.assertEquals("Imported", documents.getDocumentContent(id));
+        }
+    }
+
+    @Test
+    void importManifestPreviewRejectsARealSiblingCollisionWithoutChangingAnyRowsOrWorkspace() {
+        String id = UUID.randomUUID().toString().replace("-", ""); save("create", draft(id, "module-one", "Before"));
+        JSONObject current = JSONObject.parseObject(workspaceBody()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0);
+        JSONObject incoming = JSONObject.parseObject(current.toJSONString()); incoming.put("id", "different-file"); incoming.put("remoteId", "different-file");
+        incoming.put("name", current.getString("name").toUpperCase(java.util.Locale.ROOT)); String before = workspaceBody();
+        Assertions.assertThrows(ObjectException.class, () -> environment.workspace.validateImportNodes("app", List.of(incoming)));
+        Assertions.assertEquals(before, workspaceBody());
+        incoming.put("name", "A distinct imported file"); environment.workspace.validateImportNodes("app", List.of(incoming));
+        Assertions.assertEquals(before, workspaceBody()); Assertions.assertNull(documents.getDocumentById("different-file"));
+    }
+
+    @Test
     void importedDocumentsUseTheSameTrimmedCapacityContract() {
         String expected = "import_" + "x".repeat(16);
         ApplicationDocument input = draft("  " + expected + "  ", "module-one", "Imported body");

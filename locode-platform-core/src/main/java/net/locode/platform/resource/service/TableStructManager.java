@@ -27,6 +27,11 @@ public interface TableStructManager {
 
     com.alibaba.fastjson2.JSONObject previewPublish(String tableId);
 
+    com.alibaba.fastjson2.JSONArray listPublishAttempts(String tableId);
+
+    com.alibaba.fastjson2.JSONObject reconcilePublishAttempt(String tableId, String attemptId, String receiptFingerprint,
+            Map<String, String> expectedGenerations, UserInfo recorder);
+
     ResponseData publishReviewed(String tableId, String fingerprint, Map<String, String> expectedGenerations, UserInfo recorder);
 
     TableStruct getTableStruct(String tableId);

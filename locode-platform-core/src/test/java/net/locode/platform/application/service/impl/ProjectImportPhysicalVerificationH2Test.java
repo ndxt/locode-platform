@@ -98,13 +98,11 @@ class ProjectImportPhysicalVerificationH2Test {
     }
 
     @Test
-    void unknownNativeTableTypeCannotBeAssumedToBeAnOrdinaryTable() throws Exception {
+    void unknownNativeTableTypeIsReportedAsUnverifiedWithoutInventingAClassification() throws Exception {
         try (Fixture fixture = new Fixture()) {
             JSONObject physical = fixture.read(); physical.put("tableType", "UNSUPPORTED NATIVE OBJECT");
-            ObjectException failure = Assertions.assertThrows(ObjectException.class, () -> fixture.verify(physical));
-            JSONObject details = Assertions.assertInstanceOf(JSONObject.class, failure.getObjectData());
-            Assertions.assertTrue(details.getBooleanValue("unsupported"));
-            difference(failure, "physical", null, "tableType");
+            JSONArray unverified = ProjectImportSessionManagerImpl.verifyTable(fixture.draft, fixture.metadata, physical, DBType.H2);
+            Assertions.assertTrue(unverified.contains("physical-table-type")); Assertions.assertEquals("UNSUPPORTED NATIVE OBJECT", physical.getString("tableType"));
         }
     }
 

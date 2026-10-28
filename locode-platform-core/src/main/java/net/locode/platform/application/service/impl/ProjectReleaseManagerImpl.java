@@ -110,6 +110,7 @@ public class ProjectReleaseManagerImpl implements ProjectReleaseManager {
             ApplicationInfo locked = app(appId, user); assertFrozen(locked, plan.facts(), true);
             if (!Objects.equals(gitRepoManager.getRepositoryStatus(locked, plan.facts().getString("branch")).get("head"), plan.facts().get("expectedHead"))) throw error("stale_plan");
             JSONObject frozen = copy(plan.facts()); frozen.put("versionId", UuidOpt.getUuidAsString22());
+            frozen.put("tracking", JSONObject.of("kind", "release", "command", copy(command)));
             OperationBeginResult begin = transaction().execute(status -> {
                 ApplicationInfo actual = applicationInfoDao.getApplicationForUpdate(appId); assertFrozen(actual, frozen, true);
                 OperationBeginResult created = operationManager.beginInTransaction(appId, ApplicationVersionOperation.Type.RELEASE,

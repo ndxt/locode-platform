@@ -98,7 +98,7 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 | APP_VERSION_ID | 现有 varchar(32) | 主键，服务端 UUID22，沿用现有生成器 |
 | APPLICATION_ID | varchar(32) | 必填，实际目标项目 |
 | TOP_UNIT（新增） | varchar(32) | 必填，实际应用租户 |
-| PROJECT_IDENTITY（新增） | char(22) ASCII binary | 必填，与真实应用一致 |
+| PROJECT_IDENTITY（新增） | char(32) ASCII binary | 必填，与真实应用一致；仍使用 UUID22 |
 | VERSION_LABEL | varchar(200) utf8mb4 binary | 必填，去除首尾空白后验证，Git tag 合法性另检验；大小写敏感 |
 | NOTE_INFO | 现有 varchar(2000) | 可空，用户说明，不承载状态或完整包正文 |
 | FORMAT_VERSION（新增） | int | 新合同固定 2；仅审计保留的原始记录可空，不提供旧格式读取业务 |
@@ -108,7 +108,7 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 | TAG_NAME（新增） | varchar(255) utf8mb4 binary | 完整项目 tag 名；验证总长度与 Git ref 规则 |
 | TAG_OBJECT_ID（新增） | varchar(64) ASCII binary | 注释 tag 对象 ID，不能仅保存 peeled commit |
 | RELEASE_STATE（新增） | varchar(16) ASCII binary | PREPARING / SYNC_PENDING / RELEASED / FAILED |
-| OPERATION_ID（新增） | char(22) ASCII binary | 发布主操作 ID，每个版本一个 |
+| OPERATION_ID（新增） | char(32) ASCII binary | 发布主操作 ID，每个版本一个；仍使用 UUID22 |
 | CREATE_TIME、CREATOR | 现有 datetime、varchar(32) | 服务端意图创建时间和实际用户 |
 | RELEASE_TIME（新增） | datetime | 仅远端核验及记录最终提交成功后设置 |
 
@@ -126,9 +126,9 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 
 | 列 | 类型 / 约束 | 含义 |
 | --- | --- | --- |
-| OPERATION_ID | char(22) ASCII binary，PK | 服务端 UUID22 |
+| OPERATION_ID | char(32) ASCII binary，PK | 服务端 UUID22 |
 | TOP_UNIT、APPLICATION_ID | varchar(32)，NOT NULL | 服务端实际租户/项目 |
-| PROJECT_IDENTITY | char(22) ASCII binary，NOT NULL | 防止同名重建项目接管旧操作 |
+| PROJECT_IDENTITY | char(32) ASCII binary，NOT NULL | 防止同名重建项目接管旧操作；仍使用 UUID22 |
 | OPERATION_TYPE | varchar(16) ASCII binary，NOT NULL | SNAPSHOT / RESTORE / RELEASE / IMPORT / GIT_SYNC；自动推送续用原保存/发布/恢复操作，独立手动同步使用 GIT_SYNC，重试均续用原操作 |
 | IDEMPOTENCY_KEY | varchar(64) ASCII binary，NOT NULL | 客户端发请求前生成并保存，限定无空白可打印 ASCII `[!-~]{1,64}`，不从标签或时间拼猜 |
 | REQUEST_FINGERPRINT | char(64) ASCII binary，NOT NULL | 不含秘密的原执行计划输入摘要；同键异输入拒绝 |
@@ -195,7 +195,20 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 ### 5.2 模块导入持久会话
 
-`F_APPLICATION_IMPORT_SESSION`保存真实租户、应用、projectIdentity、creator、创建幂等键/输入摘要、sessionRevision、完整来源artifactKey/contentDigest及context/plan/result。完整来源、选择、目标目录、来源数据库清单、逐库映射、真实draft/doc、各阶段计划和已接受操作证明持久保存；读取同时验证当前权限与原creator。创建会话不生成IMPORT写操作，不写业务草稿或DDL。`GET import-sessions?idempotencyKey=...`核对创建结果；`GET import-sessions/{sessionId}`恢复固定来源及阶段。
+#### 原操作核对与本地跟踪恢复
+
+正常接受的工作台操作在冻结输入中保存原始 `tracking:{kind,command,sessionId?}`。`GET operations?pending=true`仅列出当前有效操作者的未完成记录；前端通过原operationId重新核对后恢复本地跟踪，不猜造原命令。
+
+- `POST operations/resolutions` 接收原tracking。在与接受操作相同的项目锁内查询原幂等键；已有记录返回EXISTING，没有记录则为该键保存ABANDONED/NOT_ACCEPTED证明，从而拒绝迟到请求。单次GET返回null不是未接受证明。
+- `POST operations/{id}/reconciliations` 接收严格的expectedState/expectedPhase。仅处理IMPORT：等待真实项目/操作事务锁后，DB_APPLIED及原结果同事务存在则补SUCCEEDED；否则仅PREPARED/ARTIFACT_READY可明确标记尚未提交。并发阶段变化须重新读取，不凭超时判失败，不重放内容或DDL。
+- `POST operations/{id}/takeovers` 为项目管理员/租户管理员记录reason和reviewOperator，保留creator；接管后的旧操作者不能继续写。与会话接管组合时加入同一个事务，不能持项目锁再开启等待自身的新事务。
+- 损坏的本地跟踪先保留原始证据及摘要，再从服务器核对。必须重置时，管理员使用 `POST operations/tracking-resets`，提交expectedRevision/expectedGeneration/idempotencyKey/evidenceDigest/reason；存在RUNNING/NEEDS_REVIEW则拒绝。核对完成后增加项目代数，隔离尚未接受的旧请求，并保存幂等审计回执。此操作不宣称旧内容未提交。
+
+操作事务有界等待，超时后仍查询原键。跨资源锁统一排序；归档Java锁等待30秒可中断。等待用户处理的会话不持项目锁。
+
+#### 持久会话阶段
+
+`F_APPLICATION_IMPORT_SESSION`保存真实租户、应用、projectIdentity、creator、创建幂等键/输入摘要、sessionRevision、完整来源artifactKey/contentDigest及context/plan/result。完整来源、选择、目标目录、来源数据库清单、逐库映射、真实draft/doc、各阶段计划和已接受操作证明持久保存；读取验证当前权限及有效操作者（未接管时为creator，接管后为reviewOperator）。管理员可读取待接管摘要，不能据此直接替原用户写入。创建会话不生成IMPORT写操作，不写业务草稿或DDL。`GET import-sessions?idempotencyKey=...`核对创建结果；`GET import-sessions/{sessionId}`恢复固定来源及阶段。
 
 会话读取以`sourceAvailable`明确表示冻结包能否读取。缺失或完整性校验失败时，`source=null`、`databaseCount=null`，返回具体原因及处理动作，不把未知来源伪装成空包；历史会话的单个冻结包不可用不得拖垮整个列表。原操作回执仍独立核对，已完成/已放弃事实保留。依赖冻结内容的设计、核验与导入预检继续拒绝执行；可恢复原包后重读，或在原写入结果已明确时放弃会话并重新导入。结果未知时只能核对原操作，不能通过新幂等键绕过。创建成功后的前端先保留并打开已返回会话，再刷新列表，避免列表读取异常掩盖已创建事实。
 
@@ -204,24 +217,30 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 | 阶段接口 | 请求与作用 | 状态/完成证据 |
 | --- | --- | --- |
 | POST import-sessions | uploadId、selection、targetDirectoryId、idempotencyKey | SOURCE_FROZEN；保存完整原包，不依赖后续upload TTL |
-| POST design-plans | databaseMappings、designTargets、expectedSessionRevision、expectedRevision、expectedGeneration | 逐源库显式目标，允许多对一；冻结真实draft/doc及指纹、当前资源generation与冲突 |
+| POST design-plans | databaseMappings、tableChoices、可选skippedObjectKeys、expectedSessionRevision、expectedRevision、expectedGeneration | 逐源库显式目标，允许多对一；同目标库同名表的冲突组显式选一个来源；ER按来源文件身份处理，不选择designTargets |
 | POST designs | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 原IMPORT操作stage=IMPORT_DESIGN；同事务保存共享草稿、tableDesign、workspace及阶段回执，不执行DDL/写正式metadata |
 | POST verifications | idempotencyKey | 从WAITING_PUBLICATION核验正常发布后的设计指纹、物理结构、metadata及关系；记录真实metadataId和摘要；通过为METADATA_VERIFIED，未通过继续等待 |
-| POST import-plans | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | 从固定来源及真实已核验绑定规划剩余开发工件；不把draftId充作metadataId |
+| POST import-plans | moduleBindings、resourceBindings、confirmedUpdateKeys、可选skippedObjectKeys、expectedRevision、expectedGeneration | 从固定来源及真实已核验绑定规划剩余开发工件；不把draftId充作metadataId |
 | POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容/映射/workspace及DB_APPLIED同事务，成功后会话读取派生COMPLETED |
 | POST abandon | expectedSessionRevision | 可核对原操作后ABANDONED；不撤销已写设计/用户DDL，不允许未知操作换键绕过 |
+| POST takeovers | expectedSessionRevision、reason | 项目管理员/租户管理员接管续办；保留creator与原事实，reviewOperator成为唯一有效操作者 |
+| POST source-restorations | multipart file | 仅恢复与会话冻结manifest摘要及contentDigest均相同的原包，不重新采样或改变已接受意图 |
 
-设计写入使用CONTENT/共享资源门禁，增加相关projectRevision而不制造版本恢复generation；剩余工件使用既有VERSION门禁。设计无表时仍完成全部来源库映射，可直接进入METADATA_VERIFIED；零表来源库不能隐藏。FULL与PARTIAL均冻结完整原包的数据库清单并逐源显式映射；选择数量/选中表数另计，不把“0张选中表”当作缺少来源库。多个源库汇入同一目标时按目标serviceId+规范表名检查碰撞，不能静默合并或覆盖已有不同草稿。
+设计写入使用CONTENT/共享资源门禁，增加相关projectRevision而不制造版本恢复generation；剩余工件使用既有VERSION门禁。设计无表时仍完成全部来源库映射，可直接进入METADATA_VERIFIED；零表来源库不能隐藏。FULL与PARTIAL均冻结完整原包的数据库清单并逐源显式映射。多个源库汇入同一目标时按serviceId+规范表名分组，`tableChoices:[{targetServiceId,tableName,sourceTableId}]`必须为冲突组选择一个来源；该组统一引用真实目标表，仅被选来源提供结构。已有同名共享草稿以来源覆盖，保持draftId并核对旧fingerprint；不执行DDL。
 
-新建设计文档的名称在预检阶段分配并冻结：按目标同父目录全部原生工件的文件名与扩展名、不区分大小写检查占用，重名依次使用`名称(2)`、`名称(3)`。计划的`designDocuments`及`designs[].docName`提供拟创建名称供确认预览，完成后的会话继续展示该名称与文档身份。执行通过原完整workspace增量提交并核对冻结的projectRevision/generation，不覆盖同名已有文档或其布局。冻结后发生并发占名或工作区修订变化时，原计划拒绝执行，必须重新预检；不在执行或重试中自动改名，也不改写已接受的旧计划。
+设计文档按来源文件保留名称和身份，预检检查目标同父目录的大小写折叠重名及完整目录结构。冲突报告来源文件、目标节点和目录，可正常改名、重新选择目标目录或结束会话后重建范围；不能按名称覆盖无关文档。拟写名称和目录在计划中展示并冻结。执行通过正常workspace增量提交并核对projectRevision/generation；冻结后并发占名或修订变化须重新预检，不在执行或重试中自动改名，也不改变已接受的原意图。
 
 正常表发布沿`metadata→tableDesign/共享草稿→Diff/SQL预览→明确DDL发布→物理读回/metadata同步→真实绑定`，复用当前表发布链路，不由会话自动补DDL。verifications本身只读物理结构并持久证据；不是发布命令。同键核验返回原证据，结构修复后需新核验键；后续计划/执行仍复核证据未漂移。待DDL的会话不冻结整个应用；新的项目修订进入新的阶段计划，不修改已接受操作的原冻结输入。
+
+类型转换和比较使用centit-database现有dbtype/fieldType能力。缺少比较能力时记录WARN与PARTIALLY_VERIFIED及未核验项，不冒充完整证明，也不单独阻断导入；已经证实的缺表、字段差异、权限不足或连接失败仍需处理。最终内容事务按项目、操作、领域对象的统一顺序锁定真实草稿、元数据及关系，并重新核对冻结证明和物理结构，避免设计核验后到内容落库前的漂移。
+
+`skippedObjectKeys`使用`{kind,portableKey}`精确指定对象。跳过文档与其文件节点作为同一个文件动作，不写该正文或来源映射；必要原生依赖的拥有者也须显式跳过或完成合法绑定，不能生成无效权限记录。设计阶段的跳过决定冻结并传递到内容阶段，修改时重做未接受的设计计划。完成报告明确实际scope、skippedObjects和warningCount，部分成功不能显示为全量成功。运行引用无效时保留原值并报告对象、文件和字段，不把它当作必要原生身份外键。
 
 未执行阶段计划有效期30分钟，已接受操作不依赖内存plan/upload。每次写前保存该阶段幂等键，超时先查会话nested operation及原operations接口；RUNNING/NEEDS_REVIEW或结果未知时只能核对/续原操作。预检冲突允许调整尚未接受的映射/目标并重做计划；明确放弃后可新建会话，已成功设计及物理事实保留。源码/元数据/资源授权或归属错误必须给出对应修复或重新预检入口，不将等待状态冒充完成。
 
 ## 6. 持久来源映射
 
-2026-10-28 评审说明：本节后述“另选已有 ER 文档及节点并独立确认重绑定”是当前实现，已与用户最新要求冲突；ER 文件应按可信来源文件身份导入/替换，仅内部数据库重新映射。恢复已回收目标、硬缺失身份策略及其他可能无出口的阻塞正在[逐项评审](import-blockers-review.md)，本节旧实现不再作为该 ER 交互的整改目标；新方案尚未完成实现和验收。
+2026-10-28 已确认：ER 文件按可信来源文件身份导入/替换，仅内部数据库重新映射。已回收目标按正常恢复链同ID恢复；文档与节点是一个文件动作，不独立选择或确认改绑。每个来源ER文件保留，不能因数据库多对一而合并。整改状态见[评审清单](import-blockers-review.md)，实际验证另记。
 
 表名冻结为 `F_APPLICATION_IMPORT_MAPPING`。它映射稳定项目对象，不保存三方 base、importNamespace、另建副本、后台状态或来源升级删除指令。
 
@@ -246,15 +265,15 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 每次命中还比较完整 SOURCE_KEY_JSON 元组、TARGET_KEY_JSON 元组、TARGET_PROJECT_IDENTITY、目标领域归属及回收状态；哈希命中不等于键相同。不匹配时报告孤立/冲突，不按名称找替代对象。两个 JSON 字段按真实 key 白名单写入，校验 UTF-8 字节不超过 TEXT 容量，不截断。仅在完整导入事务成功后插入/更新映射；dry-run 确定 ID 不能先留下“已导入”记录。并发首次导入由项目行锁与唯一索引共同保护。
 
-原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在原项目/领域锁内重新证明同sourceId唯一目标、原ID占用和实际目标sourceId，归属/正文/CAS漂移仍拒绝。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。TestDB/B/C在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此B/C键仍独立。
+原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在目标项目/领域锁内重新证明同sourceId唯一目标及实际目标sourceId，归属/正文/CAS漂移仍拒绝。原来源主键占用只读作定位事实，不对另一项目的来源行加写锁，避免互相导入时形成跨项目锁环；实际新目标仍有唯一键及当前读保护。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。TestDB/B/C在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此B/C键仍独立。
 
 目标身份转换后，若新来源内容与目标规范摘要一致，计划可复用。目标摘要偏离 LAST_IMPORTED_TARGET_DIGEST 或新来源与目标不同，则默认冲突；仅用户明确更新本次所选已导入对象后写入。未选对象和源包未出现对象保留。重复同一个幂等操作返回原回执，不重新更新摘要、代数或映射。
 
-旧映射目标已删除或回收时，不能把整条导入路径锁死，也不自动恢复旧对象。用户明确选择一个实际可访问的已有目标后，预览展示旧目标到新目标的关联变化，并要求独立确认重新绑定。该决定是 `REUSE`，只更新来源关联，不因此覆盖新目标正文；正文更新仍是另一项明确决定。执行时在项目及领域锁内重新核对旧目标状态、新目标归属与规范摘要，并使用原映射完整元组和操作摘要做 CAS；目标已恢复、权限变化或映射漂移均须重新预检。原映射身份与历史操作回执保留。表设计文档与工作区文件节点需同时指向本轮已确认的设计，实际节点类型及 `remoteId` 必须与文档绑定一致，不能只信候选 JSON。原生 `SOURCE_ID` 约束不因重绑定而放宽。
+普通文件的旧映射目标已回收时，预检生成同映射ID的恢复并替换动作，经正常领域恢复和workspace入口执行；硬缺失时在该身份未被其他对象占用的前提下重建原映射身份。实际外项目对象不能视为缺失。文档与文件节点共同核验fileType/remoteId，不要求用户另选或分别确认改绑。完整来源元组、当前目标归属和状态在项目及领域锁内重新核验，映射更新采用CAS；漂移须重新预检。原生SOURCE_ID与配对约束不因恢复而放宽。
 
 module/page/api/flow 的既有映射还须比较本次引用转换后的原生草稿规范摘要与真实目标草稿摘要；模块比较 CURRENT，页面/接口/流程比较 DRAFT。完整原生定义（包括正式定义）摘要继续承担原并发校验，不能与单份预期草稿混比；仅有正式定义而缺草稿时仍需确认 UPDATE 创建草稿，正式定义保持。原来源摘要和上次导入目标摘要均未漂移，不能据此略过转换结果的差异。该差异同样要求所选 typed key 的明确更新确认；共享 BOUND 表/关系继续只验证资源绑定并 REUSE，不使用草稿正文比较更新共享资源。
 
-共享服务、字典、规则、权限表达式和外部文件采用 ImportPlan/FROZEN_INPUT_JSON 中的明确绑定列表，执行前重新校验目标租户、类型、授权、能力与摘要；不把它们混进项目对象无类型主键表。执行只更新本项目引用，不默认创建或覆盖共享资源。一期不新建通用资源映射表。
+共享服务、字典、规则、权限表达式和外部文件采用 ImportPlan/FROZEN_INPUT_JSON 中的明确绑定列表，执行前重新校验目标租户、类型、授权与并发摘要；不混入项目对象无类型主键表。字典、规则、公式按已确认规则以来源覆盖所选目标，必须具备实际资源修改权限并报告共享影响。服务连接及外部文件不套用覆盖规则。不新建通用资源映射表。
 
 新映射只由当前原生格式合法包的成功导入事务产生。适用原生sourceId参与上述定位并保存，不作为旧格式、旧codec或旧映射的读取兜底。workspace archiveSources、旧来源包及旧应用版本不迁入新映射，不重放来源控制记录；删除旧算法时备份并保留真实业务正文和既有用户数据。TableStruct导出补值和允许CREATE的来源追溯不改变全局表授权与CREATED/BOUND保护，正式/共享资源仍只按明确绑定REUSE。
 

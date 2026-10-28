@@ -1,10 +1,42 @@
 # 应用与版本验证
 
+## 2026-10-28 版本表标识列扩容
+
+按用户要求，仅将 `f_application_version`、`f_application_version_operation` 的 `PROJECT_IDENTITY` 和 `OPERATION_ID` 四列从 `CHAR(22)` 扩为 `CHAR(32)`，同步实体注解和建表定义，UUID22 生成及业务校验不变。公司默认数据库已执行 `20261028_application_version_identity_length.sql`；回读四列长度均为32，版本表1行、操作表10行的数据摘要与执行前一致。其他列、索引、空值约束和校验含义未改变；MySQL 重建操作表时将操作类型 CHECK 的字符串字符集标注归一为列原有的 ascii，不改变允许值。
+
+调整后 `ApplicationVersionOperationH2Test`、`ProjectReleaseManagerH2Test` 合计17项通过，版本结构核验脚本44项断言通过。此定向回归与下方整改验收分别记录，不重复累计。
+
 历史验收分为workspace组织P0–P7与原生版本S01–S15，分母和时间窗口分开。workspace组织的开发库切换、真实MySQL附件/来源/引用/回收往返已有证据，不能扩成所有角色和所有生产环境已验收。
 
-## 2026-10-28 辅助需求边界与全量交换验收
+## 2026-10-28 已批准阻塞整改与全量验收
 
-当前进度更新：按用户要求暂停继续实现、部署和内容导入，先逐项评审[完整阻塞清单](import-blockers-review.md)。最新 FULL 会话 `R40g1ZYOSYSG13CoRyOvvg` 已准备设计并核验三表/42列，目标 revision 15→16、generation 仍3；内容导入未执行。用户最新明确 ER 文件应按来源文件身份导入，只有内部数据库需要映射，现有文档/节点重绑定方案与此冲突，不能以该旧方案的测试通过代表新要求已实现。内置 public 分类修复及诊断展示已有部分源码，尚未完成本轮测试和部署；下文测试数字不覆盖它们。
+用户已确认[65项评审清单](import-blockers-review.md)，授权继续整改和 TestOnt02 → TestImport01 全量验收。旧规则的拒绝断言和仅验证旧规则的测试已移除；有效场景改为验证来源覆盖、原值保留与非阻断报告、明确跳过、真实身份及并发保护。ER设计目标选择器和自动重名后缀已删除，文件按可信来源身份处理。本轮不新增表或迁移；以后新增表须先讨论。
+
+本轮前端专项结果：导入/工作台55项、宿主/登录69项、Web Locks11项通过；WorkspaceHost定向31项通过（52项未选，不计通过）；applications登录核验2项通过（74项未选）。editor-core/editor-ui/app-settings/preview/locode-shell五包类型检查通过，机器命令合同70正向与94拒绝断言通过。frozen依赖安装及schema、Node core/runtime/web-api、preview、applications构建完成；首次applications遗漏新登录状态的活动调用方，修复后重跑两UI构建成功。
+
+后台定向回归最终414项中411通过、3跳过、0失败/错误。整组首次最后一轮发现新测试复制JSON丢失必需的null字段，修正夹具后仅重跑受影响ProjectImportPlanManagerTest（13项通过）；其余组的成功报告保留，不重复累加。3个跳过仍为Windows符号链接特权不足，不计通过。新增真实多连接H2测试验证service→association统一锁序及过期共享资源写入明确退出；DDL独立executionId阻止迟到事务回调覆盖核实结果或新执行。归档测试临时根为`D:/projects/RunData/locodeHome/temp/import-review-20261028`。
+
+后台复现：`mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=ApplicationVersionOperation*Test,ProjectVersionArtifactManagerTest,ProjectArchiveIOTest,MetadataPublishReceiptTest,MetadataLayersH2Test,TableDesignDocumentWriteGuardTest,WorkspaceDocumentModuleH2Test,ProjectImport*Test,ProjectGitManagerTest,ProjectGitSyncManagerTest,ProjectReleaseManagerH2Test,ProjectRestoreManagerTest -Dsurefire.failIfNoSpecifiedTests=false -B`。部署和全量业务结果另记，打包跳过测试不作为测试证据。
+
+部署前已在后台停止时取得独立只读基线：源revision=1390/generation=0，目标revision=16/generation=3；两端实际业务库各3表42列，源6行、目标0行。正式/运行态及workspace摘要分别留存，最终导入后使用相同探针比较。基线不等于导入成功。
+
+本轮真实FULL验收已通过：
+
+- 新导出ZIP为112对象、71文件、1来源数据库；源revision=1390，scope=FULL。ZIP CRC及71份文件长度/SHA256均通过，ZIP SHA256=`957dab54aa3c18ade2b2ea3e290a5b97459631d8cb11800c92a9f2abbd7bb34e`。
+- 会话`BDgvf6pFSE6HGbg75VG0Fg`按`TestOnt02:H2 → TestImport01:H2`映射。设计操作`WeyIb70ATTucDdRSyawdpA`成功；已有共享草稿按源覆盖，回收ER在原映射docId `8u8bz7zST2aX9X4f8vnjxw`恢复替换，未重新选择ER目标、未合并无关文档、未执行DDL。
+- 三表字段与元数据核验通过，现有比较能力以外的检查约束、触发器及运行行为明确记为PARTIALLY_VERIFIED。该提示不冒充全部能力通过，也不阻断内容导入。
+- 内容操作`d3wDdbGnQPiBe6gN9vU2Mg`持久状态为IMPORT/SUCCEEDED/COMPLETED、dbApplied=true、scope=FULL、skippedObjects=0、warningCount=2。结果为新增95、更新0、复用10、保留目标7；会话界面由成功操作派生“导入完成”。原回执核对及干净工作区重载完成，没有重放导入。
+- 源项目revision/generation仍1390/0，全部开发态、正式九组、运行态十组及补充摘要未变。目标revision16→17（设计）→18（内容）、generation3→4；页面草稿1→9、接口草稿3→12、流程0为2→4。实际来源映射核对8页面、10接口、3流程；9接口/2流程新增，其余按已有身份复用。目标正式九组、运行态十组摘要全部不变。
+- 两个接口的原生与编辑器镜像`optParams.flowVersion`均实际保留为1，只产生两条非阻断运行提示；没有改成latest或伪造正式流程版本。
+- 完成后短暂停止已核实的后台进程取得独立H2只读after，再恢复同一制品。两端物理before/after逐项完全相同：各3表42列，源6业务行/15索引，目标0业务行/3索引；表、列、主外键、索引和业务行SHA256均未变化。本轮已补齐早期因90020占用而缺失的物理证明。
+- 公司默认后台及5173、8890、3100正常启动；后台与两个前端`/apis/locode`代理loginConfig为HTTP200/code0，Node health为HTTP200，浏览器自动恢复登录。未启动timed-task-agent/8081或IM/5180。首次真实启动发现新增校验器的循环装配，采用既有延迟注入模式修正并重打包；没有开启全局循环依赖许可。
+- 现场补齐ER独立文件预览、表草稿处理说明和“继续导入”文案；最新面板17项及app-settings/preview类型检查通过（包含已有场景，不与前述55项累加）。随后仅重新构建preview，20,424模块、2分6秒成功，生产dist已含这些最终展示修复。最终健康复核8080/5173/8890登录配置均code0、3100 health为HTTP200。
+
+私有验收证据位于`C:/Users/codef/AppData/Local/Temp/locode-full-import-readonly-20261028/approved-review-acceptance/`，以`before-index.json`列出的六份文件为before权威；`full-export.json`、`session-final-readback.json`、`platform-comparison.json`、`physical-comparison.json`及`import-success.jpg`记录本轮结果。目录中未被索引的早期失败/错误范围探针不计证据。真实验收不扩称所有角色、多库组合或所有方言已覆盖；这些组合分别由专项测试或后续验收说明。
+
+## 2026-10-28 辅助需求边界与旧实现验证记录
+
+以下是评审前的独立验证窗口，不是现行整改的通过证明。当时 FULL 会话 `R40g1ZYOSYSG13CoRyOvvg` 已准备设计并核验三表/42列，目标revision 15→16、generation仍3，内容未执行。用户随后确认ER按来源文件身份导入、仅内部数据库映射；旧文档/节点重绑定方案及相应测试已被替换，不再作为现行合同。
 
 本轮来源固定为 `TestOnt02`，目标固定为 `TestImport01`。流程启动运行合同保持不变：`optParams.flowVersion` 省略/null 时使用最新，显式值用于启动该版本。交换不匹配该运行版本，不自动清空或改为 latest；导入预检仅作非阻断提示。流程实体仍导入 0，目标缺少指定运行版本时由开发人员在导入后处理。
 

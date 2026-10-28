@@ -165,9 +165,13 @@ import {
 type LocodeAdminCommandHandler = (payload?: unknown) => unknown | Promise<unknown>;
 
 export interface LocodeAdminCommandBindingsInput {
-  reloadWorkspace?: ((beforeReload: () => void) => Promise<void>) | undefined;
+  reloadWorkspace?: ((beforeReload: () => void | Promise<void>) => Promise<void>) | undefined;
   withProjectReplacement?:
-    | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
+    | ((
+        generation: string,
+        action: () => Promise<unknown>,
+        options?: { signal?: AbortSignal | undefined },
+      ) => Promise<unknown>)
     | undefined;
   locodeDatabaseApiClient?: LocodeApiClient | undefined;
   locodeDatabaseApi?: LocodeDatabaseResourceApi | undefined;

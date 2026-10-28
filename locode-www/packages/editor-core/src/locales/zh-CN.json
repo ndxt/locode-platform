@@ -46,5 +46,7 @@
   "alias.tasksRemain": "本地副本仍有同步任务，请先处理同步任务。",
   "alias.conflictsRemain": "本地副本仍有其他冲突，请先处理相关冲突。",
   "alias.stateChanged": "本地副本同步状态已变化，请刷新后重试。",
-  "alias.archiveMismatch": "本地副本已存在不同的归档记录，请刷新后重试。"
+  "alias.archiveMismatch": "本地副本已存在不同的归档记录，请刷新后重试。",
+  "maintenance.lockWaitTimeout": "等待工作区锁超过30秒，请核对占用任务后重试；本次写入尚未开始",
+  "maintenance.lockWaitCancelled": "已取消尚未开始的工作区锁等待"
 }

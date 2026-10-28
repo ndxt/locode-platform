@@ -3,6 +3,7 @@ package net.locode.platform.application.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 
@@ -14,6 +15,17 @@ public final class ProjectMetadataDraftProjection {
 
     public static TableStruct draft(JSONObject nativeMetaTableBody, String targetServiceId,
                                     String targetDraftId, String sourceId) {
+        return draft(nativeMetaTableBody, targetServiceId, targetDraftId, sourceId, false);
+    }
+
+    /** Import preserves unknown native types as editable source facts; publication owns executable DDL validation. */
+    public static TableStruct draftForImport(JSONObject nativeMetaTableBody, String targetServiceId,
+                                             String targetDraftId, String sourceId) {
+        return draft(nativeMetaTableBody, targetServiceId, targetDraftId, sourceId, true);
+    }
+
+    private static TableStruct draft(JSONObject nativeMetaTableBody, String targetServiceId,
+                                      String targetDraftId, String sourceId, boolean preserveUnknownTypes) {
         if (nativeMetaTableBody == null || targetServiceId == null || targetServiceId.isBlank()
                 || targetDraftId == null || targetDraftId.isBlank()) throw new IllegalArgumentException("Metadata and target draft identity are required");
         MetaTable metadata = JSON.parseObject(nativeMetaTableBody.toJSONString()).toJavaObject(MetaTable.class);
@@ -36,7 +48,13 @@ public final class ProjectMetadataDraftProjection {
             for (String field : List.of("tableId", "sourceId", "lastUpdator", "lastUpdateTime")) column.remove(field);
         }
         draft.normalizeIdentifiersToUppercase();
-        draft.normalizeFieldTypes();
+        if (!preserveUnknownTypes) draft.normalizeFieldTypes();
+        else if (columns != null) for (Object value : columns) {
+            JSONObject column = (JSONObject) value; String type = column.getString("fieldType");
+            String semantic = FieldType.normalizeFieldType(type == null ? column.getString("columnType") : type);
+            String supported = FieldType.getAllTypeMap().keySet().stream().filter(key -> key.equalsIgnoreCase(semantic)).findFirst().orElse(null);
+            if (supported != null) column.put("fieldType", supported);
+        }
         return draft;
     }
 

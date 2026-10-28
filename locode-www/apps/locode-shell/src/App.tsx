@@ -14,6 +14,7 @@ import {
 } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
 import { useLocodeAuth, resolveLocodeUserAvatarUrl } from './locode/auth';
+import { LocodeAuthUnavailable } from './locode/LocodeAuthUnavailable';
 
 function openLoginPage(): void {
   const redirect = `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -71,6 +72,15 @@ export function App() {
         ? (documentsAuth.state.loginInfo?.topUnit ?? documentsContext.bootstrapTopUnit)
         : documentsContext.bootstrapTopUnit;
 
+    if (documentsAuth.state.status === 'unavailable')
+      return (
+        <LocodeAuthUnavailable
+          error={documentsAuth.state.error}
+          onRetry={() => {
+            void documentsAuth.refreshSession();
+          }}
+        />
+      );
     return (
       <DocumentsShell
         status={documentsAuth.state.status}

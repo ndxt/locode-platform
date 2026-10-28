@@ -93,14 +93,26 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
                 .distinct().sorted(Comparator.comparing(TypedKey::kind).thenComparing(TypedKey::keyJson)).toList();
         Set<String> serviceIds = new java.util.TreeSet<>(); targets.stream().filter(key -> "service".equals(key.kind())).forEach(key -> serviceIds.add(key.key().getString("serviceId")));
         boolean usesTables = targets.stream().anyMatch(key -> Set.of("table", "relation").contains(key.kind()));
+        String associationSql = null; Object[] associationParameters = null; Set<String> discoveredAssociations = new TreeSet<>();
         if (usesTables || !serviceIds.isEmpty()) {
             List<Object> parameters = new ArrayList<>(List.of(actual.getApplicationId(), actual.getTopUnit()));
             String sql = "select * from F_APPLICATION_RESOURCES where APPLICATION_ID=? and TOP_UNIT=? and RESOURCE_TYPE='1'";
             if (!usesTables) { sql += " and RESOURCE_ID in (" + placeholders(serviceIds.size()) + ")"; parameters.addAll(serviceIds); }
-            for (ApplicationResources row : safe(resources.listObjectsBySql(sql + " order by RESOURCE_ID for update", parameters.toArray()))) serviceIds.add(row.getResourceId());
+            associationSql = sql; associationParameters = parameters.toArray();
+            // The App is already locked. Discover candidates without locking association rows:
+            // shared resource writers acquire service -> association even with a stale empty App set.
+            for (ApplicationResources row : safe(resources.listObjectsBySql(sql + " order by RESOURCE_ID", associationParameters))) discoveredAssociations.add(row.getResourceId());
+            serviceIds.addAll(discoveredAssociations);
         }
         // Every importer locks the same related platform tables/PK ranges in this order.
         if (!serviceIds.isEmpty()) services.listObjectsBySql("select SERVICE_ID,TOP_UNIT,SERVICE_NAME,SERVICE_TYPE,SERVICE_DESC from F_DATA_SERVICE where SERVICE_ID in (" + placeholders(serviceIds.size()) + ") order by SERVICE_ID for update", serviceIds.toArray());
+        if (associationSql != null) {
+            Set<String> lockedAssociations = new TreeSet<>();
+            for (ApplicationResources row : safe(resources.listObjectsBySql(associationSql + " order by RESOURCE_ID for update", associationParameters))) lockedAssociations.add(row.getResourceId());
+            // A stale repeatable-read discovery may not introduce another service lock after associations.
+            // Current binding/access proofs below still verify the actual tenant, service type and R/W grant.
+            if (!lockedAssociations.equals(discoveredAssociations)) throw invalid();
+        }
         for (String kind : List.of("catalog", "rule", "formula")) {
             Set<String> ids = new java.util.TreeSet<>(); targets.stream().filter(key -> kind.equals(key.kind())).forEach(key -> ids.add(key.key().getString(FIELDS.get(kind))));
             if (ids.isEmpty()) continue; BaseDaoImpl<?, ?> dao = dao(kind); String column = column(kind);
@@ -184,14 +196,22 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
                 Object row = nativeRows.get(matched.get(0)); if (row == null) continue;
                 JSONObject body = portable(kind, row, catalogRows.getOrDefault(requested, List.of()));
                 boolean authorized = authorized(application, kind, row, authorizedServices);
-                boolean compatible = source != null && compatible(kind, source, body, application);
+                boolean overwrite = Set.of("catalog", "rule", "formula").contains(kind) && "W".equals(binding.requiredAccess());
+                boolean compatible = source != null && (overwrite || compatible(kind, source, body, application));
                 if ("service".equals(kind) && requiredServiceTypes.getOrDefault(binding.source(), Set.of()).stream().anyMatch(type -> !type.equals(body.getString("serviceType")))) compatible = false;
-                String access = "service".equals(kind) ? authorizedServices.getOrDefault(requested, "R") : "R";
+                String access = "service".equals(kind) ? authorizedServices.getOrDefault(requested, "R")
+                        : writableResource(kind, body, user) ? "W" : "R";
                 result.put(binding.source(), new BindingProof(TypedKey.of(kind, JSONObject.of(field, body.get(field))), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
                         authorized, fits, compatible, true, false, ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(body)), access));
             }
         }
         return Map.copyOf(result);
+    }
+
+    private static boolean writableResource(String kind, JSONObject target, UserInfo user) {
+        if (!Set.of("catalog", "rule", "formula").contains(kind) || user == null || user.getUserCode() == null) return false;
+        try { SecurityMetadata.assertResourceAdmin(target.getString("topUnit"), user.getUserCode()); return true; }
+        catch (ObjectException denied) { return false; }
     }
 
     private static boolean projectCompatible(ApplicationInfo application, Binding binding, List<ProjectImportDefinition> sources,
@@ -244,7 +264,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         Binding artifact = sourceBindings.get(TypedKey.of(kind, JSONObject.of(field, remoteId)));
         if (artifact == null) return false;
         if ("NEW".equals(binding.mode())) return true;
-        if (!target.existing() || target.deleted() || target.definitions().size() != 1) return false;
+        if (!target.existing() || target.definitions().size() != 1) return false;
         JSONObject actual = target.definitions().get(0).body();
         return "file".equals(actual.getString("type")) && fileType.equals(actual.getString("fileType"))
                 && artifact.target().key().getString(field).equals(actual.getString("remoteId"));

@@ -166,3 +166,13 @@ Diff 链路全部为**登录态只读 GET** 请求：
 - "操作已成功，但刷新失败：xxx" = 发布成功后的自动刷新（本链路）失败，此时点一次 Diff 按钮即可补齐状态。
 
 排障见 [运行监控与故障定位](../../operations/Description/monitoring.md)；历史失败与修复来源可由Git b9177d40d原metadata/process目录恢复。
+
+### 中断发布回执核对
+
+发布尝试继续使用现有 `F_TABLE_PUBLISH_LOG`，不新建控制表。`GET /res/table/publish/attempts/{tableId}`独立读取尚需核对的回执，即使普通发布预览因元数据漂移失败也可访问。返回attemptId、状态、receiptFingerprint和所属表。
+
+`POST /res/table/publish/{tableId}/attempts/{attemptId}/reconciliation`接收`{receiptFingerprint}`和正常的`X-Project-Generations`。服务端先核实际资源权限，按项目/资源统一顺序加锁，再锁对应回执并比较指纹，只读当前物理结构。成功核对后保存reconciled、原状态、核对人及实际摘要；不会执行DDL、同步元数据或宣称发布成功。实际结构与元数据不符时返回`SYNC_METADATA_AND_PREVIEW`，否则返回`PREVIEW_PUBLISH`，用户仍须重新预览并决定发布。数据库不可读或回执已变化时保留原事实，修正后重读；相同确认可幂等重读。
+
+发布与核对平台事务上限90秒，独立回执事务30秒，DDL语句设置60秒JDBC查询超时。数据库/驱动的实际中止行为仍以回读结果为准：超时不等于DDL没有执行，不自动重放旧SQL。
+
+每次实际发布在既有回执JSON中保存独立`executionId`。事务完成回调锁定回执后，只能完成仍为running且executionId相同的执行；旧回调不能覆盖已核对结果，也不能覆盖相同预览指纹下的新执行。该隔离使用现有表和JSON字段，不新增表或迁移。

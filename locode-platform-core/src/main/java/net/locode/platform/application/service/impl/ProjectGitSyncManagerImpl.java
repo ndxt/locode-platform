@@ -108,9 +108,10 @@ public class ProjectGitSyncManagerImpl implements ProjectGitSyncManager {
         ApplicationInfo app = app(appId, user); assertFrozen(app, plan.facts(), true);
         return repositories.withRepositoryLock(app, () -> {
             assertFrozen(app(appId, user), plan.facts(), true);
+            JSONObject input = copy(plan.facts()); input.put("tracking", JSONObject.of("kind", "sync", "command", copy(command)));
             OperationBeginResult begin = operations.begin(appId, ApplicationVersionOperation.Type.GIT_SYNC,
                     command.getString("idempotencyKey"), fingerprint, command.getString("expectedRevision"),
-                    command.getString("expectedGeneration"), copy(plan.facts()), user);
+                    command.getString("expectedGeneration"), input, user);
             return begin.created() ? run(appId, begin.operation(), user) : operations.getOperation(appId, begin.operation().getOperationId(), user);
         });
     }

@@ -67,7 +67,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             BindingProof proof = proofs == null ? null : proofs.get(binding.source());
             boolean valid = proof != null && binding.target().equals(proof.target()) && proof.authorized() && proof.keyCapacityVerified()
                     && proof.compatible() && proof.existing() != "NEW".equals(binding.mode())
-                    && !proof.deleted() && application.getTopUnit().equals(proof.topUnit())
+                    && (!proof.deleted() || "EXISTING".equals(binding.mode()) && "W".equals(binding.requiredAccess())
+                        && ProjectImportIdentityResolver.ordinaryFile(binding.source().kind())) && application.getTopUnit().equals(proof.topUnit())
                     && application.getApplicationId().equals(proof.applicationId()) && application.getProjectIdentity().equals(proof.projectIdentity())
                     && proof.allowedAccess() != null && Set.of("R", "W").contains(proof.allowedAccess())
                     && (!"W".equals(binding.requiredAccess()) || "W".equals(proof.allowedAccess()))
@@ -100,6 +101,21 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                 diagnostic(diagnostics, "binding_missing", source, "$", "ERROR"); continue;
             }
             if (RESOURCE_KINDS.contains(source.kind()) || "external-file".equals(source.kind())) {
+                if (Set.of("catalog", "rule", "formula").contains(source.kind()) && "W".equals(own.requiredAccess())) {
+                    JSONObject resource = definition.body();
+                    if (source.key().entrySet().stream().anyMatch(entry -> !entry.getValue().equals(resource.get(entry.getKey())))) {
+                        diagnostic(diagnostics, "source_identity_invalid", source, "$", "ERROR"); continue;
+                    }
+                    own.target().key().forEach(resource::put);
+                    for (String field : NONPORTABLE) resource.remove(field);
+                    String type = nativeType(source.kind(), definition.state(), resource);
+                    try {
+                        JSON.parseObject(resource.toJSONString(), Class.forName(type));
+                        converted.add(new ConvertedDefinition(source, own.target(), definition.state(), definition.version(), "RESOURCE_OVERWRITE", type,
+                                new String(ProjectArchiveSupport.canonicalBytes(resource), StandardCharsets.UTF_8)));
+                    } catch (RuntimeException | ClassNotFoundException error) { diagnostic(diagnostics, "native_adapter_uncovered", source, "$", "ERROR"); }
+                    continue;
+                }
                 diagnostic(diagnostics, "external_preserved", source, "$", "INFO"); continue;
             }
             if ("role".equals(source.kind()) && source.key().size() == 1 && !"S".equals(definition.body().getString("roleType"))) {
@@ -120,18 +136,21 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             boolean failed = false;
             for (Object value : extractedDiagnostics) {
                 JSONObject entry = (JSONObject) value;
-                // Only this runtime advisory is non-blocking. Unknown rewrite paths always fail closed.
+                // Unresolved runtime configuration remains an editable draft; native ownership is still proved below.
                 boolean advisory = "import.reference.flow_start_version_preserved".equals(entry.getString("code"))
-                        && "WARN".equals(entry.getString("severity"));
+                        && "WARN".equals(entry.getString("severity")) || deferredRuntimeReference(definition, entry.getString("referencePath"));
                 String severity = advisory ? "WARN" : "ERROR";
                 if (!advisory) failed = true;
-                diagnostics.add(new Diagnostic(entry.getString("code"), severity, source, entry.getString("referencePath"), entry.getString("message")));
+                diagnostics.add(new Diagnostic(entry.getString("code"), severity, source, entry.getString("referencePath"),
+                        advisory && !"import.reference.flow_start_version_preserved".equals(entry.getString("code")) ? I18nSupport.getMessage("import.reference.reference_preserved") : entry.getString("message")));
             }
             Set<String> rewrittenLists = new HashSet<>();
             for (SnapshotReference reference : references) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); Binding target = index.get(key);
                 if (target == null || !verified.contains(key)) {
-                    diagnostic(diagnostics, "dependency_unbound", source, reference.path(), "ERROR"); failed = true; continue;
+                    boolean deferred = deferredRuntimeReference(definition, reference.path());
+                    diagnostic(diagnostics, "dependency_unbound", source, reference.path(), deferred ? "WARN" : "ERROR");
+                    failed |= !deferred; continue;
                 }
                 String access = ProjectSnapshotReferences.requiredResourceAccess(snapshot, reference);
                 if ("W".equals(access) && !"W".equals(proofs.get(key).allowedAccess())) {
@@ -148,7 +167,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                         if (rewrittenLists.add(reference.path())) rewriteDeclaredCsv(body, definition.body(), reference.path(), references, index, verified);
                     } else ProjectImportDeclaredPath.replace(body, reference.path(), original, replacement);
                 } catch (IllegalArgumentException error) {
-                    diagnostic(diagnostics, "path_uncovered", source, reference.path(), "ERROR"); failed = true;
+                    boolean deferred = deferredRuntimeReference(definition, reference.path());
+                    diagnostic(diagnostics, "path_uncovered", source, reference.path(), deferred ? "WARN" : "ERROR"); failed |= !deferred;
                 }
             }
             try {
@@ -176,6 +196,22 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             }
         }
         return new Preflight(diagnostics.stream().noneMatch(item -> "ERROR".equals(item.severity())), converted, diagnostics);
+    }
+
+    /** Only draft runtime JSON can remain unresolved; native ownership and persisted authorization tuples cannot. */
+    static boolean deferredRuntimeReference(ProjectImportDefinition definition, String path) {
+        if (definition == null || path == null) return false;
+        if ("$.schemaProps.gatewayEditorDocument.id".equals(path)) return false;
+        if (path.matches(".*\\.(nodes|edges|transitions|nodeList|transList)(\\[\\d+])?$")) return false;
+        String kind = definition.sourceKey().kind();
+        if ("table".equals(kind) && "FORMAL_BASELINE".equals(definition.state())) return !"$.serviceId".equals(path);
+        if ("page".equals(kind)) return path.startsWith("$.pageDefinition.") || path.startsWith("$.appPageDefinition.") || path.startsWith("$.dataStructure.");
+        if ("api".equals(kind)) return path.startsWith("$.dataOptDescJson.") || path.startsWith("$.schemaProps.") || path.startsWith("$.extProps.job.");
+        if ("flow".equals(kind)) return "$.expireCallApi".equals(path) || path.startsWith("$.flowJsonDesc.") || path.startsWith("$.nodeList[") || path.startsWith("$.transList[");
+        if ("flow-stage".equals(kind)) return "$.expireCallApi".equals(path);
+        if ("flow-role".equals(kind)) return "$.formulaCode".equals(path);
+        if ("module".equals(kind)) return "$.pageCode".equals(path) || path.startsWith("$.moduleConfig");
+        return "document".equals(kind) && !"tableDesign".equals(definition.body().getString("docType")) && path.startsWith("$.docContent.");
     }
 
     private static void identity(JSONObject body, TypedKey source, TypedKey target, ApplicationInfo application, List<SnapshotReference> references) {
@@ -271,6 +307,9 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             case "flow-variable" -> root + "workflow.po.FlowVariableDefine";
             case "i18n" -> root + "resource.po.I18nMessage";
             case "resource-binding" -> root + "application.po.ApplicationResources";
+            case "catalog" -> root + "resource.po.DataCatalog";
+            case "rule" -> root + "resource.po.DataCheckRule";
+            case "formula" -> root + "resource.po.RoleFormula";
             case "directory", "file-node" -> JSONObject.class.getName();
             default -> throw new IllegalArgumentException("Native import adapter is unavailable");
         };
@@ -298,7 +337,8 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
         ProjectImportDeclaredPath.replace(body, path, text, String.join(",", entries));
     }
     private static void diagnostic(List<Diagnostic> target, String code, TypedKey source, String path, String severity) {
-        target.add(new Diagnostic("import.reference." + code, severity, source, path, I18nSupport.getMessage("import.reference." + code)));
+        target.add(new Diagnostic("import.reference." + code, severity, source, path,
+                I18nSupport.getMessage("WARN".equals(severity) && Set.of("dependency_unbound", "path_uncovered").contains(code) ? "import.reference.reference_preserved" : "import.reference." + code)));
     }
     private static ObjectException invalid(String code) {
         return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_reference." + code));

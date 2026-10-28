@@ -247,6 +247,8 @@ class ProjectImportConvertedContentPlanTest {
         ProjectImportPlanManagerImpl manager = new ProjectImportPlanManagerImpl();
         ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "exchange", exchange); ReflectionTestUtils.setField(manager, "snapshots", snapshots);
         ReflectionTestUtils.setField(manager, "mappings", mappings); ReflectionTestUtils.setField(manager, "targets", targets); ReflectionTestUtils.setField(manager, "verifier", verifier); ReflectionTestUtils.setField(manager, "references", references);
+        ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "modules", Mockito.mock(net.locode.platform.application.dao.ModuleInfoDao.class)); ReflectionTestUtils.setField(identities, "targets", targets); ReflectionTestUtils.setField(manager, "identities", identities);
+        ReflectionTestUtils.setField(manager, "workspace", Mockito.mock(net.locode.platform.application.service.WorkspaceSyncManager.class));
         return new Fixture(manager, mappings, archive, targetApp, user, prior, convertedDefinitions, nativeTargets, actualDigests);
     }
 

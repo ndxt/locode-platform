@@ -8,4 +8,5 @@ import java.io.IOException;
 public interface ProjectVersionArtifactManager {
     String write(String operationId, String kind, ProjectArchivePackage archive) throws IOException;
     ProjectArchivePackage read(String relativeKey, String expectedDigest) throws IOException;
+    void restoreSameArchive(String relativeKey, String expectedDigest, ProjectArchivePackage archive) throws IOException;
 }

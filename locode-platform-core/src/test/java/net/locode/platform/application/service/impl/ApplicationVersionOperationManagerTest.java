@@ -364,6 +364,85 @@ class ApplicationVersionOperationManagerTest {
     }
 
     @Test
+    void missingRequestIsDurablyFencedAndAnAcceptedRequestIsNeverCalledNotAccepted() {
+        JSONObject tracking = JSONObject.of("kind", "import", "command", JSONObject.of("planId", "ABCDEFGHIJKLMNOPQRSTUV",
+                "fingerprint", fingerprint, "idempotencyKey", "lost-response", "expectedRevision", "9007199254740993", "expectedGeneration", "7"));
+        JSONObject resolved = manager.resolveUnaccepted(app.getApplicationId(), tracking, user);
+        Assertions.assertEquals("NOT_ACCEPTED", resolved.getString("resolution"));
+        Assertions.assertEquals("ABANDONED", resolved.getJSONObject("operation").getString("state"));
+        Assertions.assertEquals(resolved, manager.resolveUnaccepted(app.getApplicationId(), tracking, user));
+        Assertions.assertThrows(ObjectException.class, () -> begin(ApplicationVersionOperation.Type.IMPORT, "lost-response"));
+        Assertions.assertEquals(1, stored.size());
+        begin(ApplicationVersionOperation.Type.IMPORT, "accepted-response");
+        tracking.getJSONObject("command").put("idempotencyKey", "accepted-response");
+        JSONObject existing = manager.resolveUnaccepted(app.getApplicationId(), tracking, user);
+        Assertions.assertEquals("EXISTING", existing.getString("resolution"));
+        Assertions.assertEquals("RUNNING", existing.getJSONObject("operation").getString("state"));
+        Assertions.assertEquals(2, stored.size());
+    }
+
+    @Test
+    void reconciliationFencesUnappliedWorkerAndCompletesOnlyAnAtomicDatabaseReceipt() {
+        String unapplied = ready(ApplicationVersionOperation.Type.IMPORT, "unapplied").getOperationId();
+        JSONObject command = JSONObject.of("expectedState", "RUNNING", "expectedPhase", "ARTIFACT_READY");
+        JSONObject result = manager.reconcile(app.getApplicationId(), unapplied, command, user);
+        Assertions.assertEquals("FAILED", result.getString("state"));
+        Assertions.assertFalse(result.getBooleanValue("dbApplied"));
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        Assertions.assertEquals("FAILED", manager.getForUpdate(app.getApplicationId(), unapplied, user).getOperationState());
+        JSONObject receipt = JSONObject.of("changed", true, "appliedRevision", "9007199254740994", "appliedGeneration", "8");
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordDbApplied(app.getApplicationId(), unapplied,
+                ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), receipt, user));
+        String applied = ready(ApplicationVersionOperation.Type.IMPORT, "applied").getOperationId();
+        manager.recordDbApplied(app.getApplicationId(), applied, ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), receipt, user);
+        byte[] originalReceipt = net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(stored.get(applied).getResultJson());
+        result = manager.reconcile(app.getApplicationId(), applied, JSONObject.of("expectedState", "RUNNING", "expectedPhase", "DB_APPLIED"), user);
+        Assertions.assertEquals("SUCCEEDED", result.getString("state")); Assertions.assertTrue(result.getBooleanValue("dbApplied"));
+        Assertions.assertArrayEquals(originalReceipt, net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(stored.get(applied).getResultJson()));
+        Assertions.assertEquals(9007199254740993L, app.getProjectRevision());
+    }
+
+    @Test
+    void takeoverRetainsCreatorRequiresManagerAndFencesOldOperator() {
+        String id = ready(ApplicationVersionOperation.Type.IMPORT, "takeover").getOperationId();
+        UserInfo reviewer = new UserInfo(); reviewer.setUserCode("reviewer");
+        JSONObject command = JSONObject.of("expectedState", "RUNNING", "expectedPhase", "ARTIFACT_READY", "reason", "Original operator unavailable");
+        Assertions.assertThrows(ObjectException.class, () -> manager.takeOver(app.getApplicationId(), id, command, reviewer));
+        security.when(() -> SecurityMetadata.isTenantAdmin(app.getTopUnit(), reviewer.getUserCode())).thenReturn(true);
+        manager.takeOver(app.getApplicationId(), id, command, reviewer);
+        Assertions.assertEquals(user.getUserCode(), stored.get(id).getCreator());
+        Assertions.assertEquals(reviewer.getUserCode(), stored.get(id).getCheckpointJson().getString("reviewOperator"));
+        Assertions.assertThrows(ObjectException.class, () -> manager.getInternal(app.getApplicationId(), id, user));
+        Assertions.assertEquals(id, manager.getInternal(app.getApplicationId(), id, reviewer).getOperationId());
+        Assertions.assertThrows(ObjectException.class, () -> manager.recordPhase(app.getApplicationId(), id,
+                ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.ARTIFACT_READY, new JSONObject(), null, null, null, user));
+        app.setProjectIdentity("ZYXWVUTSRQPONMLKJIHGFE");
+        Assertions.assertThrows(ObjectException.class, () -> manager.takeOver(app.getApplicationId(), id, command, reviewer));
+    }
+
+    @Test
+    void trackingResetIsAdminOnlyIdempotentAndStopsWhenServerWorkIsUncertain() {
+        var gate = Mockito.mock(net.locode.platform.application.service.ProjectWriteGateManager.class);
+        ReflectionTestUtils.setField(manager, "writeGate", gate);
+        JSONObject command = JSONObject.of("expectedRevision", "9007199254740993", "expectedGeneration", "7",
+                "idempotencyKey", "reset-corrupt-tracking", "evidenceDigest", digest, "reason", "Local tracking bytes are corrupt");
+        Assertions.assertThrows(ObjectException.class, () -> manager.resetTracking(app.getApplicationId(), command, user));
+        security.when(() -> SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode())).thenReturn(true);
+        Mockito.when(operations.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(java.util.List.of(new ApplicationVersionOperation()));
+        Assertions.assertThrows(ObjectException.class, () -> manager.resetTracking(app.getApplicationId(), command, user));
+        Mockito.verifyNoInteractions(gate);
+        Mockito.when(operations.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(java.util.List.of());
+        Mockito.when(gate.execute(Mockito.anyString(), Mockito.anyString(), Mockito.eq(user), Mockito.any(), Mockito.any()))
+                .thenAnswer(call -> ((java.util.function.Supplier<?>) call.getArgument(4)).get());
+        Mockito.when(gate.projectState(app.getApplicationId())).thenReturn(JSONObject.of("projectRevision", "9007199254740994", "generation", "8"));
+        JSONObject receipt = manager.resetTracking(app.getApplicationId(), command, user);
+        Assertions.assertEquals("TRACKING_RESET", receipt.getString("resolution")); Assertions.assertEquals("8", receipt.getString("generation"));
+        Assertions.assertEquals(receipt, manager.resetTracking(app.getApplicationId(), command, user));
+        Mockito.verify(gate, Mockito.times(1)).markChanged(app.getApplicationId());
+        Assertions.assertThrows(ObjectException.class, () -> begin(ApplicationVersionOperation.Type.IMPORT, command.getString("idempotencyKey")));
+    }
+
+    @Test
     void startupOnlyMarksInterruptedRowsAndMissingSchemaFailsClosed() {
         Mockito.when(operations.markInterruptedRunning(Mockito.any(), Mockito.anyString())).thenReturn(2);
         Assertions.assertEquals(2, manager.recoverInterruptedOperations()); Mockito.verify(operations).assertSchemaAvailable();

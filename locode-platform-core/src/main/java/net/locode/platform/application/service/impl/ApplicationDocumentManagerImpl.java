@@ -37,6 +37,9 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Autowired
     @Lazy
     private ProjectWriteTargetResolver projectWriteTargetResolver;
+    @Autowired
+    @Lazy
+    private net.locode.platform.resource.service.TableDesignDocumentWriteGuard tableDesignWriteGuard;
 
     private String guardContent(ApplicationDocument document, String content, String userCode) {
         if (writeGuards != null) {
@@ -126,6 +129,18 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         return saveOrdinaryDocument(input, userCode, false);
     }
 
+    @Override
+    public ApplicationDocument savePreparedDesignDocument(ApplicationDocument input, String userCode) {
+        if (input == null || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(input.getDocType())
+                || StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId()))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_write.target"));
+        projectWriteGate.requireScope(input.getApplicationId(), ProjectWriteGateManager.WriteMode.CONTENT);
+        ApplicationDocument existing = applicationDocumentDao.getDocumentForUpdate(input.getDocId());
+        if (!input.getApplicationId().equals(input.getModuleId())) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
+        tableDesignWriteGuard.previewImport(input, input.getDocContent(), userCode, existing == null);
+        return saveOrdinaryDocument(input, userCode, false);
+    }
+
     private ApplicationDocument saveOrdinaryDocument(ApplicationDocument input, String userCode, boolean editorWrite) {
         input.setDocId(ArtifactIdentity.normalize(input.getDocId()));
         if (input.getDocId() == null || input.getDocId().isEmpty()) {
@@ -151,10 +166,14 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                         I18nSupport.getMessage("error.project_write.target"));
                 }
                 assertWorkspaceModuleScope(existing.getApplicationId(), existing.getModuleId());
+            } else {
+                if (!input.getApplicationId().equals(input.getModuleId())) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
+                existing.setModuleId(input.getModuleId());
             }
             existing.setDocName(input.getDocName());
             fillContent(existing, editorWrite ? guardContent(existing, input.getDocContent(), userCode) : input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
-            applicationDocumentDao.updateDocumentContent(existing);
+            if (editorWrite) applicationDocumentDao.updateDocumentContent(existing);
+            else applicationDocumentDao.updateObject(new String[]{"moduleId", "docName", "docSummary", "docContent", "lastUpdator", "lastUpdateTime", "deleted", "creator", "createTime"}, existing);
             return existing;
         }
         if (editorWrite) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());

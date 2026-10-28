@@ -69,10 +69,10 @@ CREATE TABLE `f_application_template` (
 
 -- Current startup journal, matching the columns in the explicit S05 migration.
 CREATE TABLE `f_application_version_operation` (
-    `OPERATION_ID` char(22) NOT NULL,
+    `OPERATION_ID` char(32) NOT NULL,
     `TOP_UNIT` varchar(32) NOT NULL,
     `APPLICATION_ID` varchar(32) NOT NULL,
-    `PROJECT_IDENTITY` char(22) NOT NULL,
+    `PROJECT_IDENTITY` char(32) NOT NULL,
     `OPERATION_TYPE` varchar(16) NOT NULL,
     `IDEMPOTENCY_KEY` varchar(64) NOT NULL,
     `REQUEST_FINGERPRINT` char(64) NOT NULL,

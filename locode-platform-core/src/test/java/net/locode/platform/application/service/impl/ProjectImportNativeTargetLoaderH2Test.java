@@ -111,6 +111,33 @@ class ProjectImportNativeTargetLoaderH2Test {
         Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey()), false).get(page.projectMappingKey()).authorized());
     }
 
+    @Test void twoSourceTablesCanRecordActualFormalMetadataAliasesButDraftOnlyTargetsStayIndependent() {
+        jdbc.update("insert into F_DATA_SERVICE(SERVICE_ID,TOP_UNIT,SERVICE_TYPE) values('shared-db','tenant','D')");
+        jdbc.update("insert into F_APPLICATION_RESOURCES(APPLICATION_ID,TOP_UNIT,RESOURCE_ID,RESOURCE_TYPE,ASSOCIATION_TYPE) values('B','tenant','shared-db','1','W')");
+        jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values('actual-metadata','shared-db','SHARED_TABLE','T')");
+        jdbc.update("insert into F_TABLE_STRUCT(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE,PUBLISH_STATUS,COLUMN_FIELD_JSON) values('draft-only','shared-db','DRAFT_ONLY','T','N','{}')");
+        TypedKey target = key("table", "tableId", "actual-metadata"), draft = key("table", "tableId", "draft-only");
+        var actual = loader.loadNativeTargets(app, List.of(target, draft));
+        Assertions.assertTrue(actual.get(target).authorized()); Assertions.assertEquals("W", actual.get(target).allowedAccess());
+        Assertions.assertTrue(actual.get(target).multipleSourceBindingsAllowed()); Assertions.assertFalse(actual.get(draft).multipleSourceBindingsAllowed());
+        create(net.locode.platform.application.po.ApplicationImportMapping.class);
+        jdbc.execute("create unique index uk_import_source on F_APPLICATION_IMPORT_MAPPING(TARGET_TOP_UNIT,TARGET_APPLICATION_ID,SOURCE_PROJECT_IDENTITY,OBJECT_KIND,PORTABLE_KEY)");
+        var dao = new net.locode.platform.application.dao.ApplicationImportMappingDao(); dao.setDataSource(database);
+        var applications = new ApplicationInfoDao(); applications.setDataSource(database);
+        var manager = new ProjectImportMappingManagerImpl(); ReflectionTestUtils.setField(manager, "applicationInfoDao", applications); ReflectionTestUtils.setField(manager, "mappingDao", dao);
+        var first = key("table", "tableId", "first-source").projectMappingKey(); var second = key("table", "tableId", "second-source").projectMappingKey();
+        String digest = actual.get(target).contentDigest();
+        var writes = List.of(new net.locode.platform.application.service.ProjectImportMappingManager.MappingWrite(first, target.projectMappingKey(), "BOUND", "a".repeat(64), digest, null, true, null),
+                new net.locode.platform.application.service.ProjectImportMappingManager.MappingWrite(second, target.projectMappingKey(), "BOUND", "b".repeat(64), digest, null, true, null));
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(database));
+        transaction.executeWithoutResult(status -> manager.recordMappings("B", app.getProjectIdentity(), "S".repeat(22), "O".repeat(22), writes, loader));
+        Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from F_APPLICATION_IMPORT_MAPPING where TARGET_ID='actual-metadata' and MAPPING_MODE='BOUND'", Integer.class));
+        Assertions.assertEquals(2, manager.resolveMappings("B", app.getProjectIdentity(), "S".repeat(22), List.of(first, second), loader).size());
+        jdbc.update("delete from F_APPLICATION_RESOURCES where RESOURCE_ID='shared-db'");
+        Assertions.assertThrows(ObjectException.class, () -> transaction.executeWithoutResult(status -> manager.recordMappings("B", app.getProjectIdentity(), "S".repeat(22), "N".repeat(22), writes, loader)));
+        Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from F_APPLICATION_IMPORT_MAPPING", Integer.class));
+    }
+
     @Test void pageNativeDefinitionsKeepNestedNullsAndDigestDistinguishesMissingMembers() {
         String desktop = "{\"body\":{},\"nullable\":null}";
         String mobile = "{\"body\":[],\"nullable\":null}";
@@ -151,7 +178,7 @@ class ProjectImportNativeTargetLoaderH2Test {
         Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, incoming, false));
     }
 
-    @Test void sourceIdentityCanFindFormalOnlyPageButCannotAdoptRecycledOrWrongTenantRows() {
+    @Test void sourceIdentityCanFindTheSameOwnedRecycledPageForDraftRestorationButExcludesWrongTenantRows() {
         TypedKey source = key("page", "pageId", "source-page");
         List<ProjectImportDefinition> incoming = List.of(ProjectImportDefinition.of("page", source.key(), "PUBLISHED", "receipt", "PROJECT", null,
                 JSONObject.of("pageId", "source-page", "sourceId", "lineage-page")));
@@ -159,7 +186,8 @@ class ProjectImportNativeTargetLoaderH2Test {
         var formal = loader.sourceIdentityTarget(app, source, incoming, false);
         Assertions.assertEquals(key("page", "pageId", "formal-page"), formal.target());
         jdbc.update("insert into F_PAGE_DRAFT(PAGE_ID,APPLICATION_ID,TOP_UNIT,MODULE_ID,SOURCE_ID,IS_DELETED) values('formal-page','B','tenant','m','lineage-page',true)");
-        Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, incoming, false));
+        Assertions.assertEquals(formal.target(), loader.sourceIdentityTarget(app, source, incoming, false).target());
+        Assertions.assertTrue(loader.loadNativeTargets(app, List.of(formal.target())).get(formal.target()).deleted());
         jdbc.update("delete from F_PAGE_DRAFT"); jdbc.update("delete from F_PAGE_DEFINE where PAGE_ID='formal-page'");
         Assertions.assertNull(loader.sourceIdentityTarget(app, source, incoming, false).target());
     }

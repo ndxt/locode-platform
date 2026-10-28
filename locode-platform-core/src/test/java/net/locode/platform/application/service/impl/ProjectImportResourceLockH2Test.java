@@ -14,13 +14,17 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectWriteGateManager;
+import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataCatalog;
 import net.locode.platform.resource.po.DataDictionary;
 import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.ProjectResourceWriteManager;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
@@ -45,6 +50,54 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Actual H2 transactions prove related row locks and rollback; these do not prove MySQL gap locks or optimizer plans. */
 class ProjectImportResourceLockH2Test {
+    @Test
+    void staleUnassociatedResourceWriteAndImportUseServiceBeforeAssociationWithoutADeadlock() throws Exception {
+        Environment environment = new Environment();
+        environment.jdbc.update("delete from F_APPLICATION_RESOURCES where RESOURCE_ID='target-db'");
+        ProjectResourceWriteManager sharedWrites = new ProjectResourceWriteManager();
+        DataServiceDao originalServices = new DataServiceDao(); originalServices.setDataSource(environment.source);
+        DataServiceDao sharedServices = Mockito.spy(originalServices), importServices = Mockito.spy(originalServices);
+        ReflectionTestUtils.setField(sharedWrites, "applications", environment.applications); ReflectionTestUtils.setField(sharedWrites, "services", sharedServices);
+        ReflectionTestUtils.setField(sharedWrites, "resourcePermissions", Mockito.mock(ApplicationResourcesManager.class)); ReflectionTestUtils.setField(sharedWrites, "gate", environment.gate); ReflectionTestUtils.setField(sharedWrites, "cache", Mockito.mock(MetaDataCache.class));
+        var staleTargets = sharedWrites.resolve(java.util.Set.of("target-db"), List.of(), List.of(), List.of());
+        // The preview was made while unassociated, then a normal binding became visible before execution.
+        environment.jdbc.update("insert into F_APPLICATION_RESOURCES (APPLICATION_ID,TOP_UNIT,RESOURCE_ID,RESOURCE_TYPE,ASSOCIATION_TYPE) values ('B','tenant','target-db','1','W')");
+        Object verifier = AopTestUtils.getTargetObject(environment.verifier); ReflectionTestUtils.setField(verifier, "services", importServices);
+        CountDownLatch serviceHeld = new CountDownLatch(1), importerRequestsService = new CountDownLatch(1);
+        Mockito.doAnswer(call -> {
+            Object rows = call.callRealMethod(); serviceHeld.countDown();
+            if (!importerRequestsService.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("Importer did not reach the service lock"); return rows;
+        }).when(sharedServices).listObjectsBySql(Mockito.argThat(sql -> sql != null && sql.contains("for update")), Mockito.any(Object[].class));
+        Mockito.doAnswer(call -> { importerRequestsService.countDown(); return call.callRealMethod(); })
+                .when(importServices).listObjectsBySql(Mockito.argThat(sql -> sql != null && sql.contains("for update")), Mockito.any(Object[].class));
+        var mutationReached = new java.util.concurrent.atomic.AtomicBoolean(); var workers = Executors.newFixedThreadPool(2);
+        try {
+            var staleWrite = workers.submit(() -> {
+                try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                    security.when(() -> SecurityMetadata.getUserGroupRoleCode("tenant", "author", "tenant")).thenReturn(ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN);
+                    return Assertions.assertThrows(ObjectException.class, () -> environment.transaction.execute(status ->
+                            sharedWrites.execute(staleTargets, Map.of(), environment.user, () -> { mutationReached.set(true); return null; })));
+                }
+            });
+            Assertions.assertTrue(serviceHeld.await(5, TimeUnit.SECONDS));
+            var imported = workers.submit(() -> {
+                try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                    return environment.transaction.execute(status -> environment.gate.execute("B", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
+                        var definitions = List.of(environment.definitions.get(0)); var bindings = List.of(environment.bindings.get(0));
+                        var proof = environment.verifier.lockForImport(environment.application(), definitions, bindings, List.of());
+                        return proof.proveBindings(environment.application(), environment.user, definitions, bindings).get(bindings.get(0).source());
+                    }));
+                }
+            });
+            ObjectException rejected = staleWrite.get(5, TimeUnit.SECONDS);
+            Assertions.assertEquals("PROJECT_SHARED_RESOURCE_CHANGED", ((JSONObject) rejected.getObjectData()).getString("code"));
+            var proof = imported.get(5, TimeUnit.SECONDS);
+            Assertions.assertTrue(proof.authorized()); Assertions.assertTrue(proof.compatible()); Assertions.assertEquals("W", proof.allowedAccess());
+            Assertions.assertFalse(mutationReached.get()); Assertions.assertEquals(0, environment.jdbc.queryForObject("select count(*) from TEST_IMPORT_WRITE", Integer.class));
+            Assertions.assertEquals(3L, environment.applications.getObjectById("B").getProjectRevision()); Assertions.assertEquals(7L, environment.applications.getObjectById("B").getGeneration());
+        } finally { workers.shutdownNow(); }
+    }
+
     @Test
     void currentProofHoldsActualAuthorityServiceAndDictionaryChildRowsUntilCommit() throws Exception {
         Environment environment = new Environment(); var executor = Executors.newFixedThreadPool(3);

@@ -400,7 +400,7 @@
     "selectAssociatedDatabase": "选择当前应用已关联的数据库",
     "noAssociatedDatabases": "当前应用没有可选的关联数据库",
     "targetRequired": "请为{{name}}选择目标对象或填写完整的明确绑定原键",
-    "reuseHelp": "选择当前项目可访问的已有对象进行复用。包外资源与文件只保留引用；必需的包外项目对象缺失时，服务端会阻止导入。",
+    "reuseHelp": "选择当前项目可访问的真实目标。数据库保持核验后的绑定；字典、规则和公式按源内容覆盖目标，运行引用缺失只报告，实际原生归属及授权仍需核验。",
     "sourceReferences": "来源与引用位置",
     "required": "（必需）",
     "optional": "（可选）",
@@ -450,7 +450,27 @@
     "confirmAbandonGitSync": "确认停止并保留全部已完成内容",
     "abandonGitSyncHelp": "停止后不会撤销已完成的平台草稿、本地 commit、分支或 tag，也不会标记为推送成功。远端可能已收到部分推送，请核对 Git 事实。未完成的发布不会因此变成已发布；可重新预检保存或新建版本。恢复操作停止后可重新加载干净工作区。",
     "gitSyncAbandonedHelp": "已停止后续自动推送，已完成的平台草稿和本地 commit/tag 等 Git 事实保留；本次未标记为推送成功，未完成的发布仍未发布。请核对 Git 事实，重新预检保存或新建版本。",
-    "abandoned": "已停止续办"
+    "abandoned": "已停止续办",
+    "serverRecords": "服务器待核对的原操作",
+    "checkServer": "核对服务器原操作",
+    "resumeTracking": "恢复跟踪此原操作",
+    "corruptTrackingHelp": "本地记录无法安全解析。先隔离保存原始证据，再核对服务器原操作；没有原记录不代表写入未提交。",
+    "isolateTracking": "隔离损坏记录并核对",
+    "isolateTrackingHelp": "保存原始记录及摘要后隔离活动记录，不修改服务器数据，也不确认历史写入失败。新写仍受保护；可恢复服务器原操作，或由管理员核实后重置跟踪。",
+    "resetTracking": "管理员核实并重置跟踪",
+    "resetReason": "填写核实理由",
+    "resetTrackingHelp": "仅租户管理员或项目经理可操作。服务端会先核对活动操作，随后推进项目代数并使旧工作区队列失效。此操作不表示历史写入未提交；完成后立即重载干净工作区。",
+    "resolveUnknown": "核实原意图是否已接受",
+    "resolveUnknownHelp": "按原幂等键由服务端核实。已接受则继续跟踪原操作；确认未接受后才终止该键并阻止迟到请求，不新建替代操作。",
+    "reconcile": "核实原导入提交结果",
+    "reconcileHelp": "由服务端检查原执行者、事务标记与提交事实，只补原回执或确认未提交后停止；不重新执行导入或DDL。",
+    "finishAndReload": "结束跟踪并重载干净工作区",
+    "corruptLocalState": "本地跟踪损坏，待核实",
+    "quarantinedState": "证据已隔离，待服务器核实",
+    "serverReviewState": "服务器原操作待恢复跟踪",
+    "cancelWait": "取消尚未开始的等待",
+    "waitCancelled": "已请求取消尚未开始的等待；当前同步收尾后退出，未发送新的版本写请求。",
+    "noCancellableWait": "当前没有可取消的未开始等待；已接受或未知操作请核对原回执。"
   },
   "actions": {
     "create": "新增",
@@ -461,7 +481,8 @@
     "copy": "复制",
     "updateObject": "更新 {{name}}",
     "rebindObject": "确认重新绑定 {{name}}",
-    "rebindFileEntry": "确认重新绑定「{{name}}」的工作区文件入口"
+    "rebindFileEntry": "确认重新绑定「{{name}}」的工作区文件入口",
+    "skip": "明确跳过"
   },
   "package": {
     "exportDevelopment": "导出内容包",
@@ -498,7 +519,11 @@
     "preflightAccess": "预检访问权限",
     "write": "写入",
     "read": "读取",
-    "referenceOnlyHelp": "共享资源保持引用；本次不发布设计或修改业务数据库。"
+    "referenceOnlyHelp": "数据库保持核验后的绑定；字典、规则和公式按预检覆盖目标。本次内容导入不执行DDL或领域发布。",
+    "skipHelp": "可逐项明确跳过。选择后须重新预检，文件入口随对应工件联动；真正所属关系和授权依赖仍需满足。 准备阶段已冻结的跳过需回到设计预检调整，此处只能追加。",
+    "partialImportHelp": "本次为部分导入：明确跳过 {{count}} 项。被跳过内容不会写入，相关未解决依赖仍会报告。",
+    "skipObject": "明确跳过 {{name}}",
+    "replanSkips": "按跳过选择重新预检"
   },
   "release": {
     "publish": "版本发布",
@@ -524,21 +549,25 @@
     "new": "开始新的模块导入",
     "freeze": "冻结选择并创建导入会话",
     "databaseCount": "来源应用关联 {{count}} 个数据库",
-    "designTarget": "{{name}} 的目标表设计",
-    "newDesign": "新建表设计文档",
     "previewDesigns": "预检数据库与表设计",
-    "publishHelp": "表设计已生成。请在数据库设计器中核对设计、预览 SQL 并按正常流程发布；完成后回来核验。此会话尚未完成依赖内容导入。",
+    "publishHelp": "表设计已准备。请在数据库设计器核对完整结构并正常预览、发布SQL。已有实际结构完全符合时无需重复DDL；返回核验后再导入依赖内容。",
     "verify": "核验物理表和元数据",
     "table": "表名称",
     "database": "目标数据库",
     "design": "设计文档",
+    "designFiles": "ER文件预览",
+    "designFilesHelp": "ER文件按原文件身份保存，工作区入口随文档同步；一个文件可包含多张表，此处独立列出。",
+    "createDesignFile": "新建文件",
+    "replaceDesignFile": "替换文件内容",
+    "createTableDraft": "新建表草稿",
+    "replaceTableDraft": "按来源覆盖已有草稿",
     "draft": "表草稿",
     "metadata": "已核验元数据",
     "previewDrafts": "预览导入草稿",
     "completed": "模块导入已完成，页面和接口为草稿，流程为版本 0。",
     "designPreview": "数据库及表设计预检",
     "confirmDesigns": "确认生成表设计",
-    "designHelp": "此步骤保存目标表设计和草稿，不执行 DDL。没有表结构时只确认数据库映射。",
+    "designHelp": "按来源文件身份保存ER文件和对应入口，按所选来源覆盖同名目标表草稿，不执行DDL。没有表时只确认数据库映射。",
     "action": "处理",
     "states": {
       "SOURCE_FROZEN": "来源已冻结",
@@ -554,7 +583,7 @@
     "abandon": "放弃此导入会话",
     "confirmAbandon": "确认放弃并保留已完成内容",
     "keepSession": "继续处理此会话",
-    "resolutionHelp": "映射冲突可修改映射后重新预检；已有对象差异可在导入预览中逐项确认覆盖。若要跳过内容，请放弃此会话后重新选择范围；必要依赖会一并核对。等待发布期间不会占用项目写锁。",
+    "resolutionHelp": "每个来源数据库分别选择目标；ER文件及入口按正常文件身份同步。映射或设计需要调整时可重新预检；同名草稿按所选来源覆盖，先审阅设计和正常发布SQL。未知写入先核对原操作。放弃保留已完成事实。",
     "abandonHelp": "放弃后可重新选择内容或目标数据库。已生成的表设计、已发布的物理表和元数据会保留，不会自动删除或回滚。若存在结果未知的写入，请先查询并处理原操作；系统不会直接解除未确认写入的保护。",
     "abandonedHelp": "会话已放弃。已完成内容保留；点击“开始新的模块导入”重新选择范围和映射。",
     "actions": {
@@ -562,6 +591,7 @@
       "sync-metadata": "同步目标库元数据，再重新核验",
       "review-design": "查看并修正目标表设计",
       "reverify": "重新核验物理表和元数据",
+      "continue": "继续导入",
       "abandon": "放弃会话并保留已完成内容",
       "create-session": "重新选择范围并创建会话",
       "query-operation": "核对原操作的实际结果",
@@ -571,7 +601,9 @@
       "review-unverified": "核对下列尚不能验证的结构项",
       "publish-relation": "通过表设计发布逻辑关系，再重新核验",
       "change-database-mappings": "修改各来源库的目标映射",
-      "replan": "重新预检并确认新计划"
+      "replan": "重新预检并确认新计划",
+      "rename-source-file": "正常修改来源文件名后重新导出",
+      "change-target-directory": "在新会话选择目标目录"
     },
     "refreshTargets": "刷新目标资源与绑定选项",
     "usedDatabaseCount": "本次所选内容实际使用 {{count}} 个来源库",
@@ -580,6 +612,33 @@
     "layers": {
       "metadata": "元数据",
       "physical": "物理结构"
-    }
+    },
+    "tableSource": "同名表采用的来源",
+    "tableSourceLabel": "{{database}} / {{table}} 的来源结构",
+    "selectTableSource": "明确选择一个来源结构",
+    "replanTableSources": "按来源选择重新预检",
+    "takeover": "核实并接管会话",
+    "takeoverReason": "接管核实理由",
+    "takeoverHelp": "仅获授权的项目经理或租户管理员可接管。保留原创建人及已完成设计、DDL和操作事实；接管不重放原操作。",
+    "restoreSource": "恢复相同冻结来源 ZIP",
+    "reviewPublication": "核对未完成的表发布",
+    "reviewPublicationHelp": "独立读取原发布记录并核对当前物理表，不执行DDL、不自动重试。核对后按提示正常同步元数据、重新预览并人工发布。",
+    "verifyPublishAttempt": "核对本次发布事实",
+    "noPublishAttempts": "没有待核对的非完成发布记录。",
+    "publishActions": {
+      "SYNC_METADATA_AND_PREVIEW": "物理表存在：先正常同步元数据，再重新预览；不要重复原DDL。",
+      "PREVIEW_PUBLISH": "请重新预览当前设计与物理事实，再决定是否正常发布。"
+    },
+    "partialCompleted": "本次部分导入已完成，跳过 {{count}} 项；不能视为来源FULL内容全部导入。",
+    "verificationEvidence": "核验状态与未核实项",
+    "unverifiedItems": "查看 {{count}} 项未核实证据",
+    "verificationStates": {
+      "NOT_REQUIRED": "无需核验",
+      "NOT_VERIFIED": "尚未核验",
+      "VERIFIED": "已核验",
+      "PARTIALLY_VERIFIED": "部分核验，仍有未核实项"
+    },
+    "designSkipHelp": "可明确跳过所选工件并重新预检，结果按部分导入报告。工件入口自动联动；完整来源数据库清单仍逐库指定。需要取消准备阶段的跳过时，在这里调整并重新生成设计。",
+    "designSkipObject": "准备阶段明确跳过 {{name}}"
   }
 }

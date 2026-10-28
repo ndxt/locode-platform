@@ -428,8 +428,12 @@ export interface WorkspaceHostState {
   shellGenerationLock: boolean;
   shellGenerationReason: string;
   notifyGenerationLock: () => boolean;
-  withProjectReplacement: (generation: string, action: () => Promise<unknown>) => Promise<unknown>;
-  reloadWorkspace: (reload: () => void, beforeReload?: () => void) => Promise<void>;
+  withProjectReplacement: (
+    generation: string,
+    action: () => Promise<unknown>,
+    options?: { signal?: AbortSignal | undefined },
+  ) => Promise<unknown>;
+  reloadWorkspace: (reload: () => void, beforeReload?: () => void | Promise<void>) => Promise<void>;
   reloadRecoveredWorkspace: (
     backup: WorkspaceSyncRecoveryBackup,
     reload: () => void,
@@ -2857,7 +2861,7 @@ export function useWorkspaceHost({
   }, []);
 
   const reloadWorkspace = useCallback(
-    async (reload: () => void, beforeReload?: () => void): Promise<void> => {
+    async (reload: () => void, beforeReload?: () => void | Promise<void>): Promise<void> => {
       if (appMode !== 'shell' || !vfsInitialized || vfsInitializationFailed || !vfs.getSyncDetails)
         throw createDisplayError(() =>
           i18n.t('workspaceHost.waitForWorkspace', { ns: 'editorUi' }),
@@ -2886,7 +2890,27 @@ export function useWorkspaceHost({
           workspaceReloadStateRef.current.documentDirty
         )
           throw createDisplayError(() =>
-            i18n.t('workspaceHost.finishBeforeReload', { ns: 'editorUi' }),
+            i18n.t('workspaceHost.finishBeforeReload', {
+              ns: 'editorUi',
+              details: [
+                ...new Set([
+                  ...tabManager
+                    .getTabs()
+                    .filter(
+                      (tab) =>
+                        tab.isDirty ||
+                        tab.isGenerating ||
+                        (tab.kind === 'file' && tab.loadState === 'loading'),
+                    )
+                    .map((tab) => (tab.kind === 'file' ? tab.filePath : tab.fileName)),
+                  ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []).map(
+                    (id) => tabManager.getTab(id)?.fileName ?? id,
+                  ),
+                  ...savingFileIdsRef.current,
+                  ...scope.recoveringFileIds,
+                ]),
+              ].join('; '),
+            }),
           );
       };
       assertClean();
@@ -2908,11 +2932,28 @@ export function useWorkspaceHost({
           summary.recoveryRequired
         )
           throw createDisplayError(() =>
-            i18n.t('workspaceHost.resolveBeforeReload', { ns: 'editorUi' }),
+            i18n.t('workspaceHost.resolveBeforeReload', {
+              ns: 'editorUi',
+              pending: summary.pending,
+              syncing: summary.syncing,
+              failed: summary.failed,
+              conflicts: summary.conflicts,
+              recovery: summary.recoveryRequired ?? 0,
+              details: [
+                ...new Set([
+                  ...details.operations.flatMap((operation) => operation.aggregateIds),
+                  ...details.conflicts.map((conflict) => conflict.fileId),
+                  ...(details.fileIssues ?? []).map((issue) => issue.fileId),
+                ]),
+              ]
+                .map((id) => tabManager.getTab(id)?.fileName ?? id)
+                .join('; '),
+            }),
           );
         // A clean editor may be blocked on an obsolete or missing generation.
         // Reopening establishes a new editor; never relabel its old requests.
-        beforeReload?.();
+        await beforeReload?.();
+        assertClean();
         reload();
       } finally {
         projectReplacementBusyRef.current = false;
@@ -3017,7 +3058,11 @@ export function useWorkspaceHost({
   );
 
   const withProjectReplacement = useCallback(
-    async (generation: string, action: () => Promise<unknown>): Promise<unknown> => {
+    async (
+      generation: string,
+      action: () => Promise<unknown>,
+      options?: { signal?: AbortSignal | undefined },
+    ): Promise<unknown> => {
       if (!vfsInitialized || vfsInitializationFailed || !vfs.withProjectReplacement)
         throw createDisplayError(() =>
           i18n.t('workspaceHost.freezeUnsupported', { ns: 'editorUi' }),
@@ -3037,35 +3082,59 @@ export function useWorkspaceHost({
         (appMode === 'shell' && shellSnapshot.isDirty)
       )
         throw createDisplayError(() =>
-          i18n.t('workspaceHost.finishBeforeImport', { ns: 'editorUi' }),
+          i18n.t('workspaceHost.finishBeforeImport', {
+            ns: 'editorUi',
+            details: [
+              ...new Set([
+                ...tabs
+                  .filter(
+                    (tab) =>
+                      tab.isDirty ||
+                      tab.isGenerating ||
+                      (tab.kind === 'file' && tab.loadState === 'loading'),
+                  )
+                  .map((tab) => (tab.kind === 'file' ? tab.filePath : tab.fileName)),
+                ...(fileEditor.sessions?.getDirtyFileIds?.() ?? []).map(
+                  (id) => tabManager.getTab(id)?.fileName ?? id,
+                ),
+                ...savingFileIdsRef.current,
+              ]),
+            ].join('; '),
+          }),
         );
       projectReplacementBusyRef.current = true;
       setProjectReplacementBusy(true);
       try {
-        return await vfs.withProjectReplacement(activeProjectId, generation, action, async () => {
-          // Keep the version workbench and its receipt visible; clean resource
-          // tabs are closed because every cached body/history belongs to the old epoch.
-          const openFiles = tabManager.getTabs().filter((tab) => tab.kind === 'file');
-          const activeId = tabManager.getActiveTabId();
-          openFiles.sort(
-            (left, right) => Number(left.fileId === activeId) - Number(right.fileId === activeId),
-          );
-          for (const tab of openFiles) {
-            const closed = await fileEditor.commands.execute('tab.close', {
-              fileId: tab.fileId,
-              expectedSessionDirty: false,
+        return await vfs.withProjectReplacement(
+          activeProjectId,
+          generation,
+          action,
+          async () => {
+            // Keep the version workbench and its receipt visible; clean resource
+            // tabs are closed because every cached body/history belongs to the old epoch.
+            const openFiles = tabManager.getTabs().filter((tab) => tab.kind === 'file');
+            const activeId = tabManager.getActiveTabId();
+            openFiles.sort(
+              (left, right) => Number(left.fileId === activeId) - Number(right.fileId === activeId),
+            );
+            for (const tab of openFiles) {
+              const closed = await fileEditor.commands.execute('tab.close', {
+                fileId: tab.fileId,
+                expectedSessionDirty: false,
+              });
+              if (isRecord(closed) && closed.closed === false)
+                throw createDisplayError(() =>
+                  i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }),
+                );
+            }
+            await fileEditor.commands.execute('editor.restoreSnapshot', {
+              snapshot: { schema: createEmptySchema(), isDirty: false },
             });
-            if (isRecord(closed) && closed.closed === false)
-              throw createDisplayError(() =>
-                i18n.t('workspaceHost.sessionsChanged', { ns: 'editorUi' }),
-              );
-          }
-          await fileEditor.commands.execute('editor.restoreSnapshot', {
-            snapshot: { schema: createEmptySchema(), isDirty: false },
-          });
-          setRendererContentVersion((value) => value + 1);
-          refreshFsTree();
-        });
+            setRendererContentVersion((value) => value + 1);
+            refreshFsTree();
+          },
+          options,
+        );
       } finally {
         projectReplacementBusyRef.current = false;
         setProjectReplacementBusy(false);

@@ -497,6 +497,9 @@
     "versionOperationUnavailable": "The version operation is missing or does not belong to the current project identity and original user.",
     "versionTrackingUnavailableHelp": "The server explicitly says this original operation cannot be checked in the current identity or environment. You may end this local tracker while retaining its evidence. Check the original operation in its original identity and environment; this does not mean it failed or did not commit.",
     "recoveryLocalUnavailable": "No local body is available. The file may not have been downloaded; the local version cannot currently be used for recovery.",
-    "recoveryRemoteAbsent": "The remote directory no longer contains this file. Its body cannot be restored from remote; review the local copy or clean up leftover records."
+    "recoveryRemoteAbsent": "The remote directory no longer contains this file. Its body cannot be restored from remote; review the local copy or clean up leftover records.",
+    "sessionVerificationUnavailable": "Sign-in status could not be verified. Existing credentials are preserved. Check the connection or service and retry.",
+    "retrySessionVerification": "Retry sign-in verification",
+    "corruptVersionTracking": "The local operation tracker is damaged or quarantined. Preserve the evidence and check the original server operation; this does not mean it was not executed."
   }
 }

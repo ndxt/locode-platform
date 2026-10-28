@@ -7,7 +7,7 @@
 | 总体机制 | [架构](Description/architecture.md)、[workspace与权限合同](Description/contracts.md) |
 | 项目归档与版本操作 | [归档格式](Description/archive-format.md)、[持久化/操作](Description/operation-contract.md)、[引用映射](Description/reference-mapping.md)、[写边界](Description/write-boundaries.md) |
 | 版本与导入导出整改 | [现行差异对照与整改方案](Description/version-exchange-remediation-plan.md) |
-| 导入阻塞逐项评审 | [全路径原因、处理出口与待确认边界](Description/import-blockers-review.md)（2026-10-28，只读审计，整改暂停待评审） |
+| 导入阻塞逐项评审 | [全路径原因、已确认处理出口](Description/import-blockers-review.md)（2026-10-28，整改已部署，本次全量验收通过） |
 | 对象交换与来源 | [workspace交换](Description/workspace-exchange.md) |
 | 日志与问题反馈 | [业务日志](Description/business-logs.md)、[issues](Description/issues.md) |
 | 开发/操作/验证 | [开发](Description/development.md)、[操作](Description/operations.md)、[测试](Description/testing.md)、[遗留](backlog.md) |

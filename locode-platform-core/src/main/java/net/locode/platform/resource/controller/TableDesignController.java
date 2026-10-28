@@ -294,6 +294,34 @@ public class TableDesignController extends BaseController {
         return tableStructManager.previewPublish(tableId);
     }
 
+    @Operation(summary = "查询需核对的表结构发布尝试", description = "独立于DDL预览，元数据漂移时仍可读取发布回执")
+    @GetMapping("/publish/attempts/{tableId}")
+    @WrapUpResponseBody
+    public JSONArray listPublishAttempts(@PathVariable String tableId, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct draft = tableStructManager.getTableStruct(tableId);
+        if (draft == null) return new JSONArray();
+        applicationResourcesManager.assertDataServicePower(draft.getServiceId(), user.getUserCode());
+        return tableStructManager.listPublishAttempts(tableId);
+    }
+
+    @Operation(summary = "核对表结构发布结果", description = "只读真实表并记录核对回执，不执行DDL；之后须重新预览并人工发布")
+    @PostMapping("/publish/{tableId}/attempts/{attemptId}/reconciliation")
+    @WrapUpResponseBody
+    public JSONObject reconcilePublishAttempt(@PathVariable String tableId, @PathVariable String attemptId,
+            @RequestBody JSONObject command, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        TableStruct draft = tableStructManager.getTableStruct(tableId);
+        if (draft == null) throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                getI18nMessage("error.metadata.target_missing", request));
+        applicationResourcesManager.assertDataServicePower(draft.getServiceId(), user.getUserCode());
+        if (!command.keySet().equals(Set.of("receiptFingerprint")) || !(command.get("receiptFingerprint") instanceof String))
+            throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("error.metadata.review_required", request));
+        return tableStructManager.reconcilePublishAttempt(tableId, attemptId, command.getString("receiptFingerprint"),
+                ProjectWriteTargetResolver.expectedGenerations(request), user);
+    }
+
     @Operation(summary = "发布表结构")
     @PostMapping("/publish/{tableId}")
     @WrapUpResponseBody

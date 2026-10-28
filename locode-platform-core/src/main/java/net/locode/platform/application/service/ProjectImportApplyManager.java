@@ -19,7 +19,7 @@ import java.util.*;
 public interface ProjectImportApplyManager {
     JSONObject apply(String applicationId, FrozenPlan plan, UserInfo user);
 
-    enum Decision { CREATE, UPDATE, REUSE, KEEP_TARGET }
+    enum Decision { CREATE, UPDATE, REUSE, KEEP_TARGET, SKIP }
 
     /** Frozen native lineage lookup and global primary-key occupancy; neither replaces the typed source key. */
     record SourceIdentity(String sourceId, boolean matchedExisting, boolean originalIdOccupied) {
@@ -31,30 +31,44 @@ public interface ProjectImportApplyManager {
         public ObjectAction {
             if (sourceKey == null || decision == null || mappingMode != null && !Set.of("CREATED", "BOUND").contains(mappingMode)
                     || sourceIdentity != null && !Set.of("module", "page", "api", "flow", "table").contains(sourceKey.kind())
-                    || decision == Decision.UPDATE && (!confirmedUpdate || expectedMapping == null
+                    || decision == Decision.UPDATE && (!confirmedUpdate || !Set.of("catalog", "rule", "formula").contains(sourceKey.kind()) && expectedMapping == null
                         && (sourceIdentity == null || !sourceIdentity.matchedExisting() || !"BOUND".equals(mappingMode)))) throw invalid();
+        }
+    }
+
+    record PreparedBinding(TypedKey source, TypedKey target, String targetDigest, boolean finalizeContent,
+                           String chosenSourceTableId, boolean unverified, String targetDraftId, String draftFingerprint) {
+        public PreparedBinding {
+            if (source == null || target == null || !source.kind().equals(target.kind()) || targetDigest == null || !targetDigest.matches("[0-9a-f]{64}")
+                    || !Set.of("module", "document", "directory", "file-node", "table").contains(source.kind())
+                    || finalizeContent && !"module".equals(source.kind()) || chosenSourceTableId != null && (!"table".equals(source.kind()) || chosenSourceTableId.isBlank())
+                    || unverified && !"table".equals(source.kind())
+                    || "table".equals(source.kind()) && (targetDraftId == null || targetDraftId.isBlank() || draftFingerprint == null || !draftFingerprint.matches("[0-9a-f]{64}"))
+                    || !"table".equals(source.kind()) && (targetDraftId != null || draftFingerprint != null)) throw invalid();
         }
     }
 
     record FrozenPlan(String operationId, String expectedProjectIdentity, Long expectedProjectRevision, Long expectedGeneration,
                       ProjectArchivePackage archive, List<TypedKey> selectedObjectKeys, ProjectImportBindingIndex bindings,
                       List<ObjectAction> actions,
-                      String targetDirectoryId, String expectedTargetDirectoryDigest) {
+                      String targetDirectoryId, String expectedTargetDirectoryDigest, List<PreparedBinding> preparedBindings) {
         public FrozenPlan {
             if (expectedProjectIdentity == null || !expectedProjectIdentity.matches("[A-Za-z0-9_-]{22}")
                     || expectedProjectRevision == null || expectedProjectRevision < 0 || expectedGeneration == null || expectedGeneration < 0
-                    || archive == null || selectedObjectKeys == null || bindings == null || actions == null
+                    || archive == null || selectedObjectKeys == null || bindings == null || actions == null || preparedBindings == null
                     || selectedObjectKeys.size() > 10000 || new HashSet<>(selectedObjectKeys).size() != selectedObjectKeys.size()
                     || actions.stream().map(ObjectAction::sourceKey).distinct().count() != actions.size()
                     || !new HashSet<>(selectedObjectKeys).containsAll(actions.stream().map(ObjectAction::sourceKey).toList())
+                    || preparedBindings.size() > 10000 || preparedBindings.stream().map(PreparedBinding::source).distinct().count() != preparedBindings.size()
+                    || !new HashSet<>(selectedObjectKeys).containsAll(preparedBindings.stream().map(PreparedBinding::source).toList())
                     || (targetDirectoryId == null) != (expectedTargetDirectoryDigest == null)
                     || targetDirectoryId != null && (targetDirectoryId.isBlank() || targetDirectoryId.length() > 160 || !expectedTargetDirectoryDigest.matches("[0-9a-f]{64}"))) throw invalid();
-            selectedObjectKeys = List.copyOf(selectedObjectKeys); actions = List.copyOf(actions);
+            selectedObjectKeys = List.copyOf(selectedObjectKeys); actions = List.copyOf(actions); preparedBindings = List.copyOf(preparedBindings);
         }
 
         public FrozenPlan withOperationId(String value) {
             return new FrozenPlan(value, expectedProjectIdentity, expectedProjectRevision, expectedGeneration, archive,
-                    selectedObjectKeys, bindings, actions, targetDirectoryId, expectedTargetDirectoryDigest);
+                    selectedObjectKeys, bindings, actions, targetDirectoryId, expectedTargetDirectoryDigest, preparedBindings);
         }
 
         /** 只保存键、决策与CAS事实；正文在持久ZIP中，operationId不参与指纹。 */
@@ -81,13 +95,17 @@ public interface ProjectImportApplyManager {
             return JSONObject.of("expectedProjectIdentity", expectedProjectIdentity, "expectedProjectRevision", expectedProjectRevision.toString(),
                     "expectedGeneration", expectedGeneration.toString(), "contentDigest", archive.manifest().getString("contentDigest"),
                     "selectedObjectKeys", keys, "bindings", bindingFacts, "actions", actionFacts,
-                    "targetDirectoryId", targetDirectoryId, "expectedTargetDirectoryDigest", expectedTargetDirectoryDigest);
+                    "targetDirectoryId", targetDirectoryId, "expectedTargetDirectoryDigest", expectedTargetDirectoryDigest,
+                    "preparedBindings", preparedBindings.stream().sorted(Comparator.comparing(value -> token(value.source()))).map(value -> JSONObject.of(
+                            "source", key(value.source()), "target", key(value.target()), "targetDigest", value.targetDigest(), "finalize", value.finalizeContent(),
+                            "chosenSourceTableId", value.chosenSourceTableId(), "unverified", value.unverified(),
+                            "targetDraftId", value.targetDraftId(), "draftFingerprint", value.draftFingerprint())).toList());
         }
 
         public static FrozenPlan fromFacts(JSONObject facts, ProjectArchivePackage archive) {
             try {
                 if (facts == null || archive == null || !facts.keySet().equals(Set.of("expectedProjectIdentity", "expectedProjectRevision", "expectedGeneration",
-                        "contentDigest", "selectedObjectKeys", "bindings", "actions", "targetDirectoryId", "expectedTargetDirectoryDigest", "applyPlanDigest"))
+                        "contentDigest", "selectedObjectKeys", "bindings", "actions", "targetDirectoryId", "expectedTargetDirectoryDigest", "preparedBindings", "applyPlanDigest"))
                         || !archive.manifest().getString("contentDigest").equals(facts.getString("contentDigest"))) throw invalid();
                 List<TypedKey> keys = new ArrayList<>(); for (Object value : facts.getJSONArray("selectedObjectKeys")) keys.add(readKey((JSONObject) value));
                 List<Binding> bindings = new ArrayList<>();
@@ -113,8 +131,15 @@ public interface ProjectImportApplyManager {
                     }
                     actions.add(new ObjectAction(readKey(row.getJSONObject("sourceKey")), Decision.valueOf(row.getString("decision")), row.getString("mappingMode"), expected, confirmation, sourceIdentity));
                 }
+                List<PreparedBinding> prepared = new ArrayList<>();
+                for (Object value : facts.getJSONArray("preparedBindings")) {
+                    JSONObject row = (JSONObject) value;
+                    if (!row.keySet().equals(Set.of("source", "target", "targetDigest", "finalize", "chosenSourceTableId", "unverified", "targetDraftId", "draftFingerprint"))
+                            || !(row.get("finalize") instanceof Boolean finish) || !(row.get("unverified") instanceof Boolean unknown)) throw invalid();
+                    prepared.add(new PreparedBinding(readKey(row.getJSONObject("source")), readKey(row.getJSONObject("target")), row.getString("targetDigest"), finish, row.getString("chosenSourceTableId"), unknown, row.getString("targetDraftId"), row.getString("draftFingerprint")));
+                }
                 FrozenPlan result = new FrozenPlan(null, facts.getString("expectedProjectIdentity"), revision(facts.get("expectedProjectRevision")), revision(facts.get("expectedGeneration")),
-                        archive, keys, new ProjectImportBindingIndex(bindings), actions, facts.getString("targetDirectoryId"), facts.getString("expectedTargetDirectoryDigest"));
+                        archive, keys, new ProjectImportBindingIndex(bindings), actions, facts.getString("targetDirectoryId"), facts.getString("expectedTargetDirectoryDigest"), prepared);
                 if (!result.digest().equals(facts.getString("applyPlanDigest"))) throw invalid(); return result;
             } catch (RuntimeException error) { throw invalid(); }
         }

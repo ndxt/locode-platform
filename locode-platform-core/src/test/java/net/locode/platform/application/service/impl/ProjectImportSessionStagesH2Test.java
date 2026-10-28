@@ -10,6 +10,8 @@ import net.locode.platform.application.po.ApplicationImportSession;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.*;
+import net.locode.platform.application.utils.ProjectArchiveIO;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -22,11 +24,13 @@ import org.mockito.AdditionalAnswers;
 import org.mockito.Mockito;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.io.ByteArrayInputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
@@ -37,6 +41,44 @@ import java.util.concurrent.TimeoutException;
 /** Real platform transactions, durable source ZIP, session CAS, write gate and operation journal. */
 class ProjectImportSessionStagesH2Test {
     @TempDir Path storage;
+
+    @Test
+    void originalManifestRestoresOnlyTheSameFrozenSourceWithoutReplayingAnyStage() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject created = env.manager.create("app", env.create("repair-source"), env.base.user); String id = created.getString("sessionId");
+            ProjectArchivePackage original = env.exchange.uploadedArchive("app", "upload", env.base.user);
+            byte[] originalZip = ProjectArchiveIO.writeZip(original); Files.delete(sourcePath(env, id));
+            JSONObject otherManifest = original.manifest(); otherManifest.put("createdBy", "another-capture");
+            ProjectArchivePackage other = ProjectArchiveIO.prepare(new ProjectArchivePackage(otherManifest, original.files()));
+            Assertions.assertEquals(original.manifest().getString("contentDigest"), other.manifest().getString("contentDigest"));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.restoreSource("app", id, new ByteArrayInputStream(ProjectArchiveIO.writeZip(other)), env.base.user));
+            Assertions.assertFalse(Files.exists(sourcePath(env, id)));
+            JSONObject repaired = env.manager.restoreSource("app", id, new ByteArrayInputStream(originalZip), env.base.user);
+            Assertions.assertTrue(repaired.getBooleanValue("sourceAvailable")); Assertions.assertEquals("SOURCE_FROZEN", repaired.getString("state"));
+            Assertions.assertEquals("1", repaired.getString("sessionRevision"));
+            Assertions.assertEquals(0, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    @Test
+    void explicitAdminTakeoverKeepsCreatorButOnlyTheReviewerCanContinue() throws Exception {
+        Environment env = new Environment(storage); UserInfo reviewer = new UserInfo(); reviewer.setUserCode("reviewer");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            security.when(() -> SecurityMetadata.isTenantAdmin("tenant", "reviewer")).thenReturn(true);
+            JSONObject created = env.manager.create("app", env.create("takeover-session"), env.base.user); String id = created.getString("sessionId");
+            JSONObject summary = env.manager.list("app", null, reviewer).getJSONObject(0);
+            Assertions.assertTrue(summary.getBooleanValue("canTakeOver")); Assertions.assertNull(summary.get("source"));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.get("app", id, reviewer));
+            JSONObject owned = env.manager.takeOver("app", id, JSONObject.of("expectedSessionRevision", "0", "reason", "Original operator unavailable"), reviewer);
+            Assertions.assertEquals("author", owned.getString("creator")); Assertions.assertEquals("reviewer", owned.getString("reviewOperator"));
+            Assertions.assertNotNull(owned.getJSONObject("source")); Assertions.assertThrows(ObjectException.class, () -> env.manager.get("app", id, env.base.user));
+            Assertions.assertNull(env.manager.list("app", null, env.base.user).getJSONObject(0).get("source"));
+            Assertions.assertEquals("ABANDONED", env.manager.abandon("app", id, JSONObject.of("expectedSessionRevision", owned.getString("sessionRevision")), reviewer).getString("state"));
+            Assertions.assertEquals("author", env.sessions.getObjectById(id).getCreator()); env.base.assertCounters(3, 7);
+        }
+    }
 
     @Test
     void missingHistoricalSourcesDoNotHideCompletedAbandonedOrNewSessions() throws Exception {
@@ -227,6 +269,8 @@ class ProjectImportSessionStagesH2Test {
         Mockito.doAnswer(call -> { retryReached.countDown(); return env.realOperations.retry(call.getArgument(0), call.getArgument(1), call.getArgument(2), call.getArgument(3)); })
                 .when(env.operations).retry(Mockito.eq("app"), Mockito.eq(operationId), Mockito.eq(ApplicationVersionOperation.Phase.PREPARED), Mockito.any());
         ReflectionTestUtils.setField(env.manager, "operationDao", observed);
+        Object operationManager = AopTestUtils.getTargetObject(env.realOperations);
+        ReflectionTestUtils.setField(operationManager, "operationDao", observed);
         var workers = Executors.newFixedThreadPool(2);
         try {
             var abandon = workers.submit(() -> { try (var security = Mockito.mockStatic(SecurityMetadata.class)) { return env.manager.abandon("app", id, JSONObject.of("expectedSessionRevision", revision), env.base.user); } });
@@ -301,6 +345,10 @@ class ProjectImportSessionStagesH2Test {
             ReflectionTestUtils.setField(value, "sessions", sessions); ReflectionTestUtils.setField(value, "operationDao", journal); ReflectionTestUtils.setField(value, "applications", base.applications);
             ReflectionTestUtils.setField(value, "operations", operations); ReflectionTestUtils.setField(value, "transactions", base.transactions); ReflectionTestUtils.setField(value, "gate", base.gate);
             ReflectionTestUtils.setField(value, "workspace", base.workspace); ReflectionTestUtils.setField(value, "artifacts", artifacts); ReflectionTestUtils.setField(value, "exchange", exchange);
+            ProjectImportErPreparationManager er = Mockito.mock(ProjectImportErPreparationManager.class);
+            Mockito.when(er.plan(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(JSONObject.of("identities", new JSONArray(), "documents", new JSONArray()));
+            Mockito.when(er.apply(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(new JSONArray());
+            ReflectionTestUtils.setField(value, "erPreparation", er);
             ReflectionTestUtils.setField(value, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(value, "drafts", drafts); ReflectionTestUtils.setField(value, "metadata", metadata); return value;
         }
         void wireImport() {
@@ -311,7 +359,9 @@ class ProjectImportSessionStagesH2Test {
             ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", base.applications);
             ProjectImportPlanManagerImpl plans = new ProjectImportPlanManagerImpl(); ReflectionTestUtils.setField(plans, "applications", base.applications);
             ReflectionTestUtils.setField(plans, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(plans, "mappings", mappings);
-            ReflectionTestUtils.setField(plans, "targets", targets); ReflectionTestUtils.setField(plans, "verifier", verifier); ReflectionTestUtils.setField(plans, "references", references);
+            ReflectionTestUtils.setField(plans, "targets", targets);
+            ProjectImportIdentityResolver identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "targets", targets);
+            ReflectionTestUtils.setField(plans, "identities", identities); ReflectionTestUtils.setField(plans, "workspace", base.workspace); ReflectionTestUtils.setField(plans, "verifier", verifier); ReflectionTestUtils.setField(plans, "references", references);
             ProjectImportApplyManagerImpl apply = new ProjectImportApplyManagerImpl(); ReflectionTestUtils.setField(apply, "applications", base.applications);
             ReflectionTestUtils.setField(apply, "gate", base.gate); ReflectionTestUtils.setField(apply, "operations", operations); ReflectionTestUtils.setField(apply, "references", references);
             ReflectionTestUtils.setField(apply, "verifier", verifier); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mappings);
@@ -321,10 +371,11 @@ class ProjectImportSessionStagesH2Test {
             ReflectionTestUtils.setField(imports, "artifacts", artifacts); ReflectionTestUtils.setField(imports, "operations", operations);
             @SuppressWarnings("unchecked") org.springframework.beans.factory.ObjectProvider<ProjectImportSessionManager> provider = Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
             Mockito.when(provider.getObject()).thenReturn(manager); ReflectionTestUtils.setField(imports, "sessions", provider);
+            ReflectionTestUtils.setField(apply, "sessions", provider);
             ReflectionTestUtils.setField(manager, "plans", plans); ReflectionTestUtils.setField(manager, "imports", imports);
         }
         JSONObject create(String key) { return JSONObject.of("uploadId", "upload", "selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()), "targetDirectoryId", null, "idempotencyKey", key); }
-        JSONObject designPlan(JSONObject session) { return JSONObject.of("databaseMappings", new JSONArray(), "designTargets", new JSONArray(), "expectedSessionRevision", session.getString("sessionRevision"), "expectedRevision", "3", "expectedGeneration", "7"); }
+        JSONObject designPlan(JSONObject session) { return JSONObject.of("databaseMappings", new JSONArray(), "tableChoices", new JSONArray(), "expectedSessionRevision", session.getString("sessionRevision"), "expectedRevision", "3", "expectedGeneration", "7"); }
         JSONObject write(JSONObject plan, String key) { return JSONObject.of("planId", plan.getString("planId"), "fingerprint", plan.getString("fingerprint"), "expectedRevision", plan.getString("expectedRevision"), "expectedGeneration", plan.getString("expectedGeneration"), "idempotencyKey", key); }
     }
 }

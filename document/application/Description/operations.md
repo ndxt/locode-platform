@@ -2,6 +2,8 @@
 
 所属领域：application。现行合同；历史实施批次名称仅说明来源，未通过范围见本领域backlog。
 
+版本表标识列扩容：`locode-background-apis/deploy/sql/20261028_application_version_identity_length.sql`，仅将版本表与操作表的 `PROJECT_IDENTITY`、`OPERATION_ID` 长度改为32，不修改标识值及业务规则。现有数据库先执行此脚本，再运行更新后的 S05/S09 结构核验；新建库使用更新后的建表定义。
+
 结构迁移文件：`document/platform/sql/20261002_application_git_config_schema.sql`。该脚本只扩容 Git 配置列、添加身份与三个计数器、核对类型和唯一索引；不包含任何配置值。执行前备份已有项目行，MySQL CLI 可直接 `source`；JDBC/Python 需移除 `DELIMITER` 行，将整个 `CREATE PROCEDURE ... END` 作为一个语句执行，随后依次 `CALL`、`DROP PROCEDURE` 和结构核验查询。结构不符会 `SIGNAL` 拒绝，DDL 不是事务回滚操作，应先在独立演练表核对。已有项目身份暂可空；新建库的 `createTables.sql` 定义为非空，历史身份回填完成后再审核收紧已有列。
 
 存量身份与配置归属回填：`locode-background-apis/deploy/sql/20261019_application_project_identity_backfill.sql`（项目未上线，变更直接通过数据解决，无在线迁移接口）。

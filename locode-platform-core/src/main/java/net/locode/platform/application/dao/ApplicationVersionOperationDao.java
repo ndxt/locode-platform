@@ -24,6 +24,12 @@ public class ApplicationVersionOperationDao extends BaseDaoImpl<ApplicationVersi
         return values == null || values.isEmpty() ? null : values.get(0);
     }
 
+    public List<ApplicationVersionOperation> listPending(String tenant, String app, String identity) {
+        return listObjectsBySql("select * from F_APPLICATION_VERSION_OPERATION where TOP_UNIT=? and APPLICATION_ID=? "
+                + "and PROJECT_IDENTITY=? and OPERATION_STATE not in ('SUCCEEDED','ABANDONED') order by CREATE_TIME,OPERATION_ID",
+                new Object[]{tenant, app, identity});
+    }
+
     public int insertIntent(ApplicationVersionOperation operation) {
         return DatabaseOptUtils.doExecuteSql(this, "insert into F_APPLICATION_VERSION_OPERATION "
             + "(OPERATION_ID,TOP_UNIT,APPLICATION_ID,PROJECT_IDENTITY,OPERATION_TYPE,IDEMPOTENCY_KEY,REQUEST_FINGERPRINT,"

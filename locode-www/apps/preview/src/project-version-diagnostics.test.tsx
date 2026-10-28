@@ -1,32 +1,81 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { VersionDiagnostics, describeVersionSource } from '../../../packages/editor-plugins/app-settings/src/VersionDiagnostics';
+import {
+  VersionDiagnostics,
+  describeVersionSource,
+} from '../../../packages/editor-plugins/app-settings/src/VersionDiagnostics';
 
 afterEach(cleanup);
 
 const source = {
   nodes: [
     { id: 'folder', name: '研发模块', type: 'directory' },
-    { id: 'api-entry', parentId: 'folder', name: '提交申请.api.json', type: 'file', fileType: 'api', remoteId: 'source-api' },
-    { id: 'design-entry', parentId: 'folder', name: '业务数据库', type: 'file', fileType: 'db', remoteId: 'source-design' },
+    {
+      id: 'api-entry',
+      parentId: 'folder',
+      name: '提交申请.api.json',
+      type: 'file',
+      fileType: 'api',
+      remoteId: 'source-api',
+    },
+    {
+      id: 'design-entry',
+      parentId: 'folder',
+      name: '业务数据库',
+      type: 'file',
+      fileType: 'db',
+      remoteId: 'source-design',
+    },
   ],
   objects: [
-    { objectKey: { kind: 'api', portableKey: 'api-portable-hash' }, sourceKey: { optApiId: 'source-api' }, definitions: [{ locations: [{ role: 'BODY', path: '研发模块/提交申请.api.json' }] }] },
-    { objectKey: { kind: 'document', portableKey: 'design-portable-hash' }, sourceKey: { docId: 'source-design' } },
-    { objectKey: { kind: 'file-node', portableKey: 'node-portable-hash' }, sourceKey: { id: 'design-entry' }, definitions: [{ locations: [{ role: 'BODY', path: '.locode/workspace-nodes.json', pointer: '/2' }] }] },
-    { objectKey: { kind: 'role', portableKey: 'role-power-portable-hash' }, sourceKey: { roleCode: 'public', optApiId: 'source-api' }, definitions: [{ locations: [{ role: 'BODY', path: '.locode/config/role/some-hash.config.json' }] }] },
-    { objectKey: { kind: 'role', portableKey: 'module-role' }, sourceKey: { roleCode: 'employee', moduleId: 'native-module' } },
+    {
+      objectKey: { kind: 'api', portableKey: 'api-portable-hash' },
+      sourceKey: { optApiId: 'source-api' },
+      definitions: [{ locations: [{ role: 'BODY', path: '研发模块/提交申请.api.json' }] }],
+    },
+    {
+      objectKey: { kind: 'document', portableKey: 'design-portable-hash' },
+      sourceKey: { docId: 'source-design' },
+    },
+    {
+      objectKey: { kind: 'file-node', portableKey: 'node-portable-hash' },
+      sourceKey: { id: 'design-entry' },
+      definitions: [
+        { locations: [{ role: 'BODY', path: '.locode/workspace-nodes.json', pointer: '/2' }] },
+      ],
+    },
+    {
+      objectKey: { kind: 'role', portableKey: 'role-power-portable-hash' },
+      sourceKey: { roleCode: 'public', optApiId: 'source-api' },
+      definitions: [
+        { locations: [{ role: 'BODY', path: '.locode/config/role/some-hash.config.json' }] },
+      ],
+    },
+    {
+      objectKey: { kind: 'role', portableKey: 'module-role' },
+      sourceKey: { roleCode: 'employee', moduleId: 'native-module' },
+    },
   ],
 };
 const apiKey = { kind: 'api', sourceKey: { optApiId: 'source-api' } };
 
 describe('version diagnostics', () => {
   it('locates role authorization by role code and actual API file rather than its config hash', () => {
-    render(<VersionDiagnostics source={source} canExecute={false} value={[{
-      severity: 'ERROR', code: 'import.reference.binding_unverified',
-      sourceKey: { kind: 'role', sourceKey: { roleCode: 'public', optApiId: 'source-api' } },
-      referencePath: '$', message: '目标绑定未通过综合核验',
-    }]} />);
+    render(
+      <VersionDiagnostics
+        source={source}
+        canExecute={false}
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'import.reference.binding_unverified',
+            sourceKey: { kind: 'role', sourceKey: { roleCode: 'public', optApiId: 'source-api' } },
+            referencePath: '$',
+            message: '目标绑定未通过综合核验',
+          },
+        ]}
+      />,
+    );
     expect(screen.getByText('角色授权 · public → 研发模块/提交申请.api.json')).toBeVisible();
     expect(screen.getByText('错误 · 阻断当前操作')).toBeVisible();
     expect(screen.getByText('位置：对象定义')).toBeVisible();
@@ -35,28 +84,65 @@ describe('version diagnostics', () => {
     const advanced = screen.getByText('高级诊断：代码与原生标识').closest('details')!;
     expect(advanced.open).toBe(false);
     expect(within(advanced).getByText(/import.reference.binding_unverified/)).toBeInTheDocument();
-    expect(describeVersionSource(source, { kind: 'role', portableKey: 'module-role' }).name).toBe('employee / moduleId: native-module');
+    expect(describeVersionSource(source, { kind: 'role', portableKey: 'module-role' }).name).toBe(
+      'employee / moduleId: native-module',
+    );
   });
 
   it('names a workspace entry from its real node and explains its link to the same content', () => {
-    render(<VersionDiagnostics source={source} value={[{
-      severity: 'INFO', code: 'import.reference.resource_binding_preserved',
-      sourceKey: { kind: 'file-node', sourceKey: { id: 'design-entry' } },
-      referencePath: '$.remoteId', message: '文件入口保持关联',
-    }]} />);
+    render(
+      <VersionDiagnostics
+        source={source}
+        value={[
+          {
+            severity: 'INFO',
+            code: 'import.reference.resource_binding_preserved',
+            sourceKey: { kind: 'file-node', sourceKey: { id: 'design-entry' } },
+            referencePath: '$.remoteId',
+            message: '文件入口保持关联',
+          },
+        ]}
+      />,
+    );
     expect(screen.getByText('工作区文件入口 · 研发模块/业务数据库')).toBeVisible();
     expect(screen.getByText(/这是「研发模块\/业务数据库」在工作区文件树中的入口/)).toBeVisible();
     expect(screen.getByText('位置：$.remoteId')).toBeVisible();
     expect(screen.queryByText(/node-portable-hash|workspace-nodes.json/)).not.toBeInTheDocument();
-    expect(describeVersionSource(source, { kind: 'file-node', portableKey: 'node-portable-hash' }).name).toBe('研发模块/业务数据库');
+    expect(
+      describeVersionSource(source, { kind: 'file-node', portableKey: 'node-portable-hash' }).name,
+    ).toBe('研发模块/业务数据库');
   });
 
   it('keeps different errors and paths visible while workflow version warnings clearly do not block', () => {
-    render(<VersionDiagnostics source={source} canExecute={false} value={[
-      { severity: 'ERROR', code: 'import.reference.dependency_unbound', sourceKey: apiKey, referencePath: '$.nodes[0].roleCode', message: '必要引用没有目标绑定' },
-      { severity: 'ERROR', code: 'import.reference.native_adapter_uncovered', sourceKey: apiKey, referencePath: '$.nodes[1]', message: '原生上下文未覆盖' },
-      { severity: 'WARN', code: 'import.reference.flow_start_version_preserved', sourceKey: apiKey, referencePath: '$.nodes[2].optParams.flowVersion', message: '保留指定流程版本' },
-    ]} />);
+    render(
+      <VersionDiagnostics
+        source={source}
+        canExecute={false}
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'import.reference.dependency_unbound',
+            sourceKey: apiKey,
+            referencePath: '$.nodes[0].roleCode',
+            message: '必要引用没有目标绑定',
+          },
+          {
+            severity: 'ERROR',
+            code: 'import.reference.native_adapter_uncovered',
+            sourceKey: apiKey,
+            referencePath: '$.nodes[1]',
+            message: '原生上下文未覆盖',
+          },
+          {
+            severity: 'WARN',
+            code: 'import.reference.flow_start_version_preserved',
+            sourceKey: apiKey,
+            referencePath: '$.nodes[2].optParams.flowVersion',
+            message: '保留指定流程版本',
+          },
+        ]}
+      />,
+    );
     expect(screen.getAllByRole('alert')).toHaveLength(3);
     expect(screen.getAllByText('错误 · 阻断当前操作')).toHaveLength(2);
     expect(screen.getByText('警告 · 不阻断')).toBeVisible();
@@ -67,26 +153,56 @@ describe('version diagnostics', () => {
   });
 
   it('distinguishes source reading from execution and resolves current sourceId diagnostics', () => {
-    const { rerender } = render(<VersionDiagnostics source={source} sourceOnly value={[{
-      severity: 'ERROR', code: 'snapshot.document_invalid', sourceId: 'source-design', message: '文档内容异常',
-    }]} />);
+    const { rerender } = render(
+      <VersionDiagnostics
+        source={source}
+        sourceOnly
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'snapshot.document_invalid',
+            sourceId: 'source-design',
+            message: '文档内容异常',
+          },
+        ]}
+      />,
+    );
     expect(screen.getByText('来源错误提示 · 不阻断读取，执行以预检为准')).toBeVisible();
     expect(screen.getByText('文档 · 研发模块/业务数据库')).toBeVisible();
-    rerender(<VersionDiagnostics canExecute={false} value={[{
-      severity: 'ERROR', code: 'unknown_native_error', message: '真实操作错误',
-    }]} />);
+    rerender(
+      <VersionDiagnostics
+        canExecute={false}
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'unknown_native_error',
+            message: '真实操作错误',
+          },
+        ]}
+      />,
+    );
     expect(screen.getByText('错误 · 阻断当前操作')).toBeVisible();
     expect(screen.getByText('真实操作错误')).toBeVisible();
     expect(screen.getByText('对象 · 当前项目或操作')).toBeVisible();
   });
 
   it('gives rebinding an explicit confirmation action and preserves both native targets for review', () => {
-    render(<VersionDiagnostics source={source} canExecute={false} value={[{
-      severity: 'ERROR', code: 'rebind_confirmation_required', sourceKey: apiKey,
-      previousTargetKey: { kind: 'api', sourceKey: { optApiId: 'old-api' } },
-      targetKey: { kind: 'api', sourceKey: { optApiId: 'new-api' } },
-      message: '需要确认新的关联',
-    }]} />);
+    render(
+      <VersionDiagnostics
+        source={source}
+        canExecute={false}
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'rebind_confirmation_required',
+            sourceKey: apiKey,
+            previousTargetKey: { kind: 'api', sourceKey: { optApiId: 'old-api' } },
+            targetKey: { kind: 'api', sourceKey: { optApiId: 'new-api' } },
+            message: '需要确认新的关联',
+          },
+        ]}
+      />,
+    );
     expect(screen.getByText(/核对下方旧目标与新目标，确认重新绑定后重新预检/)).toBeVisible();
     const advanced = screen.getByText('高级诊断：代码与原生标识').closest('details')!;
     expect(advanced.textContent).toContain('old-api');

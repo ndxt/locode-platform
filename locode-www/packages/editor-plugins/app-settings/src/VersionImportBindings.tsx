@@ -211,6 +211,16 @@ export function VersionImportBindings({
   const sources = importBindingSources(source).filter(
     (row) =>
       selected.has(row.token) &&
+      !(
+        row.source.kind === 'document' &&
+        versionRows(source.objects ?? []).some(
+          (object) =>
+            versionRecord(object.objectKey).portableKey === row.source.portableKey &&
+            versionRows(object.definitions ?? []).some(
+              (definition) => definition.fileType === 'tableDesign',
+            ),
+        )
+      ) &&
       !['table', 'relation'].includes(row.source.kind) &&
       (row.source.kind !== 'service' || row.serviceType !== 'D'),
   );

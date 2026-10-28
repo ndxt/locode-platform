@@ -55,7 +55,16 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         return validate(target, content, userCode, creating);
     }
 
+    /** Import may move an owned design to another real module in the same application. */
+    public JSONObject previewImport(ApplicationDocument target, String content, String userCode, boolean creating) {
+        return validate(target, content, userCode, creating, true);
+    }
+
     private JSONObject validate(ApplicationDocument target, String content, String userCode, Boolean creating) {
+        return validate(target, content, userCode, creating, false);
+    }
+
+    private JSONObject validate(ApplicationDocument target, String content, String userCode, Boolean creating, boolean importing) {
         if (target == null || !supports(target.getDocType())
                 || StringUtils.isBlank(target.getApplicationId())
                 || (!Boolean.TRUE.equals(creating) && StringUtils.isBlank(target.getDocId())))
@@ -67,11 +76,12 @@ public class TableDesignDocumentWriteGuard implements ApplicationDocumentWriteGu
         if (Boolean.TRUE.equals(creating) && previous != null
                 || Boolean.FALSE.equals(creating) && previous == null) throw invalid("identity");
         if (previous != null && (!Objects.equals(previous.getApplicationId(), target.getApplicationId())
-                || !Objects.equals(previous.getModuleId(), target.getModuleId())
+                || !importing && !Objects.equals(previous.getModuleId(), target.getModuleId())
                 || !Objects.equals(previous.getDocType(), target.getDocType())
                 || Boolean.TRUE.equals(previous.isDeleted()))) throw invalid("identity");
         // A read-only update preview must enforce the same current stored module scope as a save.
-        scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
+        if (!importing || !Objects.equals(target.getApplicationId(), target.getModuleId()))
+            scopes.assertCreationScope(target.getApplicationId(), target.getApplicationId(), target.getModuleId());
         JSONObject proposed = parse(content);
         JSONObject baseline = previous == null ? null : parseStored(previous.getDocContent());
         Map<String, JSONObject> before = baseline == null ? Map.of() : tables(baseline);

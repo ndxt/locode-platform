@@ -110,7 +110,7 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
                 if (!ExpectedMapping.of(prior).equals(write.expectedMapping())) throw invalid("changed");
                 boolean retarget = !targetKey(prior).equals(write.targetKey());
                 if (retarget) {
-                    if (!write.confirmedUpdate() || !ApplicationImportMapping.MODE_BOUND.equals(write.mappingMode())
+                    if (ProjectImportIdentityResolver.ordinaryFile(write.sourceKey().kind()) || !write.confirmedUpdate() || !ApplicationImportMapping.MODE_BOUND.equals(write.mappingMode())
                             || state(proofs.get(targetKey(prior))) == TargetState.AVAILABLE) throw invalid("changed");
                 } else if (!prior.getMappingMode().equals(write.mappingMode())) throw invalid("changed");
                 // Equal transformed content may be reused. Changed content only follows explicit selected-object confirmation.

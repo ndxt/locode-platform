@@ -189,7 +189,8 @@ class ProjectImportBindingVerifierH2Test {
         workspaceNode("db", "target-er", true);
         BindingProof recycled = workspaceProofs(bindings, currentRead).get(node);
         Assertions.assertTrue(recycled.deleted());
-        Assertions.assertFalse(recycled.compatible(), "A tombstone is not an active reuse target");
+        Assertions.assertTrue(recycled.compatible(), "The same typed artifact remains compatible for an explicit same-ID draft restoration");
+        Assertions.assertTrue(recycled.existing());
     }
 
     @ParameterizedTest

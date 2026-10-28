@@ -38,6 +38,7 @@ import {
 import { decodePageParameterValues, type PageSchema } from '@shenbi/schema';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
+import { LocodeAuthUnavailable } from '../../locode-shell/src/locode/LocodeAuthUnavailable';
 import {
   filterLoginLdapDirectories,
   normalizeLdapDirectories,
@@ -1056,7 +1057,7 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (auth.state.status === 'checking' || loginRequired) {
+    if (auth.state.status === 'checking' || auth.state.status === 'unavailable' || loginRequired) {
       return;
     }
     if (routeContext.applicationId && applicationPreload.loading) return;
@@ -1456,6 +1457,16 @@ export function App() {
       </div>
     );
   }
+
+  if (auth.state.status === 'unavailable')
+    return (
+      <LocodeAuthUnavailable
+        error={auth.state.error}
+        onRetry={() => {
+          void auth.refreshSession();
+        }}
+      />
+    );
 
   if (documentsRoute && routeContext.applicationId) {
     const sessionUser = auth.state.status === 'authenticated' ? auth.state.user! : undefined;

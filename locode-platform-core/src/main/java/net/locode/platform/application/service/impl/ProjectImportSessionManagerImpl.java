@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
+import com.centit.support.database.utils.FieldType;
 import net.locode.platform.application.dao.*;
 import net.locode.platform.application.dto.*;
 import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
@@ -15,7 +16,11 @@ import net.locode.platform.application.service.ProjectImportApplyManager.FrozenP
 import net.locode.platform.application.utils.*;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.dao.MetaTableDao;
+import net.locode.platform.resource.dao.MetaColumnDao;
+import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataManager;
@@ -34,6 +39,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.function.Consumer;
@@ -50,6 +56,9 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     @Autowired private ModuleInfoDao modules;
     @Autowired private DataServiceDao services;
     @Autowired private TableStructDao drafts;
+    @Autowired private MetaTableDao metaTables;
+    @Autowired private MetaColumnDao metaColumns;
+    @Autowired private MetaRelationDao metaRelations;
     @Autowired private ApplicationResourcesManager resourcePermissions;
     @Autowired private ProjectResourceWriteManager resourceWrites;
     @Autowired private ProjectWriteGateManager gate;
@@ -62,6 +71,8 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     @Autowired private ProjectImportManager imports;
     @Autowired private ApplicationVersionOperationManager operations;
     @Autowired private PlatformTransactionManager transactions;
+    @Autowired private ProjectImportErPreparationManager erPreparation;
+    @Autowired private ProjectImportNativeTargetLoader nativeTargets;
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> WRITE_FIELDS = Set.of("planId", "fingerprint", "expectedRevision", "expectedGeneration", "idempotencyKey");
 
@@ -86,7 +97,9 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         value.setSessionState("SOURCE_FROZEN"); value.setSessionRevision(0L); value.setArtifactKey(artifact);
         value.setContentDigest(archive.manifest().getString("contentDigest"));
         value.setContextJson(JSONObject.of("selection", facts.get("selection"), "targetDirectoryId", facts.get("targetDirectoryId"), "uploadId", upload,
-                "databaseMappings", new JSONArray(), "designs", new JSONArray(), "diagnostics", new JSONArray(), "verificationKeys", new JSONObject(), "usedDatabaseCount", usedDatabases(selected)));
+                "sourceManifestDigest", digest(archive.manifest()), "sourceProjectIdentity", archive.manifest().getString("sourceProjectIdentity"),
+                "databaseMappings", new JSONArray(), "tableChoices", new JSONArray(), "tableGroups", new JSONArray(), "preparedBindings", new JSONArray(), "skippedObjectKeys", new JSONArray(),
+                "designs", new JSONArray(), "diagnostics", new JSONArray(), "verificationKeys", new JSONObject(), "usedDatabaseCount", usedDatabases(selected)));
         value.setPlanJson(new JSONObject()); value.setResultJson(new JSONObject()); value.setCreateTime(new Date()); value.setLastUpdateTime(new Date());
         ApplicationImportSession saved = tx().execute(status -> {
             ApplicationInfo locked = applications.getApplicationForUpdate(appId);
@@ -100,107 +113,73 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
 
     @Override public JSONArray list(String appId, String idempotencyKey, UserInfo user) {
         ApplicationInfo app = authorized(appId, user); JSONArray values = new JSONArray();
-        if (idempotencyKey != null) {
-            ApplicationImportSession value = sessions.findByKey(appId, app.getProjectIdentity(), user.getUserCode(), key(idempotencyKey));
-            if (value != null) values.add(view(value, user));
-        } else for (ApplicationImportSession value : sessions.list(appId, app.getProjectIdentity(), user.getUserCode())) values.add(view(value, user));
+        if (idempotencyKey != null) key(idempotencyKey);
+        List<ApplicationImportSession> rows = sessions.listObjectsBySql("select * from F_APPLICATION_IMPORT_SESSION where APPLICATION_ID=? and PROJECT_IDENTITY=? and TOP_UNIT=? order by CREATE_TIME desc,SESSION_ID",
+                new Object[]{appId, app.getProjectIdentity(), app.getTopUnit()});
+        for (ApplicationImportSession value : rows == null ? List.<ApplicationImportSession>of() : rows) {
+            if (idempotencyKey != null && !idempotencyKey.equals(value.getIdempotencyKey())) continue;
+            if (user.getUserCode().equals(operator(value))) values.add(view(value, user));
+            else if (value.getCreator().equals(user.getUserCode()) || canReview(app, user)) values.add(summary(value, canReview(app, user)));
+        }
         return values;
     }
     @Override public JSONObject get(String appId, String id, UserInfo user) { return view(owned(appId, id, user, false), user); }
 
     @Override public JSONObject designPlan(String appId, String id, JSONObject command, UserInfo user) throws Exception {
-        fields(command, Set.of("databaseMappings", "designTargets", "expectedSessionRevision", "expectedRevision", "expectedGeneration"));
+        optionalFields(command, Set.of("databaseMappings", "tableChoices", "expectedSessionRevision", "expectedRevision", "expectedGeneration"), Set.of("skippedObjectKeys"));
         ApplicationImportSession session = owned(appId, id, user, false); idle(session, user);
-        if (!"SOURCE_FROZEN".equals(session.getSessionState())) throw error("stage");
+        if (!Set.of("SOURCE_FROZEN", "WAITING_PUBLICATION", "METADATA_VERIFIED").contains(session.getSessionState())) throw error("stage");
         long sessionRevision = revision(command.get("expectedSessionRevision"));
         if (sessionRevision != session.getSessionRevision()) throw error("stale");
         ApplicationInfo app = authorized(appId, user); requireProject(app, command);
         ProjectArchivePackage archive = source(session), selection = selected(archive, session.getContextJson().getJSONObject("selection"), user);
         Map<String, String> databaseMappings = databaseMappings(ProjectArchiveDatabases.read(archive), command.getJSONArray("databaseMappings"));
-        Map<String, JSONObject> designTargets = new LinkedHashMap<>();
-        if (!(command.get("designTargets") instanceof JSONArray targets)) throw error("input");
-        for (Object item : targets) {
-            if (!(item instanceof JSONObject row) || !Set.of("targetServiceId", "docId", "moduleId").containsAll(row.keySet())
-                    || !(row.get("targetServiceId") instanceof String target) || !databaseMappings.containsValue(target)
-                    || designTargets.putIfAbsent(target, row) != null) throw error("input");
-        }
+        JSONArray skipped = skips(selection, command.getJSONArray("skippedObjectKeys"));
+        if (!(command.get("tableChoices") instanceof JSONArray choices)) throw error("input");
         JSONObject generations = new JSONObject();
         for (String target : new TreeSet<>(databaseMappings.values())) {
             database(app, target, user);
         }
         JSONArray diagnostics = new JSONArray(), tablePlans = new JSONArray(), documentPlans = new JSONArray();
-        Map<String, JSONObject> byService = new LinkedHashMap<>(); Set<String> names = new HashSet<>();
+        JSONArray tableGroups = tableGroups(selection, databaseMappings, choices, skipped, diagnostics);
+        Map<String, JSONObject> sourceTables = new LinkedHashMap<>();
         for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(selection)) {
             if (!"table".equals(definition.objectKey().getString("kind")) || !"FORMAL_BASELINE".equals(definition.state())) continue;
-            JSONObject body = definition.body(); String sourceId = body.getString("tableId"), target = databaseMappings.get(body.getString("serviceId"));
-            if (target == null) throw error("database_mapping");
-            String name = TableStructureState.key(body.getString("tableName"));
-            if (!names.add(target + "\n" + name)) { diagnostic(diagnostics, "table_collision", sourceId); continue; }
+            sourceTables.put(definition.sourceKey().getString("tableId"), definition.body());
+        }
+        for (Object item : tableGroups) {
+            JSONObject group = (JSONObject) item; String chosen = group.getString("chosenSourceTableId"); if (chosen == null) continue;
+            JSONObject body = sourceTables.get(chosen); String target = group.getString("targetServiceId"), name = group.getString("tableName");
             TableStruct old = drafts.getTableByName(target, name); if (old != null) old = drafts.getObjectById(old.getTableId());
             String draftId = old == null ? UuidOpt.getUuidAsString22() : old.getTableId();
-            TableStruct projected = ProjectMetadataDraftProjection.draft(body, target, draftId, sourceId);
-            if (old != null) {
-                DBType type = services.getObjectById(target).getDBType();
-                if (!TableStructureState.canonical(old.toTableInfo(type), TableStructureState.draftSupplement(old), type, false)
-                        .equals(TableStructureState.canonical(projected.toTableInfo(type), TableStructureState.draftSupplement(projected), type, false))) diagnostic(diagnostics, "draft_conflict", sourceId);
-                // Equivalent existing designs keep their real identity, provenance and publication state.
-                else projected = old;
-            }
-            JSONObject row = JSONObject.of("sourceTableId", sourceId, "sourceServiceId", body.getString("serviceId"), "targetServiceId", target,
-                    "tableName", projected.getTableName(), "targetDraftId", draftId, "expectedDraftFingerprint", old == null ? null : old.getDraftFingerprint(),
-                    "draft", JSON.toJSON(projected), "draftFingerprint", projected.getDraftFingerprint()); tablePlans.add(row);
-            byService.computeIfAbsent(target, service -> documentPlan(app, service, designTargets.get(service), user));
-        }
-        JSONArray documentBindings = prepareDocumentBindings(selection, tablePlans, byService, designTargets, diagnostics);
-        projectDraftRelations(selection, tablePlans, diagnostics);
-        Map<String, JSONObject> mergedDocuments = new LinkedHashMap<>();
-        for (var entry : byService.entrySet()) {
-            JSONObject proposed = entry.getValue(), document = mergedDocuments.putIfAbsent(proposed.getString("docId"), proposed);
-            if (document != null) {
-                mergeResources(document.getJSONObject("content").getJSONArray("resources"), proposed.getJSONObject("content").getJSONArray("resources"));
-                entry.setValue(document);
+            TableStruct projected = ProjectMetadataDraftProjection.draftForImport(body, target, draftId, chosen);
+            if (old != null) projected.setPublishStatus(Objects.equals(old.getDraftFingerprint(), projected.getDraftFingerprint()) ? old.getPublishStatus() : "W");
+            JSONObject draft = (JSONObject) JSON.toJSON(projected); group.put("targetDraftId", draftId);
+            for (Object candidate : group.getJSONArray("candidates")) {
+                JSONObject source = (JSONObject) candidate;
+                JSONObject row = JSONObject.of("sourceTableId", source.getString("sourceTableId"), "chosenSourceTableId", chosen,
+                        "sourceServiceId", source.getString("sourceServiceId"), "targetServiceId", target,
+                        "tableName", projected.getTableName(), "targetDraftId", draftId, "expectedDraftFingerprint", old == null ? null : old.getDraftFingerprint(),
+                        "draft", draft, "draftFingerprint", projected.getDraftFingerprint());
+                tablePlans.add(row);
+                tableCapabilities(row, services.getObjectById(target).getDBType(), diagnostics);
             }
         }
-        for (JSONObject document : mergedDocuments.values()) {
-            JSONObject content = document.getJSONObject("content"); JSONArray tables = content.getJSONArray("tables");
-            for (Object item : tablePlans) {
-                JSONObject row = (JSONObject) item; if (byService.get(row.getString("targetServiceId")) != document) continue;
-                JSONObject table = ProjectMetadataDraftProjection.designTable(row.getJSONObject("draft").toJavaObject(TableStruct.class));
-                JSONObject member = tables.stream().map(value -> (JSONObject) value).filter(value -> row.getString("targetServiceId").equals(value.getString("resourceId"))
-                        && TableStructureState.key(row.getString("tableName")).equals(TableStructureState.key(value.getString("tableName")))).findFirst().orElse(null);
-                if (member == null) tables.add(table);
-                else { member.getJSONObject("sources").put("draft", table.getJSONObject("sources").get("draft")); table = member; }
-                row.put("designMemberId", table.getString("id"));
-                JSONArray positions = content.getJSONObject("graph").getJSONArray("tables"), ids = content.getJSONObject("graph").getJSONArray("tableIds");
-                if (!ids.contains(table.getString("id"))) {
-                    JSONObject position = row.getJSONObject("sourceLayout") == null ? new JSONObject() : copy(row.getJSONObject("sourceLayout"));
-                    position.put("id", table.getString("id")); position.put("resourceId", row.getString("targetServiceId")); position.put("tableName", row.getString("tableName")); positions.add(position);
-                    ids.add(table.getString("id"));
-                }
-                row.put("docId", document.getString("docId"));
-            }
-            documentPlans.add(document);
-        }
-        projectGraphRelations(selection, tablePlans, documentPlans, diagnostics);
-        if (!documentPlans.isEmpty()) {
-            JSONArray nodes = workspace.getSnapshot(appId).getJSONObject("fileTree").getJSONArray("nodes");
-            allocateDocumentNames(documentPlans, nodes, session.getContextJson().getString("targetDirectoryId"));
-            for (Object item : tablePlans) {
-                JSONObject table = (JSONObject) item;
-                for (Object value : documentPlans) {
-                    JSONObject document = (JSONObject) value;
-                    if (Objects.equals(table.getString("docId"), document.getString("docId"))) table.put("docName", document.getString("docName"));
-                }
-            }
-        }
+        projectDraftRelations(selection, tablePlans, skipped, diagnostics);
+        JSONObject erPlan = hasErrors(diagnostics) ? JSONObject.of("identities", new JSONArray(), "documents", new JSONArray())
+                : erPreparation.plan(app, selection, tablePlans, databaseMappings, skipped, session.getContextJson().getString("targetDirectoryId"));
+        if (erPlan.getJSONArray("diagnostics") != null) diagnostics.addAll(erPlan.getJSONArray("diagnostics"));
+        documentPlans = erPlan.getJSONArray("documents");
         Set<String> writtenServices = new TreeSet<>(); for (Object item : tablePlans) writtenServices.add(((JSONObject) item).getString("targetServiceId"));
         for (String target : writtenServices) resourceWrites.readState(target, user).getJSONObject("expectedGenerations").forEach((application, generation) -> {
             if (generations.containsKey(application) && !Objects.equals(generations.get(application), generation)) throw error("stale"); generations.put(application, generation);
         });
         JSONObject facts = JSONObject.of("sessionId", id, "sessionRevision", Long.toString(sessionRevision + 1), "sourceDigest", session.getContentDigest(),
+                "sourceProjectIdentity", archive.manifest().getString("sourceProjectIdentity"),
                 "expectedRevision", command.getString("expectedRevision"), "expectedGeneration", command.getString("expectedGeneration"),
-                "expectedResourceGenerations", generations, "databaseMappings", command.get("databaseMappings"), "tables", tablePlans, "documents", documentPlans, "documentBindings", documentBindings,
-                "diagnostics", diagnostics, "canExecute", diagnostics.isEmpty(), "expiresAtMillis", System.currentTimeMillis() + TTL);
+                "expectedResourceGenerations", generations, "databaseMappings", command.get("databaseMappings"), "tableChoices", choices, "tableGroups", tableGroups, "skippedObjectKeys", skipped,
+                "expectedSessionState", session.getSessionState(), "tables", tablePlans, "documents", documentPlans, "erPlan", erPlan,
+                "diagnostics", diagnostics, "canExecute", !hasErrors(diagnostics), "expiresAtMillis", System.currentTimeMillis() + TTL);
         facts.put("planId", UuidOpt.getUuidAsString22()); facts.put("fingerprint", digest(facts));
         mutate(session, sessionRevision, user, value -> value.getPlanJson().put("design", facts));
         return planView(facts);
@@ -211,7 +190,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         ApplicationVersionOperation previous = operationFor(session, command, "IMPORT_DESIGN", user);
         if (previous != null) return withOperation(session, previous, user);
         JSONObject plan = frozenStage(session, "design", command); idle(session, user);
-        if (!"SOURCE_FROZEN".equals(session.getSessionState())) throw error("stage");
+        if (!Set.of("SOURCE_FROZEN", "WAITING_PUBLICATION", "METADATA_VERIFIED").contains(session.getSessionState())) throw error("stage");
         source(session);
         OperationBeginResult begin = accept(session, command, "IMPORT_DESIGN", JSONObject.of("designPlan", plan), user);
         return runDesign(appId, begin.operation(), user);
@@ -265,7 +244,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             logger.error("Import table design failed application={} session={} operation={} phase={}", appId,
                     sessionId, operation.getOperationId(), operation.getOperationPhase(), diagnosticException(failure, Collections.newSetFromMap(new IdentityHashMap<>())));
             ApplicationVersionOperation current = operations.getInternal(appId, operation.getOperationId(), user);
-            if (current.getState() != ApplicationVersionOperation.State.SUCCEEDED) {
+            if (!Set.of(ApplicationVersionOperation.State.SUCCEEDED, ApplicationVersionOperation.State.ABANDONED).contains(current.getState())) {
                 if (current.getPhase() == ApplicationVersionOperation.Phase.DB_APPLIED) operations.markNeedsReview(appId, current.getOperationId(), current.getPhase(), "IMPORT_DESIGN_RECEIPT", I18nSupport.getMessage("error.project_import_session.review_required"), user);
                 else operations.markFailed(appId, current.getOperationId(), current.getPhase(), "IMPORT_DESIGN_FAILED", I18nSupport.getMessage("error.project_import_session.execution_failed"), user);
             }
@@ -296,31 +275,38 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         ApplicationInfo app = applications.getApplicationForUpdate(appId); requireProject(app, plan);
         if (!Objects.equals(app.getProjectIdentity(), operation.getProjectIdentity())) throw error("stale");
         ApplicationImportSession session = owned(appId, plan.getString("sessionId"), user, true);
+        ApplicationVersionOperation lockedOperation = operations.getForUpdate(appId, operation.getOperationId(), user);
+        if (lockedOperation.getType() != ApplicationVersionOperation.Type.IMPORT || lockedOperation.getState() != ApplicationVersionOperation.State.RUNNING
+                || lockedOperation.getPhase() != ApplicationVersionOperation.Phase.ARTIFACT_READY) throw error("review_required");
         if (!operation.getOperationId().equals(session.getContextJson().getString("activeOperationId"))
-                || !session.getContentDigest().equals(plan.getString("sourceDigest")) || !"SOURCE_FROZEN".equals(session.getSessionState())) throw error("review_required");
+                || !session.getContentDigest().equals(plan.getString("sourceDigest")) || !Objects.equals(plan.getString("expectedSessionState"), session.getSessionState())) throw error("review_required");
         for (Object item : plan.getJSONArray("databaseMappings")) database(app, ((JSONObject) item).getString("targetServiceId"), user);
+        Set<String> writtenDrafts = new HashSet<>();
         for (Object item : plan.getJSONArray("tables")) {
-            JSONObject row = (JSONObject) item; TableStruct old = drafts.getTableByName(row.getString("targetServiceId"), row.getString("tableName"));
+            JSONObject row = (JSONObject) item; if (!writtenDrafts.add(row.getString("targetDraftId"))) continue;
+            TableStruct old = drafts.getTableByName(row.getString("targetServiceId"), row.getString("tableName"));
             if (old != null) old = drafts.lockById(old.getTableId());
             if (old == null != (row.getString("expectedDraftFingerprint") == null) || old != null && (!old.getTableId().equals(row.getString("targetDraftId"))
                     || !old.getDraftFingerprint().equals(row.getString("expectedDraftFingerprint")))) throw error("stale");
-            if (old == null) { TableStruct value = row.getJSONObject("draft").toJavaObject(TableStruct.class); value.setLastUpdator(user.getUserCode()); value.setLastUpdateTime(new Date()); drafts.saveNewObject(value); }
+            TableStruct value = row.getJSONObject("draft").toJavaObject(TableStruct.class);
+            if (old == null || !Objects.equals(old.getDraftFingerprint(), value.getDraftFingerprint())) {
+                value.setLastUpdator(user.getUserCode()); value.setLastUpdateTime(new Date());
+                if (old == null) drafts.saveNewObject(value); else drafts.updateObject(value);
+            }
         }
-        for (Object item : plan.getJSONArray("documents")) {
-            JSONObject row = (JSONObject) item; ApplicationDocument old = documents.getDocumentForUpdate(row.getString("docId"));
-            if (!Objects.equals(row.getString("expectedDocumentDigest"), old == null ? null : documentDigest(old))) throw error("stale");
-            ApplicationDocument doc = old == null ? new ApplicationDocument() : old;
-            doc.setDocId(row.getString("docId")); doc.setApplicationId(appId); doc.setModuleId(row.getString("moduleId"));
-            doc.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN); doc.setDocName(row.getString("docName")); doc.setDocContent(row.getJSONObject("content").toJSONString());
-            workspace.commitArtifact(appId, WorkspaceSyncOperation.document(old == null ? "create" : "update", doc, session.getContextJson().getString("targetDirectoryId")), user);
-        }
+        JSONArray prepared = erPreparation.apply(app, plan.getJSONObject("erPlan"), plan.getString("sourceProjectIdentity"), operation.getOperationId(), user);
         long revision = session.getSessionRevision();
         session.getContextJson().put("databaseMappings", plan.get("databaseMappings")); session.getContextJson().put("designs", plan.get("tables"));
+        session.getContextJson().put("tableChoices", plan.get("tableChoices")); session.getContextJson().put("tableGroups", plan.get("tableGroups"));
+        session.getContextJson().put("skippedObjectKeys", plan.get("skippedObjectKeys"));
+        session.getContextJson().put("preparedBindings", prepared); session.getContextJson().put("verification", new JSONArray()); session.getContextJson().put("relationVerification", new JSONArray());
+        session.getContextJson().put("verificationKeys", new JSONObject());
         session.getContextJson().put("designDocuments", plan.get("documents")); session.getContextJson().put("diagnostics", new JSONArray());
-        session.getContextJson().put("documentBindings", plan.get("documentBindings"));
         session.setSessionState(plan.getJSONArray("tables").isEmpty() ? "METADATA_VERIFIED" : "WAITING_PUBLICATION");
         advance(session, revision);
-        return JSONObject.of("sessionId", session.getSessionId(), "designs", plan.get("tables"), "writtenDocuments", plan.getJSONArray("documents").size());
+        return JSONObject.of("sessionId", session.getSessionId(), "designCount", writtenDrafts.size(), "writtenDocuments", plan.getJSONArray("documents").size(),
+                "designDigest", digest(plan.getJSONArray("tables")), "preparedBindingsDigest", digest(prepared),
+                "scope", plan.getJSONArray("skippedObjectKeys").isEmpty() ? "FULL" : "PARTIAL", "skippedObjects", plan.getJSONArray("skippedObjectKeys").size());
     }
 
     @Override public JSONObject verify(String appId, String id, JSONObject command, UserInfo user) throws Exception {
@@ -341,48 +327,70 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 physical = metadata.verifyRealTable(serviceId, intended.getTableName());
             } catch (RuntimeException unavailable) { tableDiagnostic(diagnostics, "physical_unavailable", row, null); continue; }
             if (actual == null) { tableDiagnostic(diagnostics, "metadata_missing", row, null); continue; }
-            JSONArray unknown = physical.getJSONArray("unverified");
-            if (unknown != null && unknown.stream().anyMatch(value -> !"check constraints, triggers and runtime behavior".equals(String.valueOf(value)))) {
-                tableDiagnostic(diagnostics, "unsupported_structure", row, null); diagnostics.getJSONObject(diagnostics.size() - 1).put("unverified", unknown); continue;
-            }
+            JSONArray unverified;
             try {
-                verifyTable(intended, actual, physical, type);
-                evidence.add(JSONObject.of("sourceTableId", sourceId, "targetServiceId", serviceId, "targetDraftId", intended.getTableId(),
-                        "targetMetadataTableId", actual.getTableId(), "metadataDigest", digest(TableStructureState.snapshot(actual)), "physicalDigest", digest(physical), "verifiedAt", new Date()));
+                unverified = verifyTable(intended, actual, physical, type);
             } catch (ObjectException mismatch) {
                 JSONObject detail = mismatch.getObjectData() instanceof JSONObject object ? object : null;
-                tableDiagnostic(diagnostics, detail != null && detail.getBooleanValue("unsupported") ? "unsupported_structure" : "metadata_stale", row, detail);
-            } catch (IllegalArgumentException unsupported) { tableDiagnostic(diagnostics, "unsupported_structure", row, null); }
+                if (detail == null || !detail.getBooleanValue("unsupported")) { tableDiagnostic(diagnostics, "metadata_stale", row, detail); continue; }
+                unverified = JSONArray.of("comparison-capability");
+            } catch (UnsupportedOperationException | IllegalArgumentException unsupported) { unverified = JSONArray.of("comparison-capability"); }
+            if (!unverified.isEmpty()) tableWarning(diagnostics, "unsupported_structure", row, JSONObject.of("unverified", unverified));
+            evidence.add(JSONObject.of("sourceTableId", sourceId, "targetServiceId", serviceId, "targetDraftId", intended.getTableId(),
+                    "draftFingerprint", intended.getDraftFingerprint(),
+                    "chosenSourceTableId", row.getString("chosenSourceTableId"), "targetMetadataTableId", actual.getTableId(),
+                    "verificationStatus", unverified.isEmpty() ? "VERIFIED" : "PARTIALLY_VERIFIED", "unverified", unverified,
+                    "metadataDigest", metadataDigest(actual), "physicalDigest", digest(physical), "verifiedAt", new Date()));
         }
         // Relations are independently published by their normal domain path, and never synthesized here.
         JSONArray relationEvidence = verifyRelations(session, evidence, diagnostics, user);
         mutate(session, session.getSessionRevision(), user, value -> {
             value.getContextJson().put("verification", evidence); value.getContextJson().put("relationVerification", relationEvidence);
             value.getContextJson().put("diagnostics", diagnostics); value.getContextJson().getJSONObject("verificationKeys").put(key, new Date());
-            value.setSessionState(diagnostics.isEmpty() ? "METADATA_VERIFIED" : "WAITING_PUBLICATION"); value.getPlanJson().remove("import");
+            value.setSessionState(!hasErrors(diagnostics) ? "METADATA_VERIFIED" : "WAITING_PUBLICATION"); value.getPlanJson().remove("import");
         });
         return get(appId, id, user);
     }
 
+    private JSONArray preparedBindings(ApplicationImportSession session) {
+        JSONArray result = new JSONArray(); JSONArray files = session.getContextJson().getJSONArray("preparedBindings");
+        if (files != null) for (Object value : files) result.add(copy((JSONObject) value));
+        JSONArray verification = session.getContextJson().getJSONArray("verification"); if (verification == null) return result;
+        ApplicationInfo app = applications.getObjectById(session.getApplicationId());
+        for (Object value : verification) { JSONObject row = (JSONObject) value;
+            TypedKey source = TypedKey.of("table", JSONObject.of("tableId", row.getString("sourceTableId"))), target = TypedKey.of("table", JSONObject.of("tableId", row.getString("targetMetadataTableId")));
+            var actual = nativeTargets.loadNativeTargets(app, List.of(target)).get(target);
+            if (actual == null || !actual.authorized() || !actual.existing() || actual.deleted() || actual.contentDigest() == null) throw error("metadata_changed");
+            result.add(JSONObject.of("source", JSONObject.of("kind", source.kind(), "key", source.key()), "target", JSONObject.of("kind", target.kind(), "key", target.key()),
+                    "targetDigest", actual.contentDigest(), "chosenSourceTableId", row.getString("chosenSourceTableId"),
+                    "targetDraftId", row.getString("targetDraftId"), "draftFingerprint", row.getString("draftFingerprint"),
+                    "unverified", row.getJSONArray("unverified") != null && !row.getJSONArray("unverified").isEmpty()));
+        }
+        return result;
+    }
+
     @Override public JSONObject importPlan(String appId, String id, JSONObject command, UserInfo user) throws Exception {
-        fields(command, Set.of("moduleBindings", "resourceBindings", "confirmedUpdateKeys", "expectedRevision", "expectedGeneration"));
+        optionalFields(command, Set.of("moduleBindings", "resourceBindings", "confirmedUpdateKeys", "expectedRevision", "expectedGeneration"), Set.of("skippedObjectKeys"));
         ApplicationImportSession session = owned(appId, id, user, false); idle(session, user);
         if (!"METADATA_VERIFIED".equals(session.getSessionState())) throw error("stage");
         JSONObject body = copy(command); JSONArray bindings = body.getJSONArray("resourceBindings"); if (bindings == null) throw error("input");
+        JSONArray skipped = new JSONArray();
+        if (session.getContextJson().getJSONArray("skippedObjectKeys") != null) skipped.addAll(session.getContextJson().getJSONArray("skippedObjectKeys"));
+        if (command.getJSONArray("skippedObjectKeys") != null) for (Object value : command.getJSONArray("skippedObjectKeys")) if (!skipped.contains(value)) skipped.add(value);
+        body.put("skippedObjectKeys", skipped);
         for (Object item : session.getContextJson().getJSONArray("databaseMappings")) {
             JSONObject row = (JSONObject) item; bind(bindings, "service", JSONObject.of("serviceId", row.getString("sourceServiceId")), JSONObject.of("serviceId", row.getString("targetServiceId")));
         }
         JSONArray proofs = session.getContextJson().getJSONArray("verification"); if (proofs == null) proofs = new JSONArray();
         for (Object item : proofs) {
             JSONObject row = (JSONObject) item; MetaTable actual = metadata.getMetaTableWithReferences(row.getString("targetMetadataTableId"));
-            if (actual == null || !row.getString("targetServiceId").equals(actual.getServiceId()) || !row.getString("metadataDigest").equals(digest(TableStructureState.snapshot(actual)))) throw error("metadata_changed");
+            if (actual == null || !row.getString("targetServiceId").equals(actual.getServiceId()) || !row.getString("metadataDigest").equals(metadataDigest(actual))) throw error("metadata_changed");
             bind(bindings, "table", JSONObject.of("tableId", row.getString("sourceTableId")), JSONObject.of("tableId", actual.getTableId()));
         }
         JSONArray relations = session.getContextJson().getJSONArray("relationVerification");
         if (relations != null) for (Object item : relations) { JSONObject row = (JSONObject) item; bind(bindings, "relation", JSONObject.of("relationId", row.getString("sourceRelationId")), JSONObject.of("relationId", row.getString("targetRelationId"))); }
-        bindPreparedDocuments(session, bindings, user);
         body.put("uploadId", session.getContextJson().getString("uploadId")); body.put("selection", session.getContextJson().get("selection")); body.put("targetDirectoryId", session.getContextJson().get("targetDirectoryId"));
-        ProjectArchivePackage archive = source(session); JSONObject response = plans.planArchive(appId, body, archive, user);
+        ProjectArchivePackage archive = source(session); JSONObject response = plans.planArchivePrepared(appId, body, archive, preparedBindings(session), user);
         JSONObject facts = copy(response);
         if (response.getBooleanValue("canExecute")) {
             FrozenPlan plan = plans.getFrozenPlan(appId, response.getString("planId"), response.getString("fingerprint"), user);
@@ -416,7 +424,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             if (session.getSessionRevision() != expected) throw error("stale");
             String operationId = session.getContextJson().getString("activeOperationId");
             if (operationId != null) {
-                ApplicationVersionOperation operation = operationDao.findForUpdate(operationId);
+                ApplicationVersionOperation operation = operations.getForUpdate(appId, operationId, user);
                 if (operation == null || !session.getApplicationId().equals(operation.getApplicationId()) || !session.getTopUnit().equals(operation.getTopUnit())
                         || !session.getProjectIdentity().equals(operation.getProjectIdentity()) || !session.getCreator().equals(operation.getCreator())) throw error("review_required");
                 if (!abandonable(operation)) throw error("review_required");
@@ -428,21 +436,40 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         return get(appId, id, user);
     }
 
-    private void bindPreparedDocuments(ApplicationImportSession session, JSONArray bindings, UserInfo user) throws Exception {
-        JSONArray designs = session.getContextJson().getJSONArray("designs"); if (designs == null || designs.isEmpty()) return;
-        Map<String, String> docs = new LinkedHashMap<>();
-        JSONArray prepared = session.getContextJson().getJSONArray("documentBindings");
-        if (prepared != null) for (Object item : prepared) { JSONObject row = (JSONObject) item;
-            docs.put(row.getString("sourceDocId"), row.getString("targetDocId")); bind(bindings, "document", JSONObject.of("docId", row.getString("sourceDocId")), JSONObject.of("docId", row.getString("targetDocId")));
-        }
-        JSONObject tree = workspace.getSnapshot(session.getApplicationId()).getJSONObject("fileTree");
-        JSONArray nodes = tree == null ? null : tree.getJSONArray("nodes");
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(selected(source(session), session.getContextJson().getJSONObject("selection"), user))) {
-            if (!"file-node".equals(definition.objectKey().getString("kind")) || !"db".equals(definition.body().getString("fileType"))) continue;
-            String targetDoc = docs.get(definition.body().getString("remoteId")); if (targetDoc == null) continue;
-            JSONObject node = nodes == null ? null : nodes.stream().map(value -> (JSONObject) value).filter(value -> targetDoc.equals(value.getString("remoteId")) && "db".equals(value.getString("fileType"))).findFirst().orElse(null);
-            if (node == null) throw error("metadata_changed"); bind(bindings, "file-node", definition.sourceKey(), JSONObject.of("id", node.getString("id")));
-        }
+    @Override public JSONObject takeOver(String appId, String id, JSONObject command, UserInfo user) {
+        fields(command, Set.of("expectedSessionRevision", "reason")); long expected = revision(command.get("expectedSessionRevision"));
+        if (!(command.get("reason") instanceof String reason) || reason.isBlank() || reason.length() > 500) throw error("input");
+        tx().executeWithoutResult(status -> {
+            ApplicationInfo app = applications.getApplicationForUpdate(appId); authorized(appId, user); if (!canReview(app, user)) throw error("authorization");
+            ApplicationImportSession session = sessions.lock(id); assertSessionProject(app, session);
+            if (session.getSessionRevision() != expected) throw error("stale");
+            String operationId = session.getContextJson().getString("activeOperationId");
+            if (operationId != null) {
+                ApplicationVersionOperation operation = operationDao.findForUpdate(operationId);
+                if (operation == null || operation.getType() != ApplicationVersionOperation.Type.IMPORT
+                        || !Objects.equals(session.getApplicationId(), operation.getApplicationId()) || !Objects.equals(session.getTopUnit(), operation.getTopUnit())
+                        || !Objects.equals(session.getProjectIdentity(), operation.getProjectIdentity())) throw error("authorization");
+                operations.takeOver(appId, operationId, JSONObject.of("expectedState", operation.getOperationState(), "expectedPhase", operation.getOperationPhase(), "reason", reason), user);
+            }
+            session.getContextJson().put("reviewOperator", user.getUserCode()); session.getContextJson().put("reviewReason", reason);
+            session.getContextJson().put("reviewedAt", new Date().getTime()); advance(session, expected);
+        });
+        return get(appId, id, user);
+    }
+
+    @Override public JSONObject restoreSource(String appId, String id, InputStream zip, UserInfo user) throws Exception {
+        ApplicationImportSession session = owned(appId, id, user, false);
+        String manifestDigest = session.getContextJson().getString("sourceManifestDigest"), sourceIdentity = session.getContextJson().getString("sourceProjectIdentity");
+        if (manifestDigest == null || sourceIdentity == null) throw error("source_facts_missing");
+        if (zip == null) throw error("input");
+        ProjectArchivePackage archive = ProjectArchiveIO.readZip(zip.readNBytes(Math.toIntExact(ProjectArchiveIO.DEFAULT_LIMITS.maxZipBytes() + 1)));
+        if (!session.getContentDigest().equals(archive.manifest().getString("contentDigest")) || !manifestDigest.equals(digest(archive.manifest()))
+                || !sourceIdentity.equals(archive.manifest().getString("sourceProjectIdentity"))) throw error("source_mismatch");
+        artifacts.restoreSameArchive(session.getArtifactKey(), session.getContentDigest(), archive);
+        mutate(session, session.getSessionRevision(), user, value -> {
+            value.getContextJson().put("sourceRestoredBy", user.getUserCode()); value.getContextJson().put("sourceRestoredAt", new Date().getTime());
+        });
+        return get(appId, id, user);
     }
 
     private OperationBeginResult accept(ApplicationImportSession session, JSONObject command, String stage, JSONObject facts, UserInfo user) {
@@ -451,7 +478,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             ApplicationImportSession locked = owned(session.getApplicationId(), session.getSessionId(), user, true); idle(locked, user);
             if (!Objects.equals(locked.getSessionRevision(), session.getSessionRevision())) throw error("stale");
             for (ApplicationVersionOperation pending : operationDao.listObjectsBySql("select * from F_APPLICATION_VERSION_OPERATION where APPLICATION_ID=? and PROJECT_IDENTITY=? "
-                    + "and OPERATION_TYPE='IMPORT' and OPERATION_STATE<>'SUCCEEDED' order by OPERATION_ID for update",
+                    + "and OPERATION_TYPE='IMPORT' and OPERATION_STATE not in ('SUCCEEDED','ABANDONED') order by OPERATION_ID for update",
                     new Object[]{locked.getApplicationId(), locked.getProjectIdentity()})) {
                 String parentId = pending.getFrozenInputJson() == null ? null : pending.getFrozenInputJson().getString("sessionId");
                 ApplicationImportSession parent = parentId == null ? null : sessions.getObjectById(parentId);
@@ -459,6 +486,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                         || !pending.getOperationId().equals(parent.getContextJson().getString("abandonedOperationId")) || !abandonable(pending)) throw pending(pending, user);
             }
             JSONObject input = copy(facts); input.put("sessionId", session.getSessionId()); input.put("stage", stage);
+            input.put("tracking", JSONObject.of("kind", "IMPORT_DESIGN".equals(stage) ? "import-design" : "import", "command", copy(command), "sessionId", session.getSessionId()));
             input.putIfAbsent("contentDigest", session.getContentDigest());
             OperationBeginResult begin = operations.beginInTransaction(session.getApplicationId(), ApplicationVersionOperation.Type.IMPORT,
                     command.getString("idempotencyKey"), requestDigest(session.getSessionId(), stage, command), command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
@@ -483,25 +511,75 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
 
     private void verifyContentEvidence(ApplicationImportSession session, UserInfo user) {
-        JSONArray proofs = session.getContextJson().getJSONArray("verification");
+        verifyContentEvidence(session, user, false);
+    }
+
+    private void verifyContentEvidence(ApplicationImportSession session, UserInfo user, boolean currentRead) {
+        verifyContentEvidence(session, user, currentRead, session.getContextJson().getJSONArray("verification"));
+    }
+
+    private void verifyContentEvidence(ApplicationImportSession session, UserInfo user, boolean currentRead, JSONArray proofs) {
         if (proofs == null) return;
         ApplicationInfo app = authorized(session.getApplicationId(), user);
+        Map<String, MetaTable> lockedMetadata = new HashMap<>();
+        if (currentRead) {
+            // Apply has already acquired every actual draft key together with native targets in the
+            // global role -> draft -> metadata -> column -> relation order. These are current rereads.
+            for (String draftId : proofs.stream().map(value -> ((JSONObject) value).getString("targetDraftId")).distinct().sorted().toList()) {
+                TableStruct actual = drafts.lockById(draftId);
+                JSONObject proof = proofs.stream().map(value -> (JSONObject) value).filter(value -> draftId.equals(value.getString("targetDraftId"))).findFirst().orElseThrow();
+                if (actual == null || !Objects.equals(proof.getString("targetServiceId"), actual.getServiceId())
+                        || !Objects.equals(proof.getString("draftFingerprint"), actual.getDraftFingerprint())) throw error("metadata_changed");
+            }
+            List<String> ids = proofs.stream().map(value -> ((JSONObject) value).getString("targetMetadataTableId")).distinct().sorted().toList();
+            if (!ids.isEmpty()) {
+                String placeholders = String.join(",", Collections.nCopies(ids.size(), "?"));
+                for (MetaTable table : metaTables.listObjectsBySql("select * from F_META_TABLE where TABLE_ID in (" + placeholders + ") order by TABLE_ID for update", ids.toArray())) lockedMetadata.put(table.getTableId(), table);
+                List<MetaColumn> columns = metaColumns.listObjectsBySql("select * from F_META_COLUMN where TABLE_ID in (" + placeholders + ") order by TABLE_ID,COLUMN_NAME for update", ids.toArray());
+                List<MetaRelation> relations = metaRelations.listObjectsBySql("select * from F_META_RELATION where PARENT_TABLE_ID in (" + placeholders + ") order by RELATION_ID for update", ids.toArray());
+                for (MetaTable table : lockedMetadata.values()) {
+                    table.setColumns(columns.stream().filter(value -> table.getTableId().equals(value.getTableId())).toList());
+                    table.setRelations(relations.stream().filter(value -> table.getTableId().equals(value.getParentTableId())).toList());
+                }
+            }
+        }
         for (Object item : proofs) {
             JSONObject proof = (JSONObject) item; String serviceId = proof.getString("targetServiceId"); database(app, serviceId, user);
-            MetaTable actual = metadata.getMetaTableWithReferences(proof.getString("targetMetadataTableId"));
-            if (actual == null || !serviceId.equals(actual.getServiceId()) || !proof.getString("metadataDigest").equals(digest(TableStructureState.snapshot(actual)))) throw error("metadata_changed");
+            if (!currentRead) {
+                TableStruct draft = drafts.getObjectById(proof.getString("targetDraftId"));
+                if (draft == null || !Objects.equals(serviceId, draft.getServiceId()) || !Objects.equals(proof.getString("draftFingerprint"), draft.getDraftFingerprint())) throw error("metadata_changed");
+            }
+            MetaTable actual = currentRead ? lockedMetadata.get(proof.getString("targetMetadataTableId")) : metadata.getMetaTableWithReferences(proof.getString("targetMetadataTableId"));
+            if (actual == null || !serviceId.equals(actual.getServiceId()) || !proof.getString("metadataDigest").equals(metadataDigest(actual))) throw error("metadata_changed");
             JSONObject physical = metadata.verifyRealTable(serviceId, actual.getTableName());
             if (!proof.getString("physicalDigest").equals(digest(physical))) throw error("metadata_changed");
         }
     }
 
-    @Override public void verifyAcceptedContent(String appId, String id, UserInfo user) {
+    @Override
+    @Transactional(propagation = Propagation.REQUIRED, timeout = 90)
+    public void verifyAcceptedContent(String appId, String id, UserInfo user) {
+        applications.getApplicationForUpdate(appId);
         ApplicationVersionOperation operation = operations.getInternal(appId, id, user);
         if (operation.getType() != ApplicationVersionOperation.Type.IMPORT || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) throw error("stage");
-        ApplicationImportSession session = owned(appId, operation.getFrozenInputJson().getString("sessionId"), user, false);
+        ApplicationImportSession session = owned(appId, operation.getFrozenInputJson().getString("sessionId"), user, true);
         if (!"METADATA_VERIFIED".equals(session.getSessionState())) throw error("stage");
         if (!id.equals(session.getContextJson().getString("activeOperationId"))) throw error("review_required");
-        verifyContentEvidence(session, user);
+        JSONArray prepared = operation.getFrozenInputJson().getJSONObject("applyPlan").getJSONArray("preparedBindings");
+        JSONArray evidence = session.getContextJson().getJSONArray("verification"), selectedProofs = new JSONArray();
+        if (prepared == null || evidence == null) throw error("metadata_changed");
+        for (Object value : prepared) {
+            JSONObject binding = (JSONObject) value, source = binding.getJSONObject("source");
+            if (!"table".equals(source.getString("kind"))) continue;
+            String sourceId = source.getJSONObject("key").getString("tableId");
+            List<JSONObject> matches = evidence.stream().map(item -> (JSONObject) item).filter(item -> sourceId.equals(item.getString("sourceTableId"))).toList();
+            if (matches.size() != 1) throw error("metadata_changed"); JSONObject proof = matches.get(0);
+            if (!Objects.equals(binding.getString("targetDraftId"), proof.getString("targetDraftId"))
+                    || !Objects.equals(binding.getString("draftFingerprint"), proof.getString("draftFingerprint"))
+                    || !Objects.equals(binding.getJSONObject("target").getJSONObject("key").getString("tableId"), proof.getString("targetMetadataTableId"))) throw error("metadata_changed");
+            selectedProofs.add(proof);
+        }
+        verifyContentEvidence(session, user, true, selectedProofs);
     }
 
     private JSONObject frozenStage(ApplicationImportSession session, String stage, JSONObject command) {
@@ -536,76 +614,78 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         }
     }
 
-    private JSONArray prepareDocumentBindings(ProjectArchivePackage archive, JSONArray tablePlans, Map<String, JSONObject> byService,
-                                              Map<String, JSONObject> targets, JSONArray diagnostics) {
-        Map<String, JSONObject> tables = new LinkedHashMap<>(); for (Object item : tablePlans) { JSONObject row = (JSONObject) item; tables.put(row.getString("sourceTableId"), row); }
-        Map<String, String> parents = new TreeMap<>(); byService.keySet().forEach(service -> parents.put(service, service));
-        Map<String, Set<String>> documentServices = new LinkedHashMap<>(); Map<String, JSONObject> sourceGraphs = new LinkedHashMap<>();
+    /** Every collision is resolved by an explicit source choice, never iteration order. */
+    static JSONArray tableGroups(ProjectArchivePackage archive, Map<String, String> mappings, JSONArray choices, JSONArray skipped, JSONArray diagnostics) {
+        if (choices == null) throw error("input");
+        Map<String, JSONObject> groups = new TreeMap<>();
         for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
-            if (!"document".equals(definition.objectKey().getString("kind")) || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(definition.body().getString("docType"))) continue;
-            JSONObject content = JSON.parseObject(definition.body().getString("docContent")); if (content == null) continue;
-            String docId = definition.sourceKey().getString("docId"); Set<String> services = new TreeSet<>(); JSONObject graph = content.getJSONObject("graph");
-            if (graph != null) sourceGraphs.put(docId, graph);
-            JSONArray members = content.getJSONArray("tables"); if (members == null) continue;
-            for (Object item : members) {
-                JSONObject member = (JSONObject) item, sources = member.getJSONObject("sources"), metadata = sources == null ? null : sources.getJSONObject("metadata");
-                JSONObject table = metadata == null ? null : tables.get(metadata.getString("id")); if (table == null) continue;
-                services.add(table.getString("targetServiceId"));
-                if (graph != null && graph.getJSONArray("tables") != null && !table.containsKey("sourceLayout")) for (Object position : graph.getJSONArray("tables")) {
-                    JSONObject layout = (JSONObject) position; if (!Objects.equals(member.getString("id"), layout.getString("id"))) continue;
-                    JSONObject safe = new JSONObject(); if (layout.containsKey("position")) safe.put("position", layout.get("position"));
-                    if (layout.getJSONArray("groupIds") != null) safe.put("groupIds", new JSONArray(layout.getJSONArray("groupIds").stream().map(value -> docId + "-" + value).toList())); table.put("sourceLayout", safe);
-                }
-            }
-            if (!services.isEmpty()) { documentServices.put(docId, services); String root = root(parents, services.iterator().next()); for (String service : services) parents.put(root(parents, service), root); }
+            if (!"table".equals(definition.objectKey().getString("kind")) || !"FORMAL_BASELINE".equals(definition.state())) continue;
+            if (skipped.contains(definition.objectKey())) continue;
+            JSONObject table = definition.body(); String target = mappings.get(table.getString("serviceId")), name = TableStructureState.key(table.getString("tableName"));
+            if (target == null || name.isBlank()) throw error("database_mapping");
+            JSONObject group = groups.computeIfAbsent(target + "\n" + name, ignored -> JSONObject.of("targetServiceId", target, "tableName", name,
+                    "candidates", new JSONArray(), "sourceTableIds", new JSONArray()));
+            String source = definition.sourceKey().getString("tableId"); group.getJSONArray("sourceTableIds").add(source);
+            group.getJSONArray("candidates").add(JSONObject.of("sourceServiceId", table.getString("serviceId"), "sourceTableId", source, "tableName", table.getString("tableName")));
         }
-        Map<String, Set<String>> components = new LinkedHashMap<>(); for (String service : parents.keySet()) components.computeIfAbsent(root(parents, service), ignored -> new TreeSet<>()).add(service);
-        for (Set<String> component : components.values()) {
-            Set<String> explicit = new TreeSet<>(); for (String service : component) { JSONObject target = targets.get(service); if (target != null && target.getString("docId") != null) explicit.add(target.getString("docId")); }
-            if (explicit.size() > 1) { diagnostic(diagnostics, "design_document_split", String.join(",", component)); continue; }
-            JSONObject chosen = explicit.isEmpty() ? byService.get(component.iterator().next()) : component.stream().map(byService::get).filter(value -> explicit.contains(value.getString("docId"))).findFirst().orElseThrow();
-            for (String service : component) {
-                JSONObject proposed = byService.get(service);
-                mergeResources(chosen.getJSONObject("content").getJSONArray("resources"), proposed.getJSONObject("content").getJSONArray("resources"));
-                byService.put(service, chosen);
-            }
+        Set<String> supplied = new HashSet<>();
+        for (Object value : choices) {
+            if (!(value instanceof JSONObject choice) || !choice.keySet().equals(Set.of("targetServiceId", "tableName", "sourceTableId"))
+                    || !(choice.get("targetServiceId") instanceof String target) || !(choice.get("tableName") instanceof String name)
+                    || !(choice.get("sourceTableId") instanceof String source)) throw error("input");
+            String key = target + "\n" + TableStructureState.key(name); JSONObject group = groups.get(key);
+            if (!supplied.add(key) || group == null || group.getJSONArray("sourceTableIds").size() < 2
+                    || !group.getJSONArray("sourceTableIds").contains(source)) throw error("input");
+            group.put("chosenSourceTableId", source);
         }
-        JSONArray result = new JSONArray();
-        for (var entry : documentServices.entrySet()) {
-            Set<String> destinations = new HashSet<>(); entry.getValue().forEach(service -> destinations.add(byService.get(service).getString("docId")));
-            if (destinations.size() != 1) continue;
-            JSONObject target = byService.get(entry.getValue().iterator().next()); result.add(JSONObject.of("sourceDocId", entry.getKey(), "targetDocId", target.getString("docId")));
-            JSONObject graph = sourceGraphs.get(entry.getKey()); if (graph == null || graph.getJSONArray("groups") == null) continue;
-            JSONArray groups = target.getJSONObject("content").getJSONObject("graph").getJSONArray("groups");
-            for (Object item : graph.getJSONArray("groups")) { JSONObject group = copy((JSONObject) item); group.put("id", entry.getKey() + "-" + group.getString("id"));
-                if (group.getString("parentId") != null) group.put("parentId", entry.getKey() + "-" + group.getString("parentId"));
-                if (groups.stream().noneMatch(value -> group.getString("id").equals(((JSONObject) value).getString("id")))) groups.add(group);
+        for (JSONObject group : groups.values()) {
+            if (group.getJSONArray("sourceTableIds").size() == 1) group.put("chosenSourceTableId", group.getJSONArray("sourceTableIds").getString(0));
+            else if (group.getString("chosenSourceTableId") == null) {
+                diagnostic(diagnostics, "table_source_selection_required", null);
+                JSONObject diagnostic = diagnostics.getJSONObject(diagnostics.size() - 1);
+                for (String field : List.of("targetServiceId", "tableName", "candidates")) diagnostic.put(field, group.get(field));
             }
         }
-        return result;
+        return new JSONArray(groups.values());
     }
 
-    private static String root(Map<String, String> parents, String service) { String parent = parents.get(service); return parent.equals(service) ? parent : root(parents, parent); }
-    private static void mergeResources(JSONArray target, JSONArray incoming) {
-        for (Object item : incoming) { JSONObject resource = (JSONObject) item;
-            if (target.stream().noneMatch(value -> Objects.equals(resource.getString("resourceId"), ((JSONObject) value).getString("resourceId")))) target.add(resource);
+    private static void tableCapabilities(JSONObject row, DBType type, JSONArray diagnostics) {
+        JSONObject metadata = row.getJSONObject("draft").getJSONObject("metadataJson");
+        JSONArray columns = metadata == null ? null : metadata.getJSONArray("columns"); if (columns == null) return;
+        for (Object value : columns) {
+            JSONObject column = (JSONObject) value; String fieldType = column.getString("fieldType"); String reason = null;
+            if (FieldType.getAllTypeMap().keySet().stream().noneMatch(known -> known.equalsIgnoreCase(fieldType))) reason = "fieldType";
+            else try { FieldType.mapToDatabaseType(fieldType, type); } catch (UnsupportedOperationException | IllegalArgumentException unsupported) { reason = "databaseTypeMapping"; }
+            if (reason != null) {
+                tableWarning(diagnostics, "unsupported_structure", row, JSONObject.of("unverified", JSONArray.of(JSONObject.of("columnName", column.getString("columnName"), "field", reason, "fieldType", fieldType))));
+            }
         }
     }
 
-    private void projectDraftRelations(ProjectArchivePackage archive, JSONArray tablePlans, JSONArray diagnostics) {
+    private static boolean hasErrors(JSONArray diagnostics) {
+        return diagnostics.stream().anyMatch(value -> "ERROR".equals(((JSONObject) value).getString("severity")));
+    }
+
+    private static void tableWarning(JSONArray diagnostics, String code, JSONObject row, JSONObject detail) {
+        tableDiagnostic(diagnostics, code, row, detail); diagnostics.getJSONObject(diagnostics.size() - 1).put("severity", "WARN");
+        if (detail != null && detail.containsKey("unverified")) diagnostics.getJSONObject(diagnostics.size() - 1).put("unverified", detail.get("unverified"));
+    }
+
+    private void projectDraftRelations(ProjectArchivePackage archive, JSONArray tablePlans, JSONArray skipped, JSONArray diagnostics) {
         Map<String, JSONObject> tables = new LinkedHashMap<>(); for (Object item : tablePlans) { JSONObject row = (JSONObject) item; tables.put(row.getString("sourceTableId"), row); }
         for (Object item : tablePlans) { JSONObject row = (JSONObject) item;
-            if (row.getString("expectedDraftFingerprint") == null) row.getJSONObject("draft").getJSONObject("metadataJson").getJSONObject("orm").put("relations", new JSONArray());
+            row.getJSONObject("draft").getJSONObject("metadataJson").getJSONObject("orm").put("relations", new JSONArray());
         }
         for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
             if (!"relation".equals(definition.objectKey().getString("kind"))) continue;
+            if (skipped.contains(definition.objectKey())) continue;
             JSONObject relation = definition.body(), parent = tables.get(relation.getString("parentTableId")), child = tables.get(relation.getString("childTableId"));
             if (parent == null || child == null) { diagnostic(diagnostics, "relation_not_ready", relation.getString("relationId")); continue; }
             if (!parent.getString("targetServiceId").equals(child.getString("targetServiceId"))) {
                 diagnostic(diagnostics, "relation_database_conflict", relation.getString("relationId"));
                 JSONObject diagnostic = diagnostics.getJSONObject(diagnostics.size() - 1); diagnostic.put("parentTargetServiceId", parent.getString("targetServiceId")); diagnostic.put("childTargetServiceId", child.getString("targetServiceId")); continue;
             }
-            if (parent.getString("expectedDraftFingerprint") != null) continue;
+            if (!Objects.equals(parent.getString("sourceTableId"), parent.getString("chosenSourceTableId"))) continue;
             for (String field : List.of("relationId", "lastUpdator", "lastUpdateTime")) relation.remove(field);
             relation.put("parentTableId", parent.getString("targetDraftId")); relation.put("childTableId", child.getString("targetDraftId"));
             parent.getJSONObject("draft").getJSONObject("metadataJson").getJSONObject("orm").getJSONArray("relations").add(relation);
@@ -613,85 +693,85 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         for (Object item : tablePlans) { JSONObject row = (JSONObject) item; row.put("draftFingerprint", row.getJSONObject("draft").toJavaObject(TableStruct.class).getDraftFingerprint()); }
     }
 
-    private void projectGraphRelations(ProjectArchivePackage archive, JSONArray tablePlans, JSONArray documentPlans, JSONArray diagnostics) {
-        Map<String, JSONObject> tables = new LinkedHashMap<>(), documents = new LinkedHashMap<>();
-        for (Object item : tablePlans) { JSONObject row = (JSONObject) item; tables.put(row.getString("sourceTableId"), row); }
-        for (Object item : documentPlans) { JSONObject row = (JSONObject) item; documents.put(row.getString("docId"), row); }
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
-            if (!"relation".equals(definition.objectKey().getString("kind"))) continue; JSONObject body = definition.body(), parent = tables.get(body.getString("parentTableId")), child = tables.get(body.getString("childTableId"));
-            if (parent == null || child == null || !Objects.equals(parent.getString("targetServiceId"), child.getString("targetServiceId"))) continue;
-            if (!Objects.equals(parent.getString("docId"), child.getString("docId"))) { diagnostic(diagnostics, "design_document_split", body.getString("relationId")); continue; }
-            JSONObject data = JSONObject.of("relationName", body.getString("relationName"), "relationComment", body.getString("relationComment"), "relationDetail", body.getJSONObject("relationDetail"));
-            documents.get(parent.getString("docId")).getJSONObject("content").getJSONObject("graph").getJSONArray("relations").add(JSONObject.of("id", UuidOpt.getUuidAsString22(), "type", "relation",
-                    "source", parent.getString("designMemberId"), "target", child.getString("designMemberId"), "data", data));
+    /** A completed check reports unsupported capabilities without inventing a successful physical proof. */
+    static JSONArray verifyTable(TableStruct intended, MetaTable actual, JSONObject physical, DBType type) {
+        JSONArray unverified = new JSONArray();
+        if (actual == null || !intended.getServiceId().equals(actual.getServiceId()) || actual.getTableId() == null
+                || !TableStructureState.key(intended.getTableName()).equals(TableStructureState.key(actual.getTableName())))
+            throw verificationMismatch("metadata", "identity", intended.getTableName(), actual == null ? null : actual.getTableName(), false);
+        JSONObject definition = intended.getMetadataJson(); JSONArray sourceColumns = definition == null ? null : definition.getJSONArray("columns");
+        if (sourceColumns == null) { unverified.add("design-columns"); return unverified; }
+        Set<String> names = new TreeSet<>(), unsupportedColumns = new TreeSet<>();
+        for (Object value : sourceColumns) {
+            JSONObject column = (JSONObject) value; String name = TableStructureState.key(column.getString("columnName"));
+            if (name.isBlank() || !names.add(name)) throw error("input");
+            String fieldType = column.getString("fieldType");
+            boolean supported = FieldType.getAllTypeMap().keySet().stream().anyMatch(known -> known.equalsIgnoreCase(fieldType));
+            try { if (supported) FieldType.mapToDatabaseType(fieldType, type); }
+            catch (UnsupportedOperationException | IllegalArgumentException unavailable) { supported = false; }
+            if (!supported) { unsupportedColumns.add(name); unverified.add("field-type:" + name); }
         }
-    }
-
-    private JSONObject documentPlan(ApplicationInfo app, String service, JSONObject target, UserInfo user) {
-        String docId = target == null ? null : target.getString("docId"), moduleId = target == null ? null : target.getString("moduleId");
-        ApplicationDocument old = docId == null ? null : documents.getDocumentById(docId);
-        if (docId != null && (old == null || !app.getApplicationId().equals(old.getApplicationId()) || Boolean.TRUE.equals(old.isDeleted())
-                || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(old.getDocType()))) throw error("design_target");
-        if (old != null) moduleId = old.getModuleId();
-        if (moduleId != null) { var module = modules.getObjectById(moduleId); if (module == null || !app.getApplicationId().equals(module.getApplicationId())) throw error("design_target"); }
-        JSONObject content = old == null ? JSONObject.of("type", "database-er-module-table-design", "version", 2, "format", "unified", "resources", new JSONArray(), "tables", new JSONArray(),
-                "graph", JSONObject.of("tables", new JSONArray(), "tableIds", new JSONArray(), "relations", new JSONArray(), "groups", new JSONArray())) : JSON.parseObject(old.getDocContent());
-        if (content == null || content.getIntValue("version") != 2 || !(content.get("tables") instanceof JSONArray) || !(content.get("resources") instanceof JSONArray)
-                || !(content.get("graph") instanceof JSONObject)) throw error("design_target");
-        JSONObject graph = content.getJSONObject("graph"); for (String array : List.of("tables", "tableIds", "relations", "groups")) if (!(graph.get(array) instanceof JSONArray)) graph.put(array, new JSONArray());
-        if (content.getJSONArray("resources").stream().noneMatch(value -> service.equals(((JSONObject) value).getString("resourceId")))) content.getJSONArray("resources").add(JSONObject.of("resourceId", service, "resourceName", services.getObjectById(service).getServiceName()));
-        return JSONObject.of("targetServiceId", service, "docId", old == null ? UuidOpt.getUuidAsString22() : docId, "moduleId", moduleId,
-                "docName", old == null ? services.getObjectById(service).getServiceName() : old.getDocName(), "expectedDocumentDigest", old == null ? null : documentDigest(old), "content", content);
-    }
-
-    /** Names are frozen during preflight; execution never renames or overwrites a different document. */
-    static void allocateDocumentNames(JSONArray documents, JSONArray nodes, String parentId) {
-        String parent = parentId == null || parentId.isBlank() ? null : parentId;
-        if (parent != null && nodes.stream().noneMatch(value -> value instanceof JSONObject node
-                && parent.equals(node.getString("id")) && "directory".equals(node.getString("type")))) throw error("design_target");
-        Set<String> occupied = new HashSet<>();
-        for (Object value : nodes) {
-            JSONObject node = (JSONObject) value;
-            String existingParent = node.getString("parentId");
-            if (!Objects.equals(parent, existingParent == null || existingParent.isBlank() ? null : existingParent)) continue;
-            occupied.add(WorkspaceFilePaths.segment(node.getString("type"), node.getString("fileType"), node.getString("name")).toLowerCase(Locale.ROOT));
+        if (actual.getColumns() == null) unverified.add("metadata-columns");
+        else requireColumnNames("metadata", names, actual.getColumns().stream().map(column -> TableStructureState.key(column.getColumnName())).toList());
+        TableStruct comparable = JSON.parseObject(JSON.toJSONString(intended)).toJavaObject(TableStruct.class);
+        comparable.getMetadataJson().getJSONArray("columns").removeIf(value -> unsupportedColumns.contains(TableStructureState.key(((JSONObject) value).getString("columnName"))));
+        MetaTable desired = comparable.toTableInfo(type);
+        if (actual.getColumns() != null) {
+            MetaTable known = TableStructureState.snapshot(actual).toJavaObject(MetaTable.class);
+            known.getColumns().removeIf(column -> unsupportedColumns.contains(TableStructureState.key(column.getColumnName())));
+            requireStructure("metadata", comparableMetadata(desired, type), comparableMetadata(known, type));
         }
-        for (Object value : documents) {
-            JSONObject document = (JSONObject) value;
-            if (document.getString("expectedDocumentDigest") != null) continue;
-            String base = document.getString("docName"), name = base;
-            for (int suffix = 2; !occupied.add(WorkspaceFilePaths.segment("file", "db", name).toLowerCase(Locale.ROOT)); suffix++)
-                name = base + "(" + suffix + ")";
-            document.put("docName", name); document.put("parentId", parent);
-        }
-    }
-
-    static void verifyTable(TableStruct intended, MetaTable actual, JSONObject physical, DBType type) {
-        if (actual == null || !intended.getServiceId().equals(actual.getServiceId()))
-            throw verificationMismatch("metadata", "serviceId", intended.getServiceId(), actual == null ? null : actual.getServiceId(), false);
-        if (physical == null || !"jdbc-verification".equals(physical.getString("source")))
-            throw verificationMismatch("physical", "source", "jdbc-verification", physical == null ? null : physical.get("source"), true);
-        MetaTable desired = intended.toTableInfo(type);
-        requireStructure("metadata", TableStructureState.canonical(desired, new JSONObject(), type, false), TableStructureState.canonical(actual, new JSONObject(), type, false));
-        MetaTable nativeTable = JSON.parseObject(physical.toJSONString(), MetaTable.class);
+        if (physical == null || !"jdbc-verification".equals(physical.getString("source"))) { unverified.add("physical-evidence"); return unverified; }
+        JSONArray physicalColumns = physical.getJSONArray("columns");
+        if (physicalColumns == null) { unverified.add("physical-columns"); return unverified; }
+        requireColumnNames("physical", names, physicalColumns.stream().map(value -> TableStructureState.key(((JSONObject) value).getString("columnName"))).toList());
+        JSONObject knownPhysical = copy(physical);
+        knownPhysical.getJSONArray("columns").removeIf(value -> unsupportedColumns.contains(TableStructureState.key(((JSONObject) value).getString("columnName"))));
+        MetaTable nativeTable = knownPhysical.toJavaObject(MetaTable.class); boolean tableTypeSupported = true;
         try { nativeTable.setTableType(TableBaselineReader.tableType(physical.getString("tableType"))); }
-        catch (IllegalArgumentException unsupported) { throw verificationMismatch("physical", "tableType", List.of("TABLE", "BASE TABLE", "VIEW"), physical.get("tableType"), true); }
-        JSONArray nativeColumns = physical.getJSONArray("columns");
-        if (nativeColumns == null) throw verificationMismatch("physical", "columns", "complete JDBC columns", null, true);
-        for (var column : nativeTable.getColumns()) for (Object item : nativeColumns) { JSONObject row = (JSONObject) item;
-            if (Objects.equals(column.getColumnName(), row.getString("columnName"))) { JSONObject definition = row.getJSONObject("defaultDefinition"); column.setColumnLength(row.getInteger("maxLength")); column.setDefaultValue(definition == null || !definition.getBooleanValue("present") ? null : definition.getString("expression")); }
+        catch (IllegalArgumentException unavailable) { unverified.add("physical-table-type"); tableTypeSupported = false; }
+        for (var column : nativeTable.getColumns()) for (Object item : knownPhysical.getJSONArray("columns")) {
+            JSONObject row = (JSONObject) item;
+            if (Objects.equals(column.getColumnName(), row.getString("columnName"))) {
+                JSONObject defaultValue = row.getJSONObject("defaultDefinition"); column.setColumnLength(row.getInteger("maxLength"));
+                column.setDefaultValue(defaultValue == null || !defaultValue.getBooleanValue("present") ? null : defaultValue.getString("expression"));
+            }
         }
-        requireStructure("physical", TableStructureState.physical(desired, type), TableStructureState.physical(nativeTable, type));
+        if (tableTypeSupported) requireStructure("physical", TableStructureState.physical(desired, type), TableStructureState.physical(nativeTable, type));
         try {
-            if (!TableIndexPlanner.plan(intended, type, physical, true).isEmpty())
+            if (!TableIndexPlanner.plan(comparable, type, physical, true).isEmpty())
                 throw verificationMismatch("physical", "indexes", TableStructureState.draftSupplement(intended).get("indexes"), physical.get("indexes"), false);
         } catch (ObjectException mismatch) {
-            if (mismatch.getObjectData() instanceof JSONObject detail && detail.containsKey("differences")) throw mismatch;
-            throw verificationMismatch("physical", "indexes", TableStructureState.draftSupplement(intended).get("indexes"), physical.get("indexes"), false);
+            if (Objects.equals(mismatch.getMessage(), I18nSupport.getMessage("error.611.index_evidence_unavailable"))) unverified.add("physical-indexes");
+            else if (mismatch.getObjectData() instanceof JSONObject detail && detail.containsKey("differences")) throw mismatch;
+            else throw verificationMismatch("physical", "indexes", TableStructureState.draftSupplement(intended).get("indexes"), physical.get("indexes"), false);
+        } catch (UnsupportedOperationException | IllegalArgumentException unavailable) { unverified.add("physical-indexes"); }
+        JSONArray unknown = physical.getJSONArray("unverified"); if (unknown != null) for (Object value : unknown) if (!unverified.contains(value)) unverified.add(value);
+        return unverified;
+    }
+
+    private static void requireColumnNames(String layer, Set<String> expected, List<String> actual) {
+        Set<String> found = new TreeSet<>(actual);
+        if (actual.size() == found.size() && expected.equals(found)) return;
+        JSONArray differences = new JSONArray(); Set<String> names = new TreeSet<>(expected); names.addAll(found);
+        for (String name : names) if (expected.contains(name) != found.contains(name)) differences.add(JSONObject.of("columnName", name,
+                "field", "presence", "expected", expected.contains(name), "actual", found.contains(name)));
+        if (differences.isEmpty()) differences.add(JSONObject.of("field", "column-presence", "expected", expected, "actual", actual));
+        throw verificationMismatch(layer, differences, false);
+    }
+
+    /** Use centit-database's target dialect mapping before comparing metadata type/precision aliases. */
+    private static JSONObject comparableMetadata(MetaTable table, DBType type) {
+        JSONObject result = TableStructureState.canonical(table, new JSONObject(), type, false);
+        Map<String, JSONObject> physical = comparisonColumns(TableStructureState.physical(table, type));
+        for (Object value : result.getJSONArray("columns")) {
+            JSONObject column = (JSONObject) value, nativeColumn = physical.get(column.getString("columnName"));
+            if (nativeColumn == null) continue;
+            column.put("fieldType", nativeColumn.get("type"));
+            if (nativeColumn.containsKey("length")) { column.put("columnLength", nativeColumn.get("length")); column.put("scale", nativeColumn.get("scale")); }
+            else { column.remove("columnLength"); column.remove("scale"); }
         }
-        JSONArray unknown = physical.getJSONArray("unverified");
-        if (unknown != null && unknown.stream().anyMatch(value -> !"check constraints, triggers and runtime behavior".equals(String.valueOf(value))))
-            throw verificationMismatch("physical", "unverified", List.of("check constraints, triggers and runtime behavior"), unknown, true);
+        return result;
     }
 
     private static ObjectException verificationMismatch(String layer, String field, Object expected, Object actual, boolean unsupported) {
@@ -734,6 +814,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         JSONArray result = new JSONArray(); Map<String, JSONObject> tables = new LinkedHashMap<>(); for (Object item : evidence) { JSONObject row = (JSONObject) item; tables.put(row.getString("sourceTableId"), row); }
         for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(selected(source(session), session.getContextJson().getJSONObject("selection"), user))) {
             if (!"relation".equals(definition.objectKey().getString("kind"))) continue; JSONObject body = definition.body();
+            if (session.getContextJson().getJSONArray("skippedObjectKeys") != null && session.getContextJson().getJSONArray("skippedObjectKeys").contains(definition.objectKey())) continue;
             JSONObject parent = tables.get(body.getString("parentTableId")), child = tables.get(body.getString("childTableId"));
             if (parent == null || child == null || !parent.getString("targetServiceId").equals(child.getString("targetServiceId"))) { diagnostic(diagnostics, "relation_not_ready", body.getString("relationId")); continue; }
             MetaTable actual = metadata.getMetaTableWithReferences(parent.getString("targetMetadataTableId"));
@@ -758,7 +839,24 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
     private ApplicationImportSession owned(String appId, String id, UserInfo user, boolean lock) {
         ApplicationInfo app = authorized(appId, user); ApplicationImportSession session = lock ? sessions.lock(id) : sessions.getObjectById(id);
-        if (session == null || !appId.equals(session.getApplicationId()) || !app.getProjectIdentity().equals(session.getProjectIdentity()) || !app.getTopUnit().equals(session.getTopUnit()) || !user.getUserCode().equals(session.getCreator())) throw error("authorization"); return session;
+        assertSessionProject(app, session);
+        if (!user.getUserCode().equals(operator(session))) throw error("authorization"); return session;
+    }
+    private static void assertSessionProject(ApplicationInfo app, ApplicationImportSession session) {
+        if (session == null || !app.getApplicationId().equals(session.getApplicationId()) || !app.getProjectIdentity().equals(session.getProjectIdentity()) || !app.getTopUnit().equals(session.getTopUnit())) throw error("authorization");
+    }
+    private static String operator(ApplicationImportSession session) {
+        String reviewer = session.getContextJson() == null ? null : session.getContextJson().getString("reviewOperator");
+        return reviewer == null || reviewer.isBlank() ? session.getCreator() : reviewer;
+    }
+    private static boolean canReview(ApplicationInfo app, UserInfo user) {
+        return user != null && (SecurityMetadata.isTenantAdmin(app.getTopUnit(), user.getUserCode())
+                || ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER.equals(SecurityMetadata.getUserGroupRoleCode(app.getTopUnit(), user.getUserCode(), app.getApplicationId())));
+    }
+    private static JSONObject summary(ApplicationImportSession session, boolean canTakeOver) {
+        return JSONObject.of("sessionId", session.getSessionId(), "state", session.getSessionState(), "sessionRevision", session.getSessionRevision().toString(),
+                "creator", session.getCreator(), "reviewOperator", session.getContextJson().getString("reviewOperator"), "createTime", session.getCreateTime(),
+                "lastUpdateTime", session.getLastUpdateTime(), "canTakeOver", canTakeOver, "sourceAvailable", null, "source", null, "nextActions", canTakeOver ? List.of("takeover") : List.of());
     }
     private record SourceRead(ProjectArchivePackage archive, JSONObject diagnostic) {}
 
@@ -807,8 +905,14 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 "sourceAvailable", source.archive() != null, "source", frozenSource, "selection", context.get("selection"), "targetDirectoryId", context.get("targetDirectoryId"),
                 "databaseCount", frozenSource == null ? null : frozenSource.getIntValue("databaseCount"), "usedDatabaseCount", context.getIntValue("usedDatabaseCount"),
                 "databaseMappings", context.get("databaseMappings"), "designs", context.get("designs"), "designDocuments", publicDocuments(context.getJSONArray("designDocuments")), "diagnostics", diagnostics, "verification", context.get("verification"),
+                "tableChoices", context.get("tableChoices"), "tableGroups", context.get("tableGroups"), "skippedObjectKeys", context.get("skippedObjectKeys"),
+                "verificationStatus", verificationStatus(context),
+                "creator", session.getCreator(), "reviewOperator", context.get("reviewOperator"), "canTakeOver", false,
                 "abandonmentVerified", context.getBooleanValue("abandonmentVerified"), "abandonedOperationId", context.get("abandonedOperationId"),
-                "createTime", session.getCreateTime(), "lastUpdateTime", session.getLastUpdateTime(), "nextActions", switch (state) { case "SOURCE_FROZEN" -> List.of("design-plan", "replan", "abandon"); case "WAITING_PUBLICATION" -> List.of("publish-table", "sync-metadata", "verify", "reverify", "abandon"); case "METADATA_VERIFIED" -> List.of("import-plan", "replan", "reverify", "abandon"); default -> List.of(); });
+                "createTime", session.getCreateTime(), "lastUpdateTime", session.getLastUpdateTime(), "nextActions", switch (state) { case "SOURCE_FROZEN" -> List.of("design-plan", "replan", "abandon"); case "WAITING_PUBLICATION" -> List.of("publish-table", "sync-metadata", "verify", "reverify", "replan", "abandon"); case "METADATA_VERIFIED" -> List.of("import-plan", "replan", "reverify", "abandon"); default -> List.of(); });
+        JSONObject importPlan = session.getPlanJson() == null ? null : session.getPlanJson().getJSONObject("import");
+        if (importPlan != null) result.put("importReport", JSONObject.of("diagnostics", importPlan.get("diagnostics"), "counts", importPlan.get("counts"),
+                "canExecute", importPlan.get("canExecute"), "planId", importPlan.get("planId")));
         ApplicationVersionOperation original = null;
         if (operation != null) {
             result.put("operation", operation);
@@ -835,7 +939,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         tx().executeWithoutResult(status -> { ApplicationImportSession locked = owned(session.getApplicationId(), session.getSessionId(), user, true); if (locked.getSessionRevision() != expected) throw error("stale"); change.accept(locked); advance(locked, expected); });
     }
     private void advance(ApplicationImportSession value, long expected) { if (sessions.advance(value, expected) != 1) throw error("stale"); value.setSessionRevision(expected + 1); }
-    private TransactionTemplate tx() { return new TransactionTemplate(transactions); }
+    private TransactionTemplate tx() { TransactionTemplate template = new TransactionTemplate(transactions); template.setTimeout(30); return template; }
     private static void bind(JSONArray values, String kind, JSONObject source, JSONObject target) {
         TypedKey key = TypedKey.of(kind, source); JSONObject objectKey = JSONObject.of("kind", kind, "portableKey", key.portableKey());
         for (Object item : values) { JSONObject row = (JSONObject) item; if (objectKey.equals(row.getJSONObject("source"))) { if (!target.equals(row.getJSONObject("target"))) throw error("database_mapping"); return; } }
@@ -848,6 +952,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             JSONObject document = (JSONObject) value;
             result.add(JSONObject.of("docId", document.getString("docId"), "docName", document.getString("docName"),
                     "moduleId", document.getString("moduleId"), "parentId", document.getString("parentId"),
+                    "sourceDocId", document.getString("sourceDocId"), "sourceNodeId", document.getString("sourceNodeId"), "targetNodeId", document.getString("nodeId"), "restoring", document.getBooleanValue("restoring"),
                     "action", document.getString("expectedDocumentDigest") == null ? "CREATE" : "UPDATE"));
         }
         return result;
@@ -861,7 +966,18 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         }
         return used.size();
     }
-    private static String documentDigest(ApplicationDocument value) { return digest(JSONObject.of("docId", value.getDocId(), "applicationId", value.getApplicationId(), "moduleId", value.getModuleId(), "docType", value.getDocType(), "docName", value.getDocName(), "docContent", value.getDocContent(), "deleted", value.isDeleted())); }
+    private static String metadataDigest(MetaTable table) {
+        JSONObject snapshot = TableStructureState.snapshot(table);
+        snapshot.put("columns", new JSONArray(snapshot.getJSONArray("columns").stream().sorted(Comparator.comparing(value -> ((JSONObject) value).getString("columnName"))).toList()));
+        snapshot.put("relations", new JSONArray(snapshot.getJSONArray("relations").stream().sorted(Comparator.comparing(value -> ((JSONObject) value).getString("relationId"))).toList()));
+        return digest(snapshot);
+    }
+    private static String verificationStatus(JSONObject context) {
+        JSONArray designs = context.getJSONArray("designs"), evidence = context.getJSONArray("verification");
+        if (designs == null || designs.isEmpty()) return "NOT_REQUIRED";
+        if (evidence == null || evidence.size() != designs.size()) return "NOT_VERIFIED";
+        return evidence.stream().allMatch(value -> "VERIFIED".equals(((JSONObject) value).getString("verificationStatus"))) ? "VERIFIED" : "PARTIALLY_VERIFIED";
+    }
     static boolean abandonable(ApplicationVersionOperation operation) {
         return operation.getState() == ApplicationVersionOperation.State.SUCCEEDED || operation.getState() == ApplicationVersionOperation.State.FAILED
                 && Set.of(ApplicationVersionOperation.Phase.PREPARED, ApplicationVersionOperation.Phase.ARTIFACT_READY).contains(operation.getPhase())
@@ -871,6 +987,19 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     private static void requireProject(ApplicationInfo app, JSONObject command) { if (app.getProjectRevision() != revision(command.get("expectedRevision")) || app.getGeneration() != revision(command.get("expectedGeneration"))) throw error("stale"); }
     private static void validateWrite(JSONObject command) { fields(command, WRITE_FIELDS); key(command.get("idempotencyKey")); revision(command.get("expectedRevision")); revision(command.get("expectedGeneration")); }
     private static void fields(JSONObject value, Set<String> fields) { if (value == null || !value.keySet().equals(fields)) throw error("input"); }
+    private static void optionalFields(JSONObject value, Set<String> required, Set<String> optional) {
+        if (value == null || !value.keySet().containsAll(required)) throw error("input"); Set<String> allowed = new HashSet<>(required); allowed.addAll(optional);
+        if (!allowed.containsAll(value.keySet())) throw error("input");
+    }
+    private static JSONArray skips(ProjectArchivePackage archive, JSONArray requested) {
+        JSONArray result = new JSONArray(); if (requested == null) return result;
+        Set<JSONObject> keys = new HashSet<>(); for (Object value : archive.manifest().getJSONArray("objects")) keys.add(((JSONObject) value).getJSONObject("objectKey"));
+        for (Object value : requested) {
+            if (!(value instanceof JSONObject key) || !key.keySet().equals(Set.of("kind", "portableKey")) || !keys.contains(key) || result.contains(key)) throw error("input");
+            result.add(copy(key));
+        }
+        return result;
+    }
     private static String key(Object value) { if (!(value instanceof String text) || !text.matches("[!-~]{1,64}")) throw error("input"); return text; }
     private static long revision(Object value) { if (!(value instanceof String text)) throw error("input"); return GitConfigValidator.parseRevision(text); }
     private static Map<String, String> stringMap(JSONObject values) { Map<String, String> result = new LinkedHashMap<>(); values.forEach((key, value) -> { if (!(value instanceof String text)) throw error("input"); result.put(key, text); }); return result; }
@@ -882,7 +1011,8 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             case "metadata_missing" -> List.of("sync-metadata", "reverify", "abandon");
             case "metadata_stale" -> List.of("review-design", "publish-table", "sync-metadata", "reverify", "abandon");
             case "physical_unavailable" -> List.of("check-database-connection", "reverify", "abandon");
-            case "unsupported_structure" -> List.of("review-unverified", "abandon", "create-session");
+            case "unsupported_structure" -> List.of("review-unverified", "continue", "reverify", "abandon");
+            case "table_source_selection_required" -> List.of("choose-table-source", "replan", "abandon");
             case "draft_changed", "draft_conflict" -> List.of("review-design", "abandon", "create-session");
             case "relation_not_ready" -> List.of("publish-relation", "reverify", "abandon");
             case "relation_database_conflict", "table_collision", "design_document_split" -> List.of("change-database-mappings", "replan", "abandon");
@@ -893,7 +1023,8 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
     private static ObjectException error(String code) { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_session." + code)); }
     private static ObjectException pending(ApplicationVersionOperation operation, UserInfo user) {
-        boolean owner = Objects.equals(operation.getCreator(), user.getUserCode());
+        String reviewer = operation.getCheckpointJson() == null ? null : operation.getCheckpointJson().getString("reviewOperator");
+        boolean owner = Objects.equals(reviewer == null ? operation.getCreator() : reviewer, user.getUserCode());
         String message = I18nSupport.getMessage("error.project_import_session.pending_operator", operation.getCreator(), operation.getOperationId());
         return new ObjectException(JSONObject.of("code", "IMPORT_OPERATION_UNRESOLVED", "operationId", operation.getOperationId(), "creator", operation.getCreator(),
                 "canQuery", owner, "resolutionActions", owner ? List.of("query-operation", "retry-operation") : List.of("contact-original-operator")), ObjectException.DATA_VALIDATE_ERROR, message);

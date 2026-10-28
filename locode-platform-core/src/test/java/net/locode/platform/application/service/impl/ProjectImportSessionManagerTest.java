@@ -7,10 +7,24 @@ import com.centit.support.database.utils.DBType;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationVersionOperation;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationImportSession;
+import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ApplicationImportSessionDao;
+import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.application.service.ApplicationVersionOperationManager;
+import net.locode.platform.application.utils.ProjectArchiveSupport;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.resource.dao.*;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.MetaDataManager;
+import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.PrintWriter;
@@ -23,25 +37,67 @@ import java.util.List;
 
 class ProjectImportSessionManagerTest {
     @Test
-    void newDesignNamesShareTheNativeCaseInsensitiveSiblingNamespaceAndPreserveExistingTargets() {
-        JSONArray nodes = JSONArray.of(
-                JSONObject.of("id", "existing", "type", "file", "fileType", "db", "name", "DESIGN"),
-                JSONObject.of("id", "folder", "type", "directory", "name", "Design(2).db.json"),
-                JSONObject.of("id", "other-parent", "type", "directory", "name", "Elsewhere"),
-                JSONObject.of("id", "elsewhere", "parentId", "other-parent", "type", "file", "fileType", "db", "name", "Design(3)"));
-        String originalNodes = nodes.toJSONString();
-        JSONArray plans = JSONArray.of(JSONObject.of("docName", "Design"), JSONObject.of("docName", "Design"),
-                JSONObject.of("docId", "existing", "docName", "DESIGN", "expectedDocumentDigest", "frozen-existing"));
-        ProjectImportSessionManagerImpl.allocateDocumentNames(plans, nodes, null);
-        Assertions.assertEquals("Design(3)", plans.getJSONObject(0).getString("docName"));
-        Assertions.assertEquals("Design(4)", plans.getJSONObject(1).getString("docName"));
-        Assertions.assertEquals("DESIGN", plans.getJSONObject(2).getString("docName"));
-        Assertions.assertEquals(originalNodes, nodes.toJSONString());
-        JSONArray nested = JSONArray.of(JSONObject.of("docName", "Design"));
-        ProjectImportSessionManagerImpl.allocateDocumentNames(nested, nodes, "other-parent");
-        Assertions.assertEquals("Design", nested.getJSONObject(0).getString("docName"));
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.allocateDocumentNames(
-                JSONArray.of(JSONObject.of("docName", "Design")), nodes, "missing-parent"));
+    void acceptedContentRereadsTheActualPreparedDraftAndRejectsBothDraftAndFrozenIdentityDrift() {
+        ProjectImportSessionManagerImpl manager = new ProjectImportSessionManagerImpl();
+        ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("app"); app.setTopUnit("tenant"); app.setProjectIdentity("P".repeat(22)); app.setAppStatus("T"); app.setProjectRevision(3L); app.setGeneration(7L);
+        UserInfo user = new UserInfo(); user.setUserCode("developer");
+        TableStruct actualDraft = ProjectMetadataDraftProjection.draftForImport(JSONObject.of("tableId", "source-table", "serviceId", "source", "tableName", "TASK", "tableType", "T",
+                "columns", JSONArray.of(JSONObject.of("columnName", "ID", "fieldType", "string", "columnLength", 32))), "target", "real-draft-id", "source-table");
+        MetaTable actualMetadata = new MetaTable(); actualMetadata.setTableId("metadata-id"); actualMetadata.setServiceId("target"); actualMetadata.setTableName("TASK"); actualMetadata.setColumns(List.of()); actualMetadata.setRelations(List.of());
+        JSONObject physical = JSONObject.of("source", "jdbc-verification", "tableName", "TASK");
+        String metadataDigest = ReflectionTestUtils.invokeMethod(ProjectImportSessionManagerImpl.class, "metadataDigest", actualMetadata);
+        JSONObject proof = JSONObject.of("sourceTableId", "source-table", "targetServiceId", "target", "targetDraftId", "real-draft-id", "draftFingerprint", actualDraft.getDraftFingerprint(),
+                "targetMetadataTableId", "metadata-id", "metadataDigest", metadataDigest, "physicalDigest", ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(physical)));
+        JSONObject frozenBinding = JSONObject.of("source", JSONObject.of("kind", "table", "key", JSONObject.of("tableId", "source-table")),
+                "target", JSONObject.of("kind", "table", "key", JSONObject.of("tableId", "metadata-id")), "targetDraftId", "real-draft-id", "draftFingerprint", actualDraft.getDraftFingerprint());
+        ApplicationImportSession session = new ApplicationImportSession(); session.setSessionId("session"); session.setApplicationId("app"); session.setTopUnit("tenant"); session.setProjectIdentity(app.getProjectIdentity()); session.setCreator("developer"); session.setSessionState("METADATA_VERIFIED");
+        session.setContextJson(JSONObject.of("activeOperationId", "operation", "verification", JSONArray.of(proof)));
+        ApplicationVersionOperation operation = new ApplicationVersionOperation(); operation.setOperationType("IMPORT"); operation.setFrozenInputJson(JSONObject.of("stage", "IMPORT_CONTENT", "sessionId", "session", "applyPlan", JSONObject.of("preparedBindings", JSONArray.of(frozenBinding))));
+        ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getApplicationForUpdate("app")).thenReturn(app); Mockito.when(applications.getObjectById("app")).thenReturn(app);
+        ApplicationImportSessionDao sessions = Mockito.mock(ApplicationImportSessionDao.class); Mockito.when(sessions.lock("session")).thenReturn(session);
+        ApplicationVersionOperationManager operations = Mockito.mock(ApplicationVersionOperationManager.class); Mockito.when(operations.getInternal("app", "operation", user)).thenReturn(operation);
+        TableStructDao drafts = Mockito.mock(TableStructDao.class); Mockito.when(drafts.lockById("real-draft-id")).thenReturn(actualDraft);
+        MetaTableDao tables = Mockito.mock(MetaTableDao.class); Mockito.when(tables.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of(actualMetadata));
+        MetaColumnDao columns = Mockito.mock(MetaColumnDao.class); Mockito.when(columns.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of());
+        MetaRelationDao relations = Mockito.mock(MetaRelationDao.class); Mockito.when(relations.listObjectsBySql(Mockito.anyString(), Mockito.any(Object[].class))).thenReturn(List.of());
+        DataService service = new DataService(); service.setServiceId("target"); service.setServiceType("D"); service.setTopUnit("tenant"); DataServiceDao services = Mockito.mock(DataServiceDao.class); Mockito.when(services.getObjectById("target")).thenReturn(service);
+        ApplicationResources association = new ApplicationResources(); association.setResourceId("target"); ApplicationResourcesManager permissions = Mockito.mock(ApplicationResourcesManager.class); Mockito.when(permissions.listApplicationResources("app", "1", null)).thenReturn(List.of(association));
+        MetaDataManager metadata = Mockito.mock(MetaDataManager.class); Mockito.when(metadata.verifyRealTable("target", "TASK")).thenReturn(physical);
+        ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "sessions", sessions); ReflectionTestUtils.setField(manager, "operations", operations); ReflectionTestUtils.setField(manager, "drafts", drafts);
+        ReflectionTestUtils.setField(manager, "metaTables", tables); ReflectionTestUtils.setField(manager, "metaColumns", columns); ReflectionTestUtils.setField(manager, "metaRelations", relations); ReflectionTestUtils.setField(manager, "services", services); ReflectionTestUtils.setField(manager, "resourcePermissions", permissions); ReflectionTestUtils.setField(manager, "metadata", metadata);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertDoesNotThrow(() -> manager.verifyAcceptedContent("app", "operation", user));
+            Mockito.verify(drafts).lockById("real-draft-id"); Mockito.verify(drafts, Mockito.never()).lockById("metadata-id");
+            actualDraft.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("maxLength", 64);
+            Assertions.assertThrows(ObjectException.class, () -> manager.verifyAcceptedContent("app", "operation", user));
+            Mockito.clearInvocations(drafts, metadata);
+            proof.put("targetDraftId", "another-draft");
+            Assertions.assertThrows(ObjectException.class, () -> manager.verifyAcceptedContent("app", "operation", user));
+            Mockito.verifyNoInteractions(drafts, metadata);
+        }
+    }
+
+    @Test
+    void sameTargetTableRequiresOneExplicitFrozenSourceAndNeverUsesIterationOrder() {
+        var source = ProjectSnapshotManagerTest.mixed();
+        java.util.List<SnapshotDefinition> rows = new java.util.ArrayList<>();
+        rows.add(source.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow());
+        for (String service : List.of("first", "second")) {
+            rows.add(new SnapshotDefinition("service", JSONObject.of("serviceId", service), "CURRENT", null, null, "TENANT", JSONObject.of("serviceId", service, "serviceType", "D", "topUnit", "tenant")));
+            rows.add(new SnapshotDefinition("table", JSONObject.of("tableId", service + "-table"), "FORMAL_BASELINE", null, null, "PROJECT",
+                    JSONObject.of("tableId", service + "-table", "serviceId", service, "tableName", "TASK", "tableType", "T", "columns", new JSONArray())));
+        }
+        var archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(source.application(), new JSONObject(), rows, new JSONArray()),
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "developer");
+        JSONArray diagnostics = new JSONArray(); Map<String, String> mappings = Map.of("first", "target", "second", "target");
+        JSONArray groups = ProjectImportSessionManagerImpl.tableGroups(archive, mappings, new JSONArray(), new JSONArray(), diagnostics);
+        Assertions.assertEquals(1, groups.size()); Assertions.assertNull(groups.getJSONObject(0).getString("chosenSourceTableId"));
+        Assertions.assertEquals("import.session.table_source_selection_required", diagnostics.getJSONObject(0).getString("code"));
+        JSONArray choices = JSONArray.of(JSONObject.of("targetServiceId", "target", "tableName", "task", "sourceTableId", "second-table"));
+        diagnostics.clear(); groups = ProjectImportSessionManagerImpl.tableGroups(archive, mappings, choices, new JSONArray(), diagnostics);
+        Assertions.assertEquals("second-table", groups.getJSONObject(0).getString("chosenSourceTableId")); Assertions.assertTrue(diagnostics.isEmpty());
+        JSONArray invalid = JSONArray.of(JSONObject.of("targetServiceId", "target", "tableName", "TASK", "sourceTableId", "missing"));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.tableGroups(archive, mappings, invalid, new JSONArray(), new JSONArray()));
     }
 
     @Test
@@ -103,9 +159,26 @@ class ProjectImportSessionManagerTest {
         JSONObject wrongLength = physical(); wrongLength.getJSONArray("columns").getJSONObject(0).put("maxLength", 64);
         Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.verifyTable(draft, actual, wrongLength, DBType.MySql));
         JSONObject unknown = physical(); unknown.getJSONArray("unverified").add("column nullability: ID");
-        Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.verifyTable(draft, actual, unknown, DBType.MySql));
+        Assertions.assertTrue(ProjectImportSessionManagerImpl.verifyTable(draft, actual, unknown, DBType.MySql).contains("column nullability: ID"));
         actual.setServiceId("another-database");
         Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.verifyTable(draft, actual, physical, DBType.MySql));
+    }
+
+    @Test
+    void unsupportedSourceTypeRemainsEditableAndItsMissingComparisonCapabilityDoesNotBecomeAFalseVerification() {
+        JSONObject source = JSONObject.of("tableId", "source-table", "serviceId", "source", "tableName", "TASK", "tableType", "T",
+                "columns", JSONArray.of(JSONObject.of("tableId", "source-table", "columnName", "ID", "columnType", "VENDOR_VECTOR", "fieldType", "vendor_vector", "columnLength", 32, "primaryKey", true, "mandatory", true)));
+        TableStruct draft = ProjectMetadataDraftProjection.draftForImport(source, "target", "editable-draft", "source-table");
+        Assertions.assertEquals("vendor_vector", draft.getMetadataJson().getJSONArray("columns").getJSONObject(0).getString("fieldType"));
+        Assertions.assertEquals("vendor_vector", source.getJSONArray("columns").getJSONObject(0).getString("fieldType"));
+        TableStruct metadataProperties = ProjectMetadataDraftProjection.draftForImport(source, "target", "metadata-properties", "source-table");
+        metadataProperties.getMetadataJson().getJSONArray("columns").clear();
+        MetaTable actual = metadataProperties.toTableInfo(DBType.MySql); actual.setColumns(source.toJavaObject(MetaTable.class).getColumns()); actual.setTableId("actual-metadata");
+        JSONObject physical = physical(); physical.getJSONArray("columns").getJSONObject(0).put("columnType", "VENDOR_VECTOR"); physical.getJSONArray("columns").getJSONObject(0).put("fieldType", "vendor_vector");
+        JSONArray unsupported = ProjectImportSessionManagerImpl.verifyTable(draft, actual, physical, DBType.MySql);
+        Assertions.assertTrue(unsupported.contains("field-type:ID"));
+        physical.getJSONArray("columns").clear();
+        Assertions.assertThrows(ObjectException.class, () -> ProjectImportSessionManagerImpl.verifyTable(draft, actual, physical, DBType.MySql), "A capability warning cannot conceal a known missing column");
     }
 
     private JSONObject mapping(String from, String to) { return JSONObject.of("sourceServiceId", from, "targetServiceId", to); }

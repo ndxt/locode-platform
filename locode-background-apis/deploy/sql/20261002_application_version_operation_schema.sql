@@ -7,10 +7,10 @@ CREATE PROCEDURE locode_s05_operation_schema()
 BEGIN
     DECLARE expected_columns JSON;
     CREATE TABLE IF NOT EXISTS F_APPLICATION_VERSION_OPERATION (
-        OPERATION_ID CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        OPERATION_ID CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         TOP_UNIT VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
         APPLICATION_ID VARCHAR(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
-        PROJECT_IDENTITY CHAR(22) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        PROJECT_IDENTITY CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         OPERATION_TYPE VARCHAR(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         IDEMPOTENCY_KEY VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
         REQUEST_FINGERPRINT CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -41,10 +41,10 @@ BEGIN
     ) ENGINE=InnoDB DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;
 
     SET expected_columns = JSON_ARRAY(
-        JSON_ARRAY('OPERATION_ID','char',22,'NO','ascii','ascii_bin'),
+        JSON_ARRAY('OPERATION_ID','char',32,'NO','ascii','ascii_bin'),
         JSON_ARRAY('TOP_UNIT','varchar',32,'NO','utf8mb4','utf8mb4_bin'),
         JSON_ARRAY('APPLICATION_ID','varchar',32,'NO','utf8mb4','utf8mb4_bin'),
-        JSON_ARRAY('PROJECT_IDENTITY','char',22,'NO','ascii','ascii_bin'),
+        JSON_ARRAY('PROJECT_IDENTITY','char',32,'NO','ascii','ascii_bin'),
         JSON_ARRAY('OPERATION_TYPE','varchar',16,'NO','ascii','ascii_bin'),
         JSON_ARRAY('IDEMPOTENCY_KEY','varchar',64,'NO','ascii','ascii_bin'),
         JSON_ARRAY('REQUEST_FINGERPRINT','char',64,'NO','ascii','ascii_bin'),

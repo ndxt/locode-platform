@@ -44,7 +44,6 @@ const targets = {
   generation: '3',
   projectRevision: '7',
   directories: [],
-  designDocuments: [],
   resources: [
     { kind: 'service', key: { serviceId: 'X' }, serviceType: 'D', name: '目标库X' },
     { kind: 'service', key: { serviceId: 'mail' }, serviceType: 'M', name: '邮件服务' },
@@ -60,15 +59,22 @@ const baseSession = {
   selection,
   databaseMappings: [],
   designs: [],
+  designDocuments: [],
   diagnostics: [],
+  nextActions: ['abandon', 'replan'],
 };
 const plannedDesign = {
   tableName: 'ORDERS',
   targetServiceId: 'X',
-  action: 'CREATE',
-  docName: '目标库X(2)',
-  docId: 'new-design',
+  expectedDraftFingerprint: null,
   targetDraftId: 'new-shared-draft',
+};
+const plannedDocument = {
+  docName: '来源数据库模型',
+  docId: 'new-design',
+  sourceDocId: 'source-design',
+  targetNodeId: 'new-design-node',
+  action: 'CREATE',
 };
 
 beforeEach(() => {
@@ -102,6 +108,7 @@ afterEach(() => {
 function host(
   initial: Record<string, unknown> = baseSession,
   listed: Record<string, unknown> = initial,
+  operation: Record<string, unknown> | undefined = undefined,
 ) {
   let session = initial;
   const onPlan = vi.fn();
@@ -110,6 +117,7 @@ function host(
   const invoke = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
     if (command === IDS.importSessions) return [listed];
     if (command === IDS.importSession) return session;
+    if (command === IDS.resumeTracking) return session.operation;
     if (command === IDS.targetOptions) return targets;
     if (command === IDS.importDesignPlan)
       return {
@@ -121,9 +129,16 @@ function host(
         expectedGeneration: '3',
         diagnostics: [],
         designs: [plannedDesign],
+        designDocuments: [plannedDocument],
+        tableGroups: [{ tableName: 'ORDERS', candidates: [{ sourceTableId: 'table-a' }] }],
       };
     if (command === IDS.importDesign) {
-      session = { ...session, state: 'WAITING_PUBLICATION', designs: [plannedDesign] };
+      session = {
+        ...session,
+        state: 'WAITING_PUBLICATION',
+        designs: [plannedDesign],
+        designDocuments: [plannedDocument],
+      };
       return { operationId: 'design-op', state: 'SUCCEEDED' };
     }
     if (command === IDS.verifyImportSchema) {
@@ -153,7 +168,7 @@ function host(
       onPlan={onPlan}
       onOperation={onOperation}
       beforeWrite={beforeWrite}
-      operation={undefined}
+      operation={operation}
     />,
   );
   return { invoke, onPlan, onOperation, beforeWrite };
@@ -290,7 +305,13 @@ describe('durable module import', () => {
     fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
     await screen.findByRole('button', { name: '确认生成表设计' });
     await waitFor(() =>
-      expect(within(screen.getByRole('dialog')).getByText('目标库X(2)')).toBeVisible(),
+      expect(within(screen.getByRole('dialog')).getByText('来源数据库模型')).toBeVisible(),
+    );
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getAllByRole('table')).toHaveLength(2);
+    expect(within(dialog).getByRole('row', { name: /ORDERS/ })).toHaveTextContent('新建表草稿');
+    expect(within(dialog).getByRole('region', { name: 'ER文件预览' })).toHaveTextContent(
+      '新建文件',
     );
     expect(invoke).toHaveBeenCalledWith(IDS.importDesignPlan, {
       sessionId: 'session-1',
@@ -298,7 +319,8 @@ describe('durable module import', () => {
         { sourceServiceId: 'A', targetServiceId: 'X' },
         { sourceServiceId: 'B', targetServiceId: 'X' },
       ],
-      designTargets: [{ targetServiceId: 'X' }],
+      tableChoices: [],
+      skippedObjectKeys: [],
       expectedSessionRevision: '1',
       expectedRevision: '7',
       expectedGeneration: '3',
@@ -309,11 +331,72 @@ describe('durable module import', () => {
     );
     await screen.findByRole('button', { name: '核验物理表和元数据' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    const generated = screen.getByRole('row', { name: /目标库X\(2\)/ });
-    expect(within(generated).getByText('目标库X(2)')).toBeVisible();
+    const generated = screen.getByRole('row', { name: /来源数据库模型/ });
+    expect(within(generated).getByText('来源数据库模型')).toBeVisible();
     expect(within(generated).getByText('new-design')).toBeVisible();
     expect(invoke.mock.calls.filter(([command]) => command === IDS.importDesign)).toHaveLength(1);
     expect(invoke.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
+  });
+
+  it('previews table drafts and independent ER files using their native plan fields', async () => {
+    const { invoke } = host();
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) => {
+      const result = await normal(command, payload);
+      if (command !== IDS.importDesignPlan) return result;
+      return {
+        ...(result as Record<string, unknown>),
+        designs: [
+          plannedDesign,
+          {
+            ...plannedDesign,
+            tableName: 'ORDER_ITEMS',
+            targetDraftId: 'existing-draft',
+            expectedDraftFingerprint: 'saved-draft-fingerprint',
+          },
+        ],
+        designDocuments: [
+          plannedDocument,
+          {
+            ...plannedDocument,
+            docId: 'existing-design',
+            docName: '另一个ER模型',
+            action: 'UPDATE',
+          },
+        ],
+        diagnostics: [
+          {
+            severity: 'WARN',
+            message: '部分结构仍需独立核对',
+            resolutionActions: ['continue'],
+          },
+        ],
+      };
+    });
+    await resume();
+    await mapDatabase('来源库A');
+    await mapDatabase('来源库B');
+    fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getAllByRole('table')).toHaveLength(2);
+    expect(within(dialog).queryByRole('combobox', { name: /的来源结构/ })).toBeNull();
+    const tableRow = within(dialog).getByRole('row', { name: /^ORDERS / });
+    expect(tableRow).toHaveTextContent('new-shared-draft');
+    expect(tableRow).toHaveTextContent('新建表草稿');
+    expect(tableRow).not.toHaveTextContent('来源数据库模型');
+    expect(within(dialog).getByRole('row', { name: /ORDER_ITEMS/ })).toHaveTextContent(
+      '按来源覆盖已有草稿',
+    );
+    const files = within(dialog).getByRole('region', { name: 'ER文件预览' });
+    expect(within(files).getByRole('row', { name: /来源数据库模型/ })).toHaveTextContent(
+      '新建文件',
+    );
+    expect(within(files).getByRole('row', { name: /另一个ER模型/ })).toHaveTextContent(
+      '替换文件内容',
+    );
+    expect(within(dialog).getByText('继续导入')).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent('importSession.actions.continue');
+    expect(invoke.mock.calls.some(([command]) => command === IDS.importDesign)).toBe(false);
   });
 
   it('resumes a waiting session without replaying its designs and previews dependents only after verification', async () => {
@@ -329,6 +412,7 @@ describe('durable module import', () => {
       moduleBindings: [],
       resourceBindings: [],
       confirmedUpdateKeys: [],
+      skippedObjectKeys: [],
       expectedRevision: '7',
       expectedGeneration: '3',
     });
@@ -353,6 +437,197 @@ describe('durable module import', () => {
       expectedSessionRevision: '1',
     });
     expect(screen.getByRole('button', { name: '开始新的模块导入' })).toBeEnabled();
+    expect(
+      invoke.mock.calls.some(([command]) =>
+        [IDS.importDesign, IDS.import, IDS.verifyImportSchema].includes(
+          command as typeof IDS.import,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it('freezes explicit preparation skips while still requiring every source database mapping', async () => {
+    const { invoke } = host();
+    await resume();
+    fireEvent.click(screen.getByText('明确跳过', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '准备阶段明确跳过 页面.json' }));
+    expect(screen.getByRole('button', { name: '预检数据库与表设计' })).toBeDisabled();
+    await mapDatabase('来源库A');
+    await mapDatabase('来源库B');
+    fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
+    await screen.findByRole('dialog');
+    expect(invoke).toHaveBeenCalledWith(
+      IDS.importDesignPlan,
+      expect.objectContaining({
+        skippedObjectKeys: [pageKey],
+        databaseMappings: [
+          { sourceServiceId: 'A', targetServiceId: 'X' },
+          { sourceServiceId: 'B', targetServiceId: 'X' },
+        ],
+      }),
+    );
+    expect(invoke.mock.calls.some(([command]) => command === IDS.importDesign)).toBe(false);
+  });
+
+  it('requires an explicit source for a same-name table group and freezes that choice in a new design plan', async () => {
+    const { invoke } = host();
+    const normal = invoke.getMockImplementation()!;
+    const group = {
+      targetServiceId: 'X',
+      tableName: 'ORDERS',
+      sourceTableIds: ['table-a', 'table-b'],
+      candidates: [
+        { sourceServiceId: 'A', sourceTableId: 'table-a', tableName: 'ORDERS' },
+        { sourceServiceId: 'B', sourceTableId: 'table-b', tableName: 'ORDERS' },
+      ],
+    };
+    invoke.mockImplementation(async (command, payload) => {
+      if (command !== IDS.importDesignPlan) return normal(command, payload);
+      const body = payload as { tableChoices: unknown[] };
+      return {
+        sessionId: 'session-1',
+        planId: body.tableChoices.length ? 'chosen-plan' : 'needs-source',
+        canExecute: Boolean(body.tableChoices.length),
+        tableGroups: [
+          { ...group, ...(body.tableChoices.length ? { chosenSourceTableId: 'table-b' } : {}) },
+        ],
+        designs: [plannedDesign],
+        diagnostics: body.tableChoices.length
+          ? []
+          : [
+              {
+                severity: 'ERROR',
+                code: 'import.session.table_source_selection_required',
+                message: '请选择同名表来源',
+              },
+            ],
+      };
+    });
+    await resume();
+    await mapDatabase('来源库A');
+    await mapDatabase('来源库B');
+    fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: '确认生成表设计' })).toBeDisabled();
+    const sourceSelect = within(dialog).getByRole('combobox', { name: 'X / ORDERS 的来源结构' });
+    expect(sourceSelect).toHaveValue('');
+    fireEvent.mouseDown(sourceSelect.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText('B / ORDERS / table-b'));
+    expect(within(dialog).getByRole('button', { name: '确认生成表设计' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '按来源选择重新预检' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.importDesignPlan,
+        expect.objectContaining({
+          tableChoices: [{ targetServiceId: 'X', tableName: 'ORDERS', sourceTableId: 'table-b' }],
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '确认生成表设计' })).toBeEnabled(),
+    );
+    expect(invoke.mock.calls.some(([command]) => command === IDS.importDesign)).toBe(false);
+    expect(screen.queryByRole('combobox', { name: /目标表设计/ })).not.toBeInTheDocument();
+  });
+
+  it('keeps read-only ZIP inspection available while an original write blocks creating another session', async () => {
+    const { invoke } = host(baseSession, baseSession, { state: 'UNKNOWN' });
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.upload ? source : normal(command, payload),
+    );
+    expect(await screen.findByRole('button', { name: '选择项目 ZIP 包' })).toBeEnabled();
+    const file = new File(['zip'], 'source.zip', { type: 'application/zip' });
+    fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } });
+    const freeze = await screen.findByRole('button', { name: '冻结选择并创建导入会话' });
+    expect(freeze).toBeDisabled();
+    expect(invoke.mock.calls.some(([command]) => command === IDS.createImportSession)).toBe(false);
+  });
+
+  it('uses server abandon capability even when the source is present', async () => {
+    const { invoke, onOperation } = host({
+      ...baseSession,
+      state: 'WAITING_PUBLICATION',
+      nextActions: ['query-operation'],
+      operation: { operationId: 'original-op', state: 'RUNNING' },
+    });
+    await resume();
+    expect(screen.getByRole('button', { name: '放弃此导入会话' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '核对原阶段操作' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.resumeTracking, { operationId: 'original-op' }),
+    );
+    expect(onOperation).toHaveBeenCalledWith({ operationId: 'original-op', state: 'RUNNING' });
+  });
+
+  it('requires a takeover reason before reading a different owner’s protected source', async () => {
+    const summary = {
+      sessionId: 'session-1',
+      state: 'SOURCE_FROZEN',
+      sessionRevision: '1',
+      sourceAvailable: false,
+      nextActions: [],
+      canTakeOver: true,
+    };
+    const { invoke } = host(baseSession, summary);
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.takeOverImportSession ? baseSession : normal(command, payload),
+    );
+    const select = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    await waitFor(() => expect(select).toBeEnabled());
+    fireEvent.mouseDown(select.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/session-1 ·/));
+    const takeover = await screen.findByRole('button', { name: '核实并接管会话' });
+    expect(takeover).toBeDisabled();
+    expect(invoke.mock.calls.some(([command]) => command === IDS.importSession)).toBe(false);
+    fireEvent.change(screen.getByRole('textbox', { name: '接管核实理由' }), {
+      target: { value: '已核对原操作与完成事实' },
+    });
+    fireEvent.click(takeover);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.takeOverImportSession, {
+        sessionId: 'session-1',
+        expectedSessionRevision: '1',
+        reason: '已核对原操作与完成事实',
+      }),
+    );
+    expect(await screen.findByText('来源应用关联 2 个数据库')).toBeVisible();
+    expect(
+      invoke.mock.calls.some(([command]) => command === IDS.importDesign || command === IDS.import),
+    ).toBe(false);
+  });
+
+  it('reviews an unfinished publication independently and never replays DDL or synchronizes metadata automatically', async () => {
+    const { invoke } = host({
+      ...baseSession,
+      state: 'WAITING_PUBLICATION',
+      designs: [plannedDesign],
+    });
+    const normal = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.publishAttempts
+        ? [{ attemptId: 'attempt-1', status: 'running', receiptFingerprint: 'frozen-receipt' }]
+        : command === IDS.reconcilePublishAttempt
+          ? {
+              status: 'reconciled',
+              nextAction: 'SYNC_METADATA_AND_PREVIEW',
+              automaticRetryAllowed: false,
+            }
+          : normal(command, payload),
+    );
+    await resume();
+    fireEvent.click(screen.getByRole('button', { name: '核对未完成的表发布' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(await within(dialog).findByRole('button', { name: '核对本次发布事实' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.reconcilePublishAttempt, {
+        tableId: 'new-shared-draft',
+        attemptId: 'attempt-1',
+        receiptFingerprint: 'frozen-receipt',
+      }),
+    );
+    expect(await within(dialog).findByText(/物理表存在：先正常同步元数据/)).toBeVisible();
     expect(
       invoke.mock.calls.some(([command]) =>
         [IDS.importDesign, IDS.import, IDS.verifyImportSchema].includes(

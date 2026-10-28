@@ -759,6 +759,48 @@ describe('useWorkspaceHost', () => {
     view.unmount();
   });
 
+  it('awaits the reviewed server proof before reloading and rechecks edits made while proof was pending', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    let finish!: () => void;
+    const proof = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const before = vi.fn(async () => {
+      await proof;
+    });
+    const reload = vi.fn();
+    let task!: Promise<void>;
+    act(() => {
+      task = view.result.current.reloadWorkspace(reload, before);
+    });
+    await waitFor(() => expect(before).toHaveBeenCalledTimes(1));
+    expect(reload).not.toHaveBeenCalled();
+    view.sessions.updateWorkingContent('inactive', 'late local edit', true);
+    await act(async () => {
+      finish();
+      await expect(task).rejects.toThrow('未保存');
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.sessions.getSession('inactive')?.workingContent).toBe('late local edit');
+    expect(view.result.current.shellGenerationLock).toBe(false);
+  });
+
+  it('does not reload when the asynchronous reviewed server proof fails', async () => {
+    const view = renderWorkspaceReload();
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    const reload = vi.fn();
+    await act(async () => {
+      await expect(
+        view.result.current.reloadWorkspace(reload, async () => {
+          throw new Error('proof unavailable');
+        }),
+      ).rejects.toThrow('proof unavailable');
+    });
+    expect(reload).not.toHaveBeenCalled();
+    expect(view.result.current.shellGenerationLock).toBe(false);
+  });
+
   it('reloads a clean generation-blocked workspace after the version guard without mutating local content', async () => {
     const details = cleanSyncDetails();
     details.summary.blocked = { code: 'PROJECT_GENERATION_CHANGED', message: '项目版本变化' };

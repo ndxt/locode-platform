@@ -44,7 +44,7 @@ class ProjectImportDraftSourceTest {
         TypedKey source = key("page", "pageId", "page-react"), target = key("page", "pageId", "target-page");
         ProjectImportBindingIndex index = new ProjectImportBindingIndex(List.of(new Binding(source, target, "NEW", "W", null)));
         FrozenPlan plan = new FrozenPlan(null, "B".repeat(22), Long.MAX_VALUE - 1, 2L, archive, List.of(source), index,
-                List.of(new ObjectAction(source, Decision.CREATE, "CREATED", null, false, null)), null, null);
+                List.of(new ObjectAction(source, Decision.CREATE, "CREATED", null, false, null)), null, null, List.of());
         JSONObject saved = JSON.parseObject(JSON.toJSONString(plan.toFacts(), JSONWriter.Feature.WriteMapNullValue));
         FrozenPlan restored = FrozenPlan.fromFacts(saved, archive).withOperationId("O".repeat(22));
         Assertions.assertEquals(plan.digest(), restored.digest()); Assertions.assertEquals(Long.MAX_VALUE - 1, restored.expectedProjectRevision());

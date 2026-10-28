@@ -84,6 +84,28 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
+    void importMayMoveAnOwnedDesignButStillProvesTheNewModuleResourcesAndDraftFingerprint() {
+        Fixture f = new Fixture();
+        JSONObject empty = f.content(); empty.put("tables", new JSONArray()); empty.put("graph", JSONObject.of("tables", new JSONArray()));
+        ApplicationDocument previous = f.target(empty.toJSONString()); previous.setModuleId("previous-module");
+        Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(previous);
+        ApplicationDocument target = f.target(null); target.setModuleId("new-module");
+        JSONObject content = f.content();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(target, content.toJSONString(), "user"));
+            Assertions.assertTrue(f.guard.previewImport(target, content.toJSONString(), "user", false).getBooleanValue("ok"));
+            Mockito.verify(f.scopes).assertCreationScope(APP, APP, "new-module");
+            f.source(content).put("draftFingerprint", "changed");
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.previewImport(target, content.toJSONString(), "user", false));
+            f.source(content).put("draftFingerprint", f.draft.getDraftFingerprint());
+            Mockito.doThrow(new IllegalArgumentException("real resource access denied")).when(f.resources).assertDataServicePower(RESOURCE, "user");
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.previewImport(target, content.toJSONString(), "user", false));
+            previous.setApplicationId("foreign");
+            Assertions.assertThrows(RuntimeException.class, () -> f.guard.previewImport(target, content.toJSONString(), "user", false));
+        }
+    }
+
+    @Test
     void existingEmptyV1IsAReadOnlyBaselineForCanonicalSaveToTheSameDocument() {
         Fixture f = new Fixture();
         String stored = JSONObject.of("type", "database-er-module-table-design", "version", 1,

@@ -4,6 +4,10 @@ Guidance for AI coding agents operating in this repository.
 
 ## Pre-release Simplification
 
+Before introducing any new application or control database table, discuss its purpose, necessity,
+and alternatives with the user and obtain their decision. Do not create a new table or migration
+for it autonomously. This does not prohibit isolated test database fixtures.
+
 This system has not launched. Do not add code, aliases, fallback branches, or resource copies solely
 for compatibility with earlier versions. When replacing a tool or contract, remove the obsolete
 implementation and update all active callers, skills, docs, and tests together. Preserve current

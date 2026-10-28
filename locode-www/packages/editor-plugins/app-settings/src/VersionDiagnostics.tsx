@@ -31,6 +31,9 @@ function findObject(source: VersionRecord | undefined, key: VersionRecord) {
     );
   });
 }
+export function versionSourceObjectKey(source: VersionRecord | undefined, key: VersionRecord) {
+  return findObject(source, key)?.objectKey as VersionRecord | undefined;
+}
 
 function nodePath(node: VersionRecord, nodes: VersionRecord[]): string {
   const names: string[] = [];
@@ -65,7 +68,7 @@ export function describeVersionSource(source: VersionRecord | undefined, key: Ve
   );
   const fileEntry = kind === 'file-node';
   const rolePower = kind === 'role' && Boolean(native.optApiId);
-  const kindKey = rolePower ? 'rolePower' : KIND_KEYS[kind] ?? kind;
+  const kindKey = rolePower ? 'rolePower' : (KIND_KEYS[kind] ?? kind);
   const kindName = i18n.t(`kinds.${kindKey || 'object'}`, {
     ns: 'pluginAppSettings',
     defaultValue: kind || i18n.t('kinds.object', { ns: 'pluginAppSettings' }),
@@ -106,6 +109,8 @@ function actionHint(code: string, kind: string) {
 
 function diagnosticSourceKey(row: VersionRecord, source: VersionRecord | undefined) {
   if (row.sourceKey || row.objectKey) return record(row.sourceKey ?? row.objectKey);
+  if (row.sourceDocId) return { kind: 'document', sourceKey: { docId: row.sourceDocId } };
+  if (row.sourceTableId) return { kind: 'table', sourceKey: { tableId: row.sourceTableId } };
   const sourceId = versionString(row.sourceId);
   const matches = versionRows(source?.objects ?? []).filter((object) =>
     Object.values(record(object.sourceKey)).includes(sourceId),
@@ -122,7 +127,7 @@ export function VersionDiagnostics({
   canExecute,
 }: {
   value: unknown;
-  source?: VersionRecord;
+  source?: VersionRecord | undefined;
   sourceOnly?: boolean;
   canExecute?: unknown;
 }) {
@@ -132,6 +137,7 @@ export function VersionDiagnostics({
     <Space orientation="vertical" style={{ width: '100%' }}>
       {rows.map((row, index) => {
         const description = describeVersionSource(source, diagnosticSourceKey(row, source));
+        if (row.fileName) description.name = versionString(row.fileName);
         const error = row.severity === 'ERROR';
         const severity = error ? 'error' : row.severity === 'WARN' ? 'warning' : 'info';
         const status = error
@@ -152,7 +158,9 @@ export function VersionDiagnostics({
             showIcon
             title={
               <Space wrap>
-                <Tag color={severity}>{i18n.t(`diagnostics.${status}`, { ns: 'pluginAppSettings' })}</Tag>
+                <Tag color={severity}>
+                  {i18n.t(`diagnostics.${status}`, { ns: 'pluginAppSettings' })}
+                </Tag>
                 <strong>{`${description.kindName} · ${description.name}`}</strong>
               </Space>
             }
@@ -179,6 +187,18 @@ export function VersionDiagnostics({
                   </span>
                 )}
                 {hint && <span>{hint}</span>}
+                {Array.isArray(row.resolutionActions) && row.resolutionActions.length > 0 && (
+                  <span>
+                    {row.resolutionActions
+                      .map((action) =>
+                        i18n.t(`importSession.actions.${String(action)}`, {
+                          ns: 'pluginAppSettings',
+                          defaultValue: String(action),
+                        }),
+                      )
+                      .join('；')}
+                  </span>
+                )}
                 <details>
                   <summary>{i18n.t('diagnostics.advanced', { ns: 'pluginAppSettings' })}</summary>
                   <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>

@@ -34,10 +34,14 @@ type Context = {
   getTrackingScope: () => Promise<ProjectVersionTrackingScope>;
   /** 实际宿主冻结干净工作区并在结束时重载；不能以读到新generation代替它。 */
   withProjectReplacement?:
-    | ((generation: string, action: () => Promise<unknown>) => Promise<unknown>)
+    | ((
+        generation: string,
+        action: () => Promise<unknown>,
+        options?: { signal?: AbortSignal | undefined },
+      ) => Promise<unknown>)
     | undefined;
   /** Reopen a clean editor after rechecking the original operation tracker. */
-  reloadWorkspace?: ((beforeReload: () => void) => Promise<void>) | undefined;
+  reloadWorkspace?: ((beforeReload: () => void | Promise<void>) => Promise<void>) | undefined;
 };
 
 function record(value: unknown): RecordValue {
@@ -80,6 +84,7 @@ export function createProjectVersionCommandBindings({
     version = `/app/version/${encodedId}`;
   let trackingScope: ProjectVersionTrackingScope | undefined;
   let scopeRequest: Promise<void> | undefined;
+  let pendingWait: AbortController | undefined;
   const ensureScope = () => {
     scopeRequest ??= getTrackingScope()
       .then((scope) => {
@@ -102,7 +107,22 @@ export function createProjectVersionCommandBindings({
     const storageKey = projectVersionTrackingKey(trackingScope);
     const text = localStorage.getItem(storageKey);
     if (!text) return undefined;
-    const data = record(JSON.parse(text));
+    let data: RecordValue;
+    try {
+      data = record(JSON.parse(text));
+      if (
+        !['snapshot', 'release', 'import', 'import-design', 'restore', 'sync'].includes(
+          string(data.kind),
+        ) ||
+        !record(data.command).idempotencyKey
+      )
+        throw new Error('Invalid local operation');
+    } catch {
+      throw Object.assign(
+        shellError(() => shellText('messages.corruptVersionTracking')),
+        { code: 'LOCAL_TRACKING_CORRUPT', raw: text },
+      );
+    }
     if (
       !['snapshot', 'release', 'import', 'import-design', 'restore', 'sync'].includes(
         string(data.kind),
@@ -139,7 +159,7 @@ export function createProjectVersionCommandBindings({
     const pending = readPending();
     if (pending) localStorage.removeItem(pending.storageKey);
   };
-  const queryOriginal = async (pending: Pending) => {
+  const queryOriginal = async (pending: Pending & { raw: string }) => {
     let result;
     try {
       result = await client.request(`${version}/operations`, {
@@ -163,6 +183,19 @@ export function createProjectVersionCommandBindings({
         error: { detail: shellText('messages.versionTrackingUnavailableHelp') },
       };
     }
+    if (result == null) {
+      try {
+        if (
+          !string(pending.command.planId) ||
+          !/^[0-9a-f]{64}$/.test(string(pending.command.fingerprint))
+        )
+          throw new Error('Invalid frozen command');
+        revision(pending.command.expectedRevision);
+        revision(pending.command.expectedGeneration);
+      } catch {
+        return { state: 'LOCAL_CORRUPT', raw: pending.raw, canIsolateTracking: true };
+      }
+    }
     return (
       result ?? {
         state: 'UNKNOWN',
@@ -174,8 +207,61 @@ export function createProjectVersionCommandBindings({
   };
   const recover = async () => {
     await ensureScope();
-    const pending = readPending();
-    return pending ? queryOriginal(pending) : null;
+    try {
+      const pending = readPending();
+      if (pending) return queryOriginal(pending);
+      const isolated = localStorage.getItem(
+        `locode:project-version-quarantine:${projectVersionTrackingKey(trackingScope!)}`,
+      );
+      return isolated
+        ? { state: 'LOCAL_QUARANTINED', evidence: record(JSON.parse(isolated)) }
+        : null;
+    } catch (error) {
+      if (record(error).code !== 'LOCAL_TRACKING_CORRUPT') throw error;
+      return { state: 'LOCAL_CORRUPT', raw: record(error).raw, canIsolateTracking: true };
+    }
+  };
+  const serverOperations = async () => {
+    await ensureScope();
+    const result = await client.request(`${version}/operations`, { query: { pending: true } });
+    if (!Array.isArray(result))
+      throw shellError(() => shellText('messages.invalidVersionRequestFormat'));
+    return result.map(record);
+  };
+  const resumeTracking = async (payload: unknown) => {
+    await ensureScope();
+    const operation = record(
+      await client.request(
+        `${version}/operations/${encodeURIComponent(string(record(payload).operationId))}`,
+      ),
+    );
+    const tracking = record(operation.tracking),
+      command = record(tracking.command);
+    const kind = string(tracking.kind) as Pending['kind'];
+    if (
+      !['snapshot', 'release', 'import', 'import-design', 'restore', 'sync'].includes(kind) ||
+      operation.operationType !==
+        (kind === 'sync'
+          ? 'GIT_SYNC'
+          : kind.startsWith('import')
+            ? 'IMPORT'
+            : kind.toUpperCase()) ||
+      !command.idempotencyKey ||
+      !command.planId ||
+      !command.fingerprint
+    )
+      throw shellError(() => shellText('messages.invalidVersionRequestFormat'));
+    revision(command.expectedRevision);
+    revision(command.expectedGeneration);
+    const prior = readPending();
+    if (prior && prior.command.idempotencyKey !== command.idempotencyKey)
+      throw shellError(() => shellText('messages.checkAndFinishTheOriginalOperationFirst'));
+    persistPending({
+      kind,
+      command,
+      ...(tracking.sessionId ? { sessionId: string(tracking.sessionId) } : {}),
+    });
+    return operation;
   };
   const endTracking = async (payload: unknown) => {
     await ensureScope();
@@ -277,8 +363,16 @@ export function createProjectVersionCommandBindings({
   };
   const execute = async (kind: Pending['kind'], payload: unknown) => {
     await ensureScope();
+    if (pendingWait)
+      throw shellError(() => shellText('messages.checkAndFinishTheOriginalOperationFirst'));
     if (readPending())
       throw shellError(() => shellText('messages.checkAndFinishTheOriginalOperationFirst'));
+    if (
+      localStorage.getItem(
+        `locode:project-version-quarantine:${projectVersionTrackingKey(trackingScope!)}`,
+      )
+    )
+      throw shellError(() => shellText('messages.corruptVersionTracking'));
     const input = record(payload),
       plan = record(input.plan);
     const isImport = kind === 'import' || kind === 'import-design';
@@ -313,7 +407,11 @@ export function createProjectVersionCommandBindings({
         }),
       );
     // 在请求之前持久化原幂等键和原命令，超时不会产生一个新操作。
+    const wait = isImport || kind === 'restore' ? new AbortController() : undefined;
     const send = async () => {
+      if (wait?.signal.aborted)
+        throw new DOMException('Workspace operation cancelled before acceptance', 'AbortError');
+      if (pendingWait === wait) pendingWait = undefined;
       persistPending({ kind, command, ...(sessionId ? { sessionId } : {}) });
       const response = await client.request(
         kind === 'snapshot'
@@ -333,9 +431,16 @@ export function createProjectVersionCommandBindings({
       return isImport ? record(record(response).operation) : response;
     };
     if (isImport || kind === 'restore') {
-      const result = await withProjectReplacement!(revision(command.expectedGeneration), send);
-      if (kind === 'restore') markRestoreReplacement({ kind, command }, result);
-      return result;
+      pendingWait = wait;
+      try {
+        const result = await withProjectReplacement!(revision(command.expectedGeneration), send, {
+          signal: wait!.signal,
+        });
+        if (kind === 'restore') markRestoreReplacement({ kind, command }, result);
+        return result;
+      } finally {
+        if (pendingWait === wait) pendingWait = undefined;
+      }
     }
     return send();
   };
@@ -388,13 +493,181 @@ export function createProjectVersionCommandBindings({
       directories: rows(record(snapshot.fileTree).nodes ?? [])
         .filter((row) => row.type === 'directory')
         .map((row) => ({ id: row.id, name: row.name })),
-      designDocuments: rows(record(snapshot.fileTree).nodes ?? [])
-        .filter((row) => row.type === 'file' && row.fileType === 'db' && row.remoteId)
-        .map((row) => ({ docId: row.remoteId, name: row.name })),
       resources,
     };
   };
   return {
+    [IDS.cancelPendingWait]: async () => {
+      if (!pendingWait) return { cancelled: false };
+      pendingWait.abort();
+      return { cancelled: true, requestAccepted: false };
+    },
+    [IDS.publishAttempts]: async (payload) => {
+      const id = string(record(payload).tableId);
+      await client.request(`/res/table/${encodeURIComponent(id)}`, {
+        captureDatabaseGeneration: 'table-owner',
+      });
+      return client.request(`/res/table/publish/attempts/${encodeURIComponent(id)}`);
+    },
+    [IDS.reconcilePublishAttempt]: (payload) => {
+      const { tableId, attemptId, receiptFingerprint } = record(payload);
+      return client.request(
+        `/res/table/publish/${encodeURIComponent(string(tableId))}/attempts/${encodeURIComponent(string(attemptId))}/reconciliation`,
+        { method: 'POST', body: { receiptFingerprint: string(receiptFingerprint) } },
+      );
+    },
+    [IDS.serverOperations]: serverOperations,
+    [IDS.resumeTracking]: resumeTracking,
+    [IDS.resolveTracking]: async () => {
+      await ensureScope();
+      const pending = readPending();
+      if (!pending)
+        throw shellError(() => shellText('messages.theOriginalOperationRecordChangedCheckItAgain'));
+      const checked = record(await queryOriginal(pending));
+      if (checked.state !== 'UNKNOWN') return checked;
+      const proof = record(
+        await client.request(`${version}/operations/resolutions`, {
+          method: 'POST',
+          body: {
+            kind: pending.kind,
+            command: pending.command,
+            ...(pending.sessionId ? { sessionId: pending.sessionId } : {}),
+          },
+        }),
+      );
+      const operation = record(proof.operation),
+        tracking = record(operation.tracking);
+      if (
+        tracking.kind !== pending.kind ||
+        tracking.sessionId !== pending.sessionId ||
+        Object.keys(record(tracking.command)).length !== Object.keys(pending.command).length ||
+        !Object.entries(pending.command).every(
+          ([key, value]) => record(tracking.command)[key] === value,
+        ) ||
+        localStorage.getItem(pending.storageKey) !== pending.raw
+      )
+        throw shellError(() => shellText('messages.theOriginalOperationRecordChangedCheckItAgain'));
+      if (proof.resolution === 'NOT_ACCEPTED' && operation.state === 'ABANDONED') {
+        clearPending();
+        return { ...operation, trackingEnded: true, resolution: proof.resolution };
+      }
+      if (proof.resolution !== 'EXISTING')
+        throw shellError(() => shellText('messages.invalidVersionRequestFormat'));
+      return operation;
+    },
+    [IDS.reconcileOperation]: async (payload) => {
+      await ensureScope();
+      const { operationId, expectedState, expectedPhase } = record(payload);
+      return client.request(
+        `${version}/operations/${encodeURIComponent(string(operationId))}/reconciliations`,
+        {
+          method: 'POST',
+          body: { expectedState: string(expectedState), expectedPhase: string(expectedPhase) },
+        },
+      );
+    },
+    [IDS.isolateCorruptTracking]: async (payload) => {
+      await ensureScope();
+      const input = record(payload),
+        key = projectVersionTrackingKey(trackingScope!);
+      const raw = localStorage.getItem(key);
+      if (input.confirmIsolate !== true || !raw || input.raw !== raw)
+        throw shellError(() => shellText('messages.theOriginalOperationRecordChangedCheckItAgain'));
+      const checked = record(await recover());
+      if (checked.state !== 'LOCAL_CORRUPT')
+        throw shellError(() => shellText('messages.theOriginalOperationRecordChangedCheckItAgain'));
+      const evidenceDigest = Array.from(
+        new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))),
+        (value) => value.toString(16).padStart(2, '0'),
+      ).join('');
+      const evidence = { raw, evidenceDigest, scope: trackingScope, isolatedAt: Date.now() };
+      localStorage.setItem(
+        `locode:project-version-detached:${crypto.randomUUID()}`,
+        JSON.stringify(evidence),
+      );
+      if (localStorage.getItem(key) !== raw)
+        throw shellError(() => shellText('messages.theOriginalOperationRecordChangedCheckItAgain'));
+      localStorage.setItem(`locode:project-version-quarantine:${key}`, JSON.stringify(evidence));
+      localStorage.removeItem(key);
+      return recover();
+    },
+    [IDS.resetTracking]: async (payload) => {
+      await ensureScope();
+      if (!reloadWorkspace)
+        throw shellError(() => shellText('messages.theHostDoesNotSupportReloadingTheWorkspace'));
+      const key = `locode:project-version-quarantine:${projectVersionTrackingKey(trackingScope!)}`;
+      let raw = localStorage.getItem(key);
+      if (!raw) throw shellError(() => shellText('messages.theOriginalOperationRecordIsMissing'));
+      const evidence = record(JSON.parse(raw)),
+        input = record(payload);
+      if (!string(input.reason).trim())
+        throw shellError(() => shellText('messages.invalidVersionRequestFormat'));
+      let proof: RecordValue | undefined;
+      await reloadWorkspace(async () => {
+        let command: RecordValue;
+        if (evidence.resetCommand) {
+          command = record(evidence.resetCommand);
+          if (command.reason !== input.reason)
+            throw shellError(() =>
+              shellText('messages.theOriginalOperationRecordChangedCheckItAgain'),
+            );
+        } else {
+          const snapshot = record(await client.request(`/app/workspace/${encodedId}/snapshot`));
+          command = {
+            expectedRevision: revision(snapshot.projectRevision),
+            expectedGeneration: revision(snapshot.generation),
+            idempotencyKey: crypto.randomUUID(),
+            evidenceDigest: evidence.evidenceDigest,
+            reason: input.reason,
+          };
+          if (localStorage.getItem(key) !== raw)
+            throw shellError(() =>
+              shellText('messages.theOriginalOperationRecordChangedCheckItAgain'),
+            );
+          raw = JSON.stringify({ ...evidence, resetCommand: command });
+          localStorage.setItem(key, raw);
+        }
+        proof = record(
+          await client.request(`${version}/operations/tracking-resets`, {
+            method: 'POST',
+            body: command,
+          }),
+        );
+        if (
+          proof.resolution !== 'TRACKING_RESET' ||
+          proof.evidenceDigest !== evidence.evidenceDigest ||
+          !proof.operationId ||
+          BigInt(revision(proof.projectRevision)) < BigInt(revision(command.expectedRevision)) ||
+          BigInt(revision(proof.generation)) <= BigInt(revision(command.expectedGeneration)) ||
+          localStorage.getItem(key) !== raw
+        )
+          throw shellError(() =>
+            shellText('messages.theOriginalOperationRecordChangedCheckItAgain'),
+          );
+        localStorage.removeItem(key);
+      });
+      return proof;
+    },
+    [IDS.finishAndReload]: async () => {
+      await ensureScope();
+      if (!reloadWorkspace)
+        throw shellError(() => shellText('messages.theHostDoesNotSupportReloadingTheWorkspace'));
+      const pending = readPending();
+      if (!pending)
+        throw shellError(() => shellText('messages.theOriginalOperationRecordIsMissing'));
+      await reloadWorkspace(async () => {
+        const operation = record(await queryOriginal(pending));
+        if (
+          !['SUCCEEDED', 'ABANDONED'].includes(string(operation.state)) ||
+          localStorage.getItem(pending.storageKey) !== pending.raw
+        )
+          throw shellError(() =>
+            shellText('messages.theOriginalOperationIsIncompleteContinueCheckingIt'),
+          );
+        clearPending();
+      });
+      return { reloading: true };
+    },
     [IDS.reloadWorkspace]: async () => {
       await ensureScope();
       if (!reloadWorkspace)
@@ -481,6 +754,30 @@ export function createProjectVersionCommandBindings({
       ),
     [IDS.createImportSession]: (payload) =>
       client.request(`${version}/import-sessions`, { method: 'POST', body: record(payload) }),
+    [IDS.takeOverImportSession]: (payload) => {
+      const { sessionId, expectedSessionRevision, reason } = record(payload);
+      return client.request(
+        `${version}/import-sessions/${encodeURIComponent(string(sessionId))}/takeovers`,
+        {
+          method: 'POST',
+          body: {
+            expectedSessionRevision: revision(expectedSessionRevision),
+            reason: string(reason),
+          },
+        },
+      );
+    },
+    [IDS.restoreImportSource]: (payload) => {
+      const { sessionId, file } = record(payload);
+      if (!(file instanceof File) || !file.size || file.size > 64 * 1024 * 1024)
+        throw shellError(() => shellText('messages.theProjectZipSizeDoesNotMeetTheRequirements'));
+      const body = new FormData();
+      body.append('file', file);
+      return client.request(
+        `${version}/import-sessions/${encodeURIComponent(string(sessionId))}/source-restorations`,
+        { method: 'POST', body },
+      );
+    },
     [IDS.abandonImportSession]: async (payload) => {
       await ensureScope();
       const { sessionId, expectedSessionRevision } = record(payload);
@@ -555,10 +852,7 @@ export function createProjectVersionCommandBindings({
       });
     },
     [IDS.restore]: (payload) => execute('restore', payload),
-    [IDS.pending]: async () => {
-      await ensureScope();
-      return readPending() ? recover() : null;
-    },
+    [IDS.pending]: recover,
     [IDS.recover]: recover,
     [IDS.abandonGitSync]: async (payload) => {
       await ensureScope();
@@ -658,8 +952,9 @@ export function createProjectVersionCommandBindings({
         );
         return pending.kind === 'import-design' ? record(record(response).operation) : response;
       };
-      if (pending.kind === 'restore' && operation.dbApplied === true)
-        await completeRestoreReplacement(pending, operation);
+      // Committed RESTORE retries only finish Git. A fresh browser must not be
+      // forced back through the original generation; finishAndReload verifies
+      // the terminal receipt and discards a clean old editor explicitly.
       if (['import', 'import-design'].includes(pending.kind) && operation.dbApplied !== true) {
         if (!withProjectReplacement)
           throw shellError(() =>

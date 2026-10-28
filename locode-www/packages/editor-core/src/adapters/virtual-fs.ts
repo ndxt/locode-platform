@@ -199,6 +199,7 @@ export interface VirtualFileSystemAdapter {
     expectedGeneration: string,
     action: () => Promise<T>,
     onReplaced: () => Promise<void>,
+    options?: { signal?: AbortSignal | undefined },
   ): Promise<T>;
   resolveFileIdentity?(projectId: string, reference: FileReference): Promise<FileIdentity>;
   readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;

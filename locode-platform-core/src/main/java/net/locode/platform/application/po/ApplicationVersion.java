@@ -34,7 +34,7 @@ public class ApplicationVersion implements Serializable {
     @Column(name = "TOP_UNIT", length = 32)
     private String topUnit;
 
-    @Column(name = "PROJECT_IDENTITY", length = 22)
+    @Column(name = "PROJECT_IDENTITY", length = 32)
     private String projectIdentity;
 
     @Column(name = "VERSION_LABEL", length = 200)
@@ -63,7 +63,7 @@ public class ApplicationVersion implements Serializable {
     @Column(name = "RELEASE_STATE", length = 16)
     private String releaseState;
 
-    @Column(name = "OPERATION_ID", length = 22)
+    @Column(name = "OPERATION_ID", length = 32)
     private String operationId;
 
     @Column(name = "NOTE_INFO", length = 2000)

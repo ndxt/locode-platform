@@ -338,11 +338,72 @@ public class TableStructManagerImpl implements TableStructManager {
     private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @Override
+    public JSONArray listPublishAttempts(String tableId) {
+        TableStruct draft = tableStructDao.getObjectById(tableId);
+        if (draft == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+        JSONArray result = new JSONArray();
+        for (TablePublishLog attempt : metaPublishLogDao.listTableAttempts(tableId)) {
+            if (!draft.getServiceId().equals(attempt.getServiceId())) continue;
+            JSONObject receipt = JSON.parseObject(attempt.getPublishComment());
+            if (receipt == null || "published".equals(receipt.getString("status")) || "reconciled".equals(receipt.getString("status"))) continue;
+            result.add(JSONObject.of("attemptId", attempt.getPublishId(), "status", receipt.getString("status"),
+                    "receiptFingerprint", TableStructureState.hash(receipt), "publishTime", attempt.getPublishTime(),
+                    "draftTableId", tableId, "tableName", draft.getTableName(), "resourceId", draft.getServiceId()));
+        }
+        return result;
+    }
+
+    /** Reconcile a durable receipt against physical readback; never replay DDL or claim a publication succeeded. */
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public JSONObject reconcilePublishAttempt(String tableId, String attemptId, String receiptFingerprint,
+            Map<String, String> expectedGenerations, UserInfo recorder) {
+        if (receiptFingerprint == null || !receiptFingerprint.matches("[0-9a-f]{64}"))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.review_required"));
+        var target = projectResourceWrites.resolve(Set.of(), List.of(tableId), List.of(), List.of());
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+        transaction.setTimeout(90);
+        return transaction.execute(status -> projectResourceWrites.execute(target, expectedGenerations, recorder, () -> {
+            TableStruct draft = tableStructDao.lockById(tableId);
+            TablePublishLog attempt = metaPublishLogDao.lockAttempt(attemptId);
+            if (draft == null || attempt == null || !tableId.equals(attempt.getTableId())
+                    || !draft.getServiceId().equals(attempt.getServiceId()))
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+            JSONObject before = JSON.parseObject(attempt.getPublishComment());
+            if (before != null && "reconciled".equals(before.getString("status"))
+                    && receiptFingerprint.equals(before.getString("previousReceiptFingerprint"))) return before;
+            if (before == null || !receiptFingerprint.equals(TableStructureState.hash(before))
+                    || !Set.of("running", "unknown", "unverified", "failed").contains(before.getString("status")))
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.preview_expired"));
+            // The same application/resource locks serialize this read with any active publisher.
+            SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
+            MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
+            if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
+            DBType dbType = metaDataCache.getDataService(draft.getServiceId()).getDBType();
+            boolean aligned = physical == null ? meta == null
+                    : meta != null && TableStructureState.physical(meta, dbType).equals(TableStructureState.physical(physical, dbType));
+            JSONObject receipt = new JSONObject(before);
+            receipt.put("status", "reconciled"); receipt.put("automaticRetryAllowed", false);
+            receipt.put("previousStatus", before.getString("status"));
+            receipt.put("previousReceiptFingerprint", receiptFingerprint);
+            receipt.put("reconciledBy", recorder.getUserCode()); receipt.put("reconciledAt", new Date().getTime());
+            receipt.put("physicalExists", physical != null);
+            receipt.put("physicalDigest", TableStructureState.hash(physical == null ? new JSONObject() : TableStructureState.physical(physical, dbType)));
+            receipt.put("nextAction", aligned ? "PREVIEW_PUBLISH" : "SYNC_METADATA_AND_PREVIEW");
+            attempt.setPublishComment(receipt.toJSONString());
+            metaPublishLogDao.updateObject(new String[]{"publishComment"}, attempt);
+            return receipt;
+        }));
+    }
+
+    @Override
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
     public ResponseData publishReviewed(String tableId, String fingerprint, Map<String, String> expectedGenerations, UserInfo recorder) {
         var target = projectResourceWrites.resolve(Set.of(), List.of(tableId), List.of(), List.of());
         try {
-            return new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(transaction -> {
+            var template = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
+            template.setTimeout(90);
+            return template.execute(transaction -> {
                 return projectResourceWrites.execute(target, expectedGenerations, recorder, () -> {
                 TableStruct draft = tableStructDao.lockById(tableId);
                 JSONObject current = previewPublish(tableId);
@@ -362,8 +423,9 @@ public class TableStructManagerImpl implements TableStructManager {
     private int runDdlSql(List<String> sqlList, List<String> errors, Connection conn) {
         int n=0;
         for (String sql : sqlList) {
-            try {
-                DatabaseAccess.doExecuteSql(conn, sql);
+            try (java.sql.Statement statement = conn.createStatement()) {
+                statement.setQueryTimeout(60);
+                statement.execute(sql);
                 n++;
             } catch (SQLException se) {
                 errors.add(se.getMessage());
@@ -380,13 +442,14 @@ public class TableStructManagerImpl implements TableStructManager {
      * 更新——重放的安全性由 DDL 差异比对保证（结构已一致时重试是零 DDL 幂等操作），
      * 否则失败后表状态不变（指纹不变）将永远无法重试，只能手工清理回执。
      */
-    private String beginPublishAttempt(String fingerprint, TableStruct struct, String user, String script) {
+    private String beginPublishAttempt(String fingerprint, TableStruct struct, String user, String script, String executionId) {
         org.springframework.transaction.support.TransactionTemplate template =
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setTimeout(30);
         return template.execute(transaction -> {
             String id = fingerprint.substring(0, 32);
-            TablePublishLog previous = metaPublishLogDao.getObjectById(id);
+            TablePublishLog previous = metaPublishLogDao.lockAttempt(id);
             if (previous != null && previous.getPublishComment() != null) {
                 String state;
                 try { state = JSON.parseObject(previous.getPublishComment()).getString("status"); }
@@ -397,7 +460,7 @@ public class TableStructManagerImpl implements TableStructManager {
             TablePublishLog log = previous == null ? new TablePublishLog() : previous;
             log.setPublishId(id); log.setTableId(struct.getTableId()); log.setServiceId(struct.getServiceId());
             log.setPublisher(user); log.setPublishTime(new Date()); log.setChangeScript(script);
-            log.setPublishComment(JSONObject.of("status", "running", "fingerprint", fingerprint, "automaticRetryAllowed", false).toJSONString());
+            log.setPublishComment(JSONObject.of("status", "running", "fingerprint", fingerprint, "executionId", executionId, "automaticRetryAllowed", false).toJSONString());
             metaPublishLogDao.mergeObject(log);
             return id;
         });
@@ -408,8 +471,14 @@ public class TableStructManagerImpl implements TableStructManager {
         org.springframework.transaction.support.TransactionTemplate template =
                 new org.springframework.transaction.support.TransactionTemplate(transactionManager);
         template.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setTimeout(30);
         template.executeWithoutResult(transaction -> {
-            TablePublishLog log = metaPublishLogDao.getObjectById(id);
+            TablePublishLog log = metaPublishLogDao.lockAttempt(id);
+            if (log == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+            JSONObject current = JSON.parseObject(log.getPublishComment());
+            // An old afterCompletion callback must not overwrite a reconciled receipt or a newer execution of the same preview.
+            if (current == null || !"running".equals(current.getString("status")) || receipt.getString("executionId") == null
+                    || !receipt.getString("executionId").equals(current.getString("executionId"))) return;
             log.setPublishComment(receipt.toJSONString());
             metaPublishLogDao.updateObject(new String[]{"publishComment"}, log);
         });
@@ -459,8 +528,9 @@ public class TableStructManagerImpl implements TableStructManager {
         List<String> sql = tableBatchManager.makeAlterTableSqlList(database, struct, pending);
         List<String> errors = new ArrayList<>();
         JSONObject execution = JSONObject.of("resourceId", struct.getServiceId(), "draftTableId", struct.getTableId(),
-                "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false);
-        String attemptId = beginPublishAttempt(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql));
+                "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false,
+                "executionId", com.centit.support.algorithm.UuidOpt.getUuidAsString22());
+        String attemptId = beginPublishAttempt(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql), execution.getString("executionId"));
         execution.put("attemptId", attemptId);
         try {
             int completed = sql.isEmpty() ? 0 : TransactionHandler.executeInTransaction(DataSourceDescription.valueOf(database),

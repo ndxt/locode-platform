@@ -25,13 +25,16 @@ import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 
 /** 仅执行服务端冻结的APPEND计划；域内容、来源映射、项目计数和DB_APPLIED共享平台事务。 */
 @Service("projectImportApplyManager")
-@Transactional
+@Transactional(timeout = 90)
 public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager {
+    private static final Logger logger = LoggerFactory.getLogger(ProjectImportApplyManagerImpl.class);
     @Autowired private ApplicationInfoDao applications;
     @Autowired private ProjectWriteGateManager gate;
     @Autowired private ApplicationVersionOperationManager operations;
@@ -42,6 +45,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
     @Autowired private ProjectImportDraftWriter drafts;
     @Autowired private ApplicationDocumentManager documents;
     @Autowired private WorkspaceSyncManager workspace;
+    @Autowired private org.springframework.beans.factory.ObjectProvider<ProjectImportSessionManager> sessions;
 
     @Override
     public JSONObject apply(String applicationId, FrozenPlan plan, UserInfo user) {
@@ -62,26 +66,34 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         if (application == null || !Objects.equals(application.getProjectIdentity(), plan.expectedProjectIdentity())
                 || !Objects.equals(application.getProjectRevision(), plan.expectedProjectRevision())
                 || !Objects.equals(application.getGeneration(), plan.expectedGeneration())) throw invalid("target_changed");
-        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(plan.archive(), plan.selectedObjectKeys());
-        List<ProjectImportDefinition> evidence = ProjectImportDraftSource.verificationDefinitions(plan.archive(), plan.selectedObjectKeys());
+        ApplicationVersionOperation operation = operations.getForUpdate(applicationId, plan.operationId(), user);
+        requireOperation(operation, plan);
+        boolean sessionContent = "IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"));
+        if (!sessionContent && plan.preparedBindings().stream().anyMatch(value -> "table".equals(value.source().kind()))) throw invalid("plan_invalid");
+        List<TypedKey> activeKeys = plan.actions().stream().filter(value -> value.decision() != Decision.SKIP).map(ObjectAction::sourceKey).toList();
+        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(plan.archive(), activeKeys);
+        List<ProjectImportDefinition> evidence = ProjectImportDraftSource.verificationDefinitions(plan.archive(), activeKeys);
         // 全局授权/原生依赖先按统一顺序当前锁读；包内正式历史只作来源证据，不替代目标证明。
-        List<TypedKey> previousTargets = plan.actions().stream().filter(value -> value.expectedMapping() != null)
-                .map(value -> new TypedKey(value.expectedMapping().targetKey().kind(), value.expectedMapping().targetKey().keyJson())).distinct().toList();
+        List<TypedKey> previousTargets = java.util.stream.Stream.concat(plan.actions().stream().filter(value -> value.expectedMapping() != null)
+                        .map(value -> new TypedKey(value.expectedMapping().targetKey().kind(), value.expectedMapping().targetKey().keyJson())),
+                plan.preparedBindings().stream().filter(value -> "table".equals(value.source().kind())).map(value -> TypedKey.of("table", JSONObject.of("tableId", value.targetDraftId())))).distinct().toList();
         ProjectImportBindingVerifier currentVerifier = verifier.lockForImport(application, evidence, new ArrayList<>(plan.bindings().bindings().values()), previousTargets);
+        if (sessionContent) sessions.getObject().verifyAcceptedContent(applicationId, plan.operationId(), user);
         drafts.lockTableTargets(applicationId, plan.actions().stream().filter(value -> changed(value) && "table".equals(value.sourceKey().kind()))
                 .map(value -> plan.bindings().get(value.sourceKey())).map(value -> { if (value == null) throw invalid("plan_invalid"); return value.target().key().getString("tableId"); }).toList());
-        requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan);
         Preflight preflight = references.prepareReferences(applicationId, plan.expectedProjectIdentity(),
                 ProjectImportDraftSource.forPreflight(candidates, plan.bindings()), plan.bindings(),
-                ProjectImportDraftSource.withSourceEvidence(plan.archive(), plan.selectedObjectKeys(), currentVerifier), user);
+                ProjectImportPreparedProofs.wrap(ProjectImportDraftSource.withSourceEvidence(plan.archive(), activeKeys, currentVerifier), plan.preparedBindings(), targets, true), user);
         if (!preflight.canExecute()) throw new ObjectException(JSONObject.of("diagnostics", preflight.diagnostics()), ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.project_import_apply.preflight_failed"));
+        for (var diagnostic : preflight.diagnostics()) if ("WARN".equals(diagnostic.severity()))
+            logger.warn("Import {} diagnostic {} for {} at {}", plan.operationId(), diagnostic.code(), diagnostic.sourceKey().kind(), diagnostic.referencePath());
         Map<TypedKey, ConvertedDefinition> definitions = new LinkedHashMap<>();
         for (ConvertedDefinition definition : preflight.definitions()) if (definitions.putIfAbsent(definition.sourceKey(), definition) != null) throw invalid("plan_invalid");
         Map<TypedKey, ObjectAction> actions = new LinkedHashMap<>();
         for (ObjectAction action : plan.actions()) if (actions.putIfAbsent(action.sourceKey(), action) != null) throw invalid("plan_invalid");
         if (!actions.keySet().equals(new HashSet<>(plan.selectedObjectKeys())) || !actions.keySet().containsAll(definitions.keySet())
-                || actions.values().stream().anyMatch(value -> !definitions.containsKey(value.sourceKey()) && value.decision() != Decision.KEEP_TARGET)) throw invalid("plan_invalid");
+                || actions.values().stream().anyMatch(value -> !definitions.containsKey(value.sourceKey()) && value.decision() != Decision.KEEP_TARGET && value.decision() != Decision.SKIP)) throw invalid("plan_invalid");
         verifyActions(application, plan, definitions, actions);
         Map<TypedKey, List<ProjectImportDefinition>> sourceRows = new LinkedHashMap<>();
         for (ProjectImportDefinition definition : candidates) sourceRows.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
@@ -92,12 +104,12 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         for (ConvertedDefinition definition : writes) drafts.write(application, definition, actions.get(definition.sourceKey()).decision(), plan.bindings().get(definition.sourceKey()).expectedTargetDigest(), user);
         boolean directoryChanged = appendNodes(application, plan, definitions, actions, writes, user);
         if (!writes.isEmpty() || directoryChanged) gate.markChanged(applicationId);
-        List<ImportMappingObjectKey> targetKeys = definitions.values().stream().filter(value -> actions.get(value.sourceKey()).decision() != Decision.KEEP_TARGET)
+        List<ImportMappingObjectKey> targetKeys = definitions.values().stream().filter(value -> actions.get(value.sourceKey()).decision() != Decision.KEEP_TARGET && !sharedResource(value.sourceKey().kind()))
                 .map(value -> value.targetKey().projectMappingKey()).distinct().toList();
         Map<ImportMappingObjectKey, ProjectImportMappingTargetLoader.TargetProof> proofs = targets.loadTargets(application, targetKeys, true);
         List<MappingWrite> mappingWrites = new ArrayList<>();
         for (ConvertedDefinition definition : definitions.values()) {
-            ObjectAction action = actions.get(definition.sourceKey()); if (action.decision() == Decision.KEEP_TARGET) continue;
+            ObjectAction action = actions.get(definition.sourceKey()); if (action.decision() == Decision.KEEP_TARGET || sharedResource(definition.sourceKey().kind())) continue;
             ImportMappingObjectKey target = definition.targetKey().projectMappingKey(); ProjectImportMappingTargetLoader.TargetProof proof = proofs.get(target);
             if (proof == null || !proof.authorized() || !proof.existing() || proof.deleted()) throw invalid("target_changed");
             mappingWrites.add(new MappingWrite(definition.sourceKey().projectMappingKey(), target, action.mappingMode(),
@@ -107,7 +119,10 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         String sourceIdentity = plan.archive().manifest().getString("sourceProjectIdentity");
         mappings.recordMappings(applicationId, plan.expectedProjectIdentity(), sourceIdentity, plan.operationId(), mappingWrites, targets);
         return JSONObject.of("operationId", plan.operationId(), "contentDigest", plan.archive().manifest().getString("contentDigest"), "applyPlanDigest", plan.digest(),
-                "changed", !writes.isEmpty() || directoryChanged, "objects", actions.size(), "counts", actionCounts(plan.actions()));
+                "changed", !writes.isEmpty() || directoryChanged, "objects", actions.size(), "counts", actionCounts(plan.actions()),
+                "scope", plan.actions().stream().anyMatch(value -> value.decision() == Decision.SKIP) ? "PARTIAL" : plan.archive().manifest().getString("packageScope"),
+                "skippedObjects", plan.actions().stream().filter(value -> value.decision() == Decision.SKIP).count(),
+                "warningCount", preflight.diagnostics().stream().filter(value -> "WARN".equals(value.severity())).count());
     }
 
     /** 每项证明已在冻结计划/映射保存；journal仅存有界执行摘要，不重复整份对象清单。 */
@@ -118,18 +133,24 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
     private void verifyActions(ApplicationInfo application, FrozenPlan plan, Map<TypedKey, ConvertedDefinition> definitions, Map<TypedKey, ObjectAction> actions) {
         String sourceIdentity = plan.archive().manifest().getString("sourceProjectIdentity");
         List<ResolvedMapping> resolved = mappings.resolveMappings(application.getApplicationId(), plan.expectedProjectIdentity(), sourceIdentity,
-                definitions.keySet().stream().map(TypedKey::projectMappingKey).toList(), targets);
+                definitions.keySet().stream().filter(key -> !sharedResource(key.kind())).map(TypedKey::projectMappingKey).toList(), targets);
         Map<ImportMappingObjectKey, ResolvedMapping> existing = new HashMap<>(); for (ResolvedMapping row : resolved) existing.put(row.sourceKey(), row);
         for (ConvertedDefinition definition : definitions.values()) {
             ObjectAction action = actions.get(definition.sourceKey()); Binding binding = plan.bindings().get(definition.sourceKey());
             if (binding == null || !binding.target().equals(definition.targetKey())) throw invalid("plan_invalid");
+            if (sharedResource(definition.sourceKey().kind())) {
+                if (action.decision() != Decision.UPDATE || !action.confirmedUpdate() || action.expectedMapping() != null || action.mappingMode() != null
+                        || !"RESOURCE".equals(binding.mode()) || !"W".equals(binding.requiredAccess()) || !"RESOURCE_OVERWRITE".equals(definition.disposition())) throw invalid("plan_invalid");
+                continue;
+            }
             if (action.decision() == Decision.KEEP_TARGET) { if (changed(action)) throw invalid("plan_invalid"); continue; }
             if (action.mappingMode() == null || changed(action) && !"W".equals(binding.requiredAccess())) throw invalid("plan_invalid");
             if (action.sourceIdentity() != null) {
                 ProjectImportDefinition original = ProjectImportDefinition.of(definition.sourceKey().kind(), definition.sourceKey().key(), definition.sourceState(),
                         definition.sourceVersion(), "PROJECT", null, definition.body());
                 var lineage = targets.sourceIdentityTarget(application, definition.sourceKey(), List.of(original), true);
-                if (lineage == null || !lineage.evidence().equals(action.sourceIdentity())
+                if (lineage == null || !lineage.evidence().sourceId().equals(action.sourceIdentity().sourceId())
+                        || lineage.evidence().matchedExisting() != action.sourceIdentity().matchedExisting()
                         || lineage.target() != null && !lineage.target().equals(definition.targetKey())) throw invalid("target_changed");
                 if (!"table".equals(definition.sourceKey().kind()) && action.expectedMapping() != null) {
                     var actual = targets.loadNativeTargets(application, List.of(definition.targetKey()), true).get(definition.targetKey());
@@ -151,11 +172,15 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                 if (!Objects.equals(ProjectImportMappingManager.ExpectedMapping.of(prior.mapping()), action.expectedMapping())) throw invalid("mapping_changed");
                 boolean retargeted = !Objects.equals(prior.mapping().getTargetKeyJson(), definition.targetKey().keyJson());
                 if (retargeted) {
+                    if (ProjectImportIdentityResolver.ordinaryFile(definition.sourceKey().kind())) throw invalid("mapping_changed");
                     // Explicit mapping-only recovery: never overwrite the new existing artifact with the source body.
                     if (prior.targetState() == ProjectImportMappingManager.TargetState.AVAILABLE || !action.confirmedUpdate()
                             || action.decision() != Decision.REUSE || !"BOUND".equals(action.mappingMode())
                             || !"EXISTING".equals(binding.mode()) || !"W".equals(binding.requiredAccess())) throw invalid("mapping_changed");
                 } else if (prior.targetState() != ProjectImportMappingManager.TargetState.AVAILABLE
+                        && (!ProjectImportIdentityResolver.ordinaryFile(definition.sourceKey().kind()) || !action.confirmedUpdate()
+                            || prior.targetState() == ProjectImportMappingManager.TargetState.MISSING && (action.decision() != Decision.CREATE || !"NEW".equals(binding.mode()))
+                            || prior.targetState() == ProjectImportMappingManager.TargetState.RECYCLED && (action.decision() != Decision.UPDATE || !"EXISTING".equals(binding.mode())))
                         || !Objects.equals(prior.mapping().getMappingMode(), action.mappingMode())
                         || prior.targetChanged() && !action.confirmedUpdate()) throw invalid("mapping_changed");
             }
@@ -182,12 +207,13 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         JSONObject current = document.getDocContent() == null || document.getDocContent().isBlank() ? new JSONObject() : JSON.parseObject(document.getDocContent());
         if (current == null) throw invalid("domain_invalid");
         JSONObject tree = current.getJSONObject("fileTree"), sync = current.getJSONObject("workspaceSync");
-        Map<String, JSONObject> actual = new HashMap<>(); Set<String> tombstoneIds = new HashSet<>(), tombstoneRemotes = new HashSet<>();
+        Map<String, JSONObject> actual = new HashMap<>(), tombstones = new HashMap<>(); Map<String, String> tombstoneRemotes = new HashMap<>();
         for (Object value : tree == null || tree.getJSONArray("nodes") == null ? new JSONArray() : tree.getJSONArray("nodes")) {
             JSONObject node = (JSONObject) value; if (actual.put(node.getString("id"), node) != null) throw invalid("domain_invalid");
         }
         for (Object value : tree == null || tree.getJSONArray("tombstones") == null ? new JSONArray() : tree.getJSONArray("tombstones")) {
-            JSONObject tombstone = (JSONObject) value; tombstoneIds.add(tombstone.getString("id")); if (tombstone.getString("remoteId") != null) tombstoneRemotes.add(tombstone.getString("remoteId"));
+            JSONObject tombstone = (JSONObject) value; if (tombstones.put(tombstone.getString("id"), tombstone) != null) throw invalid("domain_invalid");
+            if (tombstone.getString("remoteId") != null && tombstoneRemotes.put(tombstone.getString("remoteId"), tombstone.getString("id")) != null) throw invalid("domain_invalid");
         }
         String revision = sync == null || sync.getString("revision") == null ? "0" : sync.getString("revision");
         Map<String, ConvertedDefinition> byTarget = new LinkedHashMap<>(); for (ConvertedDefinition node : nodes) if (byTarget.put(node.targetKey().key().getString("id"), node) != null) throw invalid("plan_invalid");
@@ -198,15 +224,20 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
             try { nextRevision = Long.toString(Math.addExact(Long.parseLong(revision), 1)); } catch (RuntimeException error) { throw invalid("domain_invalid"); }
             for (ConvertedDefinition definition : sorted.subList(start, Math.min(start + 100, sorted.size()))) {
                 JSONObject incoming = definition.body(); String id = definition.targetKey().key().getString("id"), remote = incoming.getString("remoteId");
-                if (tombstoneIds.contains(id) || remote != null && tombstoneRemotes.contains(remote)) throw invalid("target_changed");
+                JSONObject recycled = tombstones.get(id);
+                if (remote != null && tombstoneRemotes.containsKey(remote) && !id.equals(tombstoneRemotes.get(remote))) throw invalid("target_changed");
                 JSONObject old = actual.get(id); ObjectAction action = actions.get(definition.sourceKey());
-                if (action.decision() == Decision.CREATE && old != null || action.decision() == Decision.UPDATE && old == null) throw invalid("target_changed");
-                JSONObject node = old == null ? new JSONObject() : JSON.parseObject(old.toJSONString());
+                if (old != null && recycled != null || action.decision() == Decision.CREATE && (old != null || recycled != null)
+                        || action.decision() == Decision.UPDATE && old == null && recycled == null) throw invalid("target_changed");
+                if (recycled != null) for (String field : List.of("type", "fileType", "remoteId", "docType"))
+                    if (!Objects.equals(recycled.get(field), incoming.get(field))) throw invalid("target_changed");
+                JSONObject node = old == null ? recycled == null ? new JSONObject() : JSON.parseObject(recycled.toJSONString()) : JSON.parseObject(old.toJSONString());
                 if (changed(action)) {
                     for (String field : NODE_CONTROLS) incoming.remove(field); node.putAll(incoming);
                     if ((node.getString("parentId") == null || node.getString("parentId").isBlank()) && plan.targetDirectoryId() != null) node.put("parentId", plan.targetDirectoryId());
                 }
                 node.put("id", id);
+                node.remove("deleted"); node.remove("deletedAt"); node.remove("deletedBy");
                 long now = System.currentTimeMillis();
                 if (old == null) { node.put("createdAt", now); node.put("createdBy", user.getUserCode()); }
                 node.put("updatedAt", now); node.put("updatedBy", user.getUserCode());
@@ -239,6 +270,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         return switch (definition.sourceKey().kind()) { case "module" -> 0; case "role" -> definition.sourceKey().key().size() == 1 ? 1 : 5; case "table", "data-scope", "flow-role", "flow-organize", "flow-stage", "flow-variable" -> 2; case "page", "api", "flow" -> 3; case "document" -> 4; default -> 6; };
     }
     private static boolean changed(ObjectAction action) { return action.decision() == Decision.CREATE || action.decision() == Decision.UPDATE; }
+    private static boolean sharedResource(String kind) { return Set.of("catalog", "rule", "formula").contains(kind); }
     private static void requireOperation(ApplicationVersionOperation operation, FrozenPlan plan) {
         if (operation == null || operation.getType() != ApplicationVersionOperation.Type.IMPORT || operation.getState() != ApplicationVersionOperation.State.RUNNING
                 || operation.getPhase() != ApplicationVersionOperation.Phase.ARTIFACT_READY || !Objects.equals(operation.getProjectIdentity(), plan.expectedProjectIdentity())

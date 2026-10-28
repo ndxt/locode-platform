@@ -231,10 +231,13 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
-    void actualBindingFactsFailClosedAndUnknownPathsNeverProduceSuccessfulConversion() {
+    void actualBindingFactsFailClosedWhileUnknownRuntimeConfigurationRemainsAnEditableDraft() {
         ProjectImportDefinition definition = def("module", "moduleId", "source", JSONObject.of("moduleId", "source", "moduleType", "O", "moduleConfig", JSONObject.of("unknown", "source")));
         List<Binding> bindings = List.of(newBinding("module", "moduleId", "source", "target"));
-        Assertions.assertFalse(convert(List.of(definition), bindings).canExecute());
+        Preflight editable = convert(List.of(definition), bindings);
+        Assertions.assertTrue(editable.canExecute());
+        Assertions.assertEquals(definition.body().get("moduleConfig"), editable.definitions().get(0).body().get("moduleConfig"));
+        Assertions.assertTrue(editable.diagnostics().stream().anyMatch(item -> "WARN".equals(item.severity()) && item.referencePath().equals("$.moduleConfig")));
         ProjectImportBindingVerifier foreign = (app, user, sourceDefinitions, values) -> {
             Map<TypedKey, BindingProof> proofs = proven(values);
             Binding item = values.get(0); proofs.put(item.source(), new BindingProof(item.target(), "untrusted-tenant", "B", "B".repeat(22), true, true, true, false, false, null, "W"));
@@ -270,9 +273,15 @@ class ProjectImportReferenceManagerTest {
         Assertions.assertEquals(1, result.diagnostics().stream().filter(value -> value.code().equals("import.reference.flow_start_version_preserved") && value.severity().equals("WARN")).count(), "Native and editor mirrors share one non-blocking version notice");
         options.put("flowVersion", "${obsoleteVersion}");
         Assertions.assertTrue(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
-        Assertions.assertFalse(convert(List.of(def("api", "optApiId", "api", api)), List.of(bindings.get(0), bindings.get(2))).canExecute());
+        Preflight missing = convert(List.of(def("api", "optApiId", "api", api)), List.of(bindings.get(0), bindings.get(2)));
+        Assertions.assertTrue(missing.canExecute());
+        Assertions.assertEquals("old-flow", missing.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getString("flowCode"));
+        Assertions.assertTrue(missing.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".flowCode")));
         options.put("parentFlowInstId", "actual-old-instance");
-        Assertions.assertFalse(convert(List.of(def("api", "optApiId", "api", api)), bindings).canExecute());
+        Preflight runtimeParent = convert(List.of(def("api", "optApiId", "api", api)), bindings);
+        Assertions.assertTrue(runtimeParent.canExecute());
+        Assertions.assertTrue(runtimeParent.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".parentFlowInstId")));
+        Assertions.assertEquals("actual-old-instance", runtimeParent.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("config").getJSONObject("optParams").getString("parentFlowInstId"));
     }
 
     @Test
@@ -342,8 +351,9 @@ class ProjectImportReferenceManagerTest {
             Assertions.assertEquals("PROVENANCE_ONLY", result.definitions().stream().filter(value -> "FORMAL_BASELINE".equals(value.sourceState())).findFirst().orElseThrow().disposition());
         }
         Preflight unknown = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
-        Assertions.assertFalse(unknown.canExecute());
+        Assertions.assertTrue(unknown.canExecute());
         Assertions.assertTrue(unknown.diagnostics().stream().anyMatch(value -> value.code().endsWith("dependency_unbound") && value.referencePath().endsWith(".tableId")));
+        Assertions.assertEquals("source-table", unknown.definitions().get(0).body().getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getString("tableId"));
     }
 
     @Test
@@ -390,7 +400,11 @@ class ProjectImportReferenceManagerTest {
             Assertions.assertEquals("target-role", output.getJSONObject(0).getString("roleCode")); Assertions.assertEquals("target-formula", output.getJSONObject(1).getString("roleCode"));
             Assertions.assertEquals("same", output.getJSONObject(2).getString("roleCode"));
         }
-        nodes.getJSONObject(0).put("roleType", "GW"); Assertions.assertFalse(convert(List.of(def("flow", "flowCode", "flow", flow)), bindings).canExecute());
+        nodes.getJSONObject(0).put("roleType", "GW");
+        Preflight preserved = convert(List.of(def("flow", "flowCode", "flow", flow)), bindings);
+        Assertions.assertTrue(preserved.canExecute());
+        Assertions.assertEquals("same", preserved.definitions().get(0).body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
+        Assertions.assertTrue(preserved.diagnostics().stream().anyMatch(value -> "WARN".equals(value.severity()) && value.referencePath().endsWith(".roleCode")));
     }
 
     @Test
@@ -491,11 +505,25 @@ class ProjectImportReferenceManagerTest {
     }
 
     @Test
+    void unresolvedRuntimeTargetsRemainRawWarningsButMalformedGraphContainersStillBlock() {
+        JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(
+                JSONObject.of("type", "createFlow", "callParams", JSONObject.of("flowCode", "missing-flow", "optParams", JSONObject.of("flowVersion", 7))))));
+        Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertTrue(result.canExecute(), result.diagnostics().toString());
+        Assertions.assertEquals(api.getJSONObject("dataOptDescJson"), result.definitions().get(0).body().getJSONObject("dataOptDescJson"));
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> value.code().endsWith("dependency_unbound") && "WARN".equals(value.severity())));
+        api.getJSONObject("dataOptDescJson").put("nodes", "not-an-array");
+        Preflight malformed = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
+        Assertions.assertFalse(malformed.canExecute()); Assertions.assertTrue(malformed.diagnostics().stream().anyMatch(value -> "ERROR".equals(value.severity()) && value.referencePath().endsWith(".nodes")));
+    }
+
+    @Test
     void runtimeReferenceIsOnlyAManualRewriteFactForCrossProjectConversion() {
         JSONObject api = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("type", "sqlQuery", "callParams", JSONObject.of("databaseId", JSONObject.of("__type__", "variable", "value", "databaseId"), "querySql", "select 1")))));
         Preflight result = convert(List.of(def("api", "optApiId", "api", api)), List.of(newBinding("api", "optApiId", "api", "target-api")));
-        Assertions.assertFalse(result.canExecute()); Assertions.assertTrue(result.definitions().isEmpty());
-        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code()) && "ERROR".equals(value.severity())));
+        Assertions.assertTrue(result.canExecute()); Assertions.assertEquals(1, result.definitions().size());
+        Assertions.assertTrue(result.diagnostics().stream().anyMatch(value -> "import.reference.path_unresolved".equals(value.code()) && "WARN".equals(value.severity())));
+        Assertions.assertEquals(api.getJSONObject("dataOptDescJson"), result.definitions().get(0).body().getJSONObject("dataOptDescJson"));
         Assertions.assertEquals("variable", api.getJSONObject("dataOptDescJson").getJSONArray("nodes").getJSONObject(0).getJSONObject("callParams").getJSONObject("databaseId").getString("__type__"));
     }
 

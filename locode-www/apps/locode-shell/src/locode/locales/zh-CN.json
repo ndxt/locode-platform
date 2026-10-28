@@ -497,6 +497,9 @@
     "versionOperationUnavailable": "版本操作不存在或不属于当前项目身份及原用户。",
     "versionTrackingUnavailableHelp": "服务端明确表示当前身份或环境无法核对这条原操作。可结束当前本地跟踪，并保留原记录；原操作仍须在原身份和环境中核对，此提示不表示操作失败或未提交。",
     "recoveryLocalUnavailable": "没有可用本地正文，文件可能尚未下载；本地版本暂不可用于恢复。",
-    "recoveryRemoteAbsent": "远端目录中已无此文件，无法从远端恢复正文；可查看本地副本或清理残留记录。"
+    "recoveryRemoteAbsent": "远端目录中已无此文件，无法从远端恢复正文；可查看本地副本或清理残留记录。",
+    "sessionVerificationUnavailable": "暂时无法核验登录状态。现有凭证已保留，请检查连接或服务状态后重试。",
+    "retrySessionVerification": "重新核验登录状态",
+    "corruptVersionTracking": "本地原操作跟踪记录损坏或已隔离，请保存证据并核对服务器原操作；不能将其视为未执行。"
   }
 }

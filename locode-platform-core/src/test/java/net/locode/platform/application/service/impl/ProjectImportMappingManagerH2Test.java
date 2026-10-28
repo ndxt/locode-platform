@@ -155,10 +155,9 @@ class ProjectImportMappingManagerH2Test {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void confirmedInactiveDocumentAndNodeMappingsRetargetTogetherWithoutChangingArtifacts(boolean recycled) {
+    void restoredDocumentAndNodeAdvanceTheirOriginalMappingsWithoutChangingFileIdentity(boolean recycled) {
         ImportMappingObjectKey document = key("document", "docId", "source-er"), node = key("file-node", "id", "source-node");
         ImportMappingObjectKey oldDocument = key("document", "docId", "old-er"), oldNode = key("file-node", "id", "old-node");
-        ImportMappingObjectKey newDocument = key("document", "docId", "new-er"), newNode = key("file-node", "id", "new-node");
         putTarget("B", oldDocument, D0, false); putTarget("B", oldNode, D0, false);
         record("B", List.of(recycled ? write(document, oldDocument) : bound(document, oldDocument), bound(node, oldNode)));
         ApplicationImportMapping beforeDocument = resolve(document).mapping(), beforeNode = resolve(node).mapping();
@@ -166,31 +165,33 @@ class ProjectImportMappingManagerH2Test {
         Assertions.assertEquals(recycled ? TargetState.RECYCLED : TargetState.MISSING, resolve(document).targetState());
         Assertions.assertEquals(recycled ? TargetState.RECYCLED : TargetState.MISSING, resolve(node).targetState());
         Assertions.assertNull(resolve(node).currentTargetDigest(), "A missing or tombstoned workspace node has no invented active digest");
-        putTarget("B", newDocument, D1, false); putTarget("B", newNode, D1, false);
-        List<MappingWrite> writes = List.of(rebind(document, newDocument, beforeDocument, true), rebind(node, newNode, beforeNode, true));
+        if (recycled) jdbc.update("update test_project_object set content_digest=?,deleted=false", D1);
+        else { putTarget("B", oldDocument, D1, false); putTarget("B", oldNode, D1, false); }
+        List<MappingWrite> writes = List.of(new MappingWrite(document, oldDocument, beforeDocument.getMappingMode(), D1, D1, ExpectedMapping.of(beforeDocument), true, null),
+                new MappingWrite(node, oldNode, beforeNode.getMappingMode(), D1, D1, ExpectedMapping.of(beforeNode), true, null));
         transaction.executeWithoutResult(status -> manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, writes, targets));
         ApplicationImportMapping afterDocument = resolve(document).mapping(), afterNode = resolve(node).mapping();
-        Assertions.assertEquals(newDocument.keyJson(), afterDocument.getTargetKeyJson());
-        Assertions.assertEquals(newNode.keyJson(), afterNode.getTargetKeyJson());
+        Assertions.assertEquals(oldDocument.keyJson(), afterDocument.getTargetKeyJson());
+        Assertions.assertEquals(oldNode.keyJson(), afterNode.getTargetKeyJson());
         Assertions.assertEquals(beforeDocument.getMappingId(), afterDocument.getMappingId());
         Assertions.assertEquals(beforeDocument.getCreateTime(), afterDocument.getCreateTime());
         Assertions.assertEquals(beforeNode.getMappingId(), afterNode.getMappingId());
-        Assertions.assertEquals("BOUND", afterDocument.getMappingMode());
+        Assertions.assertEquals(beforeDocument.getMappingMode(), afterDocument.getMappingMode());
         Assertions.assertEquals(NEXT_OPERATION, afterDocument.getLastOperationId());
         Assertions.assertEquals(2, countMappings());
         Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from test_project_object where content_digest=? and deleted=false", Integer.class, D1));
-        Assertions.assertEquals(recycled ? 2 : 0, jdbc.queryForObject("select count(*) from test_project_object where content_digest=?", Integer.class, D0));
-        if (recycled) Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from test_project_object where content_digest=? and deleted=true", Integer.class, D0));
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from test_project_object where content_digest=?", Integer.class, D0));
         Assertions.assertThrows(ObjectException.class, () -> record("B", writes), "The previous frozen tuple cannot retarget again after it has advanced");
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void retargetRequiresConfirmationAndRejectsAnOldTargetThatBecameAvailable(boolean recycled) {
+    void mappedFilesKeepTheirIdentityRegardlessOfRetargetConfirmationOrReactivation(boolean recycled) {
         ImportMappingObjectKey source = key("document", "docId", "source"), old = key("document", "docId", "old"), next = key("document", "docId", "next");
         putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
         ApplicationImportMapping original = resolve(source).mapping(); inactive(old, recycled); putTarget("B", next, D1, false);
         Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(rebind(source, next, original, false))));
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(rebind(source, next, original, true))), "An inactive file still keeps its original identity");
         Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
         if (recycled) jdbc.update("update test_project_object set deleted=false where target_id=?", old.indexKey());
         else putTarget("B", old, D0, false);
@@ -201,8 +202,8 @@ class ProjectImportMappingManagerH2Test {
 
     @Test
     void retargetCannotUseUnknownForeignOrUnavailableProofsOrAConflictingReverseBinding() {
-        ImportMappingObjectKey source = key("document", "docId", "source"), other = key("document", "docId", "other-source");
-        ImportMappingObjectKey old = key("document", "docId", "old"), next = key("document", "docId", "next");
+        ImportMappingObjectKey source = key("table", "tableId", "source"), other = key("table", "tableId", "other-source");
+        ImportMappingObjectKey old = key("table", "tableId", "old"), next = key("table", "tableId", "next");
         putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
         ApplicationImportMapping original = resolve(source).mapping(); inactive(old, false); putTarget("B", next, D1, false);
         MappingWrite write = rebind(source, next, original, true);
@@ -230,8 +231,8 @@ class ProjectImportMappingManagerH2Test {
 
     @Test
     void fullOldTupleAndDaoCasProtectRetargetingAndRollbackKeepsTheOriginalMapping() {
-        ImportMappingObjectKey source = key("document", "docId", "source"), old = key("document", "docId", "old");
-        ImportMappingObjectKey next = key("document", "docId", "next"), changed = key("document", "docId", "changed");
+        ImportMappingObjectKey source = key("table", "tableId", "source"), old = key("table", "tableId", "old");
+        ImportMappingObjectKey next = key("table", "tableId", "next"), changed = key("table", "tableId", "changed");
         putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
         ApplicationImportMapping original = resolve(source).mapping(); inactive(old, true); putTarget("B", next, D1, false);
         MappingWrite write = rebind(source, next, original, true);

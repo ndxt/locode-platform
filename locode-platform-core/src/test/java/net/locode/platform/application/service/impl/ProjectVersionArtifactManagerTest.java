@@ -63,6 +63,26 @@ class ProjectVersionArtifactManagerTest {
         }
     }
 
+    @Test void sameOriginalArchiveCanRestoreMissingAndCorruptStorageButCannotReplaceAnotherManifest() throws Exception {
+        ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage original = archive();
+        String key = store.write(OPERATION, "import", original);
+        String digest = original.manifest().getString("contentDigest");
+        Files.delete(path(key));
+        store.restoreSameArchive(key, digest, original);
+        Assertions.assertEquals(original.manifest(), store.read(key, digest).manifest());
+        Files.writeString(path(key), "interrupted archive bytes");
+        store.restoreSameArchive(key, digest, original);
+        Assertions.assertEquals(original.manifest(), store.read(key, digest).manifest());
+        byte[] frozen = Files.readAllBytes(path(key));
+        JSONObject manifest = original.manifest(); manifest.put("createdBy", "another-capture");
+        ProjectArchivePackage different = ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, original.files()));
+        Assertions.assertEquals(digest, different.manifest().getString("contentDigest"));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive(key, digest, different));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive(key, "0".repeat(64), original));
+        Assertions.assertThrows(ObjectException.class, () -> store.restoreSameArchive("../outside.zip", digest, original));
+        Assertions.assertArrayEquals(frozen, Files.readAllBytes(path(key)));
+    }
+
     @Test void restoreSourceProtectionAndAppliedResultHaveIndependentImmutableArtifacts() throws Exception {
         ProjectVersionArtifactManagerImpl store = store(); ProjectArchivePackage archive = archive();
         String source = store.write(OPERATION, "restore-source", archive), protection = store.write(OPERATION, "protection", archive), result = store.write(OPERATION, "restore", archive);

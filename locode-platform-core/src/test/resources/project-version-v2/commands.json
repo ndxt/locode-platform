@@ -148,16 +148,11 @@
             "targetServiceId": "target-db"
           }
         ],
-        "designTargets": [
-          {
-            "targetServiceId": "target-db",
-            "docId": null,
-            "moduleId": "target-module"
-          }
-        ],
         "expectedSessionRevision": "0",
         "expectedRevision": "9",
-        "expectedGeneration": "3"
+        "expectedGeneration": "3",
+        "tableChoices": [],
+        "skippedObjectKeys": []
       }
     },
     {
@@ -186,7 +181,8 @@
         "resourceBindings": [],
         "confirmedUpdateKeys": [],
         "expectedRevision": "10",
-        "expectedGeneration": "3"
+        "expectedGeneration": "3",
+        "skippedObjectKeys": []
       }
     },
     {
@@ -302,6 +298,48 @@
         "expectedState": "NEEDS_REVIEW",
         "expectedPhase": "REMOTE_VERIFIED",
         "confirmStopGitSync": true
+      }
+    },
+    {
+      "requestSchema": "operationResolution",
+      "endpoint": "POST /app/version/{applicationId}/operations/resolutions",
+      "body": {
+        "kind": "snapshot",
+        "command": {
+          "planId": "ABCDEFGHIJKLMNOPQRSTUV",
+          "fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "idempotencyKey": "request-key-02",
+          "expectedRevision": "9",
+          "expectedGeneration": "3",
+          "expectedHead": null
+        }
+      }
+    },
+    {
+      "requestSchema": "operationReconciliation",
+      "endpoint": "POST /app/version/{applicationId}/operations/{operationId}/reconciliations",
+      "body": {
+        "expectedState": "RUNNING",
+        "expectedPhase": "ARTIFACT_READY"
+      }
+    },
+    {
+      "requestSchema": "trackingReset",
+      "endpoint": "POST /app/version/{applicationId}/operations/tracking-resets",
+      "body": {
+        "expectedRevision": "7",
+        "expectedGeneration": "2",
+        "idempotencyKey": "tracking-reset-contract",
+        "evidenceDigest": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "reason": "Reviewed damaged local tracking"
+      }
+    },
+    {
+      "requestSchema": "importSessionTakeover",
+      "endpoint": "POST /app/version/{applicationId}/import-sessions/{sessionId}/takeovers",
+      "body": {
+        "expectedSessionRevision": "1",
+        "reason": "Reviewed original owner and completed facts"
       }
     }
   ]

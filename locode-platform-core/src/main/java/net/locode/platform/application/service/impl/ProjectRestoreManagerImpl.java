@@ -140,6 +140,7 @@ public class ProjectRestoreManagerImpl implements ProjectRestoreManager {
             assertHeads(current, plan.facts());
             JSONObject input = copy(plan.facts()); input.put("note", "Project restore from " + ("RELEASE".equals(input.getString("sourceType"))
                     ? input.getString("sourceTagName") + " (" + input.getString("sourceCommitId") + ")" : input.getString("sourceCommitId")));
+            input.put("tracking", JSONObject.of("kind", "restore", "command", copy(command)));
             OperationBeginResult begin = operations.begin(appId, ApplicationVersionOperation.Type.RESTORE, command.getString("idempotencyKey"), requestFingerprint,
                     command.getString("expectedRevision"), command.getString("expectedGeneration"), input, user);
             if (!begin.created()) return operations.getOperation(appId, begin.operation().getOperationId(), user);

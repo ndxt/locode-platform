@@ -18,6 +18,7 @@ import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.TimeUnit;
 
 @Service("projectVersionArtifactManager")
 public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifactManager {
@@ -34,7 +35,7 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
         Path target = resolve(key);
         ProjectArchiveIO.validate(archive);
         ReentrantLock lock = LOCKS.computeIfAbsent(target, ignored -> new ReentrantLock(true));
-        lock.lock();
+        acquire(lock);
         try {
             if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
                 ProjectArchivePackage existing = read(key, archive.manifest().getString("contentDigest"));
@@ -53,6 +54,46 @@ public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifact
             return key;
         } catch (IOException error) { throw error("storage"); }
         finally { lock.unlock(); }
+    }
+
+    /** The owning session verifies source identity and frozen manifest facts before this repair. */
+    @Override
+    public void restoreSameArchive(String key, String digest, ProjectArchivePackage archive) throws IOException {
+        ProjectArchiveIO.validate(archive);
+        if (digest == null || !digest.matches("[0-9a-f]{64}") || !digest.equals(archive.manifest().getString("contentDigest"))) throw error("conflict");
+        Path target = resolve(key);
+        ReentrantLock lock = LOCKS.computeIfAbsent(target, ignored -> new ReentrantLock(true)); acquire(lock);
+        try {
+            if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)) {
+                ProjectArchivePackage existing = null;
+                try {
+                    existing = read(key, digest);
+                } catch (ObjectException invalidExisting) {
+                    // A corrupt file may be repaired only with the owner's independently checked source.
+                    if (Files.isDirectory(target, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(target)) throw error("invalid");
+                }
+                if (existing != null) {
+                    if (!Arrays.equals(ProjectArchiveSupport.canonicalBytes(existing.manifest()), ProjectArchiveSupport.canonicalBytes(archive.manifest()))) throw error("conflict");
+                    return;
+                }
+            }
+            byte[] bytes = ProjectArchiveIO.writeZip(archive);
+            rejectLinks(repoRoot(), target); Files.createDirectories(target.getParent());
+            Path temporary = Files.createTempFile(target.getParent(), ".restore-", ".tmp");
+            try {
+                Files.write(temporary, bytes);
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } finally { Files.deleteIfExists(temporary); }
+        } catch (IOException failure) { throw error("storage"); }
+        finally { lock.unlock(); }
+    }
+
+    private static void acquire(ReentrantLock lock) {
+        try {
+            if (!lock.tryLock(30, TimeUnit.SECONDS)) throw error("busy");
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt(); throw error("busy");
+        }
     }
 
     @Override
