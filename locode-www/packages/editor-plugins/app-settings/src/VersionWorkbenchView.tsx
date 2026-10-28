@@ -19,7 +19,12 @@ import {
   Tag,
 } from 'antd';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { GitBranch, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import {
+  createVersionNavigation,
+  VERSION_NAVIGATION_ITEMS,
+  type VersionNavigation,
+} from './version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
   versionImportRebindDiagnostic,
@@ -300,7 +305,13 @@ function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan)
     </Card>
   );
 }
-export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginContext }) {
+export function VersionWorkbenchView({
+  pluginContext,
+  navigation,
+}: {
+  pluginContext: PluginContext;
+  navigation?: VersionNavigation;
+}) {
   useCurrentLocale();
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const invoke = React.useCallback<Invoke>(
@@ -317,7 +328,14 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const scope = React.useMemo(() => ({ appId, invoke }), [appId, invoke]);
   const activeScope = React.useRef(scope);
   activeScope.current = scope;
-  const [tab, setTab] = React.useState('git');
+  const [localNavigation] = React.useState(createVersionNavigation);
+  const currentNavigation = navigation ?? localNavigation;
+  const tab = React.useSyncExternalStore(
+    currentNavigation.subscribe,
+    currentNavigation.getSnapshot,
+  );
+  const activeSection = VERSION_NAVIGATION_ITEMS.find((item) => item.id === tab)!;
+  const SectionIcon = activeSection.icon;
   const [status, setStatus] = React.useState<VersionRecord>();
   const [history, setHistory] = React.useState<VersionRecord[]>([]);
   const [releases, setReleases] = React.useState<VersionRecord[]>([]);
@@ -977,7 +995,7 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
       )}
       <Tabs
         activeKey={tab}
-        onChange={setTab}
+        renderTabBar={() => <></>}
         items={[
           {
             key: 'git',
@@ -1334,10 +1352,10 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
     <main className="version-workbench">
       <header className="version-workbench__header">
         <div>
-          <GitBranch size={20} />
-          <h1>{i18n.t('version.viewLabel', { ns: 'pluginAppSettings' })}</h1>
+          <SectionIcon size={20} />
+          <h1>{activeSection.label}</h1>
         </div>
-        <Space>
+        <Space wrap>
           {busy && (
             <Button
               onClick={() =>
@@ -1361,9 +1379,11 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
               {i18n.t('operations.cancelWait', { ns: 'pluginAppSettings' })}
             </Button>
           )}
-          <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
-            {i18n.t('refresh', { ns: 'common' })}
-          </Button>
+          {(tab === 'git' || tab === 'releases') && (
+            <Button icon={<RefreshCw size={14} />} loading={busy} onClick={() => void refresh()}>
+              {i18n.t('refresh', { ns: 'common' })}
+            </Button>
+          )}
           <Button
             disabled={busy}
             onClick={() =>

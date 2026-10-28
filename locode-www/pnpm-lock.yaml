@@ -926,6 +926,9 @@ importers:
       '@shenbi/editor-plugin-permission':
         specifier: workspace:*
         version: link:../permission
+      '@shenbi/editor-ui':
+        specifier: workspace:*
+        version: link:../../editor-ui
       '@shenbi/i18n':
         specifier: workspace:*
         version: link:../../i18n

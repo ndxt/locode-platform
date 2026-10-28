@@ -1,6 +1,7 @@
 export * from './ui/AppShell';
 export { applyLocodeFavicon } from './assets/branding';
 export * from './ui/Sidebar';
+export * from './ui/WorkbenchNavigation';
 export * from './ui/Inspector';
 export * from './ui/TitleBar';
 export * from './ui/CodexMcpSetupButton';

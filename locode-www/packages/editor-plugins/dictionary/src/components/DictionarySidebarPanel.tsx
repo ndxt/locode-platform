@@ -1,3 +1,4 @@
+import { WorkbenchNavigation } from '@shenbi/editor-ui/workbench-navigation';
 import { dictionaryText, useDictionaryLocale } from '../i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
@@ -142,48 +143,13 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
   }, [commandAccess, currentViewId, context.file?.type]);
 
   return (
-    <div className="dictionary-sidebar">
-      <div className="dictionary-sidebar__brand">
-        <div className="dictionary-sidebar__brand-icon">
-          <BookA size={18} />
-        </div>
-        <div>
-          <div className="dictionary-sidebar__brand-title">
-            {dictionaryText('configurationAndManagement')}
-          </div>
-          <div className="dictionary-sidebar__brand-subtitle">
-            {dictionaryText('configurationDescription')}
-          </div>
-        </div>
-      </div>
-
-      <nav
-        className="dictionary-sidebar__nav"
-        aria-label={dictionaryText('configurationAndManagement')}
-      >
-        {NAVIGATION_ITEMS.map((item) => {
-          const Icon = item.icon;
-          const isActive = activeViewId === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`dictionary-sidebar__nav-item ${
-                isActive ? 'dictionary-sidebar__nav-item--active' : ''
-              }`}
-              onClick={() => openView(item.id)}
-            >
-              <span className="dictionary-sidebar__nav-icon">
-                <Icon size={15} />
-              </span>
-              <span className="dictionary-sidebar__nav-copy">
-                <span className="dictionary-sidebar__nav-label">{item.label}</span>
-                <span className="dictionary-sidebar__nav-description">{item.description}</span>
-              </span>
-            </button>
-          );
-        })}
-      </nav>
-    </div>
+    <WorkbenchNavigation
+      title={dictionaryText('configurationAndManagement')}
+      subtitle={dictionaryText('configurationDescription')}
+      icon={BookA}
+      items={NAVIGATION_ITEMS}
+      activeId={activeViewId}
+      onSelect={openView}
+    />
   );
 }

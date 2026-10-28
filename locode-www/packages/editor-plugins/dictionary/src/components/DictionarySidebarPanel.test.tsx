@@ -18,7 +18,7 @@ describe('configuration navigation', () => {
     render(<DictionarySidebarPanel context={{ environment: {} } as any} />);
     const nav = screen.getByRole('navigation', { name: '配置与管理' });
     expect(
-      [...nav.querySelectorAll('.dictionary-sidebar__nav-label')].map((node) => node.textContent),
+      [...nav.querySelectorAll('.workbench-navigation__nav-label')].map((node) => node.textContent),
     ).toEqual(labels);
     expect(screen.queryByRole('region', { name: '数据库' })).toBeNull();
     expect(screen.queryByText('数据范围')).toBeNull();

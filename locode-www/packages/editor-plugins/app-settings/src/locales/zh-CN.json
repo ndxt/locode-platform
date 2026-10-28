@@ -339,7 +339,14 @@
     "restoreDevelopment": "恢复开发态",
     "previewReleaseRestore": "从此版本恢复开发态",
     "releaseRestoreHelp": "将此发布版本恢复为当前应用草稿，并在开发分支新增提交。原发布版本和运行数据保持现状；表结构仅生成设计。",
-    "sourceTagPrefix": "来源标签："
+    "sourceTagPrefix": "来源标签：",
+    "navigation": {
+      "subtitle": "项目版本与模块交换",
+      "git": "保存开发内容与查看提交历史",
+      "releases": "发布正式版本与恢复历史 Tag",
+      "export": "导出开发内容或已发布版本",
+      "import": "将模块内容导入本项目草稿"
+    }
   },
   "kinds": {
     "module": "模块",

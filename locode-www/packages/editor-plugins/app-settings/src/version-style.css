@@ -7,6 +7,8 @@
 }
 .version-workbench__header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
   margin-bottom: 20px;
@@ -20,6 +22,9 @@
   margin: 0;
   font-size: 20px;
   font-weight: 600;
+}
+.version-workbench .ant-tabs-content-holder {
+  min-width: 0;
 }
 .version-help {
   margin: 0;

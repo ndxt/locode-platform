@@ -264,6 +264,17 @@ describe('preview-plugin-registry', () => {
       .filter((item) => item.section === 'main' && !item.hidden)
       .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
     const gitIndex = activities.findIndex((item) => item.id === 'project-version');
+    expect(activities[gitIndex]).toMatchObject({
+      target: { type: 'panel', panelId: 'project-version' },
+      relatedViewIds: ['project-version'],
+    });
+    const versionPlugin = manifests.find((manifest) => manifest.id === 'project-version');
+    expect(versionPlugin?.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual([
+      'project-version',
+    ]);
+    expect(versionPlugin?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
+      'project-version',
+    ]);
     expect(activities[gitIndex + 1]).toMatchObject({
       id: 'runtime-monitor',
       label: '运行与监控',

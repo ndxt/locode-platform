@@ -299,6 +299,10 @@ export default defineConfig(({ command, mode }) => {
           __dirname,
           '../../packages/editor-ui/src/diagnostics/validation-message.ts',
         ),
+        '@shenbi/editor-ui/workbench-navigation': path.resolve(
+          __dirname,
+          '../../packages/editor-ui/src/ui/WorkbenchNavigation.tsx',
+        ),
         '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
         '@shenbi/editor-plugin-gateway': path.resolve(
           __dirname,

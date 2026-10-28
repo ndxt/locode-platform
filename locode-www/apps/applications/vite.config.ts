@@ -153,6 +153,7 @@ export default defineConfig(({ command }) => {
           'canvas-preview': 'canvas-preview.ts',
           'json-document-editor': 'ui/JsonDocumentEditor.tsx',
           'canvas-controls': 'canvas-controls.ts',
+          'workbench-navigation': 'ui/WorkbenchNavigation.tsx',
         }).map(([subpath, source]) => ({
           find: `@shenbi/editor-ui/${subpath}`,
           replacement: path.resolve(__dirname, '../../packages/editor-ui/src', source),

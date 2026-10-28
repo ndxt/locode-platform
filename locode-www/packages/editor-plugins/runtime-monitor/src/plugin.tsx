@@ -11,7 +11,6 @@ import { RuntimeMonitorSidebar } from './RuntimeMonitorSidebar';
 import { RuntimeApiLogsView } from './RuntimeApiLogsView';
 import { FileApiLogsView } from './FileApiLogsView';
 import { RuntimeSystemLogsView } from './RuntimeSystemLogsView';
-import './styles.css';
 
 export function createRuntimeMonitorPlugin() {
   return defineEditorPlugin({

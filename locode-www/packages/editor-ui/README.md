@@ -22,6 +22,8 @@ AppShell 的二次插件上下文包装保持同一工作区及服务身份下�
 
 ## 这个包负责什么
 
+`@shenbi/editor-ui/workbench-navigation` 提供 `WorkbenchNavigation`，统一版本与发布、运行与监控、配置与管理的主侧栏外观。组件只渲染标题、图标、说明和选中项；打开页面、默认入口和业务状态仍由各插件管理。样式随轻量入口加载，不复制到各插件。
+
 `SidebarSearch` 统一组件面板及流程、接口大纲的搜索栏外观。它保留 Palette 的 sidebar/overlay
 密度、输入框引用与原生输入事件，并通过 `addonAfter` 提供右侧扩展区，供大纲显示节点统计。
 

@@ -339,7 +339,14 @@
     "restoreDevelopment": "Restore development",
     "previewReleaseRestore": "Restore this release to drafts",
     "releaseRestoreHelp": "Restore this release as application drafts and append a development commit. The original release and runtime data stay unchanged; table schemas become designs only.",
-    "sourceTagPrefix": "Source tag: "
+    "sourceTagPrefix": "Source tag: ",
+    "navigation": {
+      "subtitle": "Project versions and module exchange",
+      "git": "Save development content and view history",
+      "releases": "Publish releases and restore historical tags",
+      "export": "Export development content or a release",
+      "import": "Import module content into project drafts"
+    }
   },
   "kinds": {
     "module": "Module",

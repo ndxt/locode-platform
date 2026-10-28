@@ -1,13 +1,52 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from 'antd';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { useMemo, useState } from 'react';
+import type { PluginContext, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { changeLanguage } from '@shenbi/i18n';
-import { VersionWorkbenchView } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
+import { VersionWorkbenchView as VersionWorkbenchContent } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
+import { VersionSidebar } from '../../../packages/editor-plugins/app-settings/src/VersionSidebar';
+import { createVersionNavigation } from '../../../packages/editor-plugins/app-settings/src/version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as IDS,
   versionImportUpdateKeys,
 } from '../../../packages/editor-plugins/app-settings/src/version-commands';
+
+function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginContext }) {
+  const [navigation] = useState(createVersionNavigation);
+  const sidebarContext = useMemo<SidebarTabRenderContext>(
+    () => ({
+      file: { type: 'project-version', isWorkbench: true },
+      selection: {},
+      commands: {},
+      environment: {
+        pluginContext: {
+          ...pluginContext,
+          commands: {
+            ...pluginContext.commands,
+            execute: async (command, payload) =>
+              command === 'workbench.openView'
+                ? undefined
+                : pluginContext.commands?.execute?.(command, payload),
+          },
+        },
+      },
+    }),
+    [pluginContext],
+  );
+  return (
+    <>
+      <VersionSidebar context={sidebarContext} navigation={navigation} />
+      <VersionWorkbenchContent pluginContext={pluginContext} navigation={navigation} />
+    </>
+  );
+}
+
+function sectionButton(label: string) {
+  return within(screen.getByRole('navigation')).getByRole('button', {
+    name: new RegExp(`^${label}`),
+  });
+}
 
 beforeEach(() => {
   const computedStyle = window.getComputedStyle;
@@ -40,6 +79,48 @@ afterEach(async () => {
   await changeLanguage('zh-CN');
 });
 describe('project version workbench', () => {
+  it('switches the four sidebar modules without writing and preserves the Git note', async () => {
+    const execute = vi.fn(async (command: string) => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if ([IDS.history, IDS.releases, IDS.importSessions].includes(command as typeof IDS.history))
+        return [];
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'navigation-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.history, undefined));
+    const note = screen.getByPlaceholderText('本次保存说明');
+    fireEvent.change(note, { target: { value: '切换模块后继续编辑' } });
+    for (const label of ['版本发布', '导出内容', '导入模块']) {
+      fireEvent.click(sectionButton(label));
+      expect(sectionButton(label)).toHaveAttribute('aria-current', 'page');
+    }
+    await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    expect(screen.queryByRole('button', { name: /^刷\s*新$/ })).not.toBeInTheDocument();
+    fireEvent.click(sectionButton('Git 保存'));
+    expect(screen.getByPlaceholderText('本次保存说明')).toBe(note);
+    expect(note).toHaveValue('切换模块后继续编辑');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled(),
+    );
+    expect(
+      execute.mock.calls.every(([command]) =>
+        [IDS.pending, IDS.status, IDS.history, IDS.releases, IDS.importSessions].includes(
+          command as typeof IDS.pending,
+        ),
+      ),
+    ).toBe(true);
+  });
+
   it('requires explicit ref skipping and another preflight before manual sync while leaving platform restore separate', async () => {
     const base = {
       planId: 'sync-plan',
@@ -163,9 +244,8 @@ describe('project version workbench', () => {
         confirmEndLocalTracking: true,
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeEnabled(),
-    );
+    const reload = screen.getByRole('button', { name: '重新加载工作区' });
+    await waitFor(() => expect(reload).toBeEnabled());
     expect(
       execute.mock.calls.some(
         ([command]) =>
@@ -350,7 +430,7 @@ describe('project version workbench', () => {
     };
   }
   async function confirmRelease(execute: ReturnType<typeof releaseHost>['execute']) {
-    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    fireEvent.click(sectionButton('版本发布'));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
     fireEvent.change(screen.getByPlaceholderText('版本号（不含 Tag 前缀）'), {
       target: { value: releaseRow.versionLabel },
@@ -368,7 +448,7 @@ describe('project version workbench', () => {
     await changeLanguage('zh-CN');
     const { context, execute } = releaseHost();
     render(<VersionWorkbenchView pluginContext={context} />);
-    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    fireEvent.click(sectionButton('版本发布'));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
     const name = screen.getByPlaceholderText('版本号（不含 Tag 前缀）');
     fireEvent.change(name, { target: { value: '我的发布版本' } });
@@ -378,10 +458,7 @@ describe('project version workbench', () => {
 
     await act(async () => changeLanguage('en-US'));
 
-    expect(screen.getByRole('tab', { name: 'Publish version' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(sectionButton('Publish version')).toHaveAttribute('aria-current', 'page');
     expect(screen.getByRole('button', { name: 'Confirm release' })).toBeEnabled();
     expect(screen.getByText('Release preview')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Version without tag prefix')).toBe(name);
@@ -502,7 +579,7 @@ describe('project version workbench', () => {
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.reloadWorkspace, undefined));
     await waitFor(() => expect(reload).toBeEnabled());
     expect(screen.getByText(releaseReceipt.operationId)).toBeInTheDocument();
-    fireEvent.click(reload);
+    fireEvent.click(screen.getByRole('button', { name: '重新加载工作区' }));
     await waitFor(() =>
       expect(
         execute.mock.calls.filter(([command]) => command === IDS.reloadWorkspace),
@@ -564,7 +641,7 @@ describe('project version workbench', () => {
       expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '预览恢复' })).toBeDisabled();
       expect(screen.getByRole('button', { name: '重新加载工作区' })).toBeDisabled();
-      fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+      fireEvent.click(sectionButton('版本发布'));
       await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
       fireEvent.change(screen.getByPlaceholderText('版本号（不含 Tag 前缀）'), {
         target: { value: '下一个版本' },
@@ -622,7 +699,7 @@ describe('project version workbench', () => {
       pending: { ...releaseReceipt, state: 'UNKNOWN' },
     });
     render(<VersionWorkbenchView pluginContext={context} />);
-    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    fireEvent.click(sectionButton('版本发布'));
     await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.releases, undefined));
     expect(screen.queryByText(releaseRow.versionLabel)).not.toBeInTheDocument();
     const recover = screen.getByRole('button', { name: '核对原操作' });
@@ -802,11 +879,18 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(sectionButton('导入模块'));
     const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
     await waitFor(() => expect(sessions).toBeEnabled());
     fireEvent.mouseDown(sessions.closest('.ant-select')!);
     fireEvent.click(await screen.findByText(/rebind-session ·/));
+    await screen.findByRole('button', { name: '预览导入草稿' });
+    fireEvent.click(sectionButton('Git 保存'));
+    await screen.findByRole('button', { name: '预览并保存到 Git' });
+    fireEvent.click(sectionButton('导入模块'));
+    expect(await screen.findByRole('combobox', { name: '继续已有导入会话' })).toBe(sessions);
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(1);
+    expect(execute.mock.calls.some(([command]) => command === IDS.importPlan)).toBe(false);
     fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
@@ -956,7 +1040,7 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    fireEvent.click(sectionButton('导入模块'));
     const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
     await waitFor(() => expect(sessions).toBeEnabled());
     fireEvent.mouseDown(sessions.closest('.ant-select')!);
@@ -1020,7 +1104,7 @@ describe('project version workbench', () => {
         }
       />,
     );
-    fireEvent.click(screen.getByRole('tab', { name: '版本发布' }));
+    fireEvent.click(sectionButton('版本发布'));
     fireEvent.click(await screen.findByRole('button', { name: '从此版本恢复开发态' }));
     await screen.findByText('v2.0');
     expect(execute).toHaveBeenCalledWith(IDS.restorePlan, { versionId: 'v2' });

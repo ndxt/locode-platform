@@ -16,6 +16,10 @@ export default defineConfig({
         __dirname,
         '../../editor-ui/src/diagnostics/validation-message.ts',
       ),
+      '@shenbi/editor-ui/workbench-navigation': path.resolve(
+        __dirname,
+        '../../editor-ui/src/ui/WorkbenchNavigation.tsx',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../editor-ui/src/index.ts'),
       '@shenbi/i18n/core': path.resolve(__dirname, '../../i18n/src/core.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../i18n/src/index.ts'),

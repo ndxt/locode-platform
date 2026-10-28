@@ -1,4 +1,4 @@
-.runtime-monitor-sidebar {
+.workbench-navigation {
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -6,7 +6,7 @@
   color: var(--text-primary);
 }
 
-.runtime-monitor-sidebar__brand {
+.workbench-navigation__brand {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -14,7 +14,7 @@
   border-bottom: 1px solid var(--border-ide);
 }
 
-.runtime-monitor-sidebar__brand-icon {
+.workbench-navigation__brand-icon {
   width: 30px;
   height: 30px;
   display: inline-flex;
@@ -26,27 +26,27 @@
   box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.12);
 }
 
-.runtime-monitor-sidebar__brand-title {
+.workbench-navigation__brand-title {
   font-size: 15px;
   font-weight: 700;
   line-height: 20px;
 }
 
-.runtime-monitor-sidebar__brand-subtitle {
+.workbench-navigation__brand-subtitle {
   margin-top: 2px;
   font-size: 11px;
   line-height: 16px;
   color: var(--text-muted);
 }
 
-.runtime-monitor-sidebar__nav {
+.workbench-navigation__nav {
   display: flex;
   flex-direction: column;
   gap: 4px;
   padding: 10px 8px;
 }
 
-.runtime-monitor-sidebar__nav-item {
+.workbench-navigation__nav-item {
   display: flex;
   align-items: center;
   gap: 9px;
@@ -60,17 +60,17 @@
   cursor: pointer;
 }
 
-.runtime-monitor-sidebar__nav-item:hover {
+.workbench-navigation__nav-item:hover {
   background: var(--hover-bg);
   color: var(--text-primary);
 }
 
-.runtime-monitor-sidebar__nav-item--active {
+.workbench-navigation__nav-item--active {
   color: var(--primary);
   background: var(--primary-bg);
 }
 
-.runtime-monitor-sidebar__nav-icon {
+.workbench-navigation__nav-icon {
   width: 20px;
   height: 20px;
   display: inline-flex;
@@ -79,20 +79,20 @@
   flex: 0 0 auto;
 }
 
-.runtime-monitor-sidebar__nav-copy {
+.workbench-navigation__nav-copy {
   min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.runtime-monitor-sidebar__nav-label {
+.workbench-navigation__nav-label {
   font-size: 13px;
   font-weight: 650;
   line-height: 18px;
 }
 
-.runtime-monitor-sidebar__nav-description {
+.workbench-navigation__nav-description {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
