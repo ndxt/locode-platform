@@ -1,6 +1,6 @@
 # 项目版本持久化与操作合同
 
-所属领域：application。现行合同；历史实施批次名称仅说明来源，未通过范围见本领域backlog。
+所属领域：application。本文维护现行规范与使用说明；验证方法见[测试指南](testing.md)，阶段性审计与实施记录见[合同评审过程记录](../process/version-contract-review-notes.md)。过程记录不作为当前规范或验收结论。
 
 本文描述现行项目身份、修订、版本操作和回执合同，配套[归档格式](archive-format.md)、[引用映射](reference-mapping.md)与[验证范围](testing.md)。源码已实现ApplicationInfo的projectIdentity/projectRevision/generation、独立操作与版本管理；目标数据库是否完成相应DDL仍需在部署环境核查。
 
@@ -8,7 +8,7 @@
 
 ## 1. 当前结构与部署边界
 
-当前字段和DDL以ApplicationInfo、ModuleInfo及代码资源/部署SQL为准。applicationId/moduleId归属列按32字符合同维护，ProjectArchiveIO/Schema及各Project*Manager执行现行类型化算法。旧WorkspaceVersionArtifacts、实施前容量和旧行号是迁移前背景，不作为当前代码入口。
+当前字段和DDL以ApplicationInfo、ModuleInfo及代码资源/部署SQL为准。applicationId/moduleId归属列按32字符合同维护，ProjectArchiveIO/Schema及各Project*Manager执行现行类型化算法。
 
 初始化DDL位于后台src/main/resources/db/bootstrap，显式增量DDL位于后台deploy/sql；没有自动启用的Flyway/Liquibase链，文件存在不等于目标库已经迁移。workspaceRevision独立于projectRevision/generation/configRevision，不借DDE JobRun承载项目版本操作。
 
@@ -50,7 +50,7 @@ projectIdentity 由服务端在创建项目时生成，迁移时为已有项目�
 4. 映射表 SOURCE_KEY_JSON 保存完整 canonical sourceKey，TARGET_KEY_JSON 保存完整目标键。TARGET_ID 对标量/复合使用同一规则，摘要封套仍为 `{kind,sourceKey}`，其中 sourceKey 值置为完整目标键；它只作为查找索引。复合 digest 不是领域主键，DAO 使用 TARGET_KEY_JSON 的真实元组。
 5. 命中索引仍比较完整来源元组和目标元组/实际领域归属。相同摘要但原元组不同属于冲突，整项阻断，不吞碰撞、不按显示名合并。JSON 字段不建索引；领域键长度、类型和容量仍按各自合同校验。
 
-规范化 fixtures 仅证明封套、摘要和映射规则，不自称真实领域 codec 已完成；后续收集器必须按上述真实字段提取。
+规范化 fixtures 仅证明封套、摘要和映射规则；真实采集器仍须按上述领域字段提取，并通过独立采集验证。
 
 ### 2.3 实际租户与大小写
 
@@ -62,7 +62,7 @@ projectIdentity 由服务端在创建项目时生成，迁移时为已有项目�
 
 同项目恢复同时检查 projectIdentity、applicationId 与真实租户。已硬删除再创建的同名项目不能接管旧版本、操作或映射；即使 applicationId 相同，identity 不同仍拒绝。旧孤立记录须显式审计处理，不能自动重新挂接。
 
-### 2.4 已发现的长度差异
+### 2.4 应用与模块字段容量
 
 applicationId 最大 32 字符，moduleId 最大 32 字符。`F_MODULE_INFO.APPLICATION_ID` 的历史 varchar(8) 归属列须迁移为 varchar(32)；MODULE_ID、PRE_MODULE_ID 及文档/API/页面/流程上下文/OptDataScope/本体和 RolePower 模块目标引用遵循原 32 字符身份合同，不扩成 64 字符身份。实库及测试结构须逐项读取核对；例如 OptDataScope 的 MODULE_ID 不能保留只能容纳 16 字符的测试定义。
 
@@ -70,7 +70,7 @@ applicationId 最大 32 字符，moduleId 最大 32 字符。`F_MODULE_INFO.APPL
 
 所有读取、默认 API/本体归属和跨项目 COMMON 绑定均查询目标应用的唯一 `MODULE_TYPE='C'` 原生记录，使用已存真实 moduleId；缺失或多条记录明确阻断，不按名称或生成算法猜测。已存通用模块无需符合新创建公式，其 ID、正文、权限、成员和实例引用保持原值；不重命名、不复制、不添加别名。结构迁移只修正实际容量，未满足真实目标容量时保留原意图并拒绝写入，不能截断或静默重分配 ID。
 
-## 3. ApplicationInfo 的最小新增列
+## 3. ApplicationInfo 的身份与修订列
 
 | 列 / Java 属性 | MySQL 目标类型 | 约束和初值 | 写入时机 |
 | --- | --- | --- | --- |
@@ -91,7 +91,7 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 
 ## 4. ApplicationVersion 的发布记录合同
 
-该表以后只承载新应用发布记录。当前开发 ZIP 导出、部分导出及追加导入不创建 ApplicationVersion；普通 Git 开发保存也不创建它。
+该表承载应用发布记录。当前开发 ZIP 导出、部分导出及追加导入不创建 ApplicationVersion；普通 Git 开发保存也不创建它。
 
 | 列 | 类型 | 新发布记录约束 |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ workspace 的 revision/baseRevision 仍由 workspaceSync 维护，可独立变�
 | FORMAT_VERSION（新增） | int | 新合同固定 2；仅审计保留的原始记录可空，不提供旧格式读取业务 |
 | CONTENT_DIGEST（新增） | char(64) ASCII binary | 冻结产物的规范业务摘要，产物未生成前可空 |
 | REPOSITORY_KEY（新增） | char(64) ASCII binary | 规范化无凭据仓库地址的 SHA256，绑定发布时仓库，不因当前配置改变而重新解释旧提交 |
-| GIT_COMMIT_ID | 扩为 varchar(64) ASCII binary | 本地提交生成后写入完整 SHA；不接受短 SHA；一期验证实际 JGit 支持的对象格式 |
+| GIT_COMMIT_ID | 扩为 varchar(64) ASCII binary | 本地提交生成后写入完整 SHA；不接受短 SHA；对象格式须符合实际 JGit 能力 |
 | TAG_NAME（新增） | varchar(255) utf8mb4 binary | 完整项目 tag 名；验证总长度与 Git ref 规则 |
 | TAG_OBJECT_ID（新增） | varchar(64) ASCII binary | 注释 tag 对象 ID，不能仅保存 peeled commit |
 | RELEASE_STATE（新增） | varchar(16) ASCII binary | PREPARING / SYNC_PENDING / RELEASED / FAILED |
@@ -122,7 +122,7 @@ VERSION_TYPE、SOURCE_TYPE、MERGE_STATUS、MERGE_TIME 不再驱动新接口。�
 
 ## 5. 专用轻量操作表
 
-表名冻结为 `F_APPLICATION_VERSION_OPERATION`，独立于 F_DDE_JOB_RUN。一期只允许一个主 API 实例同步执行，不建 worker、租约、排队或自动重启续跑。
+表名冻结为 `F_APPLICATION_VERSION_OPERATION`，独立于 F_DDE_JOB_RUN。当前只允许一个主 API 实例同步执行，不建 worker、租约、排队或自动重启续跑。
 
 | 列 | 类型 / 约束 | 含义 |
 | --- | --- | --- |
@@ -240,7 +240,7 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 ## 6. 持久来源映射
 
-2026-10-28 已确认：ER 文件按可信来源文件身份导入/替换，仅内部数据库重新映射。已回收目标按正常恢复链同ID恢复；文档与节点是一个文件动作，不独立选择或确认改绑。每个来源ER文件保留，不能因数据库多对一而合并。整改状态见[评审清单](import-blockers-review.md)，实际验证另记。
+ER 文件按可信来源文件身份导入/替换，仅内部数据库重新映射。已回收目标按正常恢复链同ID恢复；文档与节点是一个文件动作，不独立选择或确认改绑。每个来源ER文件保留，不能因数据库多对一而合并。
 
 表名冻结为 `F_APPLICATION_IMPORT_MAPPING`。它映射稳定项目对象，不保存三方 base、importNamespace、另建副本、后台状态或来源升级删除指令。
 
@@ -265,7 +265,7 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 每次命中还比较完整 SOURCE_KEY_JSON 元组、TARGET_KEY_JSON 元组、TARGET_PROJECT_IDENTITY、目标领域归属及回收状态；哈希命中不等于键相同。不匹配时报告孤立/冲突，不按名称找替代对象。两个 JSON 字段按真实 key 白名单写入，校验 UTF-8 字节不超过 TEXT 容量，不截断。仅在完整导入事务成功后插入/更新映射；dry-run 确定 ID 不能先留下“已导入”记录。并发首次导入由项目行锁与唯一索引共同保护。
 
-原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在目标项目/领域锁内重新证明同sourceId唯一目标及实际目标sourceId，归属/正文/CAS漂移仍拒绝。原来源主键占用只读作定位事实，不对另一项目的来源行加写锁，避免互相导入时形成跨项目锁环；实际新目标仍有唯一键及当前读保护。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。TestDB/B/C在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此B/C键仍独立。
+原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在目标项目/领域锁内重新证明同sourceId唯一目标及实际目标sourceId，归属/正文/CAS漂移仍拒绝。原来源主键占用只读作定位事实，不对另一项目的来源行加写锁，避免互相导入时形成跨项目锁环；实际新目标仍有唯一键及当前读保护。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。多个目标与来源在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此各目标键仍独立。
 
 目标身份转换后，若新来源内容与目标规范摘要一致，计划可复用。目标摘要偏离 LAST_IMPORTED_TARGET_DIGEST 或新来源与目标不同，则默认冲突；仅用户明确更新本次所选已导入对象后写入。未选对象和源包未出现对象保留。重复同一个幂等操作返回原回执，不重新更新摘要、代数或映射。
 
@@ -292,9 +292,7 @@ Git 配置仍存 ApplicationInfo.gitConfig，不新增通用凭据表。GIT_CONF
 
 专用 Git GET 只返回公开配置、configRevision、hasCredential 与已验证能力，不返回 tokenCiphertext 或可解析秘密的原始 gitConfig。PUT 使用 credentialAction=KEEP/REPLACE/CLEAR；KEEP 不修改秘密，REPLACE 必须有非空新值，CLEAR 明确移除。非空密文的旧 encryptionVersion 不解密、不迁移；KEEP 不论 enabled 真/假均提示凭据不可解密或校验失败，远端访问也拒绝，要求用户 REPLACE 重新配置或在 enabled=false 时 CLEAR 清除。CLEAR 不解密；enabled=true 且无凭据仍提示启用 Git 时必须保存 Token，清除凭据时须同时停用 Git。hasCredential 仅表示有非空密文，旧版本也可为 true，不代表凭据可用。输入 token 不进入 URL、shell 参数、截图或持久 operation。encryptionVersion 由服务端设定为 `CENTIT_AES_CBC_V1`，不允许调用者提交密文、选择解密格式或引用另一个项目的凭据。
 
-现有 git_config 为 varchar(2000)。S02 在配置 JSON 迁移前把它宽化为 TEXT，既有列字符集保持；专用 DTO 对字段长度和完整 JSON UTF-8 字节大小设置不超过 TEXT 容量的限额，超限拒绝，不能截断 Token 密文或丢未知扩展。此变化属于已知结构迁移清单，不在 S01 执行。
-
-当前代码证据为 `SettingsWorkbenchView.tsx:285–315,333–350` 优先从 gitConfig 读运行字段，`settings-configuration.ts:17–25` 写运行字段到 gitConfig 并保留未知扩展；这不是已具备 Git 表单。后续一次性迁移先备份两个 JSON：若旧 gitConfig 的运行字段存在，以当前活动界面使用值迁入 appSetUp；appSetUp 的非运行字段保留；不同值记录脱敏字段冲突及确定结果。未知字段先盘点 owner，不删除或改名猜测。迁移验证后一次性切换所有活动调用者为单一 appSetUp 运行读取，禁止双读双写。
+`git_config` 使用 TEXT 保存 Git 专用配置；运行设置由 `appSetUp` 单独保存。专用 DTO 校验字段长度和完整 JSON UTF-8 字节容量，超限拒绝，不截断 Token 密文。活动调用者按上述字段归属读写，不设置双读双写兼容路径。
 
 普通运行配置更新增加 PROJECT_REVISION，不改 GIT_CONFIG_REVISION；Git 配置更新反之。一次性运行字段迁移增加项目 revision，并使旧浏览器/队列失效，配置合同变化增加 configRevision；不把迁移脚本重复执行变成持续代数递增。
 
@@ -308,26 +306,17 @@ Git Token 复用框架安全库：`SecurityOptUtils.encodeSecurityString(token, 
 - 正式页面/API转同对象草稿并清发布/运行回执；流程转同flowCode的0，native节点/边与flowJsonDesc明确身份字段一致分配新全局主键，不复制正式子行PK、不替换表达式或普通文本。当前正式页面/API、正版本流程及运行实例保持。RELEASE里真实DRAFT/0照实转换，不伪造正版本；本体保持文档研发态，不写OntologyDefine或自动领域发布。
 - 恢复移除角色前检查 UserRole、移除模块/上下文前检查运行实例等引用。不得复用会级联删用户分配的方法：`RolePowerManagerImpl.deleteRole():74–82` 与 `ApplicationManagerImpl.deleteApplication():276–284` 明确会删除 UserRole。必要删除被引用时完整恢复计划阻断，不声称一部分跳过后已完整恢复。
 - 固定源版本、当前保护快照和已应用检查点都通过统一归档格式校验并可回读，允许保存未完成的业务正文；来源身份、原生主键、JSON/目录结构、路径、bytes/SHA和摘要仍需有效。项目内容、权限、workspace、revision/generation 和 DB_APPLIED 回执同事务提交。恢复不得导入旧操作记录、旧版本状态或旧在线 workspace revision/receipt。
-- Git 保存/发布记录不是被恢复的项目设计，不回退本合同表中的历史操作和版本；既有来源映射目标被恢复移除后，下次导入命中不存在/回收目标应报告冲突，不能自动复活。
+- Git 保存/发布记录不是被恢复的项目设计，不回退本合同表中的历史操作和版本；既有来源映射目标被恢复移除后，下次导入按第 6 节核验可信映射、实际归属和回收状态，通过正常链路恢复或重建原映射身份；不能接管其他项目对象或跳过计划及并发核验。
 - 第 5/6 类已有记录和实体文件在版本操作前后保持；版本操作日志、保护产物、operation 回执与测试样例准备的已说明增量单独计量，不把正常审计误判为迁移运行数据。
 
 阻断须提供可用处理出口：资源失效先恢复合法关联/权限后重做预检；未保护同名草稿先在本应用ER中显式关联后生成新保护计划；共享表/角色用户分配/正式模块引用不能证明可移除时，先在对应资源或领域页面处理，或改用保留现状的模块导入。BODY身份、包损坏或跨应用来源换用正确完整来源；revision/HEAD/配置变化重新预检。DB_APPLIED后的未决恢复必须留在原operation查询/重试，不能用新恢复覆盖未知结果。
 
-## 9. 后续迁移执行顺序与门槛
+## 9. 部署与验证要求
 
-1. 读取真实库、主表/引用表的列长度、collation、索引、实际历史记录及孤立所属记录；确认目标是平台测试库，TestDB 是项目名而不是数据库连接名称。S01 不建立连接。不以用户确认旧接口未使用为由删掉真实表数据。
-2. 生成增量 SQL 与 dry-run 数据迁移工具，建议使用新的日期脚本并同步 createTables.sql；采用已有 information_schema 判存在模式，检查已存在列的类型/索引组成，不能“存在就跳过错误定义”。脚本不自动随服务启动执行。
-3. 私有保存表结构、应用配置、版本记录及相关映射的原始备份与摘要；敏感 JSON 不进入仓库或普通执行日志。先在隔离 test 数据/临时表演练和故障回滚，输出数量、约束冲突及字段迁移审计。
-4. 添加 ApplicationInfo nullable identity 和计数列，回填一次 UUID22，验证长度/唯一性，再收紧 identity 非空。按实际短列清单统一宽化应用/模块引用，不修改原生 ID；新建 operation/mapping 表与组合索引。
-5. 版本表增量列与类型修改先保留历史可空状态，回填真实租户和 identity；旧记录不自动发布。重复标签或缺属主先解决明确归档方案；有冲突则停在检查阶段，不自动改标签、删记录或略过 UNIQUE。
-6. 迁移 Git/运行 JSON 与秘密写入，核验 unknown owner 和冲突报告；一次性切换活动调用者、请求门禁和读 DTO，再更新前端队列。直接改造或删除旧 Git/Version endpoint、DTO、算法及对应测试/文档；新映射起始为空，不为旧包或旧业务版本设计迁入和兼容路由。
-7. 手工 apply 前确认备份可读、目标库/项目和差异正确。MySQL DDL 不能当作普通多表 DML 回滚；按阶段备份、核对和补救，不承诺事务能自动撤销全部 ALTER。
-8. 完成后核对列、组合索引、NULL/重复记录、身份稳定、计数单次递增与字段迁移等价；保留未执行/失败项。再按 AGENTS 的重建/依赖安装流程启动、验证登录与代理，真实测试必须没有 assumption skip。
+部署前核对目标库的实际列定义、长度、字符集/排序规则、组合索引与 CHECK；源码和 SQL 文件存在不等于目标环境已执行。初始化结构和增量脚本分别位于后台的 `src/main/resources/db/bootstrap` 与 `deploy/sql`，迁移只能显式执行，不随服务启动自动应用。
 
-一期不新增外键级联删除。新表通过 typed 服务的实际租户/项目/identity 检查维护关联完整性，唯一键处理并发；删除项目或资源的其他业务流程不得顺带清除来源证据，必要清理由后续明确审计完成。
+涉及已有数据的迁移须先核对真实应用/租户、身份、NULL、重复或孤立记录，明确保留与处置范围；不得通过截断身份、改标签、跳过 UNIQUE 或伪造发布证明完成迁移。MySQL DDL 不能依靠普通 DML 事务自动撤销，执行前须有对应的核验与补救方案。新增表须先与用户讨论并取得决定。
 
-## 10. 本合同的核验与实施阻断清单
+Git 凭据依赖框架 aescbc 工具，写操作依赖单主 API 实例及受控持久暂存目录；环境不满足时报告具体差异，不执行猜测迁移。表间关联通过 typed 服务的真实租户、项目和 identity 校验维护，唯一键处理并发，不新增外键级联删除；删除项目或资源不得顺带清除来源证据。
 
-本轮核验是源码/SQL 静态读取，没有测试通过或实库执行证据。后续必须验证：自定义长应用 ID 及派生通用模块不截断；UUID22 大小写区分；同租户/不同租户操作键隔离；同键异内容拒绝；HTTP BIGINT 十进制字符串无精度损失；workspace/project 修订独立；配置 owner 迁移不丢运行字段；DB_APPLIED 与数据写入原子；进程中断只待核对；同来源不同目标主键独立且映射唯一；复合键及 160 字符 nodeId 的原元组/摘要不丢失；同 digest 不同完整元组阻断；只读导出没有持久 operation 且 30 分钟失效；旧记录不会冒充 RELEASED。
-
-以下是实施前必须取得的环境事实，不新增业务选项：实际数据库 DDL/版本/排序规则及短列宽化清单；真实历史记录约束冲突与孤立数据处置报告；实际可用的框架 aescbc 加解密依赖；单主 API 实例及持久暂存目录保障。旧来源证明和旧包兼容不再是一期任务或门槛。无法取得所需环境事实时保留现有数据，报告精确阻断，不执行猜测迁移。
+迁移后复核字段、约束、身份稳定和计数单次递增。重启遵循仓库 AGENTS 的后端重建、前端依赖安装流程，并检查登录与 API 代理。回归范围见[测试指南](testing.md)；初次实施计划和静态审计说明保存在[合同评审过程记录](../process/version-contract-review-notes.md)，不能视作当前环境的执行结果。

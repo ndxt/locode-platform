@@ -1,6 +1,6 @@
 # 项目归档与API格式合同
 
-所属领域：application。现行合同；历史实施批次名称仅说明来源，未通过范围见本领域backlog。
+所属领域：application。本文维护现行规范与使用说明；验证方法见[测试指南](testing.md)，阶段性审计与实施记录见[合同评审过程记录](../process/version-contract-review-notes.md)。过程记录不作为当前规范或验收结论。
 
 本文件与[引用映射](reference-mapping.md)、[持久化与操作合同](operation-contract.md)、[设计写边界](write-boundaries.md)共同维护现行项目归档。实现与当前领域规则不一致时同步修订所属合同和代码夹具，不另起第二套导入算法。
 
@@ -19,7 +19,7 @@
 | RELEASE 导出 | 当前项目 RELEASED 记录的固定 commit | ALL/FULL 或 SELECTED/PARTIAL | 不用当前 IDE 树或 DB 补正文；裁剪重算索引/摘要，不改原全量 tag |
 | 导入模块 | 当前目标上传的合法开发包/发布包 | ALL 或 SELECTED | 持久会话分阶段写设计、核验metadata，再追加草稿；不替换 ApplicationInfo、不删除未选内容、不自动操作 Git |
 
-同一个包分别导入 B/C 是一期必需能力。每个目标分别上传、分别规划；TestDB/B/C同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本、自动删除升级缺项或覆盖共享资源。
+同一个包支持分别导入多个目标项目。每个目标分别上传、分别规划；来源与目标同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本或自动删除升级缺项；共享字典、规则、公式按明确目标绑定和真实写权限执行来源覆盖，其他共享资源遵循各自绑定合同。
 
 CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0；缺草稿时不补正式正文。RELEASE采集只取页面/API发布记录与最大真实flowVersion，只有0时仍记DRAFT/0。引用的flowVersion保持原值，不为引用补选另一来源版本。采集记录原始dependencies，不生成`dependency_missing`、`dependency_version_missing`或`external_role_invalid`就绪性诊断；存储身份、JSON及读取资源授权继续校验，目标导入仍证明真实对象身份、归属与授权，流程启动参数的精确版本不作为交换门禁。CURRENT交换与RELEASE结构只取FORMAL_BASELINE元数据并投影ER文档，Git开发保存仍保留原始tableDesign/TableStruct草稿。
 
@@ -101,16 +101,16 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | ExportPlanCommand | sourceType、selection；CURRENT 的 sourceRevision / RELEASE 的 versionId | 冻结来源、真实范围与摘要；不创建 ApplicationVersion |
 | Upload | multipart ZIP | user/tenant/current target/digest/TTL 绑定；仅暂存，返回树与基础诊断 |
 | ImportSessionCreate | uploadId、selection、targetDirectoryId（根用null）、idempotencyKey | 固定完整来源及本次选择，返回持久sessionId；不写设计/DDL或依赖工件 |
-| ImportDesignPlan | databaseMappings、designTargets、expectedSessionRevision、expectedRevision、expectedGeneration | 每源库一条{sourceServiceId,targetServiceId}，target可重复；designTargets为{targetServiceId,docId?,moduleId?} |
+| ImportDesignPlan | databaseMappings、tableChoices、expectedSessionRevision、expectedRevision、expectedGeneration | 每源库一条{sourceServiceId,targetServiceId}，target可重复；同目标库同名表的冲突组以{targetServiceId,tableName,sourceTableId}显式选择来源；skippedObjectKeys可选，ER文件按来源文件身份处理 |
 | ImportDesignCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 只写冻结共享表草稿与tableDesign，非metadata/DDL；回执后等待正常发布 |
 | ImportVerification | idempotencyKey | 核验设计指纹、真实物理结构及真实metadata并持久证据；无DDL，不分配新IMPORT操作 |
-| SessionImportPlan | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | 仅METADATA_VERIFIED阶段；服务端从会话固定来源/选择及真实metadata证明补数据库绑定 |
+| SessionImportPlan | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | skippedObjectKeys可选；仅METADATA_VERIFIED阶段；服务端从会话固定来源/选择及真实metadata证明补数据库绑定 |
 | SessionImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | APPEND，页面/API草稿及流程0；不接受新正文/选择/绑定，不删除/发布正式对象 |
 | ImportSessionAbandon | expectedSessionRevision | 只在原操作结果可核对时放弃；不回滚已写设计、DDL或元数据 |
 | Retry | 路径中的 operationId；无请求 body | SNAPSHOT、RESTORE、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入；RESTORE DB_APPLIED后不再落库或采当前正文 |
 | AutomaticGitAbandon | expectedState、expectedPhase、confirmStopGitSync=true | FAILED/NEEDS_REVIEW且原phase按类型匹配：SNAPSHOT为ARTIFACT_READY/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED；RELEASE另含TAG_CREATED/TAG_PUSHED；两者非dbApplied。RESTORE须dbApplied且为DB_APPLIED/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED。保留全部已完成/未知事实，终态ABANDONED并非同步成功；手动GIT_SYNC使用独立入口 |
 
-各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](../../../locode-platform-core/src/test/resources/project-version-v2/contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定只采用 {source: objectKey, target: 原生目标 PK 元组}，具体 PK 字段/容量/授权由领域预检核实，不提供精确版本映射字段。upload与尚未接受执行的plan有效期30分钟，来源/目标、权限、绑定或内容变化须重新预检；本期不开发TTL配置面板。导入会话的完整来源、阶段计划及已接受操作证明持久保存，不随upload或内存计划消失；等待正常DDL不持有项目写门禁。下载只读有效ExportPlan冻结产物，重复下载不重采样。
+各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](../../../locode-platform-core/src/test/resources/project-version-v2/contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定只采用 {source: objectKey, target: 原生目标 PK 元组}，具体 PK 字段/容量/授权由领域预检核实，不提供精确版本映射字段。upload与尚未接受执行的plan有效期30分钟，来源/目标、权限、绑定或内容变化须重新预检；TTL 不提供配置面板。导入会话的完整来源、阶段计划及已接受操作证明持久保存，不随upload或内存计划消失；等待正常DDL不持有项目写门禁。下载只读有效ExportPlan冻结产物，重复下载不重采样。
 
 客户端写请求前持久保存 idempotencyKey。同项目同键输入摘要必须一致；超时未收到 operationId 时按原键查询，不能盲目重发找到 ID。结果未知时保持编辑冻结，成功重载，确认未落库/完整回滚才解除；重回项目先核对未决操作。幂等记录与 DB_APPLIED 的事务边界详见持久化合同。
 
@@ -118,7 +118,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 
 ## API 固定路径与返回
 
-保留 `GitVersionController` 与 `ApplicationVersionController`，没有第三套交换控制器。详细路径采用主方案 API 表；本文件固定如下不可变规则，后续 DTO 命名可依仓库习惯调整。
+保留 `GitVersionController` 与 `ApplicationVersionController`，没有第三套交换控制器。公开路径与请求规则如下；实际入口以控制器和对应请求白名单为准。
 
 用户已确认旧公开接口未实际使用且无其他调用。以上仅保留控制器分工，不承诺保留旧 endpoint、DTO 或方法；不符合本合同的直接改造或删除，内部依赖、测试、文档同步替换，不增加兼容别名。可满足新目标的 Git 操作、原生数据读取和导入主键转换能力优先复用。
 
@@ -132,7 +132,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 - `operations/{operationId}/abandon` POST：SNAPSHOT/RELEASE从ARTIFACT_READY起按各自矩阵、RESTORE从DB_APPLIED起按其矩阵，且原状态FAILED/NEEDS_REVIEW时，核对事实后明确停止自动Git后续动作；PREPARED/RUNNING及手动GIT_SYNC不可用。返回ABANDONED及checkpoint.gitSyncAbandoned=true后才解除该原跟踪；保留未知结果，不改草稿、项目计数、commit/ref/tag或远端。RELEASE保持未完成状态及label/tag预留，不能标为RELEASED；后续正常Git保存或发布重新预检。
 
-已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按配置的开发/发布分支和 tag 前缀 fetch 对象；FULL/PARTIAL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。DRAFT与RELEASE都使用统一归档格式校验，RELEASE仅允许原生流程DRAFT/0例外，其他草稿拒绝。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
+已配置 HTTP/HTTPS Token 的项目可从冷 bare 缓存读取原 Locode 历史。读取按固定的 development/release 分支和 V tag 前缀 fetch 对象；FULL/PARTIAL 原生包通过租户、应用、项目身份、正文主键、文件字节摘要及分支快照类型校验后，才以普通快进推进 `refs/locode-cache/` 私有引用。DRAFT与RELEASE都使用统一归档格式校验，RELEASE仅允许原生流程DRAFT/0例外，其他草稿拒绝。读取不创建或改变本地分支、HEAD、索引或工作树。`status.head` 优先使用实际本地分支，否则使用经过校验的远端缓存 head；`status.localHead` 单独表示实际本地分支 head，冷读取时为 null。已验证分支被远端删除或非快进改写时拒绝继续，不能 force 或重建历史。
 
 项目与对象历史沿 first-parent 读取连续的受控提交；当前 head 始终严格验证存储合同，遇到首次不含 manifest.json 的祖先结束受控历史，不解析其他合同。边界后的第一个对象定义相对于空历史作为首版本显示。祖先含 manifest.json 但存储包损坏时仍报错，不能将损坏包当作历史边界；固定 SHA 读取也不放宽。
 
@@ -140,13 +140,11 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 
 JSON 沿用 `{code,message,data}`；历史和发布列表当前是 limit 限制的数组，不提供分页游标或时间过滤。预检返回 planId、fingerprint、expiresAt、来源/目标事实；snapshot/release/import 计划另按真实服务返回 diagnostics、canExecute 与 counts 等对应字段，导出只读冻结包不声明写入 canExecute；诊断包含 code、objectKey/路径、severity 和可处理原因。计划有 ERROR 不可执行。操作结果包含 operationId、operationType、state、phase、dbApplied、commit/tag（适用时）、counts、error、canRetry；发布 state 与 operation state 分开。
 
-文件下载直接返回授权 ZIP 与安全文件名/内容摘要，不包装服务器路径，不含 Token，也不需要新短期凭证系统。失败沿用 ObjectException 与 zh_CN/en i18n，S02 起按领域添加具体键，不把新中文硬编码到控制器。
+文件下载直接返回授权 ZIP 与安全文件名/内容摘要，不包装服务器路径，不含 Token，也不需要新短期凭证系统。失败沿用 ObjectException 与 zh_CN/en i18n，按领域维护具体键，不把新中文硬编码到控制器。
 
-## 验证向量与后续接入
+## 验证入口与请求示例
 
-[测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 包含规范化全包、类别子集包、同来源/跨来源身份、草稿/正式、无节点、表、角色 A/M、scope、字典树、本体辅助文档与流程版本参数保留、普通正文保留及 5/6 排除案例。它们是合成契约 fixtures，不是已创建的 TestDB OA，也不是实际运行的页面/API/流程。
-
-执行 [契约校验脚本](../../../locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs) 检查 schema、全部文件 SHA/bytes、封套 digest、typed keys/引用闭合、选择语义、反向依赖不扩张、A/M 类型、普通正文以及 B/C 映射独立的预期向量。schema/fixture 校验通过只证明 S01 合同自洽；S03/S04/S07/S11 要用实际原生采集器/读取器/映射事务实现同一向量，不能沿用 S01 脚本结果冒充功能测试通过。
+[测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md)与[契约校验脚本](../../../locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs)用于验证 schema、文件摘要、typed keys、引用和选择规则。合成夹具校验不能替代真实采集、目标映射、事务及远端 Git 验收；各层验证方式和证据要求见[测试指南](testing.md)。
 
 Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和非秘密资源描述保留真实主键及属性，不拆源码或 modules，不创建 artifact-index。ApplicationDocument 的 plan/requirement docContent 保持 Markdown 原字符串，其余 docType 的 docContent 在归档封套中展开为结构化 JSON 值，再统一 PrettyFormat；数据库 DOC_CONTENT 仍是字符串，导入/恢复写回前将 JSON 值序列化。`.locode/workspace.json` 是该封套，直接从 `docContent.fileTree` 定位目录。不保证已展开 JSON 的原字符串空白、缩进和键顺序；其中普通字符串、源码与 Markdown 原文仍保持。恢复/导入负责目标同步控制元数据，不能重放来源 outbox。
 
@@ -164,13 +162,13 @@ Git payload 统一为原生 JSON BODY：设计、文档、工作区、配置和�
 
 这五个字段是 POST `/app/version/{applicationId}/import-sessions/{sessionId}/designs`与`imports`的完整白名单。发布执行也必需这五项，可选原expectedHead/configRevision；研发快照执行额外必需expectedHead（40位SHA或null），可选note/configRevision。FULL RESTORE执行七字段全部必需：这五项加expectedHead/configRevision；预览严格为`{sourceCommitId}`或`{versionId}`，不得同时给出。说明在release-plans固定。`snapshot-plans`、`connection-tests`和`operations/{operationId}/retries`不接受body；按幂等键查询是GET operations的query参数，不另设写入命令。
 
-## 当前文档提交（2026-10-08）
+## 当前文档提交
 
 POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`idempotencyKey`，以及可选十进制字符串 `expectedGeneration` 和 `note`。kind 为 page/api/flow/document，sourceId 是对象原生主键。控制台先保存当前文档，再提交服务器已保存正文。服务端读取当前开发分支父提交，冻结正文、目录路径、项目修订与 Git 配置；沿用 SNAPSHOT 持久操作回执、原包重试和远端核对链路。
 
 首次单文档提交携带该对象、必要祖先目录节点及应用身份上下文；后续以已提交归档为基线，只替换当前对象定义，保留其他已提交正文原字节。新单文档归档不携带完整 `.locode/workspace.json`，目录定位使用 `.locode/workspace-nodes.json`；未提交依赖明确报告，不自动提交其他文档。PARTIAL 不能用于全量数据库恢复或直接生成发布 tag。全项目 snapshot 仍重新采集全部对象并形成 FULL 包。正文与路径未变化时复用原提交及其原包范围并报告 noChange。
 
-## 单对象文件版本面板的只读接口（2026-10-03）
+## 单对象文件版本面板的只读接口
 
 控制台文件版本面板以当前活动对象自动查询其 Git 研发历史。新增 GET
 `/app/git/{applicationId}/object-history?kind=page&sourceId=<pageId>&limit=30`。
@@ -185,12 +183,12 @@ POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`
 {
   "kind": "page",
   "sourceId": "native-page-id",
-  "branch": "configured-development-branch",
+  "branch": "development",
   "head": "1111111111111111111111111111111111111111",
   "commits": [
     {
       "commitId": "1111111111111111111111111111111111111111",
-      "branch": "configured-development-branch",
+      "branch": "development",
       "message": "snapshot note",
       "authorName": "Locode",
       "authorEmail": "locode@localhost",
@@ -205,7 +203,7 @@ POST `/app/git/{applicationId}/object-commits` 只接受 `kind`、`sourceId`、`
 }
 ```
 
-`commitTime` 沿用项目提交列表的 Date 序列化。历史顺序沿配置开发分支的 first-parent
+`commitTime` 沿用项目提交列表的 Date 序列化。历史顺序沿 development 开发分支的 first-parent
 从新到旧，服务端以 version storage 校验同项目 FULL/PARTIAL DRAFT 的 manifest 管理树，按 typed objectKey
 匹配该主键。每个提交优先取 DRAFT；对象只有正式定义时，页面/接口取唯一正式定义
 （version 为原生发布摘要），流程严格取最高正整数 PUBLISHED 版本。与父提交相比，

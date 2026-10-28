@@ -1,0 +1,21 @@
+# 应用领域过程记录
+
+本目录保存方案权衡、评审清单、实施过程、现场诊断及测试验收记录。保留原时间、范围、证据和限制；其中的旧建议、代码行号及“当前/待实现”措辞只描述记录时点，不构成现行规范、操作授权或全量验收结论。
+
+最终规范与说明从[应用领域入口](../README.md)进入，未完成事项统一维护在 [backlog](../backlog.md)。整理过程文档时提取仍有效规则到 `Description/`，修复双向链接；不为归档重新执行、重放或删除历史操作，也不把过程记录中的临时清理授权作为长期操作规则。
+
+| 主题 | 过程记录 |
+| --- | --- |
+| 版本与内容交换整改 | [代价评估、差异与整改计划](version-exchange-remediation-plan.md) |
+| 导入阻塞处理 | [65 项完整评审与决定](import-blockers-review.md) |
+| 版本验证 | [各次测试、部署及验收](version-validation-records.md) |
+| 工作台独立页签 | [自动检查及浏览器验收边界](version-workbench-pages-validation.md) |
+| 版本合同整理 | [合同评审与历史核对](version-contract-review-notes.md) |
+| 写入入口治理 | [写边界盘点与接线评审](version-write-boundaries-review.md) |
+| 访问与运行 | [配置方案、实施步骤与验收](access-and-runtime-plan.md) |
+| 业务日志 | [旧机制分析与修正清单](business-logs-review.md) |
+| 版本运行维护 | [部署、凭据与一次性环境操作说明](application-operations-notes.md) |
+| 工作区恢复 | [同步修复与验证说明](sync-recovery-validation.md) |
+| 遗留事项整理 | [整理前条目、关闭事实和恢复线索](application-backlog-review.md) |
+
+同一主题的新记录应说明来源基线、实际执行范围和未执行项。测试计数、环境、操作 ID、原始失败与成功回执应记录在这里；`Description/testing.md` 只维护可复用方法和覆盖要求。

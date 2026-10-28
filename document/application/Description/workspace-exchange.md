@@ -1,12 +1,31 @@
-# Workspace工件交换与来源映射
+# 项目版本、内容交换与来源映射
 
-本专题说明workspace交换；项目版本包以archive-format.md的现行formatVersion=2为准。
+本文说明 Git 版本管理、项目内容交换、在线工作区与原生归档之间的现行职责和操作边界。项目版本包使用 `formatVersion=2`；项目 Git 保存、读取与版本 ZIP 使用数据库原生 JSON，不经过页面、接口、流程的编辑器格式转换，不拆分 React 主源码或 modules。
 
-## 当前合同
+详细规则按职责分别维护在[归档与 API 合同](archive-format.md)、[领域引用矩阵](reference-mapping.md)和[持久化与操作合同](operation-contract.md)。验证方法见[测试指南](testing.md)。整改过程与评审现场不作为本规范的一部分，分别保存在 [process 整改方案](../process/version-exchange-remediation-plan.md)和[导入阻塞评审记录](../process/import-blockers-review.md)。
 
-2026-10-02 用户确认：项目 Git 保存、读取与版本 ZIP 使用数据库原生 JSON，不经过页面、接口、流程的编辑器格式转换，不拆分 React 主源码或 modules。本文件替换此前的离线工件转换合同；旧 `WorkspaceArchive`、`artifact-index.json`、Java 归档 codec 和来源 `sourceId` 回退不再是项目版本合同，不新增历史格式 reader。
+## 操作入口、范围与来源
 
-完整规则以 [项目版本与发布方案](testing.md)、[归档与 API 合同](archive-format.md)、[领域引用矩阵](reference-mapping.md) 和 [持久化合同](operation-contract.md) 为准。本文件说明在线编辑格式、文件路径和归档之间的边界，不宣称完整恢复、跨项目导入或发布已经通过真实环境验收。
+“版本与发布”侧边栏提供 Git 保存、版本发布、导出内容、导入模块四个入口，复用宿主侧边栏与工作台页签机制。每个入口打开独立页签，可以同时打开导出内容与版本发布等页面；不使用单一页面内部切换来替代四个工作台页签。页面共享项目上下文与操作能力，具体请求、会话和状态恢复遵守操作合同。
+
+| 操作 | 来源与结果 | 应用边界 |
+| --- | --- | --- |
+| Git 保存 | 从数据库采集已保存开发态，形成 `development` 提交 | 仅当前应用；不执行领域发布 |
+| 版本发布 | 从数据库重新采集发布来源，形成 `release` 提交和 `V` 前缀 tag | 仅当前应用；不合并开发分支，不发布页面、接口或流程 |
+| 导出内容 | 选择当前开发内容，或已发布 Git 版本的固定快照；可导出完整或明确部分范围 | 可供其他应用导入；不创建目标 Git 历史 |
+| 导入模块 | 读取冻结交换包、处理目标映射，再写入目标开发态 | 允许跨应用；不自动发布工件或执行 DDL |
+
+两类功能共享采集规则和 Git 发布快照：导出“已发布版本”依赖已完成的 Git 发布记录。这种来源关联不改变操作边界；同应用 Git 恢复不能当作跨应用导入。
+
+| 工件 | 当前开发内容 | Git 发布来源 | 模块导入目标 |
+| --- | --- | --- | --- |
+| 页面、接口 | 未删除草稿；缺草稿不回退正式定义 | 正式定义；未发布项不回取草稿 | 页面、接口草稿 |
+| 流程 | 未删除的版本 0；不补入被引用的其他版本 | 每个流程最大未删除版本；仅有版本 0 时保留版本 0 及原状态 | 版本 0 |
+| 数据库表结构 | 内容交换只取实际元数据 | 发布快照中的实际元数据 | 目标表设计，经正常 DDL 发布和元数据核验后建立绑定 |
+
+Git 开发快照保留表草稿和 ER 原文；内容交换的“仅元数据”规则不裁剪 Git 开发历史。当前内容从已保存数据库读取，不依赖 Git；历史发布导出从固定 commit 读取，不能掺入后来数据库中的正文。平台各工件按自己的发布机制从草稿转为正式内容，Git tag 不代替领域发布，也不要求各工件在同一时间发布。
+
+项目开发组的 `developer`、`manager` 以及平台授权规则允许的租户管理员等身份可以使用相应入口。实际资源读写权限、项目身份和操作归属仍须核对；包内的业务角色引用不是操作者角色，不能把缺失业务角色解释成操作者没有开发权限。私有计划、下载和原操作续办继续受其用户与作用域约束。
 
 ## 文件定位与原生正文
 
@@ -22,7 +41,7 @@
 
 在线目录以 `F_APPLICATION_DOCUMENT` 中当前项目 `DOC_TYPE=workspace` 单例的 `DOC_CONTENT.fileTree.nodes` 为事实来源；规范路径由节点父子关系与名称计算。`manifest.json` 是同次采集生成的不可变索引，保存于 Git 提交根文件和版本 ZIP。冻结 ZIP 存在 `${app.repoDir}/project-version-artifacts/operations/<operationId>/<kind>.zip`，数据库版本/操作记录保存 commit、tag、摘要和工件键，没有独立可编辑的 manifest 表。RESTORE 已应用检查点会在操作 `CHECKPOINT_JSON.restoreAppliedArchive.tree` 保存包含 manifest 的完整树文本，供断点恢复和 Git 补提交使用。它不是在线目录的第二份事实来源。
 
-IDE“复制路径”、AI 文件清单、`@` 引用及附件的 `uri`、`metadata.path`、持久化 `sourceUri` 使用同一项目根相对目录，例如 `每日打卡/打卡录入.api.json`，不增加固定 `/workspace/` 前缀或前导 `/`。前端通过 editor-core 的 `toWorkspaceRelativePath` 转换真实 VFS 节点路径，保留实际名为 `workspace` 的业务目录。在线 workspace 节点保存名称、父节点及类型，同步不发送浏览器的路径索引；后端按同一关系生成 Manifest/Git/归档路径。浏览器 VFS 根索引和 Agent 工具权限解析地址是内部寻址合同，不作为业务目录或附件引用存储。已存 AI 附件只迁移明确来自旧虚拟挂载根的路径，上传和外部 URI 保留。
+IDE“复制路径”、AI 文件清单、`@` 引用及附件的 `uri`、`metadata.path`、持久化 `sourceUri` 使用同一项目根相对目录，例如 `每日打卡/打卡录入.api.json`，不增加固定 `/workspace/` 前缀或前导 `/`。前端通过 editor-core 的 `toWorkspaceRelativePath` 转换真实 VFS 节点路径，保留实际名为 `workspace` 的业务目录。在线 workspace 节点保存名称、父节点及类型，同步不发送浏览器的路径索引；后端按同一关系生成 Manifest/Git/归档路径。浏览器 VFS 根索引和 Agent 工具权限解析地址是内部寻址合同，不作为业务目录或附件引用存储。
 
 项目包导入、导出统一由“版本与发布”工作台处理，使用数据库原生项目包；IDE 工具栏不提供前端 VFS 编辑文件 ZIP 打包入口。CURRENT 开发包采集后端已保存内容，导出前须保存编辑内容并完成工作区同步；浏览器本地待同步或冲突内容不属于后端快照。
 
@@ -40,9 +59,17 @@ FULL/PARTIAL表示保存范围，不保证业务已可执行。Git版本使用�
 
 ## Git 开发线、发布线与内容交换
 
-开发分支记录平台草稿变化；发布分支记录从平台数据库重新采集的发布来源。二者各自在本分支 HEAD 上新增提交，平台不提供开发分支直接合入发布分支的动作。草稿到正式内容由页面/API/流程各自的正常发布完成。
+每个应用使用 `framework.app.repo-dir/<applicationId>/` 作为本地 Git 仓库目录，仓库身份同时核对租户、应用代码和 `projectIdentity`，不按远程 URL 派生。修改远程地址或关闭远程仓库不切换、清空本地历史。开发分支固定为 `development`，发布分支固定为 `release`，新发布 tag 固定为 `V` 加版本号；三者为常量，不是用户配置。tag 在本项目身份内唯一，不同应用可以各自使用相同版本号。
+
+开发分支记录平台草稿在 Git 保存时的快照；发布分支记录 Git 版本发布时从平台数据库重新采集的发布来源。二者各自在本分支 HEAD 上新增提交，平台不提供开发分支直接合入发布分支的动作。草稿到正式内容由页面/API/流程各自的正常发布完成；普通编辑和领域发布不自动产生 Git 提交。远程仓库中禁止其他工具绕过平台合并分支，需要相应的仓库分支保护。
+
+Git 配置中的远程开关只控制远程连接。本地 Git 保存、版本发布和历史恢复不依赖启用远程；关闭时结果明确为 `LOCAL_ONLY`，不表示已推送。启用远程后，保存与发布自动推送原操作生成的提交、分支和 tag，并回读核验远端结果。远端失败或结果未知时保留本地事实并按原操作核对、重试或显式结束后续，不能悄悄退回“本地成功”并宣称发布完成。
+
+手动同步按预览处理同名分支和 tag，只允许创建缺失引用或在同一分支上快进。分叉、同名 tag 指向不同对象等冲突提供逐项跳过和重新预检；不合并分支、不强制推送、不移动已有 tag。同步仅更新 Git 引用，开发分支内容进入平台仍须经过同应用恢复，不能将同步等同于领域发布。每项已完成或未知的结果均保留证据，部分完成不能显示为全部同步成功。
 
 历史发布版本恢复使用同应用 `versionId` 定位已验证发布记录，冻结 tag 对象、commit 和包摘要。正式页面/API转为草稿，流程转为0；原生流程图存储节点/流转ID重新生成并一致改写拓扑，业务身份保留。表元数据转为受保护的研发设计，不改物理库或正式元数据。执行前展示 CREATE/UPDATE/REMOVE 与保护快照；应用后在当前开发 HEAD 上新增提交，不 reset，不合并发布分支历史。DB_APPLIED 后只续办冻结结果的 Git 提交/推送。
+
+恢复不会找回 tag 中没有保存的未发布草稿。当前开发态中不在来源里的内容须作为移除项明确展示；资源关联失效、共享对象或运行引用受保护时，通过正常资源维护、重新预检或模块导入处理，不能假称已完整恢复。已应用后的 Git 后续失败不撤销已落库草稿，必须保留原操作的应用事实。详细保护边界见[同项目恢复合同](operation-contract.md#8-同项目恢复的资源与运行保护)。
 
 内容交换共享版本采集与已发布快照，但允许跨应用。CURRENT 无需配置 Git；RELEASE 从固定发布 commit 裁剪，不能掺入后来数据库内容。导入来源无论哪一种，页面/API都进入草稿，流程进入0。
 
@@ -54,29 +81,33 @@ FULL/PARTIAL表示保存范围，不保证业务已可执行。Git版本使用�
 
 会话依次完成 SOURCE_FROZEN、WAITING_PUBLICATION、METADATA_VERIFIED、COMPLETED。没有表的包仍核对全部数据库映射，设计阶段可无写入完成。等待用户发布 DDL 不持有项目写锁，冻结包不按普通预检的短期有效期删除。两个写阶段分别采用原幂等键、冻结计划、项目与资源锁和数据库原子回执；阶段之间允许正常开发和表发布，下一阶段重新预检真实状态。
 
-问题必须带处理路径：映射冲突修改映射；已有同名共享表草稿直接以来源覆盖，保持草稿 ID 并核对预览后的并发变化；缺物理表正常发布；缺元数据同步后重新核验。多个来源落入同一目标库同名表时明确选择一个来源定义，不能按顺序相互覆盖。目标字典、规则、公式直接以来源覆盖，仍需真实修改权限。运行时无效/动态引用、显式流程版本保留原值并报告文件、对象、字段与影响，不阻断草稿导入；原生身份、授权和文件配对必须成立。数据库能力不足明确报告未核验范围，不伪造完整核验结果，也不因此阻断导入。
+问题必须带处理路径：映射冲突修改映射；已有同名共享表草稿直接以来源覆盖，保持草稿 ID 并核对预览后的并发变化；缺物理表正常发布；缺元数据同步后重新核验。多个来源落入同一目标库同名表时明确选择一个来源定义，其他来源引用绑定到同一真实目标表，不能按顺序相互覆盖。目标字典、规则、公式直接以来源覆盖，仍需真实修改权限并报告共享影响；连接配置和外部文件不套用该覆盖规则。
+
+运行时无效/动态引用、显式流程版本保留原值并报告文件、对象、字段与影响，不阻断草稿导入；原生身份、授权和文件配对必须成立。数据库类型转换和比较使用 centit-database 的 `dbtype`、`fieldType` 能力。能力不足时报告未核验范围和 `PARTIALLY_VERIFIED`，不伪造完整核验结果，也不单因该能力缺口阻断导入；已证实的缺表、结构差异、权限不足或连接失败仍须处理。
 
 ER 文件及其工作区节点按来源文件映射作为一个动作导入，不另选目标 ER、不因多个来源库映射同库而合并文件。只有文件内的数据库分别重新映射；已回收的原映射文件通过正常恢复入口以同 ID 恢复并替换。
 
-要跳过内容时，结束会话并重新选择明确范围，报告关联影响，不把部分完成称为全量成功。ABANDONED 只结束会话，不删除已生成的设计、物理表或元数据。未知写入须先在项目/操作锁内核对原事务回执，不能换幂等键绕过。管理员接管保留创建人及原事实，有接管人后仅接管人可续办。原包丢失可上传与冻结 manifest/contentDigest 完全一致的包恢复存储。RESTORE 已落库后若 Git 无法续办，可核对后明确停止同步并保留事实；不表示推送成功，也不回滚草稿。
+跳过使用 `skippedObjectKeys` 精确指定对象，文档与文件节点作为同一个文件动作处理，不写该正文或来源映射。必要原生依赖的拥有者须一并明确跳过或完成合法绑定；设计阶段的跳过决定冻结并传递到内容阶段，改变选择时重做尚未接受的计划。报告列出实际范围、跳过项和关联影响，不把部分完成称为全量成功。忽略只适用于明确允许保留的运行风险，不能忽略越权、损坏包或无法确定的原生身份。
+
+ABANDONED 只结束会话，不删除已生成的设计、物理表或元数据。未知写入须先在项目/操作锁内核对原事务回执，不能换幂等键绕过；超时不能直接推断未提交。管理员接管保留创建人及原事实，有接管人后仅接管人可续办。原包丢失可上传与冻结 manifest/contentDigest 完全一致的包恢复存储。RESTORE 已落库后若 Git 无法续办，可核对后明确停止同步并保留事实；不表示推送成功，也不回滚草稿。可用动作按服务端状态给出，不能仅显示同一句错误或提供必然再次失败的按钮作为处理出口。
 
 交换导入只接收元数据语义的表结构；含 TableStruct 草稿或 ER 草稿/物理来源的 Git 开发归档必须改从“导出内容”生成交换包，不能借通用上传绕过设计、DDL、元数据核验阶段。
 
 ## 跨项目导入的独立职责
 
-跨项目导入才分配 typed 主键与转换声明引用；同来源 Git 读取不改主键。映射使用目标真实租户/项目身份、sourceProjectIdentity、kind、portableKey，并核对完整 sourceKey/targetKey tuple。页/API/模块同一个标量值仍为不同身份；路径、名称、sourceId 和 workspace archiveSources 不作为查找回退。
+跨项目导入才分配 typed 主键与转换声明引用；同来源 Git 读取不改主键。映射使用目标真实租户/项目身份、sourceProjectIdentity、kind、portableKey，并核对完整 sourceKey/targetKey tuple。页面/API/模块即使具有相同标量值，仍是不同类型的身份。先核对可信 typed 映射；没有映射时，按实际目标租户与项目内的原生 sourceId 谱系唯一匹配，完整来源、目标 tuple 和并发证据仍须成立。路径、名称、无类型 ID 或 workspace archiveSources 不能替代身份核验；具体分配与谱系规则见[引用映射合同](reference-mapping.md)。
 
 同包导入 B/C 分别规划并产生独立目标键。相同来源重复导入同一目标复用可信映射；同内容复用，变化默认冲突，只有明确确认本次所选已导入对象更新才写入。导入始终追加合并，保留目标 ApplicationInfo、运行设置、workspace 容器、未选对象/配置/tombstone 与无关映射，不执行全项目覆盖或自动发布。
 
-转换只修改矩阵声明的结构引用及原生主键，不全文替换 UUID、不递归猜测任意 ID 字段。局部代码、普通正文、脚本和表达式保留。合法动态引用在采集时 WARN 并保留原文；跨项目预检明示人工处理并阻断，不把动态文本当作静态目标证明。
+转换只修改矩阵声明的结构引用及原生主键，不全文替换 UUID、不递归猜测任意 ID 字段。局部代码、普通正文、脚本和表达式保留。无法自动重写且仅在运行时解析的引用保留原值并报告，不一律阻断；报告不能声称这些引用已获得真实目标证明。属于原生归属、权限主体、实际表资源和文件配对的引用仍须合法，无法生成合法目标正文时明确显示具体字段及可处理原因。
 
 目标绑定核对真实租户/项目/模块/资源归属、键容量、回收状态和 R/W 授权。流程调用参数中的版本不作来源或目标可运行性门禁；导入保持该值，只提醒开发人员目标缺少对应版本时运行会失败。表结构使用持久导入会话：逐个映射全部来源数据库，元数据投影为目标 TableStruct 和 tableDesign 文档；用户通过正常表设计流程预览并发布 DDL、同步元数据后，再验证物理表与正式元数据并绑定真实 tableId。仅存在同名 metadata 不足以通过。导入端不执行 DDL、不伪造正式 metadata。外部设计附件只做授权引用证明，不拷贝文件、运行附件、用户或实例身份。
 
 预检不写映射。最终领域写入、workspace 增量、映射、revision/generation 与回执在同一平台库事务提交；执行前重核冻结目标证明。Git/文件系统不属于数据库回滚，不能宣称跨系统原子性。
 
-## 仍活跃的编辑器契约与测试
+## 编辑器契约与验证入口
 
-前端 Gateway 的 `backendDraftToGatewayDocument` / `gatewayDocumentToBackendFlow` 和流程的 `backendFormatToFlowDocument` / `flowDocumentToBackendFormat` 用于正常画布编辑、保存及原生正文转换。以下仍有实际调用，保留并随当前编辑合同更新：
+前端 Gateway 的 `backendDraftToGatewayDocument` / `gatewayDocumentToBackendFlow` 和流程的 `backendFormatToFlowDocument` / `flowDocumentToBackendFormat` 用于正常画布编辑、保存及原生正文转换。以下合同与夹具随当前编辑行为同步更新：
 
 - `locode-platform-core/src/test/resources/workspace/gateway-codec.json` → `locode-www/packages/editor-plugins/gateway/src/gateway-archive-contract.test.ts`。
 - `locode-platform-core/src/test/resources/workspace/workflow-codec.json` → `locode-www/packages/editor-plugins/workflow/src/flow-archive-contract.test.ts`。
@@ -84,4 +115,4 @@ ER 文件及其工作区节点按来源文件映射作为一个动作导入，�
 
 Gateway 声明表由 `locode-www/scripts/generate-workspace-gateway-contracts.ts` 从当前 schema/编辑器合同生成，不另建同内容资源副本。节点/operator 变更同步真实后端注册、Gateway contracts、fixtures 和 AI 描述，执行 `pnpm dde:operators:check`。
 
-在 `locode-www` 根可运行定向测试：`pnpm --filter @shenbi/editor-plugin-gateway test src/gateway-archive-contract.test.ts`、`pnpm --filter @shenbi/editor-plugin-workflow test src/flow-archive-contract.test.ts`。项目原生包由 `ProjectSnapshotManagerTest`、`ProjectSnapshotDatabaseLoaderTest`、`ProjectArchiveIOTest` 等验证；目标 typed 证明、映射和完整事务另有测试。编辑 fixture 或 schema 检查通过不代表真实 TestDB OA、跨项目导入或发布验收通过；执行结果见 [版本实施进度](testing.md)。
+项目原生包由 `ProjectSnapshotManagerTest`、`ProjectSnapshotDatabaseLoaderTest`、`ProjectArchiveIOTest` 等验证；目标身份、映射和完整事务需要独立验证。编辑夹具或 schema 检查只能证明相应合同，不能替代真实环境的跨项目导入、Git 发布和恢复验收。运行命令、验证层次及验收方法统一见[测试指南](testing.md)，各次执行结果保存在 `../process/`。

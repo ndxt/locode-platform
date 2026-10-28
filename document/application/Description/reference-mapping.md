@@ -1,8 +1,8 @@
 # 工件领域与引用映射
 
-所属领域：application。现行合同；历史实施批次名称仅说明来源，未通过范围见本领域backlog。
+所属领域：application。本文维护现行规范与使用说明；验证方法见[测试指南](testing.md)，阶段性审计与实施记录见[合同评审过程记录](../process/version-contract-review-notes.md)。过程记录不作为当前规范或验收结论。
 
-本文件冻结项目版本包的领域边界与 ReferenceAdapter 核对依据，配合 [整改方案](version-exchange-remediation-plan.md)、[归档格式](archive-format.md) 和 [测试合同](testing.md) 使用。2026-10-28 按来源采集、分阶段模块导入、流程运行参数与本体辅助资料边界更新。本矩阵不是实际 OA 对象创建、导入事务、DDL 或远端 Git 验收证据。
+本文件维护项目版本包的领域边界与 ReferenceAdapter 核对依据，配合[版本与内容交换说明](workspace-exchange.md)、[归档格式](archive-format.md)和[测试指南](testing.md)使用。矩阵定义采集与写入规则，不代表真实业务对象、导入事务、DDL 或远端 Git 已完成验收。
 
 文中“已确认”表示当前源码直接表达的实体字段或读写规则；“合同”表示本期约定的行为；“待实测”表示现有源码不足以证明全部真实数据形态，后续必须补样例和断言。源码定位以文末 E 编号为准，不能把 ReferenceAdapter 建议名称理解为已经实现的生产类。
 
@@ -10,13 +10,13 @@
 
 包内 typed objectKey 为 `{kind, portableKey}`，跨包来源查找再加入 `sourceProjectIdentity`。同一稳定对象在 `objects` 中只有一项，`definitions[]` 表达归档实际具有的 `DRAFT`、`PUBLISHED`、`CURRENT`、`FORMAL_BASELINE`；存储格式可以表达多定义，不能据此为一次来源采集混入其它状态或精确历史版本；每个定义的 `locations[]` 通过 `path`、可选 `pointer` 和 `role` 定位。正文状态不是另造对象身份的理由。资源引用必须另带类型、真实租户和授权绑定信息，不能共用一个无类型的旧 ID 字典。
 
-以下 kind 为本矩阵的具体建议，最终以 S01 包 schema 的枚举为准；新增名称不表示已有同名类。`sourceKey` 保留真实完整来源主键字段及原值；不拼路径、名称或定义版本作为稳定身份。标量真实稳定主键不超过128字符且不以保留前缀 `sha256:` 开头时，portableKey 使用原值。复合键、合法长度超过128的标量，以及原值以 `sha256:` 开头的标量，统一对紧凑、递归键排序、UTF-8 的规范JSON `{kind,sourceKey}` 计算SHA256，portableKey 为 `sha256:<64位小写hex>`，共71字符。复合tuple不直接串接或截断；读取器重算摘要，映射命中仍须比对完整sourceKey原tuple。
+以下 kind 以当前包 schema 的枚举为准；adapter 名称用于表达职责，不表示已有同名生产类。`sourceKey` 保留真实完整来源主键字段及原值；不拼路径、名称或定义版本作为稳定身份。标量真实稳定主键不超过128字符且不以保留前缀 `sha256:` 开头时，portableKey 使用原值。复合键、合法长度超过128的标量，以及原值以 `sha256:` 开头的标量，统一对紧凑、递归键排序、UTF-8 的规范JSON `{kind,sourceKey}` 计算SHA256，portableKey 为 `sha256:<64位小写hex>`，共71字符。复合tuple不直接串接或截断；读取器重算摘要，映射命中仍须比对完整sourceKey原tuple。
 
 128只是portableKey映射容器上界，不能缩小真实领域ID合同。实际流程模块上下文及i18n复合键可能超过128；workspace标量标识的现有合法上界为160（E35），合法长值仍完整保留在sourceKey。目标真实主键字段完整保存在同一映射记录的 `targetKeyJson`，来源完整字段保存为sourceKey对应JSON，供命中核对；摘要不能被当作目标原生主键，局部业务代码也不因长得像UUID就替换。
 
 | 身份层 | 合同 | 已确认依据 |
 | --- | --- | --- |
-| 来源对象身份 | 持久 `sourceProjectIdentity + kind + portableKey`；不同来源恰好具有相同原主键仍保留各自 typed 身份，真实同 SOURCE_ID 可另证明共同 lineage | S01审计的旧family/sourceId算法已随v1入口移除；本次原生sourceId定位与typed映射共同核对，不恢复旧格式查询 |
+| 来源对象身份 | 持久 `sourceProjectIdentity + kind + portableKey`；不同来源恰好具有相同原主键仍保留各自 typed 身份，真实同 SOURCE_ID 可另证明共同 lineage | 原生sourceId定位与typed映射共同核对，不使用旧格式查询 |
 | 项目数据库键 | 同项目 Git 恢复保留合法原 ID；跨项目适用对象先按目标租户/项目内 sourceId 唯一匹配复用，否则原 ID 全库空闲时保留、占用时新分配 | 原生module/page/api/flow保留来源sourceId；可信映射、目标归属、完整tuple与摘要CAS仍必需，不以来源文件或路径猜配对 |
 | 文件节点键 | workspace `id` 与领域 `remoteId` 分别建立映射；路径/名称不作身份 | E02、E03 |
 | 通用模块 | 源通用模块固定映射到目标应用唯一 `MODULE_TYPE='C'` 记录的真实 moduleId；缺失或多条时阻断，不随机分配、不删除 | E06 的新应用初始化生成确定性 32 字符 ID；读取使用已存 C 身份，不以新生成公式校验或替换它 |
@@ -48,7 +48,7 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | React 页面 / page | 同一页面身份；实际`pageDefinition`或`appPageDefinition`的config.source和可选modules源码，fileType=react-page，E08 | 原生页面行及真实定义字段，source/modules保留原位置，无额外元数据字段 | 对应正式页面原生行的源码与定义 | 保留source/modules原字符串，不对子串做ID替换；结构化绑定由page adapter处理。默认采集只提取静态路径，动态表达式原文保留；跨项目导入仅记录无法自动重写的路径事实 |
 | 接口 / api | `OptApiDraft` / `OptApiInfo` 的 optApiId/moduleId/applicationId/topUnit/dataOptDescJson/schemaProps/extProps/routeUrl/taskType/taskCron/deleted/sourceId，E09 | Git DRAFT 和 CURRENT 都只取未删除草稿；无草稿不回退正式接口 | 只取正式 OptApiInfo，不回取草稿 | 两类来源均写 OptApiDraft，不发布/运行接口；设计调度配置保留，lastRunTime/nextRunTime 运行回执排除 |
 | 流程 / flow | `FlowInfo(flowCode,flowVersion)`、flowState/flowJsonDesc/moduleId/topUnit/applicationId/firstNodeId/expireCallApi；`NodeInfo`、`FlowTransition`，E10、E11 | Git DRAFT 和 CURRENT 只取未删除版本 0；无 0 不回退正版本，不为其它工件引用补历史版本 | 每个 flowCode 最大未删除版本，包括仅有的 0；保留原 flowState/firstNode，0 保持真实 DRAFT 身份，不重复领域运行就绪校验 | 两类来源均写版本 0 和开发图；不自动发布、不写实例。接口启动时 optParams.flowVersion 留空或为 0 取最新，显式正版本原样保留并按其运行；交换只绑定 flowCode，不验证目标版本是否存在。预检可非阻断提示运行前需正常发布；既有实例仍固定其实际版本 |
-| 流程模块上下文 / flow-role、flow-organize、flow-stage、flow-variable | `FlowRoleDefine(moduleId,roleCode,formulaCode)`；`FlowOrganizeDefine(moduleId,roleCode)`；`FlowStageDefine(moduleId,stageCode,expireCallApi)`；`FlowVariableDefine(moduleId,varName,defaultValue)`，E12 | 全部项目及通用模块定义 | 当前配置 CURRENT | 仅增量写所选条目；复合键重建、局部代码保留；模块绑定后同局部代码不同定义冲突。追加禁止调用旧 `importFlowContextDefines` 的 delete-all，E04 |
+| 流程模块上下文 / flow-role、flow-organize、flow-stage、flow-variable | `FlowRoleDefine(moduleId,roleCode,formulaCode)`；`FlowOrganizeDefine(moduleId,roleCode)`；`FlowStageDefine(moduleId,stageCode,expireCallApi)`；`FlowVariableDefine(moduleId,varName,defaultValue)`，E12 | 全部项目及通用模块定义 | 当前配置 CURRENT | 仅增量写所选条目；复合键重建、局部代码保留；模块绑定后同局部代码不同定义冲突。追加不清空未选流程上下文，E04 |
 | 表设计 / table | `TableStruct.tableId/serviceId/metadataJson/tableName/tableType/viewSql/publishStatus/sourceId`，全局服务共享草稿，无 applicationId/topUnit，E13 | Git DRAFT 保存项目明确引用的原草稿和原 ER，资源授权/共享保护保留；CURRENT 不导出 TableStruct 或 ER 中有结构权威的草稿快照 | 不取 TableStruct，只取明确范围元数据 | 模块会话将来源元数据转换为真实目标共享 TableStruct 与 tableDesign；保存设计不写正式 metadata、不执行 DDL。用户正常 Diff/SQL/发布后再核验绑定。Git 恢复仍保留共享服务和原键保护，不能绕过授权 |
 | 表正式定义 / table | `MetaTable.tableId/serviceId/tableName/columns/relations/parents`；`MetaColumn(tableId,columnName)`，E14 | Git DRAFT 可保留只读 FORMAL_BASELINE；CURRENT 结构只取显式 ER/API/本体引用的元数据 | 同一明确范围的 FORMAL_BASELINE，不扫描关联数据库全表 | 来源元数据先转设计，正常发布后重读物理结构并同步/核对目标元数据，最终绑定真实目标 metadataId；不能随机分配正式 ID 或用 draftId 代替，不在模块导入写 MetaTable/Column |
 | 关系 / relation | `MetaRelation.relationId/parentTableId/childTableId/relationDetail`，E15 | Git 保留原 ER；CURRENT 仅采明确关系元数据，ER 投影为规范 graph.relations[].data 的展示/结构声明 | 明确范围正式 MetaRelation | 关系明细进入可编辑设计，不预填目标 metadataRelationId；正常领域发布后核验真实关系再 REUSE。跨目标库不能假造外键，需改映射或明确排除其依赖范围；relationDetail 的字段名不随机重编 |
@@ -74,34 +74,31 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | --- | --- | --- |
 | ApplicationReferenceAdapter：`$.applicationId`、`$.topUnit` | 执行上下文固定为真实目标，不相信包归属；应用主体导入不更新 | 已确认字段E05，处理为合同 |
 | ApplicationReferenceAdapter：`$.appSetUp.pageCode`、`$.appSetUp.loginPage.id`、`$.appSetUp.frameworkPage.id` | 当前配置中的page引用；loginPage/frameworkPage使用`{source:'builtin'或'platform',id}`对象，仅source=platform的静态id提取和映射，builtin稳定ID不产生页面依赖。缺失/null/空字符串表示未配置，运行端采用内置默认；旧字符串原样保存和同项目恢复，默认提取不发字段值诊断。PARTIAL描述容器不携带appSetUp；追加导入保留目标运行配置，即使来源为FULL也不覆写目标登录页、框架页或业务入口 | E36的应用入口与settings实际生产/消费；共享提取器只处理明确路径及来源类别 |
-| ApplicationReferenceAdapter：`$.logoFileId` | EXTERNAL_FILE typed引用；保留来源描述字段，不读取文件记录/附件字节，跨项目绑定须由实际文件权限证明 | E05及S03应用白名单；S07实际proof，不能用包内声明代替目标证据 |
+| ApplicationReferenceAdapter：`$.logoFileId` | EXTERNAL_FILE typed引用；保留来源描述字段，不读取文件记录/附件字节，跨项目绑定须由实际文件权限证明 | E05及应用字段白名单；实际目标权限证明不能由包内声明代替 |
 | ModuleReferenceAdapter：`$.preModuleId`、`$.pageCode` | preModuleId等于同一原生行applicationId时表示应用根，导出不构造实体module依赖，导入固定为目标applicationId；其它值仍绑定实际module。pageCode绑定page；moduleConfig只能按已声明形态细分 | 字段已确认E06；菜单创建实际以applicationId表示根，不要求存在同ID的ModuleInfo |
 | DocumentReferenceAdapter：`$.moduleId` | 值等于同一原生文档applicationId时表示应用根上下文，导出不构造实体module依赖，导入固定为目标applicationId；其它非空值仍绑定真实module，COMMON仍映射目标唯一通用模块。实际文档根归属由applicationId证明，显式外应用/租户仍拒绝；不按显示名、字符串子串或运行变量猜根 | ApplicationDocument归属字段及应用级文档实际保存；应用根识别只用于明确声明的持久模块上下文路径，不递归猜任意同名字段 |
 | PageReferenceAdapter：`$.moduleId`、`$.applicationId`、`$.topUnit`、`$.pageDefinition.moduleId`、`$.appPageDefinition.moduleId`、`$.dataStructure.moduleId` | 顶层及页面定义/数据结构顶层moduleId绑定真实module；等于原生行applicationId的模块上下文视作应用根，固定为目标applicationId，不构造假module依赖。applicationId/topUnit使用真实目标；嵌套普通组件配置同名字段不推断为模块 | 已确认E07及实际原生页面定义 |
 | PageReferenceAdapter：`pageDefinition/appPageDefinition/dataStructure`中的导航、action、fetch、绑定 | 必须由页面schema/组件contract提供准确路径与discriminator；不能因为字段叫pageId/apiId就通改 | **待实测/冻结路径**；E01仅是现有全局字段名实现，不能作为完整page契约 |
-| PageReferenceAdapter：菜单对象`refId`＋`type`；`sourceKey`的`file/schema/action/fetch:<fileId>[:suffix]` | type=file→文件、application→应用、menu→模块；sourceKey仅映射对应file段 | E01:43～55确认旧实现语法；真实页面所在位置及文件段究竟nodeId/remoteId须T01/现有fixtures确认，未确认前不扩大匹配 |
+| PageReferenceAdapter：菜单对象`refId`＋`type`；`sourceKey`的`file/schema/action/fetch:<fileId>[:suffix]` | type=file→文件、application→应用、menu→模块；sourceKey仅映射对应file段 | E01:43～55确认旧实现语法；真实页面所在位置及文件段究竟nodeId/remoteId须真实保存样例及现有fixtures确认，未确认前不扩大匹配 |
 | GatewayReferenceAdapter：`$.schemaProps.gatewayEditorDocument.id`、`$.schemaProps.gatewayEditorDocument.meta.moduleId` | 文档id声明为自身optApiId，复用自身api绑定；meta.moduleId绑定真实module。顶层api.moduleId及该meta路径等于原生applicationId时视作应用根，固定为目标applicationId。节点局部id、普通config.id、SQL/脚本/表达式不按文本替换 | E03:241～243、E27:35～42、126～129及GatewayDocumentSchema实际持久形态 |
 | GatewayReferenceAdapter：`$.dataOptDescJson.nodes[*].callParams.optApiId`，仅调用API节点；编辑器`$.nodes[kind=call-module].config.optApiId` | api；循环调用允许先分配全部ID后转换 | E27:79～93确认config→callParams；E28:call-module第5～6行确认字段，后端type由contract映射，不能只凭字符串label |
 | GatewayReferenceAdapter：query/update 等数据库节点 `callParams.tableId`；编辑器 `nodes[kind=query/update].config.tableId` | 必须绑定会话中经物理读回、元数据核验和真实服务授权证明的目标 metadataTableId。结构准备期间冻结 API/本体等待解析内容；draftId 不能替代 metadataId。包外表也只能真实 EXISTING 绑定 | E28；E38。来源元数据先转 tableDesign/共享草稿，正常发布后再完成引用转换，模块导入不执行 DDL |
 | GatewayReferenceAdapter：dictionary节点`callParams.catalog` / `nodes[kind=dictionary].config.catalog` | catalog；静态字符串可绑定转换，运行包装保留原文，导入对无法自动重写的引用路径给迁移诊断；不解包constant/function/expression | E28:dictionary第5～10行及共享OptNodeParamUtil运行包装判定 |
 | GatewayReferenceAdapter：create-flow 节点 callParams.flowCode / nodes[kind=create-flow].config.flowCode | 仅 flow 身份和明确模块归属形成 typed 引用。optParams.flowVersion（普通 map 或 list-as-map）原值保留：空/0 运行取最新，显式版本按指定运行；导入导出不验证版本匹配、不生成精确版本依赖、不自动改成 0。导入预检有显式版本时给一次非阻断提示，正常发布后再验证业务可运行性；workTeam/flowOrganize 局部键不导入用户行 | E28:create-flow；E27 的后端与编辑器双位置。已有运行实例继续使用实例固化版本，不能随应用导入改成最新 |
 | GatewayReferenceAdapter：`task-list` / `flow-query` 的 `queryParams.flowCode`，后端对应 `taskList` / `flowQuery` | flow；仅此可选过滤字段形成引用，无flowVersion定义版本依赖。普通map与list-as-map可提取实际生效的静态字符串；同key取最后项且template优先。缺省/null/空过滤、运行整map包装和动态flowCode原文保留。默认采集不发参数诊断，导入独立标记不能自动重写的路径；其余查询值、表达式和图内局部ID不推断为引用 | 真实TaskListOperation/FlowQueryOperation、OptNodeParamUtil与查询DTO/DAO的FLOW_CODE过滤合同；共享静态判定不解释表达式合法性，variable-template/json-string-template等真实运行包装不解包，constant/function/expression不作为运行包装 |
-| GatewayReferenceAdapter：check规则列表ruleId、user/unit-filter的formulaCode、job.upstreamDeps | rule/formula/api；按对应contract路径和值类型处理 | 字段存在可定向核对E28目录；每种实际形态列入S07，不能当已完整实测 |
-| FlowReferenceAdapter：$.moduleId、$.expireCallApi；节点 expireCallApi、subFlowCode | module/api/flow 身份引用；当前 NodeInfo 无 subFlowVersion，子流程启动由引擎选择最新正式版本，不猜造精确子版本约束 | E10；FlowExecutionServiceImpl 创建子流程取 getLastVersion，已有子实例保持其固化版本 |
-| FlowReferenceAdapter：$.moduleId、$.expireCallApi；节点 expireCallApi、subFlowCode | module/api/flow 身份引用；当前 NodeInfo 无 subFlowVersion，子流程启动由引擎选择最新正式版本，不猜造精确子版本约束 | E10；FlowExecutionServiceImpl 创建子流程取 getLastVersion，已有子实例保持其固化版本 |
-| FlowReferenceAdapter：$.moduleId、$.expireCallApi；节点 expireCallApi、subFlowCode | module/api/flow 身份引用；当前 NodeInfo 无 subFlowVersion，子流程启动由引擎选择最新正式版本，不猜造精确子版本约束 | E10；FlowExecutionServiceImpl 创建子流程取 getLastVersion，已有子实例保持其固化版本 |
+| GatewayReferenceAdapter：check规则列表ruleId、user/unit-filter的formulaCode、job.upstreamDeps | rule/formula/api；按对应contract路径和值类型处理 | 字段存在可定向核对E28目录；每种实际形态须有对应验证，不能据字段存在推断完整实测 |
 | FlowReferenceAdapter：$.moduleId、$.expireCallApi；节点 expireCallApi、subFlowCode | module/api/flow 身份引用；当前 NodeInfo 无 subFlowVersion，子流程启动由引擎选择最新正式版本，不猜造精确子版本约束 | E10；FlowExecutionServiceImpl 创建子流程取 getLastVersion，已有子实例保持其固化版本 |
 | FlowContextReferenceAdapter：`flowRoles[*].moduleId/formulaCode`、其他三个数组moduleId、`flowStages[*].expireCallApi` | module/formula/api；roleCode/stageCode/varName按模块局部scope保留 | E12、E04；流程NodeInfo.roleCode按roleType判定上下文或外部角色，**具体枚举待实测** |
 | TableReferenceAdapter：`$.serviceId`、`$.metadataJson.columns[*].checkRuleId`、`referenceType/referenceData` | service/rule；referenceData须由referenceType判别，不能总当catalog | E13/E14；枚举和动态形态待真实样例，E01的referenceData→catalog不是完整合同 |
 | TableReferenceAdapter：ER `tables[*].sources.draft.id`、`sources.metadata.id`；`graph.relations[*].data.metadataRelationId` 及明确原生关系字段 | Git 原文分层保留；交换 ER 只保留实际 metadata 结构和布局，不带有结构权威的 draft/physical 缓存。目标设计使用真实 draftId；正式绑定只用读回 metadataId/metadataRelationId，关系两端须经证明 | E14、E15、E37、E38；画布 nodeId 与原生表 ID 分开，禁止按表名猜身份 |
-| TableReferenceAdapter：`relationDetail.{parentColumn}`及值childColumn | 两边是物理/字段业务名称，不重编ID；物理表重命名不在一期 | E15、E14的TableDesignJsonUtils关系转换 |
+| TableReferenceAdapter：`relationDetail.{parentColumn}`及值childColumn | 两边是物理/字段业务名称，不重编ID；模块导入不执行物理表重命名 | E15、E14的TableDesignJsonUtils关系转换 |
 | RoleReferenceAdapter：`$.roleCode`、RolePower`$.optApiId/$.powerType/$.optScopeCodes` | role；A→api、M→module；scope逗号列表逐项data-scope，null/空/all保留；M必须null | **已确认**E22/E23，不能复用E01中optApiId总映射api的规则 |
 | DataScopeReferenceAdapter：`$.moduleId`、filterCondition | module；filterCondition按SQL片段及已声明上下文占位符处理，表/字段名和普通业务常量保留 | E23的OptDataScope:35～36确认基本语法；扩展机构/权限表达式内动态平台引用待实测 |
 | OntologyReferenceAdapter：docContent / definitionJson 全部辅助 JSON | 完整保留原文结构与字段，包括不完整 source、implementation、version、角色、需求追溯和附件样式记账；不提取 required 应用依赖、不做完整性门禁、不重写 JSON 内业务引用。外层 docId/applicationId/moduleId、租户权限、格式与包字节完整性仍严格核验 | E21、E27；辅助资料不授予任何真实业务对象或资源权限 |
 | DocumentReferenceAdapter：`$.moduleId`、`$.applicationId`、docContent | plan/requirement保留Markdown字符串；其它docContent归档为JSON值，导入按ontology/tableDesign专门adapter处理并序列化写回数据库；Markdown代码/URL不盲替换 | E08/E16 |
 | WorkspaceReferenceAdapter：`.locode/workspace-nodes.json[*].id/parentId/remoteId`、FULL原Document的tombstones | 节点与领域ID分别映射；PARTIAL只保留所需节点和结构祖先，导入不执行来源tombstone删除；FULL历史正文允许原archiveSources存在，apply不执行或迁入该旧映射 | E02/E03；可信作用域归新来源映射合同 |
 | ResourceBindingReferenceAdapter：resourceId＋resourceType、associationType/asDefault | 类型1/2/3/4分别service/catalog/rule/formula，真实目标授权；R/W不提升 | **已确认**E25；E01把resourceId总映射service不能直接复用 |
-| DictionaryReferenceAdapter：catalogCode、dataCode、parentCode | 映射类别，保留条目局部代码和树；一期目标共享资源只读绑定 | E17 |
+| DictionaryReferenceAdapter：catalogCode、dataCode、parentCode | 映射类别，保留条目局部代码和树；以来源覆盖明确绑定且有修改权限的目标字典，校验共享影响与并发摘要 | E17 |
 | I18nReferenceAdapter：applicationId、msgKey/msgValue | applicationId固定目标；msgKey/msgValue保持，不把消息文案内UUID当引用；必要消息键按声明页面绑定收集 | E24；页面实际消息键路径待实测 |
 
 默认 `extract` 只记录已声明静态引用，正向闭包只能加入所选来源已有的对象，不得混入其它定义/版本：选择类别页面时纳入它使用的API/表/资源，不因申请页面也使用该API就反向纳入申请页面。不发dynamic/unknown/required/value语法诊断，不执行或校验表达式。Git保存/恢复/正式版本标记不以引用完整性判断是否合法。跨项目导入独立使用`extractForImport`，仅对无法自动重写的引用路径记录`import.reference.path_unresolved`迁移事实；普通正文中出现旧ID是合法负例。没有绑定的必要正式表或外部资源不能仅改ID后显示成功。
@@ -114,68 +111,32 @@ SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、�
 | --- | --- | --- |
 | 用户、机构、成员、UserRole | 不作为包objects/definitions或附件写入；恢复删角色遇UserRole引用阻断，既有分配主键和值不变 | UserRole实体E32；旧RolePowerManagerImpl.deleteRole会删UserRole，E22，禁止直接调用 |
 | FlowInstance、NodeInstance、FlowWorkTeam及运行变量/阶段/机构 | 不导出实例ID、任务状态、人员分配及运行行；恢复/导入不改既有行；definitions中的Flow*Define是设计，不能以类名前缀混淆 | E33区分Define与运行PO |
-| FileFolderInfo、文件记录与附件字节 | 不打进ZIP、不复制到目标文件服务；设计中外部file引用保留诊断/绑定。workspace文件节点不是附件FileInfo行 | E34、旧ApplicationVersionManagerImpl:300～329已有附件通道，必须移除本期入口 |
-| 业务服务中的类别/申请等业务行 | 包只有结构/允许定义，不含SELECT导出的业务行；版本操作前后业务主键、类别、状态、实例关联和值不变 | OA准备B0后先完成业务提交/审批，再建立基线；正常业务增量单列 |
+| FileFolderInfo、文件记录与附件字节 | 不打进ZIP、不复制到目标文件服务；设计中外部file引用保留诊断/绑定。workspace文件节点不是附件FileInfo行 | E34；归档采集和写入不调用附件通道 |
+| 业务服务中的类别/申请等业务行 | 包只有结构/允许定义，不含SELECT导出的业务行；版本操作前后业务主键、类别、状态、实例关联和值不变 | 实际验收先完成业务提交/审批并建立基线，正常业务增量单列 |
 | 真实物理表/索引/约束 | Git 保存/恢复及模块 design/content 写入的 DDL 调用为 0，不能把来源 baseline 写成目标 MetaTable；会话等待阶段的用户正常结构发布是独立明确动作，有原 attemptId 和实际读回证据 | E13、E14、E38、E39；DDL 副作用不随放弃会话回滚，最终绑定以真实元数据为准 |
 | API运行进度、调度执行记录、缓存、outbox | API真实lastRunTime/nextRunTime、JobRun/流程实例回执不归档；设计taskType/taskCron保留。FULL原workspace正文中控制字段仅作历史冻结，apply不执行或复制来源保存队列/回执 | E09；版本操作持久记录/来源映射属于控制数据，不递归入项目包 |
-| secret、运行身份 | Token、密码、带凭据URL/extProps、Git本地路径不得入包；审计用户仅作来源说明，不创建用户；imGroupId/logo附件不据包重建运行关系 | E05/E26；允许字段白名单与真实配置样例需S02/S03核对 |
+| secret、运行身份 | Token、密码、带凭据URL/extProps、Git本地路径不得入包；审计用户仅作来源说明，不创建用户；imGroupId/logo附件不据包重建运行关系 | E05/E26；允许字段白名单须与真实配置样例核对 |
 
-不变断言同时比对行数和关键字段，不能仅统计行数。正常登录、审计及本次操作回执可有预期增量，不能将其当成“版本内容全部属于第5类而禁止记录”。本期没有运行态完整回滚承诺。
+不变断言同时比对行数和关键字段，不能仅统计行数。正常登录、审计及本次操作回执可有预期增量，不能将其当成“版本内容全部属于第5类而禁止记录”。版本操作不提供运行态完整回滚。
 
-## 当前 S01 fixture 与 S03/S07 扩充验收目标
+## 引用适配验证入口
 
-当前已落盘的是 [project-version-v2测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 中FULL/PARTIAL两份规范化最小fixture及命令/预期向量，它们不是TestDB对象，也不是完整实际数据库采集证据。当前schema/契约脚本实际检查范围以该README及根代理记录的真实结果为准，不能从下面清单推断每条已创建或已校验。
-
-下表明确是 **S03/S07扩充领域验收目标**，供实际原生采集器和ReferenceAdapter实现时补齐。它不表示S01已覆盖adapter、领域发布、DB事务、性能或远端Git。真实OA仍按T01执行，恰好三页面、六组接口、两表、一步人工审批；特殊工件由文件fixtures补充。
-
-扩充时使用同一组平台 native rows 分别按 Git DRAFT、CURRENT、RELEASE purpose 采集，再从冻结交换包派生 PARTIAL；不能用 mixed-format 存储向量证明 live 来源选择。再补B/C目标映射与少量单因素非法变体，避免维护互不相关的大批正文。源tuple变体同时覆盖复合字段超过128、合法长标量及原值以sha256:开头的场景，断言完整sourceKey/targetKeyJson和命中比对，不靠截短字段通过校验。
-
-| S03/S07建议扩充对象清单 | 后续必须补齐的内容与断言，非当前完成清单 |
-| --- | --- |
-| application一个；common和普通业务module各一个 | 不含真实tenant/secret；业务module的preModuleId/pageCode可选明确引用；common目标公式可验证，目录与module ID明显不同 |
-| 普通 page、React page、仅正式无草稿 page | 存储 mixed fixture 可表达两态；live Git DRAFT/CURRENT 仅有草稿主体，formal-only 明确未纳入；RELEASE 仅正式。React source/modules 中旧 ID 普通文本保持 |
-| api两个 | 正常API引用类别表和外目录公共API；两API相互调用形成最小循环，验证身份可预分配；dictionary节点用真实字段catalog，附静态字符串和不能自动迁移的运行包装变体 |
-| flow 一个 | 0/1/3 并存时 Git DRAFT/CURRENT 仅 0、RELEASE 仅 3；仅 0 时 RELEASE 保持 DRAFT/0。API 显式启动版本只保留原参数，不扩大源、不做导入版本匹配；节点/流转和局部代码按领域转换 |
-| 四种Flow*Define各一个 | 模块局部roleCode/organize角色/stageCode/varName包含重复局部字符串以证明类型隔离；formulaCode与expireCallApi有明确绑定 |
-| document：requirement、tableDesign各一个；workspace结构一份 | requirement含普通旧ID/URL负例；ER文档明确sources；FULL workspace保留空目录、原控制字段、一个tombstone且未带对应活动正文；PARTIAL不带完整树 |
-| table 两个、relation 一个 | Git 保留原表设计；交换只有显式元数据和布局，所有 N 库 descriptor 在 PARTIAL 不裁掉；metadata→真实设计→正常发布→物理/metadata 读回→真实绑定。多源同 target 的同名/关系冲突不自动合并 |
-| ontology辅助事实及草稿文档 | 含缺失 table/page/api/flow/role/requirement、非完整 scope、version 和任意记账扩展，验证不生成强制依赖且 JSON 完整保留；外层文档身份/模块/权限仍有效，正式辅助事实不充当导入候选 |
-| S项目role一个、A/M RolePower各一项、data-scope两个 | A逗号scope列表逐项映射；M.optApiId故意与API旧ID形似但映射module；另有null/空/all变体，M带scope为拒绝变体 |
-| service/catalog/rule/formula各一个、各自必要resource-binding | 只放非敏感定义；catalog含两条parentCode树；目标已有兼容绑定，R/W不提升；缺资源/错误类型/越权为非法变体 |
-| i18n条目两个 | 相同语义msgKey在不同应用不会串；msgValue保留旧ID文本；目标已有同键不同内容冲突，不靠改键解决 |
-| B、C映射与目标保留哨兵 | 同包各自targetId不同但typed引用闭合；B既有无关page/上下文/权限不在更新集合；分批PARTIAL复用共同依赖；源A/D相同旧ID不串对象 |
-
-存储拒绝变体覆盖：重复 objectKey/定义身份、未声明 path/pointer、空 SELECTED、错误引用类型、目录循环、秘密字段和来源 tuple 不符。PARTIAL 不能做 FULL Git 恢复；缺必要真实目标、M 权限带 scope、错误资源授权等由独立导入预检拒绝，不能当作来源包字节损坏。每个变体只改一个因素并断言明确诊断，不为了当前实现能读而保留旧格式回退。
-
-## 尚未闭合的字段与后续交接
-
-| 待核对项 | 必须取得的证据 | 对当前S01的影响 |
-| --- | --- | --- |
-| page/React内部导航、action、fetch、消息键、sourceKey真实位置 | 现有页面contracts＋现有fixtures＋T01实际保存正文；记录精确JSON路径/discriminator和值类型 | 不能写“全部页面引用已支持”；S03收集、S07适配前补齐 |
-| moduleConfig与appSetUp分类 | appSetUp的14个运行键已由ApplicationConfigurationFields/活动调用者确认，含loginPage、frameworkPage及pageCode，见E36；moduleConfig、mobile/optAgent其他扩展仍需producer/consumer证据 | Git FULL appSetUp完整JSONObject直接序列化，未知扩展、旧类型、空对象和null原样保留；顶层IM运行身份不进入包。内容交换/导入采用独立迁移合同；正式版本标记不重复字段值/类型校验。同项目Git恢复完整替换历史appSetUp，PARTIAL仅应用描述；追加导入保留目标配置 |
-| 草稿表/正式表身份配对及共享影响 | ER sources、TableStruct发布/恢复接口与真实服务metadata映射；共享项目权限 | 同名无证据不配对；formal目标只能真实绑定/待发布诊断 |
-| 流程运行版本、roleType/局部角色、D(C)调用 | 实际最小流程图、发布输出、静态路径和实例固化版本证据 | 不能把所有 roleCode 当系统角色；RELEASE 来源取最大未删除版本包括 0。启动参数可指定版本，但导入不核版本匹配；已有实例不重新选择最新 |
-| referenceType/referenceData、规则/表达式动态引用 | 真实列定义、规则contract和目标资源兼容证据 | 未能判定必需引用则阻断；不采用全文replaceAll |
-| ontology辅助输入与记账边界 | 实际保存的完整 JSON、平台文档权限及 Agent 读取方式 | 不以 projection/lifecycle/requirement 等资料引用或完整性约束应用；不直接导入正式 OntologyDependency 行 |
-| i18n msgValue编码 | I18nMessage API真实记录与页面消息键使用 | 没有语言字段就不臆造language复合主键，保留msgValue原值 |
-| scope实际字段长度 | OptDataScope:22/31标length=16，但:24使用UUID22生成；需核对现有平台SQL及真实DB列长度 | 不臆测现库已截断/已兼容；分配ID前核对，不能为绕过约束临时截短UUID |
-
-S01规范化fixture可冻结上述已确认实体边界与诊断规则，不能提前宣称S03全量采集、S07引用覆盖或S11追加事务完成。新增adapter的实现以最终schema枚举和路径注册表为唯一规则源，旧WorkspaceReferences只是替换对象之一。
+引用适配按实际原生字段和声明路径验证，存储格式检查、原生采集、引用转换与目标事务分别取得证据。夹具应覆盖长键和复合键、草稿/正式来源、循环引用、类型隔离、普通正文保留、多个目标独立映射及运行数据排除；具体验证方法见[测试指南](testing.md)。阶段性补证据目标与字段交接记录保存在[合同评审过程记录](../process/version-contract-review-notes.md)，不据此推断当前实现或验收状态。
 
 ## 源码证据定位
 
-路径均相对仓库根。定位是本次核对时的行号，后续改代码需同步维护。Java路径统一前缀 `locode-platform-core/src/main/java/net/locode/platform/`；下面链接直达真实文件。
+路径均相对仓库根。行号仅辅助定位，代码修改时应同步维护职责说明和链接。Java路径统一前缀 `locode-platform-core/src/main/java/net/locode/platform/`；下面链接直达真实文件。
 
 | 编号 | 文件与定位 |
 | --- | --- |
 | E01 | [application/utils/WorkspaceReferences.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/WorkspaceReferences.java)：12～27字段表，31～84递归转换；资源/RolePower/NodeInfo场景不能照此泛化 |
-| E02 | [application/utils/WorkspaceFilePaths.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/WorkspaceFilePaths.java)：paths按实际父子树校验；[application/service/impl/ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：原生BODY、nodes索引、PARTIAL单例排除。原WorkspaceArchive v1已在S03/S04移除 |
-| E03 | [application/service/impl/ProjectSnapshotDatabaseLoader.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)：load只读平台库；[ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：assemble选择与正向闭包。原WorkspaceVersionArtifacts v1已移除，不作为新合同依赖 |
-| E04 | S01审计的旧ExchangeManagerImpl包含整体应用写入、共享资源写入和流程上下文delete-all；定向检索已确认无活动controller调用，S08前已移除旧接口、实现与专用死测试，不作为新导入合同 |
+| E02 | [application/utils/WorkspaceFilePaths.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/WorkspaceFilePaths.java)：paths按实际父子树校验；[application/service/impl/ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：原生BODY、nodes索引、PARTIAL单例排除 |
+| E03 | [application/service/impl/ProjectSnapshotDatabaseLoader.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)：load只读平台库；[ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：assemble选择与正向闭包 |
+| E04 | [application/service/impl/ProjectImportDraftWriter.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectImportDraftWriter.java)：按选中定义写入流程角色、机构、阶段与变量；未选模块上下文保留 |
 | E05 | [application/po/ApplicationInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/po/ApplicationInfo.java)：21～85 |
 | E06 | [application/po/ModuleInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/po/ModuleInfo.java)：19～21通用模块，25～90字段 |
 | E07 | [page/po/PageDraft.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDraft.java)：20～84；[PageDefine.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDefine.java)：21～85 |
-| E08 | [page/po/PageDraft.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDraft.java)、[PageDefine.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDefine.java)：pageDefinition/appPageDefinition/dataStructure为原生JSONObject，数据库仍存JSON文本；[ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：原生序列化按对象展开后PrettyFormat，不拆React源码或modules，源码字符串原样保留。旧WorkspaceArtifactCodec不属于当前归档链 |
+| E08 | [page/po/PageDraft.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDraft.java)、[PageDefine.java](../../../locode-platform-core/src/main/java/net/locode/platform/page/po/PageDefine.java)：pageDefinition/appPageDefinition/dataStructure为原生JSONObject，数据库仍存JSON文本；[ProjectSnapshotManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotManagerImpl.java)：原生序列化按对象展开后PrettyFormat，不拆React源码或modules，源码字符串原样保留 |
 | E09 | [dde/po/OptApiDraft.java](../../../locode-platform-core/src/main/java/net/locode/platform/dde/po/OptApiDraft.java)：25～159；[OptApiInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/dde/po/OptApiInfo.java)：29～164 |
 | E10 | [workflow/po/FlowInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowInfo.java)：23～118；[NodeInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/NodeInfo.java)：16～36、111～155、263～265；[FlowTransition.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowTransition.java)：16～44 |
 | E11 | [workflow/service/FlowPublicationDigest.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/FlowPublicationDigest.java)：17～66；[service/impl/FlowDefineImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java)：263～296发布生成正式定义并标正常 |
@@ -194,19 +155,19 @@ S01规范化fixture可冻结上述已确认实体边界与诊断规则，不能�
 | E24 | [resource/po/I18nMessage.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/I18nMessage.java)：18～38；[resource/service/impl/I18nMessageManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/service/impl/I18nMessageManagerImpl.java)：28～49项目查询 |
 | E25 | [application/po/ApplicationResources.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/po/ApplicationResources.java)：22～54类型及R/W |
 | E26 | [resource/po/DataService.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataService.java)：32～76；[DataCheckRule.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/DataCheckRule.java)：23～71；[RoleFormula.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/po/RoleFormula.java)：21～57 |
-| E27 | [application/service/impl/ProjectSnapshotReferences.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotReferences.java)：api分支同时按原生dataOptDescJson及schemaProps.gatewayEditorDocument真实路径提取；[workspace/gateway-codec-contracts.json](../../../locode-platform-core/src/main/resources/workspace/gateway-codec-contracts.json)：声明节点kind/backendType与具体字段合同。旧WorkspaceGatewayCodec不属于Git读写链 |
-| E28 | [schema/contracts/gateway/nodes/call-module.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/call-module.ts)：5～6；[query.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/query.ts)：19～25；[update.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/update.ts)：25；[dictionary.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/dictionary.ts)：5～10；[create-flow.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/create-flow.ts)：11～49；同目录check.ts、user-filter.ts、unit-filter.ts须在S07逐项冻结 |
+| E27 | [application/service/impl/ProjectSnapshotReferences.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotReferences.java)：api分支同时按原生dataOptDescJson及schemaProps.gatewayEditorDocument真实路径提取；[workspace/gateway-codec-contracts.json](../../../locode-platform-core/src/main/resources/workspace/gateway-codec-contracts.json)：声明节点kind/backendType与具体字段合同 |
+| E28 | [schema/contracts/gateway/nodes/call-module.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/call-module.ts)：5～6；[query.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/query.ts)：19～25；[update.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/update.ts)：25；[dictionary.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/dictionary.ts)：5～10；[create-flow.ts](../../../locode-www/packages/schema/contracts/gateway/nodes/create-flow.ts)：11～49；同目录check.ts、user-filter.ts、unit-filter.ts定义相应节点字段 |
 | E29 | [workflow/service/utils/PageBindingSupport.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/utils/PageBindingSupport.java)：12～27、57～65 |
-| E30 | [application/service/impl/ProjectSnapshotReferences.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotReferences.java)：原生flowJsonDesc及nodeList/transList的已声明路径；[workflow/service/impl/FlowDefineImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java)：既有领域发布生成正式关系。旧WorkspaceFlowCodec不属于Git读写链 |
+| E30 | [application/service/impl/ProjectSnapshotReferences.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotReferences.java)：原生flowJsonDesc及nodeList/transList的已声明路径；[workflow/service/impl/FlowDefineImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/service/impl/FlowDefineImpl.java)：既有领域发布生成正式关系 |
 | E31 | [ontology/utils/OntologyDesignReview.java](../../../locode-platform-core/src/main/java/net/locode/platform/ontology/utils/OntologyDesignReview.java)：内容hash、完整修订及真实设计回执；[OntologyManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/ontology/service/impl/OntologyManagerImpl.java)：发布复用统一错误判定，无warning二次确认 |
 | E32 | [system/po/UserRole.java](../../../locode-platform-core/src/main/java/net/locode/platform/system/po/UserRole.java)：16～45 |
 | E33 | [workflow/po/FlowInstance.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowInstance.java)、[NodeInstance.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/NodeInstance.java)、[FlowWorkTeam.java](../../../locode-platform-core/src/main/java/net/locode/platform/workflow/po/FlowWorkTeam.java)、FlowVariable/FlowStage/FlowOrganize，与E12的Define实体区分 |
-| E34 | [file/po/FileFolderInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/file/po/FileFolderInfo.java)：17；原ApplicationVersionManagerImpl附件导出和正式表转草稿是S01审计对象，旧v1入口已移除。新loader不注入File/运行实例DAO，也不读业务数据库 |
+| E34 | [file/po/FileFolderInfo.java](../../../locode-platform-core/src/main/java/net/locode/platform/file/po/FileFolderInfo.java)：实体文件目录与 workspace 文件节点分离；[ProjectSnapshotDatabaseLoader.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectSnapshotDatabaseLoader.java)：不读取实体文件、运行实例或业务数据库 |
 | E35 | [application/service/impl/WorkspaceSyncManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/WorkspaceSyncManagerImpl.java)：613～614 validateIdentifier拒绝长度超过160的标识；634对nodeId调用该校验 |
-| E36 | [application/utils/ApplicationConfigurationFields.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ApplicationConfigurationFields.java)：RUNTIME_FIELDS为logLevel/loginPage/frameworkPage/pageCode/powerLimit/heartbeat/i18n/useCss/cssCode/useJs/jsCode/useRoute/routeCode/publicApiDoc共14键，PAGE_REF_FIELDS为loginPage/frameworkPage；appSetUp.i18n为应用语言选择字符串（zh_CN／zh_TW／en_US），不是启用国际化的Boolean；当前applications运行端继续使用用户全局locale，本次不新增应用语言消费行为；[applications/App.tsx](../../../locode-www/apps/applications/src/App.tsx)按显式路由、appSetUp.pageCode、可访问菜单确定业务页；[application-runtime.ts](../../../locode-www/packages/schema/types/application-runtime.ts)定义source/id对象及login-default/framework-default内置目录；[SettingsWorkbenchView.tsx](../../../locode-www/packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx)按来源分组，平台页面使用真实运行资源ID并独立保存pageCode。mobile/optAgent应用扩展仍需活动producer/consumer证据，不添加兼容别名 |
+| E36 | [application/utils/ApplicationConfigurationFields.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ApplicationConfigurationFields.java)：RUNTIME_FIELDS为logLevel/loginPage/frameworkPage/pageCode/powerLimit/heartbeat/i18n/useCss/cssCode/useJs/jsCode/useRoute/routeCode/publicApiDoc共14键，PAGE_REF_FIELDS为loginPage/frameworkPage；appSetUp.i18n为应用语言选择字符串（zh_CN／zh_TW／en_US），不是启用国际化的Boolean；applications运行端使用用户全局locale；[applications/App.tsx](../../../locode-www/apps/applications/src/App.tsx)按显式路由、appSetUp.pageCode、可访问菜单确定业务页；[application-runtime.ts](../../../locode-www/packages/schema/types/application-runtime.ts)定义source/id对象及login-default/framework-default内置目录；[SettingsWorkbenchView.tsx](../../../locode-www/packages/editor-plugins/app-settings/src/SettingsWorkbenchView.tsx)按来源分组，平台页面使用真实运行资源ID并独立保存pageCode。mobile/optAgent应用扩展仍需活动producer/consumer证据，不添加兼容别名 |
 
 | E37 | [ProjectSnapshotRequest.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/dto/ProjectSnapshotRequest.java)：DRAFT/CURRENT/RELEASE purpose；[ProjectExchangeTableDesign.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ProjectExchangeTableDesign.java)：元数据结构与布局投影；[ProjectArchiveDatabases.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ProjectArchiveDatabases.java)：只从冻结包服务定义读取完整库清单 |
 | E38 | [ProjectImportSessionManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectImportSessionManagerImpl.java)：固定来源、逐库映射、设计/核验/内容导入、接管与放弃；[ProjectMetadataDraftProjection.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/utils/ProjectMetadataDraftProjection.java)：元数据转真实设计；[ProjectImportReferenceManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectImportReferenceManagerImpl.java)：声明路径转换、运行引用原值保留及风险报告；[ProjectImportBindingVerifierImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ProjectImportBindingVerifierImpl.java)：真实归属与授权，不核验流程运行版本 |
 | E39 | [TableStructManagerImpl.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/service/impl/TableStructManagerImpl.java)：正常 Diff/SQL/发布、DDL 后读回与元数据同步；[JdbcTableVerification.java](../../../locode-platform-core/src/main/java/net/locode/platform/resource/utils/JdbcTableVerification.java)：真实物理结构和未验证范围，不能据平台元数据声明完整物理保真 |
 
-本文件的核对结果是合同与后续验证清单。不存在“因文档列出了路径，所以全部领域adapter已经覆盖”的验收结论。
+源码索引用于定位规则与实际调用者；引用支持范围仍须由声明路径、实际实现及相应验证共同证明，不能因文档列出路径就宣称全部领域 adapter 已覆盖。

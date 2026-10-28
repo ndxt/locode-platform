@@ -38,6 +38,5 @@
 
 - [统一目录与维护规则](platform/Description/documentation-structure.md)
 - [本轮整理结果与验证范围](platform/Description/testing.md)
-- [清理规则](clean-doc.md)
 
-各模块README链接唯一backlog。当前合同、候选设计、历史验收、真实部署分别表述；公司/本机/strict/必要范围不能混算。代码目录README、AGENTS/CLAUDE/MEMORY和Skills保留自身职责，不复制到文档中心。
+各模块 README 链接唯一 backlog；Description 只保存最终规范和说明，方案、评审、执行与验收记录写入同模块 process，并标明时间、范围及限制。当前合同、候选设计、历史验收、真实部署分别表述；公司/本机/strict/必要范围不能混算。代码目录README、AGENTS/CLAUDE/MEMORY和Skills保留自身职责，不复制到文档中心。
