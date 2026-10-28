@@ -266,15 +266,35 @@ describe('preview-plugin-registry', () => {
     const gitIndex = activities.findIndex((item) => item.id === 'project-version');
     expect(activities[gitIndex]).toMatchObject({
       target: { type: 'panel', panelId: 'project-version' },
-      relatedViewIds: ['project-version'],
+      relatedViewIds: [
+        'project-version.git',
+        'project-version.releases',
+        'project-version.export',
+        'project-version.import',
+      ],
     });
     const versionPlugin = manifests.find((manifest) => manifest.id === 'project-version');
     expect(versionPlugin?.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual([
       'project-version',
     ]);
     expect(versionPlugin?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
-      'project-version',
+      'project-version.git',
+      'project-version.releases',
+      'project-version.export',
+      'project-version.import',
     ]);
+    expect(versionPlugin?.contributes?.workbenchViews?.map((view) => view.label)).toEqual([
+      'Git 保存',
+      '版本发布',
+      '导出内容',
+      '导入模块',
+    ]);
+    for (const view of versionPlugin?.contributes?.workbenchViews ?? []) {
+      expect(view).toMatchObject({
+        consolePolicy: 'close-on-enter',
+        useViewLabelForTab: true,
+      });
+    }
     expect(activities[gitIndex + 1]).toMatchObject({
       id: 'runtime-monitor',
       label: '运行与监控',
@@ -424,7 +444,10 @@ describe('preview-plugin-registry', () => {
       'issues.detail',
       'issues.list',
       'issues.stats',
-      'project-version',
+      'project-version.export',
+      'project-version.git',
+      'project-version.import',
+      'project-version.releases',
     ]);
     expect(
       views

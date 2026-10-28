@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GitBranch } from 'lucide-react';
 import {
   getPluginCommandAccess,
@@ -8,39 +8,35 @@ import {
 import { WorkbenchNavigation } from '@shenbi/editor-ui/workbench-navigation';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
-import {
-  VERSION_NAVIGATION_ITEMS,
-  type VersionNavigation,
-  type VersionSection,
-} from './version-navigation';
+import { VERSION_NAVIGATION_ITEMS, type VersionSection } from './version-navigation';
 
-export function VersionSidebar({
-  context,
-  navigation,
-}: {
-  context: SidebarTabRenderContext;
-  navigation: VersionNavigation;
-}) {
+export function VersionSidebar({ context }: { context: SidebarTabRenderContext }) {
   useCurrentLocale();
   const pluginContext = context.environment.pluginContext;
   const commands = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
     [pluginContext],
   );
-  const section = useSyncExternalStore(navigation.subscribe, navigation.getSnapshot);
+  const [section, setSection] = useState<VersionSection>('git');
+  const currentSection = VERSION_NAVIGATION_ITEMS.find(
+    (item) => item.viewId === context.file?.type,
+  )?.id;
+  useEffect(() => {
+    if (currentSection) setSection(currentSection);
+  }, [currentSection]);
   const openedDefault = useRef(false);
   const openSection = useCallback(
     async (next: VersionSection) => {
       if (!commands?.canExecute()) return;
-      const previous = navigation.getSnapshot();
-      navigation.select(next);
+      const item = VERSION_NAVIGATION_ITEMS.find((item) => item.id === next)!;
       try {
         await commands.execute('workbench.openView', {
-          viewId: 'project-version',
-          label: i18n.t('version.viewLabel', { ns: 'pluginAppSettings' }),
+          viewId: item.viewId,
+          label: item.label,
+          preview: false,
         });
+        setSection(next);
       } catch (failure) {
-        if (navigation.getSnapshot() === next) navigation.select(previous);
         if (pluginContext)
           getPluginFeedbackAccess(pluginContext).notifications?.error?.(
             failure instanceof Error
@@ -49,14 +45,14 @@ export function VersionSidebar({
           );
       }
     },
-    [commands, navigation, pluginContext],
+    [commands, pluginContext],
   );
 
   useEffect(() => {
     if (openedDefault.current || !commands?.canExecute()) return;
     openedDefault.current = true;
-    if (context.file?.type !== 'project-version') void openSection(navigation.getSnapshot());
-  }, [commands, context.file?.type, navigation, openSection]);
+    if (!currentSection) void openSection('git');
+  }, [commands, currentSection, openSection]);
 
   return (
     <WorkbenchNavigation

@@ -15,16 +15,11 @@ import {
   Space,
   Spin,
   Table,
-  Tabs,
   Tag,
 } from 'antd';
 import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import { RefreshCw } from 'lucide-react';
-import {
-  createVersionNavigation,
-  VERSION_NAVIGATION_ITEMS,
-  type VersionNavigation,
-} from './version-navigation';
+import { VERSION_NAVIGATION_ITEMS, type VersionSection } from './version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
   versionImportRebindDiagnostic,
@@ -307,10 +302,10 @@ function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan)
 }
 export function VersionWorkbenchView({
   pluginContext,
-  navigation,
+  section: tab,
 }: {
   pluginContext: PluginContext;
-  navigation?: VersionNavigation;
+  section: VersionSection;
 }) {
   useCurrentLocale();
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
@@ -328,12 +323,6 @@ export function VersionWorkbenchView({
   const scope = React.useMemo(() => ({ appId, invoke }), [appId, invoke]);
   const activeScope = React.useRef(scope);
   activeScope.current = scope;
-  const [localNavigation] = React.useState(createVersionNavigation);
-  const currentNavigation = navigation ?? localNavigation;
-  const tab = React.useSyncExternalStore(
-    currentNavigation.subscribe,
-    currentNavigation.getSnapshot,
-  );
   const activeSection = VERSION_NAVIGATION_ITEMS.find((item) => item.id === tab)!;
   const SectionIcon = activeSection.icon;
   const [status, setStatus] = React.useState<VersionRecord>();
@@ -993,359 +982,320 @@ export function VersionWorkbenchView({
           </Space>
         </Card>
       )}
-      <Tabs
-        activeKey={tab}
-        renderTabBar={() => <></>}
-        items={[
-          {
-            key: 'git',
-            get label() {
-              return i18n.t('git.save', { ns: 'pluginAppSettings' });
-            },
-            children: (
-              <Card
-                title={i18n.t('git.developmentSnapshot', { ns: 'pluginAppSettings' })}
-                extra={
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void commands.execute?.('workbench.openView', { viewId: 'settings' })
-                    }
-                  >
-                    {i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
-                  </Button>
-                }
-              >
-                <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                  <Space wrap>
-                    <Tag>
-                      {status?.enabled === true
-                        ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
-                        : i18n.t('git.local', { ns: 'pluginAppSettings' })}
-                    </Tag>
-                    <span>{versionString(status?.branch)}</span>
-                    <span className="version-help">
-                      {i18n.t('git.fullSnapshotHelp', { ns: 'pluginAppSettings' })}
-                    </span>
-                  </Space>
-                  <p className="version-help">
-                    {i18n.t('git.localAlwaysHelp', { ns: 'pluginAppSettings' })}
-                  </p>
-                  <p className="version-help">
-                    {i18n.t('git.fixedVersionPolicy', { ns: 'pluginAppSettings' })}
-                  </p>
-                  <Input.TextArea
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    maxLength={2000}
-                    placeholder={i18n.t('git.saveMessage', { ns: 'pluginAppSettings' })}
-                    rows={2}
-                  />
-                  <Button
-                    type="primary"
-                    disabled={busy || blockingOperation}
-                    onClick={() => void openPlan('snapshot')}
-                  >
-                    {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
-                  </Button>
-                  {status?.enabled === true && (
-                    <Button
-                      disabled={busy || blockingOperation}
-                      onClick={() => void openSyncPlan()}
-                    >
-                      {i18n.t('git.manualSync', { ns: 'pluginAppSettings' })}
-                    </Button>
-                  )}
-                  <Table
-                    rowKey="commitId"
-                    size="small"
-                    pagination={{ pageSize: 10 }}
-                    dataSource={history}
-                    columns={[
-                      {
-                        get title() {
-                          return i18n.t('git.commit', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'commitId',
-                        render: (value) => <code>{versionString(value).slice(0, 10)}</code>,
-                      },
-                      {
-                        get title() {
-                          return i18n.t('version.description', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'message',
-                        ellipsis: true,
-                      },
-                      {
-                        get title() {
-                          return i18n.t('git.commitAuthor', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'authorName',
-                      },
-                      {
-                        get title() {
-                          return i18n.t('version.time', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'commitTime',
-                      },
-                      {
-                        get title() {
-                          return i18n.t('version.content', { ns: 'pluginAppSettings' });
-                        },
-                        render: (_, row) => (
-                          <Space>
-                            <Button
-                              type="link"
-                              disabled={busy}
-                              onClick={() =>
-                                void working(async () => {
-                                  setFileText('');
-                                  setFilePath(undefined);
-                                  setCommit(
-                                    versionRecord(
-                                      await invoke(COMMANDS.commit, { commitId: row.commitId }),
-                                    ),
-                                  );
-                                })
-                              }
-                            >
-                              {i18n.t('version.view', { ns: 'pluginAppSettings' })}
-                            </Button>
-                            <Button
-                              type="link"
-                              disabled={busy || blockingOperation || row.packageScope === 'PARTIAL'}
-                              title={
-                                row.packageScope === 'PARTIAL'
-                                  ? i18n.t('version.partialRestoreHelp', {
-                                      ns: 'pluginAppSettings',
-                                    })
-                                  : undefined
-                              }
-                              onClick={() => void openRestorePlan(row.commitId)}
-                            >
-                              {i18n.t('version.previewRestore', { ns: 'pluginAppSettings' })}
-                            </Button>
-                          </Space>
-                        ),
-                      },
-                    ]}
-                  />
-                  <Space wrap>
-                    <Select
-                      aria-label={i18n.t('git.compareOldCommit', { ns: 'pluginAppSettings' })}
-                      placeholder={i18n.t('git.oldCommit', { ns: 'pluginAppSettings' })}
-                      style={{ minWidth: 220 }}
-                      value={oldCommit}
-                      onChange={setOldCommit}
-                      options={history.map((row) => ({
-                        value: versionString(row.commitId),
-                        label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
-                      }))}
-                    />
-                    <Select
-                      aria-label={i18n.t('git.compareNewCommit', { ns: 'pluginAppSettings' })}
-                      placeholder={i18n.t('git.newCommit', { ns: 'pluginAppSettings' })}
-                      style={{ minWidth: 220 }}
-                      value={newCommit}
-                      onChange={setNewCommit}
-                      options={history.map((row) => ({
-                        value: versionString(row.commitId),
-                        label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
-                      }))}
-                    />
-                    <Button
-                      disabled={busy || !oldCommit || !newCommit || oldCommit === newCommit}
-                      onClick={() => void compareCommits()}
-                    >
-                      {i18n.t('git.compareCommits', { ns: 'pluginAppSettings' })}
-                    </Button>
-                  </Space>
-                  {diff && (
-                    <Table
-                      aria-label={i18n.t('git.fileChanges', { ns: 'pluginAppSettings' })}
-                      rowKey={(row) => `${String(row.oldPath)}:${String(row.newPath)}`}
-                      size="small"
-                      pagination={{ pageSize: 10 }}
-                      dataSource={diff.changes}
-                      columns={[
-                        {
-                          get title() {
-                            return i18n.t('git.change', { ns: 'pluginAppSettings' });
-                          },
-                          render: (_, row) =>
-                            GIT_CHANGE_NAMES[versionString(row.changeType)] ??
-                            versionString(row.changeType),
-                        },
-                        {
-                          get title() {
-                            return i18n.t('git.oldFile', { ns: 'pluginAppSettings' });
-                          },
-                          dataIndex: 'oldPath',
-                        },
-                        {
-                          get title() {
-                            return i18n.t('git.newFile', { ns: 'pluginAppSettings' });
-                          },
-                          dataIndex: 'newPath',
-                        },
-                        {
-                          get title() {
-                            return i18n.t('version.source', { ns: 'pluginAppSettings' });
-                          },
-                          render: (_, row) => (
-                            <Button
-                              type="link"
-                              disabled={busy}
-                              onClick={() => void openDiffFile(row)}
-                            >
-                              {i18n.t('git.viewContentDiff', { ns: 'pluginAppSettings' })}
-                            </Button>
-                          ),
-                        },
-                      ]}
-                    />
-                  )}
-                </Space>
-              </Card>
-            ),
-          },
-          {
-            key: 'releases',
-            get label() {
-              return i18n.t('release.publish', { ns: 'pluginAppSettings' });
-            },
-            children: (
-              <Card title={i18n.t('release.applicationVersions', { ns: 'pluginAppSettings' })}>
-                <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-                  <p className="version-help">
-                    {i18n.t('release.publishHelp', { ns: 'pluginAppSettings' })}
-                  </p>
-                  <Space>
-                    <Input
-                      placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
-                      value={label}
-                      onChange={(event) => setLabel(event.target.value)}
-                      maxLength={200}
-                    />
-                    <Button
-                      type="primary"
-                      disabled={busy || !label.trim() || blockingOperation}
-                      onClick={() => void openPlan('release')}
-                    >
-                      {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
-                    </Button>
-                  </Space>
-                  <Table
-                    rowKey="versionId"
-                    size="small"
-                    pagination={{ pageSize: 10 }}
-                    dataSource={releases}
-                    columns={[
-                      {
-                        get title() {
-                          return i18n.t('release.version', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'versionLabel',
-                      },
-                      {
-                        get title() {
-                          return i18n.t('release.status', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'state',
-                        render: (value) => (
-                          <Tag>
-                            {value === 'RELEASED'
-                              ? i18n.t('release.published', { ns: 'pluginAppSettings' })
-                              : value === 'FAILED'
-                                ? i18n.t('operations.failed', { ns: 'pluginAppSettings' })
-                                : i18n.t('release.pendingSync', { ns: 'pluginAppSettings' })}
-                          </Tag>
-                        ),
-                      },
-                      {
-                        get title() {
-                          return i18n.t('release.publishedAt', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'releasedAt',
-                      },
-                      {
-                        get title() {
-                          return i18n.t('version.description', { ns: 'pluginAppSettings' });
-                        },
-                        dataIndex: 'note',
-                        ellipsis: true,
-                      },
-                      {
-                        get title() {
-                          return i18n.t('release.download', { ns: 'pluginAppSettings' });
-                        },
-                        render: (_, row) => (
-                          <Button
-                            type="link"
-                            disabled={row.state !== 'RELEASED'}
-                            onClick={() =>
-                              void working(async () => {
-                                await invoke(COMMANDS.download, {
-                                  kind: 'release',
-                                  id: row.versionId,
-                                });
+      {tab === 'git' && (
+        <Card
+          title={i18n.t('git.developmentSnapshot', { ns: 'pluginAppSettings' })}
+          extra={
+            <Button
+              disabled={busy}
+              onClick={() => void commands.execute?.('workbench.openView', { viewId: 'settings' })}
+            >
+              {i18n.t('git.configuration', { ns: 'pluginAppSettings' })}
+            </Button>
+          }
+        >
+          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <Space wrap>
+              <Tag>
+                {status?.enabled === true
+                  ? i18n.t('git.remoteSyncEnabled', { ns: 'pluginAppSettings' })
+                  : i18n.t('git.local', { ns: 'pluginAppSettings' })}
+              </Tag>
+              <span>{versionString(status?.branch)}</span>
+              <span className="version-help">
+                {i18n.t('git.fullSnapshotHelp', { ns: 'pluginAppSettings' })}
+              </span>
+            </Space>
+            <p className="version-help">
+              {i18n.t('git.localAlwaysHelp', { ns: 'pluginAppSettings' })}
+            </p>
+            <p className="version-help">
+              {i18n.t('git.fixedVersionPolicy', { ns: 'pluginAppSettings' })}
+            </p>
+            <Input.TextArea
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              maxLength={2000}
+              placeholder={i18n.t('git.saveMessage', { ns: 'pluginAppSettings' })}
+              rows={2}
+            />
+            <Button
+              type="primary"
+              disabled={busy || blockingOperation}
+              onClick={() => void openPlan('snapshot')}
+            >
+              {i18n.t('git.previewAndSave', { ns: 'pluginAppSettings' })}
+            </Button>
+            {status?.enabled === true && (
+              <Button disabled={busy || blockingOperation} onClick={() => void openSyncPlan()}>
+                {i18n.t('git.manualSync', { ns: 'pluginAppSettings' })}
+              </Button>
+            )}
+            <Table
+              rowKey="commitId"
+              size="small"
+              pagination={{ pageSize: 10 }}
+              dataSource={history}
+              columns={[
+                {
+                  get title() {
+                    return i18n.t('git.commit', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'commitId',
+                  render: (value) => <code>{versionString(value).slice(0, 10)}</code>,
+                },
+                {
+                  get title() {
+                    return i18n.t('version.description', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'message',
+                  ellipsis: true,
+                },
+                {
+                  get title() {
+                    return i18n.t('git.commitAuthor', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'authorName',
+                },
+                {
+                  get title() {
+                    return i18n.t('version.time', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'commitTime',
+                },
+                {
+                  get title() {
+                    return i18n.t('version.content', { ns: 'pluginAppSettings' });
+                  },
+                  render: (_, row) => (
+                    <Space>
+                      <Button
+                        type="link"
+                        disabled={busy}
+                        onClick={() =>
+                          void working(async () => {
+                            setFileText('');
+                            setFilePath(undefined);
+                            setCommit(
+                              versionRecord(
+                                await invoke(COMMANDS.commit, { commitId: row.commitId }),
+                              ),
+                            );
+                          })
+                        }
+                      >
+                        {i18n.t('version.view', { ns: 'pluginAppSettings' })}
+                      </Button>
+                      <Button
+                        type="link"
+                        disabled={busy || blockingOperation || row.packageScope === 'PARTIAL'}
+                        title={
+                          row.packageScope === 'PARTIAL'
+                            ? i18n.t('version.partialRestoreHelp', {
+                                ns: 'pluginAppSettings',
                               })
-                            }
-                          >
-                            {i18n.t('release.fullPackage', { ns: 'pluginAppSettings' })}
-                          </Button>
-                        ),
-                      },
-                      {
-                        title: i18n.t('version.restoreDevelopment', { ns: 'pluginAppSettings' }),
-                        render: (_, row) => (
-                          <Button
-                            type="link"
-                            disabled={busy || blockingOperation || row.state !== 'RELEASED'}
-                            onClick={() => void openReleaseRestorePlan(row.versionId)}
-                          >
-                            {i18n.t('version.previewReleaseRestore', { ns: 'pluginAppSettings' })}
-                          </Button>
-                        ),
-                      },
-                    ]}
-                  />
-                </Space>
-              </Card>
-            ),
-          },
-          {
-            key: 'export',
-            get label() {
-              return i18n.t('package.exportContent', { ns: 'pluginAppSettings' });
-            },
-            children: <ExportPanel key={`${appId}-export`} invoke={invoke} onPlan={setPlan} />,
-          },
-          {
-            key: 'import',
-            get label() {
-              return i18n.t('package.import', { ns: 'pluginAppSettings' });
-            },
-            children: (
-              <VersionImportSessionPanel
-                key={`${appId}-import`}
-                invoke={invoke}
-                onPlan={setPlan}
-                operation={operation}
-                onAbandon={(result) => {
-                  if (
-                    result.abandonmentVerified === true &&
-                    result.abandonedOperationId === operation?.operationId
-                  )
-                    setOperation(undefined);
-                }}
-                beforeWrite={() => finishSucceededOperation(() => activeScope.current === scope)}
-                onOperation={(result) => showOperation(result, () => activeScope.current === scope)}
+                            : undefined
+                        }
+                        onClick={() => void openRestorePlan(row.commitId)}
+                      >
+                        {i18n.t('version.previewRestore', { ns: 'pluginAppSettings' })}
+                      </Button>
+                    </Space>
+                  ),
+                },
+              ]}
+            />
+            <Space wrap>
+              <Select
+                aria-label={i18n.t('git.compareOldCommit', { ns: 'pluginAppSettings' })}
+                placeholder={i18n.t('git.oldCommit', { ns: 'pluginAppSettings' })}
+                style={{ minWidth: 220 }}
+                value={oldCommit}
+                onChange={setOldCommit}
+                options={history.map((row) => ({
+                  value: versionString(row.commitId),
+                  label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
+                }))}
               />
-            ),
-          },
-        ]}
-      />
+              <Select
+                aria-label={i18n.t('git.compareNewCommit', { ns: 'pluginAppSettings' })}
+                placeholder={i18n.t('git.newCommit', { ns: 'pluginAppSettings' })}
+                style={{ minWidth: 220 }}
+                value={newCommit}
+                onChange={setNewCommit}
+                options={history.map((row) => ({
+                  value: versionString(row.commitId),
+                  label: `${versionString(row.commitId).slice(0, 10)} ${versionString(row.message)}`,
+                }))}
+              />
+              <Button
+                disabled={busy || !oldCommit || !newCommit || oldCommit === newCommit}
+                onClick={() => void compareCommits()}
+              >
+                {i18n.t('git.compareCommits', { ns: 'pluginAppSettings' })}
+              </Button>
+            </Space>
+            {diff && (
+              <Table
+                aria-label={i18n.t('git.fileChanges', { ns: 'pluginAppSettings' })}
+                rowKey={(row) => `${String(row.oldPath)}:${String(row.newPath)}`}
+                size="small"
+                pagination={{ pageSize: 10 }}
+                dataSource={diff.changes}
+                columns={[
+                  {
+                    get title() {
+                      return i18n.t('git.change', { ns: 'pluginAppSettings' });
+                    },
+                    render: (_, row) =>
+                      GIT_CHANGE_NAMES[versionString(row.changeType)] ??
+                      versionString(row.changeType),
+                  },
+                  {
+                    get title() {
+                      return i18n.t('git.oldFile', { ns: 'pluginAppSettings' });
+                    },
+                    dataIndex: 'oldPath',
+                  },
+                  {
+                    get title() {
+                      return i18n.t('git.newFile', { ns: 'pluginAppSettings' });
+                    },
+                    dataIndex: 'newPath',
+                  },
+                  {
+                    get title() {
+                      return i18n.t('version.source', { ns: 'pluginAppSettings' });
+                    },
+                    render: (_, row) => (
+                      <Button type="link" disabled={busy} onClick={() => void openDiffFile(row)}>
+                        {i18n.t('git.viewContentDiff', { ns: 'pluginAppSettings' })}
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            )}
+          </Space>
+        </Card>
+      )}
+      {tab === 'releases' && (
+        <Card title={i18n.t('release.applicationVersions', { ns: 'pluginAppSettings' })}>
+          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+            <p className="version-help">
+              {i18n.t('release.publishHelp', { ns: 'pluginAppSettings' })}
+            </p>
+            <Space>
+              <Input
+                placeholder={i18n.t('release.versionName', { ns: 'pluginAppSettings' })}
+                value={label}
+                onChange={(event) => setLabel(event.target.value)}
+                maxLength={200}
+              />
+              <Button
+                type="primary"
+                disabled={busy || !label.trim() || blockingOperation}
+                onClick={() => void openPlan('release')}
+              >
+                {i18n.t('release.preview', { ns: 'pluginAppSettings' })}
+              </Button>
+            </Space>
+            <Table
+              rowKey="versionId"
+              size="small"
+              pagination={{ pageSize: 10 }}
+              dataSource={releases}
+              columns={[
+                {
+                  get title() {
+                    return i18n.t('release.version', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'versionLabel',
+                },
+                {
+                  get title() {
+                    return i18n.t('release.status', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'state',
+                  render: (value) => (
+                    <Tag>
+                      {value === 'RELEASED'
+                        ? i18n.t('release.published', { ns: 'pluginAppSettings' })
+                        : value === 'FAILED'
+                          ? i18n.t('operations.failed', { ns: 'pluginAppSettings' })
+                          : i18n.t('release.pendingSync', { ns: 'pluginAppSettings' })}
+                    </Tag>
+                  ),
+                },
+                {
+                  get title() {
+                    return i18n.t('release.publishedAt', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'releasedAt',
+                },
+                {
+                  get title() {
+                    return i18n.t('version.description', { ns: 'pluginAppSettings' });
+                  },
+                  dataIndex: 'note',
+                  ellipsis: true,
+                },
+                {
+                  get title() {
+                    return i18n.t('release.download', { ns: 'pluginAppSettings' });
+                  },
+                  render: (_, row) => (
+                    <Button
+                      type="link"
+                      disabled={row.state !== 'RELEASED'}
+                      onClick={() =>
+                        void working(async () => {
+                          await invoke(COMMANDS.download, {
+                            kind: 'release',
+                            id: row.versionId,
+                          });
+                        })
+                      }
+                    >
+                      {i18n.t('release.fullPackage', { ns: 'pluginAppSettings' })}
+                    </Button>
+                  ),
+                },
+                {
+                  title: i18n.t('version.restoreDevelopment', { ns: 'pluginAppSettings' }),
+                  render: (_, row) => (
+                    <Button
+                      type="link"
+                      disabled={busy || blockingOperation || row.state !== 'RELEASED'}
+                      onClick={() => void openReleaseRestorePlan(row.versionId)}
+                    >
+                      {i18n.t('version.previewReleaseRestore', { ns: 'pluginAppSettings' })}
+                    </Button>
+                  ),
+                },
+              ]}
+            />
+          </Space>
+        </Card>
+      )}
+      {tab === 'export' && <ExportPanel key={`${appId}-export`} invoke={invoke} onPlan={setPlan} />}
+      {tab === 'import' && (
+        <VersionImportSessionPanel
+          key={`${appId}-import`}
+          invoke={invoke}
+          onPlan={setPlan}
+          operation={operation}
+          onAbandon={(result) => {
+            if (
+              result.abandonmentVerified === true &&
+              result.abandonedOperationId === operation?.operationId
+            )
+              setOperation(undefined);
+          }}
+          beforeWrite={() => finishSucceededOperation(() => activeScope.current === scope)}
+          onOperation={(result) => showOperation(result, () => activeScope.current === scope)}
+        />
+      )}
     </>
   );
   return (

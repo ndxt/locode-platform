@@ -432,7 +432,7 @@ export function ModelEditor({
   }, [commands, doc.commitEdit]);
   const openVersionWorkbench = useCallback(async () => {
     doc.commitEdit();
-    await commands?.execute?.('workbench.openView', { viewId: 'project-version' });
+    await commands?.execute?.('workbench.openView', { viewId: 'project-version.git' });
   }, [commands, doc.commitEdit]);
   return (
     <div className="ontology-editor ontology-ui">

@@ -1,22 +1,27 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Modal } from 'antd';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { createEditor, TabManager } from '@shenbi/editor-core';
 import type { PluginContext, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { changeLanguage } from '@shenbi/i18n';
 import { VersionWorkbenchView as VersionWorkbenchContent } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
 import { VersionSidebar } from '../../../packages/editor-plugins/app-settings/src/VersionSidebar';
-import { createVersionNavigation } from '../../../packages/editor-plugins/app-settings/src/version-navigation';
+import { createProjectVersionPlugin } from '../../../packages/editor-plugins/app-settings/src/version-plugin';
+import {
+  VERSION_NAVIGATION_ITEMS,
+  type VersionSection,
+} from '../../../packages/editor-plugins/app-settings/src/version-navigation';
 import {
   PROJECT_VERSION_COMMANDS as IDS,
   versionImportUpdateKeys,
 } from '../../../packages/editor-plugins/app-settings/src/version-commands';
 
 function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginContext }) {
-  const [navigation] = useState(createVersionNavigation);
+  const [section, setSection] = useState<VersionSection>('git');
   const sidebarContext = useMemo<SidebarTabRenderContext>(
     () => ({
-      file: { type: 'project-version', isWorkbench: true },
+      file: { type: `project-version.${section}`, isWorkbench: true },
       selection: {},
       commands: {},
       environment: {
@@ -24,20 +29,26 @@ function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginContext 
           ...pluginContext,
           commands: {
             ...pluginContext.commands,
-            execute: async (command, payload) =>
-              command === 'workbench.openView'
-                ? undefined
-                : pluginContext.commands?.execute?.(command, payload),
+            execute: async (command, payload) => {
+              if (command === 'workbench.openView') {
+                const next = VERSION_NAVIGATION_ITEMS.find(
+                  (item) => item.viewId === (payload as { viewId: string }).viewId,
+                );
+                if (next) setSection(next.id);
+                return;
+              }
+              return pluginContext.commands?.execute?.(command, payload);
+            },
           },
         },
       },
     }),
-    [pluginContext],
+    [pluginContext, section],
   );
   return (
     <>
-      <VersionSidebar context={sidebarContext} navigation={navigation} />
-      <VersionWorkbenchContent pluginContext={pluginContext} navigation={navigation} />
+      <VersionSidebar context={sidebarContext} />
+      <VersionWorkbenchContent key={section} pluginContext={pluginContext} section={section} />
     </>
   );
 }
@@ -79,7 +90,7 @@ afterEach(async () => {
   await changeLanguage('zh-CN');
 });
 describe('project version workbench', () => {
-  it('switches the four sidebar modules without writing and preserves the Git note', async () => {
+  it('renders only the selected independent version page without writing on navigation', async () => {
     const execute = vi.fn(async (command: string) => {
       if (command === IDS.pending) return null;
       if (command === IDS.status) return { enabled: false };
@@ -107,8 +118,10 @@ describe('project version workbench', () => {
     await screen.findByRole('combobox', { name: '继续已有导入会话' });
     expect(screen.queryByRole('button', { name: /^刷\s*新$/ })).not.toBeInTheDocument();
     fireEvent.click(sectionButton('Git 保存'));
-    expect(screen.getByPlaceholderText('本次保存说明')).toBe(note);
-    expect(note).toHaveValue('切换模块后继续编辑');
+    expect(note).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('本次保存说明')).toHaveValue('');
+    expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '继续已有导入会话' })).not.toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('button', { name: '预览并保存到 Git' })).toBeEnabled(),
     );
@@ -119,6 +132,126 @@ describe('project version workbench', () => {
         ),
       ),
     ).toBe(true);
+  });
+
+  it('opens four native singleton tabs and follows native tab activation in the sidebar', async () => {
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs });
+    const plugin = createProjectVersionPlugin();
+    const execute = vi.fn(async (command: string, payload?: unknown) => {
+      if (command === 'workbench.openView') return editor.commands.execute(command, payload);
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if ([IDS.history, IDS.releases, IDS.importSessions].includes(command as typeof IDS.history))
+        return [];
+      throw new Error(command);
+    });
+    const pluginContext = {
+      backend: { applicationId: 'native-navigation-app' },
+      commands: { execute },
+    } as unknown as PluginContext;
+    function NativeHost() {
+      const [snapshot, setSnapshot] = useState(() => tabs.getSnapshot());
+      useEffect(() => {
+        const unsubscribe = tabs.subscribe(setSnapshot);
+        setSnapshot(tabs.getSnapshot());
+        return unsubscribe;
+      }, []);
+      const active = snapshot.tabs.find((tab) => tab.fileId === snapshot.activeTabId);
+      const viewId = active?.kind === 'workbench' ? active.viewId : undefined;
+      const sidebarContext = useMemo<SidebarTabRenderContext>(
+        () => ({
+          file: { type: viewId, isWorkbench: active?.kind === 'workbench' },
+          selection: {},
+          commands: {},
+          environment: { pluginContext },
+        }),
+        [viewId, active?.kind],
+      );
+      const view = plugin.contributes?.workbenchViews?.find((item) => item.id === viewId);
+      return (
+        <>
+          <div role="tablist" aria-label="原生工作台页签">
+            {snapshot.tabs.map((tab) => (
+              <button
+                key={tab.fileId}
+                role="tab"
+                aria-selected={tab.fileId === snapshot.activeTabId}
+                onClick={() => void editor.commands.execute('tab.activate', { fileId: tab.fileId })}
+              >
+                {tab.fileName}
+              </button>
+            ))}
+          </div>
+          {plugin.contributes?.primaryPanels?.[0]?.render(sidebarContext)}
+          <main key={viewId} aria-label="当前版本页面">
+            {active?.kind === 'workbench' &&
+              view?.render(pluginContext, {
+                fileId: active.fileId,
+                fileName: active.fileName,
+                viewId: active.viewId,
+                instanceId: active.instanceId,
+                params: active.params,
+              })}
+          </main>
+        </>
+      );
+    }
+    const rendered = render(<NativeHost />);
+    await screen.findByRole('tab', { name: 'Git 保存' });
+    for (const label of ['版本发布', '导出内容', '导入模块']) {
+      fireEvent.click(sectionButton(label));
+      await waitFor(() => expect(sectionButton(label)).toHaveAttribute('aria-current', 'page'));
+    }
+    const tabList = screen.getByRole('tablist', { name: '原生工作台页签' });
+    expect(
+      within(tabList)
+        .getAllByRole('tab')
+        .map((tab) => tab.textContent),
+    ).toEqual(['Git 保存', '版本发布', '导出内容', '导入模块']);
+    expect(tabs.getTabs()).toEqual(
+      VERSION_NAVIGATION_ITEMS.map((item) =>
+        expect.objectContaining({
+          kind: 'workbench',
+          fileId: `workbench:${item.viewId}`,
+          viewId: item.viewId,
+          isPreview: false,
+        }),
+      ),
+    );
+    expect(screen.queryByPlaceholderText('本次保存说明')).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
+
+    fireEvent.click(within(tabList).getByRole('tab', { name: '版本发布' }));
+    await waitFor(() => expect(sectionButton('版本发布')).toHaveAttribute('aria-current', 'page'));
+    expect(sectionButton('导入模块')).not.toHaveAttribute('aria-current');
+    expect(screen.getByPlaceholderText('版本号（不含 Tag 前缀）')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '继续已有导入会话' })).not.toBeInTheDocument();
+
+    fireEvent.click(sectionButton('Git 保存'));
+    fireEvent.click(sectionButton('Git 保存'));
+    await waitFor(() => expect(sectionButton('Git 保存')).toHaveAttribute('aria-current', 'page'));
+    expect(tabs.getTabs()).toHaveLength(4);
+    expect(tabs.getActiveTab()?.fileId).toBe('workbench:project-version.git');
+    expect(within(tabList).getByRole('tab', { name: 'Git 保存' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByPlaceholderText('本次保存说明')).toBeInTheDocument();
+    expect(
+      execute.mock.calls.every(([command]) =>
+        [
+          'workbench.openView',
+          IDS.pending,
+          IDS.status,
+          IDS.history,
+          IDS.releases,
+          IDS.importSessions,
+        ].includes(command),
+      ),
+    ).toBe(true);
+    rendered.unmount();
+    editor.destroy();
   });
 
   it('requires explicit ref skipping and another preflight before manual sync while leaving platform restore separate', async () => {
@@ -888,8 +1021,13 @@ describe('project version workbench', () => {
     fireEvent.click(sectionButton('Git 保存'));
     await screen.findByRole('button', { name: '预览并保存到 Git' });
     fireEvent.click(sectionButton('导入模块'));
-    expect(await screen.findByRole('combobox', { name: '继续已有导入会话' })).toBe(sessions);
-    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(1);
+    const reopenedSessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    expect(reopenedSessions).not.toBe(sessions);
+    await waitFor(() => expect(reopenedSessions).toBeEnabled());
+    fireEvent.mouseDown(reopenedSessions.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/rebind-session ·/));
+    await screen.findByRole('button', { name: '预览导入草稿' });
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(2);
     expect(execute.mock.calls.some(([command]) => command === IDS.importPlan)).toBe(false);
     fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
     const dialog = await screen.findByRole('dialog');

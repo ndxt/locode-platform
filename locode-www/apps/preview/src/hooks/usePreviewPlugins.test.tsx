@@ -339,9 +339,12 @@ describe('usePreviewPlugins', () => {
     const first = stats();
     expect(first).toBeDefined();
     const version = result.current.find((plugin) => plugin.id === 'project-version');
-    expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toContain(
-      'project-version',
-    );
+    expect(version?.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
+      'project-version.git',
+      'project-version.releases',
+      'project-version.export',
+      'project-version.import',
+    ]);
     rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
     expect(stats()).toBe(first);
     rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });

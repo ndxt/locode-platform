@@ -23,9 +23,6 @@
   font-size: 20px;
   font-weight: 600;
 }
-.version-workbench .ant-tabs-content-holder {
-  min-width: 0;
-}
 .version-help {
   margin: 0;
   color: var(--editor-text-secondary, #6b7280);

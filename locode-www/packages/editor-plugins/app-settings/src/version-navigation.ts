@@ -6,6 +6,7 @@ export type VersionSection = 'git' | 'releases' | 'export' | 'import';
 export const VERSION_NAVIGATION_ITEMS = [
   {
     id: 'git',
+    viewId: 'project-version.git',
     icon: GitCommitHorizontal,
     get label() {
       return i18n.t('git.save', { ns: 'pluginAppSettings' });
@@ -16,6 +17,7 @@ export const VERSION_NAVIGATION_ITEMS = [
   },
   {
     id: 'releases',
+    viewId: 'project-version.releases',
     icon: Tag,
     get label() {
       return i18n.t('release.publish', { ns: 'pluginAppSettings' });
@@ -26,6 +28,7 @@ export const VERSION_NAVIGATION_ITEMS = [
   },
   {
     id: 'export',
+    viewId: 'project-version.export',
     icon: Download,
     get label() {
       return i18n.t('package.exportContent', { ns: 'pluginAppSettings' });
@@ -36,6 +39,7 @@ export const VERSION_NAVIGATION_ITEMS = [
   },
   {
     id: 'import',
+    viewId: 'project-version.import',
     icon: Upload,
     get label() {
       return i18n.t('package.import', { ns: 'pluginAppSettings' });
@@ -44,26 +48,10 @@ export const VERSION_NAVIGATION_ITEMS = [
       return i18n.t('version.navigation.import', { ns: 'pluginAppSettings' });
     },
   },
-] satisfies { id: VersionSection; icon: typeof Tag; label: string; description: string }[];
-
-// Shared only by the sidebar and its single workbench instance; no operation data is stored here.
-export function createVersionNavigation() {
-  let section: VersionSection = 'git';
-  const listeners = new Set<() => void>();
-  return {
-    getSnapshot: () => section,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
-    select: (next: VersionSection) => {
-      if (next === section) return;
-      section = next;
-      listeners.forEach((listener) => listener());
-    },
-  };
-}
-
-export type VersionNavigation = ReturnType<typeof createVersionNavigation>;
+] satisfies {
+  id: VersionSection;
+  viewId: string;
+  icon: typeof Tag;
+  label: string;
+  description: string;
+}[];
