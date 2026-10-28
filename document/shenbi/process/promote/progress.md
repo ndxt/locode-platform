@@ -90,6 +90,25 @@ pnpm run example:basic --help
 
 提交前同步：远端 master 新增 5 个提交，已从 `e470dafd9` 快进到 `44bb8350f`，与本轮 58 个文件无交集，逐文件哈希核对确认本轮改动完整保留。因远端修改了 N03 使用的图执行引擎，补跑 Java17 reactor 定向测试：`MetadataDetailCollectorCompositionTest` **6/6**、`BizOptFlowDraftNestedLoopTest` **8/8**、`BizOptFlowLoopLimitTest` **24/24**，合计 **38/38，0失败/错误/跳过**。命令为 `mvn -pl locode-platform-core -am test '-DskipTests=false' '-Dtest=MetadataDetailCollectorCompositionTest,BizOptFlowDraftNestedLoopTest,BizOptFlowLoopLimitTest' '-Dsurefire.failIfNoSpecifiedTests=false' -B`；日志见 `D:/tmp/shenbi-n-submit-20261026/java-integration.log`。本次提交前同步完成源码集成及定向复验，服务实机证据仍对应上节加载时的版本。
 
+### 最新 master 重建、公司配置重启与必要检查（2026-10-26）
+
+按用户要求，fetch 后确认本地 master 与 origin/master 均为 `7b8c0050ed83528074aecd6078dbd375ff14a18c`。核对旧进程身份并停止后，依次完成 Core reactor 强制 install、Java 后台强制 package；target、Maven 已安装及后台 JAR 内三份 Core SHA256 均为 `54117FD2BD3B97EDC703810F1B40C1BDB5DE6EEB96FEE164A89E03F11EF63FC9`。公司 `application.yaml` 构建前后及包内哈希一致，沿用 default profile、原 `LOCODE_APP_HOME` 和 `/apis`，没有切换本地 MySQL 或 H2 启动配置。Maven 使用 `skipTests`，不计测试通过。
+
+前端完成 `pnpm install --frozen-lockfile --config.optimistic-repeat-install=false`、React 单实例检查以及编辑器、Applications、Agent API 所需 43 包构建。初次构建发现 ontology portable 校验 bundle 漂移：根锁的 AJV 依赖 `fast-uri 3.1.2`，vendor 锁为 `3.1.4`；仅在临时生成调用中切换该依赖，即精确复现旧 bundle，确认不是规则源或格式化变化。保留根锁和依赖链接，运行现有 `ontology:generate` 更新派生文件；原一致性检查、Skills 构建及现有 `ontology-validator.test.mjs` **5/5** 通过，再完成 43 包构建。没有更改规则、生成器、锁文件或放宽检查。该生成文件更新与本节记录留在工作区，本轮未提交或推送。
+
+隐藏启动后，8080 Java PID `37444`、3100 Agent PID `3764`、5173 Vite PID `23756`、8890 Applications PID `32072`。Java 登录配置、Agent 直连/同源 health、两个前端首页和登录配置代理共 7 项 HTTP 检查通过。两前端均通过本地代理访问公司配置的 Java 服务。Agent bundle SHA256 为 `784F0343058C7F2A51F17E52AEB974DBC1CA45A888406D505932A90F219D9E8A`；真实 Trace 的 clientBuildId 为 `7b8c0050ed83-2026-10-26T06:16:00.581Z`。
+
+浏览器先刷新原页面；首次冷启动停留空白，预编译结束后新开 TestOnt01、再次刷新原工作台，均自动恢复杨淮生登录，没有输入凭据。TestOnt01 文件、原生问题面板、Max/Mini 选项与既有模型目录可见；8890 同项目菜单、身份和业务助手历史正常渲染，未发送业务助手消息。
+
+只读 ShenBi 检查使用既有 Max / `zhipu/glm-5.3` 配置，未派生子代理或执行业务写入：
+
+| 检查 | 证据与结果 | 边界 |
+| --- | --- | --- |
+| 原生问题列表首次读取 | Trace `trace_2cb3a3db-e8c0-4965-9a4e-745f9395e9ee`，9 次模型请求，1m24s 后 `end_turn`。显示名称被当作路径的两次读取失败后，Glob 定位实际双后缀文件，原生 problems 调用成功；页面显示 3 项既有测试问题 | 过程中一次上游模型请求失败后恢复。工具仅返回首页 1 条、总数 3、`source=saved`、`reportVersion=1900:zhwsbk:rx0v1e`；因读取时报告变化标记 `stale/complete=false`，不算完整稳定报告验收 |
+| 稳定后限定一次复核 | Trace `trace_cff56f20-a861-43e9-8939-0494fc527aa0`，仅 1 次模型请求、0 次 ShenBi 工具执行；模型输出无关的 `Z.ai Built-in Tool` 图片/网页内容，50s 时人工点击停止，终态 `aborted`，输入框恢复空闲 | **未通过**。文字中的工具名不证明 ShenBi 实际调用过这些外部工具；原因尚未定位，记录到唯一 backlog A13，不继续调用模型凑通过 |
+
+本轮结论：四服务、公司配置加载、登录及首次原生诊断链路已确认；稳定报告模型复核未通过，不能表述为 ShenBi 检查全部通过。没有重跑完整业务验收、Mini 子代理场景或 N03 治理测试，没有修复或发布测试项目中的 3 项预置问题。构建、依赖差异、进程、HTTP、Trace 摘要及页面截图位于 `D:/tmp/shenbi-master-reload-20261026/`。
+
 ## 服务加载与页面检查（2026-10-26）
 
 按用户要求加载本轮修改，只验证服务、登录和页面，不重复完整业务验收。加载基线为 `daf7f8390`。在 `locode-www` 按依赖顺序重建 Agent API、Agent/工作流插件及相关依赖（28 包），确认旧进程身份后，隐藏窗口重启 3100 Agent API 和 5173 Vite；Vite 使用 `--force` 重建预打包缓存。本轮没有拉取、同步或切换分支，也没有 Java/依赖声明修改，8080 Java 保持原进程。
