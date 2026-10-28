@@ -14,7 +14,7 @@ import static org.mockito.Mockito.when;
 class OntologyContextServiceTest {
 
     @Test
-    void fullPreservesGenerationFieldContractsAndOnlyVisibleEnumDefinitions() {
+    void fullPreservesAuxiliaryFieldsWithoutExecutingModelVisibilityPolicies() {
         JSONObject definition = JSONObject.parseObject("""
                 {"objects":[{"id":"outbound","properties":[
                   {"id":"quantity","type":"number","required":true,"title":false,"derived":false,
@@ -36,13 +36,13 @@ class OntologyContextServiceTest {
         assertEquals(true, quantity.getBoolean("required"));
         assertEquals(false, quantity.getBoolean("derived"));
         assertEquals("gt", quantity.getJSONArray("constraints").getJSONObject(0).getString("rule"));
-        assertEquals(1, result.getJSONArray("valueTypes").size());
+        assertEquals(3, result.getJSONArray("valueTypes").size());
         assertEquals("单据审核通过", result.getJSONArray("valueTypes").getJSONObject(0)
                 .getJSONArray("values").getJSONObject(0).getString("label"));
-        assertTrue(result.getJSONArray("omittedContractSections").contains("action.effects"));
-        for (String denied : new String[]{"HIDDEN_ENUM", "UNRELATED_ENUM", "INFERRED_ENUM", "privateCalculation"}) {
-            assertTrue(!result.toJSONString().contains(denied));
+        for (String preserved : new String[]{"HIDDEN_ENUM", "INFERRED_ENUM", "privateCalculation"}) {
+            assertTrue(result.toJSONString().contains(preserved));
         }
+        assertTrue(!result.toJSONString().contains("UNRELATED_ENUM"));
         assertEquals(original, definition.toJSONString());
     }
 
@@ -50,18 +50,17 @@ class OntologyContextServiceTest {
     void summaryPagesAcrossObjectsAndActionsAfterAuthorization() {
         OntologyContextService service = businessContext();
         JSONObject first = service.summary("business", null, 1, 0);
-        assertEquals(2, first.getIntValue("total"));
+        assertEquals(6, first.getIntValue("total"));
         assertEquals(1, first.getIntValue("nextOffset"));
         assertTrue(first.getBooleanValue("hasMore"));
         JSONObject second = service.summary("business", null, 1, first.getInteger("nextOffset"));
-        assertTrue(second.getJSONArray("objects").isEmpty());
-        assertEquals("submitExpense", second.getJSONArray("actions").getJSONObject(0).getString("id"));
-        assertEquals(false, second.getBooleanValue("hasMore"));
-        assertEquals(false, second.containsKey("nextOffset"));
+        assertEquals("secret", second.getJSONArray("objects").getJSONObject(0).getString("id"));
+        assertEquals(true, second.getBooleanValue("hasMore"));
+        assertEquals(2, second.getIntValue("nextOffset"));
         assertEquals(first.get("version"), second.get("version"));
         assertEquals(first.get("sourceVersion"), second.get("sourceVersion"));
         assertEquals(0, service.summary("business", null, 1, Integer.MAX_VALUE).getIntValue("returned"));
-        assertEquals(0, service.summary("business", "保密预算", 1, 0).getIntValue("total"));
+        assertEquals(2, service.summary("business", "保密预算", 1, 0).getIntValue("total"));
         org.junit.jupiter.api.Assertions.assertThrows(RuntimeException.class,
                 () -> service.summary("business", null, 1, -1));
     }
@@ -111,9 +110,6 @@ class OntologyContextServiceTest {
         OntologyManager manager = mock(OntologyManager.class);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
-        OntologyContextPolicy policy = mock(OntologyContextPolicy.class);
-        when(policy.filter(org.mockito.ArgumentMatchers.any())).thenAnswer(call -> JSONObject.parseObject((String) call.getArgument(0)));
-        ReflectionTestUtils.setField(service, "contextPolicy", policy);
 
         JSONObject definition = new JSONObject()
                 .fluentPut("displayName", "订单中心")
@@ -162,18 +158,17 @@ class OntologyContextServiceTest {
     }
 
     @Test
-    void searchesOnlyAuthorizedConfirmedContentAndKeepsUnknownQueriesEmpty() {
+    void modelRolesAndInferredMarkersRemainSearchableAuxiliaryRequirements() {
         OntologyContextService service = businessContext();
-        for (String keyword : new String[]{"保密预算", "候选预算", "未定义业务问题"}) {
-            JSONObject summary = service.summary("business", keyword, 10, 0);
-            assertTrue(summary.getJSONArray("objects").isEmpty());
-            assertTrue(summary.getJSONArray("actions").isEmpty());
+        for (String keyword : new String[]{"保密预算", "候选预算"}) {
+            JSONObject result = service.summary("business", keyword, 10, 0);
+            assertEquals(1, result.getJSONArray("objects").size());
+            assertEquals(1, result.getJSONArray("actions").size());
         }
+        assertEquals(0, service.summary("business", "未定义业务问题", 10, 0).getIntValue("total"));
         JSONObject summary = service.summary("business", null, 10, 0);
-        assertEquals(1, summary.getJSONArray("objects").size());
-        assertEquals(1, summary.getJSONArray("actions").size());
-        assertTrue(!summary.toJSONString().contains("保密预算"));
-        assertTrue(!summary.toJSONString().contains("候选预算"));
+        assertEquals(3, summary.getJSONArray("objects").size());
+        assertEquals(3, summary.getJSONArray("actions").size());
     }
 
     @Test
@@ -190,36 +185,6 @@ class OntologyContextServiceTest {
                 .summary("business", null, 10, 0);
         assertTrue(result.getBooleanValue("truncated"));
         assertTrue(result.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 32768);
-    }
-
-    @Test
-    void approvalDiscoveryCorpusSeparatesVisibleQueriesCommandsAndUnknownQuestions() throws Exception {
-        JSONObject fixture;
-        JSONArray cases;
-        try (var source = getClass().getResourceAsStream("/ontology/approval-business-pilot.json");
-             var corpus = getClass().getResourceAsStream("/ontology/approval-discovery-cases.json")) {
-            fixture = JSONObject.parseObject(new String(java.util.Objects.requireNonNull(source).readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8));
-            cases = JSONArray.parseArray(new String(java.util.Objects.requireNonNull(corpus).readAllBytes(),
-                    java.nio.charset.StandardCharsets.UTF_8));
-        }
-        JSONObject definition = fixture.getJSONObject("candidate");
-        // Simulated published fixture only: no real candidate is confirmed or persisted here.
-        JSONObject provenance = definition.getJSONObject("provenance");
-        for (String id : new String[]{"approvalCase", "applicationDetail"}) {
-            provenance.getJSONObject("objects").getJSONObject(id).put("status", "verified");
-        }
-        provenance.getJSONObject("actions").getJSONObject("approval.list").put("status", "verified");
-        for (JSONObject query : cases.toJavaList(JSONObject.class)) {
-            OntologyContextService service = context(definition,
-                    new java.util.HashSet<>(query.getJSONArray("roles").toJavaList(String.class)));
-            JSONObject actual = service.summary("business", query.getString("keyword"), 50, 0);
-            for (String category : new String[]{"objects", "actions"}) {
-                java.util.List<String> ids = actual.getJSONArray(category).toJavaList(JSONObject.class)
-                        .stream().map(item -> item.getString("id")).toList();
-                assertEquals(query.getJSONArray(category).toJavaList(String.class), ids, query.getString("name"));
-            }
-        }
     }
 
     @Test
@@ -261,10 +226,7 @@ class OntologyContextServiceTest {
     }
 
     private OntologyContextService context(JSONObject definition) {
-        return context(definition, java.util.Set.of("employee"));
-    }
 
-    private OntologyContextService context(JSONObject definition, java.util.Set<String> roles) {
         OntologyManager manager = mock(OntologyManager.class);
         OntologyDefine published = new OntologyDefine();
         published.setVersion(1);
@@ -272,11 +234,6 @@ class OntologyContextServiceTest {
         when(manager.getLatestPublished("business")).thenReturn(published);
         OntologyContextService service = new OntologyContextService();
         ReflectionTestUtils.setField(service, "ontologyManager", manager);
-        OntologyContextPolicy policy = mock(OntologyContextPolicy.class);
-        // Exercise the real policy filter with an explicit test principal's role set.
-        when(policy.filter(org.mockito.ArgumentMatchers.any())).thenAnswer(call ->
-                new OntologyContextPolicy().filter(JSONObject.parseObject((String) call.getArgument(0)), roles));
-        ReflectionTestUtils.setField(service, "contextPolicy", policy);
         return service;
     }
 

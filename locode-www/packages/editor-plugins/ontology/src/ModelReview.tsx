@@ -9,7 +9,7 @@ import {
   type PluginFileSystemService,
 } from '@shenbi/editor-plugin-api';
 import { localDiagnosticTarget, diagnosticEditState } from './diagnostic-target';
-import type { ModelSource } from './model-sources';
+import { flattenModelFiles, type ModelSource } from './model-sources';
 import { record } from './model-graph';
 import {
   canonical,
@@ -89,7 +89,7 @@ const SEVERITY_GROUPS = [
       return ontologyText('modelReview.SEVERITY_GROUPS.title.errors');
     },
     get note() {
-      return ontologyText('modelReview.SEVERITY_GROUPS.note.blocksReview');
+      return ontologyText('modelReview.SEVERITY_GROUPS.note.advisory');
     },
   },
   {
@@ -172,18 +172,36 @@ export function ModelReview({
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState<Error | string>('');
   const [published, setPublished] = useState<Json>();
+  const [nativeModuleId, setNativeModuleId] = useState<string>();
   const requestId = useRef(0);
   const inFlight = useRef(false);
   const commentInput = useRef<HTMLTextAreaElement | null>(null);
   const commentDraft = useRef('');
   const commentValue = () => commentInput.current?.value ?? '';
   const current = definitionOf(content);
-  const scope = current && record(current.scope) ? current.scope : undefined;
   const applicationId = backend?.applicationId;
   const backendKey = backend
     ? [backend.applicationId, backend.topUnit, backend.userCode].join('|')
     : undefined;
   const currentGeneration = generationStamp(backend);
+  useEffect(() => {
+    let active = true;
+    setNativeModuleId(undefined);
+    if (fileId && filesystem?.listTree)
+      void filesystem.listTree().then(
+        (tree) => {
+          if (!active) return;
+          const moduleId = flattenModelFiles(tree).find(
+            (node) => node.id === fileId,
+          )?.remoteModuleId;
+          if (typeof moduleId === 'string' && moduleId) setNativeModuleId(moduleId);
+        },
+        () => {},
+      );
+    return () => {
+      active = false;
+    };
+  }, [fileId, filesystem, backendKey, currentGeneration]);
   useLayoutEffect(() => {
     if (fileId)
       return validation.bindDocument({
@@ -195,21 +213,8 @@ export function ModelReview({
       });
   }, [validation, fileId, content, backend, filesystem, currentGeneration, locale]);
   const { report, stamp } = validationState;
-  const checkedScope =
-    report && record(report.definition.scope) ? report.definition.scope : undefined;
-  const moduleId =
-    typeof scope?.moduleId === 'string'
-      ? scope.moduleId
-      : typeof checkedScope?.moduleId === 'string'
-        ? checkedScope.moduleId
-        : validation.getModuleId();
-  const ready = Boolean(
-    backend &&
-    applicationId &&
-    fileId &&
-    backend.topUnit &&
-    (!scope || (scope.applicationId === applicationId && scope.topUnit === backend.topUnit)),
-  );
+  const moduleId = nativeModuleId ?? validation.getModuleId();
+  const ready = Boolean(backend && applicationId && fileId && backend.topUnit && moduleId);
   const checkpoint: Checkpoint | undefined = report
     ? {
         expectedGeneration: report.generation,
@@ -232,8 +237,6 @@ export function ModelReview({
         mutationError.key ===
           'modelReview.run.enterReviewCommentsBeforeSubmittingTheDesignReview'));
   const staged = checkpoint?.definition['x-design-review'];
-  const storedApproved = Boolean(fresh && record(staged) && staged.status === 'approved');
-  const approved = Boolean(receipt && receipt.status === 'approved') || storedApproved;
   const canApprove =
     fresh &&
     record(staged) &&
@@ -241,8 +244,7 @@ export function ModelReview({
     typeof staged.reviewId === 'string' &&
     Boolean(staged.reviewId) &&
     typeof staged.contentHash === 'string' &&
-    Boolean(staged.contentHash) &&
-    !checkpoint?.diagnostics.some((item) => item.severity === 'error');
+    Boolean(staged.contentHash);
   const pending =
     mutationPending ||
     validationState.status === 'checking' ||
@@ -305,27 +307,24 @@ export function ModelReview({
       !backend ||
       !applicationId ||
       !moduleId ||
-      !checkpoint ||
       pending ||
       inFlight.current ||
       isDirty !== false ||
       readOnly ||
       (action === 'submit' &&
-        (!fresh ||
-          checkpoint.diagnostics.some((item) => item.severity === 'error') ||
-          !acknowledged ||
-          comment.trim().length > 4000)) ||
-      (action === 'publish' && !approved)
+        (!checkpoint || !fresh || !acknowledged || comment.trim().length > 4000))
     )
       return;
+    let expectedGeneration: string;
     try {
       const currentGeneration = projectWriteHeaders(backend.captureProjectGeneration?.())[
         'X-Project-Generation'
-      ];
-      if (currentGeneration !== checkpoint.expectedGeneration)
+      ]!;
+      if (action === 'submit' && currentGeneration !== checkpoint?.expectedGeneration)
         throw Object.assign(new OntologyUiError('validation.generationChangedBeforeWrite'), {
           code: 'PROJECT_GENERATION_CHANGED',
         });
+      expectedGeneration = currentGeneration;
     } catch (cause) {
       validation.invalidate();
       setMutationError(
@@ -346,8 +345,9 @@ export function ModelReview({
     setMutationError('');
     setMessage('');
     try {
-      const headers = projectWriteHeaders(checkpoint.expectedGeneration);
+      const headers = projectWriteHeaders(expectedGeneration);
       if (action === 'submit') {
+        if (!checkpoint) return;
         // Storage revisions are a submit-time CAS, not a document validation request.
         const revisions = await backend.request<unknown>(`/app/ontology/draft/revisions/${suffix}`);
         if (!active()) return;
@@ -493,7 +493,7 @@ export function ModelReview({
     : !backend
       ? ontologyText('modelReview.unavailable.offlineModeConnectToTheBackendBeforeRunning')
       : !ready
-        ? ontologyText('modelReview.unavailable.theModelScopeDiffersFromTheCurrentApplication')
+        ? ontologyText('modelsources.nativeScopeUnavailable')
         : receipt
           ? ontologyText('modelReview.unavailable.theReviewWasConfirmedANewVersionCan')
           : '';
@@ -503,15 +503,11 @@ export function ModelReview({
         ? ontologyText('modelReview.unavailable.saveAndSynchronizeTheCurrentFileFirst')
         : '') ||
       unavailable ||
-      (!fresh
-        ? ontologyText('modelReview.submitReason.runATechnicalCheckOnTheSavedDraft')
-        : checkpoint?.diagnostics.some((item) => item.severity === 'error')
-          ? ontologyText('modelReview.submitReason.resolveErrorsAndRunTheTechnicalCheckAgain')
-          : '');
+      (!fresh ? ontologyText('modelReview.submitReason.runATechnicalCheckOnTheSavedDraft') : '');
   const publishReason = readOnly
     ? ontologyText('modelReview.publishReason.thisModelIsReadOnly')
-    : !approved
-      ? ontologyText('modelReview.publishReason.submitADesignReviewFirst')
+    : !ready
+      ? ontologyText('modelsources.nativeScopeUnavailable')
       : isDirty !== false
         ? ontologyText('modelReview.unavailable.saveAndSynchronizeTheCurrentFileFirst')
         : '';
@@ -580,8 +576,8 @@ export function ModelReview({
   ]
     .filter(Boolean)
     .join('，');
-  // The checked list outlives local edits: stamp equality already gates every
-  // submit/publish action, so keeping the (annotated) list visible is safe and
+  // The checked list outlives local edits: stamp equality gates advisory review
+  // submission, so keeping the (annotated) list visible is safe and
   // lets the user work through the remaining diagnostics.
   const stale = Boolean(
     checkpoint && (validationState.status !== 'complete' || checkpoint.stamp !== stamp),
@@ -671,7 +667,7 @@ export function ModelReview({
             </div>
           )}
           {message && <p role="status">{ontologyErrorText(message)}</p>}
-          {checkpoint && !receipt && !storedApproved && (
+          {checkpoint && !receipt && (
             <>
               <p role="status">
                 {checkpoint.diagnostics.length
@@ -890,8 +886,8 @@ export function ModelReview({
               </details>
             </div>
           )}
-          {approved && (
-            <fieldset disabled={readOnly || pending || stale} className="space-y-2">
+          {
+            <fieldset disabled={readOnly || pending} className="space-y-2">
               <legend>{ontologyText('modelReview.view.publishModel')}</legend>
               <p>{ontologyText('modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA')}</p>
               {published ? (
@@ -915,7 +911,7 @@ export function ModelReview({
                 </>
               )}
             </fieldset>
-          )}
+          }
         </div>
       )}
     </section>

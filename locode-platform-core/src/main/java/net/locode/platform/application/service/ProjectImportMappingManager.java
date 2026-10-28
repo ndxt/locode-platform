@@ -14,17 +14,21 @@ public interface ProjectImportMappingManager {
     void recordMappings(String applicationId, String expectedProjectIdentity, String sourceProjectIdentity,
                         String operationId, List<MappingWrite> writes, ProjectImportMappingTargetLoader targetLoader);
 
-    record ResolvedMapping(ImportMappingObjectKey sourceKey, ApplicationImportMapping mapping,
-                           String currentTargetDigest, boolean targetChanged) { }
+    enum TargetState { AVAILABLE, MISSING, RECYCLED }
 
-    record ExpectedMapping(String mappingId, String lastSourceDigest, String lastImportedTargetDigest, String lastOperationId) {
+    record ResolvedMapping(ImportMappingObjectKey sourceKey, ApplicationImportMapping mapping,
+                           String currentTargetDigest, boolean targetChanged, TargetState targetState) { }
+
+    record ExpectedMapping(String mappingId, String lastSourceDigest, String lastImportedTargetDigest, String lastOperationId,
+                           ImportMappingObjectKey targetKey, String mappingMode) {
         public static ExpectedMapping of(ApplicationImportMapping mapping) {
             return new ExpectedMapping(mapping.getMappingId(), mapping.getLastSourceDigest(),
-                    mapping.getLastImportedTargetDigest(), mapping.getLastOperationId());
+                    mapping.getLastImportedTargetDigest(), mapping.getLastOperationId(),
+                    new ImportMappingObjectKey(mapping.getObjectKind(), mapping.getTargetKeyJson()), mapping.getMappingMode());
         }
     }
 
-    /** expectedMapping=null 只允许首次映射；更新必须保持原目标键及模式。 */
+    /** 改绑仅允许明确确认后从已缺失/回收的原目标改为当前可用的 BOUND 目标；旧完整元组必须一致。 */
     record MappingWrite(ImportMappingObjectKey sourceKey, ImportMappingObjectKey targetKey, String mappingMode,
                         String sourceDigest, String targetDigest, ExpectedMapping expectedMapping, boolean confirmedUpdate,
                         String sourceId) { }

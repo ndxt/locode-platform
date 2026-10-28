@@ -698,12 +698,181 @@ describe('project version workbench', () => {
     expect(versionImportUpdateKeys(source, { diagnostics: [diagnostic] })).toEqual([key]);
     expect(
       versionImportUpdateKeys(source, {
+        diagnostics: [{ ...diagnostic, code: 'rebind_confirmation_required' }],
+      }),
+    ).toEqual([key]);
+    expect(
+      versionImportUpdateKeys(source, {
         diagnostics: [
           { ...diagnostic, sourceKey: { kind: 'api', sourceKey: { pageId: 'source' } } },
         ],
       }),
     ).toEqual([]);
   });
+  it('reviews document and file-node rebinding separately and recalculates confirmations from each new plan', async () => {
+    const docKey = { kind: 'document', portableKey: 'source-design' };
+    const nodeKey = { kind: 'file-node', portableKey: 'source-node' };
+    const frozenSource = {
+      ...source,
+      objects: [
+        ...source.objects,
+        {
+          objectKey: docKey,
+          sourceKey: { docId: 'source-doc' },
+          definitions: [{ state: 'CURRENT', locations: [{ role: 'BODY', path: '模型.db.json' }] }],
+        },
+        { objectKey: nodeKey, sourceKey: { id: 'source-file' } },
+      ],
+    };
+    const rebind = (kind: string, sourceKey: object, previous: object, target: object) => ({
+      severity: 'ERROR',
+      code: 'rebind_confirmation_required',
+      sourceKey: { kind, sourceKey },
+      previousTargetKey: { kind, sourceKey: previous },
+      targetKey: { kind, sourceKey: target },
+      message: '需确认新的目标关联',
+    });
+    const docDiagnostic = rebind(
+      'document',
+      { docId: 'source-doc' },
+      { docId: 'deleted-doc' },
+      { docId: 'new-doc' },
+    );
+    const nodeDiagnostic = rebind(
+      'file-node',
+      { id: 'source-file' },
+      { id: 'deleted-node' },
+      { id: 'new-node' },
+    );
+    const diagnostics = [
+      [docDiagnostic, nodeDiagnostic],
+      [nodeDiagnostic, diagnostic],
+      [diagnostic],
+      [],
+    ];
+    let planNumber = 0;
+    const execute = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.importSessions)
+        return [{ sessionId: 'rebind-session', state: 'METADATA_VERIFIED' }];
+      if (command === IDS.importSession)
+        return {
+          sessionId: 'rebind-session',
+          state: 'METADATA_VERIFIED',
+          sourceAvailable: true,
+          source: frozenSource,
+          selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+          diagnostics: [],
+        };
+      if (command === IDS.targetOptions)
+        return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.importPlan) {
+        const index = planNumber++;
+        return {
+          planId: `rebind-plan-${index}`,
+          canExecute: index === 3,
+          diagnostics: diagnostics[index],
+          actions: [
+            { sourceKey: docKey, decision: 'REUSE', confirmedUpdate: index > 0 },
+            { sourceKey: nodeKey, decision: 'REUSE', confirmedUpdate: index > 1 },
+          ],
+        };
+      }
+      if (command === IDS.import)
+        return { operationId: 'rebind-op', operationType: 'IMPORT', state: 'SUCCEEDED' };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'rebind-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: '导入模块' }));
+    const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    await waitFor(() => expect(sessions).toBeEnabled());
+    fireEvent.mouseDown(sessions.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/rebind-session ·/));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(within(dialog).getByText(/此确认只改变关联，不覆盖新目标内容/)).toBeVisible(),
+    );
+    expect(within(dialog).getByText(/旧目标：.*deleted-doc.*新目标：.*new-doc/)).toBeVisible();
+    expect(within(dialog).getByText(/旧目标：.*deleted-node.*新目标：.*new-node/)).toBeVisible();
+    expect(within(dialog).getByRole('button', { name: '确认添加到当前项目' })).toBeDisabled();
+    expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2);
+    expect(
+      within(dialog)
+        .getAllByRole('checkbox')
+        .every((box) => !(box as HTMLInputElement).checked),
+    ).toBe(true);
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '确认重新绑定 模型.db.json' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认重新绑定' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({ confirmedUpdateKeys: [docKey] }),
+      ),
+    );
+    const update = await within(dialog).findByRole('checkbox', { name: '更新 页面 / page-source' });
+    expect(update).not.toBeChecked();
+    const node = within(dialog).getByRole('checkbox', {
+      name: '确认重新绑定 file-node / source-node',
+    });
+    expect(node).not.toBeChecked();
+    expect(
+      within(dialog).queryByRole('checkbox', { name: '确认重新绑定 模型.db.json' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(node);
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认所选更改并重新预检' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({ confirmedUpdateKeys: [docKey, nodeKey] }),
+      ),
+    );
+    await waitFor(() =>
+      expect(
+        within(dialog).queryByRole('checkbox', { name: /确认重新绑定/ }),
+      ).not.toBeInTheDocument(),
+    );
+    const refreshedUpdate = within(dialog).getByRole('checkbox', {
+      name: '更新 页面 / page-source',
+    });
+    expect(refreshedUpdate).not.toBeChecked();
+    expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
+    fireEvent.click(refreshedUpdate);
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认所选更新并重新预检' }));
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({ confirmedUpdateKeys: [docKey, nodeKey, key] }),
+      ),
+    );
+    const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    expect(within(dialog).queryByText('更新', { exact: true })).not.toBeInTheDocument();
+    expect(within(dialog).getAllByText('复用', { exact: true })).toHaveLength(2);
+    fireEvent.click(confirm);
+    await waitFor(() =>
+      expect(execute).toHaveBeenCalledWith(IDS.import, {
+        plan: expect.objectContaining({
+          planId: 'rebind-plan-3',
+          actions: [
+            { sourceKey: docKey, decision: 'REUSE', confirmedUpdate: true },
+            { sourceKey: nodeKey, decision: 'REUSE', confirmedUpdate: true },
+          ],
+        }),
+      }),
+    );
+  }, 15000);
   it('previews a published tag as drafts and requires review before restoring the development branch', async () => {
     const plan = {
       ...releasePlan,

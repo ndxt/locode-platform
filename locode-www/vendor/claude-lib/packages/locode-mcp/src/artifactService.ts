@@ -101,7 +101,7 @@ import {
   type DatabaseVerificationTarget,
 } from './databaseVerification.js';
 import { readOntologyVerification } from './ontologyVerification.js';
-import { ontologySchema, validateOntologySources } from '@shenbi/schema/ontology';
+import { ontologySchema } from '@shenbi/schema/ontology';
 import { readOntologyWorkspaceReport, type OntologyWorkspaceAccess } from './ontologyWorkspace.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
@@ -782,7 +782,7 @@ export class LocodeArtifactService {
     return structuredClone(ontologySchema);
   }
 
-  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  /** Developer-only auxiliary design input. Does not grant runtime action permissions. */
   async listOntologyCandidates(
     moduleId: string,
     options: { offset?: number; limit?: number } = {},
@@ -793,45 +793,45 @@ export class LocodeArtifactService {
     );
   }
 
-  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  /** Developer-only auxiliary design input. Does not grant runtime action permissions. */
   async getOntologyGenerationContext(moduleId: string): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/draft/generation-context/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
     );
   }
 
-  async generateReviewedOntologyTransition(
+  async generateOntologyTransition(
     moduleId: string,
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
     candidateIds: string[] = [],
   ) {
-    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, candidateIds, (input) =>
       generateOntologyTransitionDraft(input, options),
     );
   }
 
-  async generateReviewedOntologyApproval(
+  async generateOntologyApproval(
     moduleId: string,
     options: Parameters<typeof generateOntologyApprovalDraft>[1],
     candidateIds: string[] = [],
   ) {
-    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, candidateIds, (input) =>
       generateOntologyApprovalDraft(input, options),
     );
   }
 
-  async generateReviewedOntologyQuery(
+  async generateOntologyQuery(
     moduleId: string,
     options: Parameters<typeof generateOntologyQueryDraft>[1],
   ) {
-    return this.generateReviewedOntology(moduleId, [], (input) =>
+    return this.generateOntologyDraftFromContext(moduleId, [], (input) =>
       options.api
         ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
         : generateOntologyQueryDraft(input, options),
     );
   }
 
-  private async generateReviewedOntology<T extends object>(
+  private async generateOntologyDraftFromContext<T extends object>(
     moduleId: string,
     candidateIds: string[],
     generate: (input: OntologyTransitionInput) => T,
@@ -841,23 +841,49 @@ export class LocodeArtifactService {
       candidateIds.some((id) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id))
     )
       throw new Error('Select distinct valid candidate IDs');
-    const raw = await this.getOntologyGenerationContext(moduleId);
-    if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
-    const context = raw as Record<string, unknown>;
-    const definition = context.definition as OntologyTransitionInput & {
-      'x-design-review'?: { status?: string; reviewId?: string; contentHash?: string };
+    type GenerationContext = {
+      kind: 'ontology-design-generation-context';
+      runnable: false;
+      scope: { applicationId: string; moduleId: string; topUnit: string };
+      definition: OntologyTransitionInput;
+      sourceDocuments: Record<string, unknown>;
+      draftRevisions: Record<string, unknown>;
+      contentHash: string;
     };
-    const review = definition?.['x-design-review'];
-    if (
-      context.kind !== 'reviewed-design-generation-context' ||
-      context.runnable !== false ||
-      review?.status !== 'approved' ||
-      !review.reviewId ||
-      !review.contentHash ||
-      context.contentHash !== review.contentHash
-    ) {
-      throw new Error('Current design approval is required before generating a transition');
-    }
+    const record = (value: unknown): value is Record<string, unknown> =>
+      value !== null && typeof value === 'object' && !Array.isArray(value);
+    const readContext = (value: unknown): GenerationContext => {
+      if (
+        !record(value) ||
+        value.kind !== 'ontology-design-generation-context' ||
+        value.runnable !== false ||
+        !record(value.scope) ||
+        value.scope.applicationId !== this.applicationId ||
+        value.scope.moduleId !== moduleId ||
+        typeof value.scope.topUnit !== 'string' ||
+        !value.scope.topUnit.trim() ||
+        !record(value.definition) ||
+        !record(value.sourceDocuments) ||
+        !Object.keys(value.sourceDocuments).length ||
+        !record(value.draftRevisions) ||
+        typeof value.contentHash !== 'string' ||
+        !value.contentHash.trim()
+      ) {
+        throw new Error('Missing authorized design input, native scope or frozen source evidence');
+      }
+      return value as GenerationContext;
+    };
+    const evidence = (value: GenerationContext) =>
+      canonicalJson({
+        scope: value.scope,
+        definition: value.definition,
+        sourceDocuments: value.sourceDocuments,
+        draftRevisions: value.draftRevisions,
+        contentHash: value.contentHash,
+      });
+    const context = readContext(await this.getOntologyGenerationContext(moduleId));
+    const frozenEvidence = evidence(context);
+    const definition = context.definition;
     const candidates = await Promise.all(
       candidateIds.map(
         async (id) =>
@@ -869,45 +895,11 @@ export class LocodeArtifactService {
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
-    const bodyReport = validateOntologySources([
-      {
-        fileId: 'reviewed-design',
-        name: 'Reviewed design',
-        group: '',
-        definition: selection.input,
-      },
-    ]);
-    const bodyErrors = bodyReport.diagnostics.filter(
-      (diagnostic) => diagnostic.severity === 'error',
-    );
-    if (bodyErrors.length)
-      throw Object.assign(
-        new Error(
-          'The reviewed design has document errors; repair and review it again. ' +
-            bodyErrors.map((d) => `${d.code} ${d.path}: ${d.message}`).join('; '),
-        ),
-        { diagnostics: bodyReport.diagnostics },
-      );
     const fragment = generate(selection.input);
-    // These reads are not an atomic snapshot. Reject changes observed during generation;
-    // publication must independently revalidate these receipts and storage bindings.
-    const latest = (await this.getOntologyGenerationContext(moduleId)) as {
-      contentHash?: unknown;
-      definition?: typeof definition;
-      draftRevisions?: unknown;
-    };
-    const revisionKey = (value: unknown) =>
-      JSON.stringify(
-        Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) =>
-          a.localeCompare(b),
-        ),
-      );
-    if (
-      latest?.contentHash !== context.contentHash ||
-      latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
-      latest?.definition?.['x-design-review']?.status !== 'approved' ||
-      revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)
-    ) {
+    // Generation reads do not grant write authority. Freeze the complete native input;
+    // normal artifact staging and publication still enforce their own contracts.
+    const latest = readContext(await this.getOntologyGenerationContext(moduleId));
+    if (evidence(latest) !== frozenEvidence) {
       throw new Error('Design changed during generation; reload and regenerate');
     }
     for (const evidence of selection.candidateEvidence) {
@@ -918,16 +910,17 @@ export class LocodeArtifactService {
         !current ||
         current.candidateId !== evidence.candidateId ||
         current.revision !== evidence.revision ||
-        current.contentHash !== evidence.contentHash ||
-        current.status !== 'accepted'
+        current.contentHash !== evidence.contentHash
       ) {
         throw new Error('Candidate changed during generation; reload and regenerate');
       }
     }
     return {
       ...fragment,
-      candidateEvidence: selection.candidateEvidence,
-      designReviewId: review.reviewId,
+      candidateEvidence: selection.candidateEvidence.map((item) => ({ ...item, ...context.scope })),
+      candidateBusinessConfirmationRequired: selection.candidateEvidence.length > 0,
+      scope: context.scope,
+      sourceDocuments: context.sourceDocuments,
       designContentHash: context.contentHash,
       draftRevisions: context.draftRevisions,
     };
@@ -2111,13 +2104,13 @@ export class LocodeArtifactService {
           : artifact.fileType === 'api' && isRecord(artifact.content)
             ? { ...artifact, content: { ...artifact.content, id: fileId } }
             : artifact.fileType === 'flow' &&
-              moduleId &&
-              !collectWorkflowFlowSaveIssues(artifact.content).length
-            ? {
-                ...artifact,
-                content: bindWorkflowFlowSaveIntent(artifact.content, { id: fileId, moduleId }),
-              }
-            : artifact,
+                moduleId &&
+                !collectWorkflowFlowSaveIssues(artifact.content).length
+              ? {
+                  ...artifact,
+                  content: bindWorkflowFlowSaveIntent(artifact.content, { id: fileId, moduleId }),
+                }
+              : artifact,
         fileId,
         name,
         moduleId,

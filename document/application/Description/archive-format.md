@@ -21,7 +21,7 @@
 
 同一个包分别导入 B/C 是一期必需能力。每个目标分别上传、分别规划；TestDB/B/C同库时来源主键已占用，各目标项目又独立限定sourceId定位，因此项目主键独立，资源按各自授权绑定；不提供批量多目标调度。相同来源再导入同一目标复用可信映射，同内容复用，差异默认冲突，确认仅更新本次所选的已导入对象。不得凭名称认身份、自动创建副本、自动删除升级缺项或覆盖共享资源。
 
-CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0；缺草稿时不补正式正文。RELEASE采集只取页面/API发布记录与最大真实flowVersion，只有0时仍记DRAFT/0。引用的flowVersion保持原值，不为引用补选另一来源版本。采集记录原始dependencies，不生成`dependency_missing`、`dependency_version_missing`或`external_role_invalid`就绪性诊断；存储身份、JSON及读取资源授权继续校验，目标导入的严格引用证明不变。CURRENT交换与RELEASE结构只取FORMAL_BASELINE元数据并投影ER文档，Git开发保存仍保留原始tableDesign/TableStruct草稿。
+CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0；缺草稿时不补正式正文。RELEASE采集只取页面/API发布记录与最大真实flowVersion，只有0时仍记DRAFT/0。引用的flowVersion保持原值，不为引用补选另一来源版本。采集记录原始dependencies，不生成`dependency_missing`、`dependency_version_missing`或`external_role_invalid`就绪性诊断；存储身份、JSON及读取资源授权继续校验，目标导入仍证明真实对象身份、归属与授权，流程启动参数的精确版本不作为交换门禁。CURRENT交换与RELEASE结构只取FORMAL_BASELINE元数据并投影ER文档，Git开发保存仍保留原始tableDesign/TableStruct草稿。
 
 ## 包与身份
 
@@ -39,7 +39,7 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 | files | 每文件 path、bytes、mediaType、sha256；manifest 本身不进入文件 SHA 循环 |
 | objects | 每个稳定 typed objectKey 仅一项，附 scope、sourceKey 和 definitions |
 | definitions | 同对象可有 DRAFT/PUBLISHED/CURRENT/FORMAL_BASELINE，以及必要精确 version；locations 仅定位单个原生 JSON BODY，聚合节点数组允许可选 pointer，不拆出独立 metadata 或源码文件 |
-| dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required、可选 version；保存原始精确引用，不扩充来源定义；导入预检证明目标版本及绑定。表 ER 摘要、API 发布时间等非流程 native receipt 原样保留，不能当作 definitions.version |
+| dependencies | fromObjectKey、toObjectKey、referencePath、dependencyType、required；只表达对象身份依赖，不带版本要求，也不扩充来源定义。启动流程仅提取真实flowCode身份引用，原生optParams.flowVersion原样保留，不生成精确版本依赖或目标绑定要求。definitions[].version继续标识实际归档定义的原生版本，与依赖分开 |
 | coverage | included/excluded/diagnostics；遗漏必须有原因。PARTIAL 排除是范围事实，不是目标删除指令 |
 | contentDigest | 规范化业务封套 SHA256；不覆盖 createdAt/createdBy/captureRevision/contentDigest，自身不自引用 |
 
@@ -55,9 +55,13 @@ module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采�
 
 路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
 
-Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换共用 ProjectArchiveIO 的单一格式入口，校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、BODY 位置、正文原主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、依赖是否齐全、配置分类或运行字段类型，也不以 coverage 中的历史 ERROR 阻断文件读写。FULL 直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），未知扩展和旧字段类型原样保留。引用提取只记录明确静态引用，不影响版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。RELEASE只允许流程的真实DRAFT/0例外：该flow对象仅此定义，原生flowVersion也是数字0；其他DRAFT正文拒绝。创建tag不代替领域发布。模块导入的主键冲突、目标绑定、权限、精确版本和引用转换由导入会话及ProjectImport统一处理，上传读取归档不执行这些目标检查。文件损坏、非法身份和无法解释的 JSON 始终阻断读写。
+Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换共用 ProjectArchiveIO 的单一格式入口，校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、BODY 位置、正文原主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、依赖是否齐全、配置分类或运行字段类型，也不以 coverage 中的历史 ERROR 阻断文件读写。FULL 直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），未知扩展和旧字段类型原样保留。引用提取只记录明确静态引用，不影响版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。RELEASE只允许流程的真实DRAFT/0例外：该flow对象仅此定义，原生flowVersion也是数字0；其他DRAFT正文拒绝。创建tag不代替领域发布。模块导入的主键冲突、目标绑定、权限和真实身份引用转换由导入会话及ProjectImport统一处理，上传读取归档不执行这些目标检查。文件损坏、非法身份和无法解释的 JSON 始终阻断读写。
 
 默认引用提取仅收集明确静态路径，不发动态、未知节点、必填值或参数语法诊断，不执行表达式。`OptNodeParamUtil` 的共享静态判定复用实际运行包装类型，variable/template/variable-template/json-string-template 等包装保留原文，constant/function/expression 不作为运行包装展开；list-as-map 以最后同key值生效且template优先。跨项目导入独立使用 extractForImport，只对不能自动重写的引用路径记录 `import.reference.path_unresolved` 迁移事实；它不检查表达式合法性。Git保存、恢复和发布计划不展示接口开发诊断。
+
+`create-flow` 的 `optParams.flowVersion` 原样保存，包括 plain/list-as-map 中的显式值及表达式。省略或 null 时运行引擎使用最新正式版本，显式正数则使用指定版本；导入导出不查询或核对这个精确运行版本，不提供精确版本映射绑定，缺版本仅可给出非阻断 warning。目标 `flowCode` 的真实身份、归属及授权仍需核对，不能用版本提示替代身份或权限证明。
+
+本体及其辅助文档可在业务内容未完成时交换。保留来源原生JSON，不引入 `sourceDraftId`、shadow 副本或清洗/裁剪流程来通过业务校验，也不补造发布态。普通原生身份、真实归属/授权、JSON完整性、路径及文件/包摘要继续严格校验；业务完整性提示不升级为交换门禁。
 
 同项目 FULL DRAFT Git 恢复使用统一归档合同：固定 SHA、来源租户/应用/项目身份、正文原键、JSON/工作区结构、路径及文件摘要仍需有效，不执行接口字段值、引用完整性或配置类型校验。源版本、当前保护快照和 DB 已应用检查点都按版本存储冻结，允许含尚未完成的接口和历史扩展设置。appSetUp 完整替换为源 JSONObject，其他非 Markdown docContent 经明确 codec 序列化回数据库字符串；不改业务引用值、不执行跨项目绑定转换。原键占用与归属、授权、HEAD/revision/generation/configRevision CAS、共享表及运行引用保护继续有效；恢复仅更新研发态，不覆盖正式数据与运行凭据。
 
@@ -106,7 +110,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | Retry | 路径中的 operationId；无请求 body | SNAPSHOT、RESTORE、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入；RESTORE DB_APPLIED后不再落库或采当前正文 |
 | AutomaticGitAbandon | expectedState、expectedPhase、confirmStopGitSync=true | FAILED/NEEDS_REVIEW且原phase按类型匹配：SNAPSHOT为ARTIFACT_READY/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED；RELEASE另含TAG_CREATED/TAG_PUSHED；两者非dbApplied。RESTORE须dbApplied且为DB_APPLIED/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED。保留全部已完成/未知事实，终态ABANDONED并非同步成功；手动GIT_SYNC使用独立入口 |
 
-各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](../../../locode-platform-core/src/test/resources/project-version-v2/contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定采用 {source: objectKey, target: 原生目标 PK 元组, exactVersions?: 来源版本到目标版本的字符串映射}，具体 PK 字段/容量/授权由领域预检核实。upload与尚未接受执行的plan有效期30分钟，来源/目标、权限、绑定或内容变化须重新预检；本期不开发TTL配置面板。导入会话的完整来源、阶段计划及已接受操作证明持久保存，不随upload或内存计划消失；等待正常DDL不持有项目写门禁。下载只读有效ExportPlan冻结产物，重复下载不重采样。
+各独立 endpoint 请求 body 可机器校验的最小规则见 [command schema](../../../locode-platform-core/src/test/resources/project-version-v2/contracts/version-command.schema.json)。请求路由选择 schema 中对应 definitions；没有 commandType/operationType 请求字段或泛 EXECUTE 接口。commands.json 的 requestSchema/endpoint 仅测试脚手架，实际 HTTP 只发送 body，null 表示不发送 body。模块/资源绑定只采用 {source: objectKey, target: 原生目标 PK 元组}，具体 PK 字段/容量/授权由领域预检核实，不提供精确版本映射字段。upload与尚未接受执行的plan有效期30分钟，来源/目标、权限、绑定或内容变化须重新预检；本期不开发TTL配置面板。导入会话的完整来源、阶段计划及已接受操作证明持久保存，不随upload或内存计划消失；等待正常DDL不持有项目写门禁。下载只读有效ExportPlan冻结产物，重复下载不重采样。
 
 客户端写请求前持久保存 idempotencyKey。同项目同键输入摘要必须一致；超时未收到 operationId 时按原键查询，不能盲目重发找到 ID。结果未知时保持编辑冻结，成功重载，确认未落库/完整回滚才解除；重回项目先核对未决操作。幂等记录与 DB_APPLIED 的事务边界详见持久化合同。
 
@@ -140,7 +144,7 @@ JSON 沿用 `{code,message,data}`；历史和发布列表当前是 limit 限制�
 
 ## 验证向量与后续接入
 
-[测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 包含规范化全包、类别子集包、同来源/跨来源身份、草稿/正式、无节点、表、角色 A/M、scope、字典树、本体与精确版本依赖、普通正文保留及 5/6 排除案例。它们是合成契约 fixtures，不是已创建的 TestDB OA，也不是实际运行的页面/API/流程。
+[测试资源](../../../locode-platform-core/src/test/resources/project-version-v2/README.md) 包含规范化全包、类别子集包、同来源/跨来源身份、草稿/正式、无节点、表、角色 A/M、scope、字典树、本体辅助文档与流程版本参数保留、普通正文保留及 5/6 排除案例。它们是合成契约 fixtures，不是已创建的 TestDB OA，也不是实际运行的页面/API/流程。
 
 执行 [契约校验脚本](../../../locode-platform-core/src/test/scripts/project-version/validate-s01-contracts.mjs) 检查 schema、全部文件 SHA/bytes、封套 digest、typed keys/引用闭合、选择语义、反向依赖不扩张、A/M 类型、普通正文以及 B/C 映射独立的预期向量。schema/fixture 校验通过只证明 S01 合同自洽；S03/S04/S07/S11 要用实际原生采集器/读取器/映射事务实现同一向量，不能沿用 S01 脚本结果冒充功能测试通过。
 

@@ -171,8 +171,7 @@ final class ProjectObjectCommitArchive {
         if ("EXTERNAL_FILE".equals(dependency.getString("dependencyType"))) return true;
         JSONObject target = objects.get(token(key));
         if (target == null) return false;
-        return !"flow".equals(key.getString("kind")) || dependency.getString("version") == null
-                || target.getJSONArray("definitions").stream().anyMatch(value -> dependency.getString("version").equals(((JSONObject) value).getString("version")));
+        return true;
     }
 
     private static JSONObject primary(JSONObject object, String kind) {

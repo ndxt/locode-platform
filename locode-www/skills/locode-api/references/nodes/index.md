@@ -121,7 +121,7 @@ Generated from `packages/schema/contracts/gateway`. Total node contracts: 99.
 
 ## gateway-workflow
 
-- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例; ports: input:in:any, instance:out:object
+- `create-flow` -> `gateway-workflow/create-flow.md` - 创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本; ports: input:in:any, instance:out:object
 - `flow-dispatch` -> `gateway-workflow/flow-dispatch.md` - 流程分发; ports: flowId:in:string, result:out:object
 - `flow-query` -> `gateway-workflow/flow-query.md` - 按时间、应用、业务、节点和状态等条件查询当前租户的流程实例或节点; ports: input:in:any, records:out:any
 - `flow-runtime` -> `gateway-workflow/flow-runtime.md` - 流程运行时操作; ports: flowId:in:string, result:out:object

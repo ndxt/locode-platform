@@ -366,7 +366,7 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (Object.hasOwn(parsed, 'candidateIds'))
-      throw new Error('Query generation uses the approved object model; omit candidateIds.');
+      throw new Error('Query generation uses the auxiliary object model; omit candidateIds.');
     const options = isRecord(parsed.options) ? parsed.options : {};
     const binding = isRecord(options.binding) ? options.binding : {};
     if (
@@ -399,9 +399,9 @@ async function executeLocodeArtifactToolInternal(
         options.api.timeContract !== 'server-local-calendar-date')
     )
       throw new Error('Complete query API requires an explicit reviewed calendar-date contract');
-    return await service.generateReviewedOntologyQuery(
+    return await service.generateOntologyQuery(
       parsed.moduleId as string,
-      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1],
+      options as unknown as Parameters<LocodeArtifactService['generateOntologyQuery']>[1],
     );
   }
   if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
@@ -432,11 +432,9 @@ async function executeLocodeArtifactToolInternal(
           parsed.candidateIds.some((value) => typeof value !== 'string')))
     )
       throw new Error('Explicit module and complete reviewed approval options are required');
-    return await service.generateReviewedOntologyApproval(
+    return await service.generateOntologyApproval(
       parsed.moduleId as string,
-      options as unknown as Parameters<
-        LocodeArtifactService['generateReviewedOntologyApproval']
-      >[1],
+      options as unknown as Parameters<LocodeArtifactService['generateOntologyApproval']>[1],
       (parsed.candidateIds ?? []) as string[],
     );
   }
@@ -464,7 +462,7 @@ async function executeLocodeArtifactToolInternal(
         'A module, transition, reviewed storage binding and stored key expression are required.',
       );
     }
-    return await service.generateReviewedOntologyTransition(
+    return await service.generateOntologyTransition(
       parsed.moduleId as string,
       {
         lifecycleId: parsed.lifecycleId as string,

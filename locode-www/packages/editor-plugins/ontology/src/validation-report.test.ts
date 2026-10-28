@@ -21,6 +21,14 @@ const content = {
   objects: [],
 };
 const file = { id: 'file', type: 'ontology', name: '模型' };
+const nativeFile: PluginFSTreeNode = {
+  id: 'file',
+  type: 'file',
+  fileType: 'ontology',
+  name: '模型',
+  path: '/model.ontology.json',
+  remoteModuleId: 'module',
+};
 function setup() {
   const backend: PluginBackendService = {
     applicationId: 'app',
@@ -31,7 +39,7 @@ function setup() {
   };
   const nodes: PluginFSTreeNode[] = [];
   const filesystem: PluginFileSystemService = {
-    listTree: vi.fn(async () => nodes),
+    listTree: vi.fn(async () => [nativeFile, ...nodes]),
     readFile: vi.fn(async () => ({})),
     createFile: vi.fn(),
     writeFile: vi.fn(),
@@ -180,7 +188,7 @@ describe('local ontology validation report', () => {
     await Promise.resolve();
     controller.configure({ file, content: { ...content, displayName: '新' }, backend, filesystem });
     await controller.check();
-    finish([]);
+    finish([nativeFile]);
     await old;
     expect(controller.getSnapshot().report?.definition.displayName).toBe('新');
   });
@@ -266,7 +274,7 @@ describe('local ontology validation report', () => {
       name: 'Group',
     });
     changed();
-    finish([]);
+    finish([nativeFile]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller.getSnapshot().status).toBe('stale');
     expect(filesystem.listTree).toHaveBeenCalledTimes(4);
@@ -290,7 +298,7 @@ describe('local ontology validation report', () => {
     });
     let finish!: (value: PluginFSTreeNode[]) => void;
     vi.mocked(filesystem.listTree!)
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([nativeFile])
       .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     const checked = controller.check();
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
@@ -303,7 +311,7 @@ describe('local ontology validation report', () => {
       name: 'Group',
     });
     changed();
-    finish([]);
+    finish([nativeFile]);
     await checked;
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(controller.getSnapshot().status).toBe('stale');
@@ -337,13 +345,13 @@ describe('local ontology validation report', () => {
     });
     let finish!: (value: PluginFSTreeNode[]) => void;
     vi.mocked(filesystem.listTree!)
-      .mockResolvedValueOnce([...nodes])
-      .mockResolvedValueOnce([...nodes])
-      .mockResolvedValueOnce([...nodes])
+      .mockResolvedValueOnce([nativeFile, ...nodes])
+      .mockResolvedValueOnce([nativeFile, ...nodes])
+      .mockResolvedValueOnce([nativeFile, ...nodes])
       .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)));
     const checked = controller.checkArtifacts();
     await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
-    const oldTree = nodes.map((node) => ({ ...node }));
+    const oldTree = [nativeFile, ...nodes].map((node) => ({ ...node }));
     nodes[0] = { ...nodes[0]!, remoteContentRevision: '2' };
     changed();
     finish(oldTree);
@@ -365,7 +373,7 @@ describe('local ontology validation report', () => {
     expect(filesystem.listTree).toHaveBeenCalledTimes(4);
     expect(backend.request).not.toHaveBeenCalled();
   });
-  it('does not read workspace bodies when the document declares a foreign tenant', async () => {
+  it('treats declared tenant as auxiliary JSON and keeps native workspace access', async () => {
     const { controller, backend, filesystem } = setup();
     controller.configure({
       file,
@@ -374,8 +382,12 @@ describe('local ontology validation report', () => {
       filesystem,
     });
     await controller.check();
-    expect(controller.getSnapshot().status).toBe('failed');
-    expect(filesystem.listTree).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().status).toBe('complete');
+    expect(filesystem.listTree).toHaveBeenCalled();
+    expect(controller.getSnapshot().report?.definition.scope).toEqual({
+      ...content.scope,
+      topUnit: 'other',
+    });
   });
   it('clears report ownership on an identity change and disposes closed sessions', async () => {
     const open = new Set(['file']);

@@ -200,7 +200,8 @@ test('ontology guidance keeps native publication distinct from reviewed-draft ge
   assert.ok(publication.includes('mcp__locode_artifact__publish'));
   assert.ok(publication.includes('Model Review panel'));
   assert.ok(generation.includes('not an ontology publication receipt'));
-  assert.ok(generation.includes('actual plan dependencies'));
+  assert.ok(generation.includes('review status is not a generation prerequisite'));
+  assert.ok(publication.includes('optional assistance, not publication or generation gates'));
 });
 
 test('bundled ontology editing and review routes match the supported tools and actual UI labels', () => {
@@ -255,7 +256,7 @@ test('bundled ontology editing and review routes match the supported tools and a
     assert.ok(content.includes('Ctrl+J'));
   }
   assert.ok(review.includes(more));
-  assert.match(review, /Edits invalidate/);
+  assert.match(review, /edits require fresh source evidence/);
   assert.match(
     review,
     /Neither Browser nor stdio currently exposes a native ontology publication tool/,

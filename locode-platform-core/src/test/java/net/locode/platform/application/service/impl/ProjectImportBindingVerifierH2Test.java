@@ -24,6 +24,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -61,23 +63,204 @@ class ProjectImportBindingVerifierH2Test {
         createEntityTable(RoleFormula.class, "F_ROLE_FORMULA", null);
         createEntityTable(net.locode.platform.page.po.PageDraft.class, "F_PAGE_DRAFT", null);
         createEntityTable(net.locode.platform.page.po.PageDefine.class, "F_PAGE_DEFINE", null);
+        createEntityTable(net.locode.platform.application.po.ApplicationDocument.class, "F_APPLICATION_DOCUMENT", "DOC_ID");
+        createEntityTable(net.locode.platform.system.po.RoleInfo.class, "F_ROLE_INFO", "ROLE_CODE");
         createEntityTable(TableStruct.class, "F_TABLE_STRUCT", "TABLE_ID");
         createEntityTable(MetaTable.class, "F_META_TABLE", "TABLE_ID");
         createEntityTable(MetaColumn.class, "F_META_COLUMN", null);
         jdbc.update("insert into F_APPLICATION_INFO (APPLICATION_ID,TOP_UNIT,APP_STATUS,PROJECT_IDENTITY) values ('B','tenant','T',?)", "B".repeat(22));
         verifier = new ProjectImportBindingVerifierImpl();
         nativeTargets = new ProjectImportNativeTargetLoader(); ReflectionTestUtils.setField(verifier, "nativeTargets", nativeTargets);
-        ReflectionTestUtils.setField(verifier, "nativeReceipts", new ProjectImportNativeReceiptVerifier());
         net.locode.platform.page.dao.PageDraftDao pageDrafts = new net.locode.platform.page.dao.PageDraftDao(); pageDrafts.setDataSource(platform); ReflectionTestUtils.setField(nativeTargets, "pageDrafts", pageDrafts);
         net.locode.platform.page.dao.PageDefineDao pages = new net.locode.platform.page.dao.PageDefineDao(); pages.setDataSource(platform); ReflectionTestUtils.setField(nativeTargets, "pages", pages);
         inject("applications", new ApplicationInfoDao()); inject("modules", new ModuleInfoDao()); inject("resources", new ApplicationResourcesDao());
         inject("services", new DataServiceDao()); inject("formulas", new RoleFormulaDao());
         inject("catalogs", new DataCatalogDao()); inject("dictionaries", new DataDictionaryDao());
         injectNative("tableDrafts", new TableStructDao()); injectNative("tables", new MetaTableDao()); injectNative("columns", new MetaColumnDao());
+        injectNative("documents", new net.locode.platform.application.dao.ApplicationDocumentDao());
+        injectNative("roles", new net.locode.platform.system.dao.RoleInfoDao());
     }
 
     @AfterEach
     void close() { if (raw != null) raw.destroy(); }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void existingSystemTenantAndProjectRolesAreProvedWithoutCreatingExternalRoles(boolean currentRead) {
+        jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('public','F','system',null),('anonymous','F','system',null),('tenant-role','D','tenant',null),('project-role','S','tenant','B')");
+        List<ProjectImportDefinition> definitions = roleSources();
+        List<Binding> bindings = List.of(roleBinding("public", "public", false), roleBinding("source-tenant-role", "tenant-role", false),
+                roleBinding("source-project-role", "project-role", false), roleBinding("anonymous", "anonymous", false));
+        Map<TypedKey, BindingProof> proofs = nativeProofs(definitions, bindings, currentRead);
+        Assertions.assertTrue(proofs.values().stream().allMatch(value -> value.authorized() && value.compatible() && value.existing()));
+        Assertions.assertTrue(bindings.stream().allMatch(value -> "EXISTING".equals(value.mode()) && "R".equals(value.requiredAccess())));
+        var result = new ProjectImportReferenceManagerImpl().convert(application(), definitions,
+                new net.locode.platform.application.dto.ProjectImportBindingIndex(bindings),
+                (app, user, source, selected) -> proofs, null);
+        Assertions.assertTrue(result.canExecute());
+        Assertions.assertEquals(1, result.definitions().size(), "Only the project S role is a writable candidate; F/D remain external bindings");
+        Assertions.assertEquals("source-project-role", result.definitions().get(0).sourceKey().key().getString("roleCode"));
+        Assertions.assertEquals(4, jdbc.queryForObject("select count(*) from F_ROLE_INFO", Integer.class));
+
+        List<Binding> fresh = List.of(roleBinding("public", "new-system-role", true),
+                roleBinding("source-tenant-role", "new-tenant-role", true), roleBinding("source-project-role", "new-project-role", true));
+        Map<TypedKey, BindingProof> creation = nativeProofs(definitions, fresh, currentRead);
+        Assertions.assertFalse(creation.get(fresh.get(0).source()).compatible());
+        Assertions.assertFalse(creation.get(fresh.get(1).source()).compatible());
+        Assertions.assertTrue(creation.get(fresh.get(2).source()).compatible(), "Normal project-role creation remains valid");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void foreignOrMissingNativeRolesCannotBeMadeExecutableByAnExistingBinding(boolean currentRead) {
+        jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('wrong-system','F','tenant',null),('wrong-tenant','D','other',null),('wrong-project','S','tenant','C')");
+        List<ProjectImportDefinition> definitions = roleSources();
+        List<Binding> bindings = List.of(roleBinding("public", "wrong-system", false), roleBinding("source-tenant-role", "wrong-tenant", false),
+                roleBinding("source-project-role", "wrong-project", false));
+        Map<TypedKey, BindingProof> proofs = nativeProofs(definitions, bindings, currentRead);
+        Assertions.assertTrue(proofs.values().stream().noneMatch(BindingProof::authorized));
+        Assertions.assertFalse(new ProjectImportReferenceManagerImpl().convert(application(), definitions,
+                new net.locode.platform.application.dto.ProjectImportBindingIndex(bindings),
+                (app, user, source, selected) -> proofs, null).canExecute());
+        Binding missing = roleBinding("public", "public", false);
+        Map<TypedKey, BindingProof> absent = nativeProofs(List.of(definitions.get(0)), List.of(missing), currentRead);
+        Assertions.assertFalse(absent.get(missing.source()).existing());
+        Assertions.assertFalse(new ProjectImportReferenceManagerImpl().convert(application(), List.of(definitions.get(0)),
+                new net.locode.platform.application.dto.ProjectImportBindingIndex(List.of(missing)),
+                (app, user, source, selected) -> absent, null).canExecute());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void explicitRoleBindingPreservesTheNativeRoleType(boolean currentRead) {
+        jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('tenant-role','D','tenant',null),('project-role','S','tenant','B')");
+        List<Binding> bindings = List.of(roleBinding("public", "tenant-role", false), roleBinding("source-tenant-role", "project-role", false));
+        Map<TypedKey, BindingProof> proofs = nativeProofs(roleSources().subList(0, 2), bindings, currentRead);
+        Assertions.assertTrue(proofs.values().stream().allMatch(BindingProof::authorized));
+        Assertions.assertTrue(proofs.values().stream().noneMatch(BindingProof::compatible), "An authorized role of a different native type is not a valid binding");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void onlyUnboundReservedSystemRolesAndUnboundTenantRolesMayBeBound(boolean currentRead) {
+        jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('public','F','system','B'),('anonymous','F','system','C'),('arbitrary-system','F','system',null),('bound-tenant','D','tenant','B'),('bound-other-project','D','tenant','C')");
+        List<ProjectImportDefinition> definitions = List.of(roleSource("public", "F"), roleSource("anonymous", "F"),
+                roleSource("source-arbitrary", "F"), roleSource("source-tenant-role", "D"), roleSource("source-other-tenant-role", "D"));
+        List<Binding> bindings = List.of(roleBinding("public", "public", false), roleBinding("anonymous", "anonymous", false),
+                roleBinding("source-arbitrary", "arbitrary-system", false), roleBinding("source-tenant-role", "bound-tenant", false),
+                roleBinding("source-other-tenant-role", "bound-other-project", false));
+        Map<TypedKey, BindingProof> proofs = nativeProofs(definitions, bindings, currentRead);
+        Assertions.assertTrue(proofs.values().stream().noneMatch(BindingProof::authorized));
+    }
+
+    private static List<ProjectImportDefinition> roleSources() {
+        return List.of(roleSource("public", "F"), roleSource("source-tenant-role", "D"), roleSource("source-project-role", "S"), roleSource("anonymous", "F"));
+    }
+    private static ProjectImportDefinition roleSource(String code, String type) {
+        return ProjectImportDefinition.of("role", JSONObject.of("roleCode", code), "CURRENT", null,
+                "S".equals(type) ? "PROJECT" : "TENANT", null,
+                JSONObject.of("roleCode", code, "roleType", type, "topUnit", "F".equals(type) ? "system" : "source-tenant",
+                        "applicationId", "S".equals(type) ? "source-project" : null));
+    }
+    private Binding roleBinding(String source, String target, boolean fresh) {
+        TypedKey key = TypedKey.of("role", JSONObject.of("roleCode", target));
+        var actual = nativeTargets.loadNativeTargets(application(), List.of(key)).get(key);
+        String digest = actual == null || actual.contentDigest() == null ? DIGEST : actual.contentDigest();
+        return new Binding(TypedKey.of("role", JSONObject.of("roleCode", source)), key,
+                fresh ? "NEW" : "EXISTING", fresh ? "W" : "R", fresh ? null : digest);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void existingFileBindingsProveTheActualArtifactAndTypeInPreviewAndCurrentRead(boolean currentRead) {
+        workspaceDocuments();
+        List<Binding> bindings = workspaceBindings("target-er", "target-node", false);
+        TypedKey node = TypedKey.of("file-node", JSONObject.of("id", "source-node"));
+        Map<TypedKey, BindingProof> correct = workspaceProofs(bindings, currentRead);
+        Assertions.assertTrue(correct.get(node).authorized());
+        Assertions.assertTrue(correct.get(node).compatible());
+
+        workspaceNode("db", "other-er", false);
+        Assertions.assertFalse(workspaceProofs(bindings, currentRead).get(node).compatible(),
+                "Another authorized ER node is not the artifact selected by the document binding");
+        workspaceNode("api", "target-er", false);
+        Assertions.assertFalse(workspaceProofs(bindings, currentRead).get(node).compatible(),
+                "Matching remote text does not prove the same artifact type");
+        workspaceNode("db", "target-er", true);
+        BindingProof recycled = workspaceProofs(bindings, currentRead).get(node);
+        Assertions.assertTrue(recycled.deleted());
+        Assertions.assertFalse(recycled.compatible(), "A tombstone is not an active reuse target");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void newFilesRemainCreatableAndReusedFilesRequireAnArtifactBinding(boolean currentRead) {
+        workspaceDocuments();
+        List<Binding> fresh = workspaceBindings("fresh-er", "fresh-node", true);
+        Map<TypedKey, BindingProof> proofs = workspaceProofs(fresh, currentRead);
+        Assertions.assertTrue(proofs.values().stream().allMatch(value -> value.authorized() && value.compatible() && !value.existing()));
+        Binding node = workspaceBindings("target-er", "target-node", false).get(1);
+        Assertions.assertFalse(workspaceProofs(List.of(node), currentRead).get(node.source()).compatible(),
+                "The source remoteId cannot substitute for a proved artifact binding");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void matchingNodeTextDoesNotAuthorizeAForeignArtifact(boolean currentRead) {
+        workspaceDocuments();
+        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT,IS_DELETED) values('foreign-er','C','foreign','tableDesign','{}',false)");
+        workspaceNode("db", "foreign-er", false);
+        List<Binding> bindings = workspaceBindings("foreign-er", "target-node", false);
+        Map<TypedKey, BindingProof> proofs = workspaceProofs(bindings, currentRead);
+        Assertions.assertFalse(proofs.get(bindings.get(0).source()).authorized());
+        Assertions.assertTrue(proofs.get(bindings.get(1).source()).compatible(),
+                "Pair identity and actual artifact authorization remain separate proofs");
+        ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl();
+        var result = references.convert(application(), workspaceSources(),
+                new net.locode.platform.application.dto.ProjectImportBindingIndex(bindings),
+                (app, user, definitions, selected) -> proofs, null);
+        Assertions.assertFalse(result.canExecute(), "A matching file node cannot bypass actual document authorization");
+    }
+
+    private void workspaceDocuments() {
+        jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE) values('m','B','O'),('foreign','C','O')");
+        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT,IS_DELETED) values('target-er','B','m','tableDesign','{}',false),('other-er','B','m','tableDesign','{}',false),('workspace','B',null,'workspace','{}',false)");
+        workspaceNode("db", "target-er", false);
+    }
+
+    private void workspaceNode(String fileType, String remoteId, boolean deleted) {
+        JSONObject node = JSONObject.of("id", "target-node", "type", "file", "name", "Target ER",
+                "fileType", fileType, "remoteId", remoteId);
+        JSONObject tree = JSONObject.of("nodes", deleted ? new JSONArray() : JSONArray.of(node),
+                "tombstones", deleted ? JSONArray.of(node) : new JSONArray());
+        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_ID='workspace'",
+                JSONObject.of("fileTree", tree).toJSONString());
+    }
+
+    private static List<ProjectImportDefinition> workspaceSources() {
+        return List.of(ProjectImportDefinition.of("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "PROJECT", "tableDesign",
+                        JSONObject.of("docId", "source-er", "applicationId", "source", "docType", "tableDesign", "docContent", "{\"tables\":[]}")),
+                ProjectImportDefinition.of("file-node", JSONObject.of("id", "source-node"), "CURRENT", null, "PROJECT", "db",
+                        JSONObject.of("id", "source-node", "type", "file", "name", "Source ER", "fileType", "db", "remoteId", "source-er")));
+    }
+
+    private static List<Binding> workspaceBindings(String document, String node, boolean fresh) {
+        return List.of(new Binding(TypedKey.of("document", JSONObject.of("docId", "source-er")),
+                        TypedKey.of("document", JSONObject.of("docId", document)), fresh ? "NEW" : "EXISTING", "W", fresh ? null : DIGEST),
+                new Binding(TypedKey.of("file-node", JSONObject.of("id", "source-node")),
+                        TypedKey.of("file-node", JSONObject.of("id", node)), fresh ? "NEW" : "EXISTING", "W", fresh ? null : DIGEST));
+    }
+
+    private Map<TypedKey, BindingProof> workspaceProofs(List<Binding> bindings, boolean currentRead) {
+        return nativeProofs(workspaceSources(), bindings, currentRead);
+    }
+    private Map<TypedKey, BindingProof> nativeProofs(List<ProjectImportDefinition> definitions, List<Binding> bindings, boolean currentRead) {
+        if (!currentRead) return verifier.proveAuthorized(application(), definitions, bindings);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(platform));
+        return tx.execute(status -> ReflectionTestUtils.invokeMethod(verifier, "proveAuthorized", application(),
+                definitions, bindings, null, true));
+    }
 
     @Test
     void actualModuleOwnershipCapacityCommonTypeAndCaseCollisionsAreProved() {
@@ -102,14 +285,14 @@ class ProjectImportBindingVerifierH2Test {
     @Test
     void packageExternalPageBindingRequiresExplicitExistingAuthorizedNativeTarget() {
         jdbc.update("insert into F_PAGE_DRAFT (PAGE_ID,APPLICATION_ID,TOP_UNIT,PAGE_DEFINITION) values ('target-page','B','tenant','{}'),('foreign-page','C','tenant','{}')");
-        Binding bound = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-external")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "EXISTING", "R", DIGEST, Map.of());
+        Binding bound = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-external")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "EXISTING", "R", DIGEST);
         BindingProof proof = verifier.proveAuthorized(application(), List.of(), List.of(bound)).get(bound.source());
         Assertions.assertTrue(proof.existing(), "Actual target must exist"); Assertions.assertTrue(proof.authorized(), "Actual tenant and application must authorize the target"); Assertions.assertTrue(proof.compatible(), "Only the explicit existing target is compatible without a packaged source definition");
-        Binding foreign = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "foreign-page")), "EXISTING", "R", DIGEST, Map.of());
+        Binding foreign = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "foreign-page")), "EXISTING", "R", DIGEST);
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(foreign)).get(bound.source()).authorized());
-        Binding missing = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "missing-page")), "EXISTING", "R", DIGEST, Map.of());
+        Binding missing = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "missing-page")), "EXISTING", "R", DIGEST);
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(missing)).get(bound.source()).existing());
-        Binding invented = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "new-page")), "NEW", "W", null, Map.of());
+        Binding invented = new Binding(bound.source(), TypedKey.of("page", JSONObject.of("pageId", "new-page")), "NEW", "W", null);
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(), List.of(invented)).get(bound.source()).compatible());
     }
 
@@ -156,7 +339,7 @@ class ProjectImportBindingVerifierH2Test {
         Binding formula = resource("formula", "formulaCode", "source-formula", "target-formula");
         ProjectImportDefinition source = ProjectImportDefinition.of("formula", JSONObject.of("formulaCode", "source-formula"), "CURRENT", null, "TENANT", null,
                 JSONObject.of("formulaCode", "source-formula", "roleType", "U", "roleFormula", "U(P)"));
-        Binding page = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-page")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "NEW", "W", null, Map.of());
+        Binding page = new Binding(TypedKey.of("page", JSONObject.of("pageId", "source-page")), TypedKey.of("page", JSONObject.of("pageId", "target-page")), "NEW", "W", null);
         Map<TypedKey, BindingProof> proofs = verifier.proveAuthorized(application(), List.of(source), List.of(formula, page));
         Assertions.assertTrue(proofs.get(formula.source()).authorized()); Assertions.assertTrue(proofs.get(formula.source()).compatible()); Assertions.assertEquals("R", proofs.get(formula.source()).allowedAccess());
         Assertions.assertFalse(proofs.get(page.source()).compatible(), "No source native page definition means there is no compatible page binding");
@@ -202,7 +385,7 @@ class ProjectImportBindingVerifierH2Test {
         associateTableService();
         Binding service = resource("service", "serviceId", "source-db", "target-db");
         Binding freshTable = new Binding(TypedKey.of("table", JSONObject.of("tableId", "source-table")),
-                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "NEW", "W", null, Map.of());
+                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "NEW", "W", null);
         List<ProjectImportDefinition> definitions = List.of(tableService(), tableDraft(), tableBaseline(), apiTableReference());
         Map<TypedKey, BindingProof> proofs = verifier.proveAuthorized(application(), definitions, List.of(service, freshTable));
         BindingProof freshProof = proofs.get(freshTable.source());
@@ -215,7 +398,7 @@ class ProjectImportBindingVerifierH2Test {
         Assertions.assertFalse(verifier.proveAuthorized(application(), List.of(tableService(), tableBaseline()), List.of(service, freshTable))
                 .get(freshTable.source()).compatible(), "A formal-only source cannot create a draft");
         insertTargetTableDraft();
-        Binding existingTable = new Binding(freshTable.source(), freshTable.target(), "EXISTING", "W", DIGEST, Map.of());
+        Binding existingTable = new Binding(freshTable.source(), freshTable.target(), "EXISTING", "W", DIGEST);
         BindingProof repeated = verifier.proveAuthorized(application(), definitions, List.of(service, existingTable)).get(existingTable.source());
         Assertions.assertTrue(repeated.existing()); Assertions.assertTrue(repeated.authorized());
         Assertions.assertTrue(repeated.compatible(), "A source draft updates the actual draft even when its source includes a formal baseline");
@@ -235,7 +418,7 @@ class ProjectImportBindingVerifierH2Test {
         associateTableService(); insertTargetTableDraft();
         Binding service = resource("service", "serviceId", "source-db", "target-db");
         Binding table = new Binding(TypedKey.of("table", JSONObject.of("tableId", "source-table")),
-                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "EXISTING", "R", DIGEST, Map.of());
+                TypedKey.of("table", JSONObject.of("tableId", "target-table")), "EXISTING", "R", DIGEST);
         List<ProjectImportDefinition> definitions = List.of(tableService(), tableBaseline());
         List<ProjectImportDefinition> mixedWithEr = List.of(tableService(), tableDraft(), tableBaseline(), erMetadataReference());
         BindingProof draftOnly = verifier.proveAuthorized(application(), definitions, List.of(service, table)).get(table.source());
@@ -287,9 +470,9 @@ class ProjectImportBindingVerifierH2Test {
     private void inject(String field, BaseDaoImpl<?, ?> dao) { dao.setDataSource(platform); if (!"modules".equals(field)) ReflectionTestUtils.setField(verifier, field, dao); if (Set.of("applications", "modules", "resources").contains(field)) ReflectionTestUtils.setField(nativeTargets, field, dao); }
     private static ApplicationInfo application() { ApplicationInfo value = new ApplicationInfo(); value.setApplicationId("B"); value.setTopUnit("tenant"); value.setProjectIdentity("B".repeat(22)); return value; }
     private static ProjectImportDefinition module(String id, String type) { return ProjectImportDefinition.of("module", JSONObject.of("moduleId", id), "CURRENT", null, "PROJECT", null, JSONObject.of("moduleId", id, "moduleType", type)); }
-    private static Binding fresh(String source, String target) { return new Binding(TypedKey.of("module", JSONObject.of("moduleId", source)), TypedKey.of("module", JSONObject.of("moduleId", target)), "NEW", "W", null, Map.of()); }
-    private static Binding existing(String kind, String field, String source, String target) { return new Binding(TypedKey.of(kind, JSONObject.of(field, source)), TypedKey.of(kind, JSONObject.of(field, target)), "EXISTING", "R", DIGEST, Map.of()); }
-    private static Binding resource(String kind, String field, String source, String target) { return new Binding(TypedKey.of(kind, JSONObject.of(field, source)), TypedKey.of(kind, JSONObject.of(field, target)), "RESOURCE", "R", DIGEST, Map.of()); }
+    private static Binding fresh(String source, String target) { return new Binding(TypedKey.of("module", JSONObject.of("moduleId", source)), TypedKey.of("module", JSONObject.of("moduleId", target)), "NEW", "W", null); }
+    private static Binding existing(String kind, String field, String source, String target) { return new Binding(TypedKey.of(kind, JSONObject.of(field, source)), TypedKey.of(kind, JSONObject.of(field, target)), "EXISTING", "R", DIGEST); }
+    private static Binding resource(String kind, String field, String source, String target) { return new Binding(TypedKey.of(kind, JSONObject.of(field, source)), TypedKey.of(kind, JSONObject.of(field, target)), "RESOURCE", "R", DIGEST); }
 
     private void createEntityTable(Class<?> type, String table, String insensitiveKey) {
         List<String> columns = new ArrayList<>();

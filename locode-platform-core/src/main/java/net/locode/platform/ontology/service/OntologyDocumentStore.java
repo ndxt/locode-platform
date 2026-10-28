@@ -2,6 +2,7 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -106,7 +107,7 @@ public class OntologyDocumentStore {
         String identity = key(row);
         JSONObject value = JSONObject.parseObject(content);
         if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getDocType())) value.put(GROUP_KEY, identity);
-        row.setDocContent(value.toJSONString());
+        row.setDocContent(value.toJSONString(JSONWriter.Feature.WriteMapNullValue));
         row.setLastUpdator(user);
         row.setLastUpdateTime(now);
         boolean creating = documents.getDocumentById(row.getDocId()) == null;

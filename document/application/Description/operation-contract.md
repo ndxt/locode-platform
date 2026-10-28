@@ -20,13 +20,13 @@
 | --- | --- |
 | applicationId | 现有业务主键，自定义值最大 32 字符；不重新分配、不由包覆盖，不从长度猜租户或来源 |
 | projectIdentity / sourceProjectIdentity | 独立生成 UUID22，22 个 URL-safe ASCII 字符，大小写敏感；来源项目身份不是来源 applicationId |
-| objectKey | 包内 `{kind, portableKey}`，由包规范定义 kind 和稳定 portableKey；一个对象的 definitions[] 区分草稿、正式及必需精确版本，不为每份 definition 建独立来源映射 |
+| objectKey | 包内 `{kind, portableKey}`，由包规范定义 kind 和稳定 portableKey；一个对象的 definitions[] 表达实际采集的草稿与正式定义版本，不为每份 definition 建独立来源映射 |
 
 projectIdentity 由服务端在创建项目时生成，迁移时为已有项目一次性生成。使用 `UuidOpt.getUuidAsString22()`；本地同级依赖源码 `../centit-commons/centit-utils/src/main/java/com/centit/support/algorithm/UuidOpt.java:39–59` 使用 URL-safe Base64 UUID，不能使用 MySQL UUID() 的 36 字符文本替代。已存身份永不因改名、保存、发布、同项目恢复而变化；导入另一个项目不替换目标身份。
 
 新内部 ID（operationId、mappingId）也生成 UUID22；ApplicationVersion 保留现有 varchar(32) 主键列和 UUID22 生成器。普通文档、确定性本体 ID、模块语义键和业务代码继续遵循本领域合同。
 
-`portableKey` 与新映射 `targetId` 的数据库容器均为 varchar(128)。128 是索引容器长度，不是领域 ID 长度限制；真实来源/目标键另由 sourceKey 及映射表 JSON 完整保存。不能截断键、缩短 UUID，也不能因为索引容器较宽就把过长主键写进领域表。含多个 definition 的精确版本引用由对象索引解析，不能拼成另一个任意 sourceId。
+`portableKey` 与新映射 `targetId` 的数据库容器均为 varchar(128)。128 是索引容器长度，不是领域 ID 长度限制；真实来源/目标键另由 sourceKey 及映射表 JSON 完整保存。不能截断键、缩短 UUID，也不能因为索引容器较宽就把过长主键写进领域表。含多个 definition 时仍由同一对象索引定位，定义版本留在 definitions[]；不能拼成另一个任意 sourceId。
 
 ### 2.2 稳定键的规范化与真实容量
 
@@ -197,6 +197,8 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 
 `F_APPLICATION_IMPORT_SESSION`保存真实租户、应用、projectIdentity、creator、创建幂等键/输入摘要、sessionRevision、完整来源artifactKey/contentDigest及context/plan/result。完整来源、选择、目标目录、来源数据库清单、逐库映射、真实draft/doc、各阶段计划和已接受操作证明持久保存；读取同时验证当前权限与原creator。创建会话不生成IMPORT写操作，不写业务草稿或DDL。`GET import-sessions?idempotencyKey=...`核对创建结果；`GET import-sessions/{sessionId}`恢复固定来源及阶段。
 
+会话读取以`sourceAvailable`明确表示冻结包能否读取。缺失或完整性校验失败时，`source=null`、`databaseCount=null`，返回具体原因及处理动作，不把未知来源伪装成空包；历史会话的单个冻结包不可用不得拖垮整个列表。原操作回执仍独立核对，已完成/已放弃事实保留。依赖冻结内容的设计、核验与导入预检继续拒绝执行；可恢复原包后重读，或在原写入结果已明确时放弃会话并重新导入。结果未知时只能核对原操作，不能通过新幂等键绕过。创建成功后的前端先保留并打开已返回会话，再刷新列表，避免列表读取异常掩盖已创建事实。
+
 公开写入只经`/app/version/{applicationId}/import-sessions/{sessionId}/...`阶段接口：
 
 | 阶段接口 | 请求与作用 | 状态/完成证据 |
@@ -218,6 +220,8 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 未执行阶段计划有效期30分钟，已接受操作不依赖内存plan/upload。每次写前保存该阶段幂等键，超时先查会话nested operation及原operations接口；RUNNING/NEEDS_REVIEW或结果未知时只能核对/续原操作。预检冲突允许调整尚未接受的映射/目标并重做计划；明确放弃后可新建会话，已成功设计及物理事实保留。源码/元数据/资源授权或归属错误必须给出对应修复或重新预检入口，不将等待状态冒充完成。
 
 ## 6. 持久来源映射
+
+2026-10-28 评审说明：本节后述“另选已有 ER 文档及节点并独立确认重绑定”是当前实现，已与用户最新要求冲突；ER 文件应按可信来源文件身份导入/替换，仅内部数据库重新映射。恢复已回收目标、硬缺失身份策略及其他可能无出口的阻塞正在[逐项评审](import-blockers-review.md)，本节旧实现不再作为该 ER 交互的整改目标；新方案尚未完成实现和验收。
 
 表名冻结为 `F_APPLICATION_IMPORT_MAPPING`。它映射稳定项目对象，不保存三方 base、importNamespace、另建副本、后台状态或来源升级删除指令。
 
@@ -245,6 +249,8 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 原生 SOURCE_ID 是补充定位证据，适用于 module/page/api/flow；其目标查询严格限实际目标租户、项目和对象类型。先核可信 typed 映射，未命中时唯一同sourceId对象复用 ID；没有匹配且原 ID 在该领域全库未占用时保留原 ID，有占用则生成独立 ID。预检将 sourceId、matchedExisting、originalIdOccupied 冻结到对象决定；执行在原项目/领域锁内重新证明同sourceId唯一目标、原ID占用和实际目标sourceId，归属/正文/CAS漂移仍拒绝。导入写适用对象保留来源sourceId，不随目标主键重编。跨 sourceProjectIdentity 指向同一独立对象仅允许真实同lineage证明一致，首次建立此别名映射为 BOUND，原 CREATED 映射不切换模式；仍各存完整来源tuple和来源摘要，不允许任意多源BOUND合并。TestDB/B/C在同一库时，源键已被源对象占用、同sourceId查询又不能跨目标项目，因此B/C键仍独立。
 
 目标身份转换后，若新来源内容与目标规范摘要一致，计划可复用。目标摘要偏离 LAST_IMPORTED_TARGET_DIGEST 或新来源与目标不同，则默认冲突；仅用户明确更新本次所选已导入对象后写入。未选对象和源包未出现对象保留。重复同一个幂等操作返回原回执，不重新更新摘要、代数或映射。
+
+旧映射目标已删除或回收时，不能把整条导入路径锁死，也不自动恢复旧对象。用户明确选择一个实际可访问的已有目标后，预览展示旧目标到新目标的关联变化，并要求独立确认重新绑定。该决定是 `REUSE`，只更新来源关联，不因此覆盖新目标正文；正文更新仍是另一项明确决定。执行时在项目及领域锁内重新核对旧目标状态、新目标归属与规范摘要，并使用原映射完整元组和操作摘要做 CAS；目标已恢复、权限变化或映射漂移均须重新预检。原映射身份与历史操作回执保留。表设计文档与工作区文件节点需同时指向本轮已确认的设计，实际节点类型及 `remoteId` 必须与文档绑定一致，不能只信候选 JSON。原生 `SOURCE_ID` 约束不因重绑定而放宽。
 
 module/page/api/flow 的既有映射还须比较本次引用转换后的原生草稿规范摘要与真实目标草稿摘要；模块比较 CURRENT，页面/接口/流程比较 DRAFT。完整原生定义（包括正式定义）摘要继续承担原并发校验，不能与单份预期草稿混比；仅有正式定义而缺草稿时仍需确认 UPDATE 创建草稿，正式定义保持。原来源摘要和上次导入目标摘要均未漂移，不能据此略过转换结果的差异。该差异同样要求所选 typed key 的明确更新确认；共享 BOUND 表/关系继续只验证资源绑定并 REUSE，不使用草稿正文比较更新共享资源。
 

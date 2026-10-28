@@ -431,8 +431,7 @@
       },
       "referencePath": "/normalizedBindings/ontology",
       "dependencyType": "PROJECT",
-      "required": true,
-      "version": "1"
+      "required": true
     },
     {
       "fromObjectKey": {
@@ -689,5 +688,5 @@
       }
     ]
   },
-  "contentDigest": "6541ca54e9570d18864f1d1a2e1199c211b579f6443e0bbea0998ed8c1cb0247"
+  "contentDigest": "a221527f2c71a0ff3a6f89c43d560c372a2a7856e7b8ce147ebb708b8a7fb7ef"
 }

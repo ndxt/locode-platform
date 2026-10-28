@@ -42,7 +42,7 @@ class ProjectWorkflowQueryReferencesTest {
                     "$.schemaProps.gatewayEditorDocument.nodes[0].config.queryParams.flowCode"), refs.stream().map(SnapshotReference::path).toList());
             for (SnapshotReference ref : refs) {
                 Assertions.assertEquals("flow", ref.kind()); Assertions.assertEquals(JSONObject.of("flowCode", "source-flow"), ref.sourceKey());
-                Assertions.assertNull(ref.version(), "Workflow filters do not select an exact published definition version");
+                Assertions.assertFalse(ref.sourceKey().containsKey("flowVersion"), "Workflow filters bind only the workflow identity");
             }
             Assertions.assertEquals(original, body.toJSONString());
         }
@@ -238,9 +238,9 @@ class ProjectWorkflowQueryReferencesTest {
     }
     private static Preflight convert(JSONObject body, boolean flowBinding) {
         TypedKey api = TypedKey.of("api", JSONObject.of("optApiId", "source-api"));
-        Binding own = new Binding(api, TypedKey.of("api", JSONObject.of("optApiId", "target-api")), "NEW", "W", null, Map.of());
+        Binding own = new Binding(api, TypedKey.of("api", JSONObject.of("optApiId", "target-api")), "NEW", "W", null);
         Binding flow = new Binding(TypedKey.of("flow", JSONObject.of("flowCode", "source-flow")),
-                TypedKey.of("flow", JSONObject.of("flowCode", "target-flow")), "EXISTING", "R", DIGEST, Map.of());
+                TypedKey.of("flow", JSONObject.of("flowCode", "target-flow")), "EXISTING", "R", DIGEST);
         List<Binding> bindings = flowBinding ? List.of(own, flow) : List.of(own);
         ProjectImportDefinition definition = new ProjectImportDefinition(api, "DRAFT", "0", "PROJECT", null,
                 new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8));
@@ -248,7 +248,7 @@ class ProjectWorkflowQueryReferencesTest {
                 (app, user, definitions, values) -> {
                     Map<TypedKey, BindingProof> result = new HashMap<>();
                     for (Binding binding : values) result.put(binding.source(), new BindingProof(binding.target(), "tenant", "B", "B".repeat(22),
-                            true, true, true, !"NEW".equals(binding.mode()), false, binding.expectedTargetDigest(), "W", Map.of()));
+                            true, true, true, !"NEW".equals(binding.mode()), false, binding.expectedTargetDigest(), "W"));
                     return result;
                 }, null);
     }

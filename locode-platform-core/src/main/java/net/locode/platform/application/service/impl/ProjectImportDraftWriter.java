@@ -115,7 +115,6 @@ public class ProjectImportDraftWriter {
                 ApplicationDocument document = body.toJavaObject(ApplicationDocument.class);
                 if (ApplicationDocument.isSingletonDocType(document.getDocType())) throw invalid();
                 document.setApplicationId(application.getApplicationId()); document.setDeleted(false);
-                if ("ontology".equals(document.getDocType())) document.setDocContent(cleanOntologyDraft(document.getDocContent()));
                 documents.saveImportedDocument(document, user.getUserCode());
             }
             case "table" -> {
@@ -188,15 +187,6 @@ public class ProjectImportDraftWriter {
             if (old.containsKey("createTime")) body.put("createTime", old.get("createTime"));
         }
         T value = body.toJavaObject(type); if (existing == null) dao.saveNewObject(value); else dao.updateObject(value);
-    }
-
-    static String cleanOntologyDraft(String content) {
-        JSONObject definition = JSON.parseObject(content);
-        if (definition == null) throw invalid();
-        definition.remove("x-draft-revisions"); definition.remove("x-design-review");
-        JSONObject version = definition.getJSONObject("version");
-        if (version != null) { version.remove("number"); version.remove("baseVersion"); version.remove("baseNumber"); version.remove("baseRevision"); version.remove("publishedAt"); version.remove("publishedBy"); version.put("state", "draft"); }
-        return definition.toJSONString();
     }
 
     private static ObjectException invalid() { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_apply.domain_invalid")); }

@@ -351,10 +351,11 @@ const incompleteReferences = clone(full.manifest);
 incompleteReferences.dependencies[0].toObjectKey = { kind: 'api', portableKey: 'missing-api' };
 incompleteReferences.dependencies.push({ fromObjectKey: { kind: 'api', portableKey: 'api-query' },
   toObjectKey: { kind: 'flow', portableKey: 'flow-main' }, referencePath: '/normalizedBindings/flow',
-  dependencyType: 'PROJECT', required: true, version: '999' });
+  dependencyType: 'PROJECT', required: true });
 incompleteReferences.contentDigest = businessDigest(incompleteReferences);
-pass('Source storage preserves unresolved and exact-version declarations for strict import preflight',
+pass('Source storage preserves unresolved application identities for strict import preflight',
   checkArchive(incompleteReferences, full.files).size === 0);
+failArchive('Dependency versions are not part of the identity-only transport contract', (m) => { m.dependencies[0].version = '999'; }, 'SCHEMA');
 failArchive('Excluded record kind rejected', (m) => { m.objects[0].objectKey.kind = 'user-role'; }, 'SCHEMA');
 failArchive('Partial cannot claim FULL selection contract', (m) => { m.packageScope = 'FULL'; }, 'SCHEMA', partial);
 failArchive('Coverage cannot silently omit an object', (m) => { m.coverage.included.pop(); }, 'COVERAGE');
@@ -419,6 +420,17 @@ for (const [label, original, mutate] of [
 ]) {
   const command = clone(original); mutate(command.body);
   assert(!checkCommand(command), label); negative++;
+}
+const identityBindingPlan = commands.find((item) => item.requestSchema === 'importContentPlan');
+for (const [field, kind, target] of [
+  ['moduleBindings', 'module', { moduleId: 'target-module' }],
+  ['resourceBindings', 'flow', { flowCode: 'target-flow' }],
+]) {
+  const command = clone(identityBindingPlan);
+  command.body[field] = [{ source: { kind, portableKey: 'source-object' }, target }];
+  pass('Binding choices contain only native identities', checkCommand(command));
+  command.body[field][0].exactVersions = { '1': '2' };
+  assert(!checkCommand(command), 'Obsolete version-binding input is rejected'); negative++;
 }
 const designPlan = commands.find((item) => item.requestSchema === 'importDesignPlan');
 pass('Distinct source databases may explicitly map to the same target database',

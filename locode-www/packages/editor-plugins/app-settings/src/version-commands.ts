@@ -70,26 +70,44 @@ export function versionDefinitionPath(object: VersionRecord | undefined): string
   const body = versionRows(primary?.locations ?? []).find((location) => location.role === 'BODY');
   return versionString(body?.path);
 }
+function importDiagnosticMatchesObject(object: VersionRecord, diagnostic: VersionRecord): boolean {
+  const native = versionRecord(diagnostic.sourceKey);
+  const sourceKey = versionRecord(object.sourceKey);
+  return (
+    diagnostic.kind === versionRecord(object.objectKey).kind &&
+    Object.keys(native).length === Object.keys(sourceKey).length &&
+    Object.entries(native).every(([field, value]) => sourceKey[field] === value)
+  );
+}
 /** Resolve native diagnostic keys back to the uploaded package's portable confirmation keys. */
 export function versionImportUpdateKeys(
   source: VersionRecord,
   plan: VersionRecord,
 ): VersionRecord[] {
   const required = versionRows(plan.diagnostics ?? []).filter(
-    (row) => row.code === 'update_confirmation_required',
+    (row) =>
+      row.code === 'update_confirmation_required' || row.code === 'rebind_confirmation_required',
   );
   return versionRows(source.objects ?? [])
     .filter((object) =>
-      required.some((row) => {
-        const diagnostic = versionRecord(row.sourceKey);
-        const native = versionRecord(diagnostic.sourceKey);
-        const sourceKey = versionRecord(object.sourceKey);
-        return (
-          diagnostic.kind === versionRecord(object.objectKey).kind &&
-          Object.keys(native).length === Object.keys(sourceKey).length &&
-          Object.entries(native).every(([field, value]) => sourceKey[field] === value)
-        );
-      }),
+      required.some((row) => importDiagnosticMatchesObject(object, versionRecord(row.sourceKey))),
     )
     .map((object) => versionRecord(object.objectKey));
+}
+export function versionImportRebindDiagnostic(
+  source: VersionRecord | undefined,
+  plan: VersionRecord,
+  key: VersionRecord,
+): VersionRecord | undefined {
+  const object = versionRows(source?.objects ?? []).find((object) => {
+    const objectKey = versionRecord(object.objectKey);
+    return objectKey.kind === key.kind && objectKey.portableKey === key.portableKey;
+  });
+  return object
+    ? versionRows(plan.diagnostics ?? []).find(
+        (row) =>
+          row.code === 'rebind_confirmation_required' &&
+          importDiagnosticMatchesObject(object, versionRecord(row.sourceKey)),
+      )
+    : undefined;
 }

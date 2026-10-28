@@ -151,7 +151,7 @@ public class OntologyDraftStore {
      */
     @Transactional(propagation = Propagation.REQUIRED)
     public void saveLockedDraft(ApplicationDocument document, JSONObject definition, String userCode) {
-        documentManager.updateLockedDocument(document, definition == null ? null : definition.toJSONString(),
+        documentManager.updateLockedDocument(document, definition == null ? null : definition.toJSONString(JSONWriter.Feature.WriteMapNullValue),
                 userCode, null);
     }
 }

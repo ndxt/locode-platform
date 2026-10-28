@@ -96,7 +96,11 @@ export function VersionImportSessionPanel({
     operation && !['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)),
   );
   const state = versionString(session?.state);
-  const frozenSource = session ? versionRecord(session.source) : source;
+  const frozenSource = session
+    ? session.sourceAvailable === true
+      ? versionRecord(session.source)
+      : undefined
+    : source;
   const frozenSelection = session ? (session.selection as VersionSelection) : selection;
   const sessionId = versionString(session?.sessionId);
   const work = async (action: () => Promise<void>) => {
@@ -144,6 +148,10 @@ export function VersionImportSessionPanel({
     setBindings({});
     setDesignTargets({});
     const value = await read(id);
+    if (value.sourceAvailable !== true) {
+      setTargets(undefined);
+      return;
+    }
     setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
     const mapped: ImportBindingDrafts = {};
     for (const row of importBindingSources(versionRecord(value.source))) {
@@ -153,7 +161,6 @@ export function VersionImportSessionPanel({
       if (mapping)
         mapped[row.token] = {
           target: { serviceId: versionString(mapping.targetServiceId) },
-          exactVersions: {},
         };
     }
     setBindings(mapped);
@@ -168,8 +175,9 @@ export function VersionImportSessionPanel({
     };
     const value = versionRecord(await invoke(COMMANDS.createImportSession, createRequest.current));
     createRequest.current = undefined;
-    await list();
+    setSession(value);
     await openSession(versionString(value.sessionId));
+    await list();
   };
   const planDesigns = async () => {
     if (!session || !frozenSource || !targets) return;
@@ -338,23 +346,47 @@ export function VersionImportSessionPanel({
             )}
           </>
         )}
-        {session && frozenSource && (
+        {session && (
           <>
             <Tag>{text(`states.${state}`)}</Tag>
-            <span>{text('databaseCount', { count: session.databaseCount ?? 0 })}</span>
+            {typeof session.databaseCount === 'number' && (
+              <span>{text('databaseCount', { count: session.databaseCount })}</span>
+            )}
             {typeof session.usedDatabaseCount === 'number' && (
               <span>{text('usedDatabaseCount', { count: session.usedDatabaseCount })}</span>
             )}
             {!['COMPLETED', 'ABANDONED'].includes(state) && (
               <>
                 <Alert type="info" showIcon title={text('resolutionHelp')} />
-                <Button danger disabled={busy} onClick={() => setConfirmAbandon(true)}>
+                <Button
+                  danger
+                  disabled={
+                    busy ||
+                    (session.sourceAvailable === false &&
+                      !(session.nextActions as string[]).includes('abandon'))
+                  }
+                  onClick={() => setConfirmAbandon(true)}
+                >
                   {text('abandon')}
                 </Button>
               </>
             )}
             {state === 'ABANDONED' && <Alert type="info" showIcon title={text('abandonedHelp')} />}
-            {state === 'SOURCE_FROZEN' && (
+            {session.sourceAvailable === false &&
+              (session.nextActions as string[]).includes('query-operation') && (
+                <Button
+                  disabled={busy}
+                  onClick={() =>
+                    void work(async () => {
+                      const value = await read(sessionId);
+                      if (value.operation) await onOperation(versionRecord(value.operation));
+                    })
+                  }
+                >
+                  {text('reviewOperation')}
+                </Button>
+              )}
+            {frozenSource && state === 'SOURCE_FROZEN' && (
               <>
                 <VersionDatabaseMappings
                   source={frozenSource}
@@ -404,7 +436,7 @@ export function VersionImportSessionPanel({
                 </Button>
               </>
             )}
-            {state === 'WAITING_PUBLICATION' && (
+            {frozenSource && state === 'WAITING_PUBLICATION' && (
               <>
                 <Alert type="info" showIcon title={text('publishHelp')} />
                 <Button
@@ -463,7 +495,7 @@ export function VersionImportSessionPanel({
                 description={diagnosticDetail(row)}
               />
             ))}
-            {state === 'METADATA_VERIFIED' && (
+            {frozenSource && state === 'METADATA_VERIFIED' && (
               <>
                 <Button
                   disabled={busy || blocked}

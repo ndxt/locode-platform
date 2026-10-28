@@ -20,7 +20,6 @@ import net.locode.platform.application.utils.WorkspaceReferences;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -72,8 +71,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                     && application.getApplicationId().equals(proof.applicationId()) && application.getProjectIdentity().equals(proof.projectIdentity())
                     && proof.allowedAccess() != null && Set.of("R", "W").contains(proof.allowedAccess())
                     && (!"W".equals(binding.requiredAccess()) || "W".equals(proof.allowedAccess()))
-                    && ("NEW".equals(binding.mode()) || binding.expectedTargetDigest().equals(proof.contentDigest()))
-                    && proof.exactVersions().entrySet().containsAll(binding.exactVersions().entrySet());
+                    && ("NEW".equals(binding.mode()) || binding.expectedTargetDigest().equals(proof.contentDigest()));
             if (valid) verified.add(binding.source());
             else diagnostic(diagnostics, "binding_unverified", binding.source(), "$", "ERROR");
         }
@@ -119,25 +117,21 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
             List<String> applicationRootPaths = ProjectSnapshotReferences.applicationRootPaths(source.kind(), body);
             List<SnapshotReference> references = ProjectSnapshotReferences.extractForImport(snapshot, extractedDiagnostics);
+            boolean failed = false;
             for (Object value : extractedDiagnostics) {
                 JSONObject entry = (JSONObject) value;
-                // A collector warning about unknown paths is a conversion blocker, never silently ignored.
-                diagnostics.add(new Diagnostic(entry.getString("code"), "ERROR", source, entry.getString("referencePath"), entry.getString("message")));
+                // Only this runtime advisory is non-blocking. Unknown rewrite paths always fail closed.
+                boolean advisory = "import.reference.flow_start_version_preserved".equals(entry.getString("code"))
+                        && "WARN".equals(entry.getString("severity"));
+                String severity = advisory ? "WARN" : "ERROR";
+                if (!advisory) failed = true;
+                diagnostics.add(new Diagnostic(entry.getString("code"), severity, source, entry.getString("referencePath"), entry.getString("message")));
             }
-            boolean failed = !extractedDiagnostics.isEmpty();
             Set<String> rewrittenLists = new HashSet<>();
             for (SnapshotReference reference : references) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); Binding target = index.get(key);
-                if (reference.version() != null && !"flow".equals(reference.kind()) && target != null
-                        && (proofs.get(key) == null || !java.util.Objects.equals(target.exactVersions().get(reference.version()), proofs.get(key).exactVersions().get(reference.version()))
-                        || !proofs.get(key).exactVersions().containsKey(reference.version()))) {
-                    diagnostic(diagnostics, "native_receipt_unverified", source, reference.path(), "ERROR"); failed = true; continue;
-                }
                 if (target == null || !verified.contains(key)) {
                     diagnostic(diagnostics, "dependency_unbound", source, reference.path(), "ERROR"); failed = true; continue;
-                }
-                if (reference.version() != null && !target.exactVersions().containsKey(reference.version())) {
-                    diagnostic(diagnostics, "exact_version_unbound", source, reference.path(), "ERROR"); failed = true; continue;
                 }
                 String access = ProjectSnapshotReferences.requiredResourceAccess(snapshot, reference);
                 if ("W".equals(access) && !"W".equals(proofs.get(key).allowedAccess())) {
@@ -153,9 +147,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                     if (isDeclaredCsv(reference.path())) {
                         if (rewrittenLists.add(reference.path())) rewriteDeclaredCsv(body, definition.body(), reference.path(), references, index, verified);
                     } else ProjectImportDeclaredPath.replace(body, reference.path(), original, replacement);
-                    if (reference.version() != null && !reference.version().equals(target.exactVersions().get(reference.version()))) {
-                        ProjectImportDeclaredPath.replaceVersion(body, exactVersionPath(body, reference.path()), reference.version(), target.exactVersions().get(reference.version()));
-                    }
                 } catch (IllegalArgumentException error) {
                     diagnostic(diagnostics, "path_uncovered", source, reference.path(), "ERROR"); failed = true;
                 }
@@ -170,8 +161,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
                     throw new IllegalArgumentException("Common module must bind to the actual target common module");
                 if ("role".equals(source.kind()) && body.containsKey("optApiId")) rolePower(body, own.target());
                 if ("flow".equals(source.kind())) flowContainment(body, source, definition.body(), application);
-                if ("ontology".equals(source.kind())) ontology(body, "definitionJson", own.target(), application);
-                if ("document".equals(source.kind()) && "ontology".equals(body.getString("docType"))) ontology(body, "docContent", null, application);
                 for (String field : NONPORTABLE) body.remove(field);
                 String sourceId = ProjectImportSourceIdentity.sourceId(source, List.of(definition));
                 if (sourceId != null) body.put("sourceId", sourceId);
@@ -227,35 +216,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
         }
         if (!source.key().get("id").equals(body.get("id"))) throw new IllegalArgumentException("Workspace source identity differs");
         body.put("id", scalar(index.get(source).target().key()));
-    }
-
-    private static void ontology(JSONObject body, String field, TypedKey storage, ApplicationInfo application) {
-        Object original = body.get(field); JSONObject definition = original instanceof String text ? JSON.parseObject(text) : (JSONObject) original;
-        if (definition == null || definition.getJSONObject("scope") == null) throw new IllegalArgumentException("Ontology scope is missing");
-        JSONObject scope = definition.getJSONObject("scope"); scope.put("topUnit", application.getTopUnit()); scope.put("applicationId", application.getApplicationId());
-        scope.put("moduleId", body.get("moduleId"));
-        definition.remove("x-design-review");
-        clearOntologyVerificationTimes(definition);
-        if (storage != null && !OntologyIdentity.storageId(application.getTopUnit(), application.getApplicationId(), body.getString("moduleId"), definition.getString("ontologyId"))
-                .equals(storage.key().getString("ontologyId"))) throw new IllegalArgumentException("Ontology storage key is outside the actual target scope");
-        body.put(field, original instanceof String ? definition.toJSONString() : definition);
-    }
-
-    private static void clearOntologyVerificationTimes(JSONObject definition) {
-        JSONArray objects = definition.getJSONArray("objects");
-        for (int i = 0; objects != null && i < objects.size(); i++) {
-            JSONObject object = objects.getJSONObject(i), key = object.getJSONObject("key");
-            if (key != null && key.getJSONObject("source") != null) key.getJSONObject("source").remove("verifiedAt");
-            JSONArray properties = object.getJSONArray("properties");
-            for (int p = 0; properties != null && p < properties.size(); p++)
-                if (properties.getJSONObject(p).getJSONObject("source") != null) properties.getJSONObject(p).getJSONObject("source").remove("verifiedAt");
-        }
-        for (String collection : List.of("links", "lifecycles", "actions", "functions")) {
-            JSONArray entries = definition.getJSONArray(collection);
-            String field = Set.of("actions", "functions").contains(collection) ? "implementation" : "source";
-            for (int i = 0; entries != null && i < entries.size(); i++)
-                if (entries.getJSONObject(i).getJSONObject(field) != null) entries.getJSONObject(i).getJSONObject(field).remove("verifiedAt");
-        }
     }
 
     private static void flowContainment(JSONObject body, TypedKey source, JSONObject original, ApplicationInfo application) {
@@ -336,27 +296,6 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             entries[i] = scalar(binding.target().key());
         }
         ProjectImportDeclaredPath.replace(body, path, text, String.join(",", entries));
-    }
-    private static String exactVersionPath(JSONObject body, String referencePath) {
-        String parent = referencePath.substring(0, referencePath.lastIndexOf('.'));
-        if (referencePath.endsWith(".flowCode")) {
-            Object options;
-            try { options = ProjectImportDeclaredPath.value(body, parent + ".optParams"); }
-            catch (IllegalArgumentException error) { options = null; }
-            if (options instanceof JSONObject map) {
-                if (!map.containsKey("__type__")) return parent + ".optParams.flowVersion";
-                if ("list-as-map".equals(map.getString("__type__")) && map.get("value") instanceof JSONArray entries) {
-                    String found = null;
-                    for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i) instanceof JSONObject pair && "flowVersion".equals(pair.getString("key"))) {
-                        found = parent + ".optParams.value[" + i + "].value";
-                        break;
-                    }
-                    if (found != null) return found;
-                }
-            }
-        }
-        // Ontology source/implementation references declare their version next to the typed native key.
-        return parent + ".version";
     }
     private static void diagnostic(List<Diagnostic> target, String code, TypedKey source, String path, String severity) {
         target.add(new Diagnostic("import.reference." + code, severity, source, path, I18nSupport.getMessage("import.reference." + code)));

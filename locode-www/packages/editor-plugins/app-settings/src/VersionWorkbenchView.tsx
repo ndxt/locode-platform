@@ -22,6 +22,8 @@ import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugi
 import { GitBranch, RefreshCw } from 'lucide-react';
 import {
   PROJECT_VERSION_COMMANDS as COMMANDS,
+  versionImportRebindDiagnostic,
+  versionImportUpdateKeys,
   versionRecord,
   versionRows,
   versionString,
@@ -29,7 +31,7 @@ import {
   type VersionSelection,
 } from './version-commands';
 import { ALL_VERSION_CONTENT, VersionSelectionView } from './VersionSelection';
-import { importBindingSources } from './VersionImportBindings';
+import { describeVersionSource, VersionDiagnostics } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
 import './version-style.css';
 type Plan = {
@@ -103,16 +105,7 @@ function sameNativeKey(left: VersionRecord, right: VersionRecord) {
   );
 }
 function importSourceName(plan: Plan, key: VersionRecord) {
-  return (
-    (plan.source &&
-      importBindingSources(plan.source).find(
-        (row) =>
-          row.source.kind === key.kind &&
-          (row.source.portableKey === key.portableKey ||
-            (row.nativeKey && key.key && sameNativeKey(row.nativeKey, versionRecord(key.key)))),
-      )?.name) ||
-    versionString(key.kind)
-  );
+  return describeVersionSource(plan.source, key).name;
 }
 function importTargetName(plan: Plan, key: VersionRecord) {
   return (
@@ -120,23 +113,6 @@ function importTargetName(plan: Plan, key: VersionRecord) {
       (row) =>
         row.kind === key.kind && sameNativeKey(versionRecord(row.key), versionRecord(key.key)),
     )?.name || i18n.t('bindings.serverVerifiedTarget', { ns: 'pluginAppSettings' })
-  );
-}
-function Diagnostics({ value }: { value: unknown }) {
-  useCurrentLocale();
-  const rows = Array.isArray(value) ? versionRows(value) : [];
-  return (
-    <Space direction="vertical" style={{ width: '100%' }}>
-      {rows.map((row, index) => (
-        <Alert
-          key={index}
-          type={row.severity === 'ERROR' ? 'error' : row.severity === 'WARN' ? 'warning' : 'info'}
-          showIcon
-          title={versionString(row.message) || versionString(row.code)}
-          description={versionString(row.path) || versionString(row.referencePath) || undefined}
-        />
-      ))}
-    </Space>
   );
 }
 function Counts({ value }: { value: unknown }) {
@@ -271,7 +247,7 @@ function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan)
           <>
             <Counts value={source.counts} />
             <VersionSelectionView source={source} selection={selection} onChange={setSelection} />
-            <Diagnostics value={versionRecord(source.coverage ?? {}).diagnostics} />
+            <VersionDiagnostics value={versionRecord(source.coverage ?? {}).diagnostics} source={source} sourceOnly />
             <Button
               type="primary"
               loading={busy}
@@ -291,7 +267,7 @@ function ExportPanel({ invoke, onPlan }: { invoke: Invoke; onPlan: (value: Plan)
                         : { versionId }),
                     }),
                   );
-                  if (isCurrent()) onPlan({ kind: 'export', data });
+                  if (isCurrent()) onPlan({ kind: 'export', data, source });
                 })
               }
             >
@@ -326,6 +302,12 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
   const [releases, setReleases] = React.useState<VersionRecord[]>([]);
   const [plan, setPlan] = React.useState<Plan>();
   const [selectedUpdates, setSelectedUpdates] = React.useState<VersionRecord[]>([]);
+  const rebindKeys =
+    plan?.kind === 'import'
+      ? (plan.updateKeys ?? []).filter((key) =>
+          versionImportRebindDiagnostic(plan.source, plan.data, key),
+        )
+      : [];
   const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
   const blockingOperation = Boolean(
@@ -1375,39 +1357,64 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                 </Checkbox>
               </>
             )}
-            <Diagnostics value={plan.data.diagnostics} />
+            <VersionDiagnostics value={plan.data.diagnostics} source={plan.source} canExecute={plan.data.canExecute} />
             {plan.kind === 'import' && Boolean(plan.updateKeys?.length) && (
               <>
-                <Alert
-                  type="warning"
-                  showIcon
-                  title={i18n.t('package.updatesReviewHelp', { ns: 'pluginAppSettings' })}
-                />
-                {plan.updateKeys?.map((key) => (
-                  <Checkbox
-                    key={JSON.stringify(key)}
-                    checked={selectedUpdates.includes(key)}
-                    onChange={(event) =>
-                      setSelectedUpdates((previous) =>
-                        event.target.checked
-                          ? [...previous, key]
-                          : previous.filter((value) => value !== key),
-                      )
-                    }
-                  >
-                    {i18n.t('actions.updateObject', {
-                      ns: 'pluginAppSettings',
-                      name: importSourceName(plan, key),
-                    })}
-                  </Checkbox>
-                ))}
+                {plan.updateKeys!.length > rebindKeys.length && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title={i18n.t('package.updatesReviewHelp', { ns: 'pluginAppSettings' })}
+                  />
+                )}
+                {rebindKeys.length > 0 && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    title={i18n.t('package.rebindingsReviewHelp', { ns: 'pluginAppSettings' })}
+                  />
+                )}
+                {plan.updateKeys?.map((key) => {
+                  const rebind = versionImportRebindDiagnostic(plan.source, plan.data, key);
+                  const description = describeVersionSource(plan.source, key);
+                  return (
+                    <Space key={JSON.stringify(key)} orientation="vertical">
+                      <Checkbox
+                        checked={selectedUpdates.includes(key)}
+                        onChange={(event) =>
+                          setSelectedUpdates((previous) =>
+                            event.target.checked
+                              ? [...previous, key]
+                              : previous.filter((value) => value !== key),
+                          )
+                        }
+                      >
+                        {i18n.t(rebind ? description.fileEntry ? 'actions.rebindFileEntry' : 'actions.rebindObject' : 'actions.updateObject', {
+                          ns: 'pluginAppSettings',
+                          name: importSourceName(plan, key),
+                        })}
+                      </Checkbox>
+                      {rebind && (
+                        <span>
+                          {i18n.t('package.rebindingTargets', {
+                            ns: 'pluginAppSettings',
+                            previous: JSON.stringify(rebind.previousTargetKey),
+                            target: JSON.stringify(rebind.targetKey),
+                          })}
+                        </span>
+                      )}
+                    </Space>
+                  );
+                })}
                 <Button
                   disabled={!selectedUpdates.length || busy}
                   onClick={() =>
                     void working(async () => {
                       if (!plan.replan) return;
                       const confirmedUpdateKeys = [
-                        ...(plan.confirmedUpdateKeys ?? []),
+                        ...(plan.confirmedUpdateKeys ?? []).filter(
+                          (key) => !plan.updateKeys?.some((pending) => sameNativeKey(key, pending)),
+                        ),
                         ...selectedUpdates,
                       ];
                       const data = await plan.replan(confirmedUpdateKeys);
@@ -1415,13 +1422,20 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                         ...plan,
                         data,
                         confirmedUpdateKeys,
-                        updateKeys:
-                          plan.updateKeys?.filter((key) => !selectedUpdates.includes(key)) ?? [],
+                        updateKeys: versionImportUpdateKeys(plan.source!, data),
                       });
+                      setSelectedUpdates([]);
                     })
                   }
                 >
-                  {i18n.t('package.confirmUpdatesAndPlan', { ns: 'pluginAppSettings' })}
+                  {i18n.t(
+                    rebindKeys.length
+                      ? rebindKeys.length === plan.updateKeys!.length
+                        ? 'package.confirmRebindings'
+                        : 'package.confirmImportChangesAndPlan'
+                      : 'package.confirmUpdatesAndPlan',
+                    { ns: 'pluginAppSettings' },
+                  )}
                 </Button>
               </>
             )}
@@ -1495,16 +1509,6 @@ export function VersionWorkbenchView({ pluginContext }: { pluginContext: PluginC
                       row.requiredAccess === 'W'
                         ? i18n.t('package.write', { ns: 'pluginAppSettings' })
                         : i18n.t('package.read', { ns: 'pluginAppSettings' }),
-                  },
-                  {
-                    get title() {
-                      return i18n.t('bindings.exactVersions', { ns: 'pluginAppSettings' });
-                    },
-                    render: (_, row) =>
-                      Object.entries(versionRecord(row.exactVersions ?? {}))
-                        .map(([from, to]) => `${from} → ${String(to)}`)
-                        .join('；') ||
-                      i18n.t('bindings.noPinnedVersions', { ns: 'pluginAppSettings' }),
                   },
                 ]}
               />

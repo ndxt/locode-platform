@@ -363,7 +363,32 @@
     "flowStage": "Workflow stage",
     "flowVariable": "Workflow variable",
     "object": "Object",
-    "file": "File"
+    "file": "File",
+    "fileEntry": "Workspace file entry",
+    "directory": "Directory",
+    "rolePower": "Role authorization"
+  },
+  "diagnostics": {
+    "projectScope": "Current project or operation",
+    "blockingError": "Error · blocks this operation",
+    "sourceError": "Source error · reading is allowed; execution depends on preflight",
+    "allowedError": "Error · the current plan permits execution",
+    "warning": "Warning · does not block",
+    "info": "Information · does not block",
+    "position": "Location: {{position}}",
+    "objectDefinition": "Object definition",
+    "advanced": "Advanced diagnostics: code and native identifiers",
+    "fileEntryHelp": "This is the workspace tree entry for “{{name}}”, linked to its content. It is not another table structure or copy of the file body.",
+    "actions": {
+      "confirmRebind": "Review the previous and new targets below, confirm rebinding, and run preflight again. This changes associations without overwriting the new target body.",
+      "chooseRebindTarget": "Check the target choices in the import session and run preflight again. If this stage cannot be adjusted, abandon the session and select again. Completed designs and publication facts are retained.",
+      "confirmUpdate": "Review the proposed updates below, confirm each one, and run preflight again.",
+      "checkRoleBinding": "Check this role’s target binding, associated API, and owning module, then run preflight again. A failed binding check does not establish that the current user lacks permission. Preserve advanced diagnostics if it still fails.",
+      "checkBinding": "Check target ownership, binding mode, compatibility, and digest, then run preflight again. This diagnostic does not by itself establish that the current user lacks permission.",
+      "checkDependency": "Resolve this object’s referenced target binding, then run preflight again. This may follow a related binding that has not passed verification.",
+      "checkConversion": "Check native identity, owning module, and reference bindings. Resolve related binding diagnostics and run preflight again; preserve advanced diagnostics if conversion still fails.",
+      "flowVersion": "Import may continue with the original workflow version preserved. Check the required version before execution; an omitted version uses the latest version."
+    }
   },
   "bindings": {
     "databaseMappings": "Database mappings",
@@ -375,7 +400,6 @@
     "selectAssociatedDatabase": "Select an associated application database",
     "noAssociatedDatabases": "The application has no selectable associated databases",
     "targetRequired": "Select a target object for {{name}} or enter its complete native binding key",
-    "versionRequired": "Enter the exact target version for each source version of {{name}}",
     "reuseHelp": "Reuse existing objects accessible in the current project. External resources and files remain references; the server blocks import if required external project objects are missing.",
     "sourceReferences": "Source and reference locations",
     "required": "(required)",
@@ -388,13 +412,7 @@
     "nativeKeyHelp": "Enter the target object native key. Server preflight checks the object, permissions, and references.",
     "nativeKeyLabel": "{{name}} target {{field}}",
     "nativeKeyPlaceholder": "Target {{field}}",
-    "versionLabel": "Target version for {{name}} source version {{version}}",
-    "sourceVersion": "Source version {{version}}",
-    "exactVersion": "Exact target version (verified by the server)",
-    "versionHelp": "Specify the target object first and bind each version. The latest version is not selected automatically.",
-    "serverVerifiedTarget": "Target object verified by the server",
-    "exactVersions": "Exact versions",
-    "noPinnedVersions": "No fixed version references"
+    "serverVerifiedTarget": "Target object verified by the server"
   },
   "selection": {
     "objectsAndSettings": "Objects and related configuration",
@@ -441,7 +459,9 @@
     "keepTarget": "Keep target",
     "modify": "Modify",
     "copy": "Copy",
-    "updateObject": "Update {{name}}"
+    "updateObject": "Update {{name}}",
+    "rebindObject": "Confirm rebinding {{name}}",
+    "rebindFileEntry": "Confirm rebinding the workspace file entry for “{{name}}”"
   },
   "package": {
     "exportDevelopment": "Export content package",
@@ -466,6 +486,10 @@
     "addOnlyHelp": "Only add selected drafts and required configuration, preserving other target project content.",
     "updatesReviewHelp": "The imported objects below have changed. Confirm each update and run preflight again.",
     "confirmUpdatesAndPlan": "Confirm selected updates and run preflight again",
+    "rebindingsReviewHelp": "The previous targets below are unavailable. Review each previous and new target before confirming rebinding. This only changes associations and does not overwrite new target content. Confirmation runs preflight again.",
+    "rebindingTargets": "Previous target: {{previous}} → New target: {{target}}",
+    "confirmRebindings": "Confirm rebinding",
+    "confirmImportChangesAndPlan": "Confirm selected changes and run preflight again",
     "sourceObject": "Source object",
     "advancedObjectKey": "Advanced: object native key",
     "action": "Action",
@@ -496,6 +520,7 @@
     "failed": "Import session failed",
     "resume": "Resume an import session",
     "refresh": "Read session status",
+    "reviewOperation": "Review original stage operation",
     "new": "Start a new module import",
     "freeze": "Freeze selection and start session",
     "databaseCount": "Source application has {{count}} databases",
@@ -539,6 +564,9 @@
       "reverify": "Verify physical tables and metadata again",
       "abandon": "Abandon this session and retain completed work",
       "create-session": "Select a new scope and create another session",
+      "query-operation": "Check the original operation outcome",
+      "retry-operation": "Resume the original operation without creating another write",
+      "restore-source": "Restore the original frozen package and read the session again",
       "check-database-connection": "Check target database access and connectivity",
       "review-unverified": "Review the unverified structure items below",
       "publish-relation": "Publish the logical relation in table design, then verify again",

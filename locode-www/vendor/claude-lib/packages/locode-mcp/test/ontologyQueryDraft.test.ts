@@ -10,9 +10,7 @@ import {
   resolveLocodeToolWireName,
 } from '../src/toolDefinitions.js';
 
-type ReviewedQueryDraft = Awaited<
-  ReturnType<LocodeArtifactService['generateReviewedOntologyQuery']>
->;
+type ReviewedQueryDraft = Awaited<ReturnType<LocodeArtifactService['generateOntologyQuery']>>;
 
 const source = { kind: 'table', serviceId: 'db', tableId: 'expense-table' };
 function model() {
@@ -107,7 +105,7 @@ test('query generation preserves an explicit larger projection and page size', (
   assert.ok(result.config.querySql.includes('field100 as ontocol100'));
 });
 
-test('both query tool names load reviewed definitions twice and reject malformed options before IO', async () => {
+test('both query tool names load auxiliary definitions twice and reject malformed options before IO', async () => {
   let reads = 0;
   let changeRevision = false;
   const service = new LocodeArtifactService({
@@ -121,13 +119,14 @@ test('both query tool names load reviewed definitions twice and reject malformed
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             contentHash: 'h',
             draftRevisions: { '': changeRevision ? reads : 1 },
             definition: {
               ...model(),
-              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
             },
           },
         }),
@@ -140,7 +139,7 @@ test('both query tool names load reviewed definitions twice and reject malformed
       moduleId: 'm',
       options,
     })) as ReviewedQueryDraft;
-    assert.equal(result.designReviewId, 'r');
+    assert.equal('designReviewId' in result, false);
     assert.equal(result.runnable, false);
     assert.equal(result.trace.dataScope, 'session-owner-only');
   }
@@ -157,7 +156,7 @@ test('both query tool names load reviewed definitions twice and reject malformed
     },
   })) as ReviewedQueryDraft;
   assert.equal(complete.runnable, false);
-  assert.equal(complete.designReviewId, 'r');
+  assert.equal('designReviewId' in complete, false);
   assert.ok('document' in complete);
   assert.equal(!validateGateway(complete.document).some((issue) => issue.level === 'error'), true);
   assert.equal(reads, 6);

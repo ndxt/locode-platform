@@ -196,8 +196,10 @@ test('embedded design tools forward scoped requests and preserve non-executing r
       });
       const data = path.includes('/generation-context/')
         ? {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
             runnable: false,
+            scope: { applicationId: 'app1', moduleId: 'module1', topUnit: 'tenant' },
+            sourceDocuments: { '': definition },
             definition,
             contentHash: 'hash',
             draftRevisions: { '': 1 },
@@ -235,7 +237,7 @@ test('embedded design tools forward scoped requests and preserve non-executing r
   assert.equal((await run<{ total: number }>('candidates', {})).total, 0);
   assert.equal(requests[0]?.path, '/apis/app/ontology/candidates/app1/module1');
   const draft = await run<
-    Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyTransition']>>
+    Awaited<ReturnType<LocodeArtifactService['generateOntologyTransition']>>
   >('transition_draft', {
     moduleId: 'module1',
     lifecycleId: 'lifecycle',
@@ -244,7 +246,8 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     storedKeyExpression: '${loaded.id}',
   });
   assert.equal(draft.runnable, false);
-  assert.equal(draft.designReviewId, 'review');
+  assert.equal(draft.designContentHash, 'hash');
+  assert.equal(Object.hasOwn(draft, 'designReviewId'), false);
   assert.equal(draft.config.runParams.targetState, 'done');
   assert.equal(requests.length, 3);
   assert.deepEqual(
@@ -253,7 +256,7 @@ test('embedded design tools forward scoped requests and preserve non-executing r
   );
   const query = await run<
     Extract<
-      Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyQuery']>>,
+      Awaited<ReturnType<LocodeArtifactService['generateOntologyQuery']>>,
       { kind: 'sql-query' }
     >
   >('query_draft', {
@@ -268,7 +271,8 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     },
   });
   assert.equal(query.runnable, false);
-  assert.equal(query.designReviewId, 'review');
+  assert.equal(query.designContentHash, 'hash');
+  assert.equal(Object.hasOwn(query, 'designReviewId'), false);
   assert.equal(query.config.queryParams.queryOwner.value, '__session_user.userCode');
   assert.deepEqual(
     requests.slice(3).map((item) => item.path),

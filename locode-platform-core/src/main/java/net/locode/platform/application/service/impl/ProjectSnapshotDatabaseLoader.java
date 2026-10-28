@@ -285,7 +285,7 @@ public class ProjectSnapshotDatabaseLoader {
             add(definitions, "ontology", OntologyDefine.PUBLISH_STATE_PUBLISHED.equals(value.getPublishState()) ? "PUBLISHED" : "FORMAL_BASELINE",
                     value.getVersion().toString(), null, "PROJECT", body, "ontologyId");
         }
-        // 表无applicationId；只从本项目ER/接口/本体已声明引用收集，不能遍历共享服务全部表。
+        // 表无applicationId；只从本项目ER/接口已声明引用收集，不能遍历共享服务全部表。
         for (SnapshotDefinition definition : discoveryDefinitions(definitions, snapshotType)) {
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(definition)) {
                 if ("table".equals(reference.kind())) {
@@ -295,7 +295,7 @@ public class ProjectSnapshotDatabaseLoader {
                 if ("relation".equals(reference.kind())) metadataRelationIds.add(reference.sourceKey().getString("relationId"));
             }
         }
-        // 只读取本项目ER/本体显式声明的正式关联；不能从表反向扫描整个共享服务的关联图。
+        // 只读取本项目ER显式声明的正式关联；不能从表反向扫描整个共享服务的关联图。
         for (String relationId : metadataRelationIds) {
             MetaRelation relation = relations.getObjectById(relationId);
             if (relation == null) { diagnostic(diagnostics, "relation_missing", "ERROR", relationId); continue; }
@@ -494,7 +494,7 @@ record SnapshotDefinition(String kind, JSONObject sourceKey, String state, Strin
     String token() { return kind + ":" + objectKey().getString("portableKey"); }
 }
 
-record SnapshotReference(String kind, JSONObject sourceKey, String path, String dependencyType, boolean required, String version) {
+record SnapshotReference(String kind, JSONObject sourceKey, String path, String dependencyType, boolean required) {
     JSONObject objectKey() { return ProjectArchiveSupport.objectKey(kind, sourceKey); }
     String token() { return kind + ":" + objectKey().getString("portableKey"); }
 }

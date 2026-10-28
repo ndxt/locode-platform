@@ -88,7 +88,7 @@ class OntologyWorkspaceIntegrationTest {
         var input = new ApplicationDocument(); input.setApplicationId("app"); input.setModuleId("m");
         input.setDocType("ontology"); input.setDocName("订单模型"); input.setDocContent("{\"scope\":{},\"version\":{},\"objects\":[]}");
         ApplicationDocument created = tx.execute(status -> (ApplicationDocument) workspace.commitArtifact("app", WorkspaceSyncOperation.document("create", input, "folder"), user));
-        assertTrue(created.getDocId().matches("[a-f0-9]{32}"));
+        assertTrue(created.getDocId().matches("[A-Za-z0-9_-]{22}"));
         assertEquals(created.getDocId(), store.find("app", "m", "ontology", "").getDocId());
         String before = workspace.getSnapshot("app").getString("revision");
         tx.execute(status -> {

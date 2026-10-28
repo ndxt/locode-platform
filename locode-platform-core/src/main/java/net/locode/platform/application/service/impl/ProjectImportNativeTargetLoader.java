@@ -26,16 +26,15 @@ import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
-import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.service.PagePublicationDigest;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.system.dao.RoleInfoDao;
+import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.workflow.dao.*;
 import net.locode.platform.workflow.po.FlowInfo;
-import net.locode.platform.workflow.service.FlowPublicationDigest;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -82,21 +81,22 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
 
     public record NativeTarget(TypedKey key, boolean authorized, boolean keyCapacityVerified, boolean existing,
                                boolean deleted, String allowedAccess, String contentDigest,
-                               List<ProjectImportDefinition> definitions, Set<String> nativeReceipts,
+                               List<ProjectImportDefinition> definitions,
                                boolean multipleSourceBindingsAllowed) {
-        public NativeTarget { definitions = List.copyOf(definitions); nativeReceipts = Set.copyOf(nativeReceipts); }
+        public NativeTarget { definitions = List.copyOf(definitions); }
     }
 
     @Override
-    public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo application, List<ImportMappingObjectKey> keys) {
+    public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo application, List<ImportMappingObjectKey> keys, boolean currentRead) {
         List<TypedKey> typed = keys.stream().map(key -> new TypedKey(key.kind(), key.keyJson())).toList();
-        Map<TypedKey, NativeTarget> loaded = loadNativeTargets(application, typed); Map<ImportMappingObjectKey, TargetProof> result = new LinkedHashMap<>();
+        Map<TypedKey, NativeTarget> loaded = loadNativeTargets(application, typed, currentRead); Map<ImportMappingObjectKey, TargetProof> result = new LinkedHashMap<>();
         for (ImportMappingObjectKey key : keys) {
             NativeTarget target = loaded.get(new TypedKey(key.kind(), key.keyJson()));
-            if (target != null && target.existing() && target.authorized() && target.keyCapacityVerified() && target.contentDigest() != null)
+            if (target != null)
                 result.put(key, new TargetProof(application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(), key,
-                        target.contentDigest(), target.deleted(), target.multipleSourceBindingsAllowed(),
-                        ProjectImportSourceIdentity.actualSourceId(key.kind(), target.definitions())));
+                        target.authorized() ? target.contentDigest() : null, target.deleted(), target.multipleSourceBindingsAllowed(),
+                        target.authorized() ? ProjectImportSourceIdentity.actualSourceId(key.kind(), target.definitions()) : null,
+                        target.existing(), target.authorized() && target.keyCapacityVerified()));
         }
         return Map.copyOf(result);
     }
@@ -203,7 +203,6 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         Map<TypedKey, List<ProjectImportDefinition>> sourcePowers = new LinkedHashMap<>();
         if (restoreSource != null) for (ProjectImportDefinition source : restoreSource) if (power(source.sourceKey()))
             sourcePowers.computeIfAbsent(source.sourceKey(), ignored -> new ArrayList<>()).add(source);
-        Map<TypedKey, Set<String>> receipts = mode == ProjectImportNativeKeys.ReadMode.DEFAULT ? nativeReceipts(definitions) : Map.of();
         Map<TypedKey, NativeTarget> result = new LinkedHashMap<>();
         for (TypedKey key : new LinkedHashSet<>(keys)) {
             if (Set.of("directory", "file-node").contains(key.kind())) continue;
@@ -220,7 +219,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     && "C".equals(current.get(0).body().getString("moduleType"))
                     && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId"));
             result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
-                    digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues), values, receipts.getOrDefault(key, Set.of()), multiple));
+                    digestValues.isEmpty() ? null : portableDigest(key.kind(), digestValues), values, multiple));
         }
         result.putAll(workspaceTargets(application, keys, currentRead));
         return Map.copyOf(result);
@@ -313,8 +312,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         if (restoreOwnership && "role".equals(kind) && !power(definition.sourceKey()) && StringUtils.isNotBlank(body.getString("applicationId")))
             return projectRoleOwned(app, definition);
         if ("module".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
-        if ("role".equals(kind) && !power(definition.sourceKey())) return "S".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) && app.getApplicationId().equals(body.getString("applicationId"))
-                || "D".equals(body.getString("roleType")) && app.getTopUnit().equals(body.getString("topUnit")) || "F".equals(body.getString("roleType")) && "system".equals(body.getString("topUnit"));
+        if ("role".equals(kind) && !power(definition.sourceKey()))
+            return body.toJavaObject(RoleInfo.class).isAssignableToApplication(app.getApplicationId(), app.getTopUnit());
         if (power(definition.sourceKey())) {
             TypedKey role = TypedKey.of("role", JSONObject.of("roleCode", body.getString("roleCode")));
             List<ProjectImportDefinition> roleRows = all.getOrDefault(role, List.of());
@@ -337,13 +336,6 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             return app.getApplicationId().equals(body.getString("applicationId"));
         if ("i18n".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
         if (module == null || module.isBlank()) return Set.of("document", "page").contains(kind) && app.getApplicationId().equals(body.getString("applicationId"));
-        if ("ontology".equals(kind)) {
-            JSONObject definitionJson;
-            try { definitionJson = JSON.parseObject(body.getString("definitionJson")); } catch (RuntimeException error) { return false; }
-            JSONObject scope = definitionJson == null ? null : definitionJson.getJSONObject("scope");
-            if (scope == null || !app.getTopUnit().equals(scope.getString("topUnit")) || !app.getApplicationId().equals(scope.getString("applicationId")) || !module.equals(scope.getString("moduleId"))
-                    || definitionJson.getString("ontologyId") == null || !body.getString("ontologyId").equals(OntologyIdentity.storageId(app.getTopUnit(), app.getApplicationId(), module, definitionJson.getString("ontologyId")))) return false;
-        }
         return all.getOrDefault(TypedKey.of("module", JSONObject.of("moduleId", module)), List.of()).stream().anyMatch(value -> app.getApplicationId().equals(value.body().getString("applicationId")));
     }
     private static boolean projectRoleOwned(ApplicationInfo app, ProjectImportDefinition role) {
@@ -401,31 +393,13 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         return result;
     }
 
-    private Map<TypedKey, Set<String>> nativeReceipts(Map<TypedKey, List<ProjectImportDefinition>> definitions) {
-        Map<TypedKey, Set<String>> result = new LinkedHashMap<>();
-        definitions.forEach((key, values) -> { Set<String> receipts = new LinkedHashSet<>(); for (ProjectImportDefinition value : values) {
-            if (!"PUBLISHED".equals(value.state()) || Boolean.TRUE.equals(value.body().get("deleted"))) continue;
-            boolean valid = switch (key.kind()) {
-                case "page" -> PagePublicationDigest.hasDefinition(value.body().toJavaObject(PageDefine.class));
-                case "api" -> ApiPublicationDigest.hasDefinition(value.body().toJavaObject(OptApiInfo.class));
-                case "flow" -> FlowPublicationDigest.hasPublishedDefinition(value.body().toJavaObject(FlowInfo.class));
-                case "ontology" -> "published".equals(value.body().getString("publishState"));
-                default -> true;
-            };
-            if (!valid) continue;
-            if (value.version() != null) receipts.add(value.version());
-            if (Set.of("api", "page").contains(key.kind()) && value.body().getLong("publishTime") != null) receipts.add(value.body().getLong("publishTime").toString());
-        } result.put(key, receipts); });
-        return result;
-    }
-
     private Map<TypedKey, NativeTarget> workspaceTargets(ApplicationInfo app, List<TypedKey> keys, boolean currentRead) {
         List<TypedKey> wanted = keys.stream().filter(key -> Set.of("directory", "file-node").contains(key.kind())).toList(); if (wanted.isEmpty()) return Map.of();
         List<ApplicationDocument> stored = ProjectImportNativeKeys.safe(documents.listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID=? and DOC_TYPE=?" + (currentRead ? " order by DOC_ID for update" : ""), new Object[]{app.getApplicationId(), ApplicationDocument.DOC_TYPE_WORKSPACE}));
         if (stored.isEmpty()) {
             Map<TypedKey, NativeTarget> absent = new LinkedHashMap<>();
             for (TypedKey key : wanted) { String id = key.key().getString("id"); boolean fits = id.codePointCount(0, id.length()) <= 160 && java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(id);
-                absent.put(key, new NativeTarget(key, true, fits, false, false, "W", null, List.of(), Set.of(), false)); }
+                absent.put(key, new NativeTarget(key, true, fits, false, false, "W", null, List.of(), false)); }
             return Map.copyOf(absent); // Actual scoped query proved absence; the normal writer may create the singleton with the new nodes.
         }
         if (stored.size() != 1 || Boolean.TRUE.equals(stored.get(0).isDeleted())) return Map.of();
@@ -440,7 +414,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             if (tombstone) row = tombstones.get(id);
             boolean authorized = row == null || ("directory".equals(key.kind()) ? "directory".equals(row.getString("type")) : "file".equals(row.getString("type")));
             List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("fileType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
-            result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, Set.of(), false));
+            result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, false));
         } return result;
     }
 

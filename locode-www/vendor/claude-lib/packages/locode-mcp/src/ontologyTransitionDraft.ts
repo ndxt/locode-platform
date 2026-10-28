@@ -32,7 +32,7 @@ function one<T>(items: T[], predicate: (item: T) => boolean, label: string): T {
   return found[0]!;
 }
 
-/** Local draft fragment only. Input must already be schema-validated and authorized.
+/** Local draft fragment only. Use authorized auxiliary input; validate the selected projection below.
  * Storage names come from caller-reviewed metadata, never inferred from business labels.
  * This does not compile authorization, workflow execution, or the other action effects.
  */

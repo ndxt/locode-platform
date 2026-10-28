@@ -11,6 +11,7 @@ import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
 import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationImportMapping;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectExchangeManager;
 import net.locode.platform.application.service.ProjectImportApplyManager.Decision;
@@ -61,7 +62,7 @@ class ProjectImportPlanManagerTest {
             Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
             List<ProjectImportBindingIndex.Binding> bindings = call.getArgument(3);
             for (var binding : bindings) result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
-                    true, true, true, !"NEW".equals(binding.mode()), false, "NEW".equals(binding.mode()) ? null : "a".repeat(64), "W", binding.exactVersions()));
+                    true, true, true, !"NEW".equals(binding.mode()), false, "NEW".equals(binding.mode()) ? null : "a".repeat(64), "W"));
             return result;
         });
         ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
@@ -137,6 +138,117 @@ class ProjectImportPlanManagerTest {
     }
 
     @Test
+    void unavailableMappingNeedsExplicitExistingChoiceAndSeparateConfirmationWithoutOverwritingContent() {
+        TypedKey source = TypedKey.of("document", JSONObject.of("docId", "plan"));
+        TypedKey oldTarget = TypedKey.of("document", JSONObject.of("docId", "old-document"));
+        TypedKey newTarget = TypedKey.of("document", JSONObject.of("docId", "prepared-document"));
+        ApplicationImportMapping prior = new ApplicationImportMapping(); prior.setMappingId("M".repeat(22)); prior.setObjectKind("document");
+        prior.setTargetKeyJson(oldTarget.keyJson()); prior.setMappingMode("CREATED"); prior.setLastSourceDigest("b".repeat(64));
+        prior.setLastImportedTargetDigest("c".repeat(64)); prior.setLastOperationId("O".repeat(22));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (var state : List.of(ProjectImportMappingManager.TargetState.MISSING, ProjectImportMappingManager.TargetState.RECYCLED)) {
+                Mockito.when(mappings.resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyList(), Mockito.same(targets)))
+                        .thenReturn(List.of(new ProjectImportMappingManager.ResolvedMapping(source.projectMappingKey(), prior, null, false, state)));
+                JSONObject missingChoice = manager.plan("B", command(), user);
+                Assertions.assertFalse(missingChoice.getBooleanValue("canExecute"));
+                Assertions.assertTrue(missingChoice.getJSONArray("diagnostics").stream().anyMatch(value -> "rebind_target_required".equals(((JSONObject) value).getString("code"))));
+                JSONObject explicit = command(); explicit.put("resourceBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "document", "portableKey", "plan"), "target", newTarget.key())));
+                JSONObject preview = manager.plan("B", explicit, user);
+                Assertions.assertFalse(preview.getBooleanValue("canExecute"));
+                JSONObject diagnostic = preview.getJSONArray("diagnostics").stream().map(value -> (JSONObject) value)
+                        .filter(value -> "rebind_confirmation_required".equals(value.getString("code"))).findFirst().orElseThrow();
+                Assertions.assertEquals(oldTarget.key(), diagnostic.getJSONObject("previousTargetKey").getJSONObject("sourceKey"));
+                Assertions.assertEquals(newTarget.key(), diagnostic.getJSONObject("targetKey").getJSONObject("sourceKey"));
+                explicit.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "document", "portableKey", "plan")));
+                JSONObject confirmed = manager.plan("B", explicit, user);
+                Assertions.assertTrue(confirmed.getBooleanValue("canExecute"), confirmed.toJSONString());
+                FrozenPlan frozen = manager.getFrozenPlan("B", confirmed.getString("planId"), confirmed.getString("fingerprint"), user);
+                var action = frozen.actions().stream().filter(value -> source.equals(value.sourceKey())).findFirst().orElseThrow();
+                Assertions.assertEquals(Decision.REUSE, action.decision()); Assertions.assertEquals("BOUND", action.mappingMode()); Assertions.assertTrue(action.confirmedUpdate());
+                Assertions.assertEquals(oldTarget.projectMappingKey(), action.expectedMapping().targetKey()); Assertions.assertEquals("CREATED", action.expectedMapping().mappingMode());
+                Assertions.assertEquals(newTarget, frozen.bindings().get(source).target());
+                Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+            }
+        }
+    }
+
+    @Test
+    void anAvailableMappedTargetCannotBeSilentlyRetargetedEvenWithConfirmation() {
+        TypedKey source = TypedKey.of("document", JSONObject.of("docId", "plan"));
+        ApplicationImportMapping prior = new ApplicationImportMapping(); prior.setObjectKind("document"); prior.setTargetKeyJson("{\"docId\":\"old-document\"}");
+        Mockito.when(mappings.resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyList(), Mockito.same(targets)))
+                .thenReturn(List.of(new ProjectImportMappingManager.ResolvedMapping(source.projectMappingKey(), prior, "a".repeat(64), false, ProjectImportMappingManager.TargetState.AVAILABLE)));
+        JSONObject explicit = command(); explicit.put("resourceBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "document", "portableKey", "plan"), "target", JSONObject.of("docId", "new-document"))));
+        explicit.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "document", "portableKey", "plan")));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) { Assertions.assertThrows(ObjectException.class, () -> manager.plan("B", explicit, user)); }
+    }
+
+    @Test
+    void externalBuiltInAndTenantRolesBindExistingWhileProjectRolesAndTheirPowersAreImported() {
+        roleArchive();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject command = command(); command.put("selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()));
+            JSONObject view = manager.plan("B", command, user);
+            Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+            FrozenPlan frozen = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
+            for (String id : List.of("public", "tenant-role")) {
+                TypedKey source = TypedKey.of("role", JSONObject.of("roleCode", id));
+                var binding = frozen.bindings().get(source);
+                Assertions.assertEquals(source, binding.target()); Assertions.assertEquals("EXISTING", binding.mode()); Assertions.assertEquals("R", binding.requiredAccess());
+                var action = frozen.actions().stream().filter(value -> source.equals(value.sourceKey())).findFirst().orElseThrow();
+                Assertions.assertEquals(Decision.KEEP_TARGET, action.decision()); Assertions.assertNull(action.mappingMode());
+                Assertions.assertNull(action.expectedMapping());
+                TypedKey power = TypedKey.of("role", JSONObject.of("roleCode", id, "optApiId", "business"));
+                Assertions.assertEquals(id, frozen.bindings().get(power).target().key().getString("roleCode"));
+                Assertions.assertEquals(Decision.CREATE, frozen.actions().stream().filter(value -> power.equals(value.sourceKey())).findFirst().orElseThrow().decision());
+            }
+            TypedKey project = TypedKey.of("role", JSONObject.of("roleCode", "project-role"));
+            Assertions.assertEquals("NEW", frozen.bindings().get(project).mode()); Assertions.assertNotEquals(project, frozen.bindings().get(project).target());
+            Assertions.assertEquals(Decision.CREATE, frozen.actions().stream().filter(value -> project.equals(value.sourceKey())).findFirst().orElseThrow().decision());
+            Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+            Mockito.verify(mappings).resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.argThat(keys -> !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "public")).projectMappingKey())
+                    && !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "tenant-role")).projectMappingKey())), Mockito.same(targets));
+        }
+    }
+
+    @Test
+    void missingOrUnauthorizedExternalRoleProofCannotBeTurnedIntoAnExecutablePlan() {
+        roleArchive();
+        Mockito.doAnswer(call -> {
+            Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
+            for (var binding : call.<List<ProjectImportBindingIndex.Binding>>getArgument(3)) {
+                boolean publicRole = "role".equals(binding.source().kind()) && binding.source().key().size() == 1 && "public".equals(binding.source().key().getString("roleCode"));
+                boolean tenantRole = "role".equals(binding.source().kind()) && binding.source().key().size() == 1 && "tenant-role".equals(binding.source().key().getString("roleCode"));
+                result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), !tenantRole, true, true,
+                        !publicRole && !"NEW".equals(binding.mode()), false, "NEW".equals(binding.mode()) || publicRole ? null : "a".repeat(64), "W"));
+            }
+            return result;
+        }).when(verifier).proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList());
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject command = command(); command.put("selection", JSONObject.of("mode", "ALL", "nodeIds", new JSONArray(), "objectKeys", new JSONArray()));
+            JSONObject view = manager.plan("B", command, user); Assertions.assertFalse(view.getBooleanValue("canExecute"));
+            Assertions.assertEquals(2, view.getJSONArray("diagnostics").stream().map(value -> (JSONObject) value).filter(value -> "import.reference.binding_unverified".equals(value.getString("code"))).count());
+            Assertions.assertThrows(ObjectException.class, () -> manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user));
+        }
+    }
+
+    private void roleArchive() {
+        LoadedProject original = ProjectSnapshotManagerTest.mixed(); List<SnapshotDefinition> definitions = new java.util.ArrayList<>();
+        original.definitions().stream().filter(value -> "application".equals(value.kind()) || "module".equals(value.kind()) && "business".equals(value.sourceKey().getString("moduleId"))).forEach(definitions::add);
+        for (String id : List.of("public", "tenant-role", "project-role")) {
+            String type = "public".equals(id) ? "F" : "tenant-role".equals(id) ? "D" : "S";
+            definitions.add(new SnapshotDefinition("role", JSONObject.of("roleCode", id), "CURRENT", null, null, "S".equals(type) ? "PROJECT" : "TENANT",
+                    JSONObject.of("roleCode", id, "roleType", type, "topUnit", "F".equals(type) ? "system" : "tenant", "applicationId", "S".equals(type) ? "app" : null)));
+            definitions.add(new SnapshotDefinition("role", JSONObject.of("roleCode", id, "optApiId", "business"), "CURRENT", null, null, "PROJECT",
+                    JSONObject.of("roleCode", id, "optApiId", "business", "powerType", "M")));
+        }
+        archive = new ProjectSnapshotManagerImpl().assemble(new LoadedProject(original.application(), new JSONObject(), definitions, new JSONArray()),
+                new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        ProjectExchangeManager exchange = (ProjectExchangeManager) ReflectionTestUtils.getField(manager, "exchange");
+        Mockito.when(exchange.uploadedArchive(Mockito.anyString(), Mockito.anyString(), Mockito.same(user))).thenReturn(archive);
+    }
+
+    @Test
     void numericGenerationUnknownFieldsAndUnmappedUpdateConfirmationAreRejected() {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject numeric = command(); numeric.put("expectedGeneration", 2);
@@ -181,12 +293,12 @@ class ProjectImportPlanManagerTest {
         List<ProjectImportDefinition> actual = List.of(ProjectImportDefinition.of("module", target.key(), "CURRENT", null, "PROJECT", null, ProjectImportNativeKeys.entity(existing)));
         String actualDigest = ProjectImportNativeTargetLoader.portableDigest("module", actual);
         Mockito.when(targets.loadNativeTargets(Mockito.same(app), Mockito.anyList())).thenReturn(Map.of(target,
-                new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", actualDigest, actual, Set.of(), false)));
+                new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", actualDigest, actual, false)));
         Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenAnswer(call -> {
             Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
             for (var binding : call.<List<ProjectImportBindingIndex.Binding>>getArgument(3)) result.put(binding.source(), new BindingProof(binding.target(),
                     app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), true, true, true, !"NEW".equals(binding.mode()), false,
-                    target.equals(binding.target()) ? actualDigest : "NEW".equals(binding.mode()) ? null : "a".repeat(64), "W", binding.exactVersions()));
+                    target.equals(binding.target()) ? actualDigest : "NEW".equals(binding.mode()) ? null : "a".repeat(64), "W"));
             return result;
         });
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {

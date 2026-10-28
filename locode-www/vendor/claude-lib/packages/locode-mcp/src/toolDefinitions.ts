@@ -435,7 +435,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
     description:
-      'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
+      'Generate a conditional DDE state-write fragment from the current auxiliary design and explicitly selected candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns frozen input evidence and business-confirmation reminders. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -466,7 +466,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
     description:
-      'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
+      'Generate a bounded owner-only SQL query fragment from the auxiliary object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -525,7 +525,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
     description:
-      'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+      'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads auxiliary design and explicitly selected candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
     inputSchema: {
       type: 'object',
       properties: {

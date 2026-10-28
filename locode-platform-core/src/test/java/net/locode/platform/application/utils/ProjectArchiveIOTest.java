@@ -271,7 +271,7 @@ class ProjectArchiveIOTest {
         Assertions.assertDoesNotThrow(() -> ProjectArchiveIO.prepare(mutate(source, m -> {
             m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", JSONObject.of("kind", "api", "portableKey", "api-query"),
                 "toObjectKey", JSONObject.of("kind", "flow", "portableKey", "flow-main"), "referencePath", "/normalizedBindings/flow",
-                "dependencyType", "PROJECT", "required", true, "version", "99"));
+                "dependencyType", "PROJECT", "required", true));
         })));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> m.getJSONArray("objects").add(m.getJSONArray("objects").getJSONObject(0)))));
         Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> {
@@ -280,22 +280,16 @@ class ProjectArchiveIOTest {
     }
 
     @Test
-    void nativeReceiptVersionsArePreservedWithoutPretendingTheyAreArtifactVersions() throws Exception {
+    void dependencyVersionsAreNotPartOfTheIdentityOnlyTransportContract() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
-        ProjectArchivePackage frozen = ProjectArchiveIO.prepare(mutate(source, m -> {
-            JSONObject owner = JSONObject.of("kind", "ontology", "portableKey", "ontology-project");
-            for (String kind : java.util.List.of("table", "api", "flow")) {
+        for (String kind : java.util.List.of("table", "api", "flow")) {
+            Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(mutate(source, m -> {
                 String id = "table".equals(kind) ? "table-category" : "api".equals(kind) ? "api-query" : "flow-main";
-                String version = "table".equals(kind) ? "a".repeat(32) : "api".equals(kind) ? "1700000000000" : "1";
-                m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", owner, "toObjectKey", JSONObject.of("kind", kind, "portableKey", id),
-                    "referencePath", "/normalizedBindings/" + kind, "dependencyType", "PROJECT", "required", true, "version", version));
-            }
-        }));
-        ProjectArchivePackage read = ProjectArchiveIO.readZip(ProjectArchiveIO.writeZip(frozen));
-        Assertions.assertEquals(frozen.manifest().getJSONArray("dependencies"), read.manifest().getJSONArray("dependencies"));
-        Assertions.assertTrue(read.manifest().getJSONArray("dependencies").stream().anyMatch(value -> "1700000000000".equals(((JSONObject) value).getString("version"))));
-        Assertions.assertTrue(read.manifest().getJSONArray("dependencies").stream().anyMatch(value -> "a".repeat(32).equals(((JSONObject) value).getString("version"))));
-        Assertions.assertEquals(frozen.manifest().getString("contentDigest"), read.manifest().getString("contentDigest"));
+                m.getJSONArray("dependencies").add(JSONObject.of("fromObjectKey", JSONObject.of("kind", "ontology", "portableKey", "ontology-project"),
+                        "toObjectKey", JSONObject.of("kind", kind, "portableKey", id), "referencePath", "/notes/" + kind,
+                        "dependencyType", "PROJECT", "required", true, "version", "1"));
+            })));
+        }
     }
 
     @Test

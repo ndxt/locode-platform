@@ -2,6 +2,7 @@ package net.locode.platform.ontology.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.Md5Encoder;
 import net.locode.platform.application.po.ApplicationDocument;
@@ -31,7 +32,7 @@ import java.util.Map;
 import java.util.TreeSet;
 
 /**
- * 本体管理实现。发布流程：合并草稿 → 权限、修订及评审一致性 → 保存快照与声明依赖索引，同事务。
+ * 本体辅助需求管理。原生权限与修订保护存储，业务正文和可选评审不约束应用生成。
  */
 @Service
 @Transactional
@@ -68,12 +69,9 @@ public class OntologyManagerImpl implements OntologyManager {
         if (definition == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义不能为空");
         }
-        var app = access.requireModule(applicationId, moduleId, true);
+        access.requireModule(applicationId, moduleId, true);
         if (!StringUtils.equals(userCode, access.currentUser())) {
             throw OntologyAccess.denied();
-        }
-        if (StringUtils.isBlank(groupId)) {
-            access.requireScope(definition, app, moduleId);
         }
         draftStore.lockDraft(applicationId, moduleId, null);
         ApplicationDocument document = draftStore.lockDraft(applicationId, moduleId, groupId);
@@ -90,7 +88,6 @@ public class OntologyManagerImpl implements OntologyManager {
         version.put("number", currentNumber + 1);
         version.put("baseVersion", currentNumber);
         version.put("state", STATE_DRAFT);
-        definition.remove(OntologyDesignReview.FIELD);
         draftStore.saveLockedDraft(document, definition, userCode);
         if (StringUtils.isNotBlank(groupId)) {
             ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
@@ -98,7 +95,6 @@ public class OntologyManagerImpl implements OntologyManager {
                 JSONObject rootDefinition = JSONObject.parseObject(root.getDocContent());
                 JSONObject rootVersion = OntologyDocumentValues.object(rootDefinition, "version");
                 if (rootVersion != null) { rootVersion.put("state", STATE_DRAFT); }
-                rootDefinition.remove(OntologyDesignReview.FIELD);
                 draftStore.saveLockedDraft(root, rootDefinition, userCode);
             }
         }
@@ -109,14 +105,13 @@ public class OntologyManagerImpl implements OntologyManager {
 
     @Override
     public JSONObject stageDraft(String applicationId, String moduleId, JSONObject expectedRevisions, JSONObject expectedDefinition) {
-        var app = access.requireModule(applicationId, moduleId, true);
+        access.requireModule(applicationId, moduleId, true);
         ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
         Map<String, JSONObject> sourceDocuments = draftStore.getDraftDocuments(applicationId, moduleId);
         JSONObject merged = sourceDocuments.isEmpty() ? null : OntologyDraftStore.mergeDocuments(sourceDocuments);
         if (merged == null || StringUtils.isBlank(root.getDocContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体根草稿");
         }
-        access.requireScope(merged, app, moduleId);
         JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
         if (!OntologyDesignReview.sameRevisions(revisions, expectedRevisions)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿修订已变化，请重新读取");
@@ -134,13 +129,12 @@ public class OntologyManagerImpl implements OntologyManager {
     @Override
     public JSONObject approveDraft(String applicationId, String moduleId, String reviewId,
                                    String contentHash, String comment) {
-        var app = access.requireModule(applicationId, moduleId, true);
+        access.requireModule(applicationId, moduleId, true);
         ApplicationDocument root = draftStore.lockDraft(applicationId, moduleId, null);
         JSONObject merged = draftStore.getMergedDraft(applicationId, moduleId);
         if (merged == null || StringUtils.isBlank(root.getDocContent())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体根草稿");
         }
-        access.requireScope(merged, app, moduleId);
         JSONObject receipt = OntologyDesignReview.approve(merged, draftStore.getRevisions(applicationId, moduleId),
                 reviewId, contentHash, access.currentUser(), comment);
         saveReview(root, receipt, "approved");
@@ -164,14 +158,16 @@ public class OntologyManagerImpl implements OntologyManager {
         Map<String, JSONObject> sourceDocuments = draftStore.getDraftDocuments(applicationId, moduleId);
         JSONObject merged = sourceDocuments.isEmpty() ? null : OntologyDraftStore.mergeDocuments(sourceDocuments);
         if (merged == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体草稿");
-        access.requireScope(merged, app, moduleId);
-        OntologyDesignReview.requireApproved(merged, revisions);
         if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新读取");
         }
         // Explicit developer-only design context; never reuse the business definition discovery endpoint.
-        return JSONObject.of("kind", "reviewed-design-generation-context", "runnable", false,
-                "definition", JSONObject.parseObject(merged.toJSONString()), "draftRevisions", revisions,
+        return JSONObject.of("kind", "ontology-design-generation-context", "runnable", false,
+                "scope", JSONObject.of("applicationId", applicationId, "moduleId", moduleId,
+                        "topUnit", app.getTopUnit()),
+                "definition", JSONObject.parseObject(merged.toJSONString(JSONWriter.Feature.WriteMapNullValue)),
+                "sourceDocuments", JSONObject.parseObject(JSONObject.toJSONString(sourceDocuments,
+                        JSONWriter.Feature.WriteMapNullValue)), "draftRevisions", revisions,
                 "contentHash", OntologyDesignReview.hash(merged),
                 "remainingChecks", List.of("candidate-business-confirmation", "artifact-validation",
                         "implementation-permission", "runtime-preconditions", "execution-acceptance"));
@@ -194,18 +190,9 @@ public class OntologyManagerImpl implements OntologyManager {
         if (StringUtils.isBlank(ontologyId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少 ontologyId");
         }
-        access.requireScope(merged, app, moduleId);
         ontologyId = OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, ontologyId);
-        // Publication requires the reviewed content and current group revisions.
-        // Check before adding publication metadata, which is not part of the reviewed draft.
-        OntologyDesignReview.requireApproved(merged, draftStore.getRevisions(applicationId, moduleId));
 
         merged.put("x-draft-revisions", draftStore.getRevisions(applicationId, moduleId));
-        JSONObject scope = OntologyDocumentValues.object(merged, "scope");
-        String topUnit = scope == null ? null : OntologyDocumentValues.text(scope, "topUnit");
-        if (StringUtils.isBlank(topUnit)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少 scope.topUnit");
-        }
 
         int version = ontologyDefineDao.nextVersion(ontologyId);
         JSONObject publishedVersion = OntologyDocumentValues.object(merged, "version");
@@ -217,11 +204,11 @@ public class OntologyManagerImpl implements OntologyManager {
         OntologyDefine define = new OntologyDefine();
         define.setOntologyId(ontologyId);
         define.setVersion(version);
-        define.setTopUnit(topUnit);
+        define.setTopUnit(app.getTopUnit());
         define.setApplicationId(applicationId);
         define.setModuleId(moduleId);
         define.setPublishState(OntologyDefine.PUBLISH_STATE_PUBLISHED);
-        define.setDefinitionJson(merged.toJSONString());
+        define.setDefinitionJson(merged.toJSONString(JSONWriter.Feature.WriteMapNullValue));
         define.setDependencyHash(dependencyHash);
         JSONObject defaultDraft = draftStore.getDefaultDraft(applicationId, moduleId);
         if (defaultDraft != null) {

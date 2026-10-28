@@ -1187,8 +1187,7 @@ class ProjectRestoreApplyManagerH2Test {
             wire(writer, "nodes", nodes); wire(writer, "transitions", transitions);
             wire(targets, "pageDrafts", pageDrafts); wire(targets, "pages", pages); wire(targets, "apiDrafts", apiDrafts); wire(targets, "apis", apis); wire(targets, "tableDrafts", tables); wire(targets, "tables", formalTables); wire(targets, "columns", columns); wire(targets, "relations", relations);
             wire(targets, "nodes", nodes); wire(targets, "transitions", transitions);
-            ProjectImportNativeReceiptVerifier receipts = new ProjectImportNativeReceiptVerifier(); wire(receipts, "documents", documents);
-            wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets); wire(verifier, "nativeReceipts", receipts);
+            wire(verifier, "applications", applications); wire(verifier, "writeGate", gate); wire(verifier, "resources", resources); wire(verifier, "services", services); wire(verifier, "nativeTargets", targets);
             wire(restore, "applications", applications); wire(restore, "gate", gate); wire(restore, "targets", targets); wire(restore, "writer", writer); wire(restore, "verifier", verifier); wire(restore, "operations", journal);
             wire(restore, "snapshots", snapshotCollector());
         }

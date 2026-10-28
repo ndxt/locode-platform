@@ -284,7 +284,6 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         ...(workOrder.modelBasis
           ? {
               modelContentHash: workOrder.modelBasis.contentHash,
-              modelReviewId: workOrder.modelBasis.reviewId,
             }
           : {}),
       });
@@ -738,7 +737,7 @@ async function readPageModelContext(
 ) {
   signal?.throwIfAborted();
   if (!workOrder.modelBasis) return undefined;
-  if (!state.readModelContext) throw new Error('Reviewed model context is unavailable.');
+  if (!state.readModelContext) throw new Error('Model source context is unavailable.');
   const basis = workOrder.modelBasis;
   const raw = await state.readModelContext(workOrder.applicationId, basis.moduleId, signal);
   signal?.throwIfAborted();
@@ -870,7 +869,7 @@ function buildContextDelivery(
     ...(modelContext
       ? [
           '',
-          '## Verified business model basis (design evidence, not execution permission)',
+          '## Auxiliary ontology source (complete saved JSON, not execution permission)',
           JSON.stringify(modelContext),
         ]
       : []),
@@ -889,15 +888,13 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
       modelBasis: {
         type: 'object',
         description:
-          'Optional for tasks without a model. For a model-based request, copy review/hash/revisions from the current approved ontology document; never infer approval or remove modelBasis to bypass validation. Reread the document to correct stale evidence. Runtime resolves selected semantics for the existing page writer.',
+          'Optional auxiliary ontology input. Copy the current native module, contentHash and draftRevisions. Runtime checks source scope and freshness and supplies complete source JSON to the existing page writer. Review status, missing model elements and business completeness are not generation prerequisites.',
         properties: {
           moduleId: { type: 'string', minLength: 1 },
-          reviewId: { type: 'string', minLength: 1 },
           contentHash: { type: 'string', minLength: 1 },
           draftRevisions: { type: 'object', additionalProperties: { type: 'integer', minimum: 0 } },
           objectIds: {
             type: 'array',
-            minItems: 1,
             uniqueItems: true,
             items: { type: 'string', minLength: 1 },
           },
@@ -922,7 +919,7 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
             items: { type: 'string', minLength: 1 },
           },
         },
-        required: ['moduleId', 'reviewId', 'contentHash', 'draftRevisions', 'objectIds'],
+        required: ['moduleId', 'contentHash', 'draftRevisions'],
         additionalProperties: false,
       },
       page: {
@@ -1071,14 +1068,6 @@ function readWorkOrder(
   }
   try {
     if (value.modelBasis !== undefined) validateLocodePageModelBasis(value.modelBasis);
-    if (
-      (value.fields as unknown[]).some(
-        (field) => isRecord(field) && field.modelElementRef !== undefined,
-      ) &&
-      value.modelBasis === undefined
-    ) {
-      throw new Error('Field modelElementRef requires modelBasis.');
-    }
   } catch (error) {
     return { ok: false, message: errorMessage(error) };
   }

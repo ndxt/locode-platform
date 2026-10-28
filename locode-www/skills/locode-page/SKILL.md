@@ -44,7 +44,7 @@ existing target preserves its surface unless conversion is explicitly requested.
    Read `skill://locode-ontology/references/context-generation.md` through the active host's
    resource reader and follow the selected draft or published-context evidence path. Keep the
    selected model, existing bindings, source revisions and visibility constraints through recovery;
-   do not replace a selected draft with published discovery. For a reviewed-model writer task,
+   do not replace a selected draft with published discovery. For a model-assisted writer task,
    also follow the `modelBasis` handoff in `references/page-patterns.md`. Definition discovery or
    model approval does not authorize business execution or page publication.
 7. Apply project/theme guidance when useful, then check the changed structure and affected

@@ -58,7 +58,7 @@ class ProjectImportExternalFileVerifierH2Test {
             jdbc.update("update F_FILE_DOWNLOAD_AUTH set AUTH_TIME=DATEADD('DAY',-31,CURRENT_TIMESTAMP)"); Assertions.assertFalse(verifier.prove(app, user, List.of(binding)).get(binding.source()).authorized());
         }
     }
-    private static Binding binding() { return new Binding(TypedKey.of("external-file", JSONObject.of("fileId", "source")), TypedKey.of("external-file", JSONObject.of("fileId", "target")), "EXTERNAL_FILE", "R", "a".repeat(64), Map.of()); }
+    private static Binding binding() { return new Binding(TypedKey.of("external-file", JSONObject.of("fileId", "source")), TypedKey.of("external-file", JSONObject.of("fileId", "target")), "EXTERNAL_FILE", "R", "a".repeat(64)); }
     private void inject(String field, BaseDaoImpl<?, ?> dao) {
         dao.setDataSource(database); ReflectionTestUtils.setField(verifier, field, dao); List<String> columns = new ArrayList<>(), ids = new ArrayList<>();
         for (Field member : dao.getPoClass().getDeclaredFields()) { Column column = member.getAnnotation(Column.class); if (column == null) continue;

@@ -14,8 +14,7 @@ import java.util.*;
 /**
  * 语义上下文服务（ONT-M2-106）：向 AI/Agent 与前端提供按粒度裁剪的本体语义。
  * 三级粒度：summary（意图检索）/ full（对象详情）/ neighborhood（关系邻域）。
- * 数据只取已发布版本（草稿不参与运行时）；sensitive=hide 属性由上下文策略过滤；
- * inferred 元素不进入本服务提供的可信发布上下文。
+ * 数据只取已发布的需求快照，正文策略、敏感标记和推断状态均为辅助信息，不授予或限制访问。
  */
 @Service
 public class OntologyContextService {
@@ -25,12 +24,10 @@ public class OntologyContextService {
 
     @Autowired
     private OntologyManager ontologyManager;
-    @Autowired
-    private OntologyContextPolicy contextPolicy;
 
     /**
      * 紧凑摘要：对象（id/显示名/别名/键/分组）+ 动作（id/显示名/种类/风险/目标）。
-     * 供 AI 意图检索；不含 inferred 元素与 hide 属性。
+     * 供 AI 意图检索；原生资源权限由 OntologyManager 统一核验。
      */
     @Transactional(readOnly = true)
     public JSONObject summary(String ontologyId, String keyword, Integer limit, Integer offset) {
@@ -124,7 +121,7 @@ public class OntologyContextService {
     }
 
     /**
-     * 对象详情：属性（hide 除外）、关系、关联动作、生命周期与策略引用
+     * 对象详情：属性、关系、关联动作、生命周期与策略引用。
      */
     @Transactional(readOnly = true)
     public JSONObject full(String ontologyId, String objectId) {
@@ -138,7 +135,6 @@ public class OntologyContextService {
             return null;
         }
         JSONObject detail = object.clone();
-        // hide 属性不进上下文
         JSONArray properties = OntologyDocumentValues.rows(detail, "properties");
         if (properties != null) {
             JSONArray visible = new JSONArray();
@@ -153,10 +149,6 @@ public class OntologyContextService {
         putMetadata(result, ontologyId, snapshot);
         result.put("object", detail);
         result.put("valueTypes", valueTypesOf(definition, detail));
-        // Definition discovery is not a complete executable generation contract.
-        // This static list does not disclose whether a hidden element exists.
-        result.put("omittedContractSections", List.of("property.computed", "action.parameters",
-                "action.preconditions", "action.effects", "lifecycle.transitions"));
         result.put("links", linksOf(definition, objectId));
         result.put("actions", actionsOf(definition, objectId));
         result.put("lifecycle", lifecycleOf(definition, objectId));
@@ -247,7 +239,7 @@ public class OntologyContextService {
         if (define == null || StringUtils.isBlank(define.getDefinitionJson())) {
             return null;
         }
-        return new DefinitionSnapshot(contextPolicy.filter(define.getDefinitionJson()), define.getVersion(),
+        return new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()), define.getVersion(),
                 define.getDependencyHash());
     }
 
@@ -361,19 +353,6 @@ public class OntologyContextService {
         return values == null ? List.of() : values.stream().filter(JSONObject.class::isInstance).map(JSONObject.class::cast).toList();
     }
 
-    private boolean isInferred(JSONObject definition, String category, String elementId) {
-        JSONObject provenance = OntologyDocumentValues.object(definition, "provenance");
-        if (provenance == null) {
-            return false;
-        }
-        JSONObject categoryMap = OntologyDocumentValues.object(provenance, category);
-        if (categoryMap == null) {
-            return false;
-        }
-        JSONObject entry = OntologyDocumentValues.object(categoryMap, elementId);
-        return entry != null && "inferred".equals(OntologyDocumentValues.text(entry, "status"));
-    }
-
     private JSONObject findObject(JSONObject definition, String objectId) {
         JSONArray objects = OntologyDocumentValues.rows(definition, "objects");
         if (objects != null) {
@@ -416,7 +395,7 @@ public class OntologyContextService {
         JSONArray types = OntologyDocumentValues.rows(definition, "valueTypes");
         if (types != null) {
             for (JSONObject type : types.toJavaList(JSONObject.class)) {
-                if (refs.contains(OntologyDocumentValues.text(type, "id")) && !isInferred(definition, "valueTypes", OntologyDocumentValues.text(type, "id"))) {
+                if (refs.contains(OntologyDocumentValues.text(type, "id"))) {
                     JSONObject item = new JSONObject();
                     for (String field : List.of("id", "type", "values", "format", "unit", "pattern")) {
                         if (type.containsKey(field)) { item.put(field, type.get(field)); }

@@ -61,7 +61,7 @@ class ProjectImportExternalFileVerifier {
             boolean authorized = valid && readable(user, row, folder, library, downloadAuthorized, units, groups);
             JSONObject portable = JSONObject.of("fileId", id, "fileMd5", row.get("fileMd5"), "fileType", row.get("fileType"), "fileSize", row.get("fileSize"), "fileState", row.get("fileState"));
             result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), authorized, loaded.fits().contains(binding.target()), valid,
-                    true, !valid, ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(portable)), "R", Map.of()));
+                    true, !valid, ProjectArchiveSupport.sha256(ProjectArchiveSupport.canonicalBytes(portable)), "R"));
         }
         return Map.copyOf(result);
     }

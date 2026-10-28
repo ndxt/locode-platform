@@ -19,7 +19,6 @@ import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ProjectImportReferenceManager.ConvertedDefinition;
-import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.dao.OptDataScopeDao;
@@ -44,6 +43,7 @@ import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** 原生H2平台表：真实typed键、归属、版本、回收和最终映射摘要，不使用来源快照冒充目标。 */
@@ -99,16 +99,16 @@ class ProjectImportNativeTargetLoaderH2Test {
         Assertions.assertTrue(actualContent.containsKey("nullable")); Assertions.assertNull(actualContent.get("nullable"));
         Assertions.assertEquals("m", actualContent.getString("moduleId"));
         Assertions.assertEquals("source-module remains text", actualContent.getJSONObject("body").getString("label"));
-        var mappingProof = loader.loadTargets(app, List.of(page.projectMappingKey())).get(page.projectMappingKey());
+        var mappingProof = loader.loadTargets(app, List.of(page.projectMappingKey()), false).get(page.projectMappingKey());
         Assertions.assertNotNull(mappingProof); Assertions.assertFalse(mappingProof.deleted());
         Assertions.assertEquals(nativeTarget.contentDigest(), mappingProof.contentDigest());
         Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_PAGE_DEFINE", Integer.class));
         jdbc.update("update F_PAGE_DRAFT set APPLICATION_ID='C' where PAGE_ID='imported-page'");
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(page)).get(page).authorized());
-        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey())).containsKey(page.projectMappingKey()));
+        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey()), false).get(page.projectMappingKey()).authorized());
         jdbc.update("update F_PAGE_DRAFT set APPLICATION_ID='B',TOP_UNIT='foreign' where PAGE_ID='imported-page'");
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(page)).get(page).authorized());
-        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey())).containsKey(page.projectMappingKey()));
+        Assertions.assertFalse(loader.loadTargets(app, List.of(page.projectMappingKey()), false).get(page.projectMappingKey()).authorized());
     }
 
     @Test void pageNativeDefinitionsKeepNestedNullsAndDigestDistinguishesMissingMembers() {
@@ -146,7 +146,7 @@ class ProjectImportNativeTargetLoaderH2Test {
         var occupied = loader.sourceIdentityTarget(app, source, incoming, false);
         Assertions.assertTrue(occupied.evidence().originalIdOccupied(), "The actual global PK collation catches a differently cased source ID in another project");
         Assertions.assertEquals(key("module", "moduleId", "local-lineage"), occupied.target());
-        Assertions.assertEquals("lineage", loader.loadTargets(app, List.of(occupied.target().projectMappingKey())).values().iterator().next().actualSourceId());
+        Assertions.assertEquals("lineage", loader.loadTargets(app, List.of(occupied.target().projectMappingKey()), false).values().iterator().next().actualSourceId());
         jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE,SOURCE_ID) values('second-local','B','O','lineage')");
         Assertions.assertThrows(ObjectException.class, () -> loader.sourceIdentityTarget(app, source, incoming, false));
     }
@@ -196,10 +196,14 @@ class ProjectImportNativeTargetLoaderH2Test {
         long nativeApiMillis = jdbc.queryForObject("select PUBLISH_TIME from F_OPT_API_INFO where OPT_API_ID='same'", java.sql.Timestamp.class).getTime();
         Assertions.assertEquals(publishTime.getTime(), nativePageMillis);
         Assertions.assertEquals(publishTime.getTime(), nativeApiMillis);
-        Assertions.assertTrue(result.get(page).nativeReceipts().contains(Long.toString(nativePageMillis)));
-        Assertions.assertTrue(result.get(api).nativeReceipts().contains(Long.toString(nativeApiMillis)));
+        var publishedPage = result.get(page).definitions().stream().filter(value -> "PUBLISHED".equals(value.state())).findFirst().orElseThrow();
+        var publishedApi = result.get(api).definitions().stream().filter(value -> "PUBLISHED".equals(value.state())).findFirst().orElseThrow();
+        Assertions.assertEquals(nativePageMillis, publishedPage.body().getLong("publishTime"));
+        Assertions.assertTrue(publishedPage.version().matches("[0-9a-f]{64}"));
+        Assertions.assertTrue(publishedApi.version().matches("[0-9a-f]{64}"));
         Assertions.assertEquals(nativeApiMillis, result.get(api).definitions().stream().filter(value -> "PUBLISHED".equals(value.state())).findFirst().orElseThrow().body().getLong("publishTime"));
-        Assertions.assertTrue(result.get(flow).nativeReceipts().contains("2")); Assertions.assertFalse(result.get(flow).nativeReceipts().contains("0"));
+        Assertions.assertEquals(Set.of("0", "2"), result.get(flow).definitions().stream()
+                .map(ProjectImportDefinition::version).collect(java.util.stream.Collectors.toSet()));
         var formal = result.get(flow).definitions().stream().filter(value -> "2".equals(value.version())).findFirst().orElseThrow();
         Assertions.assertEquals("native-first", formal.body().getJSONArray("nodeList").getJSONObject(0).getString("nodeId"));
         Assertions.assertEquals("native-edge", formal.body().getJSONArray("transList").getJSONObject(0).getString("transId"));
@@ -231,22 +235,26 @@ class ProjectImportNativeTargetLoaderH2Test {
     @Test void repeatedActualMappingReadsShareDigestAndIgnoreAuditButDetectBodyChanges() {
         jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT,LAST_UPDATE_TIME) values('doc','B','m','requirement','first',CURRENT_TIMESTAMP)");
         ImportMappingObjectKey key = ImportMappingObjectKey.of("document", JSONObject.of("docId", "doc"));
-        String first = loader.loadTargets(app, List.of(key)).get(key).contentDigest();
+        String first = loader.loadTargets(app, List.of(key), false).get(key).contentDigest();
         jdbc.update("update F_APPLICATION_DOCUMENT set LAST_UPDATE_TIME=DATEADD('DAY',1,CURRENT_TIMESTAMP),LAST_UPDATOR='other' where DOC_ID='doc'");
-        Assertions.assertEquals(first, loader.loadTargets(app, List.of(key)).get(key).contentDigest());
+        Assertions.assertEquals(first, loader.loadTargets(app, List.of(key), false).get(key).contentDigest());
         Assertions.assertEquals(first, loader.loadNativeTargets(app, List.of(new TypedKey(key.kind(), key.keyJson()))).values().iterator().next().contentDigest());
-        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT='second' where DOC_ID='doc'"); Assertions.assertNotEquals(first, loader.loadTargets(app, List.of(key)).get(key).contentDigest());
-        jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED=true where DOC_ID='doc'"); Assertions.assertTrue(loader.loadTargets(app, List.of(key)).get(key).deleted());
-        jdbc.update("update F_APPLICATION_INFO set PROJECT_IDENTITY=? where APPLICATION_ID='B'", "C".repeat(22)); Assertions.assertThrows(ObjectException.class, () -> loader.loadTargets(app, List.of(key)));
+        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT='second' where DOC_ID='doc'"); Assertions.assertNotEquals(first, loader.loadTargets(app, List.of(key), false).get(key).contentDigest());
+        jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED=true where DOC_ID='doc'"); Assertions.assertTrue(loader.loadTargets(app, List.of(key), false).get(key).deleted());
+        jdbc.update("update F_APPLICATION_INFO set PROJECT_IDENTITY=? where APPLICATION_ID='B'", "C".repeat(22)); Assertions.assertThrows(ObjectException.class, () -> loader.loadTargets(app, List.of(key), false));
     }
 
     @Test void applicationRootDocumentUsesActualApplicationOwnershipWhileOtherMissingModulesStayUnproved() {
         jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT) values('root-doc','B','B','requirement','root body'),('foreign-doc','C','C','requirement','foreign body'),('missing-doc','B','missing','requirement','missing body')");
         ImportMappingObjectKey root = ImportMappingObjectKey.of("document", JSONObject.of("docId", "root-doc"));
-        var result = loader.loadTargets(app, List.of(root, ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc")), ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc"))));
+        ImportMappingObjectKey absent = ImportMappingObjectKey.of("document", JSONObject.of("docId", "absent-doc"));
+        var result = loader.loadTargets(app, List.of(root, ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc")), ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc")), absent), false);
         Assertions.assertEquals("B", result.get(root).applicationId()); Assertions.assertNotNull(result.get(root).contentDigest());
-        Assertions.assertFalse(result.containsKey(ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc"))));
-        Assertions.assertFalse(result.containsKey(ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc"))));
+        Assertions.assertFalse(result.get(ImportMappingObjectKey.of("document", JSONObject.of("docId", "foreign-doc"))).authorized());
+        Assertions.assertFalse(result.get(ImportMappingObjectKey.of("document", JSONObject.of("docId", "missing-doc"))).authorized());
+        Assertions.assertTrue(result.get(absent).authorized(), "A scoped native read proves absence without claiming an existing target");
+        Assertions.assertFalse(result.get(absent).existing());
+        Assertions.assertNull(result.get(absent).contentDigest(), "An absent object must not receive a fabricated content digest");
         Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_MODULE_INFO where MODULE_ID='B'", Integer.class));
     }
 
@@ -279,7 +287,9 @@ class ProjectImportNativeTargetLoaderH2Test {
         TypedKey table = key("table", "tableId", "parent"), relation = key("relation", "relationId", "rel");
         var result = loader.loadNativeTargets(app, List.of(table, relation)); Assertions.assertTrue(result.get(table).authorized()); Assertions.assertTrue(result.get(relation).authorized()); Assertions.assertEquals("W", result.get(relation).allowedAccess());
         Assertions.assertEquals("id", result.get(table).definitions().get(0).body().getJSONArray("columns").getJSONObject(0).getString("columnName"));
-        Assertions.assertTrue(result.get(table).nativeReceipts().isEmpty(), "An ER MD5 receipt must not be invented from manifest text or the target digest");
+        Assertions.assertEquals("FORMAL_BASELINE", result.get(table).definitions().get(0).state());
+        Assertions.assertNull(result.get(table).definitions().get(0).version(), "Metadata does not invent a publication version");
+        Assertions.assertTrue(result.get(table).contentDigest().matches("[0-9a-f]{64}"));
         jdbc.update("update F_APPLICATION_RESOURCES set ASSOCIATION_TYPE='R'"); Assertions.assertEquals("R", loader.loadNativeTargets(app, List.of(relation)).get(relation).allowedAccess());
         jdbc.update("update F_DATA_SERVICE set TOP_UNIT='other'"); Assertions.assertFalse(loader.loadNativeTargets(app, List.of(table, relation)).get(relation).authorized());
     }
@@ -305,47 +315,21 @@ class ProjectImportNativeTargetLoaderH2Test {
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key("directory", "id", "file"))).values().iterator().next().authorized());
     }
 
-    @Test void ontologyStorageIdentityAndDefinitionScopeMustBothMatchActualProject() {
-        String id = net.locode.platform.ontology.utils.OntologyIdentity.storageId("tenant", "B", "m", "leave");
-        JSONObject body = JSONObject.of("ontologyId", "leave", "scope", JSONObject.of("topUnit", "tenant", "applicationId", "B", "moduleId", "m"));
+    @Test void ontologyAuthorizationUsesNativeOwnershipWithoutConstrainingAuxiliaryJsonScope() {
+        String id = "ontology-note";
+        JSONObject body = JSONObject.of("objects", false);
         jdbc.update("insert into F_ONTOLOGY_DEFINE(ONTOLOGY_ID,VERSION,TOP_UNIT,APPLICATION_ID,MODULE_ID,PUBLISH_STATE,DEFINITION_JSON) values(?,1,'tenant','B','m','published',?)", id, body.toJSONString());
-        TypedKey key = key("ontology", "ontologyId", id); var proof = loader.loadNativeTargets(app, List.of(key)).get(key); Assertions.assertTrue(proof.authorized()); Assertions.assertTrue(proof.nativeReceipts().contains("1"));
-        body.getJSONObject("scope").put("moduleId", "foreign"); jdbc.update("update F_ONTOLOGY_DEFINE set DEFINITION_JSON=? where ONTOLOGY_ID=?", body.toJSONString(), id);
+        TypedKey key = key("ontology", "ontologyId", id);
+        Assertions.assertTrue(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
+        body.put("scope", JSONObject.of("topUnit", "source", "applicationId", "other-app", "moduleId", "foreign"));
+        jdbc.update("update F_ONTOLOGY_DEFINE set DEFINITION_JSON=? where ONTOLOGY_ID=?", body.toJSONString(), id);
+        Assertions.assertTrue(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
+        jdbc.update("update F_ONTOLOGY_DEFINE set APPLICATION_ID='other-app' where ONTOLOGY_ID=?", id);
         Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
-    }
-
-    @Test void erReceiptsRequireActualModuleBaselineAndDistinguishTableFromExactColumn() {
-        jdbc.update("insert into F_DATA_SERVICE(SERVICE_ID,TOP_UNIT,SERVICE_TYPE) values('db','tenant','D')");
-        jdbc.update("insert into F_APPLICATION_RESOURCES(APPLICATION_ID,TOP_UNIT,RESOURCE_ID,RESOURCE_TYPE,ASSOCIATION_TYPE) values('B','tenant','db','1','R')");
-        jdbc.update("insert into F_META_TABLE(TABLE_ID,SERVICE_ID,TABLE_NAME,TABLE_TYPE) values('table','db','leave','T')");
-        jdbc.update("insert into F_META_COLUMN(TABLE_ID,COLUMN_NAME,FIELD_TYPE,COLUMN_TYPE,PRIMARY_KEY,MANDATORY) values('table','id','String','varchar',true,true)");
-        TypedKey table = key("table", "tableId", "table"), module = key("module", "moduleId", "m"); var nativeTargets = loader.loadNativeTargets(app, List.of(table, module));
-        JSONObject rawColumn = nativeTargets.get(table).definitions().get(0).body().getJSONArray("columns").getJSONObject(0);
-        JSONObject snapshot = JSONObject.of("id", "table", "tableName", "leave", "tableType", "T", "columns", List.of(JSONObject.of("name", "id", "raw", rawColumn)));
-        JSONObject design = JSONObject.of("format", "unified", "tables", List.of(JSONObject.of("id", "canvas", "resourceId", "db", "sources", JSONObject.of("metadata", snapshot))));
-        var hashes = TableDesignJsonUtils.extraUnifiedTableSnapshots(design).get("table");
-        jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT) values('er','B','m','tableDesign',?)", design.toJSONString());
-        TypedKey sourceTable = key("table", "tableId", "source-table"), sourceModule = key("module", "moduleId", "source-module");
-        Binding tableBinding = new Binding(sourceTable, table, "EXISTING", "R", nativeTargets.get(table).contentDigest(), Map.of("1".repeat(32), hashes.tableHash(), "2".repeat(32), hashes.columnHashes().get("id")));
-        Binding moduleBinding = new Binding(sourceModule, module, "EXISTING", "R", nativeTargets.get(module).contentDigest(), Map.of());
-        JSONObject ontology = JSONObject.of("objects", List.of(JSONObject.of("key", JSONObject.of("source", JSONObject.of("kind", "table", "tableId", "source-table", "version", "1".repeat(32))),
-                "properties", List.of(JSONObject.of("source", JSONObject.of("kind", "column", "tableId", "source-table", "column", "id", "version", "2".repeat(32)))))));
-        ProjectImportDefinition definition = ProjectImportDefinition.of("ontology", JSONObject.of("ontologyId", "source-ontology"), "PUBLISHED", "1", "PROJECT", null,
-                JSONObject.of("ontologyId", "source-ontology", "moduleId", "source-module", "definitionJson", ontology.toJSONString()));
-        ProjectImportNativeReceiptVerifier verifier = new ProjectImportNativeReceiptVerifier(); ApplicationDocumentDao documentDao = new ApplicationDocumentDao(); documentDao.setDataSource(database); ReflectionTestUtils.setField(verifier, "documents", documentDao);
-        var proven = verifier.prove(app, List.of(definition), List.of(tableBinding, moduleBinding), nativeTargets); Assertions.assertEquals(tableBinding.exactVersions(), proven.get(sourceTable));
-        JSONObject unrelatedPhysical = com.alibaba.fastjson2.JSON.parseObject(snapshot.toJSONString()); unrelatedPhysical.put("tableName", "unrelated_physical");
-        JSONObject duplicate = com.alibaba.fastjson2.JSON.parseObject(design.toJSONString()); duplicate.getJSONArray("tables").add(JSONObject.of("id", "physical-canvas", "resourceId", "db", "sources", JSONObject.of("physical", unrelatedPhysical)));
-        String physicalHash = TableDesignJsonUtils.extraUnifiedTableSnapshots(duplicate).get("table").tableHash();
-        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_ID='er'", duplicate.toJSONString());
-        Binding borrowedPhysical = new Binding(sourceTable, table, "EXISTING", "R", tableBinding.expectedTargetDigest(), Map.of("1".repeat(32), physicalHash));
-        Assertions.assertFalse(verifier.prove(app, List.of(definition), List.of(borrowedPhysical, moduleBinding), nativeTargets).get(sourceTable).containsKey("1".repeat(32)), "A physical canvas with the same ID cannot supply the receipt of the verified metadata canvas");
-        jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_ID='er'", design.toJSONString());
-        Binding wrongColumn = new Binding(sourceTable, table, "EXISTING", "R", tableBinding.expectedTargetDigest(), Map.of("1".repeat(32), hashes.tableHash(), "2".repeat(32), hashes.tableHash()));
-        Assertions.assertFalse(verifier.prove(app, List.of(definition), List.of(wrongColumn, moduleBinding), nativeTargets).get(sourceTable).containsKey("2".repeat(32)), "An actual table hash is not proof of the declared column receipt");
-        jdbc.update("update F_META_COLUMN set FIELD_TYPE='Number' where TABLE_ID='table'");
-        var drift = verifier.prove(app, List.of(definition), List.of(tableBinding, moduleBinding), loader.loadNativeTargets(app, List.of(table, module))); Assertions.assertTrue(drift.get(sourceTable).isEmpty(), "A stale ER snapshot cannot prove the actual metadata");
-        jdbc.update("delete from F_APPLICATION_DOCUMENT where DOC_ID='er'"); Assertions.assertTrue(verifier.prove(app, List.of(definition), List.of(tableBinding, moduleBinding), nativeTargets).get(sourceTable).isEmpty());
+        jdbc.update("update F_ONTOLOGY_DEFINE set APPLICATION_ID='B',TOP_UNIT='other-tenant' where ONTOLOGY_ID=?", id);
+        Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
+        jdbc.update("update F_ONTOLOGY_DEFINE set TOP_UNIT='tenant',MODULE_ID='missing-module' where ONTOLOGY_ID=?", id);
+        Assertions.assertFalse(loader.loadNativeTargets(app, List.of(key)).get(key).authorized());
     }
 
     private static TypedKey key(String kind, String field, String value) { return TypedKey.of(kind, JSONObject.of(field, value)); }

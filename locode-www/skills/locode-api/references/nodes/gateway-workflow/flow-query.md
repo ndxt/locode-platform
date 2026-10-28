@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `queryType`: enum; default=flow; enum=flow | node | definition; setter=enum - 查询对象：流程实例、流程节点实例（待办）或可启动的正式流程定义
-- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template|variable - 查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；发起时传入读取的正版本，发布竞争使该版本过期时拒绝并重试，不能混用新版节点ID
+- `queryParams`: object; default={}; setter=mapTable, valueKinds=constant|template|variable - 查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；查询的 flowVersion 只选择读取的定义版本。create-flow 未指定 optParams.flowVersion 时启动最新正式版本，显式正数则启动指定版本；不自动固定查询版本或混用不同版本的节点ID
 - `sortField`: enum; default=createTime; enum=createTime | lastUpdateTime | flowInstId | flowCode | flowOptName | applicationId | unitCode | userCode | nodeInstId | nodeCode | nodeName | nodeState | instState; setter=enum - 排序字段
 - `sortOrder`: enum; default=desc; enum=asc | desc; setter=enum - 排序方向
 - `pageNo`: number; default=1; setter=typedValue, valueKinds=constant|template|variable - 页码，默认1

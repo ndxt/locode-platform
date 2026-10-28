@@ -1,6 +1,6 @@
 # 本体验证与复验
 
-所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-27。
+所属领域：ontology。状态：当前实现与契约。更新日期：2026-10-28。
 
 ## 自动化资源
 
@@ -26,6 +26,8 @@ Run-OntologyTests.ps1默认既有本体回归；-MySql要求ONTOLOGY*TEST_MYSQL_
 实施取舍：集中复用现有 Schema、合并、会话与评审合同；删除过严规则、旧发布确认链、前端副本和旧过程产物。没有建设全工作区未保存快照、依赖闭包/局部批准、新追踪数据库、规则 DSL、兼容解析或自动业务修复。浏览器检查只读当前用户模型；不为展示通过修改需求、批准或重放业务。
 
 ## 当前职责划分的验收
+
+定向保护：`OntologyDocumentWriteGuardTest` 覆盖缺字段 JSON、空值/辅助历史保留及真实 principal、module 身份和修订 CAS；`OntologyDesignReviewTest` 覆盖未评审草稿生成、完整源片段和读取期间修订变化拒绝、专用快照不依赖批准；`OntologySecurityTest` 保真实原生跨应用/租户拒绝，正文角色和敏感标记不再裁剪已授权上下文；`OntologyContextServiceTest` 保输入提示原值、分页和传输上限。运行结果以实际命令回执为准。
 
 以共享 TypeScript 正文规则、按需工件核对与后端存储边界为当前验收对象。旧 Java 规则及报告测试已退休，历史运行次数保留于 Git，不作为当前实现的测试证据。
 

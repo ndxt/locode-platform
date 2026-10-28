@@ -193,7 +193,7 @@ test('rejection requires stopped flow plus matching completed rejection node, no
     assert.ok(expression.includes(required));
 });
 
-test('approval tool uses reviewed server model and preserves generation evidence for both names', async () => {
+test('approval tool uses auxiliary server model and preserves generation evidence for both names', async () => {
   let reads = 0;
   const service = new LocodeArtifactService({
     applicationId: 'app',
@@ -205,13 +205,14 @@ test('approval tool uses reviewed server model and preserves generation evidence
         JSON.stringify({
           code: 0,
           data: {
-            kind: 'reviewed-design-generation-context',
+            kind: 'ontology-design-generation-context',
+            scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'm' },
+            sourceDocuments: { '': model() },
             runnable: false,
             contentHash: 'h',
             draftRevisions: { '': 1 },
             definition: {
               ...model(),
-              'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' },
             },
           },
         }),
@@ -223,8 +224,8 @@ test('approval tool uses reviewed server model and preserves generation evidence
     const generated = (await executeLocodeArtifactTool(service, name, {
       moduleId: 'm',
       options,
-    })) as Awaited<ReturnType<LocodeArtifactService['generateReviewedOntologyApproval']>>;
-    assert.equal(generated.designReviewId, 'r');
+    })) as Awaited<ReturnType<LocodeArtifactService['generateOntologyApproval']>>;
+    assert.equal('designReviewId' in generated, false);
     assert.equal(generated.runnable, false);
     assert.equal(generated.document.id, options.apiId);
     assert.deepEqual(generated.draftRevisions, { '': 1 });

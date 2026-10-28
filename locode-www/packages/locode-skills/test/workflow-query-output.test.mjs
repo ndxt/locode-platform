@@ -94,6 +94,15 @@ test('nodeOperators always returns a direct array even when pagination is reques
 
 test('create-flow scripts use real FlowInstance getters while typed reflection paths remain unchanged', async () => {
   const content = await read(createPath);
+  assert.match(content, /flowVersion 可选/);
+  assert.match(content, /省略或 null 使用最新正式版本/);
+  assert.match(content, /正数指定正式版本/);
+  const query = await read(flowPath);
+  assert.match(query, /flowVersion 只选择读取的定义版本/);
+  assert.match(query, /未指定 optParams.flowVersion 时启动最新正式版本/);
+  assert.match(query, /显式正数则启动指定版本/);
+  assert.doesNotMatch(content, /不支持 flowVersion|启动固定采用/);
+  assert.doesNotMatch(query, /发起时传入读取的正版本|发起必须固定/);
   assert.match(content, /instance[^\n]*端口[^\n]*不增加[^\n]*字段/);
   assert.match(content, /bizModel\.getDataSet\('node_create_flow'\)/);
   assert.match(content, /flow\.getFlowInstId\(\)/);

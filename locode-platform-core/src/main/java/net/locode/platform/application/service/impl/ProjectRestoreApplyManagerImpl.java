@@ -151,7 +151,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
             var target = actual.get(key);
             boolean exists = target != null && target.contentDigest() != null;
             result.add(new Binding(key, key, exists ? "EXISTING" : "NEW", change.decision() == Decision.REUSE ? "R" : "W",
-                    exists ? target.contentDigest() : null, Map.of()));
+                    exists ? target.contentDigest() : null));
         }
         return List.copyOf(result);
     }

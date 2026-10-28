@@ -80,6 +80,27 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
+    void ontologyAuxiliaryJsonIsImportedWithoutCompletenessChecksOrLosingBookkeeping() {
+        Environment env = new Environment();
+        String id = "auxiliary-ontology";
+        String raw = "{\"version\":{\"number\":99,\"baseVersion\":98,\"state\":\"published\"},"
+                + "\"x-draft-revisions\":[\"source-history\"],\"x-design-review\":{\"status\":\"pending\"},"
+                + "\"policies\":[{\"role\":\"unimplemented-role\"}],\"objects\":[]}";
+        TypedKey key = TypedKey.of("document", JSONObject.of("docId", id));
+        var converted = new ProjectImportReferenceManager.ConvertedDefinition(key, key, "CURRENT", null, "DRAFT_ONLY", ApplicationDocument.class.getName(),
+                JSONObject.of("docId", id, "applicationId", "B", "moduleId", "B", "docType", "ontology", "docName", "Requirements", "docContent", raw).toJSONString());
+        ProjectImportDraftWriter writer = (ProjectImportDraftWriter) ReflectionTestUtils.getField(env.apply, "drafts");
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.executeWithoutResult(status -> env.gate.execute("B", "2", env.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
+                writer.write(env.applications.getObjectById("B"), converted, Decision.CREATE, null, env.user); return null;
+            }));
+            Assertions.assertEquals(raw, env.jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID=?", String.class, id));
+            Assertions.assertEquals("B", env.documentManager.getDocumentById(id).getApplicationId());
+            Assertions.assertEquals("B", env.documentManager.getDocumentById(id).getModuleId());
+        }
+    }
+
+    @Test
     void appendCommitsNativeDraftNodesMappingsCountersAndJournalAndKeepsUnselectedSentinels() {
         Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -125,6 +146,43 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
+    void confirmedRebindOnlyChangesTheMappingAndPreservesPreparedTargetContentAndTombstones() {
+        Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", initial, env.user));
+            env.recycleDirectoryAndPrepareReplacement();
+            FrozenPlan plan = env.rebindDirectoryPlan("R".repeat(22)); String beforeWorkspace = env.workspaceBody().toJSONString();
+            String mappingId = env.jdbc.queryForObject("select MAPPING_ID from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class);
+            JSONObject result = env.transaction.execute(status -> env.apply.apply("B", plan, env.user));
+            Assertions.assertFalse(result.getBooleanValue("changed")); env.assertCounters(8, 3);
+            Assertions.assertEquals(beforeWorkspace, env.workspaceBody().toJSONString()); Assertions.assertEquals(2, env.mappingCount());
+            Assertions.assertEquals(mappingId, env.jdbc.queryForObject("select MAPPING_ID from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class));
+            Assertions.assertEquals("{\"id\":\"prepared-directory\"}", env.jdbc.queryForObject("select TARGET_KEY_JSON from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class));
+            Assertions.assertEquals("BOUND", env.jdbc.queryForObject("select MAPPING_MODE from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class));
+            Assertions.assertEquals(plan.operationId(), env.jdbc.queryForObject("select LAST_OPERATION_ID from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class));
+            Assertions.assertEquals("DB_APPLIED", env.phase(plan.operationId())); Assertions.assertEquals("DB_APPLIED", env.phase(OPERATION)); env.assertSentinels();
+        }
+    }
+
+    @Test
+    void aReappearedOldTargetInvalidatesTheFrozenRebindBeforeAnyMappingOrContentWrite() {
+        Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", initial, env.user)); env.recycleDirectoryAndPrepareReplacement();
+            FrozenPlan plan = env.rebindDirectoryPlan("R".repeat(22));
+            JSONObject body = env.workspaceBody(); JSONObject tree = body.getJSONObject("fileTree");
+            tree.getJSONArray("tombstones").removeIf(value -> "target-directory".equals(((JSONObject) value).getString("id")));
+            tree.getJSONArray("nodes").add(JSONObject.of("id", "target-directory", "type", "directory", "name", "Restored old target", "nodeRevision", "1"));
+            env.jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_TYPE='workspace'", body.toJSONString());
+            String before = env.workspaceBody().toJSONString();
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", plan, env.user)));
+            Assertions.assertEquals(before, env.workspaceBody().toJSONString()); env.assertCounters(8, 3);
+            Assertions.assertEquals("{\"id\":\"target-directory\"}", env.jdbc.queryForObject("select TARGET_KEY_JSON from F_APPLICATION_IMPORT_MAPPING where OBJECT_KIND='directory'", String.class));
+            Assertions.assertEquals("ARTIFACT_READY", env.phase(plan.operationId())); env.assertSentinels();
+        }
+    }
+
+    @Test
     void staleRevisionOrModifiedFrozenFactsCannotWriteAnyDomainObject() {
         Environment env = new Environment(); FrozenPlan plan = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
         env.jdbc.update("update F_APPLICATION_INFO set PROJECT_REVISION=8 where APPLICATION_ID='B'");
@@ -153,7 +211,7 @@ class ProjectImportApplyManagerH2Test {
         Environment env = new Environment(); FrozenPlan base = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
         List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey())
                 ? new ObjectAction(value.sourceKey(), value.decision(), value.mappingMode(), value.expectedMapping(), value.confirmedUpdate(), new SourceIdentity("source-module", false, false)) : value).toList();
-        FrozenPlan plan = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, base.ontologyShadows(), null, null);
+        FrozenPlan plan = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, null, null);
         env.operationFacts = JSONObject.of("applyPlan", plan.toFacts());
         env.jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) values('source-module','C','Concurrent foreign object','O')");
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -175,7 +233,7 @@ class ProjectImportApplyManagerH2Test {
             Assertions.assertEquals("Human target edit", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
             FrozenPlan base = env.plan("C".repeat(22), Decision.REUSE, 9L, 3L);
             List<ObjectAction> actions = base.actions().stream().map(value -> MODULE.equals(value.sourceKey()) ? new ObjectAction(value.sourceKey(), Decision.UPDATE, value.mappingMode(), value.expectedMapping(), true, null) : value).toList();
-            FrozenPlan confirmed = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, base.ontologyShadows(), null, null);
+            FrozenPlan confirmed = new FrozenPlan(base.operationId(), base.expectedProjectIdentity(), base.expectedProjectRevision(), base.expectedGeneration(), base.archive(), base.selectedObjectKeys(), base.bindings(), actions, null, null);
             env.operationFacts = JSONObject.of("applyPlan", confirmed.toFacts()); String beforeWorkspace = env.workspaceBody().toJSONString();
             env.transaction.execute(status -> env.apply.apply("B", confirmed, env.user));
             Assertions.assertEquals("Imported business", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
@@ -187,7 +245,7 @@ class ProjectImportApplyManagerH2Test {
     void journalCountsRemainBoundedWhenTheFrozenDecisionSetContainsTenThousandObjects() {
         List<ObjectAction> actions = new ArrayList<>();
         for (int i = 0; i < 10000; i++) actions.add(new ObjectAction(TypedKey.of("page", JSONObject.of("pageId", "page-" + i)), Decision.values()[i % 4],
-                i % 4 == 3 ? null : "CREATED", i % 4 == 1 ? new ExpectedMapping("M".repeat(22), "0".repeat(64), "1".repeat(64), "O".repeat(22)) : null, i % 4 == 1, null));
+                i % 4 == 3 ? null : "CREATED", i % 4 == 1 ? new ExpectedMapping("M".repeat(22), "0".repeat(64), "1".repeat(64), "O".repeat(22), TypedKey.of("page", JSONObject.of("pageId", "target-" + i)).projectMappingKey(), "CREATED") : null, i % 4 == 1, null));
         JSONObject counts = ProjectImportApplyManagerImpl.actionCounts(actions);
         for (Decision decision : Decision.values()) Assertions.assertEquals(2500, counts.getIntValue(decision.name()));
         JSONObject receipt = JSONObject.of("operationId", OPERATION, "objects", actions.size(), "counts", counts, "appliedRevision", "8", "appliedGeneration", "3");
@@ -211,7 +269,7 @@ class ProjectImportApplyManagerH2Test {
             for (Binding binding : bindings) {
                 var target = actual.get(binding.target());
                 result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
-                        target.authorized(), target.keyCapacityVerified(), true, target.existing(), target.deleted(), target.contentDigest(), target.allowedAccess(), Map.of()));
+                        target.authorized(), target.keyCapacityVerified(), true, target.existing(), target.deleted(), target.contentDigest(), target.allowedAccess()));
             }
             return result;
         };
@@ -287,7 +345,7 @@ class ProjectImportApplyManagerH2Test {
             ReflectionTestUtils.setField(apply, "references", references); ReflectionTestUtils.setField(apply, "targets", targets); ReflectionTestUtils.setField(apply, "mappings", mapping);
             ReflectionTestUtils.setField(apply, "drafts", drafts); ReflectionTestUtils.setField(apply, "documents", documentManager); ReflectionTestUtils.setField(apply, "workspace", workspace);
             ProjectImportBindingVerifier verifier = new ProjectImportBindingVerifier() {
-                @Override public ProjectImportBindingVerifier lockForImport(ApplicationInfo app, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
+                @Override public ProjectImportBindingVerifier lockForImport(ApplicationInfo app, List<ProjectImportDefinition> definitions, List<Binding> bindings, List<TypedKey> previousMappingTargets) {
                     gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
                     Assertions.assertTrue(bindings.stream().allMatch(value -> Set.of("module", "directory").contains(value.target().kind())));
                     return this;
@@ -295,7 +353,7 @@ class ProjectImportApplyManagerH2Test {
                 @Override public Map<TypedKey, BindingProof> proveBindings(ApplicationInfo app, UserInfo author, List<ProjectImportDefinition> definitions, List<Binding> bindings) {
                     gate.requireScope(app.getApplicationId(), ProjectWriteGateManager.WriteMode.VERSION);
                     Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> loaded = targets.loadNativeTargets(app, bindings.stream().map(Binding::target).toList()); Map<TypedKey, BindingProof> result = new HashMap<>();
-                    for (Binding binding : bindings) { var actual = loaded.get(binding.target()); result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), actual.authorized(), actual.keyCapacityVerified(), true, actual.existing(), actual.deleted(), actual.contentDigest(), actual.allowedAccess(), Map.of())); }
+                    for (Binding binding : bindings) { var actual = loaded.get(binding.target()); result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), actual.authorized(), actual.keyCapacityVerified(), true, actual.existing(), actual.deleted(), actual.contentDigest(), actual.allowedAccess())); }
                     return result;
                 }
             };
@@ -313,14 +371,34 @@ class ProjectImportApplyManagerH2Test {
             TypedKey app = TypedKey.of("application", JSONObject.of("applicationId", "A")); actions.add(new ObjectAction(app, Decision.KEEP_TARGET, null, null, false, null));
             for (TypedKey source : List.of(MODULE, DIRECTORY)) {
                 TypedKey target = TypedKey.of(source.kind(), JSONObject.of(source.kind().equals("module") ? "moduleId" : "id", source.kind().equals("module") ? "target-module" : "target-directory"));
-                if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null, Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", null, false, null)); }
+                if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null)); actions.add(new ObjectAction(source, decision, "CREATED", null, false, null)); }
                 else {
                     var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets).get(0);
-                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest(), Map.of())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false, null));
+                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false, null));
                 }
             }
-            FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, List.of(), null, null);
+            FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, null, null);
             return registerPlan(plan, "B");
+        }
+        void recycleDirectoryAndPrepareReplacement() {
+            JSONObject body = workspaceBody(), tree = body.getJSONObject("fileTree");
+            tree.getJSONArray("nodes").removeIf(value -> "target-directory".equals(((JSONObject) value).getString("id")));
+            tree.getJSONArray("nodes").add(JSONObject.of("id", "prepared-directory", "type", "directory", "name", "Prepared target layout", "nodeRevision", "4", "extension", "preserve-exactly"));
+            tree.getJSONArray("tombstones").add(JSONObject.of("id", "target-directory", "type", "directory", "deletedAt", "2026-10-28T00:00:00Z"));
+            jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_TYPE='workspace'", body.toJSONString());
+        }
+        FrozenPlan rebindDirectoryPlan(String operationId) {
+            List<Binding> bindings = new ArrayList<>(); List<ObjectAction> actions = new ArrayList<>();
+            TypedKey appKey = TypedKey.of("application", JSONObject.of("applicationId", "A"));
+            actions.add(new ObjectAction(appKey, Decision.KEEP_TARGET, null, null, false, null));
+            for (TypedKey source : List.of(MODULE, DIRECTORY)) {
+                var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets).get(0);
+                TypedKey target = source.equals(DIRECTORY) ? TypedKey.of("directory", JSONObject.of("id", "prepared-directory")) : new TypedKey(source.kind(), known.mapping().getTargetKeyJson());
+                var actual = targets.loadNativeTargets(applications.getObjectById("B"), List.of(target)).get(target);
+                bindings.add(new Binding(source, target, "EXISTING", "W", actual.contentDigest()));
+                actions.add(new ObjectAction(source, Decision.REUSE, source.equals(DIRECTORY) ? "BOUND" : known.mapping().getMappingMode(), ExpectedMapping.of(known.mapping()), source.equals(DIRECTORY), null));
+            }
+            return registerPlan(new FrozenPlan(operationId, TARGET, 8L, 3L, archive, List.of(appKey, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, null, null), "B");
         }
         FrozenPlan registerPlan(FrozenPlan plan, String applicationId) {
             String operationId = plan.operationId();

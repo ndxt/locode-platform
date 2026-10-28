@@ -9,6 +9,7 @@ import net.locode.platform.framework.common.I18nSupport;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.Statement;
 import java.util.*;
@@ -40,7 +41,10 @@ public class ApplicationImportMappingDao extends BaseDaoImpl<ApplicationImportMa
             parameters.add(group.getKey()); parameters.addAll(group.getValue());
         }
         return listObjectsBySql("SELECT * FROM F_APPLICATION_IMPORT_MAPPING WHERE TARGET_TOP_UNIT = ? "
-                + "AND TARGET_APPLICATION_ID = ? AND " + predicate + " AND (" + String.join(" OR ", conditions) + ")",
+                + "AND TARGET_APPLICATION_ID = ? AND " + predicate + " AND (" + String.join(" OR ", conditions) + ")"
+                + (TransactionSynchronizationManager.isActualTransactionActive()
+                    && !TransactionSynchronizationManager.isCurrentTransactionReadOnly()
+                    ? " ORDER BY OBJECT_KIND,PORTABLE_KEY,MAPPING_ID FOR UPDATE" : ""),
                 parameters.toArray());
     }
 
@@ -70,13 +74,14 @@ public class ApplicationImportMappingDao extends BaseDaoImpl<ApplicationImportMa
         List<Object[]> parameters = new ArrayList<>();
         for (MappingUpdate update : rows) {
             ApplicationImportMapping row = update.row(); ApplicationImportMapping expected = update.expected();
-            parameters.add(new Object[]{row.getLastSourceDigest(), row.getLastImportedTargetDigest(), row.getLastOperationId(),
+            parameters.add(new Object[]{row.getTargetId(), row.getTargetKeyJson(), row.getMappingMode(),
+                    row.getLastSourceDigest(), row.getLastImportedTargetDigest(), row.getLastOperationId(),
                     row.getLastUpdateTime(), expected.getMappingId(), expected.getTargetTopUnit(), expected.getTargetApplicationId(),
                     expected.getTargetProjectIdentity(), expected.getSourceProjectIdentity(), expected.getObjectKind(), expected.getPortableKey(),
                     expected.getSourceKeyJson(), expected.getTargetId(), expected.getTargetKeyJson(), expected.getMappingMode(),
                     expected.getLastSourceDigest(), expected.getLastImportedTargetDigest(), expected.getLastOperationId()});
         }
-        assertBatch(getJdbcTemplate().batchUpdate("UPDATE F_APPLICATION_IMPORT_MAPPING SET LAST_SOURCE_DIGEST=?,"
+        assertBatch(getJdbcTemplate().batchUpdate("UPDATE F_APPLICATION_IMPORT_MAPPING SET TARGET_ID=?,TARGET_KEY_JSON=?,MAPPING_MODE=?,LAST_SOURCE_DIGEST=?,"
                 + "LAST_IMPORTED_TARGET_DIGEST=?,LAST_OPERATION_ID=?,LAST_UPDATE_TIME=? WHERE MAPPING_ID=? AND TARGET_TOP_UNIT=? "
                 + "AND TARGET_APPLICATION_ID=? AND TARGET_PROJECT_IDENTITY=? AND SOURCE_PROJECT_IDENTITY=? AND OBJECT_KIND=? "
                 + "AND PORTABLE_KEY=? AND SOURCE_KEY_JSON=? AND TARGET_ID=? AND TARGET_KEY_JSON=? AND MAPPING_MODE=? "

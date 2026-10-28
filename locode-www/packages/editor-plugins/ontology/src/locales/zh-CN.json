@@ -220,7 +220,6 @@
   "modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_NOT_READY.theWorkspaceProjectVersionContextHasNotFinished": "当前工作区的项目版本上下文尚未完成初始化。",
   "modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_CHANGED.theProjectWasImportedOrRestoredTheCurrent": "项目已导入或恢复，当前工作区的版本上下文和旧技术检查已失效。",
   "modelReview.SEVERITY_GROUPS.title.errors": "错误",
-  "modelReview.SEVERITY_GROUPS.note.blocksReview": "阻断评审",
   "modelReview.SEVERITY_GROUPS.title.warnings": "警告",
   "modelReview.SEVERITY_GROUPS.note.needsReview": "需复核",
   "modelReview.SEVERITY_GROUPS.title.information": "提示",
@@ -248,7 +247,6 @@
   "modelReview.submitReason.runATechnicalCheckOnTheSavedDraft": "请先技术检查已保存草稿",
   "modelReview.submitReason.resolveErrorsAndRunTheTechnicalCheckAgain": "请先处理错误并重新技术检查",
   "modelReview.publishReason.thisModelIsReadOnly": "当前模型只读",
-  "modelReview.publishReason.submitADesignReviewFirst": "请先提交设计评审",
   "modelReview.attribution.attributionNeedsReview": "归属待核对",
   "modelReview.view.aria-label.modelDiagnosticsAndReview": "模型诊断与评审",
   "modelReview.view.issuesAndReview": "问题与评审 ·",
@@ -273,12 +271,12 @@
   "modelReview.view.submitDesignReview": "提交设计评审",
   "modelReview.view.submittingStagesAndConfirmsTheReviewThenSynchronizes": "提交时依次完成暂存与确认，通过后自动同步远端模型；评审不代表业务批准或发布。",
   "modelReview.view.reviewComments": "评审说明",
-  "modelReview.view.iHaveReviewedThisCompleteDraftThisConfirms": "我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。",
+  "modelReview.view.iHaveReviewedThisCompleteDraftThisConfirms": "我已核对本次草稿；此操作仅记录辅助设计评审，不确认推断业务事实、不授予业务执行权限。",
   "modelReview.view.reviewConfirmed": "评审已确认：",
   "modelReview.view.theBackendRevisionWasUpdatedAndSynchronizedThe": "。后台修订已更新并自动同步远端模型；本地正文未被覆盖，此操作未发布模型。",
   "modelReview.view.reviewReceipt": "评审回执",
   "modelReview.view.publishModel": "发布模型",
-  "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "发布把后台合并草稿快照为不可变新版本并重建依赖索引；Agent 上下文与影响分析随即切换到新版本。",
+  "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "发布把后台保存草稿快照为不可变新版本并重建辅助依赖索引；无需先完成技术检查或设计评审，也不代表应用或工件已发布。",
   "modelReview.view.publishNewVersion": "发布新版本",
   "plugin.readOnlyReason.thisModelIsReadOnly": "当前模型只读",
   "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "正在提交评审或发布，请稍候",
@@ -541,5 +539,6 @@
   "validation.artifacts.checking": "正在核对工件关联…",
   "validation.artifacts.complete": "已按当前工作区保存内容核对工件关联；未能确认的关联会保留并提示。",
   "validation.artifacts.stale": "工件关联核对已过期，请按需重新核对。",
-  "validation.artifacts.failed": "工件关联未完成核对，不能视为通过。"
+  "validation.artifacts.failed": "工件关联未完成核对，不能视为通过。",
+  "modelReview.SEVERITY_GROUPS.note.advisory": "辅助检查结果"
 }

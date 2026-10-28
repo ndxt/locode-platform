@@ -62,16 +62,18 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         if (application == null || !Objects.equals(application.getProjectIdentity(), plan.expectedProjectIdentity())
                 || !Objects.equals(application.getProjectRevision(), plan.expectedProjectRevision())
                 || !Objects.equals(application.getGeneration(), plan.expectedGeneration())) throw invalid("target_changed");
-        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(plan.archive(), plan.selectedObjectKeys(), plan.ontologyShadows());
-        List<ProjectImportDefinition> evidence = ProjectImportDraftSource.verificationDefinitions(plan.archive(), plan.selectedObjectKeys(), plan.ontologyShadows());
+        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(plan.archive(), plan.selectedObjectKeys());
+        List<ProjectImportDefinition> evidence = ProjectImportDraftSource.verificationDefinitions(plan.archive(), plan.selectedObjectKeys());
         // 全局授权/原生依赖先按统一顺序当前锁读；包内正式历史只作来源证据，不替代目标证明。
-        ProjectImportBindingVerifier currentVerifier = verifier.lockForImport(application, evidence, new ArrayList<>(plan.bindings().bindings().values()));
+        List<TypedKey> previousTargets = plan.actions().stream().filter(value -> value.expectedMapping() != null)
+                .map(value -> new TypedKey(value.expectedMapping().targetKey().kind(), value.expectedMapping().targetKey().keyJson())).distinct().toList();
+        ProjectImportBindingVerifier currentVerifier = verifier.lockForImport(application, evidence, new ArrayList<>(plan.bindings().bindings().values()), previousTargets);
         drafts.lockTableTargets(applicationId, plan.actions().stream().filter(value -> changed(value) && "table".equals(value.sourceKey().kind()))
                 .map(value -> plan.bindings().get(value.sourceKey())).map(value -> { if (value == null) throw invalid("plan_invalid"); return value.target().key().getString("tableId"); }).toList());
         requireOperation(operations.getInternal(applicationId, plan.operationId(), user), plan);
         Preflight preflight = references.prepareReferences(applicationId, plan.expectedProjectIdentity(),
                 ProjectImportDraftSource.forPreflight(candidates, plan.bindings()), plan.bindings(),
-                ProjectImportDraftSource.withSourceEvidence(plan.archive(), plan.selectedObjectKeys(), plan.ontologyShadows(), currentVerifier), user);
+                ProjectImportDraftSource.withSourceEvidence(plan.archive(), plan.selectedObjectKeys(), currentVerifier), user);
         if (!preflight.canExecute()) throw new ObjectException(JSONObject.of("diagnostics", preflight.diagnostics()), ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.project_import_apply.preflight_failed"));
         Map<TypedKey, ConvertedDefinition> definitions = new LinkedHashMap<>();
@@ -92,12 +94,12 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         if (!writes.isEmpty() || directoryChanged) gate.markChanged(applicationId);
         List<ImportMappingObjectKey> targetKeys = definitions.values().stream().filter(value -> actions.get(value.sourceKey()).decision() != Decision.KEEP_TARGET)
                 .map(value -> value.targetKey().projectMappingKey()).distinct().toList();
-        Map<ImportMappingObjectKey, ProjectImportMappingTargetLoader.TargetProof> proofs = targets.loadTargets(application, targetKeys);
+        Map<ImportMappingObjectKey, ProjectImportMappingTargetLoader.TargetProof> proofs = targets.loadTargets(application, targetKeys, true);
         List<MappingWrite> mappingWrites = new ArrayList<>();
         for (ConvertedDefinition definition : definitions.values()) {
             ObjectAction action = actions.get(definition.sourceKey()); if (action.decision() == Decision.KEEP_TARGET) continue;
             ImportMappingObjectKey target = definition.targetKey().projectMappingKey(); ProjectImportMappingTargetLoader.TargetProof proof = proofs.get(target);
-            if (proof == null || proof.deleted()) throw invalid("target_changed");
+            if (proof == null || !proof.authorized() || !proof.existing() || proof.deleted()) throw invalid("target_changed");
             mappingWrites.add(new MappingWrite(definition.sourceKey().projectMappingKey(), target, action.mappingMode(),
                     ProjectImportNativeTargetLoader.sourceDefinitionDigest(sourceRows.get(definition.sourceKey())), proof.contentDigest(), action.expectedMapping(), action.confirmedUpdate(),
                     ProjectImportSourceIdentity.sourceId(definition.sourceKey(), sourceRows.get(definition.sourceKey()))));
@@ -146,9 +148,15 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                             || !"BOUND".equals(action.mappingMode()) || !"EXISTING".equals(binding.mode()))) throw invalid("mapping_changed");
             }
             else {
-                if (!Objects.equals(ProjectImportMappingManager.ExpectedMapping.of(prior.mapping()), action.expectedMapping())
+                if (!Objects.equals(ProjectImportMappingManager.ExpectedMapping.of(prior.mapping()), action.expectedMapping())) throw invalid("mapping_changed");
+                boolean retargeted = !Objects.equals(prior.mapping().getTargetKeyJson(), definition.targetKey().keyJson());
+                if (retargeted) {
+                    // Explicit mapping-only recovery: never overwrite the new existing artifact with the source body.
+                    if (prior.targetState() == ProjectImportMappingManager.TargetState.AVAILABLE || !action.confirmedUpdate()
+                            || action.decision() != Decision.REUSE || !"BOUND".equals(action.mappingMode())
+                            || !"EXISTING".equals(binding.mode()) || !"W".equals(binding.requiredAccess())) throw invalid("mapping_changed");
+                } else if (prior.targetState() != ProjectImportMappingManager.TargetState.AVAILABLE
                         || !Objects.equals(prior.mapping().getMappingMode(), action.mappingMode())
-                        || !Objects.equals(prior.mapping().getTargetKeyJson(), definition.targetKey().keyJson())
                         || prior.targetChanged() && !action.confirmedUpdate()) throw invalid("mapping_changed");
             }
         }

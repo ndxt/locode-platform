@@ -109,12 +109,14 @@ the writer for an edit, use edit mode with the current target as baseline and pr
 manual changes. An explicit writer request applies to local edits too: after failure or timeout,
 do not substitute parent Write/Edit, and respect the user's retry limit.
 
-### Reviewed model basis
+### Auxiliary model basis
 
-For a task using a reviewed ontology, the parent reads the current model and supplies `modelBasis`
-using its real module, review ID, content hash, draft revisions and relevant element IDs. Map each
-model-derived field with `modelElementRef` (`objectId.propertyId`); its `name` remains the form/API
-data path. The runtime resolves model facts for the existing writer; do not duplicate or invent
-approved business rules. Report unknowns and conflicts, preserve unrelated manual edits, and
-recheck model/API evidence before stage/commit. No model is required for ordinary page work.
-Model approval does not publish the generated page or authorize API execution.
+For a task using an ontology, the parent reads the current source and may supply `modelBasis`
+with its native module, content hash and draft revisions. Element IDs and `modelElementRef`
+(`objectId.propertyId`) are optional hints; field `name` remains the form/API data path.
+The runtime preserves the complete source JSON and checks native scope and freshness.
+Review status, missing elements and business completeness do not block page generation or
+constrain field type, required status or available actions. Keep unknowns visible and preserve
+unrelated manual edits. Reread a source that changed; never invent its revision or permission.
+No model is required for ordinary page work. Model notes do not publish the generated page or
+authorize API execution; the page writer and actual platform permissions remain authoritative.

@@ -274,7 +274,6 @@ public class ReleasedDraftProjection {
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(new SnapshotDefinition(row.kind(), row.key(), row.state(), row.version(), null, row.scope(), row.body()))) {
                 JSONObject edge = JSONObject.of("fromObjectKey", key, "toObjectKey", reference.objectKey(), "referencePath", reference.path(),
                         "dependencyType", reference.dependencyType(), "required", reference.required());
-                if (reference.version() != null) edge.put("version", reference.version());
                 dependencies.put(edge.toJSONString(), edge);
             }
         }

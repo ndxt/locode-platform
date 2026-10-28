@@ -16,7 +16,7 @@
 
 Gateway `meta.optDesc` 是展示说明，保存时与后台统一截取至 256 个 UTF-16 单元（H2 `VARCHAR(256)` 的实际计数方式），边界不会拆开 emoji 的代理对；超长说明不阻止保存。编辑器、MCP 和回读使用同一规范值；节点逻辑、SQL、脚本、请求响应合同及独立详细正文保持完整。
 
-Gateway `flow-query` 的 `queryType: definition` 默认返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。可选 `queryParams.includeDefinition: true` 在该记录的 `definition` 中附带同一正式版本的原生 `firstNodeId`、`nodeList`、`transList` 及 `flowCode/flowVersion/applicationId/topUnit/moduleId`；节点包含岗位、机构表达式和直接的 PageBinding `optParam`，不依赖设计器 `flowJsonDesc.attrs` 的版本或默认值。查询结果不是启动授权凭据，也不持有跨节点发布锁，`create-flow` 仍在共享草稿锁内再次核验所选正版本、启用状态和归属。读取 N 后并发发布 N+1 会使新建 N 被拒绝，重试需重新读取；不能传版本 0 并复用 N 的节点 ID。既有实例恢复不重新选择流程版本。
+Gateway `flow-query` 的 `queryType: definition` 默认返回可启动的正式流程版本摘要；范围由当前接口的可信应用、租户和当前/通用模块限定，不使用调用参数覆盖归属。可选 `queryParams.includeDefinition: true` 在该记录的 `definition` 中附带同一正式版本的原生 `firstNodeId`、`nodeList`、`transList` 及 `flowCode/flowVersion/applicationId/topUnit/moduleId`；节点包含岗位、机构表达式和直接的 PageBinding `optParam`，不依赖设计器 `flowJsonDesc.attrs` 的版本或默认值。查询可指定读取的定义版本，不是启动授权凭据，也不持有跨节点发布锁。`create-flow` 省略 `optParams.flowVersion` 或设为 null 时，由引擎在共享草稿锁内选择最新正式版本；显式正数则使用指定正式版本，继续核验启用状态和归属。不自动把查询版本写入启动参数，也不混用不同版本的节点 ID。创建后的实例固化实际运行版本，既有实例恢复不重新选择流程版本。
 
 Gateway 查询节点的数据集按实际节点 ID 引用，输出端口名只是连线身份，不会增加 JSON 包装层。
 `flow-query` 的 `flow/node/definition` 与 `task-list` 常规查询在 `isReturnPageInfo=false` 时根为

@@ -1929,7 +1929,7 @@
     "displayNameKey": "SQLite 输入"
   },
   "gateway/Gateway.CreateFlow": {
-    "description": "创建新流程实例",
+    "description": "创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本",
     "props/flowCode/description": "要创建的流程，必填，可选择当前接口所属模块及通用模块的流程，或使用模板、变量",
     "props/flowOptName/description": "业务名称，用于显示在待办列表中，非必填",
     "props/flowOptName/setter/placeholder": "支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名",
@@ -1951,7 +1951,7 @@
     "props/flowOrganize/description": "流程机构角色",
     "props/flowOrganize/setter/keyLabel": "角色代码",
     "props/flowOrganize/setter/valueLabel": "机构代码",
-    "props/optParams/description": "其他操作参数",
+    "props/optParams/description": "其他操作参数；flowVersion 可选，省略或 null 使用最新正式版本，正数指定正式版本；支持 moduleId、timeLimitStr、skipFirstNode 等",
     "props/optParams/setter/keyLabel": "参数名",
     "props/optParams/setter/valueLabel": "参数值",
     "props/name/description": "节点名称，用于生成后台节点 name。",
@@ -2257,7 +2257,7 @@
     "props/queryType/enum/string:\"flow\"/label": "流程实例",
     "props/queryType/enum/string:\"node\"/label": "流程节点（待办）",
     "props/queryType/enum/string:\"definition\"/label": "正式流程定义",
-    "props/queryParams/description": "查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；发起时传入读取的正版本，发布竞争使该版本过期时拒绝并重试，不能混用新版节点ID",
+    "props/queryParams/description": "查询条件；租户 topUnit 由运行上下文强制提供。支持时间、应用、业务、节点、状态、部门和用户等条件。definition 使用 flowCode、可选 flowVersion（0/省略为最新版本）、moduleId；应用和模块范围来自当前接口，默认返回 1 条可启动的正式版本摘要。includeDefinition=true 在记录的 definition 中附带同一版本的原生 firstNodeId、nodeList、transList 和归属字段；查询的 flowVersion 只选择读取的定义版本。create-flow 未指定 optParams.flowVersion 时启动最新正式版本，显式正数则启动指定版本；不自动固定查询版本或混用不同版本的节点ID",
     "props/queryParams/setter/keyLabel": "条件名",
     "props/queryParams/setter/valueLabel": "条件值",
     "props/sortField/description": "排序字段",

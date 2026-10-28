@@ -6,7 +6,7 @@ Source: `packages/schema/contracts/gateway`
 - kind: `create-flow`
 - nodeType: `create-flow`
 - category: `gateway-workflow`
-- description: 创建新流程实例
+- description: 创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本
 
 ## Config Props
 
@@ -20,7 +20,7 @@ Source: `packages/schema/contracts/gateway`
 - `globalVariables`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程全局变量
 - `workTeam`: object; default={}; setter=mapTable, valueKinds=constant|template - 办件角色人员
 - `flowOrganize`: object; default={}; setter=mapTable, valueKinds=constant|template - 流程机构角色
-- `optParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 其他操作参数
+- `optParams`: object; default={}; setter=mapTable, valueKinds=constant|template - 其他操作参数；flowVersion 可选，省略或 null 使用最新正式版本，正数指定正式版本；支持 moduleId、timeLimitStr、skipFirstNode 等
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

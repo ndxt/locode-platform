@@ -14,6 +14,7 @@ function fixture() {
       path: '/root',
       name: 'Root',
       remoteContentRevision: '1',
+      remoteModuleId: 'm',
     },
     {
       id: 'group',
@@ -22,6 +23,7 @@ function fixture() {
       path: '/sales',
       name: '销售模型',
       remoteContentRevision: '2',
+      remoteModuleId: 'm',
     },
     {
       id: 'other',
@@ -30,6 +32,7 @@ function fixture() {
       path: '/other',
       name: '其他模块',
       remoteContentRevision: '3',
+      remoteModuleId: 'other',
     },
     { id: 'api', type: 'file', fileType: 'api', path: '/api', name: '接口' },
   ];
@@ -75,7 +78,8 @@ it('keeps scope-less group fragments in their native module and skips known othe
   expect(context.backend?.request).not.toHaveBeenCalled();
 });
 it('does not silently drop a scope-less group whose native ownership has not synchronized', async () => {
-  const { context, data } = fixture();
+  const { context, data, nodes } = fixture();
+  delete nodes.find((node) => node.id === 'group')!.remoteModuleId;
   data.group = { 'x-ontology-group': 'sales', policies: group.policies };
   await expect(loadModelSources(context, 'root', root)).rejects.toThrow('原生模块归属');
 });
@@ -83,7 +87,16 @@ it('rejects a partial unreadable module source instead of returning a clean part
   const { context } = fixture();
   vi.mocked(context.filesystem!.readFile).mockRejectedValueOnce(new Error('not loaded'));
   await expect(loadModelSources(context, 'root', root)).rejects.toThrow('not loaded');
-  await expect(loadModelSources(undefined, 'root', root)).rejects.toThrow('完整模块');
+  await expect(loadModelSources(undefined, 'root', root)).resolves.toHaveLength(1);
+});
+it('uses native module identity and preserves conflicting or missing body scope as auxiliary JSON', async () => {
+  const { context, data } = fixture();
+  data.group = { ...group, scope: { applicationId: 'other', moduleId: 'other', topUnit: 'other' } };
+  const current = { ...root, scope: { moduleId: 'untrusted' } };
+  const sources = await loadModelSources(context, 'root', current);
+  expect(sources.map((source) => source.fileId).sort()).toEqual(['group', 'root']);
+  expect(sources.find((source) => source.fileId === 'group')?.definition).toBe(data.group);
+  expect(sources.find((source) => source.fileId === 'root')?.definition).toBe(current);
 });
 it('detects a known content revision change without issuing another manifest request', async () => {
   const { context, nodes } = fixture();

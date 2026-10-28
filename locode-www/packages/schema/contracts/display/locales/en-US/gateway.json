@@ -1929,7 +1929,7 @@
     "displayNameKey": "SQLite input"
   },
   "gateway/Gateway.CreateFlow": {
-    "description": "Create a new workflow instance",
+    "description": "Create a workflow instance using the latest published version by default, or select a published version with optParams.flowVersion",
     "props/flowCode/description": "Required workflow to create; select from the API's module and the common module, or use a template or variable",
     "props/flowOptName/description": "Optional business name displayed in pending tasks",
     "props/flowOptName/setter/placeholder": "Supports templates ${variableName} or ${datasetName.fieldName} and expressions =variableName+datasetName.fieldName",
@@ -1951,7 +1951,7 @@
     "props/flowOrganize/description": "Workflow organization roles",
     "props/flowOrganize/setter/keyLabel": "Role code",
     "props/flowOrganize/setter/valueLabel": "Organization code",
-    "props/optParams/description": "Other operation parameters",
+    "props/optParams/description": "Optional flowVersion: omit or use null for the latest published version, or set a positive number for that published version. Other parameters include moduleId, timeLimitStr and skipFirstNode",
     "props/optParams/setter/keyLabel": "Parameter name",
     "props/optParams/setter/valueLabel": "Parameter Value",
     "props/name/description": "Node name used to generate the backend node name.",
@@ -2257,7 +2257,7 @@
     "props/queryType/enum/string:\"flow\"/label": "Workflow instance",
     "props/queryType/enum/string:\"node\"/label": "Workflow nodes (pending tasks)",
     "props/queryType/enum/string:\"definition\"/label": "Published workflow definition",
-    "props/queryParams/description": "Query conditions. Tenant topUnit is enforced by the runtime context. Supports time, application, business, node, state, department and user filters. The definition query uses flowCode, optional flowVersion (0 or omitted means the latest version), and moduleId. Application and module scope come from the current API. Returns one startable published-version summary by default. includeDefinition=true adds the same version's native firstNodeId, nodeList, transList and ownership fields under the record's definition. Pin the returned positive version when starting; reject and retry if concurrent publication invalidates it, without mixing node IDs from a newer version.",
+    "props/queryParams/description": "Query conditions. Tenant topUnit is enforced by the runtime context. Supports time, application, business, node, state, department and user filters. The definition query uses flowCode, optional flowVersion (0 or omitted means the latest version), and moduleId. Application and module scope come from the current API. Returns one startable published-version summary by default. includeDefinition=true adds the same version's native firstNodeId, nodeList, transList and ownership fields under the record's definition. The query's flowVersion selects only the definition to read. create-flow uses the latest published version when optParams.flowVersion is omitted; an explicit positive number selects that version. Do not automatically pin the query version or mix node IDs across versions.",
     "props/queryParams/setter/keyLabel": "Condition name",
     "props/queryParams/setter/valueLabel": "Condition value",
     "props/sortField/description": "Sort field",

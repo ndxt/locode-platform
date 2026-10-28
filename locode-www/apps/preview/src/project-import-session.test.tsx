@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VersionImportSessionPanel } from '../../../packages/editor-plugins/app-settings/src/VersionImportSessionPanel';
 import { PROJECT_VERSION_COMMANDS as IDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
 import {
+  VersionImportBindings,
   importBindingChoices,
   importBindingSources,
   missingDatabaseMappings,
@@ -54,6 +55,7 @@ const baseSession = {
   state: 'SOURCE_FROZEN',
   sessionRevision: '1',
   databaseCount: 2,
+  sourceAvailable: true,
   source,
   selection,
   databaseMappings: [],
@@ -181,6 +183,60 @@ async function mapDatabase(name: string) {
 }
 
 describe('durable module import', () => {
+  it('preserves completed receipts when their frozen source is missing', async () => {
+    const { invoke } = host({
+      ...baseSession,
+      state: 'COMPLETED',
+      sourceAvailable: false,
+      source: null,
+      databaseCount: null,
+      nextActions: ['create-session'],
+      diagnostics: [
+        { severity: 'ERROR', message: '原冻结包缺失', resolutionActions: ['create-session'] },
+      ],
+    });
+    const select = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    await waitFor(() => expect(select).toBeEnabled());
+    fireEvent.mouseDown(select.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/session-1 ·/));
+    expect(
+      await screen.findByText('模块导入已完成，页面和接口为草稿，流程为版本 0。'),
+    ).toBeVisible();
+    expect(screen.getByText('原冻结包缺失')).toBeVisible();
+    expect(screen.queryByText('来源应用关联 0 个数据库')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '开始新的模块导入' })).toBeEnabled();
+    expect(invoke.mock.calls.some(([command]) => command === IDS.targetOptions)).toBe(false);
+  });
+
+  it('requires original-operation review for a missing source with an unresolved write', async () => {
+    const { invoke, onOperation } = host({
+      ...baseSession,
+      state: 'WAITING_PUBLICATION',
+      sourceAvailable: false,
+      source: null,
+      nextActions: ['query-operation'],
+      operation: { operationId: 'original-op', state: 'NEEDS_REVIEW' },
+    });
+    await resume();
+    expect(screen.queryByRole('button', { name: '核验物理表和元数据' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '放弃此导入会话' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '核对原阶段操作' }));
+    await waitFor(() =>
+      expect(onOperation).toHaveBeenCalledWith({
+        operationId: 'original-op',
+        state: 'NEEDS_REVIEW',
+      }),
+    );
+    expect(
+      invoke.mock.calls.some(([command]) =>
+        [IDS.importDesign, IDS.import, IDS.verifyImportSchema, IDS.abandonImportSession].includes(
+          command as typeof IDS.import,
+        ),
+      ),
+    ).toBe(false);
+  });
+
   it('shows the freshly read selected session state when the session list is stale', async () => {
     const { invoke } = host(
       { ...baseSession, state: 'COMPLETED' },
@@ -306,9 +362,9 @@ describe('durable module import', () => {
     ).toBe(false);
   });
 
-  it('retains required external project bindings, exact versions and the full RolePower key', () => {
+  it('retains required external flow identity bindings and the full RolePower key', () => {
     const power = { kind: 'role', portableKey: 'permission' };
-    const external = { kind: 'api', portableKey: 'external-api' };
+    const external = { kind: 'flow', portableKey: 'external-flow' };
     const packageSource = {
       objects: [{ objectKey: power, sourceKey: { roleCode: 'role', optApiId: 'api' } }],
       dependencies: [
@@ -317,28 +373,62 @@ describe('durable module import', () => {
           toObjectKey: external,
           required: true,
           dependencyType: 'PROJECT',
-          version: '7',
         },
       ],
     };
     const rows = importBindingSources(packageSource);
     const drafts = {
-      [rows[0]!.token]: { target: { roleCode: 'target-role' }, exactVersions: {} },
-      [rows[1]!.token]: { target: { optApiId: 'target-api' }, exactVersions: { '7': '12' } },
+      [rows[0]!.token]: { target: { roleCode: 'target-role' } },
+      [rows[1]!.token]: { target: { flowCode: 'target-flow' } },
     };
     const all = { mode: 'ALL' as const, nodeIds: [], objectKeys: [] };
     expect(() => importBindingChoices(packageSource, drafts, all)).toThrow('完整');
     Object.assign(drafts[rows[0]!.token]!.target, { optApiId: 'target-owned-api' });
     expect(importBindingChoices(packageSource, drafts, all)).toEqual([
       { source: power, target: { roleCode: 'target-role', optApiId: 'target-owned-api' } },
-      { source: external, target: { optApiId: 'target-api' }, exactVersions: { '7': '12' } },
+      { source: external, target: { flowCode: 'target-flow' } },
+    ]);
+  });
+
+  it('binds a required flow by native identity without a target-version input or payload', () => {
+    const flow = { kind: 'flow', portableKey: 'external-flow' };
+    const packageSource = {
+      objects: [source.objects[0]],
+      dependencies: [
+        {
+          fromObjectKey: pageKey,
+          toObjectKey: flow,
+          required: true,
+          dependencyType: 'PROJECT',
+          referencePath: '$.nodes.create.callParams.flowCode',
+        },
+      ],
+    };
+    const row = importBindingSources(packageSource).find((item) => item.source.kind === 'flow')!;
+    const drafts = { [row.token]: { target: { flowCode: 'target-flow' } } };
+    const all = { mode: 'ALL' as const, nodeIds: [], objectKeys: [] };
+    render(
+      <VersionImportBindings
+        source={packageSource}
+        targets={{
+          resources: [{ kind: 'flow', key: { flowCode: 'target-flow' }, name: 'Target flow' }],
+        }}
+        value={drafts}
+        onChange={vi.fn()}
+        selection={all}
+      />,
+    );
+    expect(screen.getByText('$.nodes.create.callParams.flowCode', { exact: false })).toBeVisible();
+    expect(screen.queryByPlaceholderText('精确目标版本（服务端核对）')).not.toBeInTheDocument();
+    expect(importBindingChoices(packageSource, drafts, all)).toEqual([
+      { source: flow, target: { flowCode: 'target-flow' } },
     ]);
   });
 
   it('rejects non-database mappings and keeps unused database choices in a partial import', () => {
     const rows = importBindingSources(source).filter((row) => row.serviceType === 'D');
     const drafts = Object.fromEntries(
-      rows.map((row) => [row.token, { target: { serviceId: 'X' }, exactVersions: {} }]),
+      rows.map((row) => [row.token, { target: { serviceId: 'X' } }]),
     );
     expect(missingDatabaseMappings(source, targets, drafts)).toEqual([]);
     expect(importBindingChoices(source, drafts, selection)).toHaveLength(2);

@@ -125,7 +125,12 @@ class OntologyBusinessPilotTest {
                 Assertions.assertTrue(inferred.getJSONObject("provenance").toJSONString().contains("inferred"));
                 // Candidate mappings are pending business review in the committed fixture.
                 tx.execute(s -> manager.saveDraft(appId, module, null, candidate, 0, user));
-                Assertions.assertThrows(ObjectException.class, () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
+                Assertions.assertThrows(IllegalStateException.class, () -> tx.execute(s -> {
+                    var unreviewed = manager.publishOntology(appId, module, user);
+                    Assertions.assertEquals(1, unreviewed.getVersion());
+                    Assertions.assertTrue(unreviewed.getDefinitionJson().contains("inferred"));
+                    throw new IllegalStateException("Roll back the isolated unreviewed publication probe");
+                }));
 
                 JSONObject reviewed = JSONObject.parseObject(candidate.toJSONString());
                 for (Object category : reviewed.getJSONObject("provenance").values()) {
@@ -151,14 +156,13 @@ class OntologyBusinessPilotTest {
                 wire(impact, "dependencyDao", dependencies); wire(impact, "access", access);
                 Assertions.assertTrue(impact.impactOfSource(published.getOntologyId(), "dde-api", "c318262e2fc1").toJSONString().contains("approval.save"));
                 Assertions.assertFalse(impact.impactOfSource(published.getOntologyId(), "column", "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO.BIZSTATE").isEmpty());
-                var contextPolicy = new OntologyContextPolicy(); wire(contextPolicy, "access", access);
-                var context = new OntologyContextService(); wire(context, "ontologyManager", manager); wire(context, "contextPolicy", contextPolicy);
+                var context = new OntologyContextService(); wire(context, "ontologyManager", manager);
                 try (var roles = Mockito.mockStatic(SecurityMetadata.class)) {
                     roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(tenant, user)).thenReturn(List.of("ontology-pilot-reader"));
                     JSONObject full = context.full(published.getOntologyId(), "approvalCase"); Assertions.assertNotNull(full);
-                    Assertions.assertFalse(full.toJSONString().contains("approval.save"));
+                    Assertions.assertTrue(full.toJSONString().contains("approval.save"));
                     roles.when(() -> SecurityMetadata.getUserRolesByTopUnit(tenant, user)).thenReturn(List.of());
-                    Assertions.assertNull(context.full(published.getOntologyId(), "approvalCase"));
+                    Assertions.assertNotNull(context.full(published.getOntologyId(), "approvalCase"));
                 }
                 // Source edits do not rewrite stored ontology associations.
                 JSONObject changedDesign = JSONObject.parseObject(fixture.getJSONObject("sourceDesign").toJSONString());

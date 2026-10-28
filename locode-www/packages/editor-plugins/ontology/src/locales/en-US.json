@@ -220,7 +220,6 @@
   "modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_NOT_READY.theWorkspaceProjectVersionContextHasNotFinished": "The workspace project version context has not finished initializing.",
   "modelReview.PROJECT_GENERATION_RECOVERY.PROJECT_GENERATION_CHANGED.theProjectWasImportedOrRestoredTheCurrent": "The project was imported or restored. The current workspace version context and earlier technical check are no longer valid.",
   "modelReview.SEVERITY_GROUPS.title.errors": "Errors",
-  "modelReview.SEVERITY_GROUPS.note.blocksReview": "Blocks review",
   "modelReview.SEVERITY_GROUPS.title.warnings": "Warnings",
   "modelReview.SEVERITY_GROUPS.note.needsReview": "Needs review",
   "modelReview.SEVERITY_GROUPS.title.information": "Information",
@@ -248,7 +247,6 @@
   "modelReview.submitReason.runATechnicalCheckOnTheSavedDraft": "Run a technical check on the saved draft first",
   "modelReview.submitReason.resolveErrorsAndRunTheTechnicalCheckAgain": "Resolve errors and run the technical check again",
   "modelReview.publishReason.thisModelIsReadOnly": "This model is read-only",
-  "modelReview.publishReason.submitADesignReviewFirst": "Submit a design review first",
   "modelReview.attribution.attributionNeedsReview": "Attribution needs review",
   "modelReview.view.aria-label.modelDiagnosticsAndReview": "Model diagnostics and review",
   "modelReview.view.issuesAndReview": "Issues and review · ",
@@ -273,12 +271,12 @@
   "modelReview.view.submitDesignReview": "Submit design review",
   "modelReview.view.submittingStagesAndConfirmsTheReviewThenSynchronizes": "Submitting stages and confirms the review, then synchronizes the remote model. The review does not approve the business definition or publish the model.",
   "modelReview.view.reviewComments": "Review comments",
-  "modelReview.view.iHaveReviewedThisCompleteDraftThisConfirms": "I have reviewed this complete draft. This confirms the design review only; it does not confirm inferred business facts or grant business execution permission.",
+  "modelReview.view.iHaveReviewedThisCompleteDraftThisConfirms": "I have reviewed this draft. This records an advisory design review; it does not confirm inferred business facts or grant execution permission.",
   "modelReview.view.reviewConfirmed": "Review confirmed: ",
   "modelReview.view.theBackendRevisionWasUpdatedAndSynchronizedThe": ". The backend revision was updated and synchronized. The local body was not overwritten and the model was not published.",
   "modelReview.view.reviewReceipt": "Review receipt",
   "modelReview.view.publishModel": "Publish model",
-  "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "Publishing snapshots the merged backend draft as a new immutable version and rebuilds the dependency index. Agent context and impact analysis switch to that version.",
+  "modelReview.view.publishingSnapshotsTheMergedBackendDraftAsA": "Publishing snapshots the saved draft as an immutable version and rebuilds the advisory dependency index. Technical checks and design review are optional; this does not publish the application or its artifacts.",
   "modelReview.view.publishNewVersion": "Publish new version",
   "plugin.readOnlyReason.thisModelIsReadOnly": "This model is read-only",
   "plugin.readOnlyReason.checkingTheBackendDraftPleaseWait": "Submitting the review or publishing; please wait",
@@ -541,5 +539,6 @@
   "validation.artifacts.checking": "Verifying artifact associations…",
   "validation.artifacts.complete": "Artifact associations checked against current saved workspace content; unverified associations are retained and reported.",
   "validation.artifacts.stale": "Artifact association results are stale; verify again when needed.",
-  "validation.artifacts.failed": "Artifact association verification did not complete and must not be treated as passed."
+  "validation.artifacts.failed": "Artifact association verification did not complete and must not be treated as passed.",
+  "modelReview.SEVERITY_GROUPS.note.advisory": "Advisory findings"
 }

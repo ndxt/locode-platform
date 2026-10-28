@@ -113,7 +113,7 @@ class ProjectImportConvertedContentPlanTest {
                 fixture.nativeTargets().put(target(key), nativeTarget(target(key), formal, digest));
                 fixture.actualDigests().put(key, digest); ResolvedMapping old = fixture.prior().get(key);
                 old.mapping().setLastImportedTargetDigest(digest);
-                fixture.prior().put(key, new ResolvedMapping(old.sourceKey(), old.mapping(), digest, false));
+                fixture.prior().put(key, new ResolvedMapping(old.sourceKey(), old.mapping(), digest, false, old.targetState()));
                 JSONObject rejected = fixture.manager().plan("B", command(), fixture.user());
                 Assertions.assertFalse(rejected.getBooleanValue("canExecute"), rejected.toJSONString());
                 JSONObject confirmed = command(); confirmed.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", kind, "portableKey", key.portableKey())));
@@ -150,7 +150,7 @@ class ProjectImportConvertedContentPlanTest {
                 Assertions.assertEquals(Decision.REUSE, action.decision()); Assertions.assertEquals(ApplicationImportMapping.MODE_BOUND, action.mappingMode());
             }
             TypedKey table = source("table"); ResolvedMapping prior = fixture.prior().get(table);
-            fixture.prior().put(table, new ResolvedMapping(prior.sourceKey(), prior.mapping(), prior.currentTargetDigest(), true));
+            fixture.prior().put(table, new ResolvedMapping(prior.sourceKey(), prior.mapping(), prior.currentTargetDigest(), true, prior.targetState()));
             JSONObject drift = fixture.manager().plan("B", command(), fixture.user());
             Assertions.assertFalse(drift.getBooleanValue("canExecute"));
             Assertions.assertTrue(drift.getJSONArray("diagnostics").stream().anyMatch(value -> "binding_target_changed".equals(((JSONObject) value).getString("code"))));
@@ -184,10 +184,10 @@ class ProjectImportConvertedContentPlanTest {
         List<TypedKey> selected = archive.manifest().getJSONArray("objects").stream().map(value -> {
             JSONObject object = (JSONObject) value; return TypedKey.of(object.getJSONObject("objectKey").getString("kind"), object.getJSONObject("sourceKey"));
         }).toList();
-        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected, List.of());
+        List<ProjectImportDefinition> candidates = ProjectImportDraftSource.candidates(archive, selected);
         Map<TypedKey, List<ProjectImportDefinition>> originals = new LinkedHashMap<>();
         for (var definition : candidates) if (!ProjectImportDraftSource.context(definition)) originals.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
-        List<Binding> bindings = originals.keySet().stream().map(key -> new Binding(key, target(key), "EXISTING", "W", "a".repeat(64), Map.of())).toList();
+        List<Binding> bindings = originals.keySet().stream().map(key -> new Binding(key, target(key), "EXISTING", "W", "a".repeat(64))).toList();
         ProjectImportBindingVerifier conversionProof = (app, actor, definitions, values) -> proofs(targetApp, values, null);
         ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl();
         var converted = references.convert(targetApp, candidates, new ProjectImportBindingIndex(bindings), conversionProof, user);
@@ -230,7 +230,7 @@ class ProjectImportConvertedContentPlanTest {
             mapping.setMappingMode(List.of("table", "relation").contains(key.kind()) ? ApplicationImportMapping.MODE_BOUND : ApplicationImportMapping.MODE_CREATED);
             mapping.setLastSourceDigest(ProjectImportNativeTargetLoader.sourceDefinitionDigest(originals.get(key)));
             mapping.setLastImportedTargetDigest(actualDigests.get(key)); mapping.setLastOperationId("original-import");
-            prior.put(key, new ResolvedMapping(key.projectMappingKey(), mapping, actualDigests.get(key), false));
+            prior.put(key, new ResolvedMapping(key.projectMappingKey(), mapping, actualDigests.get(key), false, ProjectImportMappingManager.TargetState.AVAILABLE));
         }
         ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getObjectById("B")).thenReturn(targetApp);
         ReflectionTestUtils.setField(references, "applicationInfoDao", applications);
@@ -262,11 +262,11 @@ class ProjectImportConvertedContentPlanTest {
     private static Map<TypedKey, BindingProof> proofs(ApplicationInfo app, List<Binding> bindings, Map<TypedKey, String> digests) {
         Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
         for (Binding binding : bindings) result.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
-                true, true, true, true, false, digests == null ? binding.expectedTargetDigest() : digests.get(binding.source()), "W", Map.of()));
+                true, true, true, true, false, digests == null ? binding.expectedTargetDigest() : digests.get(binding.source()), "W"));
         return result;
     }
     private static ProjectImportNativeTargetLoader.NativeTarget nativeTarget(TypedKey target, List<ProjectImportDefinition> definitions, String digest) {
-        return new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", digest, definitions, Set.of(), false);
+        return new ProjectImportNativeTargetLoader.NativeTarget(target, true, true, true, false, "W", digest, definitions, false);
     }
     private static SnapshotDefinition row(String kind, JSONObject body) {
         String field = field(kind), state = List.of("module", "document").contains(kind) ? "CURRENT" : List.of("table", "relation").contains(kind) ? "FORMAL_BASELINE" : "DRAFT";

@@ -97,7 +97,6 @@ const KIND_NAMES: Record<string, string> = {
 };
 export type ImportBindingDraft = {
   target: Record<string, string>;
-  exactVersions: Record<string, string>;
   manual?: boolean;
 };
 export type ImportBindingDrafts = Record<string, ImportBindingDraft>;
@@ -111,7 +110,6 @@ type BindingSource = {
   nativeKey?: VersionRecord;
   serviceType?: string;
   references: VersionRecord[];
-  versions: string[];
 };
 function bindingNativeKeys(row: BindingSource): string[] {
   if (row.source.kind === 'role' && row.nativeKey && Object.hasOwn(row.nativeKey, 'optApiId'))
@@ -139,7 +137,6 @@ export function importBindingSources(source: VersionRecord): BindingSource[] {
         ...(object?.sourceKey ? { nativeKey: versionRecord(object.sourceKey) } : {}),
         ...(object?.serviceType ? { serviceType: versionString(object.serviceType) } : {}),
         references: [],
-        versions: [],
       });
     return result.get(token)!;
   };
@@ -149,8 +146,6 @@ export function importBindingSources(source: VersionRecord): BindingSource[] {
     const row = add(versionRecord(reference.toObjectKey));
     if (!row) continue;
     row.references.push(reference);
-    const version = versionString(reference.version);
-    if (version && !row.versions.includes(version)) row.versions.push(version);
   }
   return [...result.values()];
 }
@@ -173,21 +168,10 @@ export function importBindingChoices(
       throw createDisplayError(() =>
         i18n.t('bindings.targetRequired', { ns: 'pluginAppSettings', name: row.name }),
       );
-    if (row.versions.some((version) => !draft.exactVersions[version]?.trim()))
-      throw createDisplayError(() =>
-        i18n.t('bindings.versionRequired', { ns: 'pluginAppSettings', name: row.name }),
-      );
     return [
       {
         source: row.source,
         target: { ...draft.target },
-        ...(row.versions.length
-          ? {
-              exactVersions: Object.fromEntries(
-                row.versions.map((version) => [version, draft.exactVersions[version]!.trim()]),
-              ),
-            }
-          : {}),
       },
     ];
   });
@@ -312,7 +296,6 @@ export function VersionImportBindings({
                           selected
                             ? {
                                 target: JSON.parse(selected) as Record<string, string>,
-                                exactVersions: {},
                               }
                             : undefined,
                         )
@@ -326,12 +309,7 @@ export function VersionImportBindings({
                     <Checkbox
                       checked={draft?.manual === true}
                       onChange={(event) =>
-                        update(
-                          row,
-                          event.target.checked
-                            ? { target: {}, exactVersions: {}, manual: true }
-                            : undefined,
-                        )
+                        update(row, event.target.checked ? { target: {}, manual: true } : undefined)
                       }
                     >
                       {i18n.t('bindings.bindExisting', { ns: 'pluginAppSettings' })}
@@ -359,7 +337,6 @@ export function VersionImportBindings({
                               update(row, {
                                 ...draft,
                                 target: { ...draft.target, [field]: event.target.value },
-                                exactVersions: {},
                               })
                             }
                           />
@@ -367,34 +344,6 @@ export function VersionImportBindings({
                       </>
                     )}
                   </details>
-                  {row.versions.map((version) => (
-                    <Input
-                      key={version}
-                      aria-label={i18n.t('bindings.versionLabel', {
-                        ns: 'pluginAppSettings',
-                        name: row.name,
-                        version: version,
-                      })}
-                      addonBefore={i18n.t('bindings.sourceVersion', {
-                        ns: 'pluginAppSettings',
-                        version: version,
-                      })}
-                      placeholder={i18n.t('bindings.exactVersion', { ns: 'pluginAppSettings' })}
-                      value={draft?.exactVersions[version] ?? ''}
-                      onChange={(event) =>
-                        update(row, {
-                          target: draft?.target ?? {},
-                          manual: draft?.manual === true,
-                          exactVersions: { ...draft?.exactVersions, [version]: event.target.value },
-                        })
-                      }
-                    />
-                  ))}
-                  {row.versions.length > 0 && (
-                    <span className="version-help">
-                      {i18n.t('bindings.versionHelp', { ns: 'pluginAppSettings' })}
-                    </span>
-                  )}
                 </Space>
               );
             },
@@ -484,7 +433,7 @@ export function VersionDatabaseMappings({
                 })}
                 onChange={(id) => {
                   const next = { ...value };
-                  if (id) next[row.token] = { target: { serviceId: id }, exactVersions: {} };
+                  if (id) next[row.token] = { target: { serviceId: id } };
                   else delete next[row.token];
                   onChange(next);
                 }}

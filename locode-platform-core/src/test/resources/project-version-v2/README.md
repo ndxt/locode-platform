@@ -36,14 +36,15 @@ has three separate purposes:
   DRAFT is admitted. It does not test flowState/firstNode runtime readiness. Released content
   export reads the chosen ApplicationVersion's fixed Git archive rather than recapturing the DB.
 
-A reference to another flow version never expands these sources. Original dependency declarations
-remain in the package. Missing business roles or exact versions do not become source-read permission
-or parameter failures; import preflight separately proves targets and exact versions. Operator
+A reference to another flow version never expands these sources. Workflow startup version parameters remain in their original JSON and do not become exact-version
+import requirements. Omitted/0 selects latest at runtime; explicit positive versions remain selected.
+Import advice about a requested version is non-blocking. Ontology JSON is auxiliary input and does
+not impose role, source, version or completeness constraints. Operator
 project permissions and actual resource authorization remain independent mandatory checks.
 
 Every source-associated database descriptor survives FULL and PARTIAL selection. Preview
 `databases`/`databaseCount` is derived only from the frozen package. This is not a full shared-database
-export: only metadata explicitly referenced by the application's ER, APIs and ontology is captured.
+export: only metadata explicitly referenced by the application's ER and APIs is captured.
 Unrecorded physical indexes, view SQL or other database features are outside the metadata claim.
 
 Every definition has one BODY containing an original native JSON object or an aggregate-array
@@ -74,13 +75,13 @@ pointers; it is not a second reconstructed workspace tree. Empty directories rem
 
 Normalized reference fields model contract vectors, not active business adapters. Actual typed
 reference extraction and target authorization are checked separately against real domain fields.
-Only flow versions identify historical definitions; other binding version values remain native
-receipts requiring actual target proof. Complete source PKs are never truncated. Composite, long,
+Definition versions and published content digests remain native domain facts. Import bindings
+contain only source and target identities, with no version/receipt mapping. Frozen target content
+digests and real metadata/physical checks still protect writes. Complete source PKs are never truncated. Composite, long,
 or reserved-prefix keys use sha256 of canonical {kind, sourceKey} only as an index identity.
 
 Hashes and content digests are real. Git/ZIP envelope checks preserve payload bytes and validate
-the manifest, paths, sizes, hashes and typed reference declaration identities. Unresolved targets
-and exact versions are preserved source facts. Import decoding separately parses
+the manifest, paths, sizes, hashes and typed reference declaration identities. Unresolved application identities and original runtime version parameters are preserved source facts. Import decoding separately parses
 native JSON once, checks pointers/source PKs and returns defensive copies.
 
 All fixture object/manifest files are readable multiline JSON. Production collectors and the
@@ -112,14 +113,15 @@ fixed reads, cold private-cache history and ZIP exchange share one storage-forma
 Application value types, diagnostic severity and unresolved dependency targets do not gate file
 transport. RELEASE preserves native records without checking whether a workflow is runnable;
 only its single-definition flow DRAFT/0 exception is allowed. Module import separately proves target
-identity, permissions, exact versions and reference conversion. Same-project Git Restore
+identity, permissions and actual application-reference conversion. Ontology document JSON is retained
+whole, without semantic completeness checks, mandatory business bindings or JSON-field rewriting. Same-project Git Restore
 uses the shared archive contract, restores the complete appSetUp object and document strings,
 and does not validate interface field values or reference completeness. Ownership, original keys,
 concurrency, workspace structure, file hashes and shared/runtime protections remain enforced.
 Module sessions freeze the complete source and selection. Source metadata becomes real target
 TableStruct and tableDesign drafts; the user then follows normal Diff/SQL publication, physical
 readback and metadata synchronization. Only verified real metadata IDs may satisfy dependent
-page/API/ontology references. A draft ID never substitutes for a metadata ID. Both CURRENT and
+page/API references. A draft ID never substitutes for a metadata ID. Both CURRENT and
 RELEASE content imports write page/API drafts and flow 0 without automatic publication or DDL.
 A Git development archive carrying table drafts must be re-exported through content exchange,
 not passed around the staged database-design flow. Abandoning a session does not undo saved designs

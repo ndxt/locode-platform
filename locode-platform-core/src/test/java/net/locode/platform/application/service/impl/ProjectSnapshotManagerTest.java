@@ -380,7 +380,7 @@ class ProjectSnapshotManagerTest {
     }
 
     @Test
-    void exactFlowReferencesRemainMetadataAndNeverExpandTheSelectedSourceVersion() {
+    void createFlowReferencesHaveNoExactVersionAndNeverExpandTheSelectedSourceVersion() {
         LoadedProject loaded = mixed();
         JSONObject api = api("api-create", "create-flow", JSONObject.of("flowCode", "approval", "optParams",
                 JSONObject.of("__type__", "list-as-map", "value", JSONArray.of(JSONObject.of("key", "flowVersion", "value", "1")))));
@@ -397,13 +397,13 @@ class ProjectSnapshotManagerTest {
         ProjectArchivePackage missing = manager.assemble(loaded, selectedObject(key("api", "optApiId", "api-create")), "developer");
         Assertions.assertFalse(hasDiagnostic(missing, "snapshot.dependency_version_missing", "ERROR"));
         Assertions.assertTrue(missing.manifest().getJSONArray("dependencies").stream().map(value -> (JSONObject) value)
-                .anyMatch(value -> "flow".equals(value.getJSONObject("toObjectKey").getString("kind")) && "9".equals(value.getString("version"))));
+                .anyMatch(value -> "flow".equals(value.getJSONObject("toObjectKey").getString("kind")) && value.get("version") == null));
         ProjectArchiveIO.validate(missing);
         Assertions.assertFalse(ProjectArchiveIO.decodeDefinitions(missing).isEmpty());
     }
 
     @Test
-    void ontologyNativeTableAndApiReceiptsRemainEvidenceWithoutSelectingPublicationDigestVersions() {
+    void ontologyNotesKeepNativeReceiptTextWithoutCreatingApplicationDependencies() {
         LoadedProject loaded = mixed();
         String tableReceipt = "0123456789abcdef0123456789abcdef";
         String apiReceipt = "1700000000123";
@@ -417,12 +417,9 @@ class ProjectSnapshotManagerTest {
         ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(hasDiagnostic(archive, "snapshot.dependency_version_missing", "ERROR"));
         JSONArray dependencies = archive.manifest().getJSONArray("dependencies");
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> tableReceipt.equals(((JSONObject) value).getString("version")) && "table".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> apiReceipt.equals(((JSONObject) value).getString("version")) && "api".equals(((JSONObject) value).getJSONObject("toObjectKey").getString("kind"))));
-        // 列receipt属于其原生column声明证据，仍绑定table对象；不作为table definition.version查历史。
-        Assertions.assertTrue(dependencies.stream().anyMatch(value -> columnReceipt.equals(((JSONObject) value).getString("version"))
-                && ((JSONObject) value).getString("referencePath").contains(".properties[")));
-        Assertions.assertNull(object(archive, "table", "tableId", "table-formal").getJSONArray("definitions").getJSONObject(0).get("version"));
+        Assertions.assertTrue(dependencies.stream().map(value -> (JSONObject) value)
+                .filter(value -> "ontology-draft".equals(value.getJSONObject("fromObjectKey").getString("portableKey")))
+                .allMatch(value -> "$.moduleId".equals(value.getString("referencePath"))));
         JSONObject decoded = JSON.parseObject(decoded(ProjectArchiveIO.decodeDefinitions(archive), "document", "docId", "ontology-draft", "CURRENT", null).body().getString("docContent"));
         Assertions.assertEquals(tableReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONObject("key").getJSONObject("source").getString("version"));
         Assertions.assertEquals(columnReceipt, decoded.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").getJSONObject(0).getJSONObject("source").getString("version"));

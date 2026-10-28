@@ -96,15 +96,17 @@ class ProjectImportDraftWriterTest {
     }
 
     @Test
-    void ontologyDocumentUsesNormalDraftGuardWithSourceRevisionAndReviewClaimsCleared() {
+    void ontologyDocumentPreservesAuxiliaryRevisionAndReviewJsonWithoutPublishingIt() {
         ProjectImportDraftWriter writer = writer(); ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class); ReflectionTestUtils.setField(writer, "documents", documents);
         JSONObject ontology = JSONObject.of("scope", JSONObject.of("applicationId", "B", "moduleId", "target-module"), "version", JSONObject.of("number", 12, "baseVersion", 11, "state", "published"), "x-draft-revisions", JSONArray.of("source-history"), "x-design-review", JSONObject.of("approved", true), "objects", new JSONArray());
         JSONObject body = JSONObject.of("docId", "a".repeat(32), "applicationId", "B", "moduleId", "target-module", "docType", "ontology", "docContent", ontology.toJSONString());
         writer.write(application(), converted("document", "docId", "a".repeat(32), "CURRENT", body), Decision.CREATE, null, user());
         ArgumentCaptor<ApplicationDocument> document = ArgumentCaptor.forClass(ApplicationDocument.class); Mockito.verify(documents).saveImportedDocument(document.capture(), Mockito.eq("developer"));
-        JSONObject content = JSON.parseObject(document.getValue().getDocContent()); Assertions.assertEquals("draft", content.getJSONObject("version").getString("state"));
-        Assertions.assertFalse(content.getJSONObject("version").containsKey("baseVersion")); Assertions.assertFalse(content.containsKey("x-draft-revisions")); Assertions.assertFalse(content.containsKey("x-design-review"));
-        Assertions.assertEquals("published", ontology.getJSONObject("version").getString("state"));
+        Assertions.assertEquals(body.getString("docContent"), document.getValue().getDocContent());
+        Assertions.assertEquals(ontology, JSON.parseObject(document.getValue().getDocContent()));
+        Assertions.assertEquals("B", document.getValue().getApplicationId());
+        Assertions.assertEquals("target-module", document.getValue().getModuleId());
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
     }
 
     @Test

@@ -217,13 +217,13 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                     for (List<SnapshotDefinition> rows : objects.values()) for (SnapshotDefinition context : rows)
                         if (Set.of("flow-role", "flow-organize", "flow-stage", "flow-variable").contains(context.kind())
                                 && Objects.equals(context.sourceKey().getString("moduleId"), definition.body().getString("moduleId")))
-                            references.add(new SnapshotReference(context.kind(), context.sourceKey(), "$.moduleContext." + context.kind(), "PROJECT", true, null));
+                            references.add(new SnapshotReference(context.kind(), context.sourceKey(), "$.moduleContext." + context.kind(), "PROJECT", true));
                 }
                 if ("file-node".equals(definition.kind())) {
                     String artifact = nodeArtifact.get(definition.sourceKey().getString("id"));
                     if (artifact != null) {
                         SnapshotDefinition target = objects.get(artifact).get(0);
-                        references.add(new SnapshotReference(target.kind(), target.sourceKey(), "$.remoteId", "PROJECT", true, null));
+                        references.add(new SnapshotReference(target.kind(), target.sourceKey(), "$.remoteId", "PROJECT", true));
                     }
                 }
                 if (Set.of("service", "catalog", "rule", "formula").contains(definition.kind())) {
@@ -231,7 +231,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                         if ("resource-binding".equals(binding.kind()) && Objects.equals(binding.body().getString("resourceType"),
                                 Map.of("service", "1", "catalog", "2", "rule", "3", "formula", "4").get(definition.kind())) && Objects.equals(binding.body().getString("resourceId"),
                                 definition.sourceKey().values().iterator().next())) {
-                            references.add(new SnapshotReference("resource-binding", binding.sourceKey(), "$.authorizationBinding", "PROJECT", true, null));
+                            references.add(new SnapshotReference("resource-binding", binding.sourceKey(), "$.authorizationBinding", "PROJECT", true));
                         }
                     }
                 }
@@ -240,7 +240,6 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                             && "document".equals(definition.kind()) && reference.path().contains(".sources.draft")) continue;
                     JSONObject edge = JSONObject.of("fromObjectKey", definition.objectKey(), "toObjectKey", reference.objectKey(),
                             "referencePath", reference.path(), "dependencyType", reference.dependencyType(), "required", reference.required());
-                    if (reference.version() != null) edge.put("version", reference.version());
                     dependencies.put(JSON.toJSONString(edge, JSONWriter.Feature.WriteMapNullValue), edge);
                     if ("EXTERNAL_FILE".equals(reference.dependencyType())) continue;
                     // 来源引用是原始声明，不补选其他版本；目标引用证明属于导入预检。

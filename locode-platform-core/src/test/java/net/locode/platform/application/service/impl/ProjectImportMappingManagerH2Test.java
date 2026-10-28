@@ -12,6 +12,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ProjectImportMappingManager;
 import net.locode.platform.application.service.ProjectImportMappingManager.ExpectedMapping;
 import net.locode.platform.application.service.ProjectImportMappingManager.MappingWrite;
+import net.locode.platform.application.service.ProjectImportMappingManager.TargetState;
 import net.locode.platform.application.service.ProjectImportMappingTargetLoader;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -136,12 +137,13 @@ class ProjectImportMappingManagerH2Test {
     }
 
     @Test
-    void recreatedProjectRecycledTargetAndForeignOwnershipCannotReuseOldMappings() {
+    void recycledTargetsAreVisibleForExplicitRepairButForeignOrRecreatedProjectsRemainBlocked() {
         ImportMappingObjectKey source = key("api", "optApiId", "source");
         ImportMappingObjectKey target = key("api", "optApiId", "target");
         putTarget("B", target, D0, false); record("B", List.of(write(source, target)));
         jdbc.update("UPDATE test_project_object SET deleted=TRUE");
-        Assertions.assertThrows(ObjectException.class, () -> resolve(source));
+        Assertions.assertEquals(TargetState.RECYCLED, resolve(source).targetState());
+        Assertions.assertTrue(resolve(source).targetChanged());
         jdbc.update("UPDATE test_project_object SET deleted=FALSE,top_unit='foreign'");
         Assertions.assertThrows(ObjectException.class, () -> resolve(source));
         jdbc.update("UPDATE test_project_object SET top_unit='tenant'");
@@ -149,6 +151,118 @@ class ProjectImportMappingManagerH2Test {
         Assertions.assertThrows(ObjectException.class, () -> manager.resolveMappings("B", "R".repeat(22), SOURCE, List.of(source), targets));
         Assertions.assertThrows(ObjectException.class, () -> manager.resolveMappings("B", B, SOURCE, List.of(source), targets));
         Assertions.assertEquals(1, countMappings());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void confirmedInactiveDocumentAndNodeMappingsRetargetTogetherWithoutChangingArtifacts(boolean recycled) {
+        ImportMappingObjectKey document = key("document", "docId", "source-er"), node = key("file-node", "id", "source-node");
+        ImportMappingObjectKey oldDocument = key("document", "docId", "old-er"), oldNode = key("file-node", "id", "old-node");
+        ImportMappingObjectKey newDocument = key("document", "docId", "new-er"), newNode = key("file-node", "id", "new-node");
+        putTarget("B", oldDocument, D0, false); putTarget("B", oldNode, D0, false);
+        record("B", List.of(recycled ? write(document, oldDocument) : bound(document, oldDocument), bound(node, oldNode)));
+        ApplicationImportMapping beforeDocument = resolve(document).mapping(), beforeNode = resolve(node).mapping();
+        inactive(oldDocument, recycled); inactive(oldNode, recycled);
+        Assertions.assertEquals(recycled ? TargetState.RECYCLED : TargetState.MISSING, resolve(document).targetState());
+        Assertions.assertEquals(recycled ? TargetState.RECYCLED : TargetState.MISSING, resolve(node).targetState());
+        Assertions.assertNull(resolve(node).currentTargetDigest(), "A missing or tombstoned workspace node has no invented active digest");
+        putTarget("B", newDocument, D1, false); putTarget("B", newNode, D1, false);
+        List<MappingWrite> writes = List.of(rebind(document, newDocument, beforeDocument, true), rebind(node, newNode, beforeNode, true));
+        transaction.executeWithoutResult(status -> manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, writes, targets));
+        ApplicationImportMapping afterDocument = resolve(document).mapping(), afterNode = resolve(node).mapping();
+        Assertions.assertEquals(newDocument.keyJson(), afterDocument.getTargetKeyJson());
+        Assertions.assertEquals(newNode.keyJson(), afterNode.getTargetKeyJson());
+        Assertions.assertEquals(beforeDocument.getMappingId(), afterDocument.getMappingId());
+        Assertions.assertEquals(beforeDocument.getCreateTime(), afterDocument.getCreateTime());
+        Assertions.assertEquals(beforeNode.getMappingId(), afterNode.getMappingId());
+        Assertions.assertEquals("BOUND", afterDocument.getMappingMode());
+        Assertions.assertEquals(NEXT_OPERATION, afterDocument.getLastOperationId());
+        Assertions.assertEquals(2, countMappings());
+        Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from test_project_object where content_digest=? and deleted=false", Integer.class, D1));
+        Assertions.assertEquals(recycled ? 2 : 0, jdbc.queryForObject("select count(*) from test_project_object where content_digest=?", Integer.class, D0));
+        if (recycled) Assertions.assertEquals(2, jdbc.queryForObject("select count(*) from test_project_object where content_digest=? and deleted=true", Integer.class, D0));
+        Assertions.assertThrows(ObjectException.class, () -> record("B", writes), "The previous frozen tuple cannot retarget again after it has advanced");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void retargetRequiresConfirmationAndRejectsAnOldTargetThatBecameAvailable(boolean recycled) {
+        ImportMappingObjectKey source = key("document", "docId", "source"), old = key("document", "docId", "old"), next = key("document", "docId", "next");
+        putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
+        ApplicationImportMapping original = resolve(source).mapping(); inactive(old, recycled); putTarget("B", next, D1, false);
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(rebind(source, next, original, false))));
+        Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
+        if (recycled) jdbc.update("update test_project_object set deleted=false where target_id=?", old.indexKey());
+        else putTarget("B", old, D0, false);
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(rebind(source, next, original, true))));
+        Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
+        Assertions.assertEquals(OPERATION, resolve(source).mapping().getLastOperationId());
+    }
+
+    @Test
+    void retargetCannotUseUnknownForeignOrUnavailableProofsOrAConflictingReverseBinding() {
+        ImportMappingObjectKey source = key("document", "docId", "source"), other = key("document", "docId", "other-source");
+        ImportMappingObjectKey old = key("document", "docId", "old"), next = key("document", "docId", "next");
+        putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
+        ApplicationImportMapping original = resolve(source).mapping(); inactive(old, false); putTarget("B", next, D1, false);
+        MappingWrite write = rebind(source, next, original, true);
+        Assertions.assertThrows(ObjectException.class, () -> transaction.executeWithoutResult(status ->
+                manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, List.of(write), (app, keys, currentRead) -> Map.of())));
+        jdbc.update("delete from test_project_object where target_id=?", next.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)), "An unavailable new target is never a rebind destination");
+        putTarget("B", next, D1, false);
+        jdbc.update("update test_project_object set top_unit='foreign' where target_id=?", next.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)));
+        jdbc.update("update test_project_object set top_unit='tenant',deleted=true where target_id=?", next.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)));
+        jdbc.update("update test_project_object set deleted=false,content_digest=? where target_id=?", D0, next.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)), "The new target digest is also frozen");
+        jdbc.update("update test_project_object set content_digest=? where target_id=?", D1, next.indexKey());
+        record("B", List.of(new MappingWrite(other, next, "BOUND", D1, D1, null, false, null)));
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)), "Retargeting an existing source adds a new reverse-index owner");
+        Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
+        Assertions.assertEquals(2, countMappings());
+        putTarget("C", old, D0, false);
+        jdbc.update("update test_project_object set deleted=true where application_id='C' and target_id=?", old.indexKey());
+        Assertions.assertThrows(ObjectException.class, () -> resolve(source), "A foreign recycled object is not an owned missing target");
+        Assertions.assertThrows(ObjectException.class, () -> record("B", List.of(write)));
+    }
+
+    @Test
+    void fullOldTupleAndDaoCasProtectRetargetingAndRollbackKeepsTheOriginalMapping() {
+        ImportMappingObjectKey source = key("document", "docId", "source"), old = key("document", "docId", "old");
+        ImportMappingObjectKey next = key("document", "docId", "next"), changed = key("document", "docId", "changed");
+        putTarget("B", old, D0, false); record("B", List.of(bound(source, old)));
+        ApplicationImportMapping original = resolve(source).mapping(); inactive(old, true); putTarget("B", next, D1, false);
+        MappingWrite write = rebind(source, next, original, true);
+        Assertions.assertThrows(IllegalStateException.class, () -> transaction.executeWithoutResult(status -> {
+            manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, List.of(write), targets);
+            throw new IllegalStateException("Synthetic failure after the mapping update and before the import receipt");
+        }));
+        Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
+        Assertions.assertEquals(OPERATION, resolve(source).mapping().getLastOperationId());
+        transaction.executeWithoutResult(status -> {
+            jdbc.update("update F_APPLICATION_IMPORT_MAPPING set TARGET_ID=?,TARGET_KEY_JSON=? where MAPPING_ID=?",
+                    changed.indexKey(), changed.keyJson(), original.getMappingId());
+            Assertions.assertThrows(ObjectException.class, () -> manager.recordMappings("B", B, SOURCE, NEXT_OPERATION, List.of(write), targets));
+            Assertions.assertThrows(ObjectException.class, () -> mappings.updateMappings(List.of(
+                    new ApplicationImportMappingDao.MappingUpdate(original, original))), "DAO WHERE includes the original target tuple even if receipt digests are unchanged");
+            status.setRollbackOnly();
+        });
+        Assertions.assertEquals(old.keyJson(), resolve(source).mapping().getTargetKeyJson());
+        Assertions.assertEquals(1, countMappings());
+    }
+
+    private static MappingWrite bound(ImportMappingObjectKey source, ImportMappingObjectKey target) {
+        return new MappingWrite(source, target, "BOUND", D0, D0, null, false, null);
+    }
+    private static MappingWrite rebind(ImportMappingObjectKey source, ImportMappingObjectKey target,
+                                       ApplicationImportMapping prior, boolean confirmed) {
+        return new MappingWrite(source, target, "BOUND", D1, D1, ExpectedMapping.of(prior), confirmed, null);
+    }
+    private void inactive(ImportMappingObjectKey target, boolean recycled) {
+        if (recycled) jdbc.update("update test_project_object set deleted=true where application_id='B' and object_kind=? and target_id=?", target.kind(), target.indexKey());
+        else jdbc.update("delete from test_project_object where application_id='B' and object_kind=? and target_id=?", target.kind(), target.indexKey());
     }
 
     @Test
@@ -196,6 +310,10 @@ class ProjectImportMappingManagerH2Test {
         Assertions.assertEquals(target.keyJson(), manager.resolveMappings("B", B, C, List.of(next), targets).get(0).mapping().getTargetKeyJson());
         jdbc.update("update test_project_object set source_id=null where target_id=?", target.indexKey());
         Assertions.assertThrows(ObjectException.class, () -> resolve(first), "Known aliases still require actual target lineage evidence");
+        jdbc.update("update test_project_object set deleted=true where target_id=?", target.indexKey());
+        Assertions.assertEquals(TargetState.RECYCLED, resolve(first).targetState(),
+                "A recycled target cannot provide active lineage, but its complete historical mapping tuple remains visible for repair");
+        Assertions.assertEquals(TargetState.RECYCLED, manager.resolveMappings("B", B, C, List.of(next), targets).get(0).targetState());
     }
 
     @ParameterizedTest
@@ -280,19 +398,24 @@ class ProjectImportMappingManagerH2Test {
 
     private class DatabaseTargetLoader implements ProjectImportMappingTargetLoader {
         private int selectCount;
-        @Override public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo app, List<ImportMappingObjectKey> keys) {
+        @Override public Map<ImportMappingObjectKey, TargetProof> loadTargets(ApplicationInfo app, List<ImportMappingObjectKey> keys, boolean currentRead) {
             selectCount++;
             List<String> conditions = new ArrayList<>(); List<Object> parameters = new ArrayList<>();
-            parameters.add(app.getApplicationId());
             for (ImportMappingObjectKey key : keys) {
                 conditions.add("(object_kind=? AND target_id=?)"); parameters.add(key.kind()); parameters.add(key.indexKey());
             }
             Map<ImportMappingObjectKey, TargetProof> result = new HashMap<>();
-            jdbc.query("SELECT * FROM test_project_object WHERE application_id=? AND (" + String.join(" OR ", conditions) + ")",
+            for (ImportMappingObjectKey key : keys) result.put(key, new TargetProof(app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
+                    key, null, false, false, null, false, true));
+            jdbc.query("SELECT * FROM test_project_object WHERE (" + String.join(" OR ", conditions) + ")"
+                            + (currentRead ? " order by object_kind,target_id for update" : ""),
                     row -> {
                         ImportMappingObjectKey key = new ImportMappingObjectKey(row.getString("object_kind"), row.getString("key_json"));
+                        boolean tombstone = "file-node".equals(key.kind()) && row.getBoolean("deleted");
                         result.put(key, new TargetProof(row.getString("top_unit"), row.getString("application_id"), row.getString("project_identity"),
-                                key, row.getString("content_digest"), row.getBoolean("deleted"), row.getBoolean("share_allowed"), row.getString("source_id")));
+                                key, tombstone ? null : row.getString("content_digest"), row.getBoolean("deleted"), row.getBoolean("share_allowed"), row.getString("source_id"),
+                                !tombstone, app.getTopUnit().equals(row.getString("top_unit")) && app.getApplicationId().equals(row.getString("application_id"))
+                                        && app.getProjectIdentity().equals(row.getString("project_identity"))));
                     }, parameters.toArray());
             return result;
         }

@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.io.IOException;
 import java.sql.SQLException;
 import java.util.*;
 import java.util.function.Consumer;
@@ -211,6 +212,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         if (previous != null) return withOperation(session, previous, user);
         JSONObject plan = frozenStage(session, "design", command); idle(session, user);
         if (!"SOURCE_FROZEN".equals(session.getSessionState())) throw error("stage");
+        source(session);
         OperationBeginResult begin = accept(session, command, "IMPORT_DESIGN", JSONObject.of("designPlan", plan), user);
         return runDesign(appId, begin.operation(), user);
     }
@@ -323,6 +325,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
 
     @Override public JSONObject verify(String appId, String id, JSONObject command, UserInfo user) throws Exception {
         fields(command, Set.of("idempotencyKey")); String key = key(command.get("idempotencyKey")); ApplicationImportSession session = owned(appId, id, user, false); idle(session, user);
+        source(session);
         if (session.getContextJson().getJSONObject("verificationKeys").containsKey(key)) return view(session, user);
         if (!Set.of("WAITING_PUBLICATION", "METADATA_VERIFIED").contains(session.getSessionState())) throw error("stage");
         ApplicationInfo app = authorized(appId, user); JSONArray evidence = new JSONArray(), diagnostics = new JSONArray();
@@ -394,6 +397,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         ApplicationVersionOperation prior = operationFor(session, command, "IMPORT_CONTENT", user);
         if (prior != null) return withOperation(session, prior, user);
         idle(session, user); if (!"METADATA_VERIFIED".equals(session.getSessionState())) throw error("stage");
+        source(session);
         verifyContentEvidence(session, user);
         JSONObject stage = frozenStage(session, "import", command);
         ProjectArchivePackage archive = artifacts.read(stage.getString("artifactKey"), stage.getString("contentDigest"));
@@ -756,7 +760,37 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         ApplicationInfo app = authorized(appId, user); ApplicationImportSession session = lock ? sessions.lock(id) : sessions.getObjectById(id);
         if (session == null || !appId.equals(session.getApplicationId()) || !app.getProjectIdentity().equals(session.getProjectIdentity()) || !app.getTopUnit().equals(session.getTopUnit()) || !user.getUserCode().equals(session.getCreator())) throw error("authorization"); return session;
     }
-    private ProjectArchivePackage source(ApplicationImportSession session) { try { return artifacts.read(session.getArtifactKey(), session.getContentDigest()); } catch (Exception failure) { throw error("review_required"); } }
+    private record SourceRead(ProjectArchivePackage archive, JSONObject diagnostic) {}
+
+    private SourceRead readSource(ApplicationImportSession session) {
+        try {
+            return new SourceRead(artifacts.read(session.getArtifactKey(), session.getContentDigest()), null);
+        } catch (ObjectException failure) {
+            if (failure.getExceptionCode() != ObjectException.DATA_VALIDATE_ERROR) throw failure;
+            String reason = "INVALID";
+            for (String suffix : List.of("missing", "invalid", "conflict", "storage")) {
+                if (Objects.equals(failure.getMessage(), I18nSupport.getMessage("error.project_artifact." + suffix))) {
+                    reason = suffix.toUpperCase(Locale.ROOT);
+                    break;
+                }
+            }
+            return unavailableSource(session, reason, failure.getMessage());
+        } catch (IOException failure) {
+            return unavailableSource(session, "STORAGE", I18nSupport.getMessage("error.project_artifact.storage"));
+        }
+    }
+
+    private static SourceRead unavailableSource(ApplicationImportSession session, String reason, String detail) {
+        return new SourceRead(null, JSONObject.of("severity", "ERROR", "code", "import.session.source_unavailable",
+                "sessionId", session.getSessionId(), "reasonCode", reason,
+                "message", I18nSupport.getMessage("error.project_import_session.source_unavailable", detail)));
+    }
+
+    private ProjectArchivePackage source(ApplicationImportSession session) {
+        SourceRead source = readSource(session);
+        if (source.archive() == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, source.diagnostic().getString("message"));
+        return source.archive();
+    }
     private ProjectArchivePackage selected(ProjectArchivePackage archive, JSONObject selection, UserInfo user) {
         if (selection == null || !selection.keySet().equals(Set.of("mode", "nodeIds", "objectKeys")) || !(selection.get("nodeIds") instanceof JSONArray nodes) || !(selection.get("objectKeys") instanceof JSONArray objects)) throw error("input");
         return snapshots.selectArchive(archive, new ProjectSnapshotRequest("DRAFT".equals(archive.manifest().getString("snapshotType")) ? ProjectSnapshotRequest.SnapshotType.CURRENT : ProjectSnapshotRequest.SnapshotType.RELEASE,
@@ -764,20 +798,35 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
     private JSONObject view(ApplicationImportSession session, UserInfo user) {
         JSONObject context = session.getContextJson(); String state = session.getSessionState(); String operationId = context.getString("activeOperationId"); JSONObject operation = null;
-        JSONObject frozenSource = ProjectExchangeManagerImpl.preview(source(session));
         if (operationId != null) { operation = operations.getOperation(session.getApplicationId(), operationId, user); if ("IMPORT_CONTENT".equals(context.getString("activeStage")) && "SUCCEEDED".equals(operation.getString("state"))) state = "COMPLETED"; }
+        SourceRead source = readSource(session);
+        JSONObject frozenSource = source.archive() == null ? null : ProjectExchangeManagerImpl.preview(source.archive());
+        JSONArray diagnostics = new JSONArray();
+        if (context.getJSONArray("diagnostics") != null) diagnostics.addAll(context.getJSONArray("diagnostics"));
         JSONObject result = JSONObject.of("sessionId", session.getSessionId(), "state", state, "sessionRevision", session.getSessionRevision().toString(), "contentDigest", session.getContentDigest(),
-                "source", frozenSource, "selection", context.get("selection"), "targetDirectoryId", context.get("targetDirectoryId"),
-                "databaseCount", frozenSource.getIntValue("databaseCount"), "usedDatabaseCount", context.getIntValue("usedDatabaseCount"),
-                "databaseMappings", context.get("databaseMappings"), "designs", context.get("designs"), "designDocuments", publicDocuments(context.getJSONArray("designDocuments")), "diagnostics", context.get("diagnostics"), "verification", context.get("verification"),
+                "sourceAvailable", source.archive() != null, "source", frozenSource, "selection", context.get("selection"), "targetDirectoryId", context.get("targetDirectoryId"),
+                "databaseCount", frozenSource == null ? null : frozenSource.getIntValue("databaseCount"), "usedDatabaseCount", context.getIntValue("usedDatabaseCount"),
+                "databaseMappings", context.get("databaseMappings"), "designs", context.get("designs"), "designDocuments", publicDocuments(context.getJSONArray("designDocuments")), "diagnostics", diagnostics, "verification", context.get("verification"),
                 "abandonmentVerified", context.getBooleanValue("abandonmentVerified"), "abandonedOperationId", context.get("abandonedOperationId"),
                 "createTime", session.getCreateTime(), "lastUpdateTime", session.getLastUpdateTime(), "nextActions", switch (state) { case "SOURCE_FROZEN" -> List.of("design-plan", "replan", "abandon"); case "WAITING_PUBLICATION" -> List.of("publish-table", "sync-metadata", "verify", "reverify", "abandon"); case "METADATA_VERIFIED" -> List.of("import-plan", "replan", "reverify", "abandon"); default -> List.of(); });
+        ApplicationVersionOperation original = null;
         if (operation != null) {
             result.put("operation", operation);
             if (!"ABANDONED".equals(state) && !"SUCCEEDED".equals(operation.getString("state"))) {
-                ApplicationVersionOperation original = operations.getInternal(session.getApplicationId(), operationId, user);
+                original = operations.getInternal(session.getApplicationId(), operationId, user);
                 result.put("nextActions", abandonable(original) ? List.of("query-operation", "retry-operation", "abandon") : List.of("query-operation", "retry-operation"));
             }
+        }
+        if (source.archive() == null) {
+            List<String> actions = new ArrayList<>(List.of("restore-source", "create-session"));
+            if (operation != null) actions.add("query-operation");
+            if (!Set.of("COMPLETED", "ABANDONED").contains(state)) {
+                if (operation != null && operation.getBooleanValue("canRetry")) actions.add("retry-operation");
+                if (operation == null || "SUCCEEDED".equals(operation.getString("state")) || original != null && abandonable(original)) actions.add("abandon");
+            }
+            source.diagnostic().put("resolutionActions", actions);
+            diagnostics.add(source.diagnostic());
+            result.put("nextActions", actions);
         }
         return result;
     }

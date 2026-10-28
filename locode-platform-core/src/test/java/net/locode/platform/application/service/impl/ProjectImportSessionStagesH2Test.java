@@ -12,6 +12,7 @@ import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.service.*;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.service.MetaDataManager;
 import org.junit.jupiter.api.Assertions;
@@ -24,6 +25,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +37,118 @@ import java.util.concurrent.TimeoutException;
 /** Real platform transactions, durable source ZIP, session CAS, write gate and operation journal. */
 class ProjectImportSessionStagesH2Test {
     @TempDir Path storage;
+
+    @Test
+    void missingHistoricalSourcesDoNotHideCompletedAbandonedOrNewSessions() throws Exception {
+        Environment env = new Environment(storage); env.wireImport();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject first = env.manager.create("app", env.create("completed-source"), env.base.user); String completedId = first.getString("sessionId");
+            JSONObject design = env.manager.designPlan("app", completedId, env.designPlan(first), env.base.user);
+            env.manager.design("app", completedId, env.write(design, "completed-design"), env.base.user);
+            JSONObject plan = env.manager.importPlan("app", completedId, contentPlan(), env.base.user);
+            JSONObject receipt = env.manager.execute("app", completedId, env.write(plan, "completed-content"), env.base.user);
+            String operationId = receipt.getJSONObject("operation").getString("operationId");
+            JSONObject abandoned = env.manager.create("app", env.create("abandoned-source"), env.base.user); String abandonedId = abandoned.getString("sessionId");
+            env.manager.abandon("app", abandonedId, JSONObject.of("expectedSessionRevision", abandoned.getString("sessionRevision")), env.base.user);
+            Files.delete(sourcePath(env, completedId)); Files.delete(sourcePath(env, abandonedId));
+            JSONObject current = env.manager.create("app", env.create("current-source"), env.base.user);
+            JSONArray listed = env.manager.list("app", null, env.base.user); Assertions.assertEquals(3, listed.size());
+            Map<String, JSONObject> rows = new java.util.HashMap<>();
+            for (Object item : listed) { JSONObject row = (JSONObject) item; rows.put(row.getString("sessionId"), row); }
+            JSONObject completed = rows.get(completedId), stopped = rows.get(abandonedId);
+            Assertions.assertEquals("COMPLETED", completed.getString("state"));
+            Assertions.assertEquals(operationId, completed.getJSONObject("operation").getString("operationId"));
+            Assertions.assertEquals("SUCCEEDED", completed.getJSONObject("operation").getString("state"));
+            Assertions.assertEquals("ABANDONED", stopped.getString("state"));
+            for (JSONObject historical : List.of(completed, stopped)) {
+                Assertions.assertFalse(historical.getBooleanValue("sourceAvailable")); Assertions.assertNull(historical.get("source")); Assertions.assertNull(historical.get("databaseCount"));
+                Assertions.assertEquals("import.session.source_unavailable", historical.getJSONArray("diagnostics").getJSONObject(0).getString("code"));
+                Assertions.assertEquals("MISSING", historical.getJSONArray("diagnostics").getJSONObject(0).getString("reasonCode"));
+                Assertions.assertFalse(historical.getJSONArray("nextActions").contains("abandon"));
+            }
+            Assertions.assertTrue(rows.get(current.getString("sessionId")).getBooleanValue("sourceAvailable"));
+            Assertions.assertNotNull(rows.get(current.getString("sessionId")).getJSONObject("source"));
+            Assertions.assertEquals("METADATA_VERIFIED", env.sessions.getObjectById(completedId).getSessionState(), "Read views must not rewrite durable facts");
+            Assertions.assertEquals(2, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    @Test
+    void missingSourceRejectsFrozenDesignWithoutAcceptingAnOperationAndStillAllowsExplicitAbandon() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject session = env.manager.create("app", env.create("lost-design-source"), env.base.user); String id = session.getString("sessionId");
+            JSONObject plan = env.manager.designPlan("app", id, env.designPlan(session), env.base.user);
+            String revision = env.sessions.getObjectById(id).getSessionRevision().toString(); Files.delete(sourcePath(env, id));
+            ObjectException failure = Assertions.assertThrows(ObjectException.class, () -> env.manager.design("app", id, env.write(plan, "missing-source-design"), env.base.user));
+            Assertions.assertEquals(I18nSupport.getMessage("error.project_import_session.source_unavailable", I18nSupport.getMessage("error.project_artifact.missing")), failure.getMessage());
+            JSONObject unavailable = env.manager.get("app", id, env.base.user);
+            Assertions.assertTrue(unavailable.getJSONArray("nextActions").contains("abandon"));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.designPlan("app", id, env.designPlan(unavailable), env.base.user));
+            Assertions.assertEquals(revision, env.sessions.getObjectById(id).getSessionRevision().toString());
+            Assertions.assertEquals(0, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Assertions.assertEquals("ABANDONED", env.manager.abandon("app", id, JSONObject.of("expectedSessionRevision", revision), env.base.user).getString("state"));
+            env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    @Test
+    void missingSourceRejectsSchemaVerificationAndContentImportDespiteAnExistingFrozenContentPlan() throws Exception {
+        Environment env = new Environment(storage); env.wireImport();
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject session = env.manager.create("app", env.create("lost-content-source"), env.base.user); String id = session.getString("sessionId");
+            JSONObject design = env.manager.designPlan("app", id, env.designPlan(session), env.base.user);
+            JSONObject prepared = env.manager.design("app", id, env.write(design, "prepared-design"), env.base.user);
+            String operationId = prepared.getJSONObject("operation").getString("operationId");
+            JSONObject plan = env.manager.importPlan("app", id, contentPlan(), env.base.user);
+            String revision = env.sessions.getObjectById(id).getSessionRevision().toString(); Files.delete(sourcePath(env, id));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.verify("app", id, JSONObject.of("idempotencyKey", "missing-source-verify"), env.base.user));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.importPlan("app", id, contentPlan(), env.base.user));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.execute("app", id, env.write(plan, "missing-source-content"), env.base.user));
+            Assertions.assertEquals(revision, env.sessions.getObjectById(id).getSessionRevision().toString());
+            Assertions.assertEquals(1, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Assertions.assertEquals("ABANDONED", env.manager.abandon("app", id, JSONObject.of("expectedSessionRevision", revision), env.base.user).getString("state"));
+            ObjectException operationFailure = new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Original operation cannot be checked");
+            Mockito.doThrow(operationFailure).when(env.operations).getOperation("app", operationId, env.base.user);
+            Assertions.assertSame(operationFailure, Assertions.assertThrows(ObjectException.class, () -> env.manager.get("app", id, env.base.user)), "Operation failures must not be downgraded into a source diagnostic");
+            env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    @Test
+    void invalidSourceIsDiagnosedButArtifactPermissionAndProgrammingFailuresStillPropagate() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject session = env.manager.create("app", env.create("invalid-source"), env.base.user); String id = session.getString("sessionId");
+            Files.write(sourcePath(env, id), new byte[]{1, 2, 3});
+            JSONObject invalid = env.manager.list("app", null, env.base.user).getJSONObject(0);
+            Assertions.assertFalse(invalid.getBooleanValue("sourceAvailable"));
+            Assertions.assertEquals("INVALID", invalid.getJSONArray("diagnostics").getJSONObject(0).getString("reasonCode"));
+            ProjectVersionArtifactManager artifacts = Mockito.mock(ProjectVersionArtifactManager.class);
+            ReflectionTestUtils.setField(env.manager, "artifacts", artifacts);
+            ObjectException forbidden = new ObjectException(403, "Forbidden");
+            Mockito.doThrow(forbidden).when(artifacts).read(Mockito.anyString(), Mockito.anyString());
+            Assertions.assertSame(forbidden, Assertions.assertThrows(ObjectException.class, () -> env.manager.get("app", id, env.base.user)));
+            IllegalStateException bug = new IllegalStateException("Unexpected artifact implementation failure");
+            Mockito.doThrow(bug).when(artifacts).read(Mockito.anyString(), Mockito.anyString());
+            Assertions.assertSame(bug, Assertions.assertThrows(IllegalStateException.class, () -> env.manager.get("app", id, env.base.user)));
+            ProjectArchivePackage original = env.exchange.uploadedArchive("app", "upload", env.base.user);
+            Map<String, byte[]> brokenPreview = new java.util.HashMap<>(original.files());
+            brokenPreview.put(".locode/workspace-nodes.json", new byte[]{123});
+            Mockito.doReturn(new ProjectArchivePackage(original.manifest(), brokenPreview)).when(artifacts).read(Mockito.anyString(), Mockito.anyString());
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.get("app", id, env.base.user), "Preview validation failures remain outside the artifact read catch");
+            env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
+        }
+    }
+
+    private Path sourcePath(Environment env, String id) {
+        return storage.resolve("project-version-artifacts").resolve(env.sessions.getObjectById(id).getArtifactKey());
+    }
+
+    private static JSONObject contentPlan() {
+        return JSONObject.of("moduleBindings", new JSONArray(), "resourceBindings", new JSONArray(), "confirmedUpdateKeys", new JSONArray(), "expectedRevision", "3", "expectedGeneration", "7");
+    }
 
     @Test
     void completeNoTableSessionUsesTheExistingFrozenImportAndReturnsOnlyOriginalReceiptOnReplay() throws Exception {
@@ -141,10 +255,16 @@ class ProjectImportSessionStagesH2Test {
                 Assertions.assertEquals(1, env.sessions.advance(row, row.getSessionRevision())); return accepted.operation().getOperationId();
             });
             env.base.jdbc.update("update F_APPLICATION_VERSION_OPERATION set OPERATION_STATE='NEEDS_REVIEW' where OPERATION_ID=?", operationId);
+            Path originalSource = sourcePath(env, first.getString("sessionId")); byte[] frozenBytes = Files.readAllBytes(originalSource); Files.delete(originalSource);
             JSONObject pending = env.manager.get("app", first.getString("sessionId"), env.base.user);
+            Assertions.assertFalse(pending.getBooleanValue("sourceAvailable"));
+            Assertions.assertTrue(pending.getJSONArray("nextActions").contains("query-operation"));
+            Assertions.assertFalse(pending.getJSONArray("nextActions").contains("abandon"));
+            Assertions.assertEquals(2, env.manager.list("app", null, env.base.user).size());
             Assertions.assertThrows(ObjectException.class, () -> env.manager.abandon("app", first.getString("sessionId"), JSONObject.of("expectedSessionRevision", pending.getString("sessionRevision")), env.base.user));
             Assertions.assertThrows(ObjectException.class, () -> env.manager.design("app", second.getString("sessionId"), env.write(secondPlan, "new-key-bypass"), env.base.user));
             Assertions.assertEquals(1, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
+            Files.write(originalSource, frozenBytes);
             JSONObject recovered = env.manager.retryDesign("app", operationId, env.base.user);
             Assertions.assertEquals("SUCCEEDED", recovered.getJSONObject("operation").getString("state"));
             Assertions.assertEquals("SOURCE_FROZEN", env.manager.get("app", second.getString("sessionId"), env.base.user).getString("state"));
@@ -187,7 +307,7 @@ class ProjectImportSessionStagesH2Test {
             ProjectImportMappingManager mappings = Mockito.mock(ProjectImportMappingManager.class); ProjectImportNativeTargetLoader targets = Mockito.mock(ProjectImportNativeTargetLoader.class);
             ProjectImportBindingVerifier verifier = Mockito.mock(ProjectImportBindingVerifier.class);
             Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenReturn(Map.of());
-            Mockito.when(verifier.lockForImport(Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenReturn(verifier);
+            Mockito.when(verifier.lockForImport(Mockito.any(), Mockito.anyList(), Mockito.anyList(), Mockito.anyList())).thenReturn(verifier);
             ProjectImportReferenceManagerImpl references = new ProjectImportReferenceManagerImpl(); ReflectionTestUtils.setField(references, "applicationInfoDao", base.applications);
             ProjectImportPlanManagerImpl plans = new ProjectImportPlanManagerImpl(); ReflectionTestUtils.setField(plans, "applications", base.applications);
             ReflectionTestUtils.setField(plans, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(plans, "mappings", mappings);

@@ -46,7 +46,14 @@ export const createFlowProps: ContractProps = [
   propEntry('globalVariables', mapTableProp('流程全局变量', '变量名', '变量值')),
   propEntry('workTeam', mapTableProp('办件角色人员', '角色代码', '人员代码')),
   propEntry('flowOrganize', mapTableProp('流程机构角色', '角色代码', '机构代码')),
-  propEntry('optParams', mapTableProp('其他操作参数', '参数名', '参数值')),
+  propEntry(
+    'optParams',
+    mapTableProp(
+      '其他操作参数；flowVersion 可选，省略或 null 使用最新正式版本，正数指定正式版本；支持 moduleId、timeLimitStr、skipFirstNode 等',
+      '参数名',
+      '参数值',
+    ),
+  ),
 ];
 
 export const createFlowContract: GatewayNodeContract = {
@@ -56,7 +63,7 @@ export const createFlowContract: GatewayNodeContract = {
   category: 'gateway-workflow',
   icon: 'Plus',
   color: '#3b82f6',
-  description: '创建新流程实例',
+  description: '创建新流程实例，默认使用最新正式版本，可通过 optParams.flowVersion 指定正式版本',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: createFlowProps,
   ports: {

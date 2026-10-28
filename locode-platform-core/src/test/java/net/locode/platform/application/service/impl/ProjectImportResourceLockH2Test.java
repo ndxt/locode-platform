@@ -51,7 +51,7 @@ class ProjectImportResourceLockH2Test {
         List<Future<Integer>> updates = new ArrayList<>(); CountDownLatch attempted = new CountDownLatch(3);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             environment.transaction.executeWithoutResult(status -> environment.gate.execute("B", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
-                ProjectImportBindingVerifier current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings);
+                ProjectImportBindingVerifier current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings, List.of());
                 for (String sql : List.of("update F_APPLICATION_RESOURCES set ASSOCIATION_TYPE='R' where APPLICATION_ID='B' and RESOURCE_ID='target-db'",
                         "update F_DATA_SERVICE set SERVICE_TYPE='R' where SERVICE_ID='target-db'",
                         "update F_DATA_DICTIONARY set DATA_VALUE='changed' where CATALOG_CODE='target-cat' and DATA_CODE='one'")) {
@@ -80,7 +80,7 @@ class ProjectImportResourceLockH2Test {
         Environment environment = new Environment(); environment.jdbc.update("update F_APPLICATION_RESOURCES set TOP_UNIT='foreign' where APPLICATION_ID='B'");
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Assertions.assertThrows(ObjectException.class, () -> environment.transaction.execute(status -> environment.gate.execute("B", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
-                ProjectImportBindingVerifier current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings);
+                ProjectImportBindingVerifier current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings, List.of());
                 environment.jdbc.update("insert into TEST_IMPORT_WRITE values ('domain-change')"); environment.gate.markChanged("B");
                 var proof = current.proveBindings(environment.application(), environment.user, environment.definitions, environment.bindings).get(environment.bindings.get(0).source());
                 Assertions.assertFalse(proof.authorized());
@@ -95,12 +95,12 @@ class ProjectImportResourceLockH2Test {
     @Test
     void mandatoryVersionScopeAndExactFrozenEvidencePreventReusingAnUnlockedProof() {
         Environment environment = new Environment(); AtomicReference<ProjectImportBindingVerifier> retained = new AtomicReference<>();
-        Assertions.assertThrows(IllegalTransactionStateException.class, () -> environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings));
+        Assertions.assertThrows(IllegalTransactionStateException.class, () -> environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings, List.of()));
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             Assertions.assertThrows(ObjectException.class, () -> environment.transaction.execute(status -> environment.gate.execute("B", "7", environment.user, ProjectWriteGateManager.WriteMode.CONTENT,
-                    () -> environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings))));
+                    () -> environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings, List.of()))));
             environment.transaction.executeWithoutResult(status -> environment.gate.execute("B", "7", environment.user, ProjectWriteGateManager.WriteMode.VERSION, () -> {
-                var current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings); retained.set(current);
+                var current = environment.verifier.lockForImport(environment.application(), environment.definitions, environment.bindings, List.of()); retained.set(current);
                 Assertions.assertThrows(ObjectException.class, () -> current.proveBindings(environment.application(), environment.user, List.of(), environment.bindings));
                 Assertions.assertThrows(ObjectException.class, () -> current.proveBindings(environment.application(), environment.user, environment.definitions, List.of())); return null;
             }));
@@ -138,7 +138,7 @@ class ProjectImportResourceLockH2Test {
             ProjectWriteGateManagerImpl gateImpl = new ProjectWriteGateManagerImpl(); ReflectionTestUtils.setField(gateImpl, "applicationInfoDao", applications); gate = proxy(gateImpl, ProjectWriteGateManager.class);
             ProjectImportBindingVerifierImpl implementation = new ProjectImportBindingVerifierImpl(); ReflectionTestUtils.setField(implementation, "applications", applications); ReflectionTestUtils.setField(implementation, "writeGate", gate);
             ProjectImportNativeTargetLoader nativeTargets = new ProjectImportNativeTargetLoader(); ReflectionTestUtils.setField(nativeTargets, "applications", applications);
-            ReflectionTestUtils.setField(implementation, "nativeTargets", nativeTargets); ReflectionTestUtils.setField(implementation, "nativeReceipts", new ProjectImportNativeReceiptVerifier());
+            ReflectionTestUtils.setField(implementation, "nativeTargets", nativeTargets);
             inject(implementation, "resources", new ApplicationResourcesDao()); inject(implementation, "services", new DataServiceDao());
             inject(implementation, "catalogs", new DataCatalogDao()); inject(implementation, "dictionaries", new DataDictionaryDao()); verifier = proxy(implementation, ProjectImportBindingVerifier.class);
         }
@@ -157,5 +157,5 @@ class ProjectImportResourceLockH2Test {
             jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
         }
     }
-    private static Binding binding(String kind, String field, String from, String to) { return new Binding(TypedKey.of(kind, JSONObject.of(field, from)), TypedKey.of(kind, JSONObject.of(field, to)), "RESOURCE", "R", "a".repeat(64), Map.of()); }
+    private static Binding binding(String kind, String field, String from, String to) { return new Binding(TypedKey.of(kind, JSONObject.of(field, from)), TypedKey.of(kind, JSONObject.of(field, to)), "RESOURCE", "R", "a".repeat(64)); }
 }

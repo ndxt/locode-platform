@@ -108,7 +108,7 @@ index. These are reminders: their level and count never reject staging, committi
 Publication keeps its reviewed native digest, identity and independent operation status checks;
 it does not scan cross-file references or run a second definition checker.
 
-Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
+Locode MCP exposes live Locode backend context, artifact IO and ontology-based draft generation to
 external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
@@ -488,9 +488,10 @@ Then check Chrome DevTools Console for `[LocodeSyncedVfs]` messages.
 
 ## Ontology discovery options
 
-`ontology_schema` returns the canonical JSON Schema used by backend validation, so generators and
-offline validators do not need a copied contract. The other ontology tools consume a published
-definition or diagnose a module draft.
+`ontology_schema` returns the shared authoring schema as guidance. Ontology documents are auxiliary
+structured requirements and bookkeeping: saving, importing and generating do not require complete
+business references or an approved design review. The other tools read authorized auxiliary facts
+or module drafts; ordinary artifact formats and native project permissions remain enforced.
 
 Call `ontology_scope` with a module ID to discover the latest published storage `ontologyId`,
 semantic ID, ontology version, and aggregate source dependency hash. The embedded Preview runtime
@@ -499,15 +500,19 @@ uses the module from the current route when it is available; external MCP caller
 The published ontology summary accepts optional `keyword` and `limit` (1–200, default 50).
 Search includes business descriptions and related discoverable actions. Neighborhood accepts
 `depth` (1–2, default 1) and `limit` (1–200, default 50). Context responses retain `ontologyId`,
-ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain caller-filtered. These tools read definitions, not business
+ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain project/module-authorized. These tools read definitions, not business
 instances, and do not confirm inferred models or execute business actions.
 
 `ontology_query_draft` generates the existing owner/time-bounded SQL fragment or complete GET
-Gateway draft from the approved object model. Pass `moduleId` and `options`; omit `candidateIds`
+Gateway draft from the auxiliary object model. Pass `moduleId` and `options`; omit `candidateIds`
 (including an empty array). Queries do not consume action/lifecycle candidates. Both external MCP
 and embedded Agent calls reject that obsolete parameter before backend access. Approval and
-transition generation still support explicit accepted candidates. Query generation retains the
-two context reads, approval/revision checks, and returned design evidence.
+transition generation support explicitly selected candidates regardless of review status. Candidate
+identity, scoped reads and frozen revision/hash evidence remain required; generation preserves the
+actual status and reports that business confirmation is still needed. No candidate is auto-accepted.
+All three generation tools compare native scope, complete source documents, definition, revisions
+and content hash across two context reads. They return non-runnable drafts without a design-review
+prerequisite or a designReviewId receipt. Normal artifact staging/publication checks still apply.
 
 ## Workspace and module ownership
 

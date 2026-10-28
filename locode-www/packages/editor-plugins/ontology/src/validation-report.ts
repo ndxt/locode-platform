@@ -153,9 +153,6 @@ export class OntologyValidationController {
     }
     const stamp = inputStamp(input);
     this.input = input;
-    const definition = definitionOf(input.content);
-    if (record(definition?.scope) && typeof definition.scope.moduleId === 'string')
-      this.moduleId = definition.scope.moduleId;
     if (stamp === this.state.stamp) return;
     this.sequence++;
     this.inFlight = undefined;

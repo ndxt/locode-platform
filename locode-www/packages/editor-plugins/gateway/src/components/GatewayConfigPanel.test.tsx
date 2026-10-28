@@ -1275,7 +1275,7 @@ describe('GatewayConfigPanel', () => {
             return {
               options: [
                 { value: '27c775ee132c', label: '请假审批流程' },
-                { value: 'abcdef123456', label: '报销流程' },
+                { value: 'abcdef123456', label: '报销流程', flowVersion: 1 },
               ],
             };
           }
@@ -1315,6 +1315,8 @@ describe('GatewayConfigPanel', () => {
         flowCode: 'abcdef123456',
       }),
     );
+    expect(onUpdateConfig.mock.calls[0]?.[1]).not.toHaveProperty('flowVersion');
+    expect(onUpdateConfig.mock.calls[0]?.[1]).not.toHaveProperty('optParams.flowVersion');
   });
 
   it('createFlow 模块切换重新加载流程选项，保留当前流程编码', async () => {
