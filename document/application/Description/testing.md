@@ -137,3 +137,30 @@ Maven复现：仓库根运行 `mvn -pl locode-platform-core -am test '-DskipTest
 归档Schema原字节不变，原classpath位置不变；此前Java归档63项通过，另一个符号链接用例缺Windows权限。S01脚本89断言、DDL约束脚本23断言、请假prepare8项通过。准备夹具artifactDocumentsReady/runnable仍false，不能拿准备验证当业务可运行。
 
 校验脚本位于 `core/src/test/scripts/project-version`，输入位于 `core/src/test/resources/project-version-v2`。运行真实Git/恢复/导入须使用独立目标与新授权，不重放 [backlog](../backlog.md) 中原成功/未知操作。
+
+## 旧编译问题记录模块退役（2026-10-28）
+
+旧实体、DAO、服务接口/实现与 REST Controller 全部删除；中英文专用错误键、bootstrap
+和测试 schema 建表段、旧说明及产品 ER 示例中的表/节点/关联一并清理。示例 JSON
+可解析，表数从 60 变为 59，其余表身份保留。显式控制库清理脚本见
+[20261028_remove_compile_problems.sql](../../../locode-background-apis/deploy/sql/20261028_remove_compile_problems.sql)。
+
+专门核查现代前端 apps/packages/vendor 的 3361 个非依赖/构建文件：旧路径、类型、
+服务方法、URL 拼接、客户端封装和 Bridge/MCP 均未发现调用。控制库已保存页面、接口、
+流程和文档的 100 个文本字段中也未检出旧接口/表名引用；此检查不代表仓库外脚本的
+调用审计。现有文件诊断、AI 按路径读取和 `/pm/issues` 反馈继续使用独立链路。
+
+标准 JDK 17 下完成 core/reactor **clean install** 及后台 **clean package**，两次均显式
+`-DskipTests=false`：反馈 Controller/Manager/DAO/H2 五类共 28 项、完整 Spring 上下文
+2 项通过，无失败或跳过。前端 reader/hook/AppShell 三文件共 28 项通过。干净构建后
+检查 core JAR 和后台内嵌 core JAR，均没有五个旧类，打包的 bootstrap 也没有旧表定义。
+
+实际数据库操作仅针对当前后台已核实连接的控制库 `locodetest`：旧表 0 行，未发现
+外键、视图、触发器、存储程序或事件依赖。后台换用新 JAR 后执行清理脚本，回读该表
+不存在；未删除业务记录或修改项目工件。新后台 OpenAPI 564 条路径中无旧编译问题
+路由，现用反馈路由仍存在；后台及 5173 前端代理的 loginConfig 均 code 0。
+
+本机证据位于 `%TEMP%/locode-retire-compile-20261028/`：`precheck.json`、
+`drop-result.json`、`verification.json`（新连接回读）、`removed-table-definition.sql`（空表结构备份）及后台日志；测试日志为
+同级 TEMP 的 `locode-retire-compile-core.log`、`locode-retire-compile-backend.log`、
+`locode-retire-compile-frontend.log`。没有执行仓库外数据库清理。

@@ -121,22 +121,6 @@ CREATE TABLE `f_application_version` (
 ) ;
 
 
--- locodetest.f_compile_problems definition
-
-CREATE TABLE `f_compile_problems` (
-                                      `problem_id` varchar(64) NOT NULL COMMENT '主键',
-                                      `problem_type` varchar(1) NOT NULL COMMENT '关联表类型 1：工作流 2：页面设计 3：api网关',
-                                      `relation_id` varchar(32) NOT NULL COMMENT '关联表(对象)id',
-                                      `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-                                      `problem_level` varchar(32) DEFAULT NULL COMMENT '问题等级',
-                                      `problem_location` varchar(200) NOT NULL COMMENT '问题定位',
-                                      `problem_content` varchar(500) NOT NULL COMMENT '问题描述',
-                                      `problem_state` varchar(1) DEFAULT NULL COMMENT '问题状态',
-                                      `check_time` datetime DEFAULT NULL COMMENT '检查时间',
-                                      PRIMARY KEY (`problem_id`)
-) ;
-
-
 -- locodetest.f_data_catalog definition
 
 CREATE TABLE `f_data_catalog` (

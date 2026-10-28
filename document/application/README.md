@@ -9,7 +9,7 @@
 | 版本与导入导出整改 | [现行差异对照与整改方案](Description/version-exchange-remediation-plan.md) |
 | 导入阻塞逐项评审 | [全路径原因、已确认处理出口](Description/import-blockers-review.md)（2026-10-28，整改已部署，本次全量验收通过） |
 | 对象交换与来源 | [workspace交换](Description/workspace-exchange.md) |
-| 日志与问题反馈 | [业务日志](Description/business-logs.md)、[issues](Description/issues.md) |
+| 日志、文件诊断与问题反馈 | [业务日志](Description/business-logs.md)、[文件诊断与反馈边界](Description/contracts.md#6-文件诊断与项目问题反馈)、[issues](Description/issues.md) |
 | 开发/操作/验证 | [开发](Description/development.md)、[操作](Description/operations.md)、[测试](Description/testing.md)、[遗留](backlog.md) |
 
 后台源码位于 `core/application` 与 `core/pm`，IDE原生工作台位于 `editor-plugins/app-settings`。平台服务部署归 [operations](../operations/README.md)，四类工件执行语义归各领域。
