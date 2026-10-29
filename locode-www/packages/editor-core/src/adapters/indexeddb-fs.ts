@@ -159,6 +159,8 @@ const OUTBOX_STORE = 'fs_outbox';
 const CONFLICT_STORE = 'fs_conflicts';
 const WORKSPACE_META_STORE = 'fs_workspace_meta';
 const SEARCH_INDEX_STORE = 'fs_search_index';
+const RECOVERY_BACKUP_KEY_PREFIX = 'workspace-sync:recovery-backup:';
+const MAX_RECOVERY_BACKUPS = 3;
 const LEGACY_SCOPE_OWNER_PREFIX = 'shenbi-vfs-legacy-owner:';
 const LEGACY_SCOPE_MIGRATION_META_KEY = 'legacy-scope-migration:v1';
 const SCOPE_IDENTITY_META_KEY = 'workspace-scope-identity:v1';
@@ -397,12 +399,54 @@ function tx<T>(
   });
 }
 
-function getAll<T>(store: IDBObjectStore): Promise<T[]> {
+function getAll<T>(store: IDBObjectStore, range?: IDBKeyRange): Promise<T[]> {
   return new Promise((resolve, reject) => {
-    const request = store.getAll();
+    const request = store.getAll(range);
     request.onsuccess = () => resolve(request.result as T[]);
     request.onerror = () => reject(request.error);
   });
+}
+
+function getRecoveryBackupRecords(store: IDBObjectStore): Promise<WorkspaceMetaRecord[]> {
+  return getAll(
+    store,
+    IDBKeyRange.bound(RECOVERY_BACKUP_KEY_PREFIX, `${RECOVERY_BACKUP_KEY_PREFIX}\uffff`),
+  );
+}
+
+function retainLatestRecoveryBackups(
+  store: IDBObjectStore,
+  records: WorkspaceMetaRecord[],
+): WorkspaceSyncRecoveryBackup[] {
+  const backups = records
+    .filter((record) => record.key.startsWith(RECOVERY_BACKUP_KEY_PREFIX))
+    .sort((a, b) => {
+      const timeDifference =
+        (b.value as WorkspaceSyncRecoveryBackup).createdAt -
+        (a.value as WorkspaceSyncRecoveryBackup).createdAt;
+      return timeDifference || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+    });
+  for (const record of backups.slice(MAX_RECOVERY_BACKUPS)) store.delete(record.key);
+  return backups
+    .slice(0, MAX_RECOVERY_BACKUPS)
+    .map((record) => record.value as WorkspaceSyncRecoveryBackup);
+}
+
+function putRecoveryBackup(
+  store: IDBObjectStore,
+  backup: WorkspaceSyncRecoveryBackup,
+  records: WorkspaceMetaRecord[],
+): void {
+  const record = {
+    key: `${RECOVERY_BACKUP_KEY_PREFIX}${backup.id}`,
+    value: backup,
+    updatedAt: Date.now(),
+  };
+  store.put(record);
+  retainLatestRecoveryBackups(store, [
+    ...records.filter((existing) => existing.key !== record.key),
+    record,
+  ]);
 }
 
 function waitForTransaction(transaction: IDBTransaction, message: string): Promise<void> {
@@ -1660,15 +1704,17 @@ export class IndexedDBFileSystemAdapter
 
   async readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent> {
     const db = await this.getDB(projectId);
-    const [node, contentRow, state] = await tx<
+    const [node, contentRow, state, normalization, base] = await tx<
       [
         FSNodeMetadata | undefined,
         { fileId: string; content: FileContent; updatedAt: number } | undefined,
         WorkspaceFileSyncState | undefined,
+        WorkspaceMetaRecord | undefined,
+        WorkspaceMetaRecord | undefined,
       ]
     >(
       db,
-      ['fs_nodes', 'fs_content', SYNC_STATE_STORE],
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, WORKSPACE_META_STORE],
       'readonly',
       async (transaction) =>
         await Promise.all([
@@ -1678,6 +1724,14 @@ export class IndexedDBFileSystemAdapter
             fileId,
           ),
           getByKey<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE), fileId),
+          getByKey<WorkspaceMetaRecord>(
+            transaction.objectStore(WORKSPACE_META_STORE),
+            `workspace-sync:normalization:${fileId}`,
+          ),
+          getByKey<WorkspaceMetaRecord>(
+            transaction.objectStore(WORKSPACE_META_STORE),
+            `workspace-sync:base:${fileId}`,
+          ),
         ]),
     );
     if (!node || node.type !== 'file') {
@@ -1694,6 +1748,19 @@ export class IndexedDBFileSystemAdapter
           code: 'FILE_CONTENT_MISSING',
         },
       );
+    const confirmation = normalization?.value;
+    const acknowledgedNormalization =
+      isPlainRecord(confirmation) &&
+      state &&
+      confirmation.docType === state.docType &&
+      confirmation.remoteId === state.remoteId &&
+      confirmation.localRevision === state.localRevision &&
+      confirmation.remoteNodeRevision === state.remoteNodeRevision &&
+      confirmation.remoteContentRevision === state.remoteContentRevision &&
+      confirmation.submittedContent !== undefined &&
+      JSON.stringify(base?.value) === JSON.stringify(contentRow.content)
+        ? { submittedContent: confirmation.submittedContent as FileContent }
+        : undefined;
     return {
       // Bind identity and remote versions to the same transaction as the content.
       node: {
@@ -1710,6 +1777,7 @@ export class IndexedDBFileSystemAdapter
       },
       content: contentRow.content,
       localRevision: state?.localRevision ?? node.updatedAt,
+      ...(acknowledgedNormalization ? { acknowledgedNormalization } : {}),
     };
   }
 
@@ -2130,6 +2198,9 @@ export class IndexedDBFileSystemAdapter
         value: content,
         updatedAt: now,
       });
+      transaction
+        .objectStore(WORKSPACE_META_STORE)
+        .delete(`workspace-sync:normalization:${fileId}`);
       if (replacement.repairMarker)
         transaction.objectStore(WORKSPACE_META_STORE).put(replacement.repairMarker);
       await completed;
@@ -2488,6 +2559,7 @@ export class IndexedDBFileSystemAdapter
     for (const fileId of [...removedFileIds, ...invalidatedContentFileIds]) {
       contentStore.delete(fileId);
       searchStore.delete(fileId);
+      metaStore.delete(`workspace-sync:normalization:${fileId}`);
     }
     if (
       mode === 'replace' &&
@@ -2798,16 +2870,23 @@ export class IndexedDBFileSystemAdapter
 
   async listSyncRecoveryBackups(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]> {
     const db = await this.getDB(projectId);
-    const records = await tx<WorkspaceMetaRecord[]>(
-      db,
-      WORKSPACE_META_STORE,
-      'readonly',
-      (transaction) => getAll(transaction.objectStore(WORKSPACE_META_STORE)),
-    );
-    return records
-      .filter((record) => record.key.startsWith('workspace-sync:recovery-backup:'))
-      .map((record) => record.value as WorkspaceSyncRecoveryBackup)
-      .sort((a, b) => b.createdAt - a.createdAt);
+    const transaction = db.transaction(WORKSPACE_META_STORE, 'readwrite');
+    const completed = waitForTransaction(transaction, '读取本地恢复备份失败');
+    void completed.catch(() => undefined);
+    try {
+      const store = transaction.objectStore(WORKSPACE_META_STORE);
+      const backups = retainLatestRecoveryBackups(store, await getRecoveryBackupRecords(store));
+      await completed;
+      return backups;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* already aborted */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
   }
 
   async acknowledgeWorkspaceCommit(
@@ -2816,12 +2895,25 @@ export class IndexedDBFileSystemAdapter
     revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
     bases: Record<string, FileContent>,
     workspaceRevision?: string,
-    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+    options?: {
+      deletedFileIds?: string[];
+      modules?: Record<string, string>;
+      committedContents?: Record<
+        string,
+        {
+          content: FileContent;
+          submittedContent: FileContent;
+          lastSyncedDigest: string;
+        }
+      >;
+    },
   ): Promise<void> {
     const db = await this.getDB(projectId);
     const transaction = db.transaction(
       [
         'fs_nodes',
+        'fs_content',
+        SEARCH_INDEX_STORE,
         SYNC_STATE_STORE,
         OUTBOX_STORE,
         OUTBOX_METADATA_STORE,
@@ -2884,6 +2976,7 @@ export class IndexedDBFileSystemAdapter
         const staleReceipt =
           newerRemote(state?.remoteNodeRevision, revision.nodeRevision) ||
           newerRemote(state?.remoteContentRevision, revision.contentRevision);
+        const committedContent = options?.committedContents?.[revision.fileId];
         if (state && !deleted.has(state.fileId) && !staleReceipt) {
           // An acknowledged local predecessor is causally before newer local edits.
           // Advance their base without marking those edits clean or replacing their body.
@@ -2901,15 +2994,56 @@ export class IndexedDBFileSystemAdapter
             ...(revision.contentRevision
               ? { remoteContentRevision: revision.contentRevision }
               : {}),
+            ...(committedContent ? { lastSyncedDigest: committedContent.lastSyncedDigest } : {}),
           });
         }
         const moduleId = options?.modules?.[revision.fileId];
-        if (moduleId !== undefined && !staleReceipt) {
+        if ((moduleId !== undefined || committedContent) && !staleReceipt) {
           const node = await getByKey<FSNodeMetadata>(
             transaction.objectStore('fs_nodes'),
             revision.fileId,
           );
-          if (node) transaction.objectStore('fs_nodes').put({ ...node, remoteModuleId: moduleId });
+          if (node) {
+            const nextNode = {
+              ...node,
+              ...(moduleId !== undefined ? { remoteModuleId: moduleId } : {}),
+            };
+            if (
+              committedContent &&
+              state &&
+              node.type === 'file' &&
+              !deleted.has(node.id) &&
+              state.localRevision === acknowledged.localRevisions[node.id]
+            ) {
+              const { content } = committedContent;
+              const updatedAt = Date.now();
+              Object.assign(nextNode, {
+                contentCached: true,
+                updatedAt,
+                size: JSON.stringify(content).length,
+                ...contentDerivedMetadata(node.docType, content),
+              });
+              transaction.objectStore('fs_content').put({ fileId: node.id, content, updatedAt });
+              transaction.objectStore(SEARCH_INDEX_STORE).put({
+                fileId: node.id,
+                text: fileContentToSearchText(content),
+                updatedAt,
+              });
+              transaction.objectStore(WORKSPACE_META_STORE).put({
+                key: `workspace-sync:normalization:${node.id}`,
+                value: {
+                  submittedContent: committedContent.submittedContent,
+                  docType: state.docType,
+                  remoteId: state.remoteId,
+                  localRevision: state.localRevision,
+                  remoteNodeRevision: revision.nodeRevision,
+                  remoteContentRevision: revision.contentRevision,
+                },
+                updatedAt,
+              });
+            }
+            transaction.objectStore('fs_nodes').put(nextNode);
+          }
         }
         const originalModuleId = String(predecessor.draft?.moduleId ?? '');
         if (moduleId && !staleReceipt && moduleId !== originalModuleId)
@@ -2925,6 +3059,13 @@ export class IndexedDBFileSystemAdapter
             updatedAt: Date.now(),
           });
         if (staleReceipt) continue;
+        if (
+          !committedContent ||
+          state?.localRevision !== acknowledged.localRevisions[revision.fileId]
+        )
+          transaction
+            .objectStore(WORKSPACE_META_STORE)
+            .delete(`workspace-sync:normalization:${revision.fileId}`);
         // Structured observations also remain intact when an older receipt arrives.
         // For a current receipt, require its exact predecessor and confirmed versions.
         for (const conflict of conflicts) {
@@ -3239,17 +3380,14 @@ export class IndexedDBFileSystemAdapter
       if (baselineRecords.length) backup.baselineRecords = baselineRecords;
       request.beforeApply?.();
       const metaStore = transaction.objectStore(WORKSPACE_META_STORE);
-      metaStore.put({
-        key: `workspace-sync:recovery-backup:${backup.id}`,
-        value: backup,
-        updatedAt: Date.now(),
-      });
+      putRecoveryBackup(metaStore, backup, metadata);
       for (const name of ALL_STORE_NAMES) {
         if (name !== WORKSPACE_META_STORE) transaction.objectStore(name).clear();
       }
       for (const record of metadata) {
         if (
           record.key.startsWith('workspace-sync:base:') ||
+          record.key.startsWith('workspace-sync:normalization:') ||
           record.key.startsWith('workspace-sync:module:') ||
           record.key.startsWith('workspace-sync:reload-link:') ||
           record.key.startsWith('workspace-reconciliation:') ||
@@ -3323,7 +3461,7 @@ export class IndexedDBFileSystemAdapter
     void completed.catch(() => undefined);
     try {
       const affected = new Set(Object.keys(request.expectedLocalRevisions));
-      const [states, queued, conflicts, unavailableRecord] = await Promise.all([
+      const [states, queued, conflicts, unavailableRecord, backupRecords] = await Promise.all([
         getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
         getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
         getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
@@ -3331,6 +3469,7 @@ export class IndexedDBFileSystemAdapter
           transaction.objectStore(WORKSPACE_META_STORE),
           'workspace-reconciliation:unavailable',
         ),
+        getRecoveryBackupRecords(transaction.objectStore(WORKSPACE_META_STORE)),
       ]);
       if (request.workspaceRevision !== undefined) {
         const revision = await getByKey<WorkspaceMetaRecord>(
@@ -3427,11 +3566,11 @@ export class IndexedDBFileSystemAdapter
         );
       }
       request.beforeApply?.();
-      transaction.objectStore(WORKSPACE_META_STORE).put({
-        key: `workspace-sync:recovery-backup:${request.backup.id}`,
-        value: request.backup,
-        updatedAt: Date.now(),
-      });
+      putRecoveryBackup(
+        transaction.objectStore(WORKSPACE_META_STORE),
+        request.backup,
+        backupRecords,
+      );
       const unavailable = { ...((unavailableRecord?.value as Record<string, string>) ?? {}) };
       for (const file of request.files) {
         if (file.remove) {
@@ -3902,8 +4041,8 @@ export class IndexedDBFileSystemAdapter
     const now = Date.now();
     const size = JSON.stringify(content).length;
     const stores = markPending
-      ? ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE]
-      : ['fs_nodes', 'fs_content', SEARCH_INDEX_STORE];
+      ? ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE, WORKSPACE_META_STORE]
+      : ['fs_nodes', 'fs_content', SEARCH_INDEX_STORE, WORKSPACE_META_STORE];
     const transaction = db.transaction(stores, 'readwrite');
     const nodeStore = transaction.objectStore('fs_nodes');
     const contentStore = transaction.objectStore('fs_content');
@@ -3948,6 +4087,9 @@ export class IndexedDBFileSystemAdapter
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: fileContentToSearchText(content), updatedAt: now });
+      transaction
+        .objectStore(WORKSPACE_META_STORE)
+        .delete(`workspace-sync:normalization:${fileId}`);
       if (markPending) {
         const syncStore = transaction.objectStore(SYNC_STATE_STORE);
         localRevision = (existingState?.localRevision ?? 0) + 1;

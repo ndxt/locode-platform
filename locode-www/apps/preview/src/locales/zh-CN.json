@@ -376,7 +376,7 @@
   "recoveryCopyCount": "本机备份（{{count}}）",
   "viewLocalBackupCount": "查看本机备份（{{count}}）",
   "issuesAreNotBackupCount": "需处理文件是同步异常，不是备份数量。",
-  "localBackupStorageScope": "备份保存在当前浏览器中，按当前租户、用户和项目隔离。清除本站点数据会删除这些备份；备份不会自动保存到服务器或磁盘，请下载需要保留的完整备份。",
+  "localBackupStorageScope": "备份保存在当前浏览器中，按当前租户、用户和项目隔离。每个工作区仅保留按创建时间最近的 3 份，较早备份会自动删除。清除本站点数据会删除这些备份；备份不会自动保存到服务器或磁盘，需要长期保留的请下载完整备份。",
   "backupMetadataOnlyDownload": "备份缺少可恢复的文件类型，仅供查看和下载。",
   "backupVersionIncomplete": "该版本缺少完整文件内容，仅供查看和下载完整备份。",
   "recoveryWorkingCopy": "作为新草稿恢复并同步（{{version}}）",

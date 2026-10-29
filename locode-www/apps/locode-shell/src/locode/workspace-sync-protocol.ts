@@ -130,7 +130,14 @@ export interface WorkspaceSyncCommitResponse extends WorkspaceProjectVersion {
   currentRevision?: string | undefined;
   resetRequired?: boolean | undefined;
   conflicts?: Array<Record<string, unknown>> | undefined;
-  artifacts?: Array<{ nodeId: string; remoteId: string; docType: DocType; moduleId?: string }>;
+  artifacts?: Array<{
+    nodeId: string;
+    remoteId: string;
+    docType: DocType;
+    moduleId?: string;
+    /** The actual saved envelope when the server refreshed a table-design source snapshot. */
+    draft?: Record<string, unknown>;
+  }>;
 }
 
 export interface WorkspaceSyncContentRequest {

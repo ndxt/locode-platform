@@ -1,5 +1,6 @@
 {
   "messages": {
+    "committedContentMismatch": "后台返回的已保存表结构设计内容与本次文件身份不匹配，本地内容和原同步请求已保留。请核对同步结果。",
     "generationRecoveryRemoteChanged": "备份期间远端项目发生变化，本地内容仍保留，请重新核对后恢复。",
     "nativeReloadLinkIncomplete": "本地正文和版本基线已刷新，但关联元数据未保存。请重试此文件的刷新以完成恢复；此次未写入统计。",
     "nativeReloadUnavailable": "工作区初始化完成前，无法单件重载原生正文。",

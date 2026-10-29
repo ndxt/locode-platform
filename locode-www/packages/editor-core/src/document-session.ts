@@ -163,6 +163,19 @@ export class DocumentSessionManager {
     return session;
   }
 
+  /** Advance only the saved baseline of an exactly identified normalization receipt. */
+  acknowledgeNormalizedContent(
+    fileId: string,
+    submittedContent: FileContent,
+    content: FileContent,
+  ): boolean {
+    const session = this.sessions.get(fileId);
+    if (!session || !sameContent(session.persistedContent, submittedContent)) return false;
+    session.persistedContent = cloneContent(content);
+    this.notify();
+    return true;
+  }
+
   /** Acknowledge a save without discarding edits made while persistence was in flight. */
   acknowledgeSavedContent(
     fileId: string,

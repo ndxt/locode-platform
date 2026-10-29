@@ -102,6 +102,7 @@ import {
 import {
   assertWorkflowFlowSaveIntent,
   bindWorkflowFlowSaveIntent,
+  collectTableDesignStructureIssues,
   normalizeGatewayApiId,
   type PageSchema,
 } from '@shenbi/schema';
@@ -2193,31 +2194,68 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     )
       outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
     const acknowledgedBases: Record<string, FileContent> = {};
+    const committedContents: Record<
+      string,
+      { content: FileContent; submittedContent: FileContent; lastSyncedDigest: string }
+    > = {};
     for (const operation of command.operations) {
       if (operation.kind !== 'upsert' || !operation.draft || !operation.docType) continue;
       const localNode = await this.baseVfs.getNode(projectId, operation.nodeId);
       if (localNode?.type !== 'file' || !isWorkspaceSyncedDocType(localNode.docType)) continue;
+      const artifact = response.artifacts?.find((item) => item.nodeId === operation.nodeId);
+      const savedDraft = artifact?.draft;
+      const remoteId = operation.remoteId ?? localNode.id;
+      const receivedNode = responseNodeById.get(operation.nodeId);
+      if (
+        savedDraft &&
+        (response.status !== 'committed' ||
+          response.applicationId !== this.options.applicationId ||
+          response.operationId !== record.id ||
+          response.transactionId !== record.transactionId ||
+          operation.docType !== 'tableDesign' ||
+          localNode.docType !== operation.docType ||
+          artifact.docType !== operation.docType ||
+          artifact.remoteId !== remoteId ||
+          response.artifacts!.filter((item) => item.nodeId === operation.nodeId).length !== 1 ||
+          response.nodes?.filter((item) => item.id === operation.nodeId).length !== 1 ||
+          receivedNode?.remoteId !== remoteId ||
+          receivedNode.docType !== operation.docType ||
+          !isProjectCounter(receivedNode.nodeRevision) ||
+          !isProjectCounter(receivedNode.contentRevision) ||
+          savedDraft.docId !== remoteId ||
+          savedDraft.applicationId !== this.options.applicationId ||
+          savedDraft.docType !== operation.docType ||
+          typeof savedDraft.docContent !== 'string' ||
+          !persistence.acknowledgeWorkspaceCommit)
+      )
+        throw shellError(() => shellText('messages.committedContentMismatch'));
       const decoded = this.decodeSharedFileContent(
         {
           ...localNode,
           type: 'file',
           docType: localNode.docType,
-          remoteId: operation.remoteId ?? localNode.id,
+          remoteId,
         },
         {
-          ...operation.draft,
-          ...(response.artifacts?.find((artifact) => artifact.nodeId === operation.nodeId)?.moduleId
-            ? {
-                moduleId: response.artifacts.find(
-                  (artifact) => artifact.nodeId === operation.nodeId,
-                )!.moduleId,
-              }
-            : {}),
+          ...(savedDraft ?? operation.draft),
+          ...(artifact?.moduleId !== undefined ? { moduleId: artifact.moduleId } : {}),
         },
       );
+      if (savedDraft && (!decoded || collectTableDesignStructureIssues(decoded.content).length))
+        throw shellError(() => shellText('messages.committedContentMismatch'));
       if (decoded)
         acknowledgedBases[operation.nodeId] = (decoded.reactPageProject ??
           decoded.content) as FileContent;
+      if (savedDraft && decoded) {
+        committedContents[operation.nodeId] = {
+          content: decoded.content,
+          submittedContent: this.decodeSharedFileContent(
+            { ...localNode, type: 'file', docType: localNode.docType, remoteId },
+            operation.draft,
+          )!.content,
+          lastSyncedDigest: getDraftDigest(localNode, decoded.content),
+        };
+      }
     }
     const deleteOperationIds = new Set(
       command.operations
@@ -2245,6 +2283,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             .filter((artifact) => typeof artifact.moduleId === 'string')
             .map((artifact) => [artifact.nodeId, artifact.moduleId!]),
         ),
+        committedContents,
       },
     );
     const links = await this.listDraftLinks(projectId).catch(() => []);
@@ -2252,6 +2291,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const fileId of record.aggregateIds) {
       const state = await persistence.getFileSyncState(projectId, fileId);
       if (!state || state.localRevision !== record.localRevisions[fileId]) continue;
+      const responseNode = responseNodeById.get(fileId);
+      if (
+        (isProjectCounter(state.remoteNodeRevision) &&
+          isProjectCounter(responseNode?.nodeRevision) &&
+          BigInt(state.remoteNodeRevision) > BigInt(responseNode.nodeRevision)) ||
+        (isProjectCounter(state.remoteContentRevision) &&
+          isProjectCounter(responseNode?.contentRevision) &&
+          BigInt(state.remoteContentRevision) > BigInt(responseNode.contentRevision))
+      )
+        continue;
       const node = await this.baseVfs.getNode(projectId, fileId);
       if (deletedFileIds.has(fileId) || (!node && deleteOperationIds.size > 0)) {
         await Promise.all([
@@ -2262,7 +2311,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ]);
         continue;
       }
-      const responseNode = responseNodeById.get(fileId);
       const nextState: WorkspaceFileSyncState = {
         ...state,
         status: 'clean',

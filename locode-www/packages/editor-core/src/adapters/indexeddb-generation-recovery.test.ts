@@ -84,12 +84,13 @@ async function fixture() {
   for (const [key, value] of [
     ['workspace-sync:revision', '9'],
     ['workspace-sync:base:tableDesign', { tables: ['base'] }],
+    ['workspace-sync:normalization:tableDesign', { localRevision: 2, contentRevision: 'old-body' }],
     ['workspace-sync:module:tableDesign', 'old-module'],
     ['workspace-sync:reload-link:tableDesign', { pending: true }],
     ['workspace-reconciliation:unavailable', { remote: '9' }],
     ['workspace-sync:archived-alias:alias', { fileId: 'alias' }],
     ['workspace-sync:archived-alias:remote', { fileId: 'remote' }],
-    ['workspace-sync:recovery-backup:previous', { id: 'previous', files: [] }],
+    ['workspace-sync:recovery-backup:previous', { id: 'previous', createdAt: 0, files: [] }],
   ] as const)
     await vfs.putWorkspaceMeta(projectId, { key, value, updatedAt: 1 });
   const snapshot = await vfs.getWorkspaceSnapshot(projectId);
@@ -149,6 +150,38 @@ async function fixture() {
   };
   return { vfs, request, record, conflict };
 }
+
+it('caps generation backups at three and clears the previous normalization proof atomically', async () => {
+  const { vfs, request } = await fixture();
+  for (const [id, createdAt] of [
+    ['older', 1],
+    ['recent', 2],
+  ] as const)
+    await vfs.putWorkspaceMeta(projectId, {
+      key: `workspace-sync:recovery-backup:${id}`,
+      value: { id, createdAt, resolution: 'keep-local', files: [] },
+      updatedAt: createdAt,
+    });
+  request.backup.createdAt = 3;
+  await vfs.applyWorkspaceRecovery(projectId, request);
+
+  expect(
+    await vfs.getWorkspaceMeta(projectId, 'workspace-sync:recovery-backup:previous'),
+  ).toBeUndefined();
+  expect((await vfs.listSyncRecoveryBackups(projectId)).map((item) => item.id)).toEqual([
+    'new-backup',
+    'recent',
+    'older',
+  ]);
+  expect(
+    await vfs.getWorkspaceMeta(projectId, 'workspace-sync:normalization:tableDesign'),
+  ).toBeUndefined();
+  expect((await vfs.listSyncRecoveryBackups(projectId))[0]?.workspaceMeta).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ key: 'workspace-sync:normalization:tableDesign' }),
+    ]),
+  );
+});
 
 function localCopy(fileId = 'local-copy', content = 'editable local copy') {
   return {

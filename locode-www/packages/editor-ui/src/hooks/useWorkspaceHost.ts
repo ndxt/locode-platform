@@ -607,12 +607,18 @@ export function useWorkspaceHost({
   useCurrentLocale();
   const [syncRecoveryOpen, setSyncRecoveryOpen] = useState(false);
   const [syncRecoveryFileId, setSyncRecoveryFileId] = useState<string>();
+  const openSyncRecoveryRef = useRef<{ fileId?: string } | undefined>(undefined);
   const handleOpenSyncRecovery = useCallback((fileId?: string) => {
+    openSyncRecoveryRef.current = { ...(fileId ? { fileId } : {}) };
     setSyncRecoveryFileId(fileId);
     setSyncRecoveryOpen(true);
   }, []);
-  const handleCloseSyncRecovery = useCallback(() => setSyncRecoveryOpen(false), []);
+  const handleCloseSyncRecovery = useCallback(() => {
+    openSyncRecoveryRef.current = undefined;
+    setSyncRecoveryOpen(false);
+  }, []);
   useEffect(() => {
+    openSyncRecoveryRef.current = undefined;
     setSyncRecoveryOpen(false);
     setSyncRecoveryFileId(undefined);
   }, [activeProjectId, vfs]);
@@ -1226,6 +1232,7 @@ export function useWorkspaceHost({
     return fileEditor.eventBus?.on?.('file:externalConflict', (conflict) => {
       const { fileId, message } = conflict;
       if (recoveryScopeRef.current.recoveringFileIds.has(fileId)) return;
+      if (openSyncRecoveryRef.current?.fileId === fileId) return;
       notificationsRef.current.warning(getEditorCoreDisplayMessage(conflict) ?? message);
       handleOpenSyncRecovery(fileId);
     });

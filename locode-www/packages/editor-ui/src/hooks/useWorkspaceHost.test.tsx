@@ -1262,6 +1262,23 @@ describe('useWorkspaceHost', () => {
     expect(result.current.syncRecoveryOpen).toBe(true);
     expect(result.current.syncRecoveryFileId).toBe('dirty-page');
     expect(warning).toHaveBeenCalledWith('已保留本地编辑，请比较版本');
+    act(() => {
+      handlers.get('file:externalConflict')?.({
+        fileId: 'dirty-page',
+        message: '已保留本地编辑，请比较版本',
+      });
+      handlers.get('file:externalConflict')?.({
+        fileId: 'dirty-page',
+        message: '已保留本地编辑，请比较版本',
+      });
+    });
+    expect(warning).toHaveBeenCalledTimes(1);
+    act(() => result.current.handleCloseSyncRecovery());
+    act(() =>
+      handlers.get('file:externalConflict')?.({ fileId: 'dirty-page', message: '仍有未处理修改' }),
+    );
+    expect(warning).toHaveBeenCalledTimes(2);
+    expect(result.current.syncRecoveryOpen).toBe(true);
   });
 
   it('increments renderer content version for agent and external file reload saves', async () => {

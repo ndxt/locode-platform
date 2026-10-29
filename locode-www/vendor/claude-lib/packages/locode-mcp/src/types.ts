@@ -75,6 +75,8 @@ export interface LocodeArtifactValidationIssue {
 export interface LocodeArtifactValidationResult {
   ok: boolean;
   issues: LocodeArtifactValidationIssue[];
+  /** Authoritative source snapshots returned by native preview; no shared table is written. */
+  normalizedContents?: Array<{ artifactIndex: number; content: Record<string, unknown> }>;
   /** Shared definition checks are reminders and never determine whether the operation is allowed. */
   diagnostics?: Array<{ artifactIndex: number; issues: ValidationIssue[] }>;
   /** Advisory business metadata audit, separate from structural validity or runtime proof. */

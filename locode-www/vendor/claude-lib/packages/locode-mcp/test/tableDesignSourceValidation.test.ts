@@ -36,9 +36,15 @@ const envelope = () => ({
 
 /** Native proof endpoint is mocked; exercises the real public shared service and zero-stage failures. */
 function fixture(
-  options: { existing?: boolean; rejectProof?: boolean; invalidReceipt?: boolean } = {},
+  options: {
+    existing?: boolean;
+    rejectProof?: boolean;
+    invalidReceipt?: boolean;
+    normalizedContent?: unknown;
+    sourcesUpdated?: unknown;
+  } = {},
 ) {
-  const calls: Array<{ path: string; method: string; body: any }> = [];
+  const calls: Array<{ path: string; method: string; body: Record<string, unknown> }> = [];
   const repository = new MemoryStageRepository();
   let puts = 0;
   const originalPut = repository.put.bind(repository);
@@ -78,7 +84,7 @@ function fixture(
     fetchImpl: async (url, init) => {
       const path = new URL(String(url)).pathname;
       const method = init?.method ?? 'GET';
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      const body: Record<string, unknown> = init?.body ? JSON.parse(String(init.body)) : {};
       calls.push({ path, method, body });
       if (path.endsWith('/app/document/validate-table-design/app')) {
         if (options.rejectProof)
@@ -91,6 +97,12 @@ function fixture(
           operation: body.operation,
           docId: body.docId ?? null,
           reviewedDrafts: [],
+          ...(Object.hasOwn(options, 'normalizedContent')
+            ? {
+                normalizedContent: options.normalizedContent,
+                sourcesUpdated: options.sourcesUpdated,
+              }
+            : {}),
         });
       }
       if (path.endsWith('/app/workspace/app/snapshot'))
@@ -274,5 +286,53 @@ for (const mode of ['validate', 'stage'] as const) {
       /TABLE_DESIGN_SOURCE_INVALID/,
     );
     assert.equal(f.puts(), 0);
+  });
+  test(`${mode} adopts authoritative source snapshots without changing the caller or writing shared tables`, async () => {
+    const content = envelope();
+    const normalized = envelope();
+    normalized.tables[0]!.sources.draft.draftFingerprint = 'native-new';
+    normalized.tables[0]!.sources.draft.columns.push({ name: 'TITLE', type: 'string' });
+    const f = fixture({ normalizedContent: normalized, sourcesUpdated: true });
+    const result = await execute(f.service, [
+      { docType: 'tableDesign', moduleId, name: 'Design', content },
+    ]);
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.normalizedContents, [{ artifactIndex: 0, content: normalized }]);
+    assert.deepEqual(content, envelope());
+    assert.deepEqual(normalized.graph, content.graph);
+    if ('stageId' in result && result.stageId) {
+      const record = await f.repository.get<Array<{ input: LocodeArtifactInput }>>(result.stageId);
+      assert.deepEqual(record?.payload[0]?.input.content, normalized);
+      const operations = record?.preparedRequest?.operations as Array<{
+        draft?: { docContent?: string };
+      }>;
+      assert.deepEqual(JSON.parse(operations[0]!.draft!.docContent!), normalized);
+    }
+    assert.equal(
+      f.calls.filter((c) => c.path.endsWith('/app/document/validate-table-design/app')).length,
+      1,
+    );
+    assert.equal(
+      f.calls.some(
+        (c) => c.method !== 'GET' && !c.path.endsWith('/app/document/validate-table-design/app'),
+      ),
+      false,
+    );
+  });
+  test(`${mode} rejects malformed source normalization instead of staging an unverified replacement`, async () => {
+    for (const options of [
+      { normalizedContent: envelope(), sourcesUpdated: false },
+      { normalizedContent: { type: 'unrelated' }, sourcesUpdated: true },
+      { normalizedContent: null, sourcesUpdated: true },
+    ]) {
+      const f = fixture(options);
+      await assert.rejects(
+        execute(f.service, [
+          { docType: 'tableDesign', moduleId, name: 'Design', content: envelope() },
+        ]),
+        /TABLE_DESIGN_SOURCE_INVALID/,
+      );
+      assert.equal(f.puts(), 0);
+    }
   });
 }

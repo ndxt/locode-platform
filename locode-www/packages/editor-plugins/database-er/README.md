@@ -68,6 +68,6 @@ The `pluginDatabaseEr` namespace covers fixed editor controls, connection forms,
 
 Database/table/column labels, record values, connections and credentials, raw metadata dictionaries, SQL, backend messages and operation log bodies are user or backend data and remain verbatim. Canonical seeds such as 未命名数据库, 新分组 and the generated primary-key comment 主键 are preserved in saved documents. Built-in field-type captions are selected explicitly by logical type code; enum/value/type codes never change.
 
-V2 设计加载及序列化共用 Schema 的规范来源检查。普通文档保存由原生 tableDesign write guard 对新建或变更来源重新读取并核验实际共享表、应用资源授权、完整字段和草稿指纹；旧正文中完全未变的来源只作保留基线。保存仍只改变所选文档，不创建共享草稿、不执行 DDL、不刷新全局待提交队列。
+V2 设计加载及序列化共用 Schema 的规范来源检查。普通文档保存由原生 tableDesign write guard 对新增或变更来源重新读取并核验实际共享表与应用资源授权；字段快照及草稿指纹以该层后台定义更新，不把文件内过期快照当作共享表修改指令。旧正文中完全未变的来源只作保留基线，不增加读取。修正后的实际正文随原提交回执返回，宿主采用真实同步基线并保护后续本地编辑。字段编辑继续通过原有保存接口写入 TableStruct 并校验 expectedFingerprint。设计保存只改变所选文档，不创建共享草稿、不执行 DDL、不新增扫描或自动循环重试。
 
 当前已存的 V1 原生文档通过现有纯转换器打开，先转换再按 V2 Schema 检查；规范 V2 输入仍先检查，不能靠转换清洗非法结构。同一文档正常保存时提交 V2，保留原 docId、成员、布局、来源和扩展字段。后端只对数据库中原有 V1 正文建立只读比较基线，提交内容仍必须为 V2；新增或变更来源继续实际核验，不将旧格式当作免校验的新写入口。打开与比较均不迁移后台数据，不创建替代文档。

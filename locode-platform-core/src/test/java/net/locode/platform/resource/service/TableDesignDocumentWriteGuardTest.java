@@ -2,6 +2,7 @@ package net.locode.platform.resource.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
@@ -10,6 +11,7 @@ import net.locode.platform.application.service.ApplicationDocumentWriteGuard;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
+import net.locode.platform.application.service.ProjectWriteGateManager;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -84,7 +86,7 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
-    void importMayMoveAnOwnedDesignButStillProvesTheNewModuleResourcesAndDraftFingerprint() {
+    void importMayMoveAnOwnedDesignAndRefreshItsFingerprintWithinAuthorizedResources() {
         Fixture f = new Fixture();
         JSONObject empty = f.content(); empty.put("tables", new JSONArray()); empty.put("graph", JSONObject.of("tables", new JSONArray()));
         ApplicationDocument previous = f.target(empty.toJSONString()); previous.setModuleId("previous-module");
@@ -96,7 +98,9 @@ class TableDesignDocumentWriteGuardTest {
             Assertions.assertTrue(f.guard.previewImport(target, content.toJSONString(), "user", false).getBooleanValue("ok"));
             Mockito.verify(f.scopes).assertCreationScope(APP, APP, "new-module");
             f.source(content).put("draftFingerprint", "changed");
-            Assertions.assertThrows(RuntimeException.class, () -> f.guard.previewImport(target, content.toJSONString(), "user", false));
+            JSONObject refreshed = f.guard.previewImport(target, content.toJSONString(), "user", false);
+            Assertions.assertTrue(refreshed.getBooleanValue("sourcesUpdated"));
+            Assertions.assertEquals(f.draft.getDraftFingerprint(), f.source(refreshed.getJSONObject("normalizedContent")).getString("draftFingerprint"));
             f.source(content).put("draftFingerprint", f.draft.getDraftFingerprint());
             Mockito.doThrow(new IllegalArgumentException("real resource access denied")).when(f.resources).assertDataServicePower(RESOURCE, "user");
             Assertions.assertThrows(RuntimeException.class, () -> f.guard.previewImport(target, content.toJSONString(), "user", false));
@@ -176,6 +180,34 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
+    void metadataFullPublicWireNullSnapshotDoesNotRequireNormalization() {
+        Fixture f = new Fixture(); JSONObject content = f.content(); String metadataId = "native-null-metadata";
+        MetaTable nativeTable = new MetaTable(); nativeTable.setTableId(metadataId);
+        nativeTable.setServiceId(RESOURCE); nativeTable.setTableName(TABLE);
+        MetaColumn id = new MetaColumn(metadataId, "ID"); id.setColumnType("VARCHAR"); id.setFieldType("string");
+        id.setColumnLength(32); id.setScale(0); id.setPrimaryKey(true); id.setMandatory(true);
+        nativeTable.addColumn(id);
+        Mockito.when(f.metadata.getMetaTableWithReferences(metadataId)).thenReturn(nativeTable);
+        JSONObject wire = JSONObject.parseObject(com.alibaba.fastjson2.JSON.toJSONString(
+                PageQueryResult.createResult(nativeTable.getColumns(), null).toResponseData(),
+                JSONWriter.Feature.WriteMapNullValue));
+        JSONObject raw = wire.getJSONObject("data").getJSONArray("objList").getJSONObject(0);
+        Assertions.assertTrue(raw.containsKey("columnComment"));
+        Assertions.assertNull(raw.get("columnComment"));
+        JSONArray columns = TableDesignSourceProjection.columns(JSONArray.of(raw), "metadata", null);
+        columns.getJSONObject(0).put("raw", raw);
+        content.getJSONArray("tables").getJSONObject(0).put("sources", JSONObject.of("metadata",
+                JSONObject.of("id", metadataId, "columns", columns)));
+        String proposed = content.toJSONString(JSONWriter.Feature.WriteMapNullValue);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertEquals(proposed, f.guard.beforeWrite(f.target(null), proposed, "user"));
+            Assertions.assertFalse(f.guard.preview(f.target(null), proposed, "user", true).containsKey("normalizedContent"));
+            Mockito.verify(f.metadata, Mockito.times(2)).getMetaTableWithReferences(metadataId);
+            Mockito.verifyNoInteractions(f.drafts);
+        }
+    }
+
+    @Test
     void metadataUsesPublicWireColumnsIncludingDatesAndRejectsForeignNativeOwnership() {
         Fixture f = new Fixture(); JSONObject content = f.content(); String metadataId = "native-metadata";
         MetaTable nativeTable = new MetaTable(); nativeTable.setTableId(metadataId);
@@ -222,7 +254,7 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
-    void signedNumericScaleMustStillMatchTheNativeSourceWithoutRewritingIt() {
+    void signedNumericScaleRefreshesFromTheNativeSourceWithoutRewritingTheSharedTable() {
         for (int scale : new int[]{-127, -2}) {
             Fixture f = new Fixture();
             JSONObject content = f.content();
@@ -238,7 +270,10 @@ class TableDesignDocumentWriteGuardTest {
                 Assertions.assertEquals(proposed, f.guard.beforeWrite(f.target(null), proposed, "user"));
                 Assertions.assertEquals(nativeBefore, nativeTable.toJSONString());
                 column.put("scale", scale - 1);
-                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+                JSONObject refreshed = JSONObject.parseObject(f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+                Assertions.assertEquals(scale, refreshed.getJSONArray("tables").getJSONObject(0).getJSONObject("sources")
+                        .getJSONObject("physical").getJSONArray("columns").getJSONObject(0).getIntValue("scale"));
+                Assertions.assertEquals(nativeBefore, nativeTable.toJSONString());
                 column.put("scale", scale);
                 column.put("length", -1);
                 Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
@@ -271,7 +306,7 @@ class TableDesignDocumentWriteGuardTest {
                 "primaryKey", true, "mandatory", true, "columnComment", "identity key");
         f.draft.setMetadataJson(JSONObject.of("columns", JSONArray.of(draftId)));
         JSONObject draftColumn = JSONObject.of("name", "ID", "type", "identity", "isPrimaryKey", true,
-                "notNull", true, "comment", "identity key", "raw", draftId);
+                "notNull", true, "autoIncrement", true, "comment", "identity key", "raw", draftId);
         JSONObject draftSource = f.source(content);
         draftSource.put("draftFingerprint", f.draft.getDraftFingerprint());
         draftSource.put("columns", JSONArray.of(draftColumn));
@@ -300,13 +335,19 @@ class TableDesignDocumentWriteGuardTest {
                 JSONObject sources = changed.getJSONArray("tables").getJSONObject(0).getJSONObject("sources");
                 JSONObject changedDraft = sources.getJSONObject("draft");
                 switch (mutation) {
-                    case "draftAutoIncrement" -> changedDraft.getJSONArray("columns").getJSONObject(0).put("autoIncrement", true);
+                    case "draftAutoIncrement" -> changedDraft.getJSONArray("columns").getJSONObject(0).put("autoIncrement", false);
                     case "draftPropertyName" -> changedDraft.getJSONArray("columns").getJSONObject(0).put("propertyName", "id");
                     case "metadataLogicalType" -> sources.getJSONObject("metadata").getJSONArray("columns").getJSONObject(0).put("type", "identity");
                     case "fingerprintKey" -> changedDraft.put("fingerprint", changedDraft.remove("draftFingerprint"));
                 }
-                Assertions.assertThrows(RuntimeException.class,
-                        () -> f.guard.beforeWrite(f.target(null), changed.toJSONString(), "user"), mutation);
+                JSONObject refreshed = JSONObject.parseObject(f.guard.beforeWrite(f.target(null), changed.toJSONString(), "user"));
+                JSONObject refreshedSources = refreshed.getJSONArray("tables").getJSONObject(0).getJSONObject("sources");
+                JSONObject refreshedDraft = refreshedSources.getJSONObject("draft");
+                Assertions.assertEquals("identity", refreshedDraft.getJSONArray("columns").getJSONObject(0).getString("type"));
+                Assertions.assertTrue(refreshedDraft.getJSONArray("columns").getJSONObject(0).getBooleanValue("autoIncrement"));
+                Assertions.assertFalse(refreshedDraft.getJSONArray("columns").getJSONObject(0).containsKey("propertyName"));
+                Assertions.assertEquals(f.draft.getDraftFingerprint(), refreshedDraft.getString("draftFingerprint"));
+                Assertions.assertEquals("BIGINT", refreshedSources.getJSONObject("metadata").getJSONArray("columns").getJSONObject(0).getString("type"));
             }
         }
     }
@@ -373,7 +414,7 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
-    void missingOrStaleFingerprintAndIncompleteOrWrongCanonicalColumnsAreRejected() {
+    void missingOrStaleFingerprintAndOutdatedCanonicalColumnsRefreshFromTheSharedDraft() {
         for (String mutation : List.of("missing", "stale", "empty", "type", "length", "mandatory", "foreignKey", "raw", "behavior", "reference")) {
             Fixture f = new Fixture(); JSONObject content = f.content(); JSONObject source = f.source(content);
             JSONObject column = source.getJSONArray("columns").getJSONObject(0);
@@ -390,7 +431,29 @@ class TableDesignDocumentWriteGuardTest {
                 case "reference" -> column.put("reference", JSONObject.of("type", "1", "kind", "user", "catalogCode", "userCode"));
             }
             try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
-                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"), mutation);
+                String submitted = content.toJSONString();
+                String nativeBefore = f.draft.getMetadataJson().toJSONString();
+                JSONObject review = f.guard.preview(f.target(null), submitted, "user", true);
+                Assertions.assertTrue(review.getBooleanValue("sourcesUpdated"), mutation);
+                Assertions.assertFalse(review.getBooleanValue("persisted"));
+                JSONObject normalized = review.getJSONObject("normalizedContent");
+                JSONObject refreshed = f.source(normalized);
+                Assertions.assertEquals(f.draft.getDraftFingerprint(), refreshed.getString("draftFingerprint"), mutation);
+                Assertions.assertEquals(2, refreshed.getJSONArray("columns").size());
+                JSONObject id = refreshed.getJSONArray("columns").getJSONObject(0);
+                Assertions.assertEquals("ID", id.getString("name"));
+                Assertions.assertEquals("string", id.getString("type"));
+                Assertions.assertEquals(32, id.getIntValue("length"));
+                Assertions.assertTrue(id.getBooleanValue("notNull"));
+                Assertions.assertFalse(id.getBooleanValue("isForeignKey"));
+                Assertions.assertFalse(id.containsKey("autoCreateRule"));
+                if (id.containsKey("raw")) Assertions.assertEquals(f.draft.getMetadataJson().getJSONArray("columns").getJSONObject(0), id.getJSONObject("raw"));
+                if (id.containsKey("reference")) Assertions.assertEquals(JSONObject.of("kind", "none", "type", "0"), id.getJSONObject("reference"));
+                Assertions.assertEquals(normalized, JSONObject.parseObject(f.guard.beforeWrite(f.target(null), submitted, "user")), mutation);
+                Assertions.assertEquals(submitted, content.toJSONString());
+                Assertions.assertEquals(nativeBefore, f.draft.getMetadataJson().toJSONString());
+                Mockito.verify(f.drafts, Mockito.times(2)).getTableStruct(SHARED);
+                Mockito.verifyNoMoreInteractions(f.drafts);
             }
         }
     }
@@ -454,10 +517,150 @@ class TableDesignDocumentWriteGuardTest {
     }
 
     @Test
-    void nativeNullSerializationDoesNotDiscardUnknownOrNestedRawFields() {
+    void normalizedSaveAndImportRetainExplicitNullsAndTheSavedSnapshotRemainsAnUnchangedBaseline() {
+        for (boolean importing : new boolean[]{false, true}) {
+            Fixture f = new Fixture();
+            ApplicationDocumentManagerImpl manager = new ApplicationDocumentManagerImpl();
+            ReflectionTestUtils.setField(manager, "applicationDocumentDao", f.documents);
+            ReflectionTestUtils.setField(manager, "projectWriteTargetResolver", f.scopes);
+            ReflectionTestUtils.setField(manager, "projectWriteGate", Mockito.mock(ProjectWriteGateManager.class));
+            ReflectionTestUtils.setField(manager, "tableDesignWriteGuard", f.guard);
+            StaticListableBeanFactory factory = new StaticListableBeanFactory(); factory.addBean("tableDesign", f.guard);
+            ReflectionTestUtils.setField(manager, "writeGuards", factory.getBeanProvider(ApplicationDocumentWriteGuard.class));
+            JSONObject content = f.content();
+            content.getJSONObject("extension").put("nullable", null);
+            content.getJSONObject("graph").put("extension", JSONObject.of("nested", JSONObject.of("nullable", null)));
+            f.source(content).put("extension", JSONObject.of("nullable", null));
+            f.source(content).put("draftFingerprint", "outdated");
+            JSONObject raw = f.draft.getMetadataJson().getJSONArray("columns").getJSONObject(0);
+            raw.put("columnComment", null);
+            f.source(content).getJSONArray("columns").getJSONObject(0).put("raw", new JSONObject(raw));
+            String submitted = content.toJSONString(JSONWriter.Feature.WriteMapNullValue);
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                JSONObject review = f.guard.preview(f.target(null), submitted, "user", true);
+                ApplicationDocument saved = importing ? manager.savePreparedDesignDocument(f.target(submitted), "user")
+                        : manager.saveWorkspaceDocument(f.target(submitted), "user");
+                JSONObject normalized = JSONObject.parseObject(saved.getDocContent());
+                Assertions.assertEquals(review.getJSONObject("normalizedContent"), normalized);
+                Assertions.assertTrue(normalized.getJSONObject("extension").containsKey("nullable"));
+                Assertions.assertTrue(normalized.getJSONObject("graph").getJSONObject("extension").getJSONObject("nested").containsKey("nullable"));
+                Assertions.assertTrue(f.source(normalized).getJSONObject("extension").containsKey("nullable"));
+                Assertions.assertTrue(f.source(normalized).getJSONArray("columns").getJSONObject(0).getJSONObject("raw").containsKey("columnComment"));
+                Mockito.when(f.documents.getDocumentById(DOC)).thenReturn(saved);
+                Mockito.clearInvocations(f.drafts, f.metadata);
+                Assertions.assertEquals(saved.getDocContent(), f.guard.beforeWrite(saved, saved.getDocContent(), "user"));
+                Mockito.verifyNoInteractions(f.drafts, f.metadata);
+            }
+        }
+    }
+
+    @Test
+    void ordinaryAndPreparedImportSavesPersistTheReviewedSnapshotWithoutChangingTheSharedDraft() {
+        for (boolean importing : new boolean[]{false, true}) {
+            Fixture f = new Fixture();
+            ApplicationDocumentManagerImpl manager = new ApplicationDocumentManagerImpl();
+            ReflectionTestUtils.setField(manager, "applicationDocumentDao", f.documents);
+            ReflectionTestUtils.setField(manager, "projectWriteTargetResolver", f.scopes);
+            ReflectionTestUtils.setField(manager, "projectWriteGate", Mockito.mock(ProjectWriteGateManager.class));
+            ReflectionTestUtils.setField(manager, "tableDesignWriteGuard", f.guard);
+            StaticListableBeanFactory factory = new StaticListableBeanFactory(); factory.addBean("tableDesign", f.guard);
+            ReflectionTestUtils.setField(manager, "writeGuards", factory.getBeanProvider(ApplicationDocumentWriteGuard.class));
+            JSONObject content = f.content();
+            f.source(content).put("draftFingerprint", "outdated");
+            f.source(content).getJSONArray("columns").getJSONObject(0).put("length", 31);
+            String nativeBefore = f.draft.getMetadataJson().toJSONString();
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                ApplicationDocument saved = importing ? manager.savePreparedDesignDocument(f.target(content.toJSONString()), "user")
+                        : manager.saveWorkspaceDocument(f.target(content.toJSONString()), "user");
+                JSONObject normalized = JSONObject.parseObject(saved.getDocContent());
+                Assertions.assertEquals(f.draft.getDraftFingerprint(), f.source(normalized).getString("draftFingerprint"));
+                Assertions.assertEquals(32, f.source(normalized).getJSONArray("columns").getJSONObject(0).getIntValue("length"));
+                Assertions.assertEquals(content.getJSONObject("graph"), normalized.getJSONObject("graph"));
+                Assertions.assertEquals(content.getJSONObject("extension"), normalized.getJSONObject("extension"));
+                Assertions.assertEquals(nativeBefore, f.draft.getMetadataJson().toJSONString());
+                Mockito.verify(f.documents).saveDocument(saved);
+                Mockito.verify(f.drafts).getTableStruct(SHARED);
+                Mockito.verifyNoMoreInteractions(f.drafts);
+            }
+        }
+    }
+
+    @Test
+    void refreshedSourcesKeepLayoutRelationsAndExtensionsAndFailedReadsRemainFailures() {
+        Fixture f = new Fixture(); JSONObject content = f.content();
+        JSONObject member = content.getJSONArray("tables").getJSONObject(0);
+        member.put("extension", JSONObject.of("keep", "member"));
+        JSONObject source = f.source(content);
+        source.put("extension", JSONObject.of("keep", "source"));
+        JSONObject name = source.getJSONArray("columns").getJSONObject(1);
+        name.put("extension", JSONObject.of("keep", "column"));
+        source.getJSONArray("columns").remove(0);
+        content.getJSONObject("graph").put("viewport", JSONObject.of("x", 4, "y", 8, "zoom", 0.8));
+        content.getJSONObject("graph").put("relations", JSONArray.of(JSONObject.of("id", "keep-relation")));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject normalized = JSONObject.parseObject(f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+            Assertions.assertEquals(JSONObject.parseObject(content.getJSONObject("graph").toJSONString()), normalized.getJSONObject("graph"));
+            Assertions.assertEquals(member.getJSONObject("extension"), normalized.getJSONArray("tables").getJSONObject(0).getJSONObject("extension"));
+            Assertions.assertEquals(source.getJSONObject("extension"), f.source(normalized).getJSONObject("extension"));
+            Assertions.assertEquals(name.getJSONObject("extension"), f.source(normalized).getJSONArray("columns").getJSONObject(1).getJSONObject("extension"));
+            Mockito.when(f.drafts.getTableStruct(SHARED)).thenThrow(new IllegalStateException("native read failed"));
+            Assertions.assertThrows(IllegalStateException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+            Mockito.verify(f.documents, Mockito.never()).saveDocument(Mockito.any());
+            Mockito.verify(f.documents, Mockito.never()).updateDocumentContent(Mockito.any());
+        }
+    }
+
+    @Test
+    void sameNamedTablesInSeparateResourcesRefreshOnlyFromTheirOwnSharedDraft() {
+        Fixture f = new Fixture(); JSONObject content = f.content();
+        String secondResource = "second-database", secondId = "second-shared-draft";
+        ApplicationResources first = new ApplicationResources(); first.setApplicationId(APP); first.setResourceId(RESOURCE);
+        ApplicationResources second = new ApplicationResources(); second.setApplicationId(APP); second.setResourceId(secondResource);
+        Mockito.when(f.resources.listApplicationResources(APP, ApplicationResources.RES_TYPE_DATA_SERVICE, null)).thenReturn(List.of(first, second));
+        DataService database = new DataService(); database.setServiceId(secondResource); database.setServiceType(DataService.TYPE_DATABASE);
+        Mockito.when(f.metadata.getDatabaseInfo(secondResource)).thenReturn(database);
+        TableStruct draft = new TableStruct(); draft.setServiceId(secondResource); draft.setTableId(secondId); draft.setTableName(TABLE);
+        draft.setMetadataJson(JSONObject.parseObject(f.draft.getMetadataJson().toJSONString()));
+        draft.getMetadataJson().getJSONArray("columns").getJSONObject(0).put("maxLength", 77);
+        Mockito.when(f.drafts.getTableStruct(secondId)).thenReturn(draft);
+        JSONObject member = JSONObject.parseObject(content.getJSONArray("tables").getJSONObject(0).toJSONString());
+        member.put("id", "second-canvas-node"); member.put("resourceId", secondResource);
+        member.getJSONObject("sources").getJSONObject("draft").put("id", secondId);
+        member.getJSONObject("sources").getJSONObject("draft").put("draftFingerprint", "outdated-second");
+        content.getJSONArray("tables").add(member);
+        content.getJSONArray("resources").add(JSONObject.of("resourceId", secondResource));
+        content.getJSONObject("graph").getJSONArray("tables").add(JSONObject.of("id", "second-canvas-node", "position", JSONObject.of("x", 400, "y", 200)));
+        f.source(content).getJSONArray("columns").getJSONObject(0).put("length", 10);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject normalized = JSONObject.parseObject(f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+            JSONArray members = normalized.getJSONArray("tables");
+            Assertions.assertEquals(32, members.getJSONObject(0).getJSONObject("sources").getJSONObject("draft").getJSONArray("columns").getJSONObject(0).getIntValue("length"));
+            Assertions.assertEquals(77, members.getJSONObject(1).getJSONObject("sources").getJSONObject("draft").getJSONArray("columns").getJSONObject(0).getIntValue("length"));
+            Assertions.assertEquals(draft.getDraftFingerprint(), members.getJSONObject(1).getJSONObject("sources").getJSONObject("draft").getString("draftFingerprint"));
+            Assertions.assertEquals(content.getJSONObject("graph"), normalized.getJSONObject("graph"));
+            Mockito.verify(f.drafts).getTableStruct(SHARED); Mockito.verify(f.drafts).getTableStruct(secondId);
+            Mockito.verifyNoMoreInteractions(f.drafts);
+        }
+    }
+
+    @Test
+    void malformedCanonicalPropertiesRemainRejectedBeforeNativeReadOrRefresh() {
+        for (String field : List.of("notNull", "reference", "referenceType", "autoCreateRule")) {
+            Fixture f = new Fixture(); JSONObject content = f.content();
+            f.source(content).getJSONArray("columns").getJSONObject(0).put(field, "reference".equals(field) ? "not-an-object" : 1);
+            try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+                Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"), field);
+                Mockito.verifyNoInteractions(f.drafts, f.metadata);
+            }
+        }
+    }
+
+    @Test
+    void nativeNullSerializationRefreshesRawFromTheNativeRowWithoutDiscardingItsUnknownFields() {
         Fixture f = new Fixture(); JSONObject content = f.content();
         JSONObject raw = f.draft.getMetadataJson().getJSONArray("columns").getJSONObject(0);
         raw.put("columnComment", null);
+        raw.put("nativeExtension", JSONObject.of("nested", "preserved"));
         f.source(content).put("draftFingerprint", f.draft.getDraftFingerprint());
         JSONObject captured = JSONObject.parseObject(raw.toJSONString());
         captured.remove("columnComment");
@@ -465,7 +668,11 @@ class TableDesignDocumentWriteGuardTest {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             f.guard.beforeWrite(f.target(null), content.toJSONString(), "user");
             captured.put("unknown", true);
-            Assertions.assertThrows(RuntimeException.class, () -> f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+            JSONObject normalized = JSONObject.parseObject(f.guard.beforeWrite(f.target(null), content.toJSONString(), "user"));
+            JSONObject refreshed = f.source(normalized).getJSONArray("columns").getJSONObject(0).getJSONObject("raw");
+            Assertions.assertFalse(refreshed.containsKey("unknown"));
+            Assertions.assertEquals(raw.getJSONObject("nativeExtension"), refreshed.getJSONObject("nativeExtension"));
+            Assertions.assertTrue(captured.getBooleanValue("unknown"));
         }
     }
 

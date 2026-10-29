@@ -2,6 +2,7 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
@@ -137,7 +138,9 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         projectWriteGate.requireScope(input.getApplicationId(), ProjectWriteGateManager.WriteMode.CONTENT);
         ApplicationDocument existing = applicationDocumentDao.getDocumentForUpdate(input.getDocId());
         if (!input.getApplicationId().equals(input.getModuleId())) assertWorkspaceModuleScope(input.getApplicationId(), input.getModuleId());
-        tableDesignWriteGuard.previewImport(input, input.getDocContent(), userCode, existing == null);
+        JSONObject reviewed = tableDesignWriteGuard.previewImport(input, input.getDocContent(), userCode, existing == null);
+        JSONObject normalized = reviewed.getJSONObject("normalizedContent");
+        if (normalized != null) input.setDocContent(normalized.toJSONString(JSONWriter.Feature.WriteMapNullValue));
         return saveOrdinaryDocument(input, userCode, false);
     }
 

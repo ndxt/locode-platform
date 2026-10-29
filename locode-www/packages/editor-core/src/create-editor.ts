@@ -2695,7 +2695,15 @@ function registerTabCommands(
         });
       }
       const docType = node.docType ?? existingTab.docType ?? 'page';
-      const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
+      const versioned =
+        suppliedContent === undefined &&
+        isDirty() &&
+        docType === 'tableDesign' &&
+        vfs.readFileVersioned
+          ? await vfs.readFileVersioned(projectId, fileId)
+          : undefined;
+      const content =
+        suppliedContent ?? versioned?.content ?? (await vfs.readFile(projectId, fileId));
       validateFileContent(docType, content);
 
       if (
@@ -2709,6 +2717,12 @@ function registerTabCommands(
       }
       if (!force) {
         if (isDirty()) {
+          if (versioned?.acknowledgedNormalization)
+            sessions.acknowledgeNormalizedContent(
+              fileId,
+              versioned.acknowledgedNormalization.submittedContent,
+              content,
+            );
           // A save can broadcast before its local session acknowledgement. Its echo
           // must not be mistaken for a competing edit or replace newer typing.
           const pendingContent = writingContent.get(fileId);
@@ -2926,6 +2940,12 @@ function registerTabCommands(
         throw error;
       }
       if (sessions.getSession(tab.fileId) !== session) return { saved: false };
+      if (before.acknowledgedNormalization)
+        sessions.acknowledgeNormalizedContent(
+          tab.fileId,
+          before.acknowledgedNormalization.submittedContent,
+          before.content,
+        );
       if (
         session.savedRevision !== savingSavedRevision ||
         !sameContent(before.content, session.persistedContent)

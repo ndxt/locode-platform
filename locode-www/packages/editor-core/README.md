@@ -11,6 +11,11 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 保存期间的同正文回显不产生新修改，真正的新输入仍保持 dirty。归一化回显不清除撤销历史，
 不同正文的外部变化仍走原冲突检查。
 
+工作区提交回执可以携带后台实际保存的表设计正文。`acknowledgeWorkspaceCommit` 在同一
+IndexedDB 事务中记录真实基线和摘要，并且仅当原保存的本地修订仍为当前修订时更新正文、
+节点及检索索引；较新的本地正文不被替换。迟到的旧远端修订不能回退正文或基线，已打开的
+标签继续通过现有文件变更通知和未保存会话保护接纳内容，不强制覆盖编辑缓冲。
+
 ## 这个包负责什么
 
 - `EditorState` / `EditorStateSnapshot`
@@ -148,6 +153,12 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 保存已关闭或已切换的文件不会替换当前编辑器内容。批量领域操作可逐文件调用现有
 `tab.saveFile`，无需激活对应标签页。
 
+异步同步回执修正表设计来源快照时，同一确认事务在现有 metadata 中仅记录该文件当前一次
+submitted → canonical 正文凭据。`readFileVersioned` 同时核对本地、远端修订和当前基线；
+只有会话已保存基线与 submitted 正文完全匹配，才推进其持久化基线，保留 working、dirty 和历史。
+通知刷新与后续保存都采用此凭据，避免自身确认被当作外部修改；后续本地保存、远端版本变化或
+项目恢复使凭据失效，真正外部变化仍按原 CAS 冲突处理。
+
 ## 资源身份边界
 
 `FSNodeMetadata.id` / `FSTreeNode.id` 是节点 ID，供树、路径、标签、会话和文件操作使用。
@@ -187,6 +198,8 @@ VFS 可选提供 `inspectSyncRecovery`、`recoverWorkspace`、`resolveFileConfli
 `WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
 
 `WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
+
+所有本地恢复备份每个 workspace 仅保留按 `createdAt` 倒序最近 3 份，同时间按 ID 升序稳定排序；写入新备份与淘汰旧备份同事务完成，`listSyncRecoveryBackups` 同样收敛已有超额记录。不增加网络读取或定时任务，不清理文件树中的独立恢复副本。整工作区重建同时清除旧代数的来源修正证明，原证明随备份归档。
 
 远端正文缓存和恢复事务同时核对持久化项目代数；旧编辑器或迟到网络回调不能向已重建缓存写入旧正文。React 的 owner/模块正文、基线和同步保护必须同事务应用，不能先确认 owner 后通过普通本地写入覆盖受保护模块。仅剩干净、无正文且无任务/冲突的元数据记录是可替换缓存，不应制造 `recoveryRequired`；真实本地工作继续保留。读取或恢复的局部失败分别报告，不将可读另一版本隐藏或把部分批次成功说成全部成功。
 

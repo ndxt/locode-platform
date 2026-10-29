@@ -376,7 +376,7 @@
   "recoveryCopyCount": "Local Backups ({{count}})",
   "viewLocalBackupCount": "View Local Backups ({{count}})",
   "issuesAreNotBackupCount": "Files needing attention are synchronization issues, not the backup count.",
-  "localBackupStorageScope": "Backups are stored in this browser, separately for the current tenant, user and project. Clearing this site's data deletes them. They are not automatically saved to the server or disk; download complete backups you need to keep.",
+  "localBackupStorageScope": "Backups are stored in this browser, separately for the current tenant, user and project. Each workspace keeps only the 3 most recently created backups; older backups are deleted automatically. Clearing this site's data deletes them. They are not automatically saved to the server or disk; download complete backups for long-term retention.",
   "backupMetadataOnlyDownload": "The backup has no restorable file type. It is available for viewing and download only.",
   "backupVersionIncomplete": "This version has incomplete file content. View it or download the complete backup.",
   "recoveryWorkingCopy": "Restore and Sync as a New Draft ({{version}})",

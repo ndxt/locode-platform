@@ -58,6 +58,8 @@ export interface VersionedFileContent {
   node: FSNodeMetadata;
   content: FileContent;
   localRevision: number;
+  /** Exact submitted predecessor of this still-current server-normalized save. */
+  acknowledgedNormalization?: { submittedContent: FileContent };
 }
 
 export interface WorkspaceAtomicWriteOptions {
@@ -462,7 +464,19 @@ export interface WorkspaceSyncPersistenceCapability {
     revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
     bases: Record<string, FileContent>,
     workspaceRevision?: string,
-    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+    options?: {
+      deletedFileIds?: string[];
+      modules?: Record<string, string>;
+      /** Server-confirmed bodies; adopt only while the acknowledged local revision is current. */
+      committedContents?: Record<
+        string,
+        {
+          content: FileContent;
+          submittedContent: FileContent;
+          lastSyncedDigest: string;
+        }
+      >;
+    },
   ): Promise<void>;
   applyWorkspaceRecovery?(projectId: string, request: WorkspaceRecoveryTransaction): Promise<void>;
   listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;

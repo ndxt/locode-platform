@@ -130,6 +130,13 @@ its docId and saves canonical V2; do not create a replacement document or run a 
   input names `columnName`/`fieldType` are not replacements. Never copy one source's columns
   into a different source without checking its own native evidence. Unchanged old sources
   remain exact baselines, not new proof of identity or freshness.
+- A design document contains snapshots, not shared-table write instructions. Native validation
+  refreshes changed sources from their own authoritative tables, including the current Draft
+  fingerprint, and returns `normalizedContent` only when a correction was needed. Artifact
+  validation exposes these as `normalizedContents`; staging freezes the refreshed candidate.
+  The ordinary save receipt includes the actual corrected body. Editing a shared draft still
+  uses its separate save operation and expected fingerprint; document normalization never
+  updates TableStruct, metadata or physical tables.
 - Map each native column into its complete canonical source representation. Do not delete
   constraints merely to make structural validation pass:
 

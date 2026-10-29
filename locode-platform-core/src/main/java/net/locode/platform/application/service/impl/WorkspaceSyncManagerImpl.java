@@ -795,11 +795,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 if ("delete".equals(operation.getKind())) {
                     recycleOperationTargets(applicationId, manifest, operation, recycledObjects);
                 } else {
-                    String moduleId = applyDraftOperation(applicationId, operation, currentUser, now);
-                    nativeModuleId = moduleId;
-                    if (moduleId != null) {
-                        artifacts.add(JSONObject.of("nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(),
-                            "docType", operation.getDocType(), "moduleId", moduleId));
+                    DraftOperationResult saved = applyDraftOperation(applicationId, operation, currentUser, now);
+                    nativeModuleId = saved == null ? null : saved.moduleId();
+                    if (saved != null && (nativeModuleId != null || saved.correctedDraft() != null)) {
+                        JSONObject artifact = JSONObject.of("nodeId", operationNodeId(operation), "remoteId", operation.getRemoteId(),
+                            "docType", operation.getDocType());
+                        if (nativeModuleId != null) artifact.put("moduleId", nativeModuleId);
+                        if (saved.correctedDraft() != null) artifact.put("draft", saved.correctedDraft());
+                        artifacts.add(artifact);
                     }
                 }
             } catch (ObjectException error) {
@@ -1361,7 +1364,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return manifest;
     }
 
-    private String applyDraftOperation(
+    private DraftOperationResult applyDraftOperation(
             String applicationId,
             WorkspaceSyncOperation operation,
             UserInfo currentUser,
@@ -1410,7 +1413,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             draft.setDocType(docType);
             draft.setDocName(operation.getNode().getString("name"));
             ApplicationDocument saved = applicationDocumentManager.saveWorkspaceDocument(draft, currentUser.getUserCode());
-            return StringUtils.defaultString(saved.getModuleId());
+            // Source snapshots can be corrected by the table-design guard. Acknowledge the
+            // exact saved body without rereading it or changing the frozen request payload.
+            JSONObject correctedDraft = ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(docType)
+                    && !Objects.equals(operation.getDraft().getString("docContent"), saved.getDocContent())
+                    ? JSON.parseObject(JSON.toJSONString(saved)) : null;
+            return new DraftOperationResult(StringUtils.defaultString(saved.getModuleId()), correctedDraft);
         }
         if (isPageType(docType)) {
             PageDraft draft = draftData.toJavaObject(PageDraft.class);
@@ -1458,7 +1466,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             if (Boolean.TRUE.equals(operation.getPublish())) {
                 optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode());
             }
-            return draft.getModuleId();
+            return new DraftOperationResult(draft.getModuleId(), null);
         }
         if ("flow".equals(docType)) {
             FlowInfo draft = draftData.toJavaObject(FlowInfo.class);
@@ -1479,7 +1487,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             if (Boolean.TRUE.equals(operation.getPublish())) {
                 flowDefine.publishFlowDef(remoteId, null);
             }
-            return draft.getModuleId();
+            return new DraftOperationResult(draft.getModuleId(), null);
         }
         return null;
     }
@@ -1642,7 +1650,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         compactResult.remove("fileTree");
         receipt.put("result", compactResult);
         receipts.add(receipt);
-        trimArray(receipts, MAX_RECEIPT_COUNT, MAX_RECEIPT_BYTES);
+        // A corrected document may exceed the soft log budget by itself. Keep the newest
+        // receipt so a lost response can still be verified without replaying a native write.
+        trimArray(receipts, MAX_RECEIPT_COUNT, MAX_RECEIPT_BYTES, 1);
         workspaceSync.put("recentOperations", receipts);
     }
 
@@ -2111,11 +2121,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private void trimArray(JSONArray values, int maxCount, int maxBytes) {
-        while (values.size() > maxCount ||
-                values.toJSONString().getBytes(StandardCharsets.UTF_8).length > maxBytes) {
-            if (values.isEmpty()) {
-                return;
-            }
+        trimArray(values, maxCount, maxBytes, 0);
+    }
+
+    private void trimArray(JSONArray values, int maxCount, int maxBytes, int minimumCount) {
+        while (values.size() > minimumCount && (values.size() > maxCount ||
+                values.toJSONString().getBytes(StandardCharsets.UTF_8).length > maxBytes)) {
             values.remove(0);
         }
     }
@@ -2209,6 +2220,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private JSONObject deepCopy(JSONObject value) {
         return value == null ? new JSONObject() : JSON.parseObject(
                 JSON.toJSONString(value, JSONWriter.Feature.WriteMapNullValue));
+    }
+
+    private record DraftOperationResult(String moduleId, JSONObject correctedDraft) {
     }
 
     private record LockedWorkspace(

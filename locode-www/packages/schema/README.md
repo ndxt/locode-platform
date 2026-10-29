@@ -271,7 +271,7 @@ Recompute presentation with locale in a UI memo dependency. Keep runtime/store/g
 
 Gateway `sql-run.runParamTypes` 是静态的命名参数类型映射，目前仅支持 `CLOB`。声明值须为字符串或 null，空串为 SQL NULL；重复占位符独立绑定。此配置不改变原 SQL、结果参数、普通参数或事务，也不接收请求提供的 JDBC 类型或 Java 对象。
 
-`collectTableDesignStructureIssues` / `assertTableDesignStructure` define the current live V2 tableDesign envelope and canonical ColumnDef placement. They preserve input bytes and do not prove native source existence. Native source authorization/readback belongs to the backend document write guard; offline nodes/edges are separate proposals.
+`collectTableDesignStructureIssues` / `assertTableDesignStructure` define the current live V2 tableDesign envelope and canonical ColumnDef placement. These structural checks preserve input bytes and do not prove native source existence. The backend document write guard separately checks native identity and authorization, and refreshes changed source snapshots from their authoritative definitions before saving; shared table definitions are never written by document saves. Offline nodes/edges are separate proposals.
 
 ## 工作区增量合同
 

@@ -1546,11 +1546,19 @@ export class LocodeArtifactService {
     ).flat();
   }
 
-  private async validateNativeTableDesignSources(artifacts: LocodeArtifactInput[]): Promise<void> {
-    const candidates = artifacts.filter((artifact) => artifact.docType === 'tableDesign');
-    if (!candidates.length) return;
+  private async validateNativeTableDesignSources(artifacts: LocodeArtifactInput[]): Promise<{
+    artifacts: LocodeArtifactInput[];
+    normalizedContents: NonNullable<LocodeArtifactValidationResult['normalizedContents']>;
+  }> {
+    const normalized = [...artifacts];
+    const normalizedContents: NonNullable<LocodeArtifactValidationResult['normalizedContents']> =
+      [];
+    const candidates = artifacts.flatMap((artifact, artifactIndex) =>
+      artifact.docType === 'tableDesign' ? [{ artifact, artifactIndex }] : [],
+    );
+    if (!candidates.length) return { artifacts: normalized, normalizedContents };
     const { manifest } = await this.readSharedFileTreeManifest();
-    for (const artifact of candidates) {
+    for (const { artifact, artifactIndex } of candidates) {
       const fileId = artifact.fileId
         ? resolveWorkspaceArtifactId(manifest.nodes, artifact.fileId, artifact.docType)
         : undefined;
@@ -1596,7 +1604,20 @@ export class LocodeArtifactService {
         throw new Error(
           'TABLE_DESIGN_SOURCE_INVALID: Native source validation returned an invalid receipt.',
         );
+      if (result.sourcesUpdated !== undefined || result.normalizedContent !== undefined) {
+        if (
+          result.sourcesUpdated !== true ||
+          !isRecord(result.normalizedContent) ||
+          collectTableDesignStructureIssues(result.normalizedContent).length
+        )
+          throw new Error(
+            'TABLE_DESIGN_SOURCE_INVALID: Native source refresh returned invalid content.',
+          );
+        normalized[artifactIndex] = { ...artifact, content: result.normalizedContent };
+        normalizedContents.push({ artifactIndex, content: result.normalizedContent });
+      }
     }
+    return { artifacts: normalized, normalizedContents };
   }
 
   async validateArtifactsWithContext(
@@ -1606,6 +1627,7 @@ export class LocodeArtifactService {
     const repaired = await this.repairLegacyArtifactModules(artifacts, validateInput);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
@@ -1616,11 +1638,14 @@ export class LocodeArtifactService {
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
     }
     if (!issues.some((issue) => issue.severity === 'error')) {
-      await this.validateNativeTableDesignSources(artifacts);
+      const native = await this.validateNativeTableDesignSources(artifacts);
+      artifacts = native.artifacts;
+      if (native.normalizedContents.length) normalizedContents = native.normalizedContents;
     }
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...(normalizedContents ? { normalizedContents } : {}),
       ...documentDiagnosticsReport(artifacts),
       contractAudit: auditBusinessContracts(artifacts),
     };
@@ -1966,6 +1991,7 @@ export class LocodeArtifactService {
     const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
     artifacts = repaired.artifacts;
     const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateStatic(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
@@ -1974,8 +2000,11 @@ export class LocodeArtifactService {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
     }
-    if (!issues.some((issue) => issue.severity === 'error'))
-      await this.validateNativeTableDesignSources(artifacts);
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      const native = await this.validateNativeTableDesignSources(artifacts);
+      artifacts = native.artifacts;
+      if (native.normalizedContents.length) normalizedContents = native.normalizedContents;
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)
@@ -2003,6 +2032,7 @@ export class LocodeArtifactService {
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      ...(normalizedContents ? { normalizedContents } : {}),
       ...documentDiagnosticsReport(artifacts),
     };
     const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
