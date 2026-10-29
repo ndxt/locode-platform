@@ -38,6 +38,11 @@ import {
 } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
 import { VersionImportDetails } from './VersionImportDetails';
+import {
+  VersionImportRetention,
+  versionImportRetentionObject,
+  versionImportRetentionCategoryLabel,
+} from './VersionImportRetention';
 import './version-style.css';
 type Plan = {
   kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore' | 'sync';
@@ -133,22 +138,30 @@ function importTargetName(plan: Plan, key: VersionRecord) {
     )?.name || i18n.t('bindings.serverVerifiedTarget', { ns: 'pluginAppSettings' })
   );
 }
-function Counts({ value }: { value: unknown }) {
+function Counts({
+  value,
+  excludeKeepTarget = false,
+}: {
+  value: unknown;
+  excludeKeepTarget?: boolean;
+}) {
   useCurrentLocale();
   if (!value || typeof value !== 'object') return null;
   return (
     <Space wrap>
-      {Object.entries(versionRecord(value)).map(([key, count]) => (
-        <Tag key={key}>
-          {ACTION_NAMES[key] ??
-            (key === 'objects'
-              ? i18n.t('kinds.object', { ns: 'pluginAppSettings' })
-              : key === 'files'
-                ? i18n.t('kinds.file', { ns: 'pluginAppSettings' })
-                : key)}
-          ：{String(count)}
-        </Tag>
-      ))}
+      {Object.entries(versionRecord(value))
+        .filter(([key]) => !excludeKeepTarget || key !== 'KEEP_TARGET')
+        .map(([key, count]) => (
+          <Tag key={key}>
+            {ACTION_NAMES[key] ??
+              (key === 'objects'
+                ? i18n.t('kinds.object', { ns: 'pluginAppSettings' })
+                : key === 'files'
+                  ? i18n.t('kinds.file', { ns: 'pluginAppSettings' })
+                  : key)}
+            ：{String(count)}
+          </Tag>
+        ))}
     </Space>
   );
 }
@@ -324,6 +337,9 @@ export function VersionWorkbenchView({
   const scope = React.useMemo(() => ({ appId, invoke }), [appId, invoke]);
   const activeScope = React.useRef(scope);
   activeScope.current = scope;
+  const retentionScope = React.useRef({ scope, id: 0 });
+  if (retentionScope.current.scope !== scope)
+    retentionScope.current = { scope, id: retentionScope.current.id + 1 };
   const activeSection = VERSION_NAVIGATION_ITEMS.find((item) => item.id === tab)!;
   const SectionIcon = activeSection.icon;
   const [status, setStatus] = React.useState<VersionRecord>();
@@ -344,6 +360,30 @@ export function VersionWorkbenchView({
       : [];
   const [restoreConfirmed, setRestoreConfirmed] = React.useState(false);
   const [operation, setOperation] = React.useState<VersionRecord>();
+  const operationResult = versionRecord(operation?.result ?? {});
+  const operationId = versionString(operation?.operationId);
+  const operationSessionId = versionString(operationResult.sessionId);
+  const activeOperationId = React.useRef(operationId);
+  activeOperationId.current = operationId;
+  const loadOperationRetention = React.useCallback(async () => {
+    if (!operationSessionId || !operationId)
+      throw createDisplayError(() =>
+        i18n.t('retention.sessionMissing', { ns: 'pluginAppSettings' }),
+      );
+    const session = versionRecord(
+      await invoke(COMMANDS.importSession, { sessionId: operationSessionId }),
+    );
+    if (activeScope.current !== scope || activeOperationId.current !== operationId)
+      throw createDisplayError(() => i18n.t('retention.scopeChanged', { ns: 'pluginAppSettings' }));
+    if (
+      session.sessionId !== operationSessionId ||
+      versionRecord(session.operation ?? {}).operationId !== operationId
+    )
+      throw createDisplayError(() =>
+        i18n.t('retention.operationMismatch', { ns: 'pluginAppSettings' }),
+      );
+    return versionRecord(session.importReport).retention;
+  }, [operationSessionId, operationId, invoke, scope]);
   const [serverRecords, setServerRecords] = React.useState<VersionRecord[]>([]);
   const blockingOperation = Boolean(
     operation && !['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)),
@@ -625,8 +665,18 @@ export function VersionWorkbenchView({
                   {i18n.t('operations.receiptVerifiedUnchanged', { ns: 'pluginAppSettings' })}
                 </Tag>
               )}
-              <Counts value={versionRecord(operation.result ?? {}).counts} />
+              <Counts
+                value={operationResult.counts}
+                excludeKeepTarget={operation.operationType === 'IMPORT'}
+              />
             </Space>
+            {operation.operationType === 'IMPORT' && (
+              <VersionImportRetention
+                key={`${retentionScope.current.id}:${operationId}`}
+                value={operationResult.retention}
+                loadDetails={loadOperationRetention}
+              />
+            )}
             {Boolean(operation.error) && (
               <Alert type="warning" title={versionString(versionRecord(operation.error).detail)} />
             )}
@@ -1406,7 +1456,13 @@ export function VersionWorkbenchView({
       >
         {plan && (
           <Space direction="vertical" size="middle" style={{ width: '100%' }}>
-            <Counts value={plan.data.changeCounts ?? plan.data.counts} />
+            <Counts
+              value={plan.data.changeCounts ?? plan.data.counts}
+              excludeKeepTarget={plan.kind === 'import'}
+            />
+            {plan.kind === 'import' && (
+              <VersionImportRetention value={plan.data.retention} source={plan.source} />
+            )}
             {plan.kind === 'sync' && (
               <>
                 <Alert
@@ -1561,6 +1617,7 @@ export function VersionWorkbenchView({
               source={plan.source}
               canExecute={plan.data.canExecute}
               collapseInfo={plan.kind === 'import'}
+              retention={plan.kind === 'import' ? plan.data.retention : undefined}
             />
             {plan.kind === 'import' && Boolean(plan.updateKeys?.length) && (
               <>
@@ -1787,8 +1844,15 @@ export function VersionWorkbenchView({
                             return i18n.t('package.action', { ns: 'pluginAppSettings' });
                           },
                           render: (_value, row) =>
-                            ACTION_NAMES[versionString(row.decision)] ??
-                            versionString(row.decision),
+                            row.decision === 'KEEP_TARGET'
+                              ? versionImportRetentionCategoryLabel(
+                                  versionImportRetentionObject(
+                                    plan.data.retention,
+                                    versionRecord(row.sourceKey),
+                                  )?.category,
+                                )
+                              : (ACTION_NAMES[versionString(row.decision)] ??
+                                versionString(row.decision)),
                         },
                       ]}
                     />

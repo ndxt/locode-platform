@@ -349,6 +349,8 @@
     }
   },
   "kinds": {
+    "application": "应用",
+    "resource-binding": "资源关联",
     "module": "模块",
     "page": "页面",
     "api": "接口",
@@ -480,6 +482,39 @@
     "cancelWait": "取消尚未开始的等待",
     "waitCancelled": "已请求取消尚未开始的等待；当前同步收尾后退出，未发送新的版本写请求。",
     "noCancellableWait": "当前没有可取消的未开始等待；已接受或未知操作请核对原回执。"
+  },
+  "retention": {
+    "title": "保留与引用处理",
+    "categoryCount": "{{category}}：{{count}} 项",
+    "sourceIdentity": "来源原键",
+    "targetIdentity": "目标键",
+    "empty": "此分类没有保留对象",
+    "missingCategory": "处理分类缺失",
+    "loading": "正在读取分类明细…",
+    "detailsFailed": "分类明细读取失败",
+    "retry": "重新读取明细",
+    "loadingUnavailable": "当前回执无法读取分类明细，请重新读取操作结果。",
+    "sessionMissing": "该回执未提供导入会话标识，无法读取分类明细。",
+    "scopeChanged": "当前项目或操作已变化，请在当前操作中重新读取明细。",
+    "operationMismatch": "会话中的内容操作与当前回执不一致，未显示其他操作的明细。请核对原操作后重试。",
+    "categories": {
+      "TARGET_CONFIG": "保留目标配置",
+      "EXISTING_RESOURCE": "绑定已有资源",
+      "SOURCE_CONTEXT": "仅作来源上下文"
+    },
+    "reasons": {
+      "APPLICATION_CONFIG": "保留目标应用资料和运行配置，不写入来源应用定义。",
+      "WORKSPACE_CONTAINER": "保留目标工作区容器，来源仅用于导入选择与路径定位。",
+      "TARGET_DOCUMENT": "保留目标文档内容，不写入此来源文档。",
+      "COMMON_MODULE": "保留目标通用模块，不覆盖其配置。",
+      "EXISTING_SERVICE": "绑定目标已有服务资源，不复制来源连接配置。",
+      "EXISTING_EXTERNAL_ROLE": "绑定目标已有外部或内置角色，不复制来源角色定义。",
+      "EXISTING_SHARED_RESOURCE": "绑定目标已有共享资源，不复制来源内容。",
+      "RESOURCE_BINDING_CONTEXT": "来源资源关联仅用于导入上下文，不写入或扩大目标授权。",
+      "FORMAL_ONTOLOGY_CONTEXT": "来源本体正式定义仅作上下文，不写入目标正式版本。",
+      "UNBOUND_RESOURCE_CONTEXT": "未建立目标绑定的来源资源仅作上下文，不写入目标。",
+      "SOURCE_CONTEXT": "仅作为来源上下文保留，不写入目标。"
+    }
   },
   "actions": {
     "create": "新增",

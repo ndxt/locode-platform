@@ -30,6 +30,7 @@ import {
 } from './VersionSelection';
 import { VersionDiagnostics, describeVersionSource } from './VersionDiagnostics';
 import { VersionImportDetails } from './VersionImportDetails';
+import { VersionImportRetention } from './VersionImportRetention';
 import {
   VersionDatabaseMappings,
   VersionImportBindings,
@@ -789,12 +790,19 @@ export function VersionImportSessionPanel({
               />
             )}
             {state === 'COMPLETED' && Boolean(session.importReport) && (
-              <VersionDiagnostics
-                value={versionRecord(session.importReport).diagnostics}
-                source={frozenSource}
-                canExecute={true}
-                collapseInfo
-              />
+              <>
+                <VersionImportRetention
+                  value={versionRecord(session.importReport).retention}
+                  source={frozenSource}
+                />
+                <VersionDiagnostics
+                  value={versionRecord(session.importReport).diagnostics}
+                  source={frozenSource}
+                  retention={versionRecord(session.importReport).retention}
+                  canExecute={true}
+                  collapseInfo
+                />
+              </>
             )}
           </>
         )}

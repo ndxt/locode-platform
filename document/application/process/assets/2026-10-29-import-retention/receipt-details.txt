@@ -1,0 +1,28 @@
+保留与引用处理
+保留目标配置：3 项
+应用 · 考勤管理系统
+保留目标应用资料和运行配置，不写入来源应用定义。
+来源原键：{"kind":"application","key":{"applicationId":"TestOnt02"}}
+文档 · docId: 9829a2c9d3b3bc54043d87644d99f917
+保留目标工作区容器，来源仅用于导入选择与路径定位。
+来源原键：{"kind":"document","key":{"docId":"9829a2c9d3b3bc54043d87644d99f917"}}
+模块 · 通用模块
+保留目标通用模块，不覆盖其配置。
+来源原键：{"kind":"module","key":{"moduleId":"TestOnt02_common"}}
+目标键：{"kind":"module","key":{"moduleId":"071b4df5f4c81304465b38dfd8418391"}}
+绑定已有资源：2 项
+角色 · 公共角色
+绑定目标已有外部或内置角色，不复制来源角色定义。
+来源原键：{"kind":"role","key":{"roleCode":"public"}}
+目标键：{"kind":"role","key":{"roleCode":"public"}}
+数据库服务 · 考勤管理系统【内置文件数据库】
+绑定目标已有服务资源，不复制来源连接配置。
+来源原键：{"kind":"service","key":{"serviceId":"TestOnt02:H2"}}
+目标键：{"kind":"service","key":{"serviceId":"TestImport01:H2"}}
+仅作来源上下文：2 项
+本体 · ontologyId: a602455ab5eb0bcc83f05c9c19d9830be930ff479818011b9ba634d08c7d946d
+来源本体正式定义仅作上下文，不写入目标正式版本。
+来源原键：{"kind":"ontology","key":{"ontologyId":"a602455ab5eb0bcc83f05c9c19d9830be930ff479818011b9ba634d08c7d946d"}}
+资源关联 · applicationId: TestOnt02, resourceId: TestOnt02:H2
+来源资源关联仅用于导入上下文，不写入或扩大目标授权。
+来源原键：{"kind":"resource-binding","key":{"applicationId":"TestOnt02","resourceId":"TestOnt02:H2"}}

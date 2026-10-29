@@ -60,6 +60,67 @@ const source = {
 const apiKey = { kind: 'api', sourceKey: { optApiId: 'source-api' } };
 
 describe('version diagnostics', () => {
+  it('suppresses only duplicate informational retention diagnostics with the same complete identity', () => {
+    const sourceKey = { kind: 'resource-binding', key: { applicationId: 'A', resourceId: 'db' } };
+    const duplicateCodes = [
+      'application_preserved',
+      'resource_binding_preserved',
+      'singleton_context_preserved',
+      'external_preserved',
+    ];
+    render(
+      <VersionDiagnostics
+        retention={{
+          objects: [{ category: 'SOURCE_CONTEXT', reason: 'RESOURCE_BINDING_CONTEXT', sourceKey }],
+        }}
+        value={[
+          ...duplicateCodes.map((code) => ({
+            severity: 'INFO',
+            code: `import.reference.${code}`,
+            sourceKey,
+            message: `重复${code}`,
+          })),
+          {
+            severity: 'WARN',
+            code: 'import.reference.external_preserved',
+            sourceKey,
+            message: '警告必须保留',
+          },
+          {
+            severity: 'ERROR',
+            code: 'import.reference.external_preserved',
+            sourceKey,
+            message: '错误必须保留',
+          },
+          { severity: 'INFO', code: 'other_notice', sourceKey, message: '其他信息保留' },
+          {
+            severity: 'INFO',
+            code: 'import.reference.resource_binding_preserved',
+            sourceKey: { kind: 'resource-binding', key: { applicationId: 'B', resourceId: 'db' } },
+            message: '不同应用保留',
+          },
+          {
+            severity: 'INFO',
+            code: 'import.reference.resource_binding_preserved',
+            sourceKey: { kind: 'resource-binding', key: { resourceId: 'db' } },
+            message: '复合键不完整保留',
+          },
+        ]}
+      />,
+    );
+    for (const code of duplicateCodes)
+      expect(screen.queryByText(`重复${code}`)).not.toBeInTheDocument();
+    for (const message of [
+      '警告必须保留',
+      '错误必须保留',
+      '其他信息保留',
+      '不同应用保留',
+      '复合键不完整保留',
+    ])
+      expect(screen.getByText(message)).toBeVisible();
+    expect(screen.getAllByRole('alert')).toHaveLength(5);
+  });
+
   it('collapses optional information while keeping warnings and blocking errors visible', () => {
     render(
       <VersionDiagnostics

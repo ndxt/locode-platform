@@ -912,7 +912,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 "createTime", session.getCreateTime(), "lastUpdateTime", session.getLastUpdateTime(), "nextActions", switch (state) { case "SOURCE_FROZEN" -> List.of("design-plan", "replan", "abandon"); case "WAITING_PUBLICATION" -> List.of("publish-table", "sync-metadata", "verify", "reverify", "replan", "abandon"); case "METADATA_VERIFIED" -> List.of("import-plan", "replan", "reverify", "abandon"); default -> List.of(); });
         JSONObject importPlan = session.getPlanJson() == null ? null : session.getPlanJson().getJSONObject("import");
         if (importPlan != null) result.put("importReport", JSONObject.of("diagnostics", importPlan.get("diagnostics"), "counts", importPlan.get("counts"),
-                "canExecute", importPlan.get("canExecute"), "planId", importPlan.get("planId")));
+                "canExecute", importPlan.get("canExecute"), "planId", importPlan.get("planId"), "retention", importPlan.get("retention")));
         ApplicationVersionOperation original = null;
         if (operation != null) {
             result.put("operation", operation);

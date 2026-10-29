@@ -103,6 +103,7 @@ class ProjectImportPlanManagerTest {
             FrozenPlan plan = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
             var binding = plan.bindings().get(TypedKey.of("module", JSONObject.of("moduleId", "app_common")));
             Assertions.assertEquals("persisted-common-identity", binding.target().key().getString("moduleId"));
+            Assertions.assertEquals(ProjectImportRetentionReport.of(plan), view.getJSONObject("retention"));
             Assertions.assertEquals("EXISTING", binding.mode());
         }
     }

@@ -13,6 +13,7 @@
 | 工作台页签纠正 | [单击临时、双击固定及界面验证](version-workbench-preview-tabs-validation.md) |
 | 工作台与两次模块导入 | [2026-10-29 浏览器验收及目标绑定对比](version-workbench-import-ui-acceptance-2026-10-29.md) |
 | 导入预检与交互简化 | [2026-10-29 自动更新、批量确认、核验提示及分页复验](import-review-ux-2026-10-29.md) |
+| 导入保留项分类 | [2026-10-29 三类统计、对象原因及回执明细验收](import-retention-summary-2026-10-29.md) |
 | 版本合同整理 | [合同评审与历史核对](version-contract-review-notes.md) |
 | 写入入口治理 | [写边界盘点与接线评审](version-write-boundaries-review.md) |
 | 访问与运行 | [配置方案、实施步骤与验收](access-and-runtime-plan.md) |

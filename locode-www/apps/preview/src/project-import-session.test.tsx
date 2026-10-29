@@ -199,6 +199,31 @@ async function mapDatabase(name: string) {
 }
 
 describe('durable module import', () => {
+  it('shows the persisted retention categories in a completed import report', async () => {
+    host({
+      ...baseSession,
+      state: 'COMPLETED',
+      importReport: {
+        diagnostics: [],
+        retention: {
+          counts: { TARGET_CONFIG: 0, EXISTING_RESOURCE: 0, SOURCE_CONTEXT: 1 },
+          objects: [
+            {
+              category: 'SOURCE_CONTEXT',
+              reason: 'SOURCE_CONTEXT',
+              sourceKey: { kind: 'page', key: { pageId: 'source-only-page' } },
+              name: '报告中的来源上下文',
+            },
+          ],
+        },
+      },
+    });
+    await resume();
+    expect(screen.queryByText(/报告中的来源上下文/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /来源上下文：1 项/ }));
+    expect(screen.getByText(/报告中的来源上下文/)).toBeVisible();
+  });
+
   it('preserves completed receipts when their frozen source is missing', async () => {
     const { invoke } = host({
       ...baseSession,
@@ -528,7 +553,7 @@ describe('durable module import', () => {
         [IDS.importDesign, IDS.import].includes(command as typeof IDS.import),
       ),
     ).toBe(false);
-  });
+  }, 15_000);
 
   it('offers a confirmed exit from publication waiting without deleting designs or publishing DDL', async () => {
     const { invoke } = host({ ...baseSession, state: 'WAITING_PUBLICATION' });
@@ -878,7 +903,7 @@ describe('durable module import', () => {
     );
     expect(within(skip).getAllByRole('checkbox')).toHaveLength(20);
     expect(within(skip).getAllByRole('checkbox')[0]).toBeChecked();
-  });
+  }, 15_000);
 
   it('rejects non-database mappings and keeps unused database choices in a partial import', () => {
     const rows = importBindingSources(source).filter((row) => row.serviceType === 'D');

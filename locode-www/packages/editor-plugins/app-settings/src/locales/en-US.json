@@ -349,6 +349,8 @@
     }
   },
   "kinds": {
+    "application": "Application",
+    "resource-binding": "Resource association",
     "module": "Module",
     "page": "Page",
     "api": "API",
@@ -480,6 +482,39 @@
     "cancelWait": "Cancel a wait that has not started",
     "waitCancelled": "Cancellation requested before the version write starts. Exit follows completion of current synchronization; no new version write was sent.",
     "noCancellableWait": "There is no cancellable unstarted wait. Review the original receipt for accepted or unknown operations."
+  },
+  "retention": {
+    "title": "Retained content and references",
+    "categoryCount": "{{category}}: {{count}}",
+    "sourceIdentity": "Source native key",
+    "targetIdentity": "Target key",
+    "empty": "No retained objects in this category",
+    "missingCategory": "Missing action category",
+    "loading": "Loading category details…",
+    "detailsFailed": "Could not load category details",
+    "retry": "Reload details",
+    "loadingUnavailable": "Category details are unavailable for this receipt. Reload the operation result.",
+    "sessionMissing": "This receipt has no import session identifier, so category details cannot be loaded.",
+    "scopeChanged": "The current project or operation has changed. Reload details from the current operation.",
+    "operationMismatch": "The session's content operation does not match this receipt. Details from the other operation were not displayed. Check the original operation and retry.",
+    "categories": {
+      "TARGET_CONFIG": "Keep target configuration",
+      "EXISTING_RESOURCE": "Bind existing resources",
+      "SOURCE_CONTEXT": "Source context only"
+    },
+    "reasons": {
+      "APPLICATION_CONFIG": "Keep the target application's details and runtime configuration without importing the source application definition.",
+      "WORKSPACE_CONTAINER": "Keep the target workspace container. The source only locates import selections and paths.",
+      "TARGET_DOCUMENT": "Keep the target document content without writing this source document.",
+      "COMMON_MODULE": "Keep the target common module without replacing its configuration.",
+      "EXISTING_SERVICE": "Bind the target's existing service resource without copying source connection settings.",
+      "EXISTING_EXTERNAL_ROLE": "Bind an existing external or built-in target role without copying its source definition.",
+      "EXISTING_SHARED_RESOURCE": "Bind the target's existing shared resource without copying source content.",
+      "RESOURCE_BINDING_CONTEXT": "Use the source resource association only as import context without writing or expanding target permissions.",
+      "FORMAL_ONTOLOGY_CONTEXT": "Use the source's published ontology definition only as context without writing the target's published version.",
+      "UNBOUND_RESOURCE_CONTEXT": "Use an unbound source resource only as context without writing it to the target.",
+      "SOURCE_CONTEXT": "Keep this object only as source context without writing it to the target."
+    }
   },
   "actions": {
     "create": "Create",

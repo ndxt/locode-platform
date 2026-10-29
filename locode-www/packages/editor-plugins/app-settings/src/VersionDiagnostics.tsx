@@ -127,15 +127,39 @@ export function VersionDiagnostics({
   sourceOnly = false,
   canExecute,
   collapseInfo = false,
+  retention,
 }: {
   value: unknown;
   source?: VersionRecord | undefined;
   sourceOnly?: boolean;
   canExecute?: unknown;
   collapseInfo?: boolean;
+  retention?: unknown;
 }) {
   useCurrentLocale();
-  const rows = Array.isArray(value) ? versionRows(value) : [];
+  const retained = retention == null ? [] : versionRows(versionRecord(retention).objects ?? []);
+  const rows = (Array.isArray(value) ? versionRows(value) : []).filter((row) => {
+    if (
+      row.severity !== 'INFO' ||
+      ![
+        'import.reference.application_preserved',
+        'import.reference.resource_binding_preserved',
+        'import.reference.singleton_context_preserved',
+        'import.reference.external_preserved',
+      ].includes(versionString(row.code))
+    )
+      return true;
+    const key = diagnosticSourceKey(row, source);
+    const native = record(key.key ?? key.sourceKey);
+    return !retained.some((item) => {
+      const retainedKey = record(item.sourceKey);
+      return (
+        retainedKey.kind === key.kind &&
+        Object.keys(native).length > 0 &&
+        sameKey(record(retainedKey.key), native)
+      );
+    });
+  });
   if (collapseInfo) {
     const important = rows.filter((row) => row.severity === 'ERROR' || row.severity === 'WARN');
     const information = rows.filter((row) => row.severity !== 'ERROR' && row.severity !== 'WARN');

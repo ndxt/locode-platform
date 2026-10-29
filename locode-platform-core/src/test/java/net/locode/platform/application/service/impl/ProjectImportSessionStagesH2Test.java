@@ -202,11 +202,24 @@ class ProjectImportSessionStagesH2Test {
             JSONObject plan = env.manager.importPlan("app", id, JSONObject.of("moduleBindings", new JSONArray(), "resourceBindings", new JSONArray(),
                     "confirmedUpdateKeys", new JSONArray(), "expectedRevision", "3", "expectedGeneration", "7"), env.base.user);
             Assertions.assertTrue(plan.getBooleanValue("canExecute"));
+            JSONObject retention = plan.getJSONObject("retention");
+            Assertions.assertEquals(JSONObject.of("TARGET_CONFIG", 1, "EXISTING_RESOURCE", 0, "SOURCE_CONTEXT", 0), retention.getJSONObject("counts"));
+            Assertions.assertEquals(1, retention.getJSONArray("objects").size());
+            Assertions.assertEquals(retention, env.manager.get("app", id, env.base.user).getJSONObject("importReport").getJSONObject("retention"));
             JSONObject command = env.write(plan, "full-import"), completed = env.manager.execute("app", id, command, env.base.user);
             Assertions.assertEquals("COMPLETED", completed.getString("state")); Assertions.assertEquals("SUCCEEDED", completed.getJSONObject("operation").getString("state"));
             Assertions.assertFalse(completed.getJSONObject("operation").getBooleanValue("changed"));
+            JSONObject operationResult = completed.getJSONObject("operation").getJSONObject("result");
+            Assertions.assertEquals(JSONObject.of("counts", retention.getJSONObject("counts")), operationResult.getJSONObject("retention"));
+            Assertions.assertEquals(id, operationResult.getString("sessionId"));
+            Assertions.assertEquals(retention, completed.getJSONObject("importReport").getJSONObject("retention"));
+            Assertions.assertFalse(env.journal.getObjectById(completed.getJSONObject("operation").getString("operationId")).getResultJson().getJSONObject("retention").containsKey("objects"));
             JSONObject replay = env.manager.execute("app", id, command, env.base.user);
             Assertions.assertEquals(completed.getJSONObject("operation").getString("operationId"), replay.getJSONObject("operation").getString("operationId"));
+            Assertions.assertEquals(operationResult.getJSONObject("retention"), replay.getJSONObject("operation").getJSONObject("result").getJSONObject("retention"));
+            Files.delete(sourcePath(env, id));
+            Assertions.assertEquals(retention, env.manager.get("app", id, env.base.user).getJSONObject("importReport").getJSONObject("retention"),
+                    "The durable report remains available without rereading the missing source archive");
             Assertions.assertEquals(2, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
             env.base.assertCounters(3, 7); Assertions.assertEquals(0, env.base.designCount()); Mockito.verifyNoInteractions(env.drafts, env.metadata);
         }

@@ -1368,6 +1368,349 @@ describe('project version workbench', () => {
     15000,
   );
 
+  it('uses the same explicit retention categories in import preview, object actions and the receipt', async () => {
+    const retention = {
+      counts: { TARGET_CONFIG: 3, EXISTING_RESOURCE: 2, SOURCE_CONTEXT: 2 },
+      objects: [
+        {
+          category: 'TARGET_CONFIG',
+          reason: 'APPLICATION_CONFIG',
+          name: '来源应用资料',
+          sourceKey: { kind: 'application', key: { applicationId: 'source-app' } },
+        },
+        {
+          category: 'TARGET_CONFIG',
+          reason: 'WORKSPACE_CONTAINER',
+          name: '来源工作区容器',
+          sourceKey: { kind: 'document', key: { docId: 'workspace-source' } },
+        },
+        {
+          category: 'TARGET_CONFIG',
+          reason: 'TARGET_DOCUMENT',
+          name: '目标说明文档',
+          sourceKey: { kind: 'document', key: { docId: 'document-source' } },
+        },
+        {
+          category: 'EXISTING_RESOURCE',
+          reason: 'EXISTING_SERVICE',
+          name: '业务数据库',
+          sourceKey: { kind: 'service', key: { databaseCode: 'source-db' } },
+          targetKey: { kind: 'service', key: { databaseCode: 'target-db' } },
+        },
+        {
+          category: 'EXISTING_RESOURCE',
+          reason: 'EXISTING_EXTERNAL_ROLE',
+          name: '公共角色',
+          sourceKey: { kind: 'role', key: { roleCode: 'public' } },
+          targetKey: { kind: 'role', key: { roleCode: 'public' } },
+        },
+        {
+          category: 'SOURCE_CONTEXT',
+          reason: 'RESOURCE_BINDING_CONTEXT',
+          name: '来源库授权上下文',
+          sourceKey: {
+            kind: 'resource-binding',
+            key: { resourceId: 'source-db', applicationId: 'source-app' },
+          },
+        },
+        {
+          category: 'SOURCE_CONTEXT',
+          reason: 'FORMAL_ONTOLOGY_CONTEXT',
+          name: '来源正式本体',
+          sourceKey: { kind: 'document', key: { docId: 'ontology-formal' } },
+        },
+      ],
+    };
+    const plan = {
+      planId: 'retention-plan',
+      canExecute: true,
+      counts: { CREATE: 0, UPDATE: 0, REUSE: 0, KEEP_TARGET: 7, SKIP: 0 },
+      diagnostics: [],
+      retention,
+      actions: retention.objects.map((object) => ({
+        sourceKey: object.sourceKey,
+        decision: 'KEEP_TARGET',
+      })),
+    };
+    let imported = false;
+    const execute = vi.fn(async (command: string): Promise<unknown> => {
+      if (command === IDS.pending) return null;
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.importSessions)
+        return [{ sessionId: 'retention-session', state: 'METADATA_VERIFIED' }];
+      if (command === IDS.importSession)
+        return {
+          sessionId: 'retention-session',
+          state: 'METADATA_VERIFIED',
+          sourceAvailable: true,
+          ...(imported
+            ? { operation: { operationId: 'retention-op' }, importReport: { retention } }
+            : {}),
+          source: {
+            nodes: [],
+            objects: retention.objects.map((object, index) => ({
+              objectKey: { kind: object.sourceKey.kind, portableKey: `retained-${index}` },
+              sourceKey: object.sourceKey.key,
+            })),
+            dependencies: [],
+          },
+          selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+          diagnostics: [],
+        };
+      if (command === IDS.targetOptions)
+        return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.importPlan) return plan;
+      if (command === IDS.import) {
+        imported = true;
+        return {
+          operationId: 'retention-op',
+          operationType: 'IMPORT',
+          state: 'SUCCEEDED',
+          result: {
+            sessionId: 'retention-session',
+            counts: plan.counts,
+            retention: { counts: retention.counts },
+          },
+        };
+      }
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'retention-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(sectionButton('导入模块'));
+    const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+    await waitFor(() => expect(sessions).toBeEnabled());
+    fireEvent.mouseDown(sessions.closest('.ant-select')!);
+    fireEvent.click(await screen.findByText(/retention-session ·/));
+    fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: /保留目标配置：3 项/ })).toBeVisible(),
+    );
+    expect(within(dialog).getByRole('button', { name: /绑定已有资源：2 项/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(within(dialog).getByRole('button', { name: /仅作来源上下文：2 项/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(within(dialog).queryByText('保留目标：7')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('来源应用资料', { exact: false })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /绑定已有资源：2 项/ }));
+    expect(within(dialog).getByText('数据库服务 · 业务数据库')).toBeVisible();
+    expect(within(dialog).getByText('绑定目标已有服务资源，不复制来源连接配置。')).toBeVisible();
+    expect(within(dialog).getByText(JSON.stringify(retention.objects[3]!.targetKey))).toBeVisible();
+    fireEvent.click(within(dialog).getByRole('button', { name: /对象处理与跳过（7 项）/ }));
+    const table = within(dialog).getByRole('table');
+    expect(within(table).getAllByRole('cell', { name: '保留目标配置' })).toHaveLength(3);
+    expect(within(table).getAllByRole('cell', { name: '绑定已有资源' })).toHaveLength(2);
+    expect(within(table).getAllByRole('cell', { name: '仅作来源上下文' })).toHaveLength(2);
+    expect(within(table).queryByText('保留目标', { exact: true })).not.toBeInTheDocument();
+    const sessionReadsBeforeApply = execute.mock.calls.filter(
+      ([command]) => command === IDS.importSession,
+    ).length;
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认添加到当前项目' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith(IDS.import, { plan }));
+    await screen.findByText('retention-op');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.queryByText('保留目标：7')).not.toBeInTheDocument();
+    const report = screen.getByRole('region', { name: '保留与引用处理' });
+    expect(within(report).getByRole('button', { name: /保留目标配置：3 项/ })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
+      sessionReadsBeforeApply + 1, // The session panel reads back each new operation receipt.
+    );
+    fireEvent.click(within(report).getByRole('button', { name: /仅作来源上下文：2 项/ }));
+    expect(await within(report).findByText('文档 · 来源正式本体')).toBeVisible();
+    expect(
+      within(report).getByText('来源本体正式定义仅作上下文，不写入目标正式版本。'),
+    ).toBeVisible();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
+      sessionReadsBeforeApply + 2,
+    );
+    fireEvent.click(within(report).getByRole('button', { name: /绑定已有资源：2 项/ }));
+    expect(within(report).getByText('数据库服务 · 业务数据库')).toBeVisible();
+    expect(execute.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
+      sessionReadsBeforeApply + 2,
+    );
+  }, 15000);
+
+  it.each(['RESTORE', 'SNAPSHOT', 'RELEASE'])(
+    'keeps %s counts unchanged outside module import',
+    async (operationType) => {
+      const execute = vi.fn(async (command: string) => {
+        if (command === IDS.pending)
+          return {
+            operationId: 'other-operation',
+            operationType,
+            state: 'SUCCEEDED',
+            result: { counts: { KEEP_TARGET: 7 } },
+          };
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.history) return [];
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchView
+          pluginContext={
+            {
+              backend: { applicationId: 'other-app' },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />,
+      );
+      expect(await screen.findByText('保留目标：7')).toBeVisible();
+      expect(screen.queryByRole('region', { name: '保留与引用处理' })).not.toBeInTheDocument();
+    },
+  );
+
+  it('rejects retention details from another operation and lets the original receipt retry', async () => {
+    const counts = { TARGET_CONFIG: 1, EXISTING_RESOURCE: 0, SOURCE_CONTEXT: 0 };
+    const retention = {
+      counts,
+      objects: [
+        {
+          category: 'TARGET_CONFIG',
+          reason: 'APPLICATION_CONFIG',
+          name: '正确回执的应用',
+          sourceKey: { kind: 'application', key: { applicationId: 'retained-app' } },
+        },
+      ],
+    };
+    let reads = 0;
+    const execute = vi.fn(async (command: string): Promise<unknown> => {
+      if (command === IDS.pending)
+        return {
+          operationId: 'receipt-op',
+          operationType: 'IMPORT',
+          state: 'SUCCEEDED',
+          result: { sessionId: 'receipt-session', retention: { counts } },
+        };
+      if (command === IDS.status) return { enabled: false };
+      if (command === IDS.history) return [];
+      if (command === IDS.importSession)
+        return {
+          sessionId: 'receipt-session',
+          operation: { operationId: ++reads === 1 ? 'wrong-op' : 'receipt-op' },
+          importReport: { retention },
+        };
+      throw new Error(command);
+    });
+    render(
+      <VersionWorkbenchView
+        pluginContext={
+          {
+            backend: { applicationId: 'receipt-app' },
+            commands: { execute },
+          } as unknown as PluginContext
+        }
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /保留目标配置：1 项/ }));
+    expect(await screen.findByText(/会话中的内容操作与当前回执不一致/)).toBeVisible();
+    expect(screen.queryByText('应用 · 正确回执的应用')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /保留目标配置：1 项/ })).toBeVisible();
+    expect(execute).toHaveBeenCalledWith(IDS.importSession, { sessionId: 'receipt-session' });
+    fireEvent.click(screen.getByRole('button', { name: '重新读取明细' }));
+    expect(await screen.findByText('应用 · 正确回执的应用')).toBeVisible();
+    expect(reads).toBe(2);
+    expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
+  });
+
+  it('ignores late receipt details after the host scope changes even with the same application and operation IDs', async () => {
+    let complete!: (value: unknown) => void;
+    const delayed = new Promise((resolve) => {
+      complete = resolve;
+    });
+    const makeHost = (count: number, load: () => Promise<unknown>) => {
+      const execute = vi.fn(async (command: string): Promise<unknown> => {
+        if (command === IDS.pending)
+          return {
+            operationId: 'same-op',
+            operationType: 'IMPORT',
+            state: 'SUCCEEDED',
+            result: {
+              sessionId: `session-${count}`,
+              retention: {
+                counts: { TARGET_CONFIG: count, EXISTING_RESOURCE: 0, SOURCE_CONTEXT: 0 },
+              },
+            },
+          };
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.history) return [];
+        if (command === IDS.importSession) return load();
+        throw new Error(command);
+      });
+      return {
+        execute,
+        context: {
+          backend: { applicationId: 'same-app' },
+          commands: { execute },
+        } as unknown as PluginContext,
+      };
+    };
+    const original = makeHost(1, () => delayed);
+    const next = makeHost(2, async () => ({
+      sessionId: 'session-2',
+      operation: { operationId: 'same-op' },
+      importReport: {
+        retention: {
+          counts: { TARGET_CONFIG: 2, EXISTING_RESOURCE: 0, SOURCE_CONTEXT: 0 },
+          objects: [0, 1].map((index) => ({
+            category: 'TARGET_CONFIG',
+            reason: 'TARGET_DOCUMENT',
+            name: `当前环境文档${index}`,
+            sourceKey: { kind: 'document', key: { docId: `new-${index}` } },
+          })),
+        },
+      },
+    }));
+    const view = render(<VersionWorkbenchView pluginContext={original.context} />);
+    fireEvent.click(await screen.findByRole('button', { name: /保留目标配置：1 项/ }));
+    await waitFor(() =>
+      expect(original.execute).toHaveBeenCalledWith(IDS.importSession, { sessionId: 'session-1' }),
+    );
+    view.rerender(<VersionWorkbenchView pluginContext={next.context} />);
+    await screen.findByRole('button', { name: /保留目标配置：2 项/ });
+    await act(async () =>
+      complete({
+        sessionId: 'session-1',
+        operation: { operationId: 'same-op' },
+        importReport: {
+          retention: {
+            counts: { TARGET_CONFIG: 1, EXISTING_RESOURCE: 0, SOURCE_CONTEXT: 0 },
+            objects: [
+              {
+                category: 'TARGET_CONFIG',
+                reason: 'TARGET_DOCUMENT',
+                name: '旧环境文档',
+                sourceKey: { kind: 'document', key: { docId: 'old' } },
+              },
+            ],
+          },
+        },
+      }),
+    );
+    expect(screen.queryByText('文档 · 旧环境文档')).not.toBeInTheDocument();
+    expect(screen.queryByText(/当前项目或操作已变化/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /保留目标配置：2 项/ }));
+    expect(await screen.findByText('文档 · 当前环境文档0')).toBeVisible();
+    expect(next.execute).toHaveBeenCalledWith(IDS.importSession, { sessionId: 'session-2' });
+  });
+
   it('previews a published tag as drafts and requires review before restoring the development branch', async () => {
     const plan = {
       ...releasePlan,

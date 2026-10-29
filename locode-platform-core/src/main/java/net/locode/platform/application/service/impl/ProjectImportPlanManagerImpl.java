@@ -277,6 +277,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 "expectedGeneration", Long.toString(generation), "targetProjectIdentity", app.getProjectIdentity(), "sourceProjectIdentity", archive.manifest().getString("sourceProjectIdentity"),
                 "contentDigest", archive.manifest().getString("contentDigest"), "packageScope", archive.manifest().getString("packageScope"), "selection", archive.manifest().get("selection"),
                 "targetDirectoryId", directory, "bindings", plan.toFacts().get("bindings"), "actions", actionViews, "diagnostics", diagnostics, "changeCounts", counts, "canExecute", executable,
+                "retention", ProjectImportRetentionReport.of(plan),
                 "scope", skipped.isEmpty() ? archive.manifest().getString("packageScope") : "PARTIAL", "skippedObjects", skipped.size(),
                 "skippedObjectKeys", skipped.stream().map(value -> JSONObject.of("kind", value.kind(), "portableKey", value.portableKey())).toList());
     }

@@ -45,7 +45,7 @@ public class ApplicationVersionOperationManagerImpl implements ApplicationVersio
         "counts", "appliedRevision", "appliedGeneration", "generation", "syncStatus", "pushStatus", "status", "versionId", "sourceCommitId", "sourceVersionId",
         "sourceProjectIdentity", "contentDigest", "remoteVerified", "noChange", "changed", "restoreContentDigest", "sourceType", "sourceTagName", "sourceTagObjectId",
         "sourceContentDigest", "releaseSourceContentDigest", "projectedContentDigest", "stage", "sessionId", "expectedRevision", "expectedGeneration", "projectRevision", "synchronizedRefs", "skippedRefs", "scope", "skippedObjects",
-        "designCount", "writtenDocuments", "designDigest", "preparedBindingsDigest", "warningCount");
+        "designCount", "writtenDocuments", "designDigest", "preparedBindingsDigest", "warningCount", "retention");
 
     @Override
     @Transactional(propagation = Propagation.REQUIRES_NEW, timeout = 30)

@@ -118,11 +118,14 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
         }
         String sourceIdentity = plan.archive().manifest().getString("sourceProjectIdentity");
         mappings.recordMappings(applicationId, plan.expectedProjectIdentity(), sourceIdentity, plan.operationId(), mappingWrites, targets);
-        return JSONObject.of("operationId", plan.operationId(), "contentDigest", plan.archive().manifest().getString("contentDigest"), "applyPlanDigest", plan.digest(),
+        JSONObject result = JSONObject.of("operationId", plan.operationId(), "contentDigest", plan.archive().manifest().getString("contentDigest"), "applyPlanDigest", plan.digest(),
                 "changed", !writes.isEmpty() || directoryChanged, "objects", actions.size(), "counts", actionCounts(plan.actions()),
+                "retention", ProjectImportRetentionReport.summaryOf(plan),
                 "scope", plan.actions().stream().anyMatch(value -> value.decision() == Decision.SKIP) ? "PARTIAL" : plan.archive().manifest().getString("packageScope"),
                 "skippedObjects", plan.actions().stream().filter(value -> value.decision() == Decision.SKIP).count(),
                 "warningCount", preflight.diagnostics().stream().filter(value -> "WARN".equals(value.severity())).count());
+        if (sessionContent) result.put("sessionId", operation.getFrozenInputJson().getString("sessionId"));
+        return result;
     }
 
     /** 每项证明已在冻结计划/映射保存；journal仅存有界执行摘要，不重复整份对象清单。 */
