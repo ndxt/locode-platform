@@ -324,6 +324,10 @@ public class OptNodeParamUtil {
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
                 return FileDataSet.mapDataToFile(jsonObject);
             }
+            if (jsonObject.containsKey("filePath")) {
+                String filePath = StringBaseOpt.castObjectToString(jsonObject.get("filePath"));
+                return fetchFileDataSetByPath(fileManager, applicationId, filePath, throwException);
+            }
             if (jsonObject.containsKey("fileId")) {
                 String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
                 return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
