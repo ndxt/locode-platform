@@ -91,6 +91,7 @@ class ProjectArtifactWriteControllerH2Test {
         var pageManager = Mockito.mock(PageDefineManager.class);
         var controller = controller(new PageController(), environment.gate, resolver(environment), Mockito.mock(WorkspaceSyncManager.class));
         ReflectionTestUtils.setField(controller, "pageDefineManager", pageManager);
+        ReflectionTestUtils.setField(controller, "applicationManager", Mockito.mock(net.locode.platform.application.service.ApplicationManager.class));
         PageController pages = proxy(controller, environment);
         PageDraft draft = new PageDraft(); draft.setPageId("page"); draft.setApplicationId("app"); draft.setTopUnit("tenant");
         Mockito.when(pageManager.getPageDraft("page")).thenReturn(draft);

@@ -1,11 +1,13 @@
 # 页面、动作与上下文合同
 
-所属领域：page。状态：当前合同。更新日期与代码核验：2026-10-14。
+所属领域：page。状态：当前合同。更新日期与代码核验：2026-10-29。
 代码真源：[page.ts](../../../locode-www/packages/schema/types/page.ts)、[node.ts](../../../locode-www/packages/schema/types/node.ts)、[action.ts](../../../locode-www/packages/schema/types/action.ts)、[context.ts](../../../locode-www/packages/schema/types/context.ts)、[contract.ts](../../../locode-www/packages/schema/types/contract.ts)。
 
 ## 页面与组件
 
 PageSchema.body必须为SchemaNode或数组；dialogs为独立弹层节点。surface为page/mobile；id/name/moduleId/description/aliases为页面身份与说明，viewport管理布局。组件名、props/events/slots/children形状由所选surface的契约定义，避免凭旧示例臆造属性。
+
+页面保存与发布的租户统一取所属应用的 `ApplicationInfo.topUnit`，草稿的 `topUnit` 是冗余归属信息。发布时该字段缺失或与应用不一致，只校正该字段；不要求重新保存页面正文，不覆盖本地正文或清空待同步请求。草稿已同步与正式页面已发布是两个独立状态。
 
 ComponentContract当前props为ContractPropEntry数组`{key,prop}`，支持通过defineContractProps将输入Record转换；不是旧草案仅Record的正式输出。每组件在分域目录单文件，PC为contracts/page，移动为contracts/mobile，Gateway为contracts/gateway/nodes。displayNameKey/icon/usageScenario/setterGroups/color/ports等元信息供编辑器消费，不替代运行组件实现。
 

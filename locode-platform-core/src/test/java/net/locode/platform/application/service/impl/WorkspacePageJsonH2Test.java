@@ -187,6 +187,7 @@ class WorkspacePageJsonH2Test {
             ReflectionTestUtils.setField(pages, "pageDraftDao", drafts);
             ReflectionTestUtils.setField(pages, "pageDefineDao", definitions);
             ReflectionTestUtils.setField(pages, "applicationDocumentManager", documents);
+            ReflectionTestUtils.setField(pages, "applicationInfoDao", applications);
             ProjectWriteGateManagerImpl writeGate = new ProjectWriteGateManagerImpl();
             ReflectionTestUtils.setField(writeGate, "applicationInfoDao", applications);
             gate = proxy(writeGate, ProjectWriteGateManager.class, transactions);

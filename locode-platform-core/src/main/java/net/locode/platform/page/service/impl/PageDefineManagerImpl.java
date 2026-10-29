@@ -127,6 +127,20 @@ public class PageDefineManagerImpl implements PageDefineManager {
             throw new ObjectException(409, I18nSupport.getMessage("error.page.publication_draft_changed"));
         }
 
+        ApplicationInfo application = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        if (StringUtils.isBlank(application.getTopUnit())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.tenant_info_required"));
+        }
+        if (!Objects.equals(application.getTopUnit(), pageDraft.getTopUnit())) {
+            pageDraft.setTopUnit(application.getTopUnit());
+            pageDraftDao.updateObject(new String[]{"topUnit"}, pageDraft);
+        }
+
         // 检查是否已存在发布的页面
         PageDefine existingDefine = pageDefineDao.getObjectById(pageId);
         if (PagePublicationDigest.hasDefinition(existingDefine)

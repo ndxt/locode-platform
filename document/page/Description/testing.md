@@ -1,6 +1,6 @@
 # 页面验证
 
-所属领域：page。状态：当前验证入口。更新日期与代码核验：2026-10-21。
+所属领域：page。状态：当前验证入口。更新日期与代码核验：2026-10-29。
 代码真源：[engine测试](../../../locode-www/packages/engine/src)、[schema测试](../../../locode-www/packages/schema/contracts)、[preview](../../../locode-www/apps/preview/e2e)。
 
 | 变更 | 必要验证 |
@@ -16,6 +16,14 @@
 从locode-www执行对应包test与type-check；影响实际画布交互才运行preview现有Playwright场景。2026-10-14本轮路径迁移执行schema全包32文件/3,576项通过，未把既有9月engine/preview统计重述为本轮重跑。
 
 审批样例此前73非空白证页面/接口的结构sandbox通过，与真实业务表查询分母不同，详见 [样例](../examples/approval-sample.md)与 [PAGE-01](../backlog.md)。测试输出和PDF输入归代码测试目录，document不承接截图或逐次回执全集。
+
+## 草稿租户缺失时发布（2026-10-29）
+
+TestOnt01 的 4 个页面草稿原 `topUnit=null`，发布时按所属应用补为 `Toftxj8v`。右侧浏览器重试显示成功 4、失败 0，最终待发布 0、已是最新 111。逐份比对确认草稿仅变更 `topUnit`、`publishTime`，正文摘要不变，正式版本正文摘要与草稿一致。
+
+本机原有 6 份 `fs_content` 逐条完整一致，163 个节点 ID 全部保留；outbox 前后均为 0，冲突均为 0。本轮没有真实待同步请求，未同步内容的保留语义由代码与测试覆盖，不以本次空队列实测代替证明。
+
+聚焦测试 38 项全部通过；跳过测试的打包不计作测试证据。生产修改限页面 controller、manager 两个文件，没有增加同步状态或新锁。
 
 ## 对话框关闭约定（2026-10-21）
 

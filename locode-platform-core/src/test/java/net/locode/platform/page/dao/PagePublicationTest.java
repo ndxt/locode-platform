@@ -4,7 +4,9 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.page.dto.PagePublicationStatus;
 import net.locode.platform.page.po.PageDefine;
@@ -14,6 +16,9 @@ import net.locode.platform.page.service.impl.PageDefineManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -26,6 +31,8 @@ class PagePublicationTest {
     private ApplicationDocumentManager documents;
     private PageDefineManagerImpl manager;
     private PageDraft draft;
+    private ApplicationInfoDao applications;
+    private ApplicationInfo application;
 
     @BeforeEach
     void setup() {
@@ -36,6 +43,10 @@ class PagePublicationTest {
         ReflectionTestUtils.setField(manager, "pageDraftDao", drafts);
         ReflectionTestUtils.setField(manager, "pageDefineDao", definitions);
         ReflectionTestUtils.setField(manager, "applicationDocumentManager", documents);
+        applications = Mockito.mock(ApplicationInfoDao.class);
+        application = new ApplicationInfo(); application.setApplicationId("app"); application.setTopUnit("tenant");
+        Mockito.when(applications.getObjectExcludeLazyById("app")).thenReturn(application);
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", applications);
         draft = new PageDraft();
         draft.setPageId("p1"); draft.setApplicationId("app"); draft.setTopUnit("tenant");
         draft.setPageName("业务助手");
@@ -44,6 +55,56 @@ class PagePublicationTest {
         Mockito.when(drafts.getObjectById("p1")).thenReturn(draft);
         Mockito.when(drafts.listPageWithDefByApplicationId("app")).thenReturn(List.of(draft));
         Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of());
+    }
+
+    @Test
+    void publicationRequiresAnExistingApplicationWithAnExplicitTenant() {
+        Mockito.when(applications.getObjectExcludeLazyById("app")).thenReturn(null);
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
+        Mockito.when(applications.getObjectExcludeLazyById("app")).thenReturn(application);
+        application.setTopUnit(null);
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
+        Mockito.verifyNoInteractions(definitions);
+        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any(String[].class), Mockito.any(PageDraft.class));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"another-tenant"})
+    void publicationRepairsOnlyTenantMetadataAndKeepsDraftContentAndDigest(String oldTenant) {
+        draft.setTopUnit(oldTenant);
+        draft.setLastUpdateTime(new Date(123L));
+        JSONObject definition = draft.getPageDefinition();
+        JSONObject data = draft.getDataStructure();
+        String digest = PagePublicationDigest.digest(draft);
+        PageDefine published = manager.publishPageDraft("p1", "publisher", digest);
+        Assertions.assertEquals("tenant", draft.getTopUnit());
+        Assertions.assertEquals("tenant", published.getTopUnit());
+        Assertions.assertSame(definition, draft.getPageDefinition());
+        Assertions.assertSame(data, draft.getDataStructure());
+        Assertions.assertEquals(digest, PagePublicationDigest.digest(draft));
+        Assertions.assertEquals(digest, PagePublicationDigest.digest(published));
+        Assertions.assertEquals(new Date(123L), draft.getLastUpdateTime());
+        Mockito.verify(drafts).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.same(draft));
+        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any(PageDraft.class));
+    }
+
+    @Test
+    void anAlreadyPublishedPageRepairsBothTenantFieldsWithoutRepublishingContent() {
+        draft.setTopUnit(null);
+        PageDefine existing = new PageDefine(); existing.copyForm(draft);
+        existing.setTopUnit("another-tenant"); existing.setPublishTime(new Date(123L));
+        Mockito.when(definitions.getObjectById("p1")).thenReturn(existing);
+        String digest = PagePublicationDigest.digest(draft);
+        Assertions.assertSame(existing, manager.publishPageDraft("p1", "publisher", digest));
+        Assertions.assertEquals("tenant", draft.getTopUnit());
+        Assertions.assertEquals("tenant", existing.getTopUnit());
+        Assertions.assertEquals(new Date(123L), existing.getPublishTime());
+        Assertions.assertEquals(digest, PagePublicationDigest.digest(existing));
+        Mockito.verify(drafts).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.same(draft));
+        Mockito.verify(definitions).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.same(existing));
+        Mockito.verify(definitions, Mockito.never()).updateObject(Mockito.any(PageDefine.class));
+        Mockito.verify(definitions, Mockito.never()).saveNewObject(Mockito.any(PageDefine.class));
     }
 
     @Test
@@ -133,6 +194,7 @@ class PagePublicationTest {
 
     @Test
     void checksTheDraftAgainInsideTheWorkspaceLock() {
+        draft.setTopUnit(null);
         String expected = PagePublicationDigest.digest(draft);
         Mockito.doAnswer(invocation -> {
             draft.setDataStructure(JSON.parseObject("{\"state\":{\"new\":true}}"));
@@ -143,6 +205,8 @@ class PagePublicationTest {
         Assertions.assertEquals(409, failure.getExceptionCode());
         Mockito.verify(drafts, Mockito.times(2)).getObjectById("p1");
         Mockito.verifyNoInteractions(definitions);
+        Assertions.assertNull(draft.getTopUnit());
+        Mockito.verify(drafts, Mockito.never()).updateObject(Mockito.any(String[].class), Mockito.any(PageDraft.class));
     }
 
     @Test
