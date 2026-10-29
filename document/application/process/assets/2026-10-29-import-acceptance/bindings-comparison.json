@@ -7,7 +7,7 @@
     "sourceIdentity": "kind plus complete source.key; recursively sorted JSON object keys",
     "targetEquality": "kind plus complete target.key; case, JSON scalar types, and composite key fields preserved",
     "ignored": "pagination order, binding row order, and JSON object property order",
-    "scope": "All bindings displayed in the two captured final preflight tables. This comparison does not establish completion of the second content import or verify business runtime.",
+    "scope": "All bindings displayed in the two captured final preflight tables, correlated with UI-captured successful content-import receipts. This is UI evidence and offline evidence comparison, not an independent database query, physical-schema audit, or business-runtime test.",
     "capturedTextFormatting": "Trailing whitespace removed from captured UI text; displayed wording and IDs preserved."
   },
   "inputs": [
@@ -50,6 +50,26 @@
       "file": "second-preflight.txt",
       "sha256": "85edc86a851f8b4edbd630d6783eb56495bbcab0423a076918944be81f51d97f",
       "bytes": 11307
+    },
+    {
+      "file": "first-completed.txt",
+      "sha256": "6a5b08ab5dfe2216af583d2e0ce0e08df8ce5cff2f8b4cef61a98e295e259f96",
+      "bytes": 11460
+    },
+    {
+      "file": "first-completed.jpg",
+      "sha256": "3779ccda6212aa46c544b9ebd40698c6db155f28727de1d2705219eb77bcfe69",
+      "bytes": 101123
+    },
+    {
+      "file": "second-completed.txt",
+      "sha256": "b88f00668e7afba6973b0dccb6ad4631fc7f6b723cae321efa6ec151f1a89c48",
+      "bytes": 11516
+    },
+    {
+      "file": "second-completed.jpg",
+      "sha256": "26983e5eb994d0121870783a680c8677d2645c2437a984c27749051aea57ce59",
+      "bytes": 96905
     }
   ],
   "bindingIntegrity": [
@@ -332,5 +352,43 @@
     "bothRuns": "PARTIALLY_VERIFIED",
     "reportedUnverified": "check constraints, triggers and runtime behavior",
     "interpretation": "Identity equality does not upgrade partial schema verification into a full physical-schema or runtime guarantee."
-  }
+  },
+  "uiCompletionReceipts": [
+    {
+      "run": "first",
+      "textEvidence": "first-completed.txt",
+      "screenshotEvidence": "first-completed.jpg",
+      "operationId": "UoE6UEk4R1u0kzRyzNMhqw",
+      "sessionId": "PYXyhfZiRLCipdIZJCu6Lg",
+      "uiOperationState": "已完成",
+      "uiSessionState": "导入完成",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 18,
+        "REUSE": 87,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "uiReportsProjectContentUnchanged": false,
+      "screenshotScope": "post-import retained-target notices"
+    },
+    {
+      "run": "second",
+      "textEvidence": "second-completed.txt",
+      "screenshotEvidence": "second-completed.jpg",
+      "operationId": "pNtCiOwbQuCoYqhw12K57g",
+      "sessionId": "pmrPKsL6QsSf3ifGGl5xgA",
+      "uiOperationState": "已完成",
+      "uiSessionState": "导入完成",
+      "counts": {
+        "CREATE": 0,
+        "UPDATE": 0,
+        "REUSE": 105,
+        "KEEP_TARGET": 7,
+        "SKIP": 0
+      },
+      "uiReportsProjectContentUnchanged": true,
+      "screenshotScope": "completion receipt"
+    }
+  ]
 }

@@ -37,6 +37,7 @@ import {
   versionSourceObjectKey,
 } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
+import { VersionImportDetails } from './VersionImportDetails';
 import './version-style.css';
 type Plan = {
   kind: 'snapshot' | 'release' | 'import' | 'export' | 'restore' | 'sync';
@@ -994,7 +995,7 @@ export function VersionWorkbenchView({
             </Button>
           }
         >
-          <Space direction="vertical" size="middle" style={{ width: '100%' }}>
+          <Space orientation="vertical" size="middle" style={{ width: '100%' }}>
             <Space wrap>
               <Tag>
                 {status?.enabled === true
@@ -1559,6 +1560,7 @@ export function VersionWorkbenchView({
               value={plan.data.diagnostics}
               source={plan.source}
               canExecute={plan.data.canExecute}
+              collapseInfo={plan.kind === 'import'}
             />
             {plan.kind === 'import' && Boolean(plan.updateKeys?.length) && (
               <>
@@ -1576,6 +1578,27 @@ export function VersionWorkbenchView({
                     title={i18n.t('package.rebindingsReviewHelp', { ns: 'pluginAppSettings' })}
                   />
                 )}
+                <Space wrap>
+                  <Button
+                    disabled={busy || selectedUpdates.length === plan.updateKeys!.length}
+                    onClick={() => setSelectedUpdates([...(plan.updateKeys ?? [])])}
+                  >
+                    {i18n.t('package.selectAllConfirmations', { ns: 'pluginAppSettings' })}
+                  </Button>
+                  <Button
+                    disabled={busy || !selectedUpdates.length}
+                    onClick={() => setSelectedUpdates([])}
+                  >
+                    {i18n.t('package.clearConfirmations', { ns: 'pluginAppSettings' })}
+                  </Button>
+                  <span>
+                    {i18n.t('package.confirmationSelectionCount', {
+                      ns: 'pluginAppSettings',
+                      selected: selectedUpdates.length,
+                      total: plan.updateKeys!.length,
+                    })}
+                  </span>
+                </Space>
                 {plan.updateKeys?.map((key) => {
                   const rebind = versionImportRebindDiagnostic(plan.source, plan.data, key);
                   const description = describeVersionSource(plan.source, key);
@@ -1650,134 +1673,182 @@ export function VersionWorkbenchView({
             )}
             {plan.kind === 'import' && (
               <>
-                <Alert
-                  type={selectedSkips.length ? 'warning' : 'info'}
-                  title={i18n.t(
-                    selectedSkips.length ? 'package.partialImportHelp' : 'package.skipHelp',
-                    { ns: 'pluginAppSettings', count: selectedSkips.length },
-                  )}
-                />
-                <Button
-                  disabled={busy || !skipSelectionDirty}
-                  onClick={() =>
-                    void working(async () => {
-                      if (!plan.replan) return;
-                      const data = await plan.replan(plan.confirmedUpdateKeys ?? [], selectedSkips);
-                      setPlan({
-                        ...plan,
-                        data,
-                        updateKeys: versionImportUpdateKeys(plan.source!, data),
-                      });
-                    })
-                  }
+                {selectedSkips.length > 0 && (
+                  <Alert
+                    type="warning"
+                    title={i18n.t('package.partialImportHelp', {
+                      ns: 'pluginAppSettings',
+                      count: selectedSkips.length,
+                    })}
+                  />
+                )}
+                <VersionImportDetails
+                  title={i18n.t('package.objectDetails', {
+                    ns: 'pluginAppSettings',
+                    count: versionRows(plan.data.actions ?? []).length,
+                  })}
                 >
-                  {i18n.t('package.replanSkips', { ns: 'pluginAppSettings' })}
-                </Button>
-                <Table
-                  size="small"
-                  pagination={false}
-                  rowKey={(row) => JSON.stringify(row.sourceKey)}
-                  dataSource={versionRows(plan.data.actions ?? [])}
-                  columns={[
-                    {
-                      title: i18n.t('actions.skip', { ns: 'pluginAppSettings' }),
-                      render: (_value, row) => {
-                        const key = versionSourceObjectKey(
-                          plan.source,
-                          versionRecord(row.sourceKey),
-                        );
-                        if (!key || ['file-node', 'directory'].includes(versionString(key.kind)))
-                          return null;
-                        return (
-                          <Checkbox
-                            disabled={Boolean(
-                              plan.designSkippedObjectKeys?.some((locked) =>
-                                sameNativeKey(locked, key),
-                              ),
-                            )}
-                            aria-label={i18n.t('package.skipObject', {
-                              ns: 'pluginAppSettings',
-                              name: importSourceName(plan, key),
-                            })}
-                            checked={selectedSkips.some((selected) => sameNativeKey(selected, key))}
-                            onChange={(event) =>
-                              setSelectedSkips((previous) =>
-                                event.target.checked
-                                  ? [...previous, key]
-                                  : previous.filter((selected) => !sameNativeKey(selected, key)),
-                              )
-                            }
-                          />
-                        );
-                      },
-                    },
-                    {
-                      get title() {
-                        return i18n.t('package.sourceObject', { ns: 'pluginAppSettings' });
-                      },
-                      render: (_value, row) => {
-                        const key = versionRecord(row.sourceKey);
-                        return (
-                          <Space direction="vertical">
-                            <span>{importSourceName(plan, key)}</span>
-                            <details>
-                              <summary>
-                                {i18n.t('package.advancedObjectKey', { ns: 'pluginAppSettings' })}
-                              </summary>
-                              <code>{JSON.stringify(key)}</code>
-                            </details>
-                          </Space>
-                        );
-                      },
-                    },
-                    {
-                      get title() {
-                        return i18n.t('package.action', { ns: 'pluginAppSettings' });
-                      },
-                      render: (_value, row) =>
-                        ACTION_NAMES[versionString(row.decision)] ?? versionString(row.decision),
-                    },
-                  ]}
-                />
+                  <Space orientation="vertical" style={{ width: '100%' }}>
+                    <Alert
+                      type="info"
+                      title={i18n.t('package.skipHelp', { ns: 'pluginAppSettings' })}
+                    />
+                    <Button
+                      disabled={busy || !skipSelectionDirty}
+                      onClick={() =>
+                        void working(async () => {
+                          if (!plan.replan) return;
+                          const data = await plan.replan(
+                            plan.confirmedUpdateKeys ?? [],
+                            selectedSkips,
+                          );
+                          setPlan({
+                            ...plan,
+                            data,
+                            updateKeys: versionImportUpdateKeys(plan.source!, data),
+                          });
+                        })
+                      }
+                    >
+                      {i18n.t('package.replanSkips', { ns: 'pluginAppSettings' })}
+                    </Button>
+                    <Table
+                      size="small"
+                      pagination={{
+                        defaultPageSize: 8,
+                        showSizeChanger: true,
+                        pageSizeOptions: [8, 20, 50, 100],
+                      }}
+                      rowKey={(row) => JSON.stringify(row.sourceKey)}
+                      dataSource={versionRows(plan.data.actions ?? [])}
+                      columns={[
+                        {
+                          title: i18n.t('actions.skip', { ns: 'pluginAppSettings' }),
+                          render: (_value, row) => {
+                            const key = versionSourceObjectKey(
+                              plan.source,
+                              versionRecord(row.sourceKey),
+                            );
+                            if (
+                              !key ||
+                              ['file-node', 'directory'].includes(versionString(key.kind))
+                            )
+                              return null;
+                            return (
+                              <Checkbox
+                                disabled={Boolean(
+                                  plan.designSkippedObjectKeys?.some((locked) =>
+                                    sameNativeKey(locked, key),
+                                  ),
+                                )}
+                                aria-label={i18n.t('package.skipObject', {
+                                  ns: 'pluginAppSettings',
+                                  name: importSourceName(plan, key),
+                                })}
+                                checked={selectedSkips.some((selected) =>
+                                  sameNativeKey(selected, key),
+                                )}
+                                onChange={(event) =>
+                                  setSelectedSkips((previous) =>
+                                    event.target.checked
+                                      ? [...previous, key]
+                                      : previous.filter(
+                                          (selected) => !sameNativeKey(selected, key),
+                                        ),
+                                  )
+                                }
+                              />
+                            );
+                          },
+                        },
+                        {
+                          get title() {
+                            return i18n.t('package.sourceObject', { ns: 'pluginAppSettings' });
+                          },
+                          render: (_value, row) => {
+                            const key = versionRecord(row.sourceKey);
+                            return (
+                              <Space orientation="vertical">
+                                <span>{importSourceName(plan, key)}</span>
+                                <details>
+                                  <summary>
+                                    {i18n.t('package.advancedObjectKey', {
+                                      ns: 'pluginAppSettings',
+                                    })}
+                                  </summary>
+                                  <code>{JSON.stringify(key)}</code>
+                                </details>
+                              </Space>
+                            );
+                          },
+                        },
+                        {
+                          get title() {
+                            return i18n.t('package.action', { ns: 'pluginAppSettings' });
+                          },
+                          render: (_value, row) =>
+                            ACTION_NAMES[versionString(row.decision)] ??
+                            versionString(row.decision),
+                        },
+                      ]}
+                    />
+                  </Space>
+                </VersionImportDetails>
               </>
             )}
             {plan.kind === 'import' && Boolean(versionRows(plan.data.bindings ?? []).length) && (
-              <Table
-                size="small"
-                pagination={{ pageSize: 8 }}
-                rowKey={(row) => JSON.stringify(row.source)}
-                dataSource={versionRows(plan.data.bindings ?? [])}
-                columns={[
-                  {
-                    get title() {
-                      return i18n.t('package.finalReferences', { ns: 'pluginAppSettings' });
+              <VersionImportDetails
+                title={i18n.t('package.mappingDetails', {
+                  ns: 'pluginAppSettings',
+                  count: versionRows(plan.data.bindings ?? []).length,
+                })}
+              >
+                <p className="version-help">
+                  {i18n.t('package.mappingInspectionHelp', { ns: 'pluginAppSettings' })}
+                </p>
+                <Table
+                  size="small"
+                  pagination={{
+                    defaultPageSize: 8,
+                    showSizeChanger: true,
+                    pageSizeOptions: [8, 20, 50, 100],
+                  }}
+                  rowKey={(row) => JSON.stringify(row.source)}
+                  dataSource={versionRows(plan.data.bindings ?? [])}
+                  columns={[
+                    {
+                      get title() {
+                        return i18n.t('package.finalReferences', { ns: 'pluginAppSettings' });
+                      },
+                      render: (_, row) => (
+                        <Space orientation="vertical">
+                          <span>
+                            {importSourceName(plan, versionRecord(row.source))} →{' '}
+                            {String(importTargetName(plan, versionRecord(row.target)))}
+                          </span>
+                          <details>
+                            <summary>
+                              {i18n.t('package.advancedBindingKey', { ns: 'pluginAppSettings' })}
+                            </summary>
+                            <code>
+                              {JSON.stringify({ source: row.source, target: row.target })}
+                            </code>
+                          </details>
+                        </Space>
+                      ),
                     },
-                    render: (_, row) => (
-                      <Space direction="vertical">
-                        <span>
-                          {importSourceName(plan, versionRecord(row.source))} →{' '}
-                          {String(importTargetName(plan, versionRecord(row.target)))}
-                        </span>
-                        <details>
-                          <summary>
-                            {i18n.t('package.advancedBindingKey', { ns: 'pluginAppSettings' })}
-                          </summary>
-                          <code>{JSON.stringify({ source: row.source, target: row.target })}</code>
-                        </details>
-                      </Space>
-                    ),
-                  },
-                  {
-                    get title() {
-                      return i18n.t('package.preflightAccess', { ns: 'pluginAppSettings' });
+                    {
+                      get title() {
+                        return i18n.t('package.preflightAccess', { ns: 'pluginAppSettings' });
+                      },
+                      render: (_, row) =>
+                        row.requiredAccess === 'W'
+                          ? i18n.t('package.write', { ns: 'pluginAppSettings' })
+                          : i18n.t('package.read', { ns: 'pluginAppSettings' }),
                     },
-                    render: (_, row) =>
-                      row.requiredAccess === 'W'
-                        ? i18n.t('package.write', { ns: 'pluginAppSettings' })
-                        : i18n.t('package.read', { ns: 'pluginAppSettings' }),
-                  },
-                ]}
-              />
+                  ]}
+                />
+              </VersionImportDetails>
             )}
             <p className="version-help">
               {plan.kind === 'import'

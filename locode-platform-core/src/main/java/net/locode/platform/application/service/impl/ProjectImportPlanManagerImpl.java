@@ -224,7 +224,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 decision = bound.contains(key) ? Decision.REUSE : Decision.CREATE; mode = bound.contains(key) ? ApplicationImportMapping.MODE_BOUND : ApplicationImportMapping.MODE_CREATED;
                 if (sourceIdentity != null && sourceIdentity.matchedExisting() && Boolean.TRUE.equals(convertedDraftChanges.get(key))) {
                     if (confirmed.contains(key)) decision = Decision.UPDATE;
-                    else diagnostic(diagnostics, "update_confirmation_required", key);
+                    else updateDiagnostic(diagnostics, key, "EXISTING_SOURCE_ID_CONTENT_DIFFERENT", "existing_source_identity_update_confirmation_required");
                 }
             }
             else if (prior.targetState() != TargetState.AVAILABLE) {
@@ -241,7 +241,10 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 boolean referenceOnly = ApplicationImportMapping.MODE_BOUND.equals(mode) && Set.of("table", "relation").contains(key.kind());
                 decision = changed && !referenceOnly ? Decision.UPDATE : Decision.REUSE;
                 if (referenceOnly && prior.targetChanged()) diagnostic(diagnostics, "binding_target_changed", key);
-                if (decision == Decision.UPDATE && !confirmed.contains(key)) { diagnostic(diagnostics, "update_confirmation_required", key); decision = Decision.REUSE; }
+                // 未偏离上次导入的目标允许按来源/引用转换自动更新；目标已有变化时才需人工确认覆盖。
+                if (decision == Decision.UPDATE && prior.targetChanged() && !confirmed.contains(key)) {
+                    updateDiagnostic(diagnostics, key, "TARGET_CHANGED", "update_confirmation_required"); decision = Decision.REUSE;
+                }
             }
             if (confirmed.contains(key) && (common || prior == null && (sourceIdentity == null || !sourceIdentity.matchedExisting()))) throw error("confirmation");
             actions.add(new ObjectAction(key, decision, mode, prior == null ? null : ExpectedMapping.of(prior.mapping()),
@@ -379,6 +382,10 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
     }
     private static JSONObject key(TypedKey key) { return key == null ? null : JSONObject.of("kind", key.kind(), "sourceKey", key.key()); }
     private static void diagnostic(JSONArray rows, String code, TypedKey key) { rows.add(JSONObject.of("severity", "ERROR", "code", code, "sourceKey", key(key), "message", I18nSupport.getMessage("error.project_import_plan." + code))); }
+    private static void updateDiagnostic(JSONArray rows, TypedKey key, String reason, String messageKey) {
+        rows.add(JSONObject.of("severity", "ERROR", "code", "update_confirmation_required", "sourceKey", key(key),
+                "reason", reason, "message", I18nSupport.getMessage("error.project_import_plan." + messageKey)));
+    }
     private static long revision(Object value) { if (!(value instanceof String text)) throw error("input"); return GitConfigValidator.parseRevision(text); }
     private static ProjectSnapshotRequest selection(ProjectArchivePackage archive, JSONObject body) {
         if (!body.keySet().equals(Set.of("mode", "nodeIds", "objectKeys")) || !(body.get("mode") instanceof String mode)

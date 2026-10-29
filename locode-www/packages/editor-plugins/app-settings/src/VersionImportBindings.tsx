@@ -111,6 +111,34 @@ type BindingSource = {
   serviceType?: string;
   references: VersionRecord[];
 };
+function BindingReferences({ references }: { references: VersionRecord[] }) {
+  if (!references.length) return null;
+  const requiredCount = references.filter((reference) => reference.required === true).length;
+  return (
+    <details style={{ maxWidth: '100%' }}>
+      <summary style={{ cursor: 'pointer' }}>
+        {i18n.t('bindings.referenceLocations', {
+          ns: 'pluginAppSettings',
+          count: references.length,
+        })}
+        <span style={{ marginInlineStart: 8, color: 'var(--ant-color-text-secondary)' }}>
+          {i18n.t('bindings.requiredReferenceCount', {
+            ns: 'pluginAppSettings',
+            count: requiredCount,
+          })}
+        </span>
+      </summary>
+      {references.map((reference, index) => (
+        <div key={index} style={{ overflowWrap: 'anywhere', marginTop: 4 }}>
+          {versionString(reference.referencePath)}
+          {reference.required === true
+            ? i18n.t('bindings.required', { ns: 'pluginAppSettings' })
+            : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
+        </div>
+      ))}
+    </details>
+  );
+}
 function bindingNativeKeys(row: BindingSource): string[] {
   if (row.source.kind === 'role' && row.nativeKey && Object.hasOwn(row.nativeKey, 'optApiId'))
     return ['roleCode', 'optApiId'];
@@ -237,7 +265,11 @@ export function VersionImportBindings({
       <p className="version-help">{i18n.t('bindings.reuseHelp', { ns: 'pluginAppSettings' })}</p>
       <Table
         size="small"
-        pagination={{ pageSize: 8 }}
+        pagination={{
+          defaultPageSize: 8,
+          showSizeChanger: true,
+          pageSizeOptions: [8, 20, 50, 100],
+        }}
         dataSource={sources}
         rowKey="token"
         columns={[
@@ -249,14 +281,7 @@ export function VersionImportBindings({
               <Space orientation="vertical">
                 <strong>{row.name}</strong>
                 <Tag>{KIND_NAMES[row.source.kind] ?? row.source.kind}</Tag>
-                {row.references.map((reference, index) => (
-                  <span key={index}>
-                    {versionString(reference.referencePath)}
-                    {reference.required === true
-                      ? i18n.t('bindings.required', { ns: 'pluginAppSettings' })
-                      : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
-                  </span>
-                ))}
+                <BindingReferences references={row.references} />
               </Space>
             ),
           },
@@ -405,14 +430,7 @@ export function VersionDatabaseMappings({
               <Space orientation="vertical">
                 <strong>{row.name}</strong>
                 <code>{versionString(row.nativeKey?.serviceId) || row.source.portableKey}</code>
-                {row.references.map((reference, index) => (
-                  <span key={index}>
-                    {versionString(reference.referencePath)}
-                    {reference.required === true
-                      ? i18n.t('bindings.required', { ns: 'pluginAppSettings' })
-                      : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
-                  </span>
-                ))}
+                <BindingReferences references={row.references} />
               </Space>
             ),
           },

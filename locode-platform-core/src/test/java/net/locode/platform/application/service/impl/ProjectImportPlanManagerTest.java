@@ -363,7 +363,8 @@ class ProjectImportPlanManagerTest {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject unconfirmed = manager.plan("B", moduleCommand(), user);
             Assertions.assertFalse(unconfirmed.getBooleanValue("canExecute"));
-            Assertions.assertTrue(unconfirmed.getJSONArray("diagnostics").stream().anyMatch(value -> "update_confirmation_required".equals(((JSONObject) value).getString("code"))));
+            Assertions.assertTrue(unconfirmed.getJSONArray("diagnostics").stream().anyMatch(value -> "update_confirmation_required".equals(((JSONObject) value).getString("code"))
+                    && "EXISTING_SOURCE_ID_CONTENT_DIFFERENT".equals(((JSONObject) value).getString("reason"))));
             JSONObject command = moduleCommand(); command.put("confirmedUpdateKeys", JSONArray.of(JSONObject.of("kind", "module", "portableKey", "business")));
             JSONObject view = manager.plan("B", command, user);
             Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());

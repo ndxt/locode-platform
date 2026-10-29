@@ -409,6 +409,8 @@
     "targetRequired": "Select a target object for {{name}} or enter its complete native binding key",
     "reuseHelp": "Select real accessible targets. Database bindings remain verified; dictionary, rule and formula content overwrites targets. Missing runtime references are reported, while native ownership and authorization remain verified.",
     "sourceReferences": "Source and reference locations",
+    "referenceLocations": "Reference paths ({{count}})",
+    "requiredReferenceCount": "{{count}} required",
     "required": "(required)",
     "optional": "(optional)",
     "target": "Target binding",
@@ -511,10 +513,10 @@
     "importPreview": "Incremental import preview",
     "downloadZip": "Download ZIP",
     "confirmAdd": "Add to current project",
-    "addOnlyHelp": "Only add selected drafts and required configuration, preserving other target project content.",
-    "updatesReviewHelp": "The imported objects below have changed. Confirm each update and run preflight again.",
+    "addOnlyHelp": "Import selected drafts and required configuration using identity mapping rules, preserving other target project content. Normal objects are handled automatically; confirm conflicting targets as indicated below.",
+    "updatesReviewHelp": "These targets have independent changes, or different content was found on the first match of a source identity. Select all or individual items to confirm replacement and run preflight again.",
     "confirmUpdatesAndPlan": "Confirm selected updates and run preflight again",
-    "rebindingsReviewHelp": "The previous targets below are unavailable. Review each previous and new target before confirming rebinding. This only changes associations and does not overwrite new target content. Confirmation runs preflight again.",
+    "rebindingsReviewHelp": "The previous targets of these objects are unavailable. Review the old and new targets, then select all or individual rebindings. Confirmation changes only the association and does not overwrite the new target. Preflight runs again.",
     "rebindingTargets": "Previous target: {{previous}} → New target: {{target}}",
     "confirmRebindings": "Confirm rebinding",
     "confirmImportChangesAndPlan": "Confirm selected changes and run preflight again",
@@ -530,7 +532,14 @@
     "skipHelp": "Objects may be explicitly skipped. Run preflight again after selection; linked file entries follow their artifact. Native ownership and authorization dependencies still apply. Prepared skips are changed through design preflight; only additional skips can be added here.",
     "partialImportHelp": "This is a partial import: {{count}} objects explicitly skipped. Skipped content is not written and unresolved related dependencies remain reported.",
     "skipObject": "Explicitly skip {{name}}",
-    "replanSkips": "Run preflight with skipped objects"
+    "replanSkips": "Run preflight with skipped objects",
+    "selectAllConfirmations": "Select all pending items",
+    "clearConfirmations": "Clear selection",
+    "confirmationSelectionCount": "{{selected}} / {{total}} selected",
+    "objectDetails": "Object actions and skipping ({{count}})",
+    "mappingDetails": "Final references and mappings ({{count}})",
+    "informationDetails": "Information ({{count}})",
+    "mappingInspectionHelp": "These mappings show the preflight result and need no individual approval. Normal objects follow identity mapping rules; only the conflicts listed above require confirmation."
   },
   "release": {
     "publish": "Publish version",
@@ -646,6 +655,35 @@
       "PARTIALLY_VERIFIED": "Partially verified; unverified items remain"
     },
     "designSkipHelp": "Explicitly skip selected artifacts and run preflight again; the result is reported as partial. Entries follow their artifacts and every source database still needs mapping. Change prepared skips here and prepare designs again to remove them.",
-    "designSkipObject": "Explicitly skip during preparation: {{name}}"
+    "designSkipObject": "Explicitly skip during preparation: {{name}}",
+    "designSummary": "Table drafts: {{tables}} ({{created}} new, {{updated}} replacements); design files: {{files}}",
+    "automaticDetails": "View automatic action details",
+    "preparedSchemaSummary": "{{tables}} table designs, {{verified}} checked, {{files}} design files. See verification status and scope notes for unchecked items.",
+    "preparedSchemaDetails": "Table design and metadata details ({{count}})",
+    "manualBindingDetails": "Adjust target bindings manually (optional)",
+    "automaticBindingHelp": "Preview uses the ID mapping rules by default. Expand manual adjustments when a conflict appears or a specific target is needed.",
+    "identities": "View identifiers",
+    "sourceIdentity": "Source identifier",
+    "targetIdentity": "Target identifier",
+    "schemaDiagnostics": "Schema verification details",
+    "verificationCategories": {
+      "physicalExtras": "Check constraints and triggers",
+      "runtime": "Runtime behavior",
+      "typeCapability": "Type and field comparison capability",
+      "structure": "Structure verification capability",
+      "other": "Other unverified items"
+    },
+    "unverifiedSummary": "{{category}}: not verified for {{count}} tables",
+    "unverifiedGeneral": "{{category}}: some items were not verified",
+    "verificationScopeHelp": "These items are outside this schema check. Verification remains partial and these limits do not block import. Verify them separately as needed.",
+    "verificationCapabilityHelp": "The following items remain unverified. This notice does not block import, but confirmed differences, connection failures and permission errors still require action.",
+    "affectedTables": "View affected tables and evidence",
+    "verificationItems": {
+      "checkConstraints": "Check constraints",
+      "triggers": "Triggers",
+      "runtime": "Runtime behavior",
+      "comparisonCapability": "Not covered by the current structural comparison",
+      "fieldType": "Field type not fully verified"
+    }
   }
 }

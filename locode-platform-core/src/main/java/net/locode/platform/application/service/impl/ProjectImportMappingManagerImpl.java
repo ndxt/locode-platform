@@ -113,7 +113,7 @@ public class ProjectImportMappingManagerImpl implements ProjectImportMappingMana
                     if (ProjectImportIdentityResolver.ordinaryFile(write.sourceKey().kind()) || !write.confirmedUpdate() || !ApplicationImportMapping.MODE_BOUND.equals(write.mappingMode())
                             || state(proofs.get(targetKey(prior))) == TargetState.AVAILABLE) throw invalid("changed");
                 } else if (!prior.getMappingMode().equals(write.mappingMode())) throw invalid("changed");
-                // Equal transformed content may be reused. Changed content only follows explicit selected-object confirmation.
+                // Equal content may be reused. Changed content requires an update authorized by the frozen server plan.
                 if (!write.targetDigest().equals(prior.getLastImportedTargetDigest()) && !write.confirmedUpdate())
                     throw invalid("update_confirmation_required");
                 ApplicationImportMapping next = newMapping(application, sourceProjectIdentity, operationId, write, now);

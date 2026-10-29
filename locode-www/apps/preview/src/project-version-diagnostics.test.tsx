@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
   VersionDiagnostics,
@@ -60,6 +60,26 @@ const source = {
 const apiKey = { kind: 'api', sourceKey: { optApiId: 'source-api' } };
 
 describe('version diagnostics', () => {
+  it('collapses optional information while keeping warnings and blocking errors visible', () => {
+    render(
+      <VersionDiagnostics
+        collapseInfo
+        canExecute={false}
+        value={[
+          { severity: 'INFO', message: '正常映射已保留' },
+          { severity: 'WARN', message: '运行时仍需验证' },
+          { severity: 'ERROR', message: '请先解决目标冲突' },
+        ]}
+      />,
+    );
+    expect(screen.queryByText('正常映射已保留')).not.toBeInTheDocument();
+    expect(screen.getByText('运行时仍需验证')).toBeVisible();
+    expect(screen.getByText('请先解决目标冲突')).toBeVisible();
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: /信息提示（1 项）/ }));
+    expect(screen.getByText('正常映射已保留')).toBeVisible();
+  });
+
   it('locates role authorization by role code and actual API file rather than its config hash', () => {
     render(
       <VersionDiagnostics

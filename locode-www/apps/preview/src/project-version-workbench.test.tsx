@@ -1107,6 +1107,7 @@ describe('project version workbench', () => {
     const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
     await waitFor(() => expect(confirm).toBeEnabled());
     expect(within(dialog).queryByText('更新', { exact: true })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /对象处理与跳过（2 项）/ }));
     expect(within(dialog).getAllByText('复用', { exact: true })).toHaveLength(2);
     fireEvent.click(confirm);
     await waitFor(() =>
@@ -1199,6 +1200,7 @@ describe('project version workbench', () => {
     const dialog = await screen.findByRole('dialog');
     const confirm = await within(dialog).findByRole('button', { name: '确认添加到当前项目' });
     await waitFor(() => expect(confirm).toBeEnabled());
+    fireEvent.click(within(dialog).getByRole('button', { name: /对象处理与跳过（1 项）/ }));
     fireEvent.click(
       within(dialog).getByRole('checkbox', { name: '明确跳过 employee → 提交接口.api.json' }),
     );
@@ -1226,6 +1228,145 @@ describe('project version workbench', () => {
       }),
     );
   }, 15000);
+
+  it.each([false, true])(
+    'summarizes automatic actions and supports real pending confirmations only (conflicts: %s)',
+    async (hasConflicts) => {
+      const objects = Array.from({ length: 18 }, (_, index) => ({
+        objectKey: { kind: 'page', portableKey: `page-${index}` },
+        sourceKey: { pageId: `source-${index}` },
+        definitions: [{ locations: [{ role: 'BODY', path: `页面${index}.page.json` }] }],
+      }));
+      const pendingKeys = objects.slice(0, 2).map((object) => object.objectKey);
+      const execute = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
+        if (command === IDS.pending) return null;
+        if (command === IDS.status) return { enabled: false };
+        if (command === IDS.history) return [];
+        if (command === IDS.importSessions)
+          return [{ sessionId: 'summary-session', state: 'METADATA_VERIFIED' }];
+        if (command === IDS.importSession)
+          return {
+            sessionId: 'summary-session',
+            state: 'METADATA_VERIFIED',
+            sourceAvailable: true,
+            source: { nodes: [], objects, dependencies: [] },
+            selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+            diagnostics: [],
+          };
+        if (command === IDS.targetOptions)
+          return { projectRevision: '7', generation: '3', resources: [] };
+        if (command === IDS.importPlan) {
+          const keys = (payload as { confirmedUpdateKeys: unknown[] }).confirmedUpdateKeys;
+          const needsConfirmation = hasConflicts && keys.length !== pendingKeys.length;
+          return {
+            planId: needsConfirmation ? 'pending-plan' : 'ready-plan',
+            canExecute: !needsConfirmation,
+            counts: { UPDATE: objects.length },
+            diagnostics: [
+              { severity: 'INFO', code: 'mapping_preserved', message: '正常对象沿用既有身份映射' },
+              ...(needsConfirmation
+                ? objects.slice(0, 2).map((object, index) => ({
+                    severity: 'ERROR',
+                    code: 'update_confirmation_required',
+                    reason: index ? 'EXISTING_SOURCE_ID_CONTENT_DIFFERENT' : 'TARGET_CHANGED',
+                    sourceKey: { kind: 'page', sourceKey: object.sourceKey },
+                    message: index
+                      ? '首次同来源目标内容不同，请确认覆盖'
+                      : '目标内容有独立修改，请确认覆盖',
+                  }))
+                : []),
+            ],
+            actions: objects.map((object) => ({
+              sourceKey: { kind: 'page', key: object.sourceKey },
+              decision: 'UPDATE',
+            })),
+            bindings: objects.map((object, index) => ({
+              source: { kind: 'page', key: object.sourceKey },
+              target: { kind: 'page', key: { pageId: `target-${index}` } },
+              requiredAccess: 'W',
+            })),
+          };
+        }
+        if (command === IDS.import)
+          return { operationId: 'summary-op', operationType: 'IMPORT', state: 'SUCCEEDED' };
+        throw new Error(command);
+      });
+      render(
+        <VersionWorkbenchView
+          pluginContext={
+            {
+              backend: { applicationId: 'summary-app' },
+              commands: { execute },
+            } as unknown as PluginContext
+          }
+        />,
+      );
+      fireEvent.click(sectionButton('导入模块'));
+      const sessions = await screen.findByRole('combobox', { name: '继续已有导入会话' });
+      await waitFor(() => expect(sessions).toBeEnabled());
+      fireEvent.mouseDown(sessions.closest('.ant-select')!);
+      fireEvent.click(await screen.findByText(/summary-session ·/));
+      fireEvent.click(await screen.findByRole('button', { name: '预览导入草稿' }));
+      const dialog = await screen.findByRole('dialog');
+      await waitFor(() => expect(within(dialog).getByText('更新：18')).toBeVisible());
+      expect(within(dialog).queryByText('正常对象沿用既有身份映射')).not.toBeInTheDocument();
+      expect(within(dialog).queryByRole('table')).not.toBeInTheDocument();
+      expect(
+        within(dialog).getByRole('button', { name: /对象处理与跳过（18 项）/ }),
+      ).toHaveAttribute('aria-expanded', 'false');
+      const confirm = within(dialog).getByRole('button', { name: '确认添加到当前项目' });
+      if (hasConflicts) {
+        expect(confirm).toBeDisabled();
+        expect(within(dialog).getByText('目标内容有独立修改，请确认覆盖')).toBeVisible();
+        expect(within(dialog).getByText('首次同来源目标内容不同，请确认覆盖')).toBeVisible();
+        expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2);
+        fireEvent.click(within(dialog).getByRole('button', { name: '全选待确认项' }));
+        expect(
+          within(dialog)
+            .getAllByRole('checkbox')
+            .every((box) => (box as HTMLInputElement).checked),
+        ).toBe(true);
+        fireEvent.click(within(dialog).getByRole('button', { name: '清除选择' }));
+        expect(
+          within(dialog)
+            .getAllByRole('checkbox')
+            .every((box) => !(box as HTMLInputElement).checked),
+        ).toBe(true);
+        expect(
+          within(dialog).getByRole('button', { name: '确认所选更新并重新预检' }),
+        ).toBeDisabled();
+        fireEvent.click(within(dialog).getByRole('button', { name: '全选待确认项' }));
+        expect(confirm).toBeDisabled();
+        expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
+        fireEvent.click(within(dialog).getByRole('button', { name: '确认所选更新并重新预检' }));
+        await waitFor(() =>
+          expect(execute).toHaveBeenCalledWith(
+            IDS.importPlan,
+            expect.objectContaining({ confirmedUpdateKeys: pendingKeys }),
+          ),
+        );
+      }
+      await waitFor(() => expect(confirm).toBeEnabled());
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+      fireEvent.click(within(dialog).getByRole('button', { name: /最终引用与映射（18 项）/ }));
+      const table = within(dialog).getByRole('table');
+      expect(within(table).getAllByRole('row')).toHaveLength(9);
+      expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+      fireEvent.mouseDown(within(dialog).getByRole('combobox').closest('.ant-select')!);
+      fireEvent.click(await screen.findByText(/^100\s/));
+      await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(19));
+      expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(
+        hasConflicts ? 2 : 1,
+      );
+      fireEvent.click(confirm);
+      await waitFor(() =>
+        expect(execute).toHaveBeenCalledWith(IDS.import, {
+          plan: expect.objectContaining({ planId: 'ready-plan' }),
+        }),
+      );
+    },
+    15000,
+  );
 
   it('previews a published tag as drafts and requires review before restoring the development branch', async () => {
     const plan = {

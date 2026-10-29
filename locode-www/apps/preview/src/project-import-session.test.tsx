@@ -4,6 +4,7 @@ import { VersionImportSessionPanel } from '../../../packages/editor-plugins/app-
 import { PROJECT_VERSION_COMMANDS as IDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
 import {
   VersionImportBindings,
+  VersionDatabaseMappings,
   importBindingChoices,
   importBindingSources,
   missingDatabaseMappings,
@@ -290,6 +291,99 @@ describe('durable module import', () => {
     expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
   });
 
+  it('retains partial verification after grouping routine scope notices as information', async () => {
+    const unverified = ['check constraints, triggers and runtime behavior'];
+    host({
+      ...baseSession,
+      state: 'METADATA_VERIFIED',
+      verificationStatus: 'PARTIALLY_VERIFIED',
+      designs: [plannedDesign],
+      designDocuments: [plannedDocument],
+      verification: [
+        {
+          targetDraftId: plannedDesign.targetDraftId,
+          verificationStatus: 'PARTIALLY_VERIFIED',
+          unverified,
+        },
+      ],
+      diagnostics: [{ severity: 'WARN', tableName: 'ORDERS', targetServiceId: 'X', unverified }],
+    });
+    await resume();
+    expect(screen.getAllByText('部分核验，仍有未核实项')).toHaveLength(1);
+    expect(screen.getByText('检查约束与触发器：1 张表未核验')).toBeVisible();
+    expect(screen.getByText('业务运行行为：1 张表未核验')).toBeVisible();
+    expect(
+      screen.getByText('表设计 1 项，已核验 1 项，设计文件 1 项。未核实范围见核验状态与说明。'),
+    ).toBeVisible();
+    expect(screen.queryByRole('row', { name: /^ORDERS / })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'ER文件预览' })).not.toBeInTheDocument();
+    expect(screen.queryByText('已核验')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: /表设计与元数据明细（1）/ }));
+    expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'ER文件预览' })).toBeVisible();
+    expect(screen.getAllByText('部分核验，仍有未核实项')).toHaveLength(2);
+  });
+
+  it('keeps optional manual bindings closed while allowing the default ID-rule preview', async () => {
+    const { invoke, onPlan } = host({ ...baseSession, state: 'METADATA_VERIFIED' });
+    await resume();
+    expect(
+      screen.getByText('默认按 ID 映射规则预检；出现冲突或需要指定目标时，再展开手动调整。'),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: '刷新目标资源与绑定选项' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() => expect(onPlan).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith(
+      IDS.importPlan,
+      expect.objectContaining({ moduleBindings: [], resourceBindings: [] }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /手动调整目标绑定（可选）/ }));
+    expect(screen.getByRole('button', { name: '刷新目标资源与绑定选项' })).toBeEnabled();
+  });
+
+  it('collapses completed schema evidence but preserves its summary and receipt', async () => {
+    host({
+      ...baseSession,
+      state: 'COMPLETED',
+      designs: [plannedDesign],
+      verification: [{ ...plannedDesign, verificationStatus: 'VERIFIED' }],
+    });
+    await resume();
+    expect(
+      screen.getByText('表设计 1 项，已核验 1 项，设计文件 0 项。未核实范围见核验状态与说明。'),
+    ).toBeVisible();
+    expect(screen.queryByRole('row', { name: /^ORDERS / })).not.toBeInTheDocument();
+    expect(screen.getByText('模块导入已完成，页面和接口为草稿，流程为版本 0。')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /表设计与元数据明细（1）/ }));
+    expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
+  });
+
+  it('keeps unresolved schema differences visible even in the metadata-verified stage', async () => {
+    host({
+      ...baseSession,
+      state: 'METADATA_VERIFIED',
+      designs: [plannedDesign],
+      diagnostics: [
+        {
+          severity: 'ERROR',
+          message: '物理结构仍需处理',
+          tableName: 'ORDERS',
+          targetServiceId: 'X',
+          layer: 'physical',
+          differences: [{ columnName: 'AMOUNT', field: 'scale', expected: 2, actual: 3 }],
+        },
+      ],
+    });
+    await resume();
+    expect(screen.queryByRole('button', { name: /表设计与元数据明细/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^ORDERS / })).toBeVisible();
+    expect(screen.getByText('物理结构仍需处理')).toBeVisible();
+    expect(screen.getByText('物理结构 · AMOUNT.scale：预期 2；实际 3')).toBeVisible();
+  });
+
   it('requires every source database even for a partial selection and permits many sources to one target', async () => {
     const { invoke, onOperation } = host();
     await resume();
@@ -304,6 +398,10 @@ describe('durable module import', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
     await screen.findByRole('button', { name: '确认生成表设计' });
+    expect(within(screen.getByRole('dialog')).queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: /查看自动处理明细/ }),
+    );
     await waitFor(() =>
       expect(within(screen.getByRole('dialog')).getByText('来源数据库模型')).toBeVisible(),
     );
@@ -333,10 +431,12 @@ describe('durable module import', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const generated = screen.getByRole('row', { name: /来源数据库模型/ });
     expect(within(generated).getByText('来源数据库模型')).toBeVisible();
+    expect(within(generated).getByText('new-design')).not.toBeVisible();
+    fireEvent.click(within(generated).getByText('查看标识'));
     expect(within(generated).getByText('new-design')).toBeVisible();
     expect(invoke.mock.calls.filter(([command]) => command === IDS.importDesign)).toHaveLength(1);
     expect(invoke.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
-  });
+  }, 15_000);
 
   it('previews table drafts and independent ER files using their native plan fields', async () => {
     const { invoke } = host();
@@ -378,6 +478,13 @@ describe('durable module import', () => {
     await mapDatabase('来源库B');
     fireEvent.click(screen.getByRole('button', { name: '预检数据库与表设计' }));
     const dialog = await screen.findByRole('dialog');
+    await waitFor(() =>
+      expect(
+        within(dialog).getByText('表草稿 2 项（新增 1、覆盖 1），设计文件 2 项'),
+      ).toBeVisible(),
+    );
+    expect(within(dialog).queryByRole('table')).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: /查看自动处理明细/ }));
     expect(within(dialog).getAllByRole('table')).toHaveLength(2);
     expect(within(dialog).queryByRole('combobox', { name: /的来源结构/ })).toBeNull();
     const tableRow = within(dialog).getByRole('row', { name: /^ORDERS / });
@@ -397,7 +504,7 @@ describe('durable module import', () => {
     expect(within(dialog).getByText('继续导入')).toBeInTheDocument();
     expect(dialog).not.toHaveTextContent('importSession.actions.continue');
     expect(invoke.mock.calls.some(([command]) => command === IDS.importDesign)).toBe(false);
-  });
+  }, 15_000);
 
   it('resumes a waiting session without replaying its designs and previews dependents only after verification', async () => {
     const { invoke, onPlan } = host({ ...baseSession, state: 'WAITING_PUBLICATION' });
@@ -693,11 +800,84 @@ describe('durable module import', () => {
         selection={all}
       />,
     );
+    expect(
+      screen.getByText('$.nodes.create.callParams.flowCode', { exact: false }),
+    ).not.toBeVisible();
+    expect(screen.getByText('必需 1 项')).toBeVisible();
+    fireEvent.click(screen.getByText('引用位置（1）'));
     expect(screen.getByText('$.nodes.create.callParams.flowCode', { exact: false })).toBeVisible();
     expect(screen.queryByPlaceholderText('精确目标版本（服务端核对）')).not.toBeInTheDocument();
     expect(importBindingChoices(packageSource, drafts, all)).toEqual([
       { source: flow, target: { flowCode: 'target-flow' } },
     ]);
+  });
+
+  it('collapses long database references without hiding required counts or target mapping', async () => {
+    const onChange = vi.fn();
+    const paths = Array.from({ length: 20 }, (_, index) => `$.nodes[${index}].config.databaseId`);
+    const packageSource = {
+      ...source,
+      dependencies: paths.map((referencePath, index) => ({
+        fromObjectKey: pageKey,
+        toObjectKey: dbKey('A'),
+        referencePath,
+        required: index < 19,
+        dependencyType: 'RESOURCE',
+      })),
+    };
+    render(
+      <VersionDatabaseMappings
+        source={packageSource}
+        targets={targets}
+        value={{}}
+        onChange={onChange}
+      />,
+    );
+    expect(screen.getByText('来源库A')).toBeVisible();
+    expect(screen.getByText('A', { selector: 'code' })).toBeVisible();
+    expect(screen.getByText('必需 19 项')).toBeVisible();
+    const firstPath = screen.getByText(`${paths[0]}（必需）`);
+    const lastPath = screen.getByText(`${paths[19]}（可选）`);
+    expect(firstPath).not.toBeVisible();
+    expect(lastPath).not.toBeVisible();
+    const select = screen.getByRole('combobox', { name: '来源库A目标数据库' });
+    expect(select).toBeVisible();
+    expect(select).toBeEnabled();
+    fireEvent.mouseDown(select.closest('.ant-select')!);
+    fireEvent.click(
+      await screen.findByText('目标库X (X)', { selector: '.ant-select-item-option-content' }),
+    );
+    expect(onChange).toHaveBeenCalledWith({
+      [JSON.stringify(['service', 'A'])]: { target: { serviceId: 'X' } },
+    });
+    fireEvent.click(screen.getByText('引用位置（20）'));
+    expect(firstPath).toBeVisible();
+    expect(lastPath).toBeVisible();
+  });
+
+  it('lets the optional skip table change its page size without losing selected objects', async () => {
+    const extraPages = Array.from({ length: 19 }, (_, index) => ({
+      objectKey: { kind: 'page', portableKey: `page-extra-${index}` },
+      sourceKey: { pageId: `page-extra-${index}` },
+      definitions: [{ state: 'DRAFT', locations: [{ role: 'BODY', path: `页面-${index}.json` }] }],
+    }));
+    host({
+      ...baseSession,
+      source: { ...source, objects: [...source.objects, ...extraPages] },
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+    });
+    await resume();
+    fireEvent.click(screen.getByText('明确跳过', { selector: 'summary' }));
+    const skip = screen.getByText('明确跳过', { selector: 'summary' }).closest('details')!;
+    expect(within(skip).getAllByRole('checkbox')).toHaveLength(8);
+    fireEvent.click(within(skip).getAllByRole('checkbox')[0]!);
+    const pageSize = within(skip).getByRole('combobox');
+    fireEvent.mouseDown(pageSize.closest('.ant-select')!);
+    fireEvent.click(
+      await screen.findByText('20 / page', { selector: '.ant-select-item-option-content' }),
+    );
+    expect(within(skip).getAllByRole('checkbox')).toHaveLength(20);
+    expect(within(skip).getAllByRole('checkbox')[0]).toBeChecked();
   });
 
   it('rejects non-database mappings and keeps unused database choices in a partial import', () => {

@@ -1,0 +1,316 @@
+import React from 'react';
+import { Alert, Space, Table } from 'antd';
+import { useCurrentLocale } from '@shenbi/i18n';
+import { i18n } from './i18n';
+import { VersionImportDetails } from './VersionImportDetails';
+import { versionRecord, versionRows, versionString, type VersionRecord } from './version-commands';
+
+const text = (key: string, params?: Record<string, unknown>) =>
+  i18n.t(`importSession.${key}`, { ns: 'pluginAppSettings', ...params });
+const wrapping: React.CSSProperties = { overflowWrap: 'anywhere', whiteSpace: 'normal' };
+
+export const tableDraftAction = (row: VersionRecord) =>
+  text(row.expectedDraftFingerprint == null ? 'createTableDraft' : 'replaceTableDraft');
+
+export function ImportIdentityDetails({ values }: { values: [string, unknown][] }) {
+  const entries = values.filter(([, value]) => versionString(value));
+  if (!entries.length) return null;
+  return (
+    <details style={{ marginTop: 4, color: 'var(--ant-color-text-secondary)', fontSize: 12 }}>
+      <summary style={{ cursor: 'pointer' }}>{text('identities')}</summary>
+      {entries.map(([label, value]) => (
+        <div key={label} style={wrapping}>
+          {label}: <code>{versionString(value)}</code>
+        </div>
+      ))}
+    </details>
+  );
+}
+
+export function ImportDesignDocuments({ value }: { value: unknown }) {
+  const documents = versionRows(value ?? []);
+  if (!documents.length) return null;
+  return (
+    <section aria-label={text('designFiles')}>
+      <h4>{text('designFiles')}</h4>
+      <p>{text('designFilesHelp')}</p>
+      <Table
+        size="small"
+        pagination={false}
+        tableLayout="fixed"
+        scroll={{ x: 620 }}
+        rowKey={(row) => versionString(row.docId)}
+        dataSource={documents}
+        columns={[
+          {
+            title: text('design'),
+            width: 440,
+            render: (_, row) => (
+              <div style={wrapping}>
+                <span title={versionString(row.docId)}>{versionString(row.docName)}</span>
+                <ImportIdentityDetails values={[[text('targetIdentity'), row.docId]]} />
+              </div>
+            ),
+          },
+          {
+            title: text('action'),
+            width: 180,
+            fixed: 'right',
+            render: (_, row) => (
+              <span style={wrapping}>
+                {row.action === 'CREATE'
+                  ? text('createDesignFile')
+                  : row.action === 'UPDATE'
+                    ? text('replaceDesignFile')
+                    : versionString(row.action)}
+              </span>
+            ),
+          },
+        ]}
+      />
+    </section>
+  );
+}
+
+export function ImportDesignSummary({
+  plan,
+  databaseName,
+}: {
+  plan: VersionRecord | undefined;
+  databaseName: (id: unknown) => string;
+}) {
+  useCurrentLocale();
+  const designs = versionRows(plan?.designs ?? []);
+  const documents = versionRows(plan?.designDocuments ?? []);
+  const created = designs.filter((row) => row.expectedDraftFingerprint == null).length;
+  return (
+    <section>
+      <p>
+        {text('designSummary', {
+          tables: designs.length,
+          created,
+          updated: designs.length - created,
+          files: documents.length,
+        })}
+      </p>
+      <VersionImportDetails title={text('automaticDetails')}>
+        <Table
+          size="small"
+          pagination={false}
+          tableLayout="fixed"
+          scroll={{ x: 740 }}
+          rowKey={(row) => JSON.stringify([row.targetServiceId, row.tableName, row.targetDraftId])}
+          dataSource={designs}
+          columns={[
+            {
+              title: text('table'),
+              width: 340,
+              render: (_, row) => (
+                <div style={wrapping}>
+                  {versionString(row.tableName)}
+                  <ImportIdentityDetails
+                    values={[
+                      [text('sourceIdentity'), row.sourceTableId],
+                      [text('draft'), row.targetDraftId],
+                    ]}
+                  />
+                </div>
+              ),
+            },
+            {
+              title: text('database'),
+              width: 220,
+              render: (_, row) => (
+                <span style={wrapping} title={versionString(row.targetServiceId)}>
+                  {databaseName(row.targetServiceId)}
+                </span>
+              ),
+            },
+            {
+              title: text('action'),
+              width: 180,
+              fixed: 'right',
+              render: (_, row) => <span style={wrapping}>{tableDraftAction(row)}</span>,
+            },
+          ]}
+        />
+        <ImportDesignDocuments value={documents} />
+      </VersionImportDetails>
+    </section>
+  );
+}
+
+type VerificationCategory = 'physicalExtras' | 'runtime' | 'typeCapability' | 'structure' | 'other';
+type VerificationItem = { category: VerificationCategory; label: string; raw: unknown };
+type VerificationGroup = {
+  category: VerificationCategory;
+  rows: { row: VersionRecord; items: VerificationItem[] }[];
+};
+
+/** Classifies the current JDBC evidence without changing its verification status. */
+export function importVerificationItems(value: unknown): VerificationItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((raw): VerificationItem[] => {
+    if (typeof raw === 'string') {
+      if (raw === 'check constraints, triggers and runtime behavior') {
+        return [
+          {
+            category: 'physicalExtras',
+            label: `${text('verificationItems.checkConstraints')}、${text('verificationItems.triggers')}`,
+            raw,
+          },
+          { category: 'runtime', label: text('verificationItems.runtime'), raw },
+        ];
+      }
+      if (raw === 'comparison-capability')
+        return [
+          {
+            category: 'typeCapability',
+            label: text('verificationItems.comparisonCapability'),
+            raw,
+          },
+        ];
+      if (raw.startsWith('field-type:'))
+        return [
+          {
+            category: 'typeCapability',
+            label: `${text('verificationItems.fieldType')}：${raw.slice('field-type:'.length)}`,
+            raw,
+          },
+        ];
+      return [{ category: 'structure', label: raw, raw }];
+    }
+    const item = versionRecord(raw);
+    return [
+      {
+        category: Object.hasOwn(item, 'fieldType') ? 'typeCapability' : 'other',
+        label: [item.columnName, item.field, item.fieldType]
+          .filter((part) => part != null)
+          .join(' · '),
+        raw,
+      },
+    ];
+  });
+}
+
+function DiagnosticDetail({ row }: { row: VersionRecord }) {
+  return (
+    <Space orientation="vertical" style={{ width: '100%', ...wrapping }}>
+      <span>{[row.targetServiceId, row.tableName || row.path].filter(Boolean).join(' · ')}</span>
+      {Boolean(row.tableName && row.path) && <span>{versionString(row.path)}</span>}
+      {Boolean(row.field) && <span>{versionString(row.field)}</span>}
+      {versionRows(row.differences ?? []).map((difference, index) => (
+        <span key={index}>
+          {text('comparisonDifference', {
+            layer: text(`layers.${versionString(row.layer)}`),
+            field: [difference.columnName, difference.field].filter(Boolean).join('.'),
+            expected:
+              difference.expected === undefined
+                ? text('missingValue')
+                : JSON.stringify(difference.expected),
+            actual:
+              difference.actual === undefined
+                ? text('missingValue')
+                : JSON.stringify(difference.actual),
+          })}
+        </span>
+      ))}
+      {Array.isArray(row.resolutionActions) &&
+        row.resolutionActions.map((action) => (
+          <span key={String(action)}>{text(`actions.${String(action)}`)}</span>
+        ))}
+      {importVerificationItems(row.unverified).map((item, index) => (
+        <span key={index}>{item.label || JSON.stringify(item.raw)}</span>
+      ))}
+    </Space>
+  );
+}
+
+export function ImportSchemaDiagnostics({ value }: { value: unknown }) {
+  useCurrentLocale();
+  const groups = new Map<VerificationCategory, VerificationGroup>();
+  const individual: VersionRecord[] = [];
+  for (const row of versionRows(value ?? [])) {
+    const items = importVerificationItems(row.unverified);
+    if (row.severity === 'ERROR' || !items.length || versionRows(row.differences ?? []).length) {
+      individual.push(row);
+      continue;
+    }
+    for (const category of new Set(items.map((item) => item.category))) {
+      const group = groups.get(category) ?? { category, rows: [] };
+      group.rows.push({ row, items: items.filter((item) => item.category === category) });
+      groups.set(category, group);
+    }
+  }
+  if (!groups.size && !individual.length) return null;
+  return (
+    <section aria-label={text('schemaDiagnostics')}>
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        {individual.map((row, index) => (
+          <Alert
+            key={index}
+            type={row.severity === 'ERROR' ? 'error' : row.severity === 'INFO' ? 'info' : 'warning'}
+            showIcon
+            title={versionString(row.message) || versionString(row.code)}
+            description={<DiagnosticDetail row={row} />}
+          />
+        ))}
+        {[...groups.values()].map(({ category, rows }) => {
+          const scopeOnly = category === 'physicalExtras' || category === 'runtime';
+          const tables = new Set(
+            rows
+              .filter(({ row }) => row.tableName)
+              .map(({ row }) => JSON.stringify([row.targetServiceId, row.tableName])),
+          );
+          return (
+            <Alert
+              key={category}
+              type={scopeOnly ? 'info' : 'warning'}
+              showIcon
+              title={text(tables.size ? 'unverifiedSummary' : 'unverifiedGeneral', {
+                category: text(`verificationCategories.${category}`),
+                count: tables.size,
+              })}
+              description={
+                <div style={wrapping}>
+                  <p>{text(scopeOnly ? 'verificationScopeHelp' : 'verificationCapabilityHelp')}</p>
+                  <details open={!scopeOnly}>
+                    <summary style={{ cursor: 'pointer' }}>{text('affectedTables')}</summary>
+                    <ul style={{ paddingInlineStart: 20, marginBlockEnd: 0 }}>
+                      {rows.map(({ row, items }, index) => (
+                        <li key={index}>
+                          <strong>
+                            {[row.tableName || row.path, row.targetServiceId]
+                              .filter(Boolean)
+                              .join(' · ')}
+                          </strong>
+                          <div>
+                            {items.map((item) => item.label || JSON.stringify(item.raw)).join('；')}
+                          </div>
+                          <details>
+                            <summary>{text('verificationEvidence')}</summary>
+                            <pre style={{ ...wrapping, whiteSpace: 'pre-wrap', fontSize: 12 }}>
+                              {JSON.stringify(
+                                {
+                                  code: row.code,
+                                  path: row.path,
+                                  unverified: items.map((item) => item.raw),
+                                },
+                                null,
+                                2,
+                              )}
+                            </pre>
+                          </details>
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                </div>
+              }
+            />
+          );
+        })}
+      </Space>
+    </section>
+  );
+}

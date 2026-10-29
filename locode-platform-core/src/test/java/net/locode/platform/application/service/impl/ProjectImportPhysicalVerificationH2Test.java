@@ -35,7 +35,9 @@ class ProjectImportPhysicalVerificationH2Test {
             Assertions.assertEquals(12, column(nativeTable, "AMOUNT").getIntValue("maxLength"));
             Assertions.assertEquals(3, column(nativeTable, "AMOUNT").getIntValue("scale"));
             Assertions.assertEquals("Business amount", fixture.metadata.getColumns().stream().filter(value -> "AMOUNT".equals(value.getColumnName())).findFirst().orElseThrow().getFieldLabelName());
-            Assertions.assertDoesNotThrow(() -> fixture.verify(nativeTable));
+            Assertions.assertEquals(JSONArray.of("check constraints, triggers and runtime behavior"),
+                    ProjectImportSessionManagerImpl.verifyTable(fixture.draft, fixture.metadata, nativeTable, DBType.H2),
+                    "The fixed verification scope exclusion is not a field conversion failure");
             try (Statement query = fixture.connection.createStatement(); var rows = query.executeQuery("select count(*) from SAMPLE")) {
                 Assertions.assertTrue(rows.next()); Assertions.assertEquals(0, rows.getInt(1));
             }

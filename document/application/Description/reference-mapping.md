@@ -38,7 +38,7 @@ FULL 与 PARTIAL 均保留来源应用关联的全部 N 个数据库 service des
 
 当前唯一归档格式是数据库原生 JSON：每个 definition 只有一个 BODY，按用途保留真实 `@Column` 字段或明确的 metadata-only ER 投影，保留页面定义、源码/modules、真实主键及文档属性，不经过页面、Gateway 或 Flow 文件 codec，不建立 artifact-index 或源码拆分副本。plan/requirement 的 docContent 保持 Markdown 原字符串；其它 docType 的 docContent 在归档封套中从数据库 JSON 字符串展开为 JSON 值，导入/恢复写回数据库前再序列化字符串。归档JSON正文采用 `JSON.toJSONString(obj, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)` 便于逐行diff；显式null保留，结构中的普通字符串与源码不再解析或重新排版，不保证被展开 JSON 的原外层空白及键顺序。身份及manifest摘要的canonical JSON独立保持紧凑排序。流程 nodeList/transList、表 columns、字典条目和本体依赖按真实子定义附入。目录使用 IDE 原相对名，已有 `.json` 保持，其余追加 `.json`（如 `.page.tsx.json`、`.md.json`）；路径不推断正文类型。采集保留真实审计/发布字段作来源历史证据，目标写入另清除并按目标领域生成。`OptApiDraft/OptApiInfo.lastRunTime/nextRunTime` 是已证实运行回执，明确排除并记录 INFO；FlowInfo 没有这两列，不能按名称推断其他对象也要删字段。应用与服务秘密仍按已确认白名单排除。
 
-SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、接口、流程和 TableStruct 草稿：null 在导出 BODY 内存中补为自身标量主键，非空值保留，不修改源数据库，不改 sourceKey/objectKey/portableKey。导入项目对象在真实目标租户/项目内核 sourceId 唯一匹配和原 ID 全库占用，冻结这些事实并在执行锁内复核；允许新建的 TableStruct 保存来源 sourceId，但该字段不授予全局草稿或正式资源写权限。其他对象不虚构 SOURCE_ID，复合键、角色/scope、文档和节点继续按现有 typed 领域规则处理。内容差异仍须显式确认更新；FULL Git/Restore 保留原键，共享服务/正式表/关系/字典/规则/表达式继续显式授权 REUSE。
+SOURCE_ID 的导出补值只适用于已有该原生字段的模块、页面、接口、流程和 TableStruct 草稿：null 在导出 BODY 内存中补为自身标量主键，非空值保留，不修改源数据库，不改 sourceKey/objectKey/portableKey。导入项目对象在真实目标租户/项目内核 sourceId 唯一匹配和原 ID 全库占用，冻结这些事实并在执行锁内复核；允许新建的 TableStruct 保存来源 sourceId，但该字段不授予全局草稿或正式资源写权限。其他对象不虚构 SOURCE_ID，复合键、角色/scope、文档和节点继续按现有 typed 领域规则处理。已有可信映射且目标未偏离上次导入基线时，来源或引用转换的内容差异自动更新；目标已变化或首次 sourceId 匹配到不同正文时明确确认覆盖。FULL Git/Restore 保留原键；共享服务、正式表与关系只绑定复用，字典、规则、表达式按明确授权的来源覆盖规则处理。
 
 | 领域 / 建议 kind | 实体与关键键、字段 | DRAFT / CURRENT 来源 | RELEASE 来源 | 导入与恢复允许写入 |
 | --- | --- | --- | --- | --- |

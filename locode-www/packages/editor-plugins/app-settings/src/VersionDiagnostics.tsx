@@ -2,6 +2,7 @@ import { Alert, Space, Tag } from 'antd';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import { versionRecord, versionRows, versionString, type VersionRecord } from './version-commands';
+import { VersionImportDetails } from './VersionImportDetails';
 
 const KIND_KEYS: Record<string, string> = {
   'file-node': 'fileEntry',
@@ -125,14 +126,47 @@ export function VersionDiagnostics({
   source,
   sourceOnly = false,
   canExecute,
+  collapseInfo = false,
 }: {
   value: unknown;
   source?: VersionRecord | undefined;
   sourceOnly?: boolean;
   canExecute?: unknown;
+  collapseInfo?: boolean;
 }) {
   useCurrentLocale();
   const rows = Array.isArray(value) ? versionRows(value) : [];
+  if (collapseInfo) {
+    const important = rows.filter((row) => row.severity === 'ERROR' || row.severity === 'WARN');
+    const information = rows.filter((row) => row.severity !== 'ERROR' && row.severity !== 'WARN');
+    return (
+      <Space orientation="vertical" style={{ width: '100%' }}>
+        {important.length > 0 && (
+          <VersionDiagnostics
+            value={important}
+            source={source}
+            sourceOnly={sourceOnly}
+            canExecute={canExecute}
+          />
+        )}
+        {information.length > 0 && (
+          <VersionImportDetails
+            title={i18n.t('package.informationDetails', {
+              ns: 'pluginAppSettings',
+              count: information.length,
+            })}
+          >
+            <VersionDiagnostics
+              value={information}
+              source={source}
+              sourceOnly={sourceOnly}
+              canExecute={canExecute}
+            />
+          </VersionImportDetails>
+        )}
+      </Space>
+    );
+  }
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
       {rows.map((row, index) => {

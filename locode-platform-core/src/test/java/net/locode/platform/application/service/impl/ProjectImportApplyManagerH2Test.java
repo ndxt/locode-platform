@@ -175,6 +175,23 @@ class ProjectImportApplyManagerH2Test {
     }
 
     @Test
+    void policyAuthorizedUpdatesStillRejectTargetChangesAfterPreflightWithoutAdvancingMappings() {
+        Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            env.transaction.execute(status -> env.apply.apply("B", initial, env.user));
+            env.jdbc.update("update F_APPLICATION_IMPORT_MAPPING set LAST_SOURCE_DIGEST=?", "b".repeat(64));
+            FrozenPlan update = env.plan("R".repeat(22), Decision.UPDATE, 8L, 3L);
+            env.jdbc.update("update F_MODULE_INFO set MODULE_NAME='Concurrent target edit' where MODULE_ID='target-module'");
+            String workspace = env.workspaceBody().toJSONString();
+            Assertions.assertThrows(ObjectException.class, () -> env.transaction.execute(status -> env.apply.apply("B", update, env.user)));
+            Assertions.assertEquals("Concurrent target edit", env.jdbc.queryForObject("select MODULE_NAME from F_MODULE_INFO where MODULE_ID='target-module'", String.class));
+            Assertions.assertEquals(workspace, env.workspaceBody().toJSONString());
+            Assertions.assertEquals(2, env.jdbc.queryForObject("select count(*) from F_APPLICATION_IMPORT_MAPPING where LAST_OPERATION_ID=? and LAST_SOURCE_DIGEST=?", Integer.class, OPERATION, "b".repeat(64)));
+            Assertions.assertEquals("ARTIFACT_READY", env.phase(update.operationId())); env.assertCounters(8, 3); env.assertSentinels();
+        }
+    }
+
+    @Test
     void aRecycledDirectoryIsRestoredAtItsMappedIdentityAndUnrelatedPreparedContentIsPreserved() {
         Environment env = new Environment(); FrozenPlan initial = env.plan(OPERATION, Decision.CREATE, 7L, 2L);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -407,7 +424,7 @@ class ProjectImportApplyManagerH2Test {
                 if (decision == Decision.CREATE) { bindings.add(new Binding(source, target, "NEW", "W", null)); actions.add(new ObjectAction(source, decision, "CREATED", null, false, null)); }
                 else {
                     var known = mapping.resolveMappings("B", TARGET, SOURCE, List.of(source.projectMappingKey()), targets).get(0);
-                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), false, null));
+                    bindings.add(new Binding(source, target, "EXISTING", "W", known.currentTargetDigest())); actions.add(new ObjectAction(source, decision, "CREATED", ExpectedMapping.of(known.mapping()), decision == Decision.UPDATE, null));
                 }
             }
             FrozenPlan plan = new FrozenPlan(operationId, TARGET, revision, generation, archive, List.of(app, MODULE, DIRECTORY), new ProjectImportBindingIndex(bindings), actions, null, null, List.of());

@@ -29,6 +29,7 @@ import {
   selectedVersionObjectTokens,
 } from './VersionSelection';
 import { VersionDiagnostics, describeVersionSource } from './VersionDiagnostics';
+import { VersionImportDetails } from './VersionImportDetails';
 import {
   VersionDatabaseMappings,
   VersionImportBindings,
@@ -37,6 +38,13 @@ import {
   missingDatabaseMappings,
   type ImportBindingDrafts,
 } from './VersionImportBindings';
+
+import {
+  ImportDesignDocuments,
+  ImportDesignSummary,
+  ImportIdentityDetails,
+  ImportSchemaDiagnostics,
+} from './VersionImportReview';
 
 type ImportPreview = {
   kind: 'import';
@@ -59,72 +67,30 @@ type Props = {
 const text = (key: string, params?: Record<string, unknown>) =>
   i18n.t(`importSession.${key}`, { ns: 'pluginAppSettings', ...params });
 
-const diagnosticDetail = (row: VersionRecord) => (
-  <Space orientation="vertical">
-    <span>{[row.targetServiceId, row.tableName || row.path].filter(Boolean).join(' · ')}</span>
-    {versionRows(row.differences ?? []).map((difference, index) => (
-      <span key={index}>
-        {text('comparisonDifference', {
-          layer: text(`layers.${versionString(row.layer)}`),
-          field: [difference.columnName, difference.field].filter(Boolean).join('.'),
-          expected:
-            difference.expected === undefined
-              ? text('missingValue')
-              : JSON.stringify(difference.expected),
-          actual:
-            difference.actual === undefined
-              ? text('missingValue')
-              : JSON.stringify(difference.actual),
-        })}
-      </span>
-    ))}
-    {Array.isArray(row.resolutionActions) &&
-      row.resolutionActions.map((action) => (
-        <span key={String(action)}>{text(`actions.${String(action)}`)}</span>
-      ))}
-    {Array.isArray(row.unverified) && <span>{row.unverified.map(String).join('、')}</span>}
-  </Space>
-);
-
-const designDocumentsView = (value: unknown) => {
-  const documents = versionRows(value ?? []);
-  if (!documents.length) return null;
+function PreparedSchemaDetails({
+  collapsed,
+  session,
+  children,
+}: {
+  collapsed: boolean;
+  session: VersionRecord;
+  children: React.ReactNode;
+}) {
+  if (!collapsed) return children;
+  const tables = versionRows(session.designs ?? []).length;
+  const files = versionRows(session.designDocuments ?? []).length;
+  const verified = versionRows(session.verification ?? []).filter((row) =>
+    ['VERIFIED', 'PARTIALLY_VERIFIED'].includes(versionString(row.verificationStatus)),
+  ).length;
   return (
-    <section aria-label={text('designFiles')}>
-      <h4>{text('designFiles')}</h4>
-      <p>{text('designFilesHelp')}</p>
-      <Table
-        size="small"
-        pagination={false}
-        rowKey={(row) => versionString(row.docId)}
-        dataSource={documents}
-        columns={[
-          {
-            title: text('design'),
-            render: (_, row) => (
-              <Space orientation="vertical" size={0}>
-                <span>{versionString(row.docName)}</span>
-                <small>{versionString(row.docId)}</small>
-              </Space>
-            ),
-          },
-          {
-            title: text('action'),
-            render: (_, row) =>
-              row.action === 'CREATE'
-                ? text('createDesignFile')
-                : row.action === 'UPDATE'
-                  ? text('replaceDesignFile')
-                  : versionString(row.action),
-          },
-        ]}
-      />
-    </section>
+    <>
+      <span>{text('preparedSchemaSummary', { tables, verified, files })}</span>
+      <VersionImportDetails title={text('preparedSchemaDetails', { count: tables })}>
+        {children}
+      </VersionImportDetails>
+    </>
   );
-};
-
-const tableDraftAction = (row: VersionRecord) =>
-  text(row.expectedDraftFingerprint == null ? 'createTableDraft' : 'replaceTableDraft');
+}
 
 /** One durable source, explicit database mappings, then separately reviewed writes. */
 export function VersionImportSessionPanel({
@@ -169,6 +135,12 @@ export function VersionImportSessionPanel({
     : source;
   const frozenSelection = session ? (session.selection as VersionSelection) : selection;
   const sessionId = versionString(session?.sessionId);
+  const databaseName = (id: unknown) => {
+    const resource = versionRows(targets?.resources ?? []).find(
+      (row) => row.kind === 'service' && versionRecord(row.key).serviceId === id,
+    );
+    return versionString(resource?.name || resource?.serviceName) || versionString(id);
+  };
   const work = async (action: () => Promise<void>) => {
     setBusy(true);
     setError(() => '');
@@ -338,7 +310,7 @@ export function VersionImportSessionPanel({
             placeholder={text('resume')}
             value={sessionId || undefined}
             disabled={busy}
-            style={{ minWidth: 260 }}
+            style={{ width: '100%', minWidth: 0 }}
             options={sessions.map((row) => ({
               value: versionString(row.sessionId),
               label: `${versionString(row.sessionId)} · ${text(`states.${row.sessionId === sessionId ? state : versionString(row.state)}`)}`,
@@ -498,7 +470,11 @@ export function VersionImportSessionPanel({
                     <p>{text('designSkipHelp')}</p>
                     <Table
                       size="small"
-                      pagination={{ pageSize: 8 }}
+                      pagination={{
+                        defaultPageSize: 8,
+                        showSizeChanger: true,
+                        pageSizeOptions: [8, 20, 50, 100],
+                      }}
                       rowKey={(row) => JSON.stringify(row.objectKey)}
                       dataSource={versionRows(frozenSource.objects ?? []).filter((object) => {
                         const key = versionRecord(object.objectKey);
@@ -647,99 +623,144 @@ export function VersionImportSessionPanel({
                 </Button>
               </>
             )}
-            {versionRows(session.designs ?? []).length > 0 && (
-              <Table
-                size="small"
-                pagination={false}
-                rowKey={(row) => JSON.stringify(row)}
-                dataSource={versionRows(session.designs ?? []).map((row) => ({
-                  ...row,
-                  ...versionRows(session.verification ?? []).find(
-                    (proof) => proof.targetDraftId === row.targetDraftId,
-                  ),
-                }))}
-                columns={[
-                  { title: text('table'), render: (_, row) => versionString(row.tableName) },
-                  { title: text('database'), dataIndex: 'targetServiceId' },
-                  { title: text('action'), render: (_, row) => tableDraftAction(row) },
-                  { title: text('draft'), dataIndex: 'targetDraftId' },
-                  { title: text('metadata'), dataIndex: 'targetMetadataTableId' },
-                  {
-                    title: text('verificationEvidence'),
-                    render: (_, row) => (
-                      <Space orientation="vertical">
-                        {Boolean(row.verificationStatus) && (
-                          <span>
-                            {text(`verificationStates.${String(row.verificationStatus)}`)}
-                          </span>
-                        )}
-                        {Array.isArray(row.unverified) && row.unverified.length > 0 && (
-                          <details>
-                            <summary>
-                              {text('unverifiedItems', { count: row.unverified.length })}
-                            </summary>
-                            <pre style={{ whiteSpace: 'pre-wrap' }}>
-                              {JSON.stringify(row.unverified, null, 2)}
-                            </pre>
-                          </details>
-                        )}
-                      </Space>
+            <PreparedSchemaDetails
+              session={session}
+              collapsed={
+                ['METADATA_VERIFIED', 'COMPLETED'].includes(state) &&
+                !versionRows(session.diagnostics ?? []).some(
+                  (row) =>
+                    row.severity === 'ERROR' || versionRows(row.differences ?? []).length > 0,
+                ) &&
+                !versionRows(session.verification ?? []).some(
+                  (row) => versionRows(row.differences ?? []).length > 0,
+                )
+              }
+            >
+              {versionRows(session.designs ?? []).length > 0 && (
+                <Table
+                  size="small"
+                  pagination={false}
+                  tableLayout="fixed"
+                  scroll={{ x: 850 }}
+                  rowKey={(row) =>
+                    JSON.stringify([row.targetServiceId, row.tableName, row.targetDraftId])
+                  }
+                  dataSource={versionRows(session.designs ?? []).map((row) => ({
+                    ...row,
+                    ...versionRows(session.verification ?? []).find(
+                      (proof) => proof.targetDraftId === row.targetDraftId,
                     ),
-                  },
-                  {
-                    title: text('reviewPublication'),
-                    render: (_, row) => (
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          void work(async () => {
-                            setPublishReview({
-                              table: row,
-                              attempts: versionRows(
-                                await invoke(COMMANDS.publishAttempts, {
-                                  tableId: row.targetDraftId,
-                                }),
-                              ),
-                            });
-                          })
-                        }
-                      >
-                        {text('reviewPublication')}
-                      </Button>
-                    ),
-                  },
-                ]}
-              />
-            )}
-            {designDocumentsView(session.designDocuments)}
-            {versionRows(session.diagnostics ?? []).map((row, index) => (
-              <Alert
-                key={index}
-                type={row.severity === 'ERROR' ? 'error' : 'warning'}
-                showIcon
-                title={versionString(row.message) || versionString(row.code)}
-                description={diagnosticDetail(row)}
-              />
-            ))}
+                  }))}
+                  columns={[
+                    {
+                      title: text('table'),
+                      width: 270,
+                      render: (_, row) => (
+                        <div style={{ overflowWrap: 'anywhere' }}>
+                          {versionString(row.tableName)}
+                          <ImportIdentityDetails
+                            values={[
+                              [text('draft'), row.targetDraftId],
+                              [text('metadata'), row.targetMetadataTableId],
+                            ]}
+                          />
+                        </div>
+                      ),
+                    },
+                    {
+                      title: text('database'),
+                      width: 190,
+                      render: (_, row) => (
+                        <span
+                          style={{ overflowWrap: 'anywhere' }}
+                          title={versionString(row.targetServiceId)}
+                        >
+                          {databaseName(row.targetServiceId)}
+                        </span>
+                      ),
+                    },
+                    {
+                      title: text('verificationEvidence'),
+                      width: 210,
+                      render: (_, row) => (
+                        <Space orientation="vertical" size={4}>
+                          {Boolean(row.verificationStatus) && (
+                            <span>
+                              {text(`verificationStates.${String(row.verificationStatus)}`)}
+                            </span>
+                          )}
+                          {Array.isArray(row.unverified) && row.unverified.length > 0 && (
+                            <details>
+                              <summary style={{ cursor: 'pointer' }}>
+                                {text('unverifiedItems', { count: row.unverified.length })}
+                              </summary>
+                              <pre
+                                style={{
+                                  whiteSpace: 'pre-wrap',
+                                  overflowWrap: 'anywhere',
+                                  fontSize: 12,
+                                }}
+                              >
+                                {JSON.stringify(row.unverified, null, 2)}
+                              </pre>
+                            </details>
+                          )}
+                        </Space>
+                      ),
+                    },
+                    {
+                      title: text('reviewPublication'),
+                      width: 180,
+                      fixed: 'right',
+                      render: (_, row) => (
+                        <Button
+                          size="small"
+                          disabled={busy}
+                          onClick={() =>
+                            void work(async () => {
+                              setPublishReview({
+                                table: row,
+                                attempts: versionRows(
+                                  await invoke(COMMANDS.publishAttempts, {
+                                    tableId: row.targetDraftId,
+                                  }),
+                                ),
+                              });
+                            })
+                          }
+                        >
+                          {text('reviewPublication')}
+                        </Button>
+                      ),
+                    },
+                  ]}
+                />
+              )}
+              <ImportDesignDocuments value={session.designDocuments} />
+            </PreparedSchemaDetails>
+            <ImportSchemaDiagnostics value={session.diagnostics} />
             {frozenSource && state === 'METADATA_VERIFIED' && (
               <>
-                <Button
-                  disabled={busy || blocked}
-                  onClick={() =>
-                    void work(async () => {
-                      setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
-                    })
-                  }
-                >
-                  {text('refreshTargets')}
-                </Button>
-                <VersionImportBindings
-                  source={frozenSource}
-                  targets={targets}
-                  value={bindings}
-                  onChange={setBindings}
-                  selection={frozenSelection}
-                />
+                <p>{text('automaticBindingHelp')}</p>
+                <VersionImportDetails title={text('manualBindingDetails')}>
+                  <Button
+                    disabled={busy || blocked}
+                    onClick={() =>
+                      void work(async () => {
+                        setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
+                      })
+                    }
+                  >
+                    {text('refreshTargets')}
+                  </Button>
+                  <VersionImportBindings
+                    source={frozenSource}
+                    targets={targets}
+                    value={bindings}
+                    onChange={setBindings}
+                    selection={frozenSelection}
+                  />
+                </VersionImportDetails>
                 <Button
                   type="primary"
                   loading={busy}
@@ -772,6 +793,7 @@ export function VersionImportSessionPanel({
                 value={versionRecord(session.importReport).diagnostics}
                 source={frozenSource}
                 canExecute={true}
+                collapseInfo
               />
             )}
           </>
@@ -850,6 +872,9 @@ export function VersionImportSessionPanel({
       <Modal
         open={Boolean(designPlan)}
         title={text('designPreview')}
+        width={1180}
+        style={{ maxWidth: 'calc(100vw - 32px)', top: 24 }}
+        styles={{ body: { maxHeight: 'calc(100vh - 190px)', overflowY: 'auto', minWidth: 0 } }}
         onCancel={() => setDesignPlan(undefined)}
         okText={text('confirmDesigns')}
         confirmLoading={busy}
@@ -864,90 +889,95 @@ export function VersionImportSessionPanel({
           })
         }
       >
-        <Alert type="info" showIcon title={text('designHelp')} />
-        {versionRows(designPlan?.tableGroups ?? []).some(
-          (row) => versionRows(row.candidates ?? []).length > 1,
-        ) && (
-          <Table
-            size="small"
-            pagination={false}
-            rowKey={(row) => JSON.stringify([row.targetServiceId, row.tableName])}
-            dataSource={versionRows(designPlan?.tableGroups ?? []).filter(
-              (row) => versionRows(row.candidates ?? []).length > 1,
-            )}
-            columns={[
-              { title: text('table'), dataIndex: 'tableName' },
-              { title: text('database'), dataIndex: 'targetServiceId' },
-              {
-                title: text('tableSource'),
-                render: (_, row) => (
-                  <Select
-                    aria-label={text('tableSourceLabel', {
-                      database: row.targetServiceId,
-                      table: row.tableName,
-                    })}
-                    style={{ minWidth: 260 }}
-                    placeholder={text('selectTableSource')}
-                    value={
-                      tableChoices.find(
-                        (choice) =>
-                          choice.targetServiceId === row.targetServiceId &&
-                          choice.tableName === row.tableName,
-                      )?.sourceTableId ?? row.chosenSourceTableId
-                    }
-                    options={versionRows(row.candidates ?? []).map((candidate) => ({
-                      value: versionString(candidate.sourceTableId),
-                      label: `${versionString(versionRows(frozenSource?.databases ?? []).find((database) => database.serviceId === candidate.sourceServiceId)?.serviceName) || versionString(candidate.sourceServiceId)} / ${versionString(candidate.tableName)} / ${versionString(candidate.sourceTableId)}`,
-                    }))}
-                    onChange={(sourceTableId) => {
-                      setTableChoices((previous) => [
-                        ...previous.filter(
+        <Space orientation="vertical" style={{ width: '100%' }} size={16}>
+          <Alert type="info" showIcon title={text('designHelp')} />
+          {versionRows(designPlan?.tableGroups ?? []).some(
+            (row) => versionRows(row.candidates ?? []).length > 1,
+          ) && (
+            <Table
+              size="small"
+              pagination={false}
+              rowKey={(row) => JSON.stringify([row.targetServiceId, row.tableName])}
+              tableLayout="fixed"
+              scroll={{ x: 790 }}
+              dataSource={versionRows(designPlan?.tableGroups ?? []).filter(
+                (row) => versionRows(row.candidates ?? []).length > 1,
+              )}
+              columns={[
+                {
+                  title: text('table'),
+                  dataIndex: 'tableName',
+                  width: 280,
+                  render: (name) => (
+                    <span style={{ overflowWrap: 'anywhere' }}>{versionString(name)}</span>
+                  ),
+                },
+                {
+                  title: text('database'),
+                  width: 190,
+                  render: (_, row) => (
+                    <span
+                      title={versionString(row.targetServiceId)}
+                      style={{ overflowWrap: 'anywhere' }}
+                    >
+                      {databaseName(row.targetServiceId)}
+                    </span>
+                  ),
+                },
+                {
+                  title: text('tableSource'),
+                  width: 320,
+                  fixed: 'right',
+                  render: (_, row) => (
+                    <Select
+                      aria-label={text('tableSourceLabel', {
+                        database: row.targetServiceId,
+                        table: row.tableName,
+                      })}
+                      style={{ width: '100%', minWidth: 0 }}
+                      placeholder={text('selectTableSource')}
+                      value={
+                        tableChoices.find(
                           (choice) =>
-                            choice.targetServiceId !== row.targetServiceId ||
-                            choice.tableName !== row.tableName,
-                        ),
-                        {
-                          targetServiceId: row.targetServiceId,
-                          tableName: row.tableName,
-                          sourceTableId,
-                        },
-                      ]);
-                      setDesignPlan((previous) => previous && { ...previous, canExecute: false });
-                    }}
-                  />
-                ),
-              },
-            ]}
-          />
-        )}
-        {versionRows(designPlan?.tableGroups ?? []).some(
-          (row) => versionRows(row.candidates ?? []).length > 1,
-        ) && (
-          <Button disabled={busy || blocked} onClick={() => void work(planDesigns)}>
-            {text('replanTableSources')}
-          </Button>
-        )}
-        {versionRows(designPlan?.diagnostics ?? []).map((row, index) => (
-          <Alert
-            key={index}
-            type={row.severity === 'ERROR' ? 'error' : 'warning'}
-            title={versionString(row.message) || versionString(row.code)}
-            description={diagnosticDetail(row)}
-          />
-        ))}
-        <Table
-          size="small"
-          pagination={false}
-          rowKey={(row) => JSON.stringify(row)}
-          dataSource={versionRows(designPlan?.designs ?? [])}
-          columns={[
-            { title: text('table'), dataIndex: 'tableName' },
-            { title: text('database'), dataIndex: 'targetServiceId' },
-            { title: text('draft'), dataIndex: 'targetDraftId' },
-            { title: text('action'), render: (_, row) => tableDraftAction(row) },
-          ]}
-        />
-        {designDocumentsView(designPlan?.designDocuments)}
+                            choice.targetServiceId === row.targetServiceId &&
+                            choice.tableName === row.tableName,
+                        )?.sourceTableId ?? row.chosenSourceTableId
+                      }
+                      options={versionRows(row.candidates ?? []).map((candidate) => ({
+                        value: versionString(candidate.sourceTableId),
+                        label: `${versionString(versionRows(frozenSource?.databases ?? []).find((database) => database.serviceId === candidate.sourceServiceId)?.serviceName) || versionString(candidate.sourceServiceId)} / ${versionString(candidate.tableName)} / ${versionString(candidate.sourceTableId)}`,
+                      }))}
+                      onChange={(sourceTableId) => {
+                        setTableChoices((previous) => [
+                          ...previous.filter(
+                            (choice) =>
+                              choice.targetServiceId !== row.targetServiceId ||
+                              choice.tableName !== row.tableName,
+                          ),
+                          {
+                            targetServiceId: row.targetServiceId,
+                            tableName: row.tableName,
+                            sourceTableId,
+                          },
+                        ]);
+                        setDesignPlan((previous) => previous && { ...previous, canExecute: false });
+                      }}
+                    />
+                  ),
+                },
+              ]}
+            />
+          )}
+          {versionRows(designPlan?.tableGroups ?? []).some(
+            (row) => versionRows(row.candidates ?? []).length > 1,
+          ) && (
+            <Button disabled={busy || blocked} onClick={() => void work(planDesigns)}>
+              {text('replanTableSources')}
+            </Button>
+          )}
+          <ImportSchemaDiagnostics value={designPlan?.diagnostics} />
+          <ImportDesignSummary plan={designPlan} databaseName={databaseName} />
+        </Space>
       </Modal>
     </Card>
   );

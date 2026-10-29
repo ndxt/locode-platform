@@ -409,6 +409,8 @@
     "targetRequired": "请为{{name}}选择目标对象或填写完整的明确绑定原键",
     "reuseHelp": "选择当前项目可访问的真实目标。数据库保持核验后的绑定；字典、规则和公式按源内容覆盖目标，运行引用缺失只报告，实际原生归属及授权仍需核验。",
     "sourceReferences": "来源与引用位置",
+    "referenceLocations": "引用位置（{{count}}）",
+    "requiredReferenceCount": "必需 {{count}} 项",
     "required": "（必需）",
     "optional": "（可选）",
     "target": "目标绑定",
@@ -511,10 +513,10 @@
     "importPreview": "增量导入预览",
     "downloadZip": "下载 ZIP",
     "confirmAdd": "确认添加到当前项目",
-    "addOnlyHelp": "只添加所选草稿和必要配置，保留目标项目其他内容。",
-    "updatesReviewHelp": "以下已导入对象发生变化，需要逐项确认更新后重新预检。",
+    "addOnlyHelp": "按身份映射规则导入所选草稿和必要配置，保留目标项目其他内容。正常对象自动处理；有冲突的目标按下方提示确认。",
+    "updatesReviewHelp": "以下目标有独立变化，或首次匹配的同来源对象内容不同，需要确认覆盖；可全选或逐项选择后重新预检。",
     "confirmUpdatesAndPlan": "确认所选更新并重新预检",
-    "rebindingsReviewHelp": "以下对象的旧目标已失效，请逐项核对旧目标与新目标后确认重新绑定。此确认只改变关联，不覆盖新目标内容；确认后将重新预检。",
+    "rebindingsReviewHelp": "以下对象的旧目标已失效，请核对旧目标与新目标后确认重新绑定，可批量或逐项选择。此确认只改变关联，不覆盖新目标内容；确认后将重新预检。",
     "rebindingTargets": "旧目标：{{previous}} → 新目标：{{target}}",
     "confirmRebindings": "确认重新绑定",
     "confirmImportChangesAndPlan": "确认所选更改并重新预检",
@@ -530,7 +532,14 @@
     "skipHelp": "可逐项明确跳过。选择后须重新预检，文件入口随对应工件联动；真正所属关系和授权依赖仍需满足。 准备阶段已冻结的跳过需回到设计预检调整，此处只能追加。",
     "partialImportHelp": "本次为部分导入：明确跳过 {{count}} 项。被跳过内容不会写入，相关未解决依赖仍会报告。",
     "skipObject": "明确跳过 {{name}}",
-    "replanSkips": "按跳过选择重新预检"
+    "replanSkips": "按跳过选择重新预检",
+    "selectAllConfirmations": "全选待确认项",
+    "clearConfirmations": "清除选择",
+    "confirmationSelectionCount": "已选 {{selected}} / {{total}} 项",
+    "objectDetails": "对象处理与跳过（{{count}} 项）",
+    "mappingDetails": "最终引用与映射（{{count}} 项）",
+    "informationDetails": "信息提示（{{count}} 项）",
+    "mappingInspectionHelp": "这些映射用于查看预检结果，无需逐条确认；正常对象按身份映射规则处理，仅上方列出的冲突需要确认。"
   },
   "release": {
     "publish": "版本发布",
@@ -646,6 +655,35 @@
       "PARTIALLY_VERIFIED": "部分核验，仍有未核实项"
     },
     "designSkipHelp": "可明确跳过所选工件并重新预检，结果按部分导入报告。工件入口自动联动；完整来源数据库清单仍逐库指定。需要取消准备阶段的跳过时，在这里调整并重新生成设计。",
-    "designSkipObject": "准备阶段明确跳过 {{name}}"
+    "designSkipObject": "准备阶段明确跳过 {{name}}",
+    "designSummary": "表草稿 {{tables}} 项（新增 {{created}}、覆盖 {{updated}}），设计文件 {{files}} 项",
+    "automaticDetails": "查看自动处理明细",
+    "preparedSchemaSummary": "表设计 {{tables}} 项，已核验 {{verified}} 项，设计文件 {{files}} 项。未核实范围见核验状态与说明。",
+    "preparedSchemaDetails": "表设计与元数据明细（{{count}}）",
+    "manualBindingDetails": "手动调整目标绑定（可选）",
+    "automaticBindingHelp": "默认按 ID 映射规则预检；出现冲突或需要指定目标时，再展开手动调整。",
+    "identities": "查看标识",
+    "sourceIdentity": "来源标识",
+    "targetIdentity": "目标标识",
+    "schemaDiagnostics": "结构核验说明",
+    "verificationCategories": {
+      "physicalExtras": "检查约束与触发器",
+      "runtime": "业务运行行为",
+      "typeCapability": "类型与字段比较能力",
+      "structure": "结构核验能力",
+      "other": "其他未核验项目"
+    },
+    "unverifiedSummary": "{{category}}：{{count}} 张表未核验",
+    "unverifiedGeneral": "{{category}}：存在未核验项目",
+    "verificationScopeHelp": "这些项目不在本次结构核验范围内，仍标记为部分核验；不因此阻断导入。请按业务需要另行验证。",
+    "verificationCapabilityHelp": "以下项目尚未核实，不能视为已验证一致；提示本身不阻断导入，实际结构差异、连接或权限错误仍须处理。",
+    "affectedTables": "查看受影响的表与核验依据",
+    "verificationItems": {
+      "checkConstraints": "检查约束",
+      "triggers": "触发器",
+      "runtime": "业务运行行为",
+      "comparisonCapability": "当前结构比较能力未覆盖",
+      "fieldType": "字段类型尚未完成核验"
+    }
   }
 }
