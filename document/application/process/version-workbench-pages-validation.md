@@ -6,6 +6,8 @@
 [版本与模块交换](../Description/workspace-exchange.md)及
 [插件说明](../../../locode-www/packages/editor-plugins/app-settings/README.md)。
 
+2026-10-29 补注：下文的“点击打开固定页签”及对应测试描述是当时的实际行为，用户随后指出这与普通导航不一致，现已改为单击临时、双击顶部页签固定。纠正范围和验证结果见 [预览页签纠正记录](version-workbench-preview-tabs-validation.md)；以下 2026-10-28 记录保留，不作为当前页签固定规则。
+
 ## 调整范围
 
 - Git 保存、版本发布、导出内容、导入模块分别注册独立工作台页面，复用宿主顶部页签。

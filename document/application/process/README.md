@@ -10,6 +10,7 @@
 | 导入阻塞处理 | [65 项完整评审与决定](import-blockers-review.md) |
 | 版本验证 | [各次测试、部署及验收](version-validation-records.md) |
 | 工作台独立页签 | [自动检查及浏览器验收边界](version-workbench-pages-validation.md) |
+| 工作台页签纠正 | [单击临时、双击固定及界面验证](version-workbench-preview-tabs-validation.md) |
 | 版本合同整理 | [合同评审与历史核对](version-contract-review-notes.md) |
 | 写入入口治理 | [写边界盘点与接线评审](version-write-boundaries-review.md) |
 | 访问与运行 | [配置方案、实施步骤与验收](access-and-runtime-plan.md) |

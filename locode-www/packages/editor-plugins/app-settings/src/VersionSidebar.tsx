@@ -33,7 +33,6 @@ export function VersionSidebar({ context }: { context: SidebarTabRenderContext }
         await commands.execute('workbench.openView', {
           viewId: item.viewId,
           label: item.label,
-          preview: false,
         });
         setSection(next);
       } catch (failure) {

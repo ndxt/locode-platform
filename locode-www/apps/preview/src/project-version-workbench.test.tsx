@@ -8,6 +8,7 @@ import { changeLanguage } from '@shenbi/i18n';
 import { VersionWorkbenchView as VersionWorkbenchContent } from '../../../packages/editor-plugins/app-settings/src/VersionWorkbenchView';
 import { VersionSidebar } from '../../../packages/editor-plugins/app-settings/src/VersionSidebar';
 import { createProjectVersionPlugin } from '../../../packages/editor-plugins/app-settings/src/version-plugin';
+import { EditorTabs } from '../../../packages/editor-ui/src/ui/EditorTabs';
 import {
   VERSION_NAVIGATION_ITEMS,
   type VersionSection,
@@ -134,7 +135,7 @@ describe('project version workbench', () => {
     ).toBe(true);
   });
 
-  it('opens four native singleton tabs and follows native tab activation in the sidebar', async () => {
+  it('uses native preview tabs and only pins a version page after a top-tab double click', async () => {
     const tabs = new TabManager();
     const editor = createEditor({ tabManager: tabs });
     const plugin = createProjectVersionPlugin();
@@ -171,17 +172,13 @@ describe('project version workbench', () => {
       const view = plugin.contributes?.workbenchViews?.find((item) => item.id === viewId);
       return (
         <>
-          <div role="tablist" aria-label="原生工作台页签">
-            {snapshot.tabs.map((tab) => (
-              <button
-                key={tab.fileId}
-                role="tab"
-                aria-selected={tab.fileId === snapshot.activeTabId}
-                onClick={() => void editor.commands.execute('tab.activate', { fileId: tab.fileId })}
-              >
-                {tab.fileName}
-              </button>
-            ))}
+          <div role="region" aria-label="原生工作台页签">
+            <EditorTabs
+              tabs={snapshot.tabs}
+              activeTabId={snapshot.activeTabId}
+              onActivateTab={(fileId) => void editor.commands.execute('tab.activate', { fileId })}
+              onPinTab={(fileId) => void editor.commands.execute('tab.pin', { fileId })}
+            />
           </div>
           {plugin.contributes?.primaryPanels?.[0]?.render(sidebarContext)}
           <main key={viewId} aria-label="当前版本页面">
@@ -198,46 +195,61 @@ describe('project version workbench', () => {
       );
     }
     const rendered = render(<NativeHost />);
-    await screen.findByRole('tab', { name: 'Git 保存' });
-    for (const label of ['版本发布', '导出内容', '导入模块']) {
-      fireEvent.click(sectionButton(label));
-      await waitFor(() => expect(sectionButton(label)).toHaveAttribute('aria-current', 'page'));
-    }
-    const tabList = screen.getByRole('tablist', { name: '原生工作台页签' });
-    expect(
-      within(tabList)
-        .getAllByRole('tab')
-        .map((tab) => tab.textContent),
-    ).toEqual(['Git 保存', '版本发布', '导出内容', '导入模块']);
-    expect(tabs.getTabs()).toEqual(
-      VERSION_NAVIGATION_ITEMS.map((item) =>
+    const tabList = screen.getByRole('region', { name: '原生工作台页签' });
+    await within(tabList).findByText('Git 保存');
+    for (const item of VERSION_NAVIGATION_ITEMS) {
+      fireEvent.click(sectionButton(item.label));
+      await waitFor(() =>
+        expect(sectionButton(item.label)).toHaveAttribute('aria-current', 'page'),
+      );
+      expect(tabs.getTabs()).toEqual([
         expect.objectContaining({
           kind: 'workbench',
           fileId: `workbench:${item.viewId}`,
           viewId: item.viewId,
-          isPreview: false,
+          isPreview: true,
         }),
-      ),
-    );
+      ]);
+      expect(within(tabList).getByText(item.label)).toHaveClass('italic');
+    }
     expect(screen.queryByPlaceholderText('本次保存说明')).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
 
-    fireEvent.click(within(tabList).getByRole('tab', { name: '版本发布' }));
-    await waitFor(() => expect(sectionButton('版本发布')).toHaveAttribute('aria-current', 'page'));
-    expect(sectionButton('导入模块')).not.toHaveAttribute('aria-current');
-    expect(screen.getByPlaceholderText('版本号（不含 Tag 前缀）')).toBeInTheDocument();
-    expect(screen.queryByRole('combobox', { name: '继续已有导入会话' })).not.toBeInTheDocument();
+    fireEvent.doubleClick(within(tabList).getByText('导入模块'));
+    await waitFor(() =>
+      expect(tabs.getTab('workbench:project-version.import')?.isPreview).toBe(false),
+    );
+    expect(within(tabList).getByText('导入模块')).not.toHaveClass('italic');
 
     fireEvent.click(sectionButton('Git 保存'));
     fireEvent.click(sectionButton('Git 保存'));
     await waitFor(() => expect(sectionButton('Git 保存')).toHaveAttribute('aria-current', 'page'));
-    expect(tabs.getTabs()).toHaveLength(4);
+    expect(tabs.getTabs()).toEqual([
+      expect.objectContaining({ viewId: 'project-version.import', isPreview: false }),
+      expect.objectContaining({ viewId: 'project-version.git', isPreview: true }),
+    ]);
     expect(tabs.getActiveTab()?.fileId).toBe('workbench:project-version.git');
-    expect(within(tabList).getByRole('tab', { name: 'Git 保存' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
     expect(screen.getByPlaceholderText('本次保存说明')).toBeInTheDocument();
+    expect(within(tabList).getByText('Git 保存')).toHaveClass('italic');
+
+    fireEvent.click(sectionButton('版本发布'));
+    await waitFor(() => expect(sectionButton('版本发布')).toHaveAttribute('aria-current', 'page'));
+    expect(tabs.getTabs()).toEqual([
+      expect.objectContaining({ viewId: 'project-version.import', isPreview: false }),
+      expect.objectContaining({ viewId: 'project-version.releases', isPreview: true }),
+    ]);
+    expect(within(tabList).queryByText('Git 保存')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('版本号（不含 Tag 前缀）')).toBeInTheDocument();
+
+    fireEvent.click(within(tabList).getByText('导入模块'));
+    await waitFor(() => expect(sectionButton('导入模块')).toHaveAttribute('aria-current', 'page'));
+    expect(sectionButton('版本发布')).not.toHaveAttribute('aria-current');
+    expect(tabs.getActiveTab()?.fileId).toBe('workbench:project-version.import');
+    expect(screen.queryByPlaceholderText('版本号（不含 Tag 前缀）')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '继续已有导入会话' })).toBeInTheDocument();
+    fireEvent.click(sectionButton('导入模块'));
+    await waitFor(() => expect(tabs.getTabs()).toHaveLength(2));
+    expect(tabs.getTab('workbench:project-version.import')?.isPreview).toBe(false);
     expect(
       execute.mock.calls.every(([command]) =>
         [
