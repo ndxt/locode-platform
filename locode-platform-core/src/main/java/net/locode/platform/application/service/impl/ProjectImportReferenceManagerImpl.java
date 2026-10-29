@@ -130,7 +130,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             if ("flow".equals(source.kind()) && "DRAFT".equals(definition.state()) && body.getIntValue("flowVersion") != 0) {
                 diagnostic(diagnostics, "source_identity_invalid", source, "$.flowVersion", "ERROR"); continue;
             }
-            SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
+            SnapshotDefinition snapshot = new SnapshotDefinition(source.kind(), source.key(), definition.state(), definition.version(), definition.docType(), definition.scope(), body);
             List<String> applicationRootPaths = ProjectSnapshotReferences.applicationRootPaths(source.kind(), body);
             List<SnapshotReference> references = ProjectSnapshotReferences.extractForImport(snapshot, extractedDiagnostics);
             boolean failed = false;
@@ -244,7 +244,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             body.put("parentId", scalar(binding.target().key()));
         }
         if ("file-node".equals(source.kind())) {
-            String type = body.getString("fileType"); String field = WorkspaceReferences.family(type);
+            String type = body.getString("docType"); String field = WorkspaceReferences.family(type);
             String primary = switch (field) { case "page" -> "pageId"; case "api" -> "optApiId"; case "flow" -> "flowCode"; default -> "docId"; };
             TypedKey key = TypedKey.of(field, JSONObject.of(primary, body.getString("remoteId"))); Binding binding = index.get(key);
             if (binding == null || !verified.contains(key)) throw new IllegalArgumentException("Workspace artifact is unbound");

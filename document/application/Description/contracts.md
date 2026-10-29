@@ -19,17 +19,26 @@
 
 文件路径由父目录和节点名称计算，路径缓存不参与身份匹配。文件改名、移动后业务 ID 保持不变。同级名称按最终文件名检查大小写冲突；拒绝目录环、缺失父目录、路径越界和系统保留名。
 
-| 文件类型 | 文件扩展名 | 正文来源 |
+文件节点和 workspace 接口只使用 `docType` 表达文档用途。格式、规范扩展名和编辑器由类型定义派生；不再传递独立的 `fileType`，也不以扩展名覆盖已知文档分类。
+
+数据库旧 workspace 的类型元数据通过独立维护工具一次性整理；启动、同步及归档恢复没有旧字段自动兼容分支。本机副本异常使用既有的同步与恢复入口，不做专门升级；执行顺序和原文备份见 [Workspace 文件同步](../../platform/Description/workspace-file-sync.md#一次性数据库整理)。
+
+| 文档类型 `docType` | 格式 / 扩展名 | 正文来源 |
 | --- | --- | --- |
-| `page` | `.page.json` | 页面草稿 |
-| `mobile` | `.mobile.json` | 移动页面草稿 |
-| `react-page` | `.page.tsx` | React 页面源码；辅助源码放在同名 `.modules/` 目录 |
-| `api` | `.api.json` | API 草稿 |
-| `flow` | `.flow.json` | 流程草稿（版本 0） |
-| `md` | `.md` | `requirement` 文档，允许空正文 |
-| `db` | `.db.json` | `tableDesign` 文档 |
-| `ontology` | `.ontology.json` | 本体模型草稿（`docType=ontology`） |
-| `document` | `.document.json` | 其他普通 JSON 文档，保留 `docType` |
+| `page` | JSON / `.page.json` | 页面草稿 |
+| `mobile` | JSON / `.mobile.json` | 移动页面草稿 |
+| `react-page` | TSX / `.page.tsx` | React 页面源码；辅助源码放在同名 `.modules/` 目录 |
+| `react-page-module` | TSX / `.tsx` | 所属 React 页面中的模块源码，随入口整包保存 |
+| `api` | JSON / `.api.json` | API 草稿 |
+| `flow` | JSON / `.flow.json` | 流程草稿（版本 0） |
+| `requirement` | Markdown / `.md` | 需求文档，允许空正文 |
+| `plan` | Markdown / `.md` | 开发计划，保留独立业务分类 |
+| `tableDesign` | JSON / `.db.json` | 表结构设计文档 |
+| `ontology` | JSON / `.ontology.json` | 本体模型草稿 |
+| `ontoCandidate` | JSON / `.onto-candidate.json` | 本体候选模型 |
+| `dict` / `menu` | JSON / `.dict.json` / `.menu.json` | 各自原生领域定义；实际读写能力仍由领域入口决定 |
+
+新文档分类必须具有明确的 `docType` 和格式定义，不注册含糊的 `document` 总类。`F_APPLICATION_DOCUMENT.DOC_TYPE` 使用相同文档分类；页面、接口、流程继续保存在各自原生表中，不为统一类型新增数据库字段。
 
 节点名称不需要附加上述规范扩展名。普通文档使用 UUID32 `DOC_ID`；名称可以修改，同类型可以有多份文档。`MODULE_ID` 不用于区分“项目文档”或“模块文档”，也不参与文档身份计算。
 
@@ -43,9 +52,9 @@
 
 `WorkspaceSyncManager.commit` 是客户端提交入口，校验修订、节点身份和幂等键；离线批量导入使用内部 `commitArchive`。保留的领域服务端入口使用 `commitArtifact`，在锁定当前 workspace 后复用同一提交逻辑。后者串行处理服务器当前状态，不应宣传为具有客户端旧版本冲突保护；需要该保护的编辑器使用正常同步协议。
 
-未知提交先按原 operationId 只读回执，缺失仍为 unknown。经明确授权，现有 `resolve-uncertain` 可封闭单个未发布的新 API，或单个身份一致的 `md/plan` 保存请求；原请求及原 CAS 完整保留在指纹中。两类均在原应用→workspace锁内核验从原 baseRevision 到当前的完整 changes 和匹配回执窗口，持久保存同一 not-committed 证明及原 operation fence，不写目标正文或重放原提交。人工后来正常保存计划不妨碍封闭旧操作，也不会被恢复覆盖。回执按7天、200条及256KB上限保留，changes连续不代表回执仍完整；窗口缺失、无权或原请求错配均继续unknown。已匹配committed回执优先返回；封闭后的迟到原提交必须拒绝，新的实际意图须重新读取和审阅当前内容。
+未知提交先按原 operationId 只读回执，缺失仍为 unknown。经明确授权，现有 `resolve-uncertain` 可封闭单个未发布的新 API，或单个身份一致的 `plan` 保存请求；原请求及原 CAS 完整保留在指纹中。两类均在原应用→workspace锁内核验从原 baseRevision 到当前的完整 changes 和匹配回执窗口，持久保存同一 not-committed 证明及原 operation fence，不写目标正文或重放原提交。人工后来正常保存计划不妨碍封闭旧操作，也不会被恢复覆盖。回执按7天、200条及256KB上限保留，changes连续不代表回执仍完整；窗口缺失、无权或原请求错配均继续unknown。已匹配committed回执优先返回；封闭后的迟到原提交必须拒绝，新的实际意图须重新读取和审阅当前内容。
 
-直接 REST 创建可传 `parentId` 指定目录；页面创建还必须传 `fileType`（`page`、`mobile` 或 `react-page`），保存已有页面时保留其登记类型。
+直接 REST 创建可传 `parentId` 指定目录；页面创建还必须传 `docType`（`page`、`mobile` 或 `react-page`），保存已有页面时保留其登记类型。
 
 不提供固定“未归类/未分类”目录，也不在读取时扫描业务表补树。对象存在而 workspace 没有登记属于数据不一致，应修复数据和绕过统一事务的创建入口。
 

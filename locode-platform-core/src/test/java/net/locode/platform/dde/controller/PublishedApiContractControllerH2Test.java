@@ -100,9 +100,9 @@ class PublishedApiContractControllerH2Test {
         ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
         Mockito.when(documents.getDocumentJson(APP, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null)).thenReturn(
                 JSONObject.of("fileTree", JSONObject.of("nodes", JSONArray.of(
-                        JSONObject.of("id", "api-node", "remoteId", API, "type", "file", "fileType", "api"),
-                        JSONObject.of("id", "page-node", "remoteId", API, "type", "file", "fileType", "page"),
-                        JSONObject.of("id", "foreign-node", "remoteId", "foreign-api", "type", "file", "fileType", "api")))));
+                        JSONObject.of("id", "api-node", "remoteId", API, "type", "file", "docType", "api"),
+                        JSONObject.of("id", "page-node", "remoteId", API, "type", "file", "docType", "page"),
+                        JSONObject.of("id", "foreign-node", "remoteId", "foreign-api", "type", "file", "docType", "api")))));
         ResourceIdentityManager identities = new ResourceIdentityManager();
         ReflectionTestUtils.setField(identities, "documentManager", documents);
         OptApiInfoController controller = new OptApiInfoController();

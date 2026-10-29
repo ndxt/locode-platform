@@ -2,36 +2,36 @@ import { expect, test } from '@playwright/test';
 
 test.setTimeout(90_000);
 
-const fileTypes = [
+const docTypes = [
   'page',
   'mobile',
   'react-page',
   'api',
   'flow',
-  'db',
+  'tableDesign',
   'dict',
   'menu',
-  'md',
+  'requirement',
   'document',
   'ontology',
 ];
 
-for (const fileType of fileTypes) {
-  test(`recovery failures identify the file and next step for ${fileType}`, async ({
+for (const docType of docTypes) {
+  test(`recovery failures identify the file and next step for ${docType}`, async ({
     page,
   }, testInfo) => {
     await page.route('**/apis/**', (route) => route.abort());
-    await page.goto(`/workspace-recovery-e2e.html?type=${fileType}`, {
+    await page.goto(`/workspace-recovery-e2e.html?type=${docType}`, {
       waitUntil: 'domcontentloaded',
     });
     await page.getByRole('button', { name: '采用当前远端重新载入', exact: true }).click();
     const failure = page.getByRole('alert').filter({ hasText: '其他编辑会话仍有未保存内容' });
-    await expect(failure).toContainText(`恢复验收-${fileType}`);
+    await expect(failure).toContainText(`恢复验收-${docType}`);
     await expect(failure).toContainText('未完成步骤');
     await expect(failure).toContainText('本次尚未替换任何内容');
     await expect(failure).toContainText('保存或导出后重新检查');
     await expect(page.getByRole('button', { name: '查看本机备份（1）' })).toBeEnabled();
-    if (fileType === 'page')
+    if (docType === 'page')
       await page.screenshot({ path: testInfo.outputPath('workspace-recovery-error-page.png') });
   });
 }

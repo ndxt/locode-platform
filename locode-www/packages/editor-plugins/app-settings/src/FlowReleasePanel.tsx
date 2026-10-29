@@ -98,7 +98,7 @@ class FlowPreviewBoundary extends React.Component<
 function DefinitionPreview({ document }: { document: unknown }) {
   return (
     <FlowPreviewBoundary>
-      <FileVersionPreview document={document} fileType="flow" />
+      <FileVersionPreview document={document} docType="flow" />
     </FlowPreviewBoundary>
   );
 }
@@ -253,7 +253,7 @@ export function FlowReleasePanel({ context }: { context: BottomPanelTabRenderCon
     if (!isCurrent(captured)) return;
     if (
       current.fileId !== fileId ||
-      current.fileType !== 'flow' ||
+      current.docType !== 'flow' ||
       typeof current.content !== 'string' ||
       typeof current.fileName !== 'string'
     )

@@ -164,7 +164,7 @@ export async function autoHydrateLocodeDatabaseContext(
   const context: LocodeAutoHydratedDatabaseContext = {
     fileId: document.draftFileId ?? docId,
     ...(document.docName ? { fileName: document.docName } : {}),
-    fileType: 'db',
+    docType: 'tableDesign',
     resourceId,
     docId,
     selectionSource:
@@ -206,7 +206,7 @@ export function resolveLocodeDatabaseMcpActiveFile(
 }
 
 export function isLocodeDatabaseActiveFile(activeFile: LocodeAgentActiveFile | undefined): boolean {
-  return activeFile?.fileType === 'db' || isHiddenDatabaseContext(activeFile);
+  return activeFile?.docType === 'tableDesign' || isHiddenDatabaseContext(activeFile);
 }
 
 function isHiddenDatabaseContext(activeFile: LocodeAgentActiveFile | undefined): boolean {

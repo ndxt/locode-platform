@@ -32,7 +32,7 @@ function fixture() {
     id: 'page-node',
     remoteId: 'page-native',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     name: '申请',
     parentId: null,
     nodeRevision: '1',
@@ -387,7 +387,7 @@ describe('Workspace project generation', () => {
     expect(adapter.captureProjectGeneration(f.projectId)).toBe('0');
     f.restore();
     f.request.mockClear();
-    await adapter.deleteRecycleFiles(f.projectId, [{ id: 'page-native', fileType: 'page' }]);
+    await adapter.deleteRecycleFiles(f.projectId, [{ id: 'page-native', docType: 'page' }]);
     expect(f.request).toHaveBeenCalledWith('/page/info/clearRecycle', {
       method: 'POST',
       body: ['page-native'],
@@ -398,14 +398,16 @@ describe('Workspace project generation', () => {
   it('preserves an unproven preparing database-cache request before any bootstrap cleanup', async () => {
     const f = fixture();
     const id = '__db_resource__unproven__context';
-    await f.baseVfs.createFile(f.projectId, null, id, 'db', { tables: ['keep'] }, { id });
+    await f.baseVfs.createFile(f.projectId, null, id, 'tableDesign', { tables: ['keep'] }, { id });
     const record = {
       id: 'original-preparing',
       projectId: f.projectId,
       transactionId: 'transaction',
       aggregateIds: [id],
       state: 'preparing' as const,
-      payload: { operations: [{ kind: 'upsert', nodeId: id, fileType: 'db', node: { name: id } }] },
+      payload: {
+        operations: [{ kind: 'upsert', nodeId: id, docType: 'tableDesign', node: { name: id } }],
+      },
       localRevisions: { [id]: 1 },
       attempts: 0,
       nextAttemptAt: 0,

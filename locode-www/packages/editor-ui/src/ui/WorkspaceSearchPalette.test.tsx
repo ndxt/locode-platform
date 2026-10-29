@@ -15,20 +15,20 @@ const SEARCH_TREE: FSTreeNode[] = [
         id: 'page-1',
         name: '用户列表',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         path: '/业务目录/用户列表',
       },
       {
         id: 'api-1',
         name: '用户接口',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         path: '/业务目录/用户接口',
       },
     ],
   },
-  { id: 'page-2', name: '首页', type: 'file', fileType: 'page', path: '/首页' },
-  { id: 'flow-1', name: '审批流程', type: 'file', fileType: 'flow', path: '/审批流程' },
+  { id: 'page-2', name: '首页', type: 'file', docType: 'page', path: '/首页' },
+  { id: 'flow-1', name: '审批流程', type: 'file', docType: 'flow', path: '/审批流程' },
 ];
 
 function renderWorkspaceSearchPalette(
@@ -148,7 +148,7 @@ describe('WorkspaceSearchPalette', () => {
     expect(onOpenFile).toHaveBeenCalledTimes(1);
     expect(onOpenFile).toHaveBeenCalledWith('page-1', {
       fileId: 'page-1',
-      fileType: 'page',
+      docType: 'page',
     });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -171,15 +171,27 @@ describe('WorkspaceSearchPalette', () => {
   it('matches directory paths and ranks a filename prefix before a containing name', () => {
     renderWorkspaceSearchPalette({
       tree: [
-        { id: 'contains', name: 'List user', type: 'file', fileType: 'md', path: '/notes/list' },
+        {
+          id: 'contains',
+          name: 'List user',
+          type: 'file',
+          docType: 'requirement',
+          path: '/notes/list',
+        },
         {
           id: 'prefix',
           name: 'user details',
           type: 'file',
-          fileType: 'md',
+          docType: 'requirement',
           path: '/notes/details',
         },
-        { id: 'path', name: 'Overview', type: 'file', fileType: 'md', path: '/user/Overview' },
+        {
+          id: 'path',
+          name: 'Overview',
+          type: 'file',
+          docType: 'requirement',
+          path: '/user/Overview',
+        },
       ],
     });
     fireEvent.change(screen.getByRole('textbox'), { target: { value: 'USER' } });
@@ -284,7 +296,7 @@ describe('WorkspaceSearchPalette', () => {
     expect(within(option).getByText('Needle', { selector: 'mark' })).toBeInTheDocument();
     expect(container.querySelector('script')).toBeNull();
     fireEvent.click(option);
-    expect(onOpenFile).toHaveBeenCalledWith('page-1', { fileId: 'page-1', fileType: 'page' });
+    expect(onOpenFile).toHaveBeenCalledWith('page-1', { fileId: 'page-1', docType: 'page' });
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(signal.aborted).toBe(true);
   });
@@ -510,8 +522,7 @@ describe('WorkspaceSearchPalette', () => {
     vi.useFakeTimers();
     const node = {
       ...SEARCH_TREE[2]!,
-      fileType: 'md' as const,
-      docType: 'requirement',
+      docType: 'requirement' as const,
       remoteId: 'remote-1',
     };
     const searchText = vi.fn().mockResolvedValue(textResult('needle', node.id));
@@ -521,7 +532,6 @@ describe('WorkspaceSearchPalette', () => {
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
     expect(onOpenFile).toHaveBeenCalledWith(node.id, {
       fileId: node.id,
-      fileType: 'md',
       docType: 'requirement',
       remoteId: 'remote-1',
     });

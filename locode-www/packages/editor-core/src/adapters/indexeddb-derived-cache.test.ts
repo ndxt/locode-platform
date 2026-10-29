@@ -27,7 +27,7 @@ async function fixture() {
           id: 'owner',
           name: 'Screen',
           type: 'file',
-          fileType: 'react-page',
+          docType: 'react-page',
           parentId: null,
           path: '/Screen.page.tsx',
           createdAt: 1,
@@ -35,7 +35,7 @@ async function fixture() {
         },
         state: {
           fileId: 'owner',
-          fileType: 'react-page',
+          docType: 'react-page',
           remoteId: 'remote-owner',
           status: 'metadata-only',
           localRevision: 0,
@@ -81,7 +81,7 @@ async function fixture() {
           id: 'module',
           name: 'Card',
           type: 'file',
-          fileType: 'react-page-module',
+          docType: 'react-page-module',
           parentId: 'components',
           path: '/Screen.modules/components/Card.tsx',
           createdAt: 1,
@@ -121,7 +121,7 @@ it('fills a missing clean module body without replacing its state', async () => 
   });
   const state = {
     fileId: 'module',
-    fileType: 'react-page-module' as const,
+    docType: 'react-page-module' as const,
     status: 'clean' as const,
     localRevision: 4,
     updatedAt: 2,

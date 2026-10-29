@@ -76,7 +76,7 @@ export function createGatewayInspectorPropsTab(): InspectorTabContribution {
       return i18n.t('pluginSetter:panel.props');
     },
     icon: SlidersHorizontal,
-    fileTypes: ['api'],
+    docTypes: ['api'],
     order: 10,
     render: (context) => <GatewayInspectorPropsContent context={context} />,
   };
@@ -135,7 +135,7 @@ export function createGatewayInspectorLogicTab(): InspectorTabContribution {
       return i18n.t('pluginSetter:panel.logic');
     },
     icon: Shield,
-    fileTypes: ['api'],
+    docTypes: ['api'],
     order: 30,
     render: () => <GatewayInspectorLogicContent />,
   };

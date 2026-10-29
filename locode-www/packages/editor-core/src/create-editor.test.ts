@@ -4,12 +4,12 @@ import { createEditor } from './create-editor';
 import { i18n } from '@shenbi/i18n/core';
 import { getEditorCoreDisplayMessage } from './i18n';
 import {
-  FILE_TYPE_EXTENSIONS,
+  DOC_TYPE_EXTENSIONS,
   type FileContent,
   type FileMetadata,
   type FileStorageAdapter,
 } from './adapters/file-storage';
-import type { RecycleFileType, VirtualFileSystemAdapter } from './adapters/virtual-fs';
+import type { RecycleDocType, VirtualFileSystemAdapter } from './adapters/virtual-fs';
 import { TabManager } from './tab-manager';
 
 function createSchema(name: string): PageSchema {
@@ -101,8 +101,8 @@ function createMemoryStorage(initial: PageSchema = createSchema('loaded')): File
 function createMemoryVFS(
   initialSchema: FileContent = createSchema('loaded'),
 ): VirtualFileSystemAdapter {
-  const initialFileType =
-    typeof initialSchema === 'string' ? 'md' : 'body' in initialSchema ? 'page' : 'api';
+  const initialDocType =
+    typeof initialSchema === 'string' ? 'requirement' : 'body' in initialSchema ? 'page' : 'api';
   const nodes = new Map([
     [
       'demo',
@@ -113,9 +113,9 @@ function createMemoryVFS(
             ? 'demo'
             : ((initialSchema as { name?: string }).name ?? 'demo'),
         type: 'file' as const,
-        fileType: initialFileType,
+        docType: initialDocType,
         parentId: null,
-        path: `/demo${FILE_TYPE_EXTENSIONS[initialFileType]}`,
+        path: `/demo${DOC_TYPE_EXTENSIONS[initialDocType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       },
@@ -130,7 +130,7 @@ function createMemoryVFS(
     async listTree() {
       return [...nodes.values()];
     },
-    async createFile(_projectId, parentId, name, fileType, content, options) {
+    async createFile(_projectId, parentId, name, docType, content, options) {
       const id = options?.id ?? `file-${name}`;
       if (nodes.has(id)) {
         throw new Error(`File id already exists: ${id}`);
@@ -139,10 +139,10 @@ function createMemoryVFS(
         id,
         name,
         type: 'file' as const,
-        fileType,
+        docType,
         ...(options?.docType ? { docType: options.docType } : {}),
         parentId,
-        path: `/${name}${FILE_TYPE_EXTENSIONS[fileType]}`,
+        path: `/${name}${DOC_TYPE_EXTENSIONS[docType]}`,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
@@ -249,23 +249,32 @@ describe('createEditor', () => {
     return { promise, resolve, reject };
   }
 
-  it.each(['page', 'mobile', 'api', 'flow', 'react-page', 'db', 'md', 'document'] as const)(
+  it.each([
+    'page',
+    'mobile',
+    'api',
+    'flow',
+    'react-page',
+    'tableDesign',
+    'requirement',
+    'plan',
+  ] as const)(
     'activates %s before reading content without creating a saveable placeholder',
-    async (fileType) => {
+    async (docType) => {
       const vfs = createMemoryVFS();
       const content =
-        fileType === 'md'
+        docType === 'requirement' || docType === 'plan'
           ? '# document'
-          : fileType === 'react-page'
+          : docType === 'react-page'
             ? 'export default () => null;'
             : createSchema('new content');
-      const node = await vfs.createFile('p', null, 'target', fileType, content);
+      const node = await vfs.createFile('p', null, 'target', docType, content);
       const read = deferred<FileContent>();
       const readFile = vi.spyOn(vfs, 'readFile').mockReturnValue(read.promise);
       const write = vi.spyOn(vfs, 'writeFile');
       const tabs = new TabManager();
       const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
-      const args = { fileId: node.id, fileName: node.name, filePath: node.path, fileType };
+      const args = { fileId: node.id, fileName: node.name, filePath: node.path, docType };
       const opening = editor.commands.execute('tab.open', args);
       expect(tabs.getActiveTab()).toMatchObject({ fileId: node.id, loadState: 'loading' });
       expect(editor.sessions.getSession(node.id)).toBeUndefined();
@@ -298,7 +307,7 @@ describe('createEditor', () => {
         fileId: node.id,
         fileName: node.name,
         filePath: node.path,
-        fileType: 'page',
+        docType: 'page',
         preview: false,
       });
     const openingA = open(a);
@@ -324,7 +333,7 @@ describe('createEditor', () => {
         fileId: 'demo',
         fileName: 'demo',
         filePath: '/demo.page.json',
-        fileType: 'page',
+        docType: 'page',
       });
       await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalled());
       if (action === 'destroy') editor.destroy();
@@ -334,7 +343,7 @@ describe('createEditor', () => {
           fileId: 'stream',
           fileName: 'stream',
           filePath: '/stream.md',
-          fileType: 'md',
+          docType: 'requirement',
           content: '# stream',
         });
       }
@@ -417,7 +426,7 @@ describe('createEditor', () => {
       fileId: 'demo',
       fileName: 'demo',
       filePath: '/demo.page.json',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('streamed'),
     });
     expect(tabs.getActiveTab()).toMatchObject({ loadState: 'ready' });
@@ -429,7 +438,7 @@ describe('createEditor', () => {
 
   it('resolving a tree node completes an already loading resource and preserves its newer content', async () => {
     const vfs = createMemoryVFS();
-    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const target = await vfs.createFile('p', null, 'resource', 'tableDesign', { tables: [] });
     const pending = deferred<FileContent>();
     vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
     const tabs = new TabManager();
@@ -440,7 +449,7 @@ describe('createEditor', () => {
       fileId: 'tree',
       fileName: '设计',
       filePath: '/design.db.json',
-      fileType: 'db',
+      docType: 'tableDesign',
       resolveFile: async () => ({ fileId: target.id, content: { tables: [{ name: 'orders' }] } }),
     });
     expect(tabs.getActiveTab()).toMatchObject({ fileId: target.id, loadState: 'ready' });
@@ -495,7 +504,7 @@ describe('createEditor', () => {
 
   it('resolves a resource-bound tree node without reactivating it after another selection', async () => {
     const vfs = createMemoryVFS();
-    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const target = await vfs.createFile('p', null, 'resource', 'tableDesign', { tables: [] });
     const resolved = deferred<{ fileId: string; content: FileContent }>();
     const resolveFile = vi.fn(() => resolved.promise);
     const tabs = new TabManager();
@@ -504,7 +513,7 @@ describe('createEditor', () => {
       fileId: 'tree-node',
       fileName: '设计文档',
       filePath: '/design.db.json',
-      fileType: 'db',
+      docType: 'tableDesign',
       resolveFile,
       preview: false,
     });
@@ -1204,7 +1213,7 @@ describe('createEditor', () => {
       name: id,
       path: `/${id}`,
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
       createdAt: 0,
       updatedAt: 0,
@@ -1233,7 +1242,7 @@ describe('createEditor', () => {
         name: id,
         path: `/${id}`,
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: null,
         createdAt: 0,
         updatedAt: 0,
@@ -1304,7 +1313,7 @@ describe('createEditor', () => {
     await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([]);
     await expect(
       editor.commands.execute('fs.restoreRecycleFiles', {
-        targets: [{ id: 'page-1', fileType: 'page' }],
+        targets: [{ id: 'page-1', docType: 'page' }],
       }),
     ).rejects.toThrow('VFS recycle bin is not supported');
   });
@@ -1315,7 +1324,7 @@ describe('createEditor', () => {
       {
         id: 'page-1',
         name: 'Deleted Page',
-        fileType: 'page' as const,
+        docType: 'page' as const,
       },
     ]);
     const restoreRecycleFiles = vi.fn(async () => undefined);
@@ -1336,19 +1345,19 @@ describe('createEditor', () => {
     const recycleChanged = vi.fn();
     editor.eventBus.on('fs:treeChanged', treeChanged);
     editor.eventBus.on('fs:recycleChanged', recycleChanged);
-    const targets = (['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'] as const).map(
-      (fileType: RecycleFileType) => ({ id: `${fileType}-1`, fileType }),
-    );
+    const targets = (
+      ['page', 'api', 'flow', 'requirement', 'tableDesign', 'ontology', 'plan'] as const
+    ).map((docType: RecycleDocType) => ({ id: `${docType}-1`, docType }));
     const unsavedPage = createSchema('unrelated unsaved page');
     editor.sessions.ensureSession({
       fileId: 'unrelated-page',
-      fileType: 'page',
+      docType: 'page',
       content: unsavedPage,
       dirty: true,
     });
 
     await expect(editor.commands.execute('fs.listRecycleFiles')).resolves.toEqual([
-      { id: 'page-1', name: 'Deleted Page', fileType: 'page' },
+      { id: 'page-1', name: 'Deleted Page', docType: 'page' },
     ]);
     await editor.commands.execute('fs.restoreRecycleFiles', {
       targets,
@@ -1381,11 +1390,11 @@ describe('createEditor', () => {
       await expect(
         editor.commands.execute(commandId, {
           targets: [
-            { id: 'db-1', fileType: 'db' },
-            { id: 'invalid', fileType: 'unknown' },
+            { id: 'db-1', docType: 'tableDesign' },
+            { id: 'invalid', docType: 'unknown' },
           ],
         }),
-      ).rejects.toThrow('expects targets: { id, fileType }[]');
+      ).rejects.toThrow('expects targets: { id, docType }[]');
       expect(restoreRecycleFiles).not.toHaveBeenCalled();
       expect(deleteRecycleFiles).not.toHaveBeenCalled();
     },
@@ -1790,7 +1799,7 @@ describe('createEditor', () => {
       fileId: 'stream:plan',
       filePath: '/workspace/PLAN.md',
       fileName: 'PLAN',
-      fileType: 'md',
+      docType: 'requirement',
       content: '# PLAN\n',
       readOnlyReason: 'AI 正在写入文档',
       generationUpdatedAt: 10,
@@ -1799,7 +1808,7 @@ describe('createEditor', () => {
     expect(tabManager.getActiveTab()).toMatchObject({
       fileId: 'stream:plan',
       filePath: '/workspace/PLAN.md',
-      fileType: 'md',
+      docType: 'requirement',
       fileName: 'PLAN',
       isGenerating: true,
       readOnlyReason: 'AI 正在写入文档',
@@ -2064,7 +2073,7 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '订单列表页',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('订单列表页'),
     })) as { id: string };
 
@@ -2095,7 +2104,7 @@ describe('createEditor', () => {
       id: '3f2a1b0c',
       parentId: null,
       name: '指定ID页面',
-      fileType: 'page',
+      docType: 'page',
       content: createSchema('指定ID页面'),
     })) as { id: string };
 
@@ -2105,7 +2114,7 @@ describe('createEditor', () => {
         id: '3f2a1b0c',
         parentId: null,
         name: '重复ID页面',
-        fileType: 'page',
+        docType: 'page',
         content: createSchema('重复ID页面'),
       }),
     ).rejects.toThrow('File id already exists: 3f2a1b0c');
@@ -2122,11 +2131,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '考勤菜单',
-      fileType: 'menu',
-    })) as { id: string; fileType: string };
+      docType: 'menu',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('menu');
+    expect(created.docType).toBe('menu');
     expect(content).toMatchObject({
       name: '考勤菜单',
       type: 'permission-menu',
@@ -2146,11 +2155,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '移动首页',
-      fileType: 'mobile',
-    })) as { id: string; fileType: string };
+      docType: 'mobile',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('mobile');
+    expect(created.docType).toBe('mobile');
     expect(content).toMatchObject({
       name: '移动首页',
       surface: 'mobile',
@@ -2173,11 +2182,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'README',
-      fileType: 'md',
-    })) as { id: string; fileType: string };
+      docType: 'requirement',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('md');
+    expect(created.docType).toBe('requirement');
     expect(content).toBe('# README\n');
   });
 
@@ -2194,12 +2203,10 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '迭代计划',
-      fileType: 'md',
       docType: 'plan',
-    })) as { id: string; fileType: string; docType?: string };
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('md');
     expect(created.docType).toBe('plan');
     expect(content).toEqual(expect.any(String));
     expect(content).toMatch(/^# 迭代计划\n/);
@@ -2215,7 +2222,7 @@ describe('createEditor', () => {
     const tree = await vfs.listTree('project-1');
     expect(tree.find((node) => node.id === created.id)?.docType).toBe('plan');
     await editor.commands.execute('tab.open', { fileId: created.id });
-    expect(tabManager.getTab(created.id)).toMatchObject({ fileType: 'md', docType: 'plan' });
+    expect(tabManager.getTab(created.id)).toMatchObject({ docType: 'plan' });
   });
 
   it('refreshes a Markdown tab display subtype from VFS without saving or changing its content', async () => {
@@ -2238,7 +2245,6 @@ describe('createEditor', () => {
 
     expect(tabManager.getTab('demo')).toMatchObject({
       fileId: 'demo',
-      fileType: 'md',
       docType: 'plan',
       isDirty: false,
     });
@@ -2258,17 +2264,16 @@ describe('createEditor', () => {
     const plain = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '需求A',
-      fileType: 'md',
+      docType: 'requirement',
     })) as { id: string; docType?: string };
     const requirement = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '需求B',
-      fileType: 'md',
       docType: 'requirement',
     })) as { id: string; docType?: string };
 
     expect(await vfs.readFile('project-1', plain.id)).toBe('# 需求A\n');
-    expect(plain.docType).toBeUndefined();
+    expect(plain.docType).toBe('requirement');
     expect(await vfs.readFile('project-1', requirement.id)).toBe('# 需求B\n');
     expect(requirement.docType).toBe('requirement');
   });
@@ -2284,11 +2289,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '订单库',
-      fileType: 'db',
-    })) as { id: string; fileType: string };
+      docType: 'tableDesign',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('db');
+    expect(created.docType).toBe('tableDesign');
     expect(content).toMatchObject({
       type: 'database-er-module-table-design',
       version: 2,
@@ -2319,11 +2324,11 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'React 工作台',
-      fileType: 'react-page',
-    })) as { id: string; fileType: string };
+      docType: 'react-page',
+    })) as { id: string; docType: string };
 
     const content = await vfs.readFile('project-1', created.id);
-    expect(created.fileType).toBe('react-page');
+    expect(created.docType).toBe('react-page');
     expect(content).toContain('export default function Page');
     expect(content).toContain('<Card title="React 工作台">');
   });
@@ -2360,7 +2365,7 @@ describe('createEditor', () => {
     const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: 'ReactPage',
-      fileType: 'react-page',
+      docType: 'react-page',
       content: 'export default function Page() { return null; }',
     })) as { id: string };
 
@@ -2940,14 +2945,14 @@ describe('createEditor', () => {
         {
           fileId: 'b',
           filePath: '/b.page.json',
-          fileType: 'page',
+          docType: 'page',
           fileName: 'B',
           isDirty: false,
         },
         {
           fileId: 'a',
           filePath: '/a.page.json',
-          fileType: 'page',
+          docType: 'page',
           fileName: 'A',
           isDirty: true,
         },

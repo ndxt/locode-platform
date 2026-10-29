@@ -76,7 +76,7 @@ describe('locode database AI context selection', () => {
   it('does not infer either target from an active design document', async () => {
     const bridge = bridgeFor([firstResource, defaultResource], [firstDocument, secondDocument], {
       fileId: 'doc-second',
-      fileType: 'db',
+      docType: 'tableDesign',
     });
     const result = await autoHydrateLocodeDatabaseContext(bridge);
     expect(result).toMatchObject({
@@ -105,7 +105,7 @@ describe('locode database AI context selection', () => {
 
   it('keeps an unresolved choice out of the MCP active-file fallback', () => {
     expect(
-      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', fileType: 'page' }, {
+      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', docType: 'page' }, {
         selectionRequired: 'document',
         resources: [firstResource],
         documents: [firstDocument, secondDocument],
@@ -114,7 +114,7 @@ describe('locode database AI context selection', () => {
     ).toBeUndefined();
     expect(
       resolveLocodeDatabaseMcpActiveFile(
-        { fileId: 'doc-first', fileType: 'db' },
+        { fileId: 'doc-first', docType: 'tableDesign' },
         {
           selectionRequired: 'resource',
           resources: [firstResource, defaultResource],
@@ -136,7 +136,7 @@ describe('locode database AI context selection', () => {
       selectionSource: 'developer-selection',
     });
     expect(
-      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', fileType: 'page' }, result),
+      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', docType: 'page' }, result),
     ).toMatchObject({ fileId: 'doc-second' });
   });
 
@@ -164,7 +164,7 @@ describe('locode database AI context selection', () => {
       [firstDocument, multiResourceDocument],
       {
         fileId: 'multi-doc',
-        fileType: 'db',
+        docType: 'tableDesign',
       },
     );
     const result = await autoHydrateLocodeDatabaseContext({
@@ -220,14 +220,17 @@ describe('locode database AI context selection', () => {
 
   it('keeps a confirmed target independent of the currently viewed ER tab', () => {
     expect(
-      resolveLocodeDatabaseMcpActiveFile({ fileId: 'doc-first', fileType: 'db' }, undefined),
+      resolveLocodeDatabaseMcpActiveFile(
+        { fileId: 'doc-first', docType: 'tableDesign' },
+        undefined,
+      ),
     ).toBeUndefined();
     expect(
       resolveLocodeDatabaseMcpActiveFile(
-        { fileId: 'doc-second', fileType: 'db' },
+        { fileId: 'doc-second', docType: 'tableDesign' },
         {
           fileId: 'doc-first',
-          fileType: 'db',
+          docType: 'tableDesign',
           resourceId: 'svc-first',
           docId: 'doc-first',
           selectionSource: 'developer-selection',
@@ -240,14 +243,14 @@ describe('locode database AI context selection', () => {
   it('does not use an unproven hidden snapshot as an implicit MCP mutation target', () => {
     expect(
       resolveLocodeDatabaseMcpActiveFile(
-        { fileId: '__db_resource__svc-default__context', fileType: 'db' },
+        { fileId: '__db_resource__svc-default__context', docType: 'tableDesign' },
         undefined,
       ),
     ).toBeUndefined();
     expect(
-      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', fileType: 'page' }, {
+      resolveLocodeDatabaseMcpActiveFile({ fileId: 'home', docType: 'page' }, {
         fileId: '__db_resource__svc-default__context',
-        fileType: 'db',
+        docType: 'tableDesign',
       } as never),
     ).toBeUndefined();
   });

@@ -193,15 +193,25 @@ describe('workspace maintenance', () => {
     sessions.subscribe(source.refresh);
     sessions.setMutationGuard(source.assertWritable);
     tabs.setMutationGuard(source.assertWritable);
-    sessions.ensureSession({ fileId: 'inactive', fileType: 'md', content: 'draft', dirty: true });
+    sessions.ensureSession({
+      fileId: 'inactive',
+      docType: 'requirement',
+      content: 'draft',
+      dirty: true,
+    });
     expect(await readWorkspaceProtection(scope)).toEqual({ inactive: '未保存' });
     expect(await readWorkspaceProtection('other')).toEqual({});
     await withWorkspaceMaintenance(scope, ['clean'], async () => {
       expect(() =>
-        sessions.ensureSession({ fileId: 'clean', fileType: 'md', content: 'new' }),
+        sessions.ensureSession({ fileId: 'clean', docType: 'requirement', content: 'new' }),
       ).toThrow('核对目录');
       expect(() =>
-        tabs.openTab('clean', { fileName: 'c', filePath: '/c.md', fileType: 'md', isDirty: false }),
+        tabs.openTab('clean', {
+          fileName: 'c',
+          filePath: '/c.md',
+          docType: 'requirement',
+          isDirty: false,
+        }),
       ).toThrow('核对目录');
       expect(sessions.getSession('inactive')?.workingContent).toBe('draft');
       expect(() => assertWorkspaceWritable(scope, 'unrelated')).not.toThrow();

@@ -80,7 +80,7 @@ describe('collectPluginContributes', () => {
         return readText();
       },
       order: 20,
-      fileTypes: ['page'],
+      docTypes: ['page'],
       shouldRender,
       subscribe,
       render,
@@ -89,7 +89,7 @@ describe('collectPluginContributes', () => {
       id: 'file-settings',
       label: 'API Settings',
       order: 10,
-      fileTypes: ['api'],
+      docTypes: ['api'],
       render: () => null,
     };
     const resolved = collectPluginContributes([
@@ -303,7 +303,7 @@ describe('collectPluginContributes', () => {
           canvasRenderers: [
             {
               id: 'renderer.db',
-              fileTypes: ['db'],
+              docTypes: ['tableDesign'],
               matches,
               render: () => null,
             },
@@ -321,7 +321,7 @@ describe('collectPluginContributes', () => {
         file: {
           id: 'db-1',
           name: 'shadow.page.json.txt',
-          type: 'db',
+          type: 'tableDesign',
           path: '/shadow.page.json.txt',
         },
         content: { name: 'shadow' },
@@ -337,7 +337,7 @@ it('collects contextual bottom-panel tabs in order without adding a PluginContex
       name: 'One',
       contributes: {
         bottomPanelTabs: [
-          { id: 'review', label: '评审', order: 20, fileTypes: ['ontology'], render: () => null },
+          { id: 'review', label: '评审', order: 20, docTypes: ['ontology'], render: () => null },
           { id: 'fields', label: '字段', order: 10, render: () => null },
         ],
       },

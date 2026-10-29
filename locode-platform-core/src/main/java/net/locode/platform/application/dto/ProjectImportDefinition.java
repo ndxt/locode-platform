@@ -12,7 +12,7 @@ import java.util.Set;
 
 /** 来自已验证归档 reader 的原生定义；正式/草稿身份仍由同一个完整typed对象键标识。 */
 public record ProjectImportDefinition(ProjectImportBindingIndex.TypedKey sourceKey, String state, String version,
-                                      String scope, String fileType, String bodyJson) {
+                                      String scope, String docType, String bodyJson) {
     public ProjectImportDefinition {
         if (sourceKey == null || bodyJson == null || state == null || !Set.of("DRAFT", "PUBLISHED", "CURRENT", "FORMAL_BASELINE").contains(state)
                 || scope == null || !Set.of("PROJECT", "TENANT").contains(scope)) throw invalid();
@@ -22,9 +22,9 @@ public record ProjectImportDefinition(ProjectImportBindingIndex.TypedKey sourceK
         bodyJson = new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8);
     }
     public static ProjectImportDefinition of(String kind, JSONObject sourceKey, String state, String version,
-                                             String scope, String fileType, JSONObject body) {
+                                             String scope, String docType, JSONObject body) {
         if (body == null) throw invalid();
-        return new ProjectImportDefinition(ProjectImportBindingIndex.TypedKey.of(kind, sourceKey), state, version, scope, fileType, JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue));
+        return new ProjectImportDefinition(ProjectImportBindingIndex.TypedKey.of(kind, sourceKey), state, version, scope, docType, JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue));
     }
     public JSONObject body() { return JSON.parseObject(bodyJson); }
     private static ObjectException invalid() {

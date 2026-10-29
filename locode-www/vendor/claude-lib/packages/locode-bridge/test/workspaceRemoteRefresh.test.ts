@@ -10,7 +10,7 @@ function fixture() {
     id: 'file',
     name: 'before',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/before.api.json',
     createdAt: 1,

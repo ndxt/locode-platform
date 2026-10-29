@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import type { DocumentSession, FileType } from '@shenbi/editor-core';
+import type { DocumentSession, DocType } from '@shenbi/editor-core';
 import {
   resolvePreviewMarkdownDownloadPayload,
   resolvePreviewFileToolbarVisibility,
 } from './file-toolbar';
 
 function createDocumentSession(
-  fileType: FileType,
+  docType: DocType,
   workingContent: DocumentSession['workingContent'],
 ): Readonly<DocumentSession> {
   return {
-    fileId: `${fileType}-1`,
-    fileType,
-    owner: fileType === 'page' ? 'page-editor' : 'renderer',
+    fileId: `${docType}-1`,
+    docType,
+    owner: docType === 'page' ? 'page-editor' : 'renderer',
     persistedContent: workingContent,
     workingContent,
     dirty: false,
@@ -55,7 +55,7 @@ describe('file-toolbar', () => {
           fileId: 'readme',
           fileName: 'README.md',
           filePath: '/workspace/README.md',
-          fileType: 'md',
+          docType: 'requirement',
           isDirty: false,
         },
       }),
@@ -72,11 +72,11 @@ describe('file-toolbar', () => {
       resolvePreviewMarkdownDownloadPayload({
         activeFileTab: {
           fileId: 'readme',
-          fileType: 'md',
+          docType: 'requirement',
           fileName: 'PLAN',
         },
         sessions: {
-          getSession: () => createDocumentSession('md', '# Updated\n\nDraft content'),
+          getSession: () => createDocumentSession('requirement', '# Updated\n\nDraft content'),
         },
       }),
     ).toEqual({
@@ -90,11 +90,11 @@ describe('file-toolbar', () => {
       resolvePreviewMarkdownDownloadPayload({
         activeFileTab: {
           fileId: 'readme',
-          fileType: 'md',
+          docType: 'requirement',
           filePath: '/workspace/docs/README.md',
         },
         sessions: {
-          getSession: () => createDocumentSession('md', '# README'),
+          getSession: () => createDocumentSession('requirement', '# README'),
         },
       }),
     ).toEqual({

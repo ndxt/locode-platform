@@ -38,9 +38,8 @@ export function contextPage(input: { offset?: unknown; limit?: unknown }) {
 export function artifactSummary(ref: LocodeArtifactRef): LocodeArtifactSummary {
   return {
     fileId: ref.fileId,
-    fileType: ref.fileType,
+    docType: ref.docType,
     name: ref.name,
-    ...(typeof ref.raw.docType === 'string' ? { docType: ref.raw.docType } : {}),
     ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
     ...(ref.path ? { path: ref.path } : {}),
     ...(ref.routeUrl ? { routeUrl: ref.routeUrl } : {}),
@@ -66,7 +65,7 @@ export function projectApplicationContext(
   const page = selected.slice(options.offset, options.offset + options.limit);
   const nextOffset = options.offset + page.length;
   const counts: Record<string, number> = {};
-  for (const ref of artifacts) counts[ref.fileType] = (counts[ref.fileType] ?? 0) + 1;
+  for (const ref of artifacts) counts[ref.docType] = (counts[ref.docType] ?? 0) + 1;
   return {
     application: {
       applicationId: application.applicationId,
@@ -96,7 +95,7 @@ export function projectApplicationContext(
     skills,
     skillBundle: { bundleVersion: skillBundle.bundleVersion },
     discovery:
-      'Use file_search with offset/limit to enumerate every artifact, then file_read by stable ID for content. For a selected module, pass its exact moduleId to file_search together with query/fileType; keep all filters while following nextOffset. Use context_get includeDescriptions:true (optionally moduleId) for application/module requirements. Pages reflect a live catalog; restart enumeration if it changes. This summary is not runtime permission or publication evidence.',
+      'Use file_search with offset/limit to enumerate every artifact, then file_read by stable ID for content. For a selected module, pass its exact moduleId to file_search together with query/docType; keep all filters while following nextOffset. Use context_get includeDescriptions:true (optionally moduleId) for application/module requirements. Pages reflect a live catalog; restart enumeration if it changes. This summary is not runtime permission or publication evidence.',
   };
 }
 

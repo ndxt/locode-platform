@@ -11,7 +11,7 @@ import {
 } from '../persistence/workspace-persistence';
 import type { ComponentContract, PageSchema } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
-import { EditorState, FILE_TYPE_EXTENSIONS, History } from '@shenbi/editor-core';
+import { EditorState, DOC_TYPE_EXTENSIONS, History } from '@shenbi/editor-core';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { i18n } from '@shenbi/i18n';
@@ -46,7 +46,7 @@ function createPageTab() {
     kind: 'file' as const,
     fileId: 'page-1',
     filePath: '/page-1.json',
-    fileType: 'page' as const,
+    docType: 'page' as const,
     fileName: 'Page 1',
     schema: { id: 'page', name: 'Page 1', body: [] },
     isDirty: false,
@@ -58,7 +58,7 @@ function createReactPageTab() {
     kind: 'file' as const,
     fileId: 'react-page-1',
     filePath: '/react-page-1.page.tsx',
-    fileType: 'react-page' as const,
+    docType: 'react-page' as const,
     fileName: 'React Page 1',
     schema: 'export default function Page() { return <main>React Page 1</main>; }',
     isDirty: false,
@@ -70,7 +70,7 @@ function createApiTab() {
     kind: 'file' as const,
     fileId: 'api-1',
     filePath: '/api-1.api.json',
-    fileType: 'api' as const,
+    docType: 'api' as const,
     fileName: 'API 1',
     schema: { id: 'api-1', name: 'API 1', type: 'api-gateway', nodes: [], edges: [] },
     isDirty: false,
@@ -82,7 +82,7 @@ function createDbTab() {
     kind: 'file' as const,
     fileId: 'db-1',
     filePath: '/db-1.db.json',
-    fileType: 'db' as const,
+    docType: 'tableDesign' as const,
     fileName: 'DB 1',
     schema: { id: 'db-1', name: 'DB 1' },
     isDirty: false,
@@ -94,7 +94,7 @@ function createDictTab() {
     kind: 'file' as const,
     fileId: 'dict-1',
     filePath: '/dict-1.dict.json',
-    fileType: 'dict' as const,
+    docType: 'dict' as const,
     fileName: 'Dictionary 1',
     schema: { id: 'dict-1', name: 'Dictionary 1' },
     isDirty: false,
@@ -106,7 +106,7 @@ function createFlowTab() {
     kind: 'file' as const,
     fileId: 'flow-1',
     filePath: '/flow-1.flow.json',
-    fileType: 'flow' as const,
+    docType: 'flow' as const,
     fileName: 'Flow 1',
     schema: { id: 'flow-1', name: 'Flow 1', type: 'workflow-flow', nodes: [], edges: [] },
     isDirty: false,
@@ -118,7 +118,7 @@ function createMenuTab() {
     kind: 'file' as const,
     fileId: 'menu-1',
     filePath: '/menu-1.menu.json',
-    fileType: 'menu' as const,
+    docType: 'menu' as const,
     fileName: 'Menu 1',
     schema: { id: 'menu-1', name: 'Menu 1' },
     isDirty: false,
@@ -130,7 +130,7 @@ function createMarkdownTab() {
     kind: 'file' as const,
     fileId: 'readme-1',
     filePath: '/README.md',
-    fileType: 'md' as const,
+    docType: 'requirement' as const,
     fileName: 'README',
     isDirty: false,
   };
@@ -196,7 +196,7 @@ function createFilesAiUsageSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
-          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
+          relatedDocTypes: ['page', 'mobile', 'api', 'requirement'],
         },
         {
           id: 'ai-usage',
@@ -249,7 +249,7 @@ function createFilesResourceDetailsSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
-          relatedFileTypes: ['page', 'mobile', 'api', 'md'],
+          relatedDocTypes: ['page', 'mobile', 'api', 'requirement'],
         },
         {
           id: 'resource-details.activity',
@@ -309,7 +309,7 @@ function createFilesWorkbenchRelatedSyncPlugin() {
             type: 'panel',
             panelId: 'files',
           },
-          relatedFileTypes: Object.keys(FILE_TYPE_EXTENSIONS),
+          relatedDocTypes: Object.keys(DOC_TYPE_EXTENSIONS),
         },
         {
           id: 'dict',
@@ -539,7 +539,7 @@ describe('AppShell', () => {
       id: 'search-file',
       name: 'Notes',
       type: 'file' as const,
-      fileType: 'md' as const,
+      docType: 'requirement' as const,
       path: '/Notes.md',
       parentId: null,
       createdAt: 1,
@@ -580,7 +580,10 @@ describe('AppShell', () => {
     expect(within(result).getByText(/^(Line 2|第 2 行)$/)).toBeInTheDocument();
     fireEvent.click(result);
 
-    expect(onSearchOpenFile).toHaveBeenCalledWith(file.id, { fileId: file.id, fileType: 'md' });
+    expect(onSearchOpenFile).toHaveBeenCalledWith(file.id, {
+      fileId: file.id,
+      docType: 'requirement',
+    });
     expect(screen.queryByRole('dialog', { name: /^(Search|搜索)$/ })).not.toBeInTheDocument();
   });
 
@@ -591,7 +594,7 @@ describe('AppShell', () => {
       const execute = vi.fn(async () => undefined);
       const { rerender } = render(
         <AppShell
-          workspaceId={`file-loading-${tab.fileType}`}
+          workspaceId={`file-loading-${tab.docType}`}
           tabs={[{ ...tab, loadState: 'loading' }]}
           activeTabId={tab.fileId}
           pluginContext={{ commands: { execute } } as never}
@@ -606,7 +609,7 @@ describe('AppShell', () => {
       expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
       rerender(
         <AppShell
-          workspaceId={`file-loading-${tab.fileType}`}
+          workspaceId={`file-loading-${tab.docType}`}
           tabs={[{ ...tab, loadState: 'error', loadError: '网络不可用' }]}
           activeTabId={tab.fileId}
           pluginContext={{ commands: { execute } } as never}
@@ -725,7 +728,7 @@ describe('AppShell', () => {
         canvasRenderers: [
           {
             id: 'test-reveal-lifecycle-renderer',
-            fileTypes: ['api'],
+            docTypes: ['api'],
             render: (context) => <RevealRenderer context={context} />,
           },
         ],
@@ -1858,7 +1861,7 @@ describe('AppShell', () => {
         diagnosticProviders: [
           {
             id: 'shared-report',
-            fileTypes: ['page'],
+            docTypes: ['page'],
             provide: provider,
             subscribe: (listener) => {
               notify = listener;
@@ -1944,14 +1947,14 @@ describe('AppShell', () => {
           {
             id: 'props',
             label: '属性',
-            fileTypes: ['api'],
+            docTypes: ['api'],
             order: 10,
             render: () => <div>API 属性面板</div>,
           },
           {
             id: 'logic',
             label: '高级',
-            fileTypes: ['api'],
+            docTypes: ['api'],
             order: 30,
             render: () => <div>API 高级面板</div>,
           },
@@ -1993,7 +1996,7 @@ describe('AppShell', () => {
           {
             id: 'db-props',
             label: 'DB属性',
-            fileTypes: ['db'],
+            docTypes: ['tableDesign'],
             order: 10,
             render: () => <div>DB 属性面板</div>,
           },
@@ -4190,7 +4193,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'gateway-renderer-test',
-              fileTypes: ['api'],
+              docTypes: ['api'],
               render: (context) => {
                 const fileId = context.file.id ?? 'unknown';
                 return (
@@ -4206,7 +4209,7 @@ describe('AppShell', () => {
       {
         fileId: 'api-1',
         filePath: '/api-1.json',
-        fileType: 'api' as const,
+        docType: 'api' as const,
         fileName: 'API 1',
         schema: { id: 'api-1', name: 'API 1', body: [] },
         isDirty: false,
@@ -4214,7 +4217,7 @@ describe('AppShell', () => {
       {
         fileId: 'api-2',
         filePath: '/api-2.json',
-        fileType: 'api' as const,
+        docType: 'api' as const,
         fileName: 'API 2',
         schema: { id: 'api-2', name: 'API 2', body: [] },
         isDirty: false,
@@ -4253,7 +4256,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'gateway-renderer-content-test',
-              fileTypes: ['api'],
+              docTypes: ['api'],
               render: (context) => (
                 <div data-testid="test-canvas-renderer-content">
                   {String(context.file.id)}:
@@ -4269,7 +4272,7 @@ describe('AppShell', () => {
       {
         fileId: 'api-1',
         filePath: '/api-1.json',
-        fileType: 'api' as const,
+        docType: 'api' as const,
         fileName: 'API 1',
         schema: { id: 'api-1', name: 'API 1', body: [] },
         isDirty: false,
@@ -4277,7 +4280,7 @@ describe('AppShell', () => {
       {
         fileId: 'api-2',
         filePath: '/api-2.json',
-        fileType: 'api' as const,
+        docType: 'api' as const,
         fileName: 'API 2',
         schema: { id: 'api-2', name: 'API 2', body: [] },
         isDirty: false,
@@ -4328,7 +4331,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'renderer-content-version-test',
-              fileTypes: ['api'],
+              docTypes: ['api'],
               render: (context) => (
                 <div data-testid="test-canvas-renderer-content-version">
                   {String(context.file.id)}:
@@ -4415,7 +4418,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'react-page-runtime-opener-test',
-              fileTypes: ['react-page'],
+              docTypes: ['react-page'],
               render: (context) => <RendererProbe context={context} />,
             },
           ],
@@ -4442,7 +4445,7 @@ describe('AppShell', () => {
     expect(onOpenRuntimePage).toHaveBeenCalledWith(
       expect.objectContaining({
         fileId: 'react-page-1',
-        fileType: 'react-page',
+        docType: 'react-page',
       }),
     );
   });
@@ -4476,7 +4479,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'renderer-external-content-test',
-              fileTypes: ['api'],
+              docTypes: ['api'],
               render: (context) => <RendererProbe context={context} />,
             },
           ],
@@ -4545,7 +4548,7 @@ describe('AppShell', () => {
             canvasRenderers: [
               {
                 id: 'renderer-identical-recovery',
-                fileTypes: ['api'],
+                docTypes: ['api'],
                 render: (context) => (
                   <button onClick={() => context.document?.markDirty(true)}>编辑相同正文</button>
                 ),
@@ -4651,7 +4654,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'api-renderer-live-sync',
-              fileTypes: ['api'],
+              docTypes: ['api'],
               render: (context) => <RendererProbe context={context} />,
             },
           ],
@@ -4662,7 +4665,7 @@ describe('AppShell', () => {
       {
         fileId: 'api-1',
         filePath: '/api-1.json',
-        fileType: 'api' as const,
+        docType: 'api' as const,
         fileName: 'API 1',
         schema: { id: 'api-1', name: 'API 1', body: [] },
         isDirty: false,
@@ -4716,7 +4719,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('会在相同 fileType 下优先命中 matches 返回 true 的 canvas renderer', async () => {
+  it('会在相同 docType 下优先命中 matches 返回 true 的 canvas renderer', async () => {
     const shadowMatches = vi.fn((context: { file: { name?: string; path?: string } }) =>
       (context.file.path ?? context.file.name ?? '').endsWith('.page.json.txt'),
     );
@@ -4729,7 +4732,7 @@ describe('AppShell', () => {
             {
               id: 'db-renderer-shadow',
               order: 5,
-              fileTypes: ['db'],
+              docTypes: ['tableDesign'],
               matches: shadowMatches,
               render: (context) => (
                 <div data-testid="matched-db-renderer">
@@ -4740,7 +4743,7 @@ describe('AppShell', () => {
             {
               id: 'db-renderer-generic',
               order: 10,
-              fileTypes: ['db'],
+              docTypes: ['tableDesign'],
               render: () => <div data-testid="generic-db-renderer">Generic Renderer</div>,
             },
           ],
@@ -4751,7 +4754,7 @@ describe('AppShell', () => {
       {
         fileId: 'db-1',
         filePath: '/shadow/opportunityList.page.json.txt',
-        fileType: 'db' as const,
+        docType: 'tableDesign' as const,
         fileName: 'opportunityList.page.json.txt',
         schema: { route: '/opportunity/list' },
         isDirty: false,
@@ -4780,13 +4783,13 @@ describe('AppShell', () => {
         id: 'db-1',
         name: 'opportunityList.page.json.txt',
         path: '/shadow/opportunityList.page.json.txt',
-        type: 'db',
+        type: 'tableDesign',
       },
       content: { route: '/opportunity/list' },
     });
   });
 
-  it('当 fileType 命中但没有 renderer 通过 matches 时仍显示默认兜底文案', async () => {
+  it('当 docType 命中但没有 renderer 通过 matches 时仍显示默认兜底文案', async () => {
     const shadowMatches = vi.fn(() => false);
     const plugins = [
       defineEditorPlugin({
@@ -4796,7 +4799,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'db-renderer-shadow-only',
-              fileTypes: ['db'],
+              docTypes: ['tableDesign'],
               matches: shadowMatches,
               render: () => <div>Shadow Renderer</div>,
             },
@@ -4808,7 +4811,7 @@ describe('AppShell', () => {
       {
         fileId: 'db-2',
         filePath: '/shadow/plain.txt',
-        fileType: 'db' as const,
+        docType: 'tableDesign' as const,
         fileName: 'plain.txt',
         schema: { raw: true },
         isDirty: false,
@@ -4834,7 +4837,7 @@ describe('AppShell', () => {
         id: 'db-2',
         name: 'plain.txt',
         path: '/shadow/plain.txt',
-        type: 'db',
+        type: 'tableDesign',
       },
       content: { raw: true },
     });
@@ -4849,7 +4852,7 @@ describe('AppShell', () => {
           canvasRenderers: [
             {
               id: 'db-renderer-shadow-viewer',
-              fileTypes: ['db'],
+              docTypes: ['tableDesign'],
               render: () => <div data-testid="db-renderer-without-context">Shadow Docs Viewer</div>,
             },
           ],
@@ -4860,7 +4863,7 @@ describe('AppShell', () => {
       {
         fileId: 'db-3',
         filePath: '/shadow/opportunityList.page.json.txt',
-        fileType: 'db' as const,
+        docType: 'tableDesign' as const,
         fileName: 'opportunityList.page.json.txt',
         isDirty: false,
       },

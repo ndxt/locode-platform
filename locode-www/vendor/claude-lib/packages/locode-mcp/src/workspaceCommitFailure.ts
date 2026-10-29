@@ -20,7 +20,7 @@ export interface WorkspaceCommitDiagnostic {
   currentRevision?: string;
   nodeId?: string;
   remoteId?: string;
-  fileType?: string;
+  docType?: string;
   moduleId?: string;
   field?: string;
   causeCode?: string;
@@ -122,7 +122,7 @@ export function workspaceCommitFailure(
     'currentRevision',
     'nodeId',
     'remoteId',
-    'fileType',
+    'docType',
     'moduleId',
     'field',
   ] as const) {
@@ -141,7 +141,7 @@ export function workspaceCommitFailure(
   if (Array.isArray(detail?.conflicts)) {
     diagnostic.conflicts = detail.conflicts.filter(isRecord).map((conflict) => {
       const safe: Record<string, string> = {};
-      for (const key of ['nodeId', 'remoteId', 'fileType', 'field', 'expected', 'actual']) {
+      for (const key of ['nodeId', 'remoteId', 'docType', 'field', 'expected', 'actual']) {
         const value = text(conflict[key]);
         if (value) safe[key] = value;
       }

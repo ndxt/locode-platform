@@ -9,7 +9,7 @@
 - 文件树云图标表示工作区同步（目录信息与草稿正文），与正式发布独立：灰色为正文待下载，绿色为已同步。
 - `GET /page/info/publication-status?applicationId=...` 和
   `GET /dde/info/publication-status?applicationId=...` 分别返回页面和接口元数据，不含正文。
-  前端归一为 `resourceId / name / fileType`；表格选择与结果以类型和资源 ID 组合为键。
+  前端归一为 `resourceId / name / docType`；表格选择与结果以类型和资源 ID 组合为键。
   某类查询失败只将该类标为“状态未知”，其他类型仍可发布。
 - `status` 为 `unpublished / published / modified / unknown`，另有
   `hasPublishedVersion / draftDigest / publishedDigest / publishTime / contentRevision`。

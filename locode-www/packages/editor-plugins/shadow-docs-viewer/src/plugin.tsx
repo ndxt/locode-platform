@@ -65,7 +65,7 @@ export function resolveShadowDocKind(file: FileContributionContext): ShadowDocKi
 }
 
 export function isShadowDocMatch(context: CanvasRendererMatchContext): boolean {
-  return context.file.type === 'db' && resolveShadowDocKind(context.file) !== null;
+  return context.file.type === 'tableDesign' && resolveShadowDocKind(context.file) !== null;
 }
 
 function formatPreviewContent(content: object | string | undefined): string {
@@ -200,7 +200,7 @@ export function createShadowDocsViewerPlugin() {
         {
           id: 'shadow-docs-viewer',
           order: 10,
-          fileTypes: ['db'],
+          docTypes: ['tableDesign'],
           matches: isShadowDocMatch,
           render: (context) => {
             const kind = resolveShadowDocKind(context.file);

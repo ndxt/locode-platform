@@ -179,7 +179,7 @@ class PagePublicationTest {
     @Test
     void moduleChangesAndMobileDefinitionChangesRequireRepublishing() {
         draft.setPageDefinition(JSON.parseObject("{\"surface\":\"mobile\",\"body\":[]}"));
-        Assertions.assertEquals("mobile", manager.listPublicationStatus("app").get(0).fileType());
+        Assertions.assertEquals("mobile", manager.listPublicationStatus("app").get(0).docType());
         String original = PagePublicationDigest.digest(draft);
         draft.setAppPageDefinition(JSON.parseObject("{\"body\":[{\"component\":\"Text\"}]}"));
         Assertions.assertNotEquals(original, PagePublicationDigest.digest(draft));
@@ -187,7 +187,7 @@ class PagePublicationTest {
         original = PagePublicationDigest.digest(draft);
         draft.getPageDefinition().getJSONObject("config").getJSONObject("modules").put("x.ts", "export const x=2");
         Assertions.assertNotEquals(original, PagePublicationDigest.digest(draft));
-        Assertions.assertEquals("react-page", manager.listPublicationStatus("app").get(0).fileType());
+        Assertions.assertEquals("react-page", manager.listPublicationStatus("app").get(0).docType());
     }
 
     @Test
@@ -202,7 +202,7 @@ class PagePublicationTest {
         Mockito.verify(definitions).saveNewObject(published);
         Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of(published));
         PagePublicationStatus status = manager.listPublicationStatus("app").get(0);
-        Assertions.assertEquals("page", status.fileType());
+        Assertions.assertEquals("page", status.docType());
         Assertions.assertEquals("published", status.status());
     }
 }

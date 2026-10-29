@@ -42,8 +42,8 @@ async function fixture() {
           kind: 'upsert',
           nodeId: 'flow-1',
           remoteId: 'flow-remote',
-          fileType: 'flow',
-          node: { id: 'flow-1', name: '审批流程', parentId: null, fileType: 'flow' },
+          docType: 'flow',
+          node: { id: 'flow-1', name: '审批流程', parentId: null, docType: 'flow' },
           draft: { flowCode: 'flow-remote', moduleId: revision < 3 ? '' : 'business-module' },
         },
       ],
@@ -57,7 +57,7 @@ async function fixture() {
   const setRevision = async (revision: number) =>
     persistence.putFileSyncState(projectId, {
       fileId: 'flow-1',
-      fileType: 'flow',
+      docType: 'flow',
       remoteId: 'flow-remote',
       localRevision: revision,
       status: 'pending',

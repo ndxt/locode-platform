@@ -40,7 +40,7 @@ test('publication admission reports every schema issue before skills, permission
     {
       applicationId: 'app1',
       fileId: 7,
-      fileType: 'db',
+      docType: 'tableDesign',
       confirmPublish: 'yes',
       expectedDraftDigest: 7,
       unknownOne: 'private-value',
@@ -240,7 +240,7 @@ test('artifact checks and staging do not depend on session Skill-read bookkeepin
       return { ok: true, issues: [], artifacts: [], stageId: 'stage' };
     },
   };
-  const input = { artifacts: [{ fileType: 'api', content: { id: 'api', nodes: [], edges: [] } }] };
+  const input = { artifacts: [{ docType: 'api', content: { id: 'api', nodes: [], edges: [] } }] };
   for (const name of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAGE_TOOL_NAME]) {
     const result = await executeLocodeArtifactTool(service as never, name, input);
     assert.equal((result as { ok: boolean }).ok, true);
@@ -535,7 +535,7 @@ test('batch verifier reads the persisted draft and validates that content instea
     },
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' }, content: stored };
+      return { ref: { fileId: 'api-1', docType: 'api', moduleId: 'module-1' }, content: stored };
     },
     applicationId: 'app1',
     observedProjectGeneration: () => '7',
@@ -567,11 +567,11 @@ test('batch verifier reads the persisted draft and validates that content instea
     applicationId: 'app1',
     generation: '7',
     fileId: 'api-1',
-    fileType: 'api',
+    docType: 'api',
     moduleId: 'module-1',
   });
   assert.equal(evidence.valid, true, 'Structural validity is separate from acceptance checks');
-  assert.deepEqual(reads, [{ fileId: 'api-1', fileType: 'api' }]);
+  assert.deepEqual(reads, [{ fileId: 'api-1', docType: 'api' }]);
   assert.deepEqual((validations[0] as Array<{ content: unknown }>)[0]!.content, stored);
 });
 
@@ -587,7 +587,7 @@ test('Markdown batch verification compares full local source with independently 
     },
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'doc-checkpoint', fileType: 'md' }, source: remoteSource };
+      return { ref: { fileId: 'doc-checkpoint', docType: 'requirement' }, source: remoteSource };
     },
     applicationId: 'app1',
     observedProjectGeneration: () => '7',
@@ -614,11 +614,11 @@ test('Markdown batch verification compares full local source with independently 
     applicationId: 'app1',
     generation: '7',
     fileId: 'doc-checkpoint',
-    fileType: 'md',
+    docType: 'requirement',
   });
   assert.equal(evidence.actual, remoteSource);
   assert.notEqual(evidence.actual, evidence.expected);
-  assert.deepEqual(reads, [{ path: 'docs/plan.md', fileType: 'md' }]);
+  assert.deepEqual(reads, [{ path: 'docs/plan.md' }]);
   assert.match(evidence.details.join(' '), /doc-checkpoint/);
   remoteSource = localSource;
   evidence = await verifier.read('/workspace/docs/plan.md', services);
@@ -670,9 +670,9 @@ for (const [name, input] of [
 }
 
 for (const ref of [
-  { fileId: '', fileType: 'api' },
-  { fileId: 'wrong', fileType: 'api' },
-  { fileId: 'api-1', fileType: 'page' },
+  { fileId: '', docType: 'api' },
+  { fileId: 'wrong', docType: 'api' },
+  { fileId: 'api-1', docType: 'page' },
 ]) {
   test(`batch verification rejects missing or mismatched backend identity ${JSON.stringify(ref)}`, async () => {
     let validations = 0;

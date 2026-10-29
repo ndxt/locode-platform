@@ -6,7 +6,7 @@
 
 API 和流程保存时仅兼容本应用精确的 `applicationId_files`、`applicationId_flow` 历史标识。若后台现有草稿已经归属有效业务模块，优先保留该归属；否则通过 `ModuleInfoDao.getCommonModule` 读取本应用实际唯一的 C 模块，并验证应用归属；不按 `applicationId_common` 或名称猜测主键。不存在的通用模块不会在保存过程中自动创建。
 
-普通无效模块、其他应用的模块继续报错。新流程省略业务模块仍然报错。API 省略模块保留已有归属，新 API 才使用通用模块。兼容路径不修改旧请求字节或操作 ID；提交结果可增加 `artifacts: [{nodeId, remoteId, fileType, moduleId}]`，记录实际采用的业务归属，幂等重放与回执查询均保留该结果。
+普通无效模块、其他应用的模块继续报错。新流程省略业务模块仍然报错。API 省略模块保留已有归属，新 API 才使用通用模块。兼容路径不修改旧请求字节或操作 ID；提交结果可增加 `artifacts: [{nodeId, remoteId, docType, moduleId}]`，记录实际采用的业务归属，幂等重放与回执查询均保留该结果。
 
 ## 正文版本绑定
 

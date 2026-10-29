@@ -14,7 +14,7 @@ const canonical: WorkspaceRemoteMetadataEntry = {
     id: 'alias',
     name: 'Canonical',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     parentId: null,
     path: '/Canonical.md',
     createdAt: 1,
@@ -22,7 +22,7 @@ const canonical: WorkspaceRemoteMetadataEntry = {
   },
   state: {
     fileId: 'alias',
-    fileType: 'md',
+    docType: 'requirement',
     remoteId: 'resource',
     status: 'clean',
     localRevision: 0,
@@ -53,7 +53,7 @@ async function fixture() {
         fileId,
         remoteFileId: 'former-canonical',
         remoteId: 'resource',
-        fileType: 'md',
+        docType: 'requirement',
         archivedAt: 1,
       },
       updatedAt: 1,
@@ -103,7 +103,7 @@ it.each(['body', 'pending', 'queue', 'payload-only-queue', 'conflict'] as const)
   async (protection) => {
     const adapter = await fixture();
     if (protection === 'body')
-      await adapter.createFile(projectId, null, 'Canonical', 'md', 'retained local body', {
+      await adapter.createFile(projectId, null, 'Canonical', 'requirement', 'retained local body', {
         id: 'alias',
       });
     else

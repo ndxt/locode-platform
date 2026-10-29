@@ -54,14 +54,14 @@ test('artifact commit producer emits stable file targets and a primary target', 
       committed: [
         {
           fileId: 'page-1',
-          fileType: 'page',
+          docType: 'page',
           name: '订单页',
           operation: 'create',
           published: true,
         },
         {
           fileId: 'api-1',
-          fileType: 'api',
+          docType: 'api',
           name: '订单接口',
           operation: 'update',
           published: true,
@@ -87,10 +87,10 @@ test('activity targets are deduplicated and bounded before they enter the outbox
   const committed = [
     ...Array.from({ length: 55 }, (_, index) => ({
       fileId: `page-${index}`,
-      fileType: 'page',
+      docType: 'page',
       operation: 'create',
     })),
-    { fileId: 'page-10', fileType: 'page', operation: 'update' },
+    { fileId: 'page-10', docType: 'page', operation: 'update' },
   ];
 
   const activity = await reportMcpActivitySucceeded(
@@ -351,7 +351,7 @@ test('artifact partial failure navigates only completed targets and then preserv
         committed: [
           {
             fileId: 'page-success',
-            fileType: 'page',
+            docType: 'page',
             name: '已成功页面',
             operation: 'create',
             published: true,

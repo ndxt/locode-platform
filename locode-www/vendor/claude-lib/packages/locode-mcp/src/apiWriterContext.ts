@@ -1,3 +1,4 @@
+import { DOC_TYPE_EXTENSIONS, isDocType } from '@shenbi/schema';
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import { artifactDiffDigest } from './artifactDiff.js';
@@ -15,7 +16,7 @@ export interface LocodeApiWriterContext {
   topUnit: string;
   module: Record<string, unknown>;
   target: LocodeApiWriterWorkOrder['target'];
-  artifacts: Array<{ fileId: string; fileType: string; values: Record<string, unknown> }>;
+  artifacts: Array<{ fileId: string; docType: string; values: Record<string, unknown> }>;
   databases: Array<{
     resourceId: string;
     metadataTableId: string;
@@ -108,7 +109,7 @@ export async function readLocodeApiWriterContext(
       method: 'POST',
       body: order.artifactDependencies.map((item) => ({
         remoteId: item.fileId,
-        fileType: item.fileType,
+        docType: item.docType,
         contentRevision: item.contentRevision,
       })),
     });
@@ -130,7 +131,7 @@ export async function readLocodeApiWriterContext(
         matches.length !== 1 ||
         !isRecord(item) ||
         item.status !== 'ok' ||
-        item.fileType !== dependency.fileType ||
+        item.docType !== dependency.docType ||
         item.nodeRevision !== dependency.nodeRevision ||
         item.contentRevision !== dependency.contentRevision ||
         !isRecord(item.draft)
@@ -139,11 +140,11 @@ export async function readLocodeApiWriterContext(
       const draft = item.draft;
       if (
         draft.applicationId !== applicationId ||
-        (dependency.fileType === 'api' ? draft.optApiId : draft.docId) !== dependency.fileId
+        (dependency.docType === 'api' ? draft.optApiId : draft.docId) !== dependency.fileId
       )
         throw new Error('API dependency draft identity differs from its native binding.');
       const content =
-        dependency.fileType === 'api'
+        dependency.docType === 'api'
           ? backendDraftToGatewayDocument(draft, {
               id: dependency.fileId,
               name: String(draft.optName ?? dependency.fileId),
@@ -152,7 +153,7 @@ export async function readLocodeApiWriterContext(
       if (!content) throw new Error('API dependency has no readable structured contract.');
       artifacts.push({
         fileId: dependency.fileId,
-        fileType: dependency.fileType,
+        docType: dependency.docType,
         values: Object.fromEntries(
           dependency.pointers.map((pointer) => [pointer, readPointer(content, pointer)]),
         ),
@@ -274,7 +275,7 @@ function requireNode(
   nodes: Record<string, unknown>[],
   expected: {
     fileId: string;
-    fileType: string;
+    docType: string;
     nodeRevision: string;
     contentRevision: string;
   },
@@ -284,7 +285,7 @@ function requireNode(
   if (
     matches.length !== 1 ||
     !node ||
-    node.fileType !== expected.fileType ||
+    node.docType !== expected.docType ||
     node.nodeRevision !== expected.nodeRevision ||
     node.contentRevision !== expected.contentRevision
   )
@@ -313,7 +314,7 @@ function verifyTarget(order: LocodeApiWriterWorkOrder, nodes: Record<string, unk
   }
   const node = requireNode(nodes, {
     fileId: order.target.fileId,
-    fileType: 'api',
+    docType: 'api',
     ...order.target.base,
   });
   if (
@@ -328,7 +329,7 @@ function verifyTarget(order: LocodeApiWriterWorkOrder, nodes: Record<string, unk
 function nativePath(node: Record<string, unknown>, nodes: Record<string, unknown>[]) {
   const parts = [
     String(node.name) +
-      (node.type === 'file' ? (node.fileType === 'md' ? '.md' : `.${node.fileType}.json`) : ''),
+      (node.type === 'file' && isDocType(node.docType) ? DOC_TYPE_EXTENSIONS[node.docType] : ''),
   ];
   const visited = new Set<unknown>([node.id]);
   let parentId = node.parentId;

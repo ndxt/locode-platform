@@ -21,7 +21,7 @@ describe('createGatewayPlugin', () => {
     expect(panels?.[0].id).toBe('components');
     expect(panels?.[1].id).toBe('outline');
     expect(panels?.[2].id).toBe('context');
-    expect(panels?.[0].fileTypes).toEqual(['api']);
+    expect(panels?.[0].docTypes).toEqual(['api']);
   });
 
   it('registers canvasRenderers for api file type', () => {
@@ -29,7 +29,7 @@ describe('createGatewayPlugin', () => {
     const renderers = plugin.contributes?.canvasRenderers;
     expect(renderers).toHaveLength(1);
     expect(renderers?.[0].id).toBe('gateway-canvas');
-    expect(renderers?.[0].fileTypes).toEqual(['api']);
+    expect(renderers?.[0].docTypes).toEqual(['api']);
   });
 
   it('registers inspectorTabs for api property panel overrides', () => {
@@ -37,9 +37,9 @@ describe('createGatewayPlugin', () => {
     const tabs = plugin.contributes?.inspectorTabs;
     expect(tabs).toHaveLength(2);
     expect(tabs?.[0].id).toBe('gateway-props');
-    expect(tabs?.[0].fileTypes).toEqual(['api']);
+    expect(tabs?.[0].docTypes).toEqual(['api']);
     expect(tabs?.[1].id).toBe('gateway-logic');
-    expect(tabs?.[1].fileTypes).toEqual(['api']);
+    expect(tabs?.[1].docTypes).toEqual(['api']);
   });
 
   it('resolves gateway schema with HTTP metadata for page callGateway actions', async () => {

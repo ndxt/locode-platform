@@ -287,7 +287,7 @@ interface StreamingDocumentState {
   filePath: string;
   fileId: string;
   fileName: string;
-  fileType: 'md';
+  docType: 'requirement' | 'plan';
   transient: boolean;
   content: string;
   complete: boolean;
@@ -1262,12 +1262,15 @@ export function LocodeAgentPanel({
       const actualFileId = await nextHost.workspace
         .fileIdForPath(event.filePath)
         .catch(() => undefined);
+      const actualNode = actualFileId
+        ? await optionsRef.current.vfs.getNode(nextHost.projectId, actualFileId)
+        : undefined;
       state = {
         toolUseId: event.toolUseId,
         filePath: event.filePath,
         fileId: actualFileId ?? streamingDocumentFileId(event.filePath),
         fileName: streamingDocumentFileName(event.filePath),
-        fileType: 'md',
+        docType: actualNode?.docType === 'plan' ? 'plan' : 'requirement',
         transient: !actualFileId,
         content: event.content,
         complete: event.complete,
@@ -1320,7 +1323,7 @@ export function LocodeAgentPanel({
             fileId: state.fileId,
             filePath: state.filePath,
             fileName: state.fileName,
-            fileType: state.fileType,
+            docType: state.docType,
             content: state.content,
             activate: true,
             preview: true,
@@ -1979,8 +1982,7 @@ export function LocodeAgentPanel({
     const activeNode = activeFileId
       ? await scope.waitRead(optionsRef.current.vfs.getNode(nextHost.projectId, activeFileId))
       : undefined;
-    const activePlan =
-      activeNode?.fileType === 'md' && activeNode.docType === 'plan' ? activeNode : undefined;
+    const activePlan = activeNode?.docType === 'plan' ? activeNode : undefined;
     const targetPath =
       storedPath ??
       (activePlan ? toWorkspaceRelativePath(activePlan.path) : undefined) ??
@@ -3916,7 +3918,7 @@ export function buildLocodePrompt(
     activeFile?.filePath
       ? `activeFilePath: ${toWorkspaceRelativePath(activeFile.filePath)}`
       : undefined,
-    activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
+    activeFile?.docType ? `activeDocType: ${activeFile.docType}` : undefined,
     activeFile?.docType ? `activeFileDocType: ${activeFile.docType}` : undefined,
     LOCODE_WORKFLOW_PROMPT_HINT,
     isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,

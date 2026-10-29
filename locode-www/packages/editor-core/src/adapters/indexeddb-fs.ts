@@ -31,8 +31,8 @@ import {
   type WorkspaceConflictMetadata,
   type WorkspaceOutboxMetadata,
 } from '../workspace-sync';
-import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
-import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
+import type { FileContent, DocType, FSNodeMetadata } from './file-storage';
+import { DOC_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
 import { createWorkspaceMetadataConflict } from '../workspace-conflicts';
 import { fileContentToSearchText, findWorkspaceTextMatches } from '../workspace-text-search';
 import type {
@@ -76,7 +76,7 @@ export function normalizeCopiedFileContent(
   const nextContent = cloneJsonValue(content);
   nextContent.id = node.id;
   nextContent.name = node.name;
-  if (node.fileType === 'flow' && isPlainRecord(nextContent.attrs)) {
+  if (node.docType === 'flow' && isPlainRecord(nextContent.attrs)) {
     nextContent.attrs = {
       ...nextContent.attrs,
       flowCode: node.id,
@@ -96,9 +96,9 @@ function clearCopiedSyncMetadata(node: FSNodeMetadata): void {
   delete node.contentCached;
 }
 
-function getNodePathSegment(node: Pick<FSNodeMetadata, 'type' | 'fileType'>, name: string): string {
-  if (node.type === 'file' && node.fileType) {
-    return `${name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`;
+function getNodePathSegment(node: Pick<FSNodeMetadata, 'type' | 'docType'>, name: string): string {
+  if (node.type === 'file' && node.docType) {
+    return `${name}${EXTENSIONS[node.docType] ?? EXTENSIONS.page}`;
   }
   return name;
 }
@@ -590,7 +590,9 @@ export class IndexedDBFileSystemAdapter
                         .objectStore(CONFLICT_METADATA_STORE)
                         .put(conflictMetadata(cursor.value));
                     else if (
-                      ['db', 'api'].includes((cursor.value as FSNodeMetadata).fileType ?? '')
+                      ['tableDesign', 'api'].includes(
+                        (cursor.value as FSNodeMetadata).docType ?? '',
+                      )
                     ) {
                       const row = await getByKey<{ content: FileContent }>(
                         transaction.objectStore('fs_content'),
@@ -599,7 +601,7 @@ export class IndexedDBFileSystemAdapter
                       if (row)
                         cursor.update({
                           ...cursor.value,
-                          ...contentDerivedMetadata(cursor.value.fileType, row.content),
+                          ...contentDerivedMetadata(cursor.value.docType, row.content),
                         });
                     }
                     meta.put({ key, value: { lastKey: cursor.primaryKey }, updatedAt: Date.now() });
@@ -857,10 +859,10 @@ export class IndexedDBFileSystemAdapter
                 const row = entry.value as { fileId: string; content: FileContent };
                 const request = transaction.objectStore('fs_nodes').get(row.fileId);
                 request.onsuccess = () => {
-                  if (['db', 'api'].includes(request.result?.fileType ?? ''))
+                  if (['tableDesign', 'api'].includes(request.result?.docType ?? ''))
                     transaction.objectStore('fs_nodes').put({
                       ...request.result,
-                      ...contentDerivedMetadata(request.result.fileType, row.content),
+                      ...contentDerivedMetadata(request.result.docType, row.content),
                     });
                 };
               }
@@ -887,7 +889,7 @@ export class IndexedDBFileSystemAdapter
     projectId: string,
     parentId: string | null,
     name: string,
-    fileType: FileType,
+    docType: DocType,
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
@@ -906,7 +908,7 @@ export class IndexedDBFileSystemAdapter
       );
     }
     const parentPath = parentId ? await this.getNodePath(db, parentId) : '';
-    const ext = EXTENSIONS[fileType] ?? EXTENSIONS.page;
+    const ext = EXTENSIONS[docType] ?? EXTENSIONS.page;
     const path = `${parentPath}/${name}${ext}`;
     const size = JSON.stringify(content).length;
 
@@ -914,8 +916,7 @@ export class IndexedDBFileSystemAdapter
       id: nodeId,
       name,
       type: 'file',
-      fileType,
-      ...(options?.docType ? { docType: options.docType } : {}),
+      docType,
       parentId,
       path,
       createdAt: now,
@@ -958,7 +959,7 @@ export class IndexedDBFileSystemAdapter
         transaction.abort();
         return;
       }
-      Object.assign(node, contentDerivedMetadata(fileType, content));
+      Object.assign(node, contentDerivedMetadata(docType, content));
       nodeStore.put(node);
       transaction.objectStore('fs_content').put({
         fileId: nodeId,
@@ -1542,7 +1543,7 @@ export class IndexedDBFileSystemAdapter
         const sourceContent = source ? contentByFileId.get(source.id) : undefined;
         const copiedContent = normalizeCopiedFileContent(sourceContent, copiedNode);
         if (copiedContent !== undefined) {
-          Object.assign(copiedNode, contentDerivedMetadata(copiedNode.fileType, copiedContent));
+          Object.assign(copiedNode, contentDerivedMetadata(copiedNode.docType, copiedContent));
           nodeStore.put(copiedNode);
           contentStore.put({
             fileId: copiedNode.id,
@@ -1624,7 +1625,7 @@ export class IndexedDBFileSystemAdapter
       mixVersion(node.parentId);
       mixVersion(node.name);
       mixVersion(node.type);
-      mixVersion(node.fileType);
+      mixVersion(node.docType);
       mixVersion(
         node.remoteModuleId === undefined ? 'unknown-module' : JSON.stringify(node.remoteModuleId),
       );
@@ -1789,7 +1790,7 @@ export class IndexedDBFileSystemAdapter
         ['pending', 'syncing', 'error'].includes(state.status);
       const revisionChanged =
         currentState.remoteId !== state.remoteId ||
-        currentState.fileType !== state.fileType ||
+        currentState.docType !== state.docType ||
         (!metadataPending && currentState.localRevision !== state.localRevision) ||
         (!metadataPending &&
           !metadataRead &&
@@ -1810,7 +1811,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: Math.max(currentNode.updatedAt, now),
         size: JSON.stringify(content).length,
       };
-      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
+      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.docType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       transaction.objectStore(WORKSPACE_META_STORE).put({
@@ -1899,14 +1900,14 @@ export class IndexedDBFileSystemAdapter
       request.expectedOwnerState.fileId !== request.ownerId ||
       request.expectedOwnerNode.id !== request.ownerId ||
       !request.expectedOwnerState.remoteId ||
-      !request.expectedOwnerState.fileType ||
+      !request.expectedOwnerState.docType ||
       request.entries.some(
         ({ node, content }) =>
           node.id === request.ownerId ||
           !node.id ||
           !node.path.startsWith('/') ||
           (node.type === 'directory' && content !== undefined) ||
-          (node.type === 'file' && !node.fileType),
+          (node.type === 'file' && !node.docType),
       ) ||
       new Set(request.entries.map(({ node }) => node.id)).size !== request.entries.length
     )
@@ -1937,7 +1938,7 @@ export class IndexedDBFileSystemAdapter
       const ownerState = statesById.get(request.ownerId);
       const ownerFields = (state: WorkspaceFileSyncState) => [
         state.fileId,
-        state.fileType,
+        state.docType,
         state.remoteId,
         state.localRevision,
         state.remoteNodeRevision,
@@ -1949,12 +1950,12 @@ export class IndexedDBFileSystemAdapter
       if (
         owner?.type !== 'file' ||
         owner.type !== request.expectedOwnerNode.type ||
-        owner.fileType !== request.expectedOwnerNode.fileType ||
+        owner.docType !== request.expectedOwnerNode.docType ||
         owner.path !== request.expectedOwnerNode.path ||
         owner.parentId !== request.expectedOwnerNode.parentId ||
         owner.name !== request.expectedOwnerNode.name ||
         !ownerState ||
-        owner.fileType !== request.expectedOwnerState.fileType ||
+        owner.docType !== request.expectedOwnerState.docType ||
         JSON.stringify(ownerFields(ownerState)) !==
           JSON.stringify(ownerFields(request.expectedOwnerState)) ||
         (!ownerMetadataPending && !['clean', 'metadata-only'].includes(ownerState.status))
@@ -1979,7 +1980,7 @@ export class IndexedDBFileSystemAdapter
           (occupied !== undefined && occupied !== node.id) ||
           (existing &&
             (existing.type !== node.type ||
-              existing.fileType !== node.fileType ||
+              existing.docType !== node.docType ||
               existing.path !== node.path ||
               existing.parentId !== node.parentId ||
               existing.name !== node.name)) ||
@@ -2002,7 +2003,7 @@ export class IndexedDBFileSystemAdapter
           contentCached: true,
           size: JSON.stringify(content).length,
           updatedAt: Math.max((existing ?? node).updatedAt, now),
-          ...contentDerivedMetadata(node.fileType, content),
+          ...contentDerivedMetadata(node.docType, content),
         };
         nodeStore.put(cachedNode);
         transaction.objectStore('fs_content').put({ fileId: node.id, content, updatedAt: now });
@@ -2068,7 +2069,7 @@ export class IndexedDBFileSystemAdapter
         !current ||
         current.fileId !== fileId ||
         expected.fileId !== fileId ||
-        node.fileType !== current.fileType ||
+        node.docType !== current.docType ||
         !current.remoteId ||
         !['clean', 'metadata-only'].includes(current.status) ||
         current.pendingChange ||
@@ -2109,7 +2110,7 @@ export class IndexedDBFileSystemAdapter
       };
       const updatedNode: FSNodeMetadata = {
         ...node,
-        ...contentDerivedMetadata(node.fileType, content),
+        ...contentDerivedMetadata(node.docType, content),
         contentCached: true,
         remoteNodeRevision: replacement.remoteNodeRevision,
         remoteContentRevision: replacement.remoteContentRevision,
@@ -2278,7 +2279,7 @@ export class IndexedDBFileSystemAdapter
       nextStates.set(localFileId, {
         ...(state ?? {}),
         fileId: localFileId,
-        ...(localNode.type === 'file' ? { fileType: localNode.fileType } : {}),
+        ...(localNode.type === 'file' ? { docType: localNode.docType } : {}),
         status: 'conflict',
         localRevision: Math.max(1, state?.localRevision ?? 0),
         updatedAt: Date.now(),
@@ -2329,7 +2330,7 @@ export class IndexedDBFileSystemAdapter
         const identityUnchanged = Boolean(
           currentNode &&
           currentNode.type === entry.node.type &&
-          currentNode.fileType === entry.node.fileType &&
+          currentNode.docType === entry.node.docType &&
           currentNode.name === entry.node.name &&
           currentNode.parentId === entry.node.parentId,
         );
@@ -2842,7 +2843,7 @@ export class IndexedDBFileSystemAdapter
         operations?: Array<{
           nodeId: string;
           kind?: string;
-          fileType?: string;
+          docType?: string;
           draft?: Record<string, unknown>;
           expectedNodeRevision?: string;
           expectedContentRevision?: string;
@@ -3098,8 +3099,8 @@ export class IndexedDBFileSystemAdapter
             file.state.status !== 'local-only' ||
             file.state.localRevision !== 1 ||
             file.node.contentCached !== true ||
-            !file.node.fileType ||
-            file.state.fileType !== file.node.fileType
+            !file.node.docType ||
+            file.state.docType !== file.node.docType
           );
         const owner = request.files.find((entry) => entry.fileId === file.derivedFrom);
         return (
@@ -3107,13 +3108,13 @@ export class IndexedDBFileSystemAdapter
           !owner?.localCopy ||
           owner.derivedFrom !== undefined ||
           owner.node?.type !== 'file' ||
-          owner.node.fileType !== 'react-page' ||
+          owner.node.docType !== 'react-page' ||
           owner.content === undefined ||
           owner.state?.status !== 'local-only' ||
           owner.state.localRevision !== 1 ||
           (file.node.type === 'directory'
-            ? file.content !== undefined || file.node.fileType !== undefined
-            : file.node.fileType !== 'react-page-module' ||
+            ? file.content !== undefined || file.node.docType !== undefined
+            : file.node.docType !== 'react-page-module' ||
               typeof file.content !== 'string' ||
               file.node.contentCached !== true)
         );
@@ -3358,13 +3359,12 @@ export class IndexedDBFileSystemAdapter
           JSON.stringify([
             node.id,
             node.type,
-            node.fileType,
+            node.docType,
             node.name,
             node.parentId,
             node.path,
             node.sortOrder,
             node.remoteId,
-            node.docType,
             node.apiTaskType,
             node.updatedAt,
           ]);
@@ -3520,7 +3520,7 @@ export class IndexedDBFileSystemAdapter
     projectId: string,
     request: WorkspaceMetadataAliasArchiveRequest,
   ): Promise<void> {
-    const { fileId, conflictId, remoteFileId, remoteId, fileType } = request;
+    const { fileId, conflictId, remoteFileId, remoteId, docType } = request;
     function rejectArchive(message: string, key: EditorCoreTextKey): never {
       throw Object.assign(createEditorCoreDisplayError(message, key), {
         code: 'WORKSPACE_ALIAS_ARCHIVE_CONFLICT',
@@ -3596,12 +3596,12 @@ export class IndexedDBFileSystemAdapter
       if (
         alias?.type !== 'file' ||
         canonical?.type !== 'file' ||
-        alias.fileType !== fileType ||
-        canonical.fileType !== fileType ||
+        alias.docType !== docType ||
+        canonical.docType !== docType ||
         !state ||
-        state.fileType !== fileType ||
+        state.docType !== docType ||
         state.remoteId !== remoteId ||
-        canonicalState?.fileType !== fileType ||
+        canonicalState?.docType !== docType ||
         canonicalState.remoteId !== remoteId ||
         !conflict ||
         conflict.fileId !== fileId ||
@@ -3636,7 +3636,7 @@ export class IndexedDBFileSystemAdapter
           previousMarker.fileId !== fileId ||
           previousMarker.remoteFileId !== remoteFileId ||
           previousMarker.remoteId !== remoteId ||
-          previousMarker.fileType !== fileType)
+          previousMarker.docType !== docType)
       )
         rejectArchive('本地副本已存在不同的归档记录，请刷新后重试', 'alias.archiveMismatch');
       const archivedAt =
@@ -3648,7 +3648,7 @@ export class IndexedDBFileSystemAdapter
         fileId,
         remoteFileId,
         remoteId,
-        fileType,
+        docType,
         archivedAt,
       };
       await Promise.all([
@@ -3713,14 +3713,14 @@ export class IndexedDBFileSystemAdapter
         ]),
     );
     throwIfSearchAborted();
-    const allowedTypes = query.fileTypes ? new Set(query.fileTypes) : undefined;
+    const allowedTypes = query.docTypes ? new Set(query.docTypes) : undefined;
     const allowedIds = query.fileIds ? new Set(query.fileIds) : undefined;
     const files = nodes
       .filter(
         (node) =>
           node.type === 'file' &&
           (!allowedIds || allowedIds.has(node.id)) &&
-          (!allowedTypes || (node.fileType && allowedTypes.has(node.fileType))),
+          (!allowedTypes || (node.docType && allowedTypes.has(node.docType))),
       )
       .sort((left, right) => left.path.localeCompare(right.path));
     const offset = Math.max(0, Number.parseInt(query.cursor ?? '0', 10) || 0);
@@ -3944,7 +3944,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: now,
         size,
       };
-      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
+      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.docType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: fileContentToSearchText(content), updatedAt: now });
@@ -3954,7 +3954,7 @@ export class IndexedDBFileSystemAdapter
         syncStore.put({
           ...(existingState ?? {}),
           fileId,
-          ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
+          ...(existingNode.docType ? { docType: existingNode.docType } : {}),
           status:
             existingState?.status === 'conflict' || existingState?.status === 'recovery'
               ? existingState.status
@@ -4112,7 +4112,7 @@ export class IndexedDBFileSystemAdapter
         // Copy file content if exists
         const content = contentMap.get(node.id);
         if (content) {
-          Object.assign(newNode, contentDerivedMetadata(newNode.fileType, content));
+          Object.assign(newNode, contentDerivedMetadata(newNode.docType, content));
           nodeStore.put(newNode);
           contentStore.put({ fileId: newId, content });
         }
@@ -4131,10 +4131,10 @@ function normalizeRequestedNodeId(id: string | undefined): string | undefined {
 }
 
 function contentDerivedMetadata(
-  fileType: FileType | undefined,
+  docType: DocType | undefined,
   content: FileContent,
 ): Pick<FSNodeMetadata, 'displayName' | 'apiTaskType'> {
-  if (fileType === 'api') {
+  if (docType === 'api') {
     const record = isPlainRecord(content) ? content : {};
     const meta = isPlainRecord(record.meta) ? record.meta : {};
     const taskType = meta.taskType ?? record.taskType;
@@ -4142,7 +4142,7 @@ function contentDerivedMetadata(
       apiTaskType: typeof taskType === 'string' ? taskType.trim().toUpperCase() : undefined,
     };
   }
-  if (fileType !== 'db') return {};
+  if (docType !== 'tableDesign') return {};
   const record =
     typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : {};
   if (record.type === 'database-er-module-table-design') return { displayName: undefined };

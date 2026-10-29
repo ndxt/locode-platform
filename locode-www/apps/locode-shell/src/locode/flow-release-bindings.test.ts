@@ -30,7 +30,7 @@ const native = {
 function harness() {
   let active: ActiveFileVersionDocument = {
     fileId: 'local-flow',
-    fileType: 'flow',
+    docType: 'flow',
     fileName: 'Approval.flow.json',
     activation: 1,
     document: {
@@ -82,7 +82,7 @@ function harness() {
     resolveFileIdentity: vi.fn(async () => ({
       kind: 'node',
       nodeId: 'local-flow',
-      fileType: 'flow',
+      docType: 'flow',
       remoteId: 'flow/A',
       runtimeId: 'flow/A',
     })),

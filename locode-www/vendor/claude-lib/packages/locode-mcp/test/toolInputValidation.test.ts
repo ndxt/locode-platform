@@ -114,7 +114,6 @@ test('artifact batch schemas accept tableDesign JSON only with its explicit docu
   const input = {
     artifacts: [
       {
-        fileType: 'db',
         fileId: 'table-design-doc',
         name: 'tableDesign',
         path: 'tableDesign.db.json',
@@ -149,7 +148,7 @@ test('artifact batch schemas accept tableDesign JSON only with its explicit docu
     assert.throws(
       () =>
         validateLocodeToolInput(name, {
-          artifacts: [{ ...input.artifacts[0], fileType: 'page' }],
+          artifacts: [{ ...input.artifacts[0], docType: 'page' }],
         }),
       LocodeToolInputValidationError,
     );

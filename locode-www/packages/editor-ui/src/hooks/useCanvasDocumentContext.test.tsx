@@ -23,7 +23,7 @@ function Harness({
 }) {
   const { context, dispatch } = useCanvasDocumentContext({
     fileId: 'file',
-    fileType: 'ontology',
+    docType: 'ontology',
     onDirtyChange,
     onUndoRedoStateChange,
   });
@@ -157,7 +157,7 @@ describe('useCanvasDocumentContext document isolation', () => {
       ({ fileId }) =>
         useCanvasDocumentContext({
           fileId,
-          fileType: 'ontology',
+          docType: 'ontology',
           onDirtyChange,
           onUndoRedoStateChange: () => {},
         }),
@@ -177,7 +177,7 @@ describe('useCanvasDocumentContext document isolation', () => {
     const hook = renderHook(() =>
       useCanvasDocumentContext({
         fileId: 'file',
-        fileType: 'ontology',
+        docType: 'ontology',
         onDirtyChange,
         onUndoRedoStateChange: () => {},
       }),
@@ -201,7 +201,7 @@ describe('useCanvasDocumentContext document isolation', () => {
       ({ fileId }) =>
         useCanvasDocumentContext({
           fileId,
-          fileType: 'ontology',
+          docType: 'ontology',
           onDirtyChange,
           onUndoRedoStateChange: () => {},
         }),

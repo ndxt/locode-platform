@@ -112,7 +112,7 @@ function host(
     empty?: boolean;
     previewError?: boolean;
     flow?: { original: string; definition: string; current: string };
-    markdown?: { historical: string; current: string };
+    markdown?: { historical: string; current: string; docType?: 'requirement' | 'plan' };
   } = {},
 ) {
   const execute = vi.fn(async (id: string, payload?: unknown): Promise<unknown> => {
@@ -131,7 +131,7 @@ function host(
         text: options.markdown
           ? JSON.stringify({
               docId: 'source-id',
-              docType: 'requirement',
+              docType: options.markdown.docType ?? 'requirement',
               docContent: options.markdown.historical,
             })
           : (options.flow?.original ?? nativeHistory),
@@ -152,7 +152,11 @@ function host(
     if (id === IDS.current)
       return {
         fileId: 'file',
-        fileType: options.markdown ? 'md' : options.flow ? 'flow' : 'page',
+        docType: options.markdown
+          ? (options.markdown.docType ?? 'requirement')
+          : options.flow
+            ? 'flow'
+            : 'page',
         fileName: options.markdown
           ? '需求.md'
           : options.flow
@@ -176,7 +180,11 @@ function host(
   const context: BottomPanelTabRenderContext = {
     file: {
       id: 'file',
-      type: options.markdown ? 'md' : options.flow ? 'flow' : 'page',
+      type: options.markdown
+        ? (options.markdown.docType ?? 'requirement')
+        : options.flow
+          ? 'flow'
+          : 'page',
       name: options.markdown ? '需求.md' : options.flow ? '独立审批.flow.json' : '申请.page.json',
       isDirty: true,
     },
@@ -233,7 +241,7 @@ describe('single object version panel', () => {
   it.each([null, false, 37, '{"literal":"JSON-looking string"}'])(
     'shows archived JSON scalar %j without treating strings as encoded JSON objects',
     (value) => {
-      render(<FileVersionPreview document={value} fileType="document" />);
+      render(<FileVersionPreview document={value} docType="ontoCandidate" />);
       expect(screen.getByLabelText('设计文档只读预览')).toHaveTextContent(JSON.stringify(value));
     },
   );
@@ -339,7 +347,7 @@ describe('single object version panel', () => {
       label: '版本管理',
       order: 100,
     });
-    expect(contribution?.fileTypes).toBeUndefined();
+    expect(contribution?.docTypes).toBeUndefined();
   });
 
   it('keeps the version tab safe without an active file or for an unsupported file type', () => {
@@ -530,18 +538,25 @@ describe('single object version panel', () => {
     expect(() => fileVersionJson('not JSON')).toThrow();
   });
 
-  it('downloads Markdown history as original text and current unsaved text as .md', async () => {
-    const historical = '# requirement\r\n\n{"body":"text, not a page"}';
-    const current = '# unsaved\n';
-    const { context } = host({ markdown: { historical, current } });
-    render(<FileVersionPanel context={context} />);
-    await waitFor(() => expect(screen.getByRole('button', { name: '下载选择版本' })).toBeEnabled());
-    fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
-    expect(downloadFileVersion).toHaveBeenCalledWith(historical, '需求-aaaaaaaa', 'md');
-    fireEvent.click(screen.getByRole('button', { name: '导出当前内容' }));
-    await waitFor(() => expect(downloadFileVersion).toHaveBeenCalledWith(current, '需求.md', 'md'));
-    expect(screen.getByRole('button', { name: '导入 Markdown' })).toBeInTheDocument();
-  });
+  it.each(['requirement', 'plan'] as const)(
+    'downloads %s Markdown history and current unsaved text as .md',
+    async (docType) => {
+      const historical = '# requirement\r\n\n{"body":"text, not a page"}';
+      const current = '# unsaved\n';
+      const { context } = host({ markdown: { historical, current, docType } });
+      render(<FileVersionPanel context={context} />);
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: '下载选择版本' })).toBeEnabled(),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '下载选择版本' }));
+      expect(downloadFileVersion).toHaveBeenCalledWith(historical, '需求-aaaaaaaa', docType);
+      fireEvent.click(screen.getByRole('button', { name: '导出当前内容' }));
+      await waitFor(() =>
+        expect(downloadFileVersion).toHaveBeenCalledWith(current, '需求.md', docType),
+      );
+      expect(screen.getByRole('button', { name: '导入 Markdown' })).toBeInTheDocument();
+    },
+  );
 
   it('allows importing empty Markdown with no Git history and only replaces after confirmation', async () => {
     const { context, execute } = host({
@@ -575,12 +590,12 @@ describe('single object version panel', () => {
     );
   });
 
-  it.each(['db', 'ontology', 'document'])(
+  it.each(['tableDesign', 'ontology', 'ontoCandidate'])(
     'previews %s design content without mounting an editable canvas',
-    (fileType) => {
+    (docType) => {
       render(
         <FileVersionPreview
-          fileType={fileType}
+          docType={docType}
           document={{ objects: [{ id: 'original' }], extra: true }}
         />,
       );
@@ -638,7 +653,7 @@ describe('single object version panel', () => {
       },
     };
     const original = JSON.stringify(document);
-    const view = render(<FileVersionPreview document={document} fileType="page" />);
+    const view = render(<FileVersionPreview document={document} docType="page" />);
     expect(screen.getByText('历史申请表定义')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('历史字段')).toBeInTheDocument();
     expect(screen.getByText('请假理由')).toBeInTheDocument();
@@ -813,7 +828,7 @@ describe('single object version panel', () => {
       <>
         <style>{versionStyles + gatewayStyles}</style>
         <div style={{ height: 640 }}>
-          <FileVersionPreview fileType="api" document={document} />
+          <FileVersionPreview docType="api" document={document} />
         </div>
       </>,
     );
@@ -970,7 +985,7 @@ describe('single object version panel', () => {
       <>
         <style>{versionStyles + workflowStyles}</style>
         <div style={{ height: 640 }}>
-          <FileVersionPreview fileType="flow" document={document} />
+          <FileVersionPreview docType="flow" document={document} />
         </div>
       </>,
     );

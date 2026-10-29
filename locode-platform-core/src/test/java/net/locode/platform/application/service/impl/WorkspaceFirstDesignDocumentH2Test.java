@@ -55,10 +55,10 @@ class WorkspaceFirstDesignDocumentH2Test {
 
     private WorkspaceSyncCommitCommand command() {
         ApplicationDocument document = document("Design");
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "db", document.getDocId(), document.getDocName(), document);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "tableDesign", document.getDocId(), document.getDocName(), document);
         operation.setNodeId(document.getDocId());
         operation.setNode(JSONObject.of("id", document.getDocId(), "remoteId", document.getDocId(), "type", "file",
-                "fileType", "db", "docType", "tableDesign", "name", document.getDocId(), "createdAt", 1, "updatedAt", 1));
+                "docType", "tableDesign", "name", document.getDocId(), "createdAt", 1, "updatedAt", 1));
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId(UUID.randomUUID().toString());
         command.setTransactionId(command.getOperationId());
@@ -87,8 +87,8 @@ class WorkspaceFirstDesignDocumentH2Test {
                     JSONObject.of("expectedGeneration", "7", "expectedNoDesignDocuments", value)));
         }
         WorkspaceSyncCommitCommand command = command();
-        command.getOperations().get(0).setFileType("md");
-        command.getOperations().get(0).getNode().put("fileType", "md");
+        command.getOperations().get(0).setDocType("requirement");
+        command.getOperations().get(0).getNode().put("docType", "requirement");
         command.getOperations().get(0).getNode().put("docType", "requirement");
         Assertions.assertThrows(ObjectException.class, () -> commit(command));
         Assertions.assertEquals(0, countDesigns());
@@ -135,8 +135,8 @@ class WorkspaceFirstDesignDocumentH2Test {
     void unrelatedWorkspaceChangesStillInvalidateZeroCandidateDiscovery() {
         WorkspaceSyncCommitCommand other = command();
         other.setExpectedNoDesignDocuments(null);
-        other.getOperations().get(0).setFileType("md");
-        other.getOperations().get(0).getNode().put("fileType", "md");
+        other.getOperations().get(0).setDocType("requirement");
+        other.getOperations().get(0).getNode().put("docType", "requirement");
         other.getOperations().get(0).getNode().put("docType", "requirement");
         other.getOperations().get(0).getDraft().put("docType", "requirement");
         other.getOperations().get(0).getDraft().put("docContent", "Note");

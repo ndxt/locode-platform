@@ -42,7 +42,7 @@ function setup(schema: PageSchema, additionalProblems = 0) {
       diagnosticProviders: [
         {
           id: 'extra-problems',
-          fileTypes: ['page'],
+          docTypes: ['page'],
           provide: () =>
             Array.from({ length: additionalProblems }, (_, index) => ({
               code: `test.${index}`,
@@ -60,7 +60,7 @@ function setup(schema: PageSchema, additionalProblems = 0) {
     fileId: 'page-file',
     filePath: '/pages/example.page.json',
     fileName: 'Example',
-    fileType: 'page',
+    docType: 'page',
     schema,
     isDirty: false,
   };

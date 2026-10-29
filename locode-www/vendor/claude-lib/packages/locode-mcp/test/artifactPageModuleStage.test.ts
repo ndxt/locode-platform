@@ -7,8 +7,8 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 import { FileStageRepository } from '../src/fileStageRepository.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
-for (const fileType of ['page', 'mobile', 'react-page'] as const) {
-  test(`${fileType} retains reviewed module in durable native stage and original uncertain commit`, async () => {
+for (const docType of ['page', 'mobile', 'react-page'] as const) {
+  test(`${docType} retains reviewed module in durable native stage and original uncertain commit`, async () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), 'locode-page-module-stage-'));
     const repository = new FileStageRepository(stateDirectory);
     const requests: Array<{ method: string; path: string; body?: Record<string, unknown> }> = [];
@@ -78,13 +78,13 @@ for (const fileType of ['page', 'mobile', 'react-page'] as const) {
       body: { id: 'original-root', component: 'Container', children: [] },
     };
     const artifact: LocodeArtifactInput = {
-      fileType,
+      docType,
       fileId: content.id,
       moduleId: 'reviewed-module',
       name: content.name,
-      path: `Reviewed/Original.${fileType === 'react-page' ? 'page.tsx' : fileType === 'mobile' ? 'mobile.json' : 'page.json'}`,
+      path: `Reviewed/Original.${docType === 'react-page' ? 'page.tsx' : docType === 'mobile' ? 'mobile.json' : 'page.json'}`,
       content,
-      ...(fileType === 'react-page'
+      ...(docType === 'react-page'
         ? {
             source: 'export default function Page() { return <div>Original body</div>; }',
           }

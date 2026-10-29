@@ -461,6 +461,7 @@
     "theLocalSynchronizationBaselineForParameterIsMissingCompareLocalAndRemote": "The local synchronization baseline for “{{value1}}” is missing. Compare local and remote versions before choosing recovery.",
     "parameterIsStillPendingSynchronizationButLocalContentIsUnavailableCheckThe": "“{{value1}}” is still pending synchronization, but local content is unavailable. Check the server draft before restoring it.",
     "theSynchronizationStateForParameterNeedsRecoveryCompareAndChooseAVersion": "The synchronization state for “{{value1}}” needs recovery. Compare and choose a version.",
+    "localDocumentTypeMetadataDamaged": "Local document type information for “{{value1}}” is missing or damaged. Rebuild the workspace from the server; recovery preserves local content and unsynced work first.",
     "parameterHasNoVerifiedRemoteIdentityOrVersionBaselineCompareBeforeChoosing": "“{{value1}}” has no verified remote identity or version baseline. Compare before choosing recovery.",
     "theLocalTreeEntryForParameterIsMissingButSynchronizationIsUnfinished": "The local tree entry for {{value1}} is missing, but synchronization is unfinished. Check the server version before recovery.",
     "unknown": "Unknown",

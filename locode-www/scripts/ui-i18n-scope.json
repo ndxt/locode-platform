@@ -1768,17 +1768,17 @@
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "${commandId} expects targets: { id, fileType }[]",
+      "text": "${commandId} expects targets: { id, docType }[]",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "${fileType} file content must be a string",
+      "text": "${docType} file content must be a string",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "${fileType} file content must be an object",
+      "text": "${docType} file content must be an object",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {
@@ -1948,7 +1948,7 @@
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "fs.createFile expects args: { name, fileType, parentId?, id? }",
+      "text": "fs.createFile expects args: { name, docType, parentId?, id? }",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {
@@ -2248,7 +2248,7 @@
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "tab.openStreamingDocument expects args: { fileId, filePath, fileName, fileType, content }",
+      "text": "tab.openStreamingDocument expects args: { fileId, filePath, fileName, docType, content }",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {

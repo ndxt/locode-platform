@@ -13,7 +13,6 @@ import {
 /** Node info forwarded to the host when a file is opened from the palette. */
 export interface WorkspaceSearchOpenNodeInfo {
   fileId: string;
-  fileType?: string | undefined;
   docType?: string | undefined;
   remoteId?: string | undefined;
 }
@@ -57,9 +56,7 @@ interface SearchResultItem {
 }
 
 function compareFileNodes(left: FSTreeNode, right: FSTreeNode): number {
-  const orderDelta =
-    getExplorerTypeOrder(left.fileType, left.docType) -
-    getExplorerTypeOrder(right.fileType, right.docType);
+  const orderDelta = getExplorerTypeOrder(left.docType) - getExplorerTypeOrder(right.docType);
   return orderDelta || left.name.localeCompare(right.name) || left.id.localeCompare(right.id);
 }
 
@@ -123,7 +120,6 @@ function getOpenNodeInfo(node: FSTreeNode): WorkspaceSearchOpenNodeInfo {
   const remoteId = (node as { remoteId?: unknown }).remoteId;
   return {
     fileId: node.id,
-    ...(node.fileType ? { fileType: node.fileType } : {}),
     ...(node.docType ? { docType: node.docType } : {}),
     ...(typeof remoteId === 'string' && remoteId ? { remoteId } : {}),
   };
@@ -225,9 +221,7 @@ export function WorkspaceSearchPalette({
   const eligibleFiles = React.useMemo(
     () =>
       allFiles.filter(
-        (node) =>
-          filterKey === ALL_FILTER_KEY ||
-          getExplorerKeyForFile(node.fileType, node.docType) === filterKey,
+        (node) => filterKey === ALL_FILTER_KEY || getExplorerKeyForFile(node.docType) === filterKey,
       ),
     [allFiles, filterKey],
   );
@@ -606,7 +600,7 @@ export function WorkspaceSearchPalette({
               </div>
             ) : (
               resultItems.map(({ id, node, match }) => {
-                const FileIcon = getFileIcon(node.fileType, node.docType);
+                const FileIcon = getFileIcon(node.docType);
                 const directoryPath = getDirectoryPath(node).replace(/^\//, '');
                 return (
                   <button
@@ -633,7 +627,7 @@ export function WorkspaceSearchPalette({
                   >
                     <FileIcon
                       size={16}
-                      style={{ color: getFileColor(node.fileType, node.docType), flexShrink: 0 }}
+                      style={{ color: getFileColor(node.docType), flexShrink: 0 }}
                     />
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-2">

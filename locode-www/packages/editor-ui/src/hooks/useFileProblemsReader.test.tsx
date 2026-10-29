@@ -10,7 +10,7 @@ import { useDiagnosticStore } from '../store/diagnosticStore';
 const file: FileTabState = {
   kind: 'file',
   fileId: 'file',
-  fileType: 'page',
+  docType: 'page',
   filePath: '/file.page.json',
   fileName: 'File',
   isDirty: false,
@@ -27,7 +27,7 @@ const issue: FileProblem = {
 function options(provider?: DiagnosticProviderContribution) {
   const provide = vi.fn(() => [issue]);
   const execute = vi.fn();
-  const resolvedProvider = provider ?? { id: 'document', fileTypes: ['page'], provide };
+  const resolvedProvider = provider ?? { id: 'document', docTypes: ['page'], provide };
   useDiagnosticStore
     .getState()
     .replaceFileDiagnostics(
@@ -144,7 +144,7 @@ it('keeps native domain freshness and pending edits when the tab dirty flag has 
       issues: [
         {
           ...issue,
-          origin: { fileId: 'file', unsaved: true, resourceId: 'db', tableName: 'table' },
+          origin: { fileId: 'file', unsaved: true, resourceId: 'tableDesign', tableName: 'table' },
         },
       ],
       details: { bodyStatus: 'complete', artifactStatus: 'unchecked', unsavedTableCount: 1 },
@@ -205,7 +205,7 @@ it('preserves rich native reasons and related identities while resolving an exte
           name: 'External',
           type: 'file' as const,
           path: '/models/external.ontology.json',
-          fileType: 'ontology',
+          docType: 'ontology',
         },
       ],
     },

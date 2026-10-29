@@ -131,7 +131,6 @@ public class OntologyDocumentStore {
             if (!creating) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模型缺少 workspace 登记，请先执行数据迁移");
             // 自动生成明确选择根目录；文件面板创建由其 parentId 决定目录。
             node = JSONObject.of("id", row.getDocId(), "remoteId", row.getDocId(), "type", "file",
-                "fileType", ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getDocType()) ? "ontology" : "document",
                 "docType", row.getDocType(), "name", row.getDocName(), "parentId", null, "createdAt", now.getTime());
         }
         node.put("updatedAt", Math.max(now.getTime(), node.getLongValue("updatedAt") + 1));
@@ -139,7 +138,7 @@ public class OntologyDocumentStore {
         operation.setKind("metadata");
         operation.setNodeId(node.getString("id"));
         operation.setRemoteId(row.getDocId());
-        operation.setFileType(node.getString("fileType"));
+        operation.setDocType(node.getString("docType"));
         operation.setNode(node);
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId(UUID.randomUUID().toString());

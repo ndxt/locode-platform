@@ -22,12 +22,17 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
-The 4.1.0 MCP package is paired with `@locode2/skills@4.1.0` and adds the `locode-requirements`
-Skill for traceable Locode requirement drafting. It fixes the artifact contract
-for existing database `tableDesign` documents: `artifact_diff`, `artifact_validate`,
-`artifact_stage` and `artifact_commit` accept only `fileType: db`, explicit `docType: tableDesign`,
-and a stable existing `fileId`. The `locode` and `locode-db` Skills provide guidance on these contracts.
-Committing saves the design document as a draft and does not publish physical DDL.
+Current source contracts use one semantic `docType` for workspace files, artifact inputs,
+validation and returned identities. For example, table designs use `docType: tableDesign`,
+requirements use `requirement`, plans use `plan`, and APIs/pages/flows use `api`/`page`/`flow`.
+Formats and extensions are derived from this type; callers do not supply a separate `fileType`.
+Existing table designs still require a stable existing `fileId`; committing saves the design
+as a draft and does not publish physical DDL. The `locode` and `locode-db` Skills describe this workflow.
+
+The published 4.1.0 MCP/Skills pair introduced the requirements Skill and database draft-artifact
+contract. Its original inputs and validation evidence are preserved in
+[the dated 4.1.0 checklist](RELEASE_CHECKLIST-4.1.0.md); that historical contract does not describe
+the unpublished source changes above.
 
 The 4.0.0 pair adds bounded file-tree and diff results, guarded database draft saves, explicit
 saved-artifact publication and native resolution of uncertain creates. Workflow layout protection

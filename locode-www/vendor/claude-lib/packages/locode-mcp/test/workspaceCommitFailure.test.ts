@@ -54,7 +54,7 @@ test('wrapped business rejection preserves file/module identity and gives module
             code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
             nodeId: 'node-api',
             remoteId: 'api1',
-            fileType: 'api',
+            docType: 'api',
             currentRevision: '5',
             businessCode: 611,
             cause: {

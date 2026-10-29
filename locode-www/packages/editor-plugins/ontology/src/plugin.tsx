@@ -605,7 +605,7 @@ export function createOntologyStudioPlugin(
           },
           icon: tab === 'fields' ? TableProperties : ShieldCheck,
           order: tab === 'fields' ? 10 : 20,
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           subscribe: store.subscribeBadges,
           badgeCount: ({ file }: BottomPanelTabRenderContext) =>
             tab === 'review' && file?.id ? store.getReviewCount(file.id) : undefined,
@@ -625,7 +625,7 @@ export function createOntologyStudioPlugin(
             );
           },
           icon: SlidersHorizontal,
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           order: 10,
           render: (context) =>
             context.file ? (
@@ -636,7 +636,7 @@ export function createOntologyStudioPlugin(
       canvasRenderers: [
         {
           id: 'ontology-model',
-          fileTypes: ['ontology'],
+          docTypes: ['ontology'],
           render: (context) => (
             <ModelEditor key={`${store.identity}:${context.file.id}`} {...context} store={store} />
           ),

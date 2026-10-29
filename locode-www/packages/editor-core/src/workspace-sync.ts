@@ -1,22 +1,23 @@
-import type { FileContent, FileType, FSNodeMetadata } from './adapters/file-storage';
+import type { FileContent, DocType, FSNodeMetadata } from './adapters/file-storage';
 
-const workspaceSyncedFileTypes = [
+const workspaceSyncedDocTypes = [
   'page',
   'mobile',
   'api',
   'flow',
   'react-page',
-  'md',
-  'db',
+  'requirement',
+  'tableDesign',
   'ontology',
-  'document',
-] as const satisfies readonly FileType[];
+  'ontoCandidate',
+  'plan',
+] as const satisfies readonly DocType[];
 
-export type WorkspaceSyncedFileType = (typeof workspaceSyncedFileTypes)[number];
+export type WorkspaceSyncedDocType = (typeof workspaceSyncedDocTypes)[number];
 
 /** One capability definition for synchronization, comparison and recoverable draft copies. */
-export function isWorkspaceSyncedFileType(fileType: unknown): fileType is WorkspaceSyncedFileType {
-  return workspaceSyncedFileTypes.some((type) => type === fileType);
+export function isWorkspaceSyncedDocType(docType: unknown): docType is WorkspaceSyncedDocType {
+  return workspaceSyncedDocTypes.some((type) => type === docType);
 }
 
 export type WorkspaceFileSyncStatus =
@@ -32,7 +33,7 @@ export type WorkspaceFileSyncStatus =
 export interface WorkspaceFileSyncState {
   /** Remote object cached locally without a workspace directory reference. */
   fileId: string;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   remoteId?: string | undefined;
   status: WorkspaceFileSyncStatus;
   /** Pending directory edits do not change the business draft. Missing on legacy dirty states means content. */
@@ -326,7 +327,7 @@ export interface WorkspaceConflictRecord {
   /** Display metadata only; never load document contents for the conflict list. */
   fileName?: string | undefined;
   filePath?: string | undefined;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   remoteFilePath?: string | undefined;
   /** Remote node involved when a local path is occupied by a different node id. */
   remoteFileId?: string | undefined;
@@ -372,7 +373,7 @@ export interface WorkspaceMetadataAliasArchiveRequest {
   fileId: string;
   remoteFileId: string;
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   /** Compare against the alias's local sync revision. */
   expectedLocalRevision?: number | undefined;
   /** Compare against the canonical file's remote node revision. */
@@ -384,7 +385,7 @@ export interface WorkspaceArchivedAliasMarker {
   fileId: string;
   remoteFileId: string;
   remoteId: string;
-  fileType: FileType;
+  docType: DocType;
   archivedAt: number;
 }
 
@@ -427,7 +428,7 @@ export interface WorkspaceRemoteMetadataApplyOptions {
 export interface WorkspaceSearchQuery {
   kind: 'path' | 'text' | 'regex';
   query: string;
-  fileTypes?: FileType[] | undefined;
+  docTypes?: DocType[] | undefined;
   /** Limit the query to the files visible in the current workspace selection. */
   fileIds?: string[] | undefined;
   /** Read-only working document snapshots; own keys override persisted content, including empty text. */

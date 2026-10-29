@@ -72,7 +72,7 @@ async function fixture() {
       return {
         applicationId: projectId,
         revision: String(revision),
-        items: (options!.body as Array<{ remoteId: string; fileType: string }>).map((item) => {
+        items: (options!.body as Array<{ remoteId: string; docType: string }>).map((item) => {
           const stored = remote.get(item.remoteId)!;
           return {
             ...item,
@@ -92,7 +92,9 @@ async function fixture() {
           throw ontology.commitError;
         // Match the native persisted identity capacity, independently of generation strategy.
         if (
-          ['md', 'db', 'ontology', 'document'].includes(operation.fileType ?? '') &&
+          ['requirement', 'tableDesign', 'ontology', 'document'].includes(
+            operation.docType ?? '',
+          ) &&
           !remote.has(operation.remoteId!) &&
           (typeof operation.draft?.docId !== 'string' ||
             !operation.draft.docId ||
@@ -170,7 +172,7 @@ async function fixture() {
           id: ownerId,
           name: 'Old',
           type: 'file',
-          fileType: 'react-page',
+          docType: 'react-page',
           parentId: null,
           path: '/Old.page.tsx',
           createdAt: 1,
@@ -196,7 +198,7 @@ async function fixture() {
           id: moduleId,
           name: 'View',
           type: 'file',
-          fileType: 'react-page-module',
+          docType: 'react-page-module',
           parentId: rootId,
           path: '/Old.modules/View.tsx',
           createdAt: 1,
@@ -233,7 +235,7 @@ it('restores a selected module working version as one fresh complete React bundl
   const f = await fixture();
   await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, f.moduleId, 'working');
   const restored = (await f.base.listTree(projectId)).find(
-    (node) => node.fileType === 'react-page',
+    (node) => node.docType === 'react-page',
   )!;
   const derived = (await f.base.listTree(projectId)).filter((node) => node.id !== restored.id);
   expect(restored.id).not.toBe(f.ownerId);
@@ -258,7 +260,7 @@ it('restores a selected module working version as one fresh complete React bundl
   await reopened.requestRemotePull(projectId, { fresh: true, fullSnapshot: true });
   for (const node of derived) expect(await f.base.getNode(projectId, node.id)).toBeDefined();
   expect(await reopened.readFile(projectId, restored.id)).toBe('persisted entry');
-  const module = derived.find((node) => node.fileType === 'react-page-module')!;
+  const module = derived.find((node) => node.docType === 'react-page-module')!;
   expect(await reopened.readFile(projectId, module.id)).toBe('');
   expect((await reopened.getSyncDetails(projectId)).fileIssues ?? []).toEqual([]);
   expect(
@@ -298,59 +300,55 @@ it('does not fake a remote bundle from a raw remote source and locally available
 });
 
 it.each([
-  { fileType: 'md' as const, docType: 'requirement', content: '' },
-  { fileType: 'md' as const, docType: 'plan', content: '# Recovery plan' },
-  { fileType: 'db' as const, docType: 'tableDesign', content: { tables: [], relations: [] } },
+  { docType: 'requirement' as const, content: '' },
+  { docType: 'plan' as const, content: '# Recovery plan' },
+  { docType: 'tableDesign' as const, content: { tables: [], relations: [] } },
   {
-    fileType: 'ontology' as const,
-    docType: 'ontology',
+    docType: 'ontology' as const,
     content: {
       entities: [],
       version: {},
       scope: { applicationId: projectId, moduleId: 'ontology-module' },
     },
   },
-])(
-  'restores $docType under the native identity capacity',
-  async ({ fileType, docType, content }) => {
-    const f = await fixture();
-    f.backup.files.push({
-      fileId: 'old-markdown',
-      node: {
-        id: 'old-markdown',
-        name: 'Empty',
-        type: 'file',
-        fileType,
-        docType,
-        parentId: null,
-        path: '/Empty.md',
-        createdAt: 1,
-        updatedAt: 1,
-      },
-      local: content,
-    });
-    await f.saveBackup();
-    await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, 'old-markdown', 'local');
-    const operation = f.commits[0]!.operations[0]!;
-    expect(operation.nodeId).not.toBe('old-markdown');
-    expect(operation).toMatchObject({
-      remoteId: operation.nodeId,
-      draft: {
-        docId: operation.nodeId,
-        docType,
-        docContent: typeof content === 'string' ? content : JSON.stringify(content),
-      },
-      publish: false,
-    });
-    expect(await f.base.getFileSyncState(projectId, operation.nodeId)).toMatchObject({
-      status: 'clean',
-    });
-    expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(content);
-    expect(
-      (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
-    ).toEqual(f.backup);
-  },
-);
+])('restores $docType under the native identity capacity', async ({ docType, content }) => {
+  const f = await fixture();
+  f.backup.files.push({
+    fileId: 'old-markdown',
+    node: {
+      id: 'old-markdown',
+      name: 'Empty',
+      type: 'file',
+
+      docType,
+      parentId: null,
+      path: '/Empty.md',
+      createdAt: 1,
+      updatedAt: 1,
+    },
+    local: content,
+  });
+  await f.saveBackup();
+  await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, 'old-markdown', 'local');
+  const operation = f.commits[0]!.operations[0]!;
+  expect(operation.nodeId).not.toBe('old-markdown');
+  expect(operation).toMatchObject({
+    remoteId: operation.nodeId,
+    draft: {
+      docId: operation.nodeId,
+      docType,
+      docContent: typeof content === 'string' ? content : JSON.stringify(content),
+    },
+    publish: false,
+  });
+  expect(await f.base.getFileSyncState(projectId, operation.nodeId)).toMatchObject({
+    status: 'clean',
+  });
+  expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(content);
+  expect(
+    (await f.base.listSyncRecoveryBackups(projectId)).find((item) => item.id === f.backup.id),
+  ).toEqual(f.backup);
+});
 
 it.each(['backup', 'remote-deletion'] as const)(
   'binds a new API %s copy to one artifact identity without rewriting its source',
@@ -382,7 +380,7 @@ it.each(['backup', 'remote-deletion'] as const)(
       id: oldId,
       name: 'Original API',
       type: 'file' as const,
-      fileType: 'api' as const,
+      docType: 'api' as const,
       parentId: null,
       path: '/Original API.api.json',
       createdAt: 1,
@@ -399,7 +397,7 @@ it.each(['backup', 'remote-deletion'] as const)(
       await f.base.createFile(projectId, null, node.name, 'api', content, { id: oldId });
       await f.base.putFileSyncState(projectId, {
         fileId: oldId,
-        fileType: 'api',
+        docType: 'api',
         remoteId: sourceNativeId,
         remoteNodeRevision: '1',
         remoteContentRevision: '1',
@@ -454,13 +452,26 @@ it.each(['backup', 'remote-deletion'] as const)(
 
 it('uses the shared artifact allocator while retaining an explicit 32-character document identity', async () => {
   const f = await fixture();
-  const allocated = await f.adapter.createFile(projectId, null, 'Allocated', 'md', '# allocated');
+  const allocated = await f.adapter.createFile(
+    projectId,
+    null,
+    'Allocated',
+    'requirement',
+    '# allocated',
+  );
   expect(allocated.id.length).toBeGreaterThan(0);
   expect(allocated.id.length).toBeLessThanOrEqual(32);
   const explicitId = 'a'.repeat(32);
-  const explicit = await f.adapter.createFile(projectId, null, 'Explicit', 'md', '# explicit', {
-    id: explicitId,
-  });
+  const explicit = await f.adapter.createFile(
+    projectId,
+    null,
+    'Explicit',
+    'requirement',
+    '# explicit',
+    {
+      id: explicitId,
+    },
+  );
   await f.adapter.flushPendingChanges(projectId);
   expect(explicit.id).toBe(explicitId);
   expect(await f.base.readFile(projectId, explicitId)).toBe('# explicit');
@@ -505,7 +516,7 @@ it('restores a flow with one root, attrs mirror and native identity while preser
       id: oldId,
       name: source.name,
       type: 'file',
-      fileType: 'flow',
+      docType: 'flow',
       parentId: null,
       path: '/Original flow.flow.json',
       createdAt: 1,
@@ -600,8 +611,8 @@ async function ontologyBackup(
       id: fileId,
       name: 'Requirements model',
       type: 'file',
-      fileType: 'ontology',
-      docType: 'ontology',
+
+      docType: 'ontology' as const,
       parentId: null,
       path: '/Requirements.ontology.json',
       createdAt: 1,
@@ -626,8 +637,8 @@ it.each(['', 'sales'])(
         remoteId: backup.fileId,
         name: 'Existing model',
         type: 'file',
-        fileType: 'ontology',
-        docType: 'ontology',
+
+        docType: 'ontology' as const,
         remoteModuleId: 'ontology-module',
         parentId: null,
         createdAt: 1,
@@ -664,7 +675,10 @@ it('recovers a scope-less group with verified native module ownership without ch
   });
   await f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local');
   const operation = f.commits[0]!.operations[0]!;
-  expect(operation.draft).toMatchObject({ moduleId: 'ontology-module', docType: 'ontology' });
+  expect(operation.draft).toMatchObject({
+    moduleId: 'ontology-module',
+    docType: 'ontology' as const,
+  });
   expect(JSON.parse(String(operation.draft!.docContent))).toEqual(backup.content);
   expect(await f.base.readFile(projectId, operation.nodeId)).toEqual(backup.content);
   expect(
@@ -711,8 +725,8 @@ it('uses native remote metadata to identify an occupied scope-less group from an
       remoteId: backup.fileId,
       name: 'Existing group',
       type: 'file',
-      fileType: 'ontology',
-      docType: 'ontology',
+
+      docType: 'ontology' as const,
       remoteModuleId: 'ontology-module',
       parentId: null,
       createdAt: 1,
@@ -831,7 +845,7 @@ it('reports an applied but unsynchronized ontology copy if the native uniqueness
   await expect(
     f.adapter.restoreSyncRecoveryBackup(projectId, f.backup.id, backup.fileId, 'local'),
   ).rejects.toMatchObject({ code: 'WORKSPACE_RECOVERY_PENDING', applied: true });
-  const restored = (await f.base.listTree(projectId)).find((node) => node.fileType === 'ontology')!;
+  const restored = (await f.base.listTree(projectId)).find((node) => node.docType === 'ontology')!;
   expect(restored.id).not.toBe(backup.fileId);
   expect(await f.base.readFile(projectId, restored.id)).toEqual(backup.content);
   expect(
@@ -841,22 +855,21 @@ it('reports an applied but unsynchronized ontology copy if the native uniqueness
 });
 
 it.each([
-  { fileType: 'md' as const, docType: 'requirement', content: '' },
-  { fileType: 'md' as const, docType: 'plan', content: '# Kept plan' },
-  { fileType: 'db' as const, docType: 'tableDesign', content: { tables: [], relations: [] } },
-  { fileType: 'ontology' as const, docType: 'ontology', content: { entities: [], version: {} } },
+  { docType: 'requirement' as const, content: '' },
+  { docType: 'plan' as const, content: '# Kept plan' },
+  { docType: 'tableDesign' as const, content: { tables: [], relations: [] } },
+  { docType: 'ontology' as const, content: { entities: [], version: {} } },
 ])(
   'keeps a remotely deleted $docType in a new backend-valid document identity',
-  async ({ fileType, docType, content }) => {
+  async ({ docType, content }) => {
     const f = await fixture();
     const oldId = 'retired-document';
-    await f.base.createFile(projectId, null, 'Deleted remotely', fileType, content, {
+    await f.base.createFile(projectId, null, 'Deleted remotely', docType, content, {
       id: oldId,
-      docType,
     });
     await f.base.putFileSyncState(projectId, {
       fileId: oldId,
-      fileType,
+      docType,
       remoteId: oldId,
       remoteNodeRevision: '1',
       remoteContentRevision: '1',

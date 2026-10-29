@@ -255,10 +255,10 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
     private static boolean workspaceFileCompatible(Binding binding, JSONObject source,
                                                     ProjectImportNativeTargetLoader.NativeTarget target,
                                                     Map<TypedKey, Binding> sourceBindings) {
-        String fileType = source.getString("fileType"), remoteId = source.getString("remoteId");
-        if (!"file".equals(source.getString("type")) || fileType == null || fileType.isBlank()
+        String docType = source.getString("docType"), remoteId = source.getString("remoteId");
+        if (!"file".equals(source.getString("type")) || docType == null || docType.isBlank()
                 || remoteId == null || remoteId.isBlank()) return false;
-        String kind = WorkspaceReferences.family(fileType);
+        String kind = WorkspaceReferences.family(docType);
         String field = switch (kind) { case "page" -> "pageId"; case "api" -> "optApiId";
             case "flow" -> "flowCode"; default -> "docId"; };
         Binding artifact = sourceBindings.get(TypedKey.of(kind, JSONObject.of(field, remoteId)));
@@ -266,7 +266,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         if ("NEW".equals(binding.mode())) return true;
         if (!target.existing() || target.definitions().size() != 1) return false;
         JSONObject actual = target.definitions().get(0).body();
-        return "file".equals(actual.getString("type")) && fileType.equals(actual.getString("fileType"))
+        return "file".equals(actual.getString("type")) && docType.equals(actual.getString("docType"))
                 && artifact.target().key().getString(field).equals(actual.getString("remoteId"));
     }
 
@@ -274,7 +274,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         Set<TypedKey> result = new LinkedHashSet<>();
         for (ProjectImportDefinition definition : definitions) {
             if (!"document".equals(definition.sourceKey().kind()) || !"tableDesign".equals(definition.body().getString("docType"))) continue;
-            SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
+            SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.docType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition))
                 if (ProjectSnapshotReferences.requiresFormalMetadataReference(nativeDefinition, reference)) result.add(TypedKey.of(reference.kind(), reference.sourceKey()));
         }
@@ -294,7 +294,7 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
     private static Map<TypedKey, Set<String>> requiredServiceTypes(List<ProjectImportDefinition> definitions) {
         Map<TypedKey, Set<String>> result = new HashMap<>();
         for (ProjectImportDefinition definition : definitions) {
-            SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
+            SnapshotDefinition nativeDefinition = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.docType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeDefinition)) {
                 String type = ProjectSnapshotReferences.requiredServiceType(nativeDefinition, reference);
                 if (type != null) result.computeIfAbsent(TypedKey.of(reference.kind(), reference.sourceKey()), ignored -> new LinkedHashSet<>()).add(type);

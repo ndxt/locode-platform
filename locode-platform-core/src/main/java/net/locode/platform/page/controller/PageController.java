@@ -107,7 +107,7 @@ public class PageController extends ResourceBaseController {
     public PageDraft createPageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
             @RequestParam(required = false) String parentId,
-            @RequestParam String fileType,
+            @RequestParam String docType,
             HttpServletRequest request) {
         String writeExpectedGeneration = ProjectWriteTargetResolver.expectedGeneration(request);
         UserInfo writeUser = SessionDataUtils.assertGetSessionUser(request);
@@ -118,10 +118,10 @@ public class PageController extends ResourceBaseController {
 
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             pageDraft.setLastUpdator(currentUser.getUserCode());
-            if (!List.of("page", "mobile", "react-page").contains(fileType)) {
+            if (!List.of("page", "mobile", "react-page").contains(docType)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "无效的页面文件类型");
             }
-            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", fileType,
+            WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", docType,
                     pageDraft.getPageId(), pageDraft.getPageName(), pageDraft);
             operation.getNode().put("parentId", parentId);
             return (PageDraft) workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(), operation, currentUser);

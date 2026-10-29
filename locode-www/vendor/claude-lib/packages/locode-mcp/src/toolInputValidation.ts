@@ -17,7 +17,7 @@ const definitions = new Map(
 
 export interface LocodeArtifactInputDiagnostic {
   artifactIndex: number;
-  fileType: string | null;
+  docType: string | null;
   contentPresent: boolean;
   contentType: string;
   contentBytes: number | null;
@@ -167,9 +167,9 @@ function summarizeArtifactInput(
   if (canHash && contentBytes !== null) hashBudget.remaining -= contentBytes;
   return {
     artifactIndex,
-    fileType:
-      typeof record?.fileType === 'string'
-        ? sanitizeLocodeMcpMessage(record.fileType).slice(0, 64)
+    docType:
+      typeof record?.docType === 'string'
+        ? sanitizeLocodeMcpMessage(record.docType).slice(0, 64)
         : null,
     contentPresent,
     contentType: contentPresent ? describeValueType(content) : 'missing',

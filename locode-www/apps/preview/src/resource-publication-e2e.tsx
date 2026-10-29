@@ -20,10 +20,10 @@ import {
 import type { WorkspaceFileSyncState } from '@shenbi/editor-core';
 
 const nodes = [
-  { id: 'local-pc', remoteId: 'remote-pc', name: '业务助手', fileType: 'page' },
-  { id: 'local-mobile', remoteId: 'remote-mobile', name: '移动工作台', fileType: 'mobile' },
-  { id: 'local-react', remoteId: 'remote-react', name: 'React 看板', fileType: 'react-page' },
-  { id: 'local-api', remoteId: 'remote-api', name: '出库申请查询', fileType: 'api' },
+  { id: 'local-pc', remoteId: 'remote-pc', name: '业务助手', docType: 'page' },
+  { id: 'local-mobile', remoteId: 'remote-mobile', name: '移动工作台', docType: 'mobile' },
+  { id: 'local-react', remoteId: 'remote-react', name: 'React 看板', docType: 'react-page' },
+  { id: 'local-api', remoteId: 'remote-api', name: '出库申请查询', docType: 'api' },
 ];
 
 function Fixture() {

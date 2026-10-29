@@ -40,7 +40,7 @@ interface LocodePageDraft {
   page?: unknown;
   structure?: unknown;
   surface?: unknown;
-  fileType?: unknown;
+  docType?: unknown;
   pageType?: unknown;
   type?: unknown;
 }
@@ -87,7 +87,7 @@ function parseOptionalJsonObject(value: unknown): Record<string, unknown> | unde
 }
 
 function readPageSurface(record: Record<string, unknown>): PageSurface | undefined {
-  const value = firstString(record, ['surface', 'fileType', 'pageType', 'type']);
+  const value = firstString(record, ['surface', 'docType', 'pageType', 'type']);
   if (value === 'mobile') {
     return 'mobile';
   }

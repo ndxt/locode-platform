@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/schema';
 import { buildWorkflowApprovalFragment, type WorkflowApprovalFragmentInput } from '@shenbi/schema';
 import type {
   LocodeFlowModuleContextUpdateInput,
@@ -858,7 +859,9 @@ async function executeLocodeArtifactToolInternal(
       await service.readFile({
         ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
         ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
-        ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+        ...(isArtifactType(parsed.docType) || parsed.docType === 'ontology'
+          ? { docType: parsed.docType }
+          : {}),
       }),
     );
   }
@@ -867,7 +870,9 @@ async function executeLocodeArtifactToolInternal(
     const page = contextPage(parsed);
     return await service.searchFiles({
       ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
-      ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
+      ...(isArtifactType(parsed.docType) || parsed.docType === 'ontology'
+        ? { docType: parsed.docType }
+        : {}),
       ...(typeof parsed.moduleId === 'string' ? { moduleId: parsed.moduleId } : {}),
       ...page,
     });
@@ -1137,38 +1142,34 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
         `artifacts[${artifactIndex}] must be an object; no artifact may be discarded.`,
       );
     }
-    if (!isArtifactType(artifact.fileType)) {
+    if (!isArtifactType(artifact.docType)) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, md, or react-page.`,
+        `artifacts[${artifactIndex}].docType must be page, mobile, api, flow, requirement, plan, tableDesign, ontoCandidate, or react-page.`,
       );
     }
-    if (artifact.fileType === 'react-page') {
+    if (
+      isRecord(artifact.content) &&
+      artifact.content.type === 'database-er-module-table-design' &&
+      artifact.docType !== 'tableDesign'
+    ) {
+      throw new LocodeArtifactsRequiredError(
+        `artifacts[${artifactIndex}].docType must be tableDesign for table design JSON.`,
+      );
+    }
+    if (artifact.docType === 'react-page') {
       if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
         throw new LocodeArtifactsRequiredError(
           `artifacts[${artifactIndex}].source must be a non-empty string for react-page.`,
         );
       }
-    } else if (artifact.fileType === 'md') {
+    } else if (isMarkdownDocType(artifact.docType)) {
       if (typeof artifact.source !== 'string') {
         throw new LocodeArtifactsRequiredError(
-          `artifacts[${artifactIndex}].source must be a string for md.`,
+          `artifacts[${artifactIndex}].source must be a string for a Markdown document.`,
         );
       }
-      if (
-        artifact.docType !== undefined &&
-        artifact.docType !== 'plan' &&
-        artifact.docType !== 'requirement'
-      ) {
-        throw new LocodeArtifactsRequiredError(
-          `artifacts[${artifactIndex}].docType must be plan or requirement for md.`,
-        );
-      }
-    } else if (artifact.fileType === 'db' && artifact.docType !== 'tableDesign') {
-      throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].docType must be tableDesign for db.`,
-      );
     } else if (
-      artifact.fileType === 'db' &&
+      artifact.docType === 'tableDesign' &&
       artifact.fileId !== undefined &&
       (typeof artifact.fileId !== 'string' || artifact.fileId.trim().length === 0)
     ) {
@@ -1177,11 +1178,11 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       );
     } else if (!isRecord(artifact.content)) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].content must be an object for ${artifact.fileType}.`,
+        `artifacts[${artifactIndex}].content must be an object for ${artifact.docType}.`,
       );
     }
     return {
-      fileType: artifact.fileType,
+      docType: artifact.docType,
       ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
       ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
       ...(isRecord(artifact.modules)
@@ -1197,10 +1198,6 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
       ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
-      ...((artifact.fileType === 'md' || artifact.fileType === 'db') &&
-      typeof artifact.docType === 'string'
-        ? { docType: artifact.docType }
-        : {}),
       ...(typeof artifact.deviationReason === 'string'
         ? { deviationReason: artifact.deviationReason }
         : {}),
@@ -1285,14 +1282,16 @@ function readSeedTables(value: unknown): Array<{
   }));
 }
 
-function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'] {
+function isArtifactType(value: unknown): value is LocodeArtifactInput['docType'] {
   return (
     value === 'page' ||
     value === 'mobile' ||
     value === 'api' ||
     value === 'flow' ||
-    value === 'md' ||
-    value === 'db' ||
+    value === 'requirement' ||
+    value === 'plan' ||
+    value === 'tableDesign' ||
+    value === 'ontoCandidate' ||
     value === 'react-page'
   );
 }

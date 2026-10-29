@@ -245,7 +245,7 @@ export function VersionImportBindings({
           (object) =>
             versionRecord(object.objectKey).portableKey === row.source.portableKey &&
             versionRows(object.definitions ?? []).some(
-              (definition) => definition.fileType === 'tableDesign',
+              (definition) => definition.docType === 'tableDesign',
             ),
         )
       ) &&

@@ -7,7 +7,7 @@ describe('createFlowManagementPlugin', () => {
 
     expect(plugin.contributes?.activityBarItems).toBeUndefined();
     expect(plugin.contributes?.primaryPanels).toBeUndefined();
-    expect(plugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes)).toEqual([
+    expect(plugin.contributes?.canvasRenderers?.map((renderer) => renderer.docTypes)).toEqual([
       ['flow'],
     ]);
     expect(plugin.contributes?.workbenchViews?.map((view) => view.id)).toEqual([

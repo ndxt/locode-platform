@@ -14,7 +14,7 @@ function fixture(
   let published = false;
   const status = () => ({
     pageId: fileId,
-    fileType: 'page',
+    docType: 'page',
     status: published ? 'published' : 'unpublished',
     hasPublishedVersion: published,
     draftDigest: digest,
@@ -105,7 +105,7 @@ function response(data: unknown): Response {
 
 test('saved page preview reports the current definition without scanning reference targets', async () => {
   const f = fixture();
-  const result = await f.service.publishArtifact({ fileId, fileType: 'page' });
+  const result = await f.service.publishArtifact({ fileId, docType: 'page' });
   assert.equal(result.ok, true);
   assert.equal(result.validation?.ok, true);
   assert.equal(result.writeAttempted, false);
@@ -113,7 +113,7 @@ test('saved page preview reports the current definition without scanning referen
   assert.deepEqual(result.validation?.issues, []);
   assert.deepEqual(result.nextAction, {
     kind: 'confirm_publish',
-    input: { fileId, fileType: 'page', confirmPublish: true, expectedDraftDigest: digest },
+    input: { fileId, docType: 'page', confirmPublish: true, expectedDraftDigest: digest },
   });
   assert.equal(
     f.calls.some((call) => call.path === '/dde/info/draft/saved-api'),
@@ -130,7 +130,7 @@ test('confirmed saved page preserves one frozen publication and independent stat
   const f = fixture();
   const result = await f.service.publishArtifact({
     fileId,
-    fileType: 'page',
+    docType: 'page',
     confirmPublish: true,
     expectedDraftDigest: digest,
   });
@@ -152,7 +152,7 @@ for (const reference of ['missing', 'forbidden', 'transport', 'other-application
     const f = fixture(reference);
     const result = await f.service.publishArtifact({
       fileId,
-      fileType: 'page',
+      docType: 'page',
       confirmPublish: true,
       expectedDraftDigest: digest,
     });
@@ -173,7 +173,7 @@ test('publication does not query Gateway methods as an indirect definition gate'
   const f = fixture('saved', { gatewayMethod: 'P' });
   const result = await f.service.publishArtifact({
     fileId,
-    fileType: 'page',
+    docType: 'page',
     confirmPublish: true,
     expectedDraftDigest: digest,
   });
@@ -190,7 +190,7 @@ test('saved publication rejects unavailable workspace context before any write',
   await assert.rejects(
     f.service.publishArtifact({
       fileId,
-      fileType: 'page',
+      docType: 'page',
       confirmPublish: true,
       expectedDraftDigest: digest,
     }),

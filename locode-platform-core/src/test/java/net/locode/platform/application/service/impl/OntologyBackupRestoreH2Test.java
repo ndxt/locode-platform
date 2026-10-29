@@ -287,9 +287,9 @@ class OntologyBackupRestoreH2Test {
             operation.setKind("upsert");
             operation.setNodeId(id);
             operation.setRemoteId(id);
-            operation.setFileType("ontology");
+            operation.setDocType("ontology");
             operation.setPublish(false);
-            operation.setNode(JSONObject.of("id", id, "remoteId", id, "type", "file", "fileType", "ontology",
+            operation.setNode(JSONObject.of("id", id, "remoteId", id, "type", "file", "docType", "ontology",
                     "docType", "ontology", "name", name, "parentId", null, "createdAt", 1, "updatedAt", 1));
             operation.setDraft(JSONObject.of("docId", id, "applicationId", "app", "moduleId", "module",
                     "docType", "ontology", "docName", name, "docContent", content.toJSONString()));

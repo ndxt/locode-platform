@@ -74,7 +74,7 @@ development rather than generating an unnecessary duplicate.
 In embedded ShenBi, use the visible workspace `Write`/`Read` tools to save Markdown. New `.md`
 files synchronize automatically, default to `docType:"requirement"` and receive a host-allocated
 storage ID. After synchronization, discover `mcp__locode_file__read` by exact `ToolSearch` `names`
-and call it with `{path:"<workspace-relative path>",fileType:"md"}`. Compare its complete backend
+and call it with `{path:"<workspace-relative path>",docType:"requirement"}`. Compare its complete backend
 `source` with the intended text and retain the returned identity/type. Local Read or a save receipt
 alone does not establish backend persistence. A matching synchronized document needs no extra
 artifact stage/commit. Before editing an existing file, read its complete workspace contents in
@@ -82,7 +82,7 @@ the current run; remote readback does not satisfy the `Edit` read guard.
 
 External MCP clients save Markdown through `mcp__locode_artifact__validate` →
 `mcp__locode_artifact__diff` → `mcp__locode_artifact__stage` → `mcp__locode_artifact__commit`, using
-their advertised `artifacts` envelope with complete `source`, `fileType:"md"`, path and stable
+their advertised `artifacts` envelope with complete `source`, `docType:"requirement"`, path and stable
 storage ID. Read back the complete backend source. Embedded artifact operations instead use
 `paths`; follow `skill://locode/references/durable-task-workflow.md` when one is needed. Preserve
 existing IDs and document types in either route.

@@ -1,5 +1,5 @@
 import { shellText, shellError } from './i18n';
-import type { FileType } from '@shenbi/editor-core';
+import type { DocType } from '@shenbi/editor-core';
 import { compactDraftDigests } from './draft-digest';
 
 const DB_NAME = 'locode-draft-links';
@@ -16,7 +16,7 @@ export type LocodeDraftVisibility = 'workspace' | 'recovery';
 export interface LocodeDraftLink {
   projectId: string;
   fileId: string;
-  fileType: FileType;
+  docType: DocType;
   remoteId: string;
   remoteExists?: boolean | undefined;
   syncStatus: LocodeDraftSyncStatus;
@@ -32,7 +32,7 @@ export interface LocodeDraftLink {
 
 export type LocodeDraftLinkMetadata = Pick<
   LocodeDraftLink,
-  'projectId' | 'fileId' | 'fileType' | 'remoteId' | 'remoteExists' | 'syncStatus' | 'visibility'
+  'projectId' | 'fileId' | 'docType' | 'remoteId' | 'remoteExists' | 'syncStatus' | 'visibility'
 >;
 
 function metadata(link: StoredLocodeDraftLink) {
@@ -41,7 +41,7 @@ function metadata(link: StoredLocodeDraftLink) {
     projectId: link.projectId,
     logicalProjectId: link.logicalProjectId,
     fileId: link.fileId,
-    fileType: link.fileType,
+    docType: link.docType,
     remoteId: link.remoteId,
     remoteExists: link.remoteExists,
     syncStatus: link.syncStatus,
@@ -227,7 +227,7 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
   return {
     projectId: link.logicalProjectId ?? link.projectId,
     fileId: link.fileId,
-    fileType: link.fileType,
+    docType: link.docType,
     remoteId: link.remoteId,
     ...(typeof link.remoteExists === 'boolean' ? { remoteExists: link.remoteExists } : {}),
     syncStatus: link.syncStatus,
@@ -351,7 +351,7 @@ export async function listLocodeDraftLinkMetadata(
         request.result.map((link) => ({
           projectId: link.logicalProjectId ?? link.projectId,
           fileId: link.fileId,
-          fileType: link.fileType,
+          docType: link.docType,
           remoteId: link.remoteId,
           remoteExists: link.remoteExists,
           syncStatus: link.syncStatus,

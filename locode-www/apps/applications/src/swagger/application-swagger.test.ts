@@ -41,7 +41,7 @@ function fileTree(ids: string[]) {
         id: `local-${id}`,
         remoteId: id,
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: id,
         parentId: 'folder',
       })),

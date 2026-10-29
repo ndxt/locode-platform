@@ -107,7 +107,7 @@ test('schema-valid generated graph requires completed commit and an independent 
     fileId: generated.id,
     kind: 'api' as const,
     generated,
-    commit: { status: 'completed', committed: [{ fileId: generated.id, fileType: 'api' }] },
+    commit: { status: 'completed', committed: [{ fileId: generated.id, docType: 'api' }] },
     readback: { fileId: generated.id, content: structuredClone(generated) },
   };
   assert.equal(assessSavedArtifact(evidence).status, 'passed');

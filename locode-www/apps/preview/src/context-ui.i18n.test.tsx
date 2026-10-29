@@ -63,7 +63,7 @@ it('keeps an active drag target and its label getter while switching language', 
 it('updates a retained local reference error without rescanning or changing the file title', async () => {
   const readFile = vi.fn(async () => 'invalid authored source');
   const error = await collectPageReferences({
-    tree: [{ id: 'page', name: '用户页面', type: 'file', fileType: 'page', path: '/page' }],
+    tree: [{ id: 'page', name: '用户页面', type: 'file', docType: 'page', path: '/page' }],
     targetFileId: 'page',
     readFile,
   }).catch((reason: unknown) => reason);

@@ -31,7 +31,7 @@ describe('targeted remote-copy reconciliation', () => {
       id: unrelatedId,
       remoteId: unrelatedId,
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       apiTaskType: 'G',
       name: 'Legacy API',
       parentId: null,
@@ -45,7 +45,7 @@ describe('targeted remote-copy reconciliation', () => {
       id: targetId,
       remoteId: targetId,
       type: 'file',
-      fileType: 'md',
+
       docType: 'requirement',
       name: 'B15 requirements',
       parentId: null,
@@ -88,8 +88,8 @@ describe('targeted remote-copy reconciliation', () => {
         };
       }
       if (path.endsWith('/contents:batch')) {
-        const items = options?.body as Array<{ remoteId: string; fileType: string }>;
-        if (items.some((item) => item.remoteId !== targetId || item.fileType !== 'md'))
+        const items = options?.body as Array<{ remoteId: string; docType: string }>;
+        if (items.some((item) => item.remoteId !== targetId || item.docType !== 'requirement'))
           throw new Error('Unselected remote content must not be read.');
         return {
           applicationId: projectId,
@@ -124,13 +124,12 @@ describe('targeted remote-copy reconciliation', () => {
       await adapter.flushPendingChanges(projectId);
       vi.clearAllTimers();
 
-      await baseVfs.createFile(projectId, null, 'B15 requirements', 'md', source, {
+      await baseVfs.createFile(projectId, null, 'B15 requirements', 'requirement', source, {
         id: targetId,
-        docType: 'requirement',
       });
       await baseVfs.putFileSyncState(projectId, {
         fileId: targetId,
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: targetId,
         status: 'pending',
         localRevision: 1,
@@ -147,7 +146,7 @@ describe('targeted remote-copy reconciliation', () => {
             kind: 'upsert',
             nodeId: targetId,
             remoteId: targetId,
-            fileType: 'md',
+            docType: 'requirement',
             node: target,
             draft: {
               docId: targetId,
@@ -200,7 +199,7 @@ describe('targeted remote-copy reconciliation', () => {
         request.mock.calls
           .filter(([path]) => path.endsWith('/contents:batch'))
           .map(([, options]) => options?.body),
-      ).toEqual([[{ remoteId: targetId, fileType: 'md', contentRevision: '2' }]]);
+      ).toEqual([[{ remoteId: targetId, docType: 'requirement', contentRevision: '2' }]]);
       expect(await baseVfs.getFileSyncState(projectId, targetId)).toMatchObject({
         status: 'clean',
         remoteContentRevision: '2',

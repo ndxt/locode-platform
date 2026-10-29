@@ -189,7 +189,7 @@ public class ProjectRestoreApplyManagerImpl implements ProjectRestoreApplyManage
         if (body == null) throw blocked("PROTECTION_CONTENT_CHANGED", value.sourceKey());
         // Read the full actual native row instead of the portable proof's lossy JSON rendering.
         // This retains null columns and nested null members while the original fingerprints stay intact.
-        return new ProjectImportDefinition(value.sourceKey(), value.state(), value.version(), value.scope(), value.fileType(),
+        return new ProjectImportDefinition(value.sourceKey(), value.state(), value.version(), value.scope(), value.docType(),
                 new String(ProjectArchiveSupport.canonicalBytes(body), StandardCharsets.UTF_8));
     }
     private static Map<TypedKey, List<ProjectImportDefinition>> group(List<ProjectImportDefinition> definitions) {

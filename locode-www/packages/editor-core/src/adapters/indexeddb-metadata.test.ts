@@ -28,10 +28,10 @@ async function seed(count: number) {
     'readwrite',
   );
   transaction.objectStore('fs_nodes').put({
-    id: 'db',
+    id: 'tableDesign',
     name: 'resource',
     type: 'file',
-    fileType: 'db',
+    docType: 'tableDesign',
     parentId: null,
     path: '/resource.db.json',
     createdAt: 1,
@@ -39,12 +39,12 @@ async function seed(count: number) {
   });
   transaction
     .objectStore('fs_content')
-    .put({ fileId: 'db', content: { name: '展示名称', data: 'x'.repeat(65536) } });
+    .put({ fileId: 'tableDesign', content: { name: '展示名称', data: 'x'.repeat(65536) } });
   transaction.objectStore('fs_nodes').put({
     id: 'legacy-api',
     name: 'Legacy API',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/legacy.api.json',
     createdAt: 1,
@@ -58,7 +58,7 @@ async function seed(count: number) {
       id: `op-${String(i).padStart(4, '0')}`,
       projectId: 'metadata',
       transactionId: String(i),
-      aggregateIds: ['db'],
+      aggregateIds: ['tableDesign'],
       localRevisions: { db: 1 },
       state: 'pending',
       attempts: 0,
@@ -70,7 +70,7 @@ async function seed(count: number) {
   transaction.objectStore('fs_conflicts').put({
     id: 'conflict',
     projectId: 'metadata',
-    fileId: 'db',
+    fileId: 'tableDesign',
     operationId: 'op-0000',
     reason: 'conflict',
     createdAt: 0,
@@ -105,7 +105,13 @@ describe('derived workspace metadata', () => {
       graph: { id: 'design', name: '画布名称', tables: [], relations: [] },
       tables: [],
     };
-    const file = await adapter.createFile('table-design-names', null, '独立表结构', 'db', body);
+    const file = await adapter.createFile(
+      'table-design-names',
+      null,
+      '独立表结构',
+      'tableDesign',
+      body,
+    );
     expect(file.name).toBe('独立表结构');
     expect(file.displayName).toBeUndefined();
     await adapter.rename('table-design-names', file.id, '我的表结构');
@@ -167,7 +173,7 @@ describe('derived workspace metadata', () => {
       const conflicts = await adapter.listWorkspaceConflictMetadata('metadata');
       expect(conflicts[0]).not.toHaveProperty('local');
       expect(conflicts[0]).not.toHaveProperty('remote');
-      expect((await adapter.getNode('metadata', 'db'))?.displayName).toBe('展示名称');
+      expect((await adapter.getNode('metadata', 'tableDesign'))?.displayName).toBe('展示名称');
       expect((await adapter.getNode('metadata', 'legacy-api'))?.apiTaskType).toBe('M');
       const row = (await adapter.getOutboxRecord('metadata', 'op-0000'))!;
       await adapter.putOutboxRecord('metadata', { ...row, state: 'failed' });
@@ -176,8 +182,8 @@ describe('derived workspace metadata', () => {
       await adapter.deleteWorkspaceConflict('metadata', 'conflict');
       expect(await adapter.listOutboxMetadata('metadata')).toHaveLength(count - 1);
       expect(await adapter.listWorkspaceConflictMetadata('metadata')).toEqual([]);
-      await adapter.writeFile('metadata', 'db', { resourceName: '新名称' });
-      expect((await adapter.getNode('metadata', 'db'))?.displayName).toBe('新名称');
+      await adapter.writeFile('metadata', 'tableDesign', { resourceName: '新名称' });
+      expect((await adapter.getNode('metadata', 'tableDesign'))?.displayName).toBe('新名称');
       adapter.dispose();
       const get = IDBObjectStore.prototype.get;
       vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
@@ -188,7 +194,9 @@ describe('derived workspace metadata', () => {
         return get.call(this, key);
       });
       const warm = new IndexedDBFileSystemAdapter();
-      expect((await warm.listTree('metadata'))[0]?.displayName).toBe('新名称');
+      expect(
+        (await warm.listTree('metadata')).find((node) => node.id === 'tableDesign')?.displayName,
+      ).toBe('新名称');
       warm.dispose();
     },
   );
@@ -200,7 +208,7 @@ describe('derived workspace metadata', () => {
     await other.initialize('metadata');
     expect(await owner.listOutboxMetadata('metadata')).toHaveLength(120);
     expect(await owner.listWorkspaceConflictMetadata('metadata')).toHaveLength(1);
-    expect((await owner.getNode('metadata', 'db'))?.displayName).toBe('展示名称');
+    expect((await owner.getNode('metadata', 'tableDesign'))?.displayName).toBe('展示名称');
     expect(await other.listOutboxMetadata('metadata')).toEqual([]);
     expect(await other.listTree('metadata')).toEqual([]);
     owner.dispose();

@@ -5,7 +5,7 @@ description: Creates, reviews, converts, and validates Locode mobile PageSchema 
 
 # Locode Mobile
 
-Generate `.mobile.json` / `fileType: "mobile"` with `surface: "mobile"`. Share PageSchema,
+Generate `.mobile.json` / `docType: "mobile"` with `surface: "mobile"`. Share PageSchema,
 ContextValueSchema and ActionChains with `locode-page`; use Ant Design Mobile contracts only.
 Preserve existing document ids and page metadata; allocate new ids using
 `skill://locode/references/artifact-identity.md`.

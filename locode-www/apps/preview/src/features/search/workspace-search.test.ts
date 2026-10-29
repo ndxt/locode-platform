@@ -7,7 +7,7 @@ import {
 } from './workspace-search';
 
 function file(id: string): FSTreeNode {
-  return { id, name: id, path: `/${id}.md`, type: 'file', fileType: 'md' };
+  return { id, name: id, path: `/${id}.md`, type: 'file', docType: 'requirement' };
 }
 
 function fixture(result: WorkspaceSearchResult = { matches: [], complete: true }) {
@@ -230,7 +230,7 @@ function workingContentFixture(): PreviewSearchWorkingContentOptions & {
       fileId: 'page-a',
       fileName: 'page-a',
       filePath: '/page-a.page.json',
-      fileType: 'page',
+      docType: 'page',
       isDirty: true,
       loadState: 'ready',
     },
@@ -259,9 +259,9 @@ describe('getPreviewSearchWorkingContent', () => {
 
   it.each(['page', 'mobile'] as const)(
     'reads current %s schema before the renderer or session',
-    (fileType) => {
+    (docType) => {
       const test = workingContentFixture();
-      test.tab.fileType = fileType;
+      test.tab.docType = docType;
       expect(getPreviewSearchWorkingContent(test)).toEqual({
         id: 'page-a',
         body: ['current unsaved page'],
@@ -281,7 +281,7 @@ describe('getPreviewSearchWorkingContent', () => {
 
   it('reads the current renderer working body before its older session mirror', () => {
     const test = workingContentFixture();
-    test.tab.fileType = 'api';
+    test.tab.docType = 'api';
     expect(getPreviewSearchWorkingContent(test)).toEqual({ marker: 'current renderer body' });
     expect(test.getPageSchema).not.toHaveBeenCalled();
     expect(test.getSessionContent).not.toHaveBeenCalled();
@@ -289,7 +289,7 @@ describe('getPreviewSearchWorkingContent', () => {
 
   it('uses the session when the current renderer belongs to another file', () => {
     const test = workingContentFixture();
-    test.tab.fileType = 'flow';
+    test.tab.docType = 'flow';
     test.renderer!.fileId = 'other-flow';
     expect(getPreviewSearchWorkingContent(test)).toEqual({ marker: 'session body' });
     expect(test.renderer!.getWorkingDocument).not.toHaveBeenCalled();
@@ -298,7 +298,7 @@ describe('getPreviewSearchWorkingContent', () => {
 
   it('falls back to the session when the current renderer has not registered its working getter', () => {
     const test = workingContentFixture();
-    test.tab.fileType = 'ontology';
+    test.tab.docType = 'ontology';
     test.renderer!.getWorkingDocument = vi.fn(() => {
       throw new Error('Working document getter is not registered');
     });
@@ -308,7 +308,7 @@ describe('getPreviewSearchWorkingContent', () => {
 
   it('preserves an empty string in the session and returns undefined for a file not yet opened', () => {
     const test = workingContentFixture();
-    test.tab.fileType = 'md';
+    test.tab.docType = 'requirement';
     test.renderer = null;
     test.getSessionContent = vi.fn(() => '');
     expect(getPreviewSearchWorkingContent(test)).toBe('');

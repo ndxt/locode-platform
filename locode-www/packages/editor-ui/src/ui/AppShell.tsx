@@ -33,11 +33,11 @@ import {
 import {
   isFileTabState,
   isFileTabUnavailable,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
   isWorkbenchTabState,
   type FileContent,
   type FileTabState,
-  type FileType,
+  type DocType,
   type FSTreeNode,
   type WorkspaceTextSearchResult,
   type TabState,
@@ -149,16 +149,17 @@ import {
 } from './workbench-mode';
 import type { AuxiliaryPanelContribution } from '@shenbi/editor-plugin-api';
 
-const TOOLBAR_FILE_TYPES = new Set<FileType>([
+const TOOLBAR_DOC_TYPES = new Set<DocType>([
   'page',
   'mobile',
   'api',
   'flow',
-  'db',
-  'md',
+  'tableDesign',
+  'requirement',
+  'plan',
   'react-page',
 ]);
-const IMAGE_EXPORT_FILE_TYPES = new Set<FileType>(['page', 'mobile', 'api', 'flow', 'db']);
+const IMAGE_EXPORT_DOC_TYPES = new Set<DocType>(['page', 'mobile', 'api', 'flow', 'tableDesign']);
 const ADMIN_HIDDEN_AUXILIARY_PANEL_IDS = new Set(['locode-ai-agents']);
 
 export function resolveVisibleAuxiliaryPanels(
@@ -173,8 +174,8 @@ export function resolveVisibleAuxiliaryPanels(
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
 }
 
-export function isRuntimePreviewableFileType(fileType: FileType | undefined): boolean {
-  return Boolean(fileType && (isPageSchemaFileType(fileType) || fileType === 'react-page'));
+export function isRuntimePreviewableDocType(docType: DocType | undefined): boolean {
+  return Boolean(docType && (isPageSchemaDocType(docType) || docType === 'react-page'));
 }
 
 interface AppShellProps {
@@ -656,12 +657,12 @@ function resolvePanelActivityItem(
 }
 
 function resolveFileTabActivityPanel(
-  fileType: string | undefined,
+  docType: string | undefined,
   items: ActivityBarItemContribution[],
   panels: PrimaryPanelContribution[],
 ): { activityItem: ActivityBarItemContribution; panelId: string } | undefined {
-  const relatedActivityItem = fileType
-    ? items.find((item) => item.relatedFileTypes?.includes(fileType))
+  const relatedActivityItem = docType
+    ? items.find((item) => item.relatedDocTypes?.includes(docType))
     : undefined;
   const relatedPanelId = relatedActivityItem
     ? resolveActivityItemPanelId(relatedActivityItem, panels)
@@ -805,7 +806,7 @@ function resolveCanvasRenderer(
     return undefined;
   }
   return renderers.find((renderer) => {
-    if (!renderer.fileTypes.includes(context.file.type!)) {
+    if (!renderer.docTypes.includes(context.file.type!)) {
       return false;
     }
     return renderer.matches ? renderer.matches(context) : true;
@@ -1333,9 +1334,9 @@ export function AppShell({
   );
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = !fileUnavailable && isPageSchemaFileType(activeFileTab?.fileType);
+  const isPageSurfaceActive = !fileUnavailable && isPageSchemaDocType(activeFileTab?.docType);
   const isRuntimePreviewableActive =
-    !fileUnavailable && isRuntimePreviewableFileType(activeFileTab?.fileType);
+    !fileUnavailable && isRuntimePreviewableDocType(activeFileTab?.docType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive || fileUnavailable;
   const canOpenComponentQuickInsert = Boolean(
@@ -1485,7 +1486,7 @@ export function AppShell({
   const isWorkflowInstanceWorkbench = activeWorkbenchTab?.viewId === 'workflow.instance';
   const canExportActiveCanvasImage = React.useMemo(() => {
     if (activeFileTab) {
-      return IMAGE_EXPORT_FILE_TYPES.has(activeFileTab.fileType);
+      return IMAGE_EXPORT_DOC_TYPES.has(activeFileTab.docType);
     }
     return isWorkflowInstanceWorkbench;
   }, [activeFileTab, isWorkflowInstanceWorkbench]);
@@ -1517,7 +1518,7 @@ export function AppShell({
       return {
         id: activeFileTab.fileId,
         name: activeFileTab.fileName,
-        type: activeFileTab.fileType,
+        type: activeFileTab.docType,
         path: activeFileTab.filePath,
         isWorkbench: false,
       };
@@ -1537,7 +1538,7 @@ export function AppShell({
       return true;
     }
     if (activeFileTab) {
-      return TOOLBAR_FILE_TYPES.has(activeFileTab.fileType);
+      return TOOLBAR_DOC_TYPES.has(activeFileTab.docType);
     }
     return activeWorkbenchView?.showWorkbenchToolbar === true;
   }, [activeFileTab, activeWorkbenchView?.showWorkbenchToolbar, isTabWorkspace]);
@@ -1608,7 +1609,7 @@ export function AppShell({
     }
     return {
       id: activeFileTab.fileId,
-      type: activeFileTab.fileType,
+      type: activeFileTab.docType,
       ...(activeFileTab.fileName ? { name: activeFileTab.fileName } : {}),
       ...(activeFileTab.filePath ? { path: activeFileTab.filePath } : {}),
     };
@@ -1616,7 +1617,7 @@ export function AppShell({
     activeFileTab?.fileId,
     activeFileTab?.fileName,
     activeFileTab?.filePath,
-    activeFileTab?.fileType,
+    activeFileTab?.docType,
     fileUnavailable,
   ]);
   const inspectorActiveFile = React.useMemo<InspectorTabRenderContext['file']>(() => {
@@ -1633,15 +1634,15 @@ export function AppShell({
   }, [activeDiagnosticFile, isTabWorkspace, schemaName]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
     if (fileUnavailable) return null;
-    if (activeFileTab?.fileType) {
-      const matchContent = isPageSchemaFileType(activeFileTab.fileType)
+    if (activeFileTab?.docType) {
+      const matchContent = isPageSchemaDocType(activeFileTab.docType)
         ? undefined
         : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
       return {
         file: {
           id: activeFileTab.fileId,
           ...(activeFileTab.fileName ? { name: activeFileTab.fileName } : {}),
-          type: activeFileTab.fileType,
+          type: activeFileTab.docType,
           ...(activeFileTab.filePath ? { path: activeFileTab.filePath } : {}),
         },
         ...(matchContent ? { content: matchContent } : {}),
@@ -1662,7 +1663,7 @@ export function AppShell({
     activeFileTab?.fileId,
     activeFileTab?.fileName,
     activeFileTab?.filePath,
-    activeFileTab?.fileType,
+    activeFileTab?.docType,
     getRendererContent,
     rendererContentVersion,
     isTabWorkspace,
@@ -1690,24 +1691,20 @@ export function AppShell({
     pluginContributes.canvasRenderers,
   ]);
   const fileContextTabs = React.useMemo<FileContextSidebarTabContribution[]>(() => {
-    const fileType = activeFileContext?.type;
+    const docType = activeFileContext?.type;
     // Show file context panels for page files and for files that have a canvas renderer
-    if (!activeFileContext || !fileType) {
+    if (!activeFileContext || !docType) {
       return [];
     }
-    if (
-      !activeFileContext.isWorkbench &&
-      !isPageSchemaFileType(fileType) &&
-      !activeCanvasRenderer
-    ) {
+    if (!activeFileContext.isWorkbench && !isPageSchemaDocType(docType) && !activeCanvasRenderer) {
       return [];
     }
     const contextualTabs = pluginContributes.fileContextPanels
       .filter((panel) => {
-        if (!panel.fileTypes || panel.fileTypes.length === 0) {
-          return isPageSchemaFileType(fileType);
+        if (!panel.docTypes || panel.docTypes.length === 0) {
+          return isPageSchemaDocType(docType);
         }
-        return panel.fileTypes.includes(fileType);
+        return panel.docTypes.includes(docType);
       })
       .map((panel) => ({
         id: panel.id,
@@ -1750,7 +1747,7 @@ export function AppShell({
             },
           }),
       }));
-    if (isPageSchemaFileType(fileType)) {
+    if (isPageSchemaDocType(docType)) {
       return [...contextualTabs, ...fileContextLegacyTabs];
     }
     return contextualTabs;
@@ -2040,7 +2037,7 @@ export function AppShell({
         (item) => (item.modeId ?? 'ide') === modeId,
       );
       const activityPanel = resolveFileTabActivityPanel(
-        fileTab.fileType,
+        fileTab.docType,
         nextActivityItems,
         nextPrimaryPanels,
       );
@@ -2653,7 +2650,7 @@ export function AppShell({
   ]);
   const subscribeActivePageDocument = React.useCallback(
     (listener: () => void) => {
-      if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
+      if (!isPageSchemaDocType(activeDiagnosticFile?.type)) {
         return () => {};
       }
       return resolvedPluginContext.document?.subscribe?.(listener) ?? (() => {});
@@ -2661,7 +2658,7 @@ export function AppShell({
     [activeDiagnosticFile?.id, activeDiagnosticFile?.type, resolvedPluginContext.document],
   );
   const getActivePageDocumentSchema = React.useCallback((): Record<string, unknown> | undefined => {
-    if (!isPageSchemaFileType(activeDiagnosticFile?.type)) {
+    if (!isPageSchemaDocType(activeDiagnosticFile?.type)) {
       return undefined;
     }
     const documentSchema = resolvedPluginContext.document?.getSchema?.();
@@ -2784,7 +2781,7 @@ export function AppShell({
             file: {
               id: activeFileTab.fileId,
               name: activeFileTab.fileName,
-              type: activeFileTab.fileType,
+              type: activeFileTab.docType,
               isDirty: activeFileTab.isDirty,
             },
           }
@@ -2840,7 +2837,7 @@ export function AppShell({
             file: {
               id: activeFileTab.fileId,
               name: activeFileTab.fileName,
-              type: activeFileTab.fileType,
+              type: activeFileTab.docType,
               path: activeFileTab.filePath,
             },
           }
@@ -2918,7 +2915,7 @@ export function AppShell({
       const request = ++validationRevealRequest.current;
       const current = useDiagnosticStore.getState().files[fileId];
       if (current?.status !== 'ready') return;
-      const isPage = isPageSchemaFileType(activeFileTab.fileType);
+      const isPage = isPageSchemaDocType(activeFileTab.docType);
       const content = isPage
         ? resolvedPluginContext.document?.getSchema?.()
         : canvasDocDispatchRef.current.getWorkingDocument();
@@ -3891,7 +3888,7 @@ export function AppShell({
         ...(isRuntimePreviewableActive && onOpenRuntimePage
           ? {
               onOpenRuntimePage: () => {
-                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
+                if (activeFileTab && isRuntimePreviewableDocType(activeFileTab.docType)) {
                   onOpenRuntimePage(activeFileTab);
                 }
               },
@@ -3937,8 +3934,8 @@ export function AppShell({
       ...(activeFileTab?.fileName ? { name: activeFileTab.fileName } : {}),
       ...(activeFileTab?.filePath ? { path: activeFileTab.filePath } : {}),
       ...(activeFileTab ? { isDirty: activeFileTab.isDirty } : {}),
-      ...(activeFileTab?.fileType
-        ? { type: activeFileTab.fileType }
+      ...(activeFileTab?.docType
+        ? { type: activeFileTab.docType }
         : !isTabWorkspace
           ? { type: 'page' as const }
           : {}),
@@ -3948,7 +3945,7 @@ export function AppShell({
       activeFileTab?.fileName,
       activeFileTab?.filePath,
       activeFileTab?.isDirty,
-      activeFileTab?.fileType,
+      activeFileTab?.docType,
       isTabWorkspace,
     ],
   );
@@ -3994,7 +3991,7 @@ export function AppShell({
       if (activeFileTab) setRendererHistory?.(activeFileTab.fileId, snapshot);
     },
     fileId: activeFileTab?.fileId,
-    fileType: activeFileTab?.fileType,
+    docType: activeFileTab?.docType,
     onDirtyChange: React.useCallback(
       (dirty: boolean) => {
         const fileId = activeFileTab?.fileId;
@@ -4031,7 +4028,7 @@ export function AppShell({
     if (!onRendererDocumentDispatchChange) {
       return undefined;
     }
-    if (activeFileTab?.fileType && !isPageSchemaFileType(activeFileTab.fileType)) {
+    if (activeFileTab?.docType && !isPageSchemaDocType(activeFileTab.docType)) {
       onRendererDocumentDispatchChange(canvasDocContext.dispatch);
     } else {
       onRendererDocumentDispatchChange(null);
@@ -4039,7 +4036,7 @@ export function AppShell({
     return () => {
       onRendererDocumentDispatchChange(null);
     };
-  }, [activeFileTab?.fileType, canvasDocContext.dispatch, onRendererDocumentDispatchChange]);
+  }, [activeFileTab?.docType, canvasDocContext.dispatch, onRendererDocumentDispatchChange]);
 
   // When the active tab is a renderer-owned tab, provide its content.
   // Keep provider content aligned with session content, including same-file
@@ -4048,7 +4045,7 @@ export function AppShell({
   const lastSyncedRendererDocumentVersionRef = React.useRef(0);
   const lastAppliedRendererContentVersionRef = React.useRef(rendererContentVersionValue);
   const canvasRendererContent = React.useMemo(() => {
-    if (!activeFileTab?.fileType || isPageSchemaFileType(activeFileTab.fileType)) {
+    if (!activeFileTab?.docType || isPageSchemaDocType(activeFileTab.docType)) {
       return undefined;
     }
     const provider =
@@ -4101,7 +4098,7 @@ export function AppShell({
   ]);
   // 数据中台定时任务：从当前接口（gateway 文档 meta）提取 taskType，供 Console 接口日志面板的任务状态区判断是否展示。
   const activeApiTaskType = React.useMemo(() => {
-    if (!activeFileTab || activeFileTab.fileType !== 'api') {
+    if (!activeFileTab || activeFileTab.docType !== 'api') {
       return undefined;
     }
     const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
@@ -4115,7 +4112,7 @@ export function AppShell({
 
   const activeJsonViewerData = React.useMemo(() => {
     if (activeFileTab) {
-      if (isPageSchemaFileType(activeFileTab.fileType)) {
+      if (isPageSchemaDocType(activeFileTab.docType)) {
         return resolvedPluginContext.document?.getSchema?.() as Record<string, unknown> | undefined;
       }
       const content = getRendererContent?.(activeFileTab.fileId) ?? canvasRendererContent;
@@ -4160,7 +4157,7 @@ export function AppShell({
   }, [diagnosticProviders]);
 
   const diagnosticRefreshVersion = `${diagnosticSaveEpoch}:${rendererContentVersionValue}`;
-  const diagnosticInputContent = isPageSchemaFileType(activeDiagnosticFile?.type)
+  const diagnosticInputContent = isPageSchemaDocType(activeDiagnosticFile?.type)
     ? activePageDiagnosticContent
     : canvasRendererContent;
   const problemsWorkspaceScope = JSON.stringify([
@@ -4196,15 +4193,15 @@ export function AppShell({
       return;
     }
 
-    const rawContent = isPageSchemaFileType(activeDiagnosticFile.type)
+    const rawContent = isPageSchemaDocType(activeDiagnosticFile.type)
       ? activePageDiagnosticContent
       : canvasRendererContent;
     const content = isRecord(rawContent) ? rawContent : undefined;
     const availableProviders = diagnosticProviders.filter((provider) => {
-      if (!provider.fileTypes || provider.fileTypes.length === 0) {
+      if (!provider.docTypes || provider.docTypes.length === 0) {
         return true;
       }
-      return provider.fileTypes.includes(activeDiagnosticFile.type);
+      return provider.docTypes.includes(activeDiagnosticFile.type);
     });
 
     if (availableProviders.length === 0) {
@@ -4287,7 +4284,7 @@ export function AppShell({
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
   const clearPageDebugTrace = usePageDebugStore((state) => state.clearTrace);
   const activePageDebugFocusToken = usePageDebugStore((state) => {
-    if (!activeFileTab || !isPageSchemaFileType(activeFileTab.fileType)) {
+    if (!activeFileTab || !isPageSchemaDocType(activeFileTab.docType)) {
       return 0;
     }
     return state.files[activeFileTab.fileId]?.latestFocusToken ?? 0;
@@ -4298,7 +4295,7 @@ export function AppShell({
 
   React.useEffect(() => {
     const fileId = activeFileTab?.fileId;
-    if (!fileId || !isPageSchemaFileType(activeFileTab?.fileType)) {
+    if (!fileId || !isPageSchemaDocType(activeFileTab?.docType)) {
       return;
     }
     const previousToken = observedDebugFocusRef.current[fileId];
@@ -4317,7 +4314,7 @@ export function AppShell({
     observedDebugFocusRef.current[fileId] = activePageDebugFocusToken;
   }, [
     activeFileTab?.fileId,
-    activeFileTab?.fileType,
+    activeFileTab?.docType,
     activePageDebugFocusToken,
     setShowConsole,
     showConsole,
@@ -4344,12 +4341,12 @@ export function AppShell({
 
   const handleGlobalRun = useCallback(() => {
     if (fileUnavailable) return;
-    if (activeFileTab?.fileType === 'api') {
+    if (activeFileTab?.docType === 'api') {
       requestOpenTestPanel();
       if (!showConsole) {
         setShowConsole(true);
       }
-    } else if (isPageSchemaFileType(activeFileTab?.fileType)) {
+    } else if (isPageSchemaDocType(activeFileTab?.docType)) {
       if (resolvedPageDebugActive) {
         setInternalPageDebugActive(false);
         return;
@@ -4365,7 +4362,7 @@ export function AppShell({
       }
     }
   }, [
-    activeFileTab?.fileType,
+    activeFileTab?.docType,
     activeFileTab?.fileId,
     fileUnavailable,
     clearPageDebugTrace,
@@ -4837,14 +4834,14 @@ export function AppShell({
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(
                 !fileUnavailable &&
-                isRuntimePreviewableFileType(activeFileTab?.fileType) &&
+                isRuntimePreviewableDocType(activeFileTab?.docType) &&
                 onOpenRuntimePage,
               )}
               showRuntimePageButton={
-                showRuntimePageButton && isRuntimePreviewableFileType(activeFileTab?.fileType)
+                showRuntimePageButton && isRuntimePreviewableDocType(activeFileTab?.docType)
               }
               onOpenRuntimePage={() => {
-                if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
+                if (activeFileTab && isRuntimePreviewableDocType(activeFileTab.docType)) {
                   onOpenRuntimePage?.(activeFileTab);
                 }
               }}
@@ -4908,7 +4905,7 @@ export function AppShell({
                         activeFile: {
                           id: activeFileTab.fileId,
                           name: activeFileTab.fileName,
-                          type: activeFileTab.fileType,
+                          type: activeFileTab.docType,
                         },
                       }
                     : {})}
@@ -4993,7 +4990,7 @@ export function AppShell({
                       })
                     : null}
                 </div>
-              ) : activeFileTab?.fileType === 'md' ? (
+              ) : activeFileTab?.docType === 'requirement' || activeFileTab?.docType === 'plan' ? (
                 <MarkdownDocumentEditor
                   key={activeFileTab.fileId}
                   documentId={activeFileTab.fileId}
@@ -5005,7 +5002,7 @@ export function AppShell({
                   isGenerating={activeFileTab.isGenerating}
                   readOnlyReason={activeFileTab.readOnlyReason}
                 />
-              ) : activeFileTab?.fileType === 'document' ? (
+              ) : activeFileTab?.docType === 'ontoCandidate' ? (
                 <JsonDocumentEditor
                   key={activeFileTab.fileId}
                   content={canvasRendererContent}
@@ -5135,7 +5132,7 @@ export function AppShell({
                       ? {
                           activeFile: {
                             fileId: activeFileTab.fileId,
-                            fileType: activeFileTab.fileType,
+                            docType: activeFileTab.docType,
                             fileName: activeFileTab.fileName,
                             ...(activeApiTaskType ? { taskType: activeApiTaskType } : {}),
                           },
@@ -5238,12 +5235,12 @@ export function AppShell({
         targetPath={validationJsonTarget}
         schema={activeJsonViewerData as any}
         selectedNode={
-          validationJsonTarget === undefined && isPageSchemaFileType(activeFileTab?.fileType)
+          validationJsonTarget === undefined && isPageSchemaDocType(activeFileTab?.docType)
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
         onSave={(newJson) => {
-          if (!isPageSchemaFileType(activeFileTab?.fileType)) {
+          if (!isPageSchemaDocType(activeFileTab?.docType)) {
             canvasDocDispatchRef.current.replaceWorkingDocument(newJson);
             setShowJsonViewer(false);
             return;
@@ -5295,9 +5292,7 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.(t('hostMessages.pageUpdated'));
         }}
-        editable={
-          isPageSchemaFileType(activeFileTab?.fileType) || validationJsonTarget !== undefined
-        }
+        editable={isPageSchemaDocType(activeFileTab?.docType) || validationJsonTarget !== undefined}
         schemaName={activeFileTab?.fileName}
       />
     </div>

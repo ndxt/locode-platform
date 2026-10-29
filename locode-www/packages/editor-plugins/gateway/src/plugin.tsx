@@ -64,7 +64,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.components');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           defaultActive: true,
           order: 10,
           render: () => <GatewayNodePanel />,
@@ -74,7 +74,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.outline');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 20,
           badgeCount: (context) => getGatewayOutlineBadgeCount(context.file?.id),
           render: () => <GatewayOutlinePanel />,
@@ -84,7 +84,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
           get label() {
             return gatewayText('plugin.context');
           },
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 30,
           badgeCount: (context) => getGatewayContextBadgeCount(context.file?.id),
           render: () => <GatewayContextPanel />,
@@ -94,7 +94,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
       canvasRenderers: [
         {
           id: 'gateway-canvas',
-          fileTypes: ['api'],
+          docTypes: ['api'],
           order: 10,
           render: (context) => {
             const hostAdapter = createGatewayHostAdapter(context);

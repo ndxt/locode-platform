@@ -126,16 +126,16 @@ async function readLocalArtifact(
   if (fileStats.size > LOCODE_LOCAL_ARTIFACT_MAX_BYTES) {
     throw invalidFile(index, `file exceeds the ${LOCODE_LOCAL_ARTIFACT_MAX_BYTES}-byte limit.`);
   }
-  const fileType = inferFileType(canonical, index);
+  const docType = inferDocType(canonical, index);
   const source = await readFile(canonical, 'utf8').catch(() => undefined);
   if (source === undefined) throw invalidFile(index, 'file cannot be read.');
   if (Buffer.byteLength(source, 'utf8') > LOCODE_LOCAL_ARTIFACT_MAX_BYTES) {
     throw invalidFile(index, `file exceeds the ${LOCODE_LOCAL_ARTIFACT_MAX_BYTES}-byte limit.`);
   }
   const displayPath = relative(root, canonical).split(sep).join('/');
-  if (fileType === 'react-page') {
+  if (docType === 'react-page') {
     return {
-      fileType,
+      docType,
       source,
       path: displayPath,
       name: basename(displayPath, '.page.tsx'),
@@ -149,7 +149,7 @@ async function readLocalArtifact(
   }
   if (!isRecord(content)) throw invalidFile(index, 'JSON root must be an object.');
   return {
-    fileType,
+    docType,
     content,
     path: displayPath,
     ...(typeof content.id === 'string' ? { fileId: content.id } : {}),
@@ -158,7 +158,7 @@ async function readLocalArtifact(
   };
 }
 
-function inferFileType(path: string, index: number): LocodeArtifactInput['fileType'] {
+function inferDocType(path: string, index: number): LocodeArtifactInput['docType'] {
   const normalized = path.toLowerCase();
   if (normalized.endsWith('.page.tsx')) return 'react-page';
   if (normalized.endsWith('.page.json')) return 'page';

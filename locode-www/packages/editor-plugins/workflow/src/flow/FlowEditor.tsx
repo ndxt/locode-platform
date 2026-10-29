@@ -1094,7 +1094,7 @@ export function FlowEditor({
       try {
         const identity = (await commandAccess.execute('workspace.resolveResource', {
           nodeId: fileId,
-          fileType: 'flow',
+          docType: 'flow',
         })) as { nodeId: string; runtimeId: string } | undefined;
         if (!identity?.runtimeId)
           throw new Error(

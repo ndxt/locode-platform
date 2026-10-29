@@ -1,8 +1,8 @@
 # Workspace 文件同步与本机备份
 
-状态：当前实现及简化约束。更新日期：2026-10-24。
+状态：当前实现及简化约束。更新日期：2026-10-29。
 
-本文统一说明 IDE 文件的本地保存、远端同步、异常处理和本机备份。适用于页面、移动页面、React 页面、API、流程、数据库设计、普通文档、计划、本体等共享文件。浏览器验收按当前任务明确指定的项目执行；本轮使用 [TestOnt01](http://localhost:5173/?id=TestOnt01)，此前的 P78treq7 查看记录不作为本轮写入验收证据。
+本文统一说明 IDE 文件的本地保存、远端同步、异常处理和本机备份。适用于页面、移动页面、React 页面、API、流程、数据库设计、需求文档、计划、本体等共享文件。浏览器验收按当前任务明确指定的项目执行；本轮使用 [TestOnt01](http://localhost:5173/?id=TestOnt01)，此前的 P78treq7 查看记录不作为本轮写入验收证据。
 
 ## 1. 只保留一条主路径
 
@@ -29,9 +29,54 @@ flowchart LR
 
 本机备份是以上内容在恢复操作前留下的历史副本，不是第四个自动参与同步的正文来源。系统不根据时间较新、大小较大或旧队列状态自动替开发人员选择一版。
 
+### 文档类型只有一个来源
+
+文件节点、同步请求、正文读取及恢复入口统一使用 `docType`。它表示文档用途，不是物理文件格式；不再独立保存、传递和校验 `fileType`。编辑器、图标、序列化方式与规范扩展名从同一份文档类型定义取得。
+
+| `docType` | 正文格式 | 规范扩展名 |
+| --- | --- | --- |
+| `tableDesign` | JSON | `.db.json` |
+| `ontology` | JSON | `.ontology.json` |
+| `ontoCandidate` | JSON | `.onto-candidate.json` |
+| `api` | JSON | `.api.json` |
+| `page` / `mobile` | JSON | `.page.json` / `.mobile.json` |
+| `flow` | JSON | `.flow.json` |
+| `dict` / `menu` | JSON | `.dict.json` / `.menu.json` |
+| `requirement` / `plan` | Markdown | `.md` |
+| `react-page` / `react-page-module` | TSX | `.page.tsx` / `.tsx` |
+
+共享格式不合并用途：需求文档与计划都是 Markdown，仍保留各自明确的 `docType`；JSON 文档也按用途选择相应编辑器。上述类型定义不等于每个类型均可独立同步或发布，React 模块仍由入口整包提交。新增分类必须注册明确的文档类型和处理规则，不以 `document` 或“其他类型默认 Markdown”兜底。`workspace` 是后台内部控制文档，不能登记为文件树中的普通文件。
+
+React 页面的 TSX 是编辑正文格式，远端仍复用页面草稿表 `F_PAGE_DRAFT.PAGE_DEFINITION`：`config.source` 保存入口源码，`config.entry` 保存入口文件名，`config.modules` 按相对路径保存模块源码；单文件页面可以没有 `entry` 或 `modules`。`react-page-module` 是浏览器文件树中的模块分类，没有独立的远端页面草稿，保存模块时由所属入口聚合整包提交。
+
+本地已保存的入口与模块分别记录在当前项目 IndexedDB 的 `fs_nodes`（文件身份与 `docType`）及 `fs_content`（按 `fileId` 保存正文）中，React 正文是源码字符串。它们是浏览器工作副本，不是磁盘上的独立 `.tsx` 文件；编辑器尚未保存的内容仍需与这些已保存正文区分。整包同步、补读和恢复保留入口与模块的归属，不把模块转换成新的独立页面。
+
+原先 `fileType: db` 与 `docType: tableDesign` 重复表达同一种用途，“正式版本恢复为草稿”创建节点时漏写后者，曾使整个目录校验失败，并连带阻塞其它文件同步和发布。统一后表结构节点只提供 `docType: tableDesign`，创建、导入、版本恢复及普通保存使用相同规则，不再存在两字段一致性门禁。
+
+服务端存量数据通过独立的一次性数据库工具整理，范围是 `F_APPLICATION_DOCUMENT` 中 `DOC_TYPE=workspace` 的目录类型元数据。先只读预检；显式执行时先保存原文备份，再更新数据库。业务运行时不在启动、读取、同步或归档恢复过程中自动转换旧字段。转换保留节点 ID、远端 ID、目录、正文、同步版本和回执记录，不通过重建文件或重放请求完成升级。
+
+浏览器本地副本不做专门的类型升级。目录或类型元数据异常时，按普通工作区损坏处理，使用既有的“采用远端”或“保留本地并同步”恢复入口，覆盖前保留本地正文、未保存内容和原同步请求。可以从当前远端重新加载目录；无法确认类型或归属的本地正文仍保留并可下载，不能猜成通用文档或直接清掉。结果未知的已发送请求仍按原请求核对回执，不能换操作 ID 后盲目重放。正常读写只使用已登记的 `docType`，不增加旧字段回退或自动猜测。
+
+### 一次性数据库整理
+
+维护入口是 [20261029_migrate_workspace_doc_type.py](../../../locode-background-apis/scripts/db/20261029_migrate_workspace_doc_type.py)，从仓库根目录执行。连接信息放在仓库外的私有 JSON 文件，备份路径也由维护人员显式指定。例如只处理 `TestOnt01`：
+
+```powershell
+# 默认只读预检：不更新数据库，也不创建备份文件。
+python locode-background-apis/scripts/db/20261029_migrate_workspace_doc_type.py --connections D:\private\connections.json --connection dev --backup D:\private\TestOnt01-workspace-before.json --application-id TestOnt01
+
+# 核对预检结果后执行；先保存原文备份，再在事务中更新。
+python locode-background-apis/scripts/db/20261029_migrate_workspace_doc_type.py --connections D:\private\connections.json --connection dev --backup D:\private\TestOnt01-workspace-before.json --application-id TestOnt01 --apply
+```
+
+省略 `--application-id` 时检查所选连接中的全部 workspace。仅 `--apply` 且实际有变化时创建备份；备份文件使用独占创建，不覆盖已有文件。更新只涉及 workspace 的 `DOC_CONTENT` 中目录、删除记录、变更和回执返回节点的类型元数据，正文与冻结原请求不作递归改写。提交前核对读取的原文，出现并发修改时回滚，不改应用/文件 ID、同步修订、项目代数、时间及请求指纹。整理完成后，后端业务代码只使用 `docType`，不保留启动迁移或旧字段回退。
+
+工具备份包含受影响完整原始记录、原始 `DOC_CONTENT` 字符串及 SHA-256，用于维护回滚；不是页面“待恢复”或“本机备份”的来源。工具没有自动恢复命令。需要回滚时，维护人员应先停止相关写入，核对备份后的新修改，再选择性恢复对应行的原始 `DOC_CONTENT`，不能整库覆盖。页面备份的产生、查看与恢复仍按下文第 4～6 节执行。
+
 ## 2. 正常读取、保存与异常
 
 - 打开项目先读取目录和版本信息；正文按需加载。已缓存正文可直接打开，其他文件的同步异常不应挡住它。
+- 手动“从 Manifest 同步”读取完整远端目录；即使远端版本没有变化，也能补回干净本地缓存中损坏的类型等元数据。只修复目录信息，不覆盖受保护的待同步正文；无法直接修复时使用同一个本地/远端兜底入口。
 - 缺失正文按文件身份和远端版本读取。React 入口与模块作为一个项目处理；补读只填缺失且可安全安装的内容，保留已有本地模块和未保存编辑。
 - 本地正文与待同步意图原子记录，再按对应本地版本入队；中断后可从持久化意图补齐任务。网络失败保留任务并退避重试；未确认是否已提交的请求保持原身份核对结果，不另造请求重复执行。
 - 初始化和可能触发远端补读的准备工作在 shared maintenance 写锁外完成，锁内保留最终可写检查和本地版本 CAS，避免“保存持共享锁等初始化、初始化等排他锁”的互锁。正常保存仍可能读取已有 native 草稿或调用契约以保留其字段，并非整个保存过程都没有 HTTP；失败时本地正文与待同步意图保留。
@@ -118,7 +163,7 @@ flowchart LR
 
 本体的新副本恢复还需先核对原模块及 `x-ontology-group` 的唯一性。复用现有授权草稿修订查询，以分组键是否存在判断占用，修订值为 0 也算存在。已占用时，在创建新文件、写入本机及入队前停止，保留预览和下载；准确识别原文件时提供“打开已有本体”。原模块不明、权限不足、读取失败或身份矛盾不能当作位置空闲；无 scope 的分组依赖原生模块证据，不自动改为通用模块。检查后发生并发占用仍由后端唯一性检查拒绝，不能因此自动覆盖原模型、改分组或宣布同步成功。
 
-所有新副本使用与正常新建相同的文件身份规则；普通文档、计划、表结构和本体等文档的原生 ID 为 UUID32。文件 ID 与原同步请求 ID 各有用途，不能把操作请求的 UUID 直接当成文档 ID，也不能修改旧失败请求的身份后重发。
+所有新副本使用与正常新建相同的文件身份规则，由共享的 `createWorkspaceArtifactId` 生成，并满足后端文档 ID 的长度约束；不要求固定为 32 位十六进制 UUID。文件 ID 与原同步请求 ID 各有用途，不能把操作请求的 UUID 直接当成文档 ID，也不能修改旧失败请求的身份后重发。
 
 React 的入口和模块按原归属聚合后恢复；working 版本以各成员未保存内容优先，没有未保存内容的成员使用该次备份中的本地正文。缺少必要模块时明确提示，不能把不完整包称作恢复成功。缺少文件类型等必要身份的孤儿正文只能下载后人工处理，不能假定可直接恢复为平台工件。
 
@@ -139,6 +184,7 @@ React 的入口和模块按原归属聚合后恢复；working 版本以各成员
 
 | 更改                                              | 解决的问题                                             |
 | ------------------------------------------------- | ------------------------------------------------------ |
+| 文件类型统一为 `docType`，格式和编辑器由类型定义派生 | 消除目录/正文的重复类型字段，修复恢复后阻塞同步与发布 |
 | 普通正文与派生模块缓存增加最终原子代数/owner 校验 | 旧请求迟到时不能覆盖重建后的缓存或本地模块             |
 | 缓存 React 入口可补缺失模块，模块失败保留其他源码 | 打开入口不再掩盖缺失模块，失败不清空可用内容           |
 | 本地/远端统一兜底重建并保留旧请求                 | 普通同步门禁受阻时仍有明确选择，不靠无限重试解锁       |
@@ -150,5 +196,7 @@ React 的入口和模块按原归属聚合后恢复；working 版本以各成员
 | 状态查询只读本地，兜底取消普通同步等待            | 网络请求未结束或状态读取失败时仍有明确处理入口         |
 | 检查共享 snapshot 与分片正文，执行最终 CAS        | 减少重复下载，保留真正覆盖时的并发保护                 |
 | epoch 内存来源统一，重建 CAS 与诊断依赖收敛       | 减少重复状态与检查，不缩小全量备份或隐去原请求         |
+
+类型定义：[文档类型与格式](../../../locode-www/packages/schema/types/document-types.ts)。
 
 实现入口：[同步适配器](../../../locode-www/apps/locode-shell/src/locode/synced-vfs.ts)、[发送队列](../../../locode-www/apps/locode-shell/src/locode/workspace-sync-outbox.ts)、[原子持久化](../../../locode-www/packages/editor-core/src/adapters/indexeddb-fs.ts)、[恢复面板](../../../locode-www/apps/preview/src/components/WorkspaceRecoveryPanel.tsx)、[React 包聚合](../../../locode-www/apps/locode-shell/src/locode/workspace-react-recovery.ts)。定向测试和本机验证范围见 [前端测试记录](../../frontend/Description/testing.md)。

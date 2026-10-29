@@ -80,10 +80,9 @@ class WorkspaceReconciliationTest {
         workspace.setDocContent(current.toJSONString());
     }
 
-    private JSONObject node(String id, String remoteId, String name, String fileType, String docType) {
+    private JSONObject node(String id, String remoteId, String name, String docType) {
         JSONObject node = JSONObject.of("id", id, "remoteId", remoteId, "type", "file", "name", name,
-            "fileType", fileType, "createdAt", 1, "updatedAt", 1, "nodeRevision", "0", "contentRevision", "0");
-        if (docType != null) node.put("docType", docType);
+            "docType", docType, "createdAt", 1, "updatedAt", 1, "nodeRevision", "0", "contentRevision", "0");
         return node;
     }
 
@@ -94,7 +93,7 @@ class WorkspaceReconciliationTest {
         artifact("page", "react", null, "{\"config\":{\"type\":\"react-page\",\"source\":\"private source\"}}");
         artifact("api", "api", null, "{\"nodes\":[],\"edges\":[]}").put("apiTaskType", "P");
         artifact("flow", "flow", null, "{\"nodeList\":[],\"transList\":[]}");
-        artifact("document", "db", "tableDesign", "{\"tables\":[]}");
+        artifact("document", "tableDesign", "tableDesign", "{\"tables\":[]}");
         artifact("document", "ontology", "ontology", "{\"$schema\":\"locode.business-ontology/v1\",\"objects\":[]}");
         artifact("document", "plan", "plan", "private body");
         artifact("document", "requirement", "requirement", "");
@@ -102,7 +101,9 @@ class WorkspaceReconciliationTest {
         String before = workspace.getDocContent();
         JSONObject response = preview();
         assertEquals(10, response.getJSONArray("items").size());
-        assertTrue(response.getJSONArray("items").stream().allMatch(value -> "missing".equals(((JSONObject)value).getString("status"))));
+        assertEquals(9, response.getJSONArray("items").stream().filter(value -> "missing".equals(((JSONObject)value).getString("status"))).count());
+        assertEquals("blocked", response.getJSONArray("items").stream().map(value -> (JSONObject) value)
+            .filter(value -> "custom".equals(value.getString("docType"))).findFirst().orElseThrow().getString("status"));
         assertFalse(response.toJSONString().contains("private"));
         assertEquals(before, workspace.getDocContent());
         verify(documents, never()).lockDocument(any(), any(), any(), any());
@@ -111,7 +112,7 @@ class WorkspaceReconciliationTest {
 
     @Test
     void nullSummaryDoesNotBlockValidContentAndBodyChangeInvalidatesPreview() {
-        JSONObject row = artifact("document", "db", "tableDesign", "{\"tables\":[]}");
+        JSONObject row = artifact("document", "tableDesign", "tableDesign", "{\"tables\":[]}");
         row.put("docSummary", null);
         JSONObject selection = request(preview(), "op");
         row.put("content", "{\"tables\":[{}]}");
@@ -124,7 +125,7 @@ class WorkspaceReconciliationTest {
         artifact("document", "doc-1", "plan", "one");
         artifact("document", "doc-2", "plan", "two");
         artifact("document", "doc-3", "plan", "three");
-        setManifest(JSONArray.of(node("local-alias", "doc-1", "same", "md", "plan")), new JSONArray());
+        setManifest(JSONArray.of(node("local-alias", "doc-1", "same", "plan")), new JSONArray());
         JSONObject response = preview();
         assertEquals("registered", response.getJSONArray("items").getJSONObject(0).getString("status"));
         assertEquals("local-alias", response.getJSONArray("items").getJSONObject(0).getString("nodeId"));
@@ -142,7 +143,7 @@ class WorkspaceReconciliationTest {
         artifact("document", "recycled", "plan", "two");
         artifact("document", "broken", "tableDesign", "bad-json");
         artifact("api", "published", null, null).put("publishedOnly", true);
-        JSONObject tombstone = node("old-local", "recycled", "same", "md", "plan");
+        JSONObject tombstone = node("old-local", "recycled", "same", "plan");
         tombstone.put("deletedAt", "2026-01-01T00:00:00Z");
         setManifest(new JSONArray(), JSONArray.of(tombstone));
         JSONObject response = preview();
@@ -156,7 +157,7 @@ class WorkspaceReconciliationTest {
     @Test
     void blocksDuplicateRemoteReferencesAndCrossFamilyIdentities() {
         artifact("document", "same-id", "plan", "one");
-        setManifest(JSONArray.of(node("local-a", "same-id", "first", "md", "plan"), node("local-b", "same-id", "second", "md", "plan")), new JSONArray());
+        setManifest(JSONArray.of(node("local-a", "same-id", "first", "plan"), node("local-b", "same-id", "second", "plan")), new JSONArray());
         assertEquals("blocked", preview().getJSONArray("items").getJSONObject(0).getString("status"));
         assertEquals(WorkspaceReconciliation.message("identity"), preview().getJSONArray("items").getJSONObject(0).getString("reason"));
         setManifest(new JSONArray(), new JSONArray());
@@ -168,7 +169,7 @@ class WorkspaceReconciliationTest {
     @Test
     void remoteIdTombstoneKeepsRecycleReasonDespiteInvalidContentAndImplicitIdentityConflict() {
         artifact("document", "doc", "tableDesign", "bad-json");
-        JSONObject tombstone = node("old-alias", "doc", "same", "db", "tableDesign");
+        JSONObject tombstone = node("old-alias", "doc", "same", "tableDesign");
         tombstone.put("deletedAt", "2026-01-01T00:00:00Z");
         setManifest(new JSONArray(), JSONArray.of(tombstone));
         assertBlockedWithReasonAndNoWrite("recycled");
@@ -177,8 +178,8 @@ class WorkspaceReconciliationTest {
     @Test
     void nodeIdTombstoneKeepsRecycleReasonDespiteInvalidContentAndIncompatibleReference() {
         artifact("document", "doc", "tableDesign", "bad-json");
-        JSONObject existing = node("alias", "doc", "same", "md", "plan");
-        JSONObject tombstone = node("alias", "different-remote", "old", "md", "plan");
+        JSONObject existing = node("alias", "doc", "same", "plan");
+        JSONObject tombstone = node("alias", "different-remote", "old", "plan");
         tombstone.put("deletedAt", "2026-01-01T00:00:00Z");
         setManifest(JSONArray.of(existing), JSONArray.of(tombstone));
         assertBlockedWithReasonAndNoWrite("recycled");
@@ -187,8 +188,8 @@ class WorkspaceReconciliationTest {
     @Test
     void deletedArtifactKeepsDeletedReasonDespiteInvalidContentAndConflictingReferences() {
         artifact("document", "doc", "tableDesign", "bad-json").put("deleted", "T");
-        setManifest(JSONArray.of(node("alias-a", "doc", "one", "md", "plan"),
-            node("alias-b", "doc", "two", "md", "plan")), new JSONArray());
+        setManifest(JSONArray.of(node("alias-a", "doc", "one", "plan"),
+            node("alias-b", "doc", "two", "plan")), new JSONArray());
         assertBlockedWithReasonAndNoWrite("deleted");
     }
 
@@ -268,7 +269,7 @@ class WorkspaceReconciliationTest {
     @Test
     void allRegisteredDoesNotBumpRevisionAndRecordsIdempotentReceipt() {
         artifact("document", "doc", "plan", "body");
-        setManifest(JSONArray.of(node("alias", "doc", "same", "md", "plan")), new JSONArray());
+        setManifest(JSONArray.of(node("alias", "doc", "same", "plan")), new JSONArray());
         JSONObject command = request(preview(), "op");
         assertEquals("0", manager.reconcile("app", command, user).getString("revision"));
         assertTrue(manager.reconcile("app", command, user).getBooleanValue("idempotentReplay"));
@@ -292,7 +293,7 @@ class WorkspaceReconciliationTest {
         artifact("page", "page", null, "{}");
         artifact("api", "api", null, "{}");
         artifact("flow", "flow", null, "{}");
-        artifact("document", "db", "tableDesign", "{}");
+        artifact("document", "tableDesign", "tableDesign", "{}");
         artifact("document", "model", "ontology", "{}");
         artifact("document", "null-md", "plan", null);
         artifact("document", "empty-md", "plan", "");
@@ -304,7 +305,7 @@ class WorkspaceReconciliationTest {
 
     @Test
     void recognizesLegacyDatabaseGraphPageAndReactConfigurations() {
-        for (String field : List.of("type", "fileType", "pageType")) {
+        for (String field : List.of("type", "docType", "pageType")) {
             JSONObject config = JSONObject.of(field, "react-page", "source", "export default () => null");
             artifact("page", "react-" + field, null, JSONObject.of("page", JSONObject.of("config", config.toJSONString())).toJSONString());
         }
@@ -314,13 +315,13 @@ class WorkspaceReconciliationTest {
         artifact("api", "editor-api", null, null).put("schemaProps", "{\"gatewayEditorDocument\":{\"type\":\"api-gateway\",\"nodes\":[],\"edges\":[]}}");
         JSONArray items = preview().getJSONArray("items");
         assertTrue(items.stream().map(value -> (JSONObject) value).allMatch(item -> "missing".equals(item.getString("status"))));
-        assertEquals(3, items.stream().map(value -> (JSONObject) value).filter(item -> "react-page".equals(item.getString("fileType"))).count());
+        assertEquals(3, items.stream().map(value -> (JSONObject) value).filter(item -> "react-page".equals(item.getString("docType"))).count());
     }
 
     @Test
-    void missingLegacyDocTypeDoesNotCreateAnotherReferenceButExplicitMismatchIsBlocked() {
+    void canonicalDocTypeMatchesNativeDocumentAndMismatchIsBlocked() {
         artifact("document", "doc", "plan", "body");
-        JSONObject legacy = node("alias", "doc", "same", "md", null);
+        JSONObject legacy = node("alias", "doc", "same", "plan");
         setManifest(JSONArray.of(legacy), new JSONArray());
         assertEquals("registered", preview().getJSONArray("items").getJSONObject(0).getString("status"));
         legacy.put("docType", "requirement");
@@ -336,9 +337,9 @@ class WorkspaceReconciliationTest {
     @Test
     void consistencyRemovesTwoMissingDatabaseReferencesWithoutWritingArtifacts() {
         artifact("document", "real", "tableDesign", "private-body");
-        setManifest(JSONArray.of(node("n1", "gone1", "one", "db", "tableDesign"),
-            node("n2", "gone2", "two", "db", "tableDesign"),
-            node("n3", "real", "three", "db", "tableDesign")), new JSONArray());
+        setManifest(JSONArray.of(node("n1", "gone1", "one", "tableDesign"),
+            node("n2", "gone2", "two", "tableDesign"),
+            node("n3", "real", "three", "tableDesign")), new JSONArray());
         JSONObject preview = consistency();
         assertEquals(2, preview.getJSONObject("counts").getIntValue("remove-stale"));
         assertFalse(preview.toJSONString().contains("private-body"));
@@ -359,9 +360,9 @@ class WorkspaceReconciliationTest {
         artifact("document", "deleted", "tableDesign", null).put("deleted", "T");
         artifact("document", "unregistered-deleted", "plan", null).put("deleted", "T");
         artifact("document", "active", "requirement", "text");
-        setManifest(JSONArray.of(node("deleted-node", "deleted", "deleted", "db", "tableDesign")),
-            JSONArray.of(node("active-node", "active", "active", "md", "requirement"),
-                node("gone-tombstone", "gone", "gone", "md", "plan")));
+        setManifest(JSONArray.of(node("deleted-node", "deleted", "deleted", "tableDesign")),
+            JSONArray.of(node("active-node", "active", "active", "requirement"),
+                node("gone-tombstone", "gone", "gone", "plan")));
         JSONObject command = request(consistency(), "repair-recycle"); command.put("scope", "consistency");
         manager.reconcile("app", command, user);
         JSONObject manifest = manager.getSnapshot("app").getJSONObject("fileTree");
@@ -375,8 +376,8 @@ class WorkspaceReconciliationTest {
     @Test
     void consistencyBlocksPublishedOnlyAndUnknownIdentitiesAndChecksPreviewsAgain() {
         artifact("page", "published", null, null).put("publishedOnly", true);
-        JSONObject ambiguous = node("local-only", null, "not-saved", "db", "tableDesign");
-        setManifest(JSONArray.of(ambiguous, node("gone-node", "gone", "gone", "db", "tableDesign")), new JSONArray());
+        JSONObject ambiguous = node("local-only", null, "not-saved", "tableDesign");
+        setManifest(JSONArray.of(ambiguous, node("gone-node", "gone", "gone", "tableDesign")), new JSONArray());
         JSONObject preview = consistency();
         assertEquals(2, preview.getJSONObject("counts").getIntValue("blocked"));
         JSONObject command = request(preview, "repair-stale"); command.put("scope", "consistency");
@@ -389,7 +390,7 @@ class WorkspaceReconciliationTest {
         artifact("document", "same-id", "tableDesign", null);
         artifact("api", "same-id", null, null);
         artifact("page", "page", null, null);
-        setManifest(JSONArray.of(node("page-node", "page", "Page", "react-page", null)), new JSONArray());
+        setManifest(JSONArray.of(node("page-node", "page", "Page", "react-page")), new JSONArray());
         JSONObject result = consistency();
         assertEquals(2, result.getJSONObject("counts").getIntValue("blocked"));
         verify(inventory, never()).readPageTypeSource(anyString(), anyString());
@@ -398,7 +399,7 @@ class WorkspaceReconciliationTest {
 
     @Test
     void consistencyDoesNotTreatQueryFailureAsMissing() {
-        setManifest(JSONArray.of(node("node", "remote", "Keep", "db", "tableDesign")), new JSONArray());
+        setManifest(JSONArray.of(node("node", "remote", "Keep", "tableDesign")), new JSONArray());
         when(inventory.listArtifactMetadata("app")).thenThrow(new ObjectException(403, "denied"));
         assertThrows(ObjectException.class, () -> manager.previewConsistency("app", null));
         verify(documents, never()).updateLockedDocument(any(), any(), any(), any());
@@ -411,7 +412,7 @@ class WorkspaceReconciliationTest {
         when(inventory.readPageTypeSource("app", "new-page")).thenReturn(JSONObject.of("mobileContent", "{\"body\":[]}"));
         JSONObject parent = JSONObject.of("id", "parent", "type", "directory", "name", "Design", "createdAt", 1, "updatedAt", 1);
         JSONObject child = JSONObject.of("id", "child", "type", "directory", "name", "Pages", "parentId", "parent", "createdAt", 1, "updatedAt", 1);
-        setManifest(JSONArray.of(parent, child, node("existing-node", "existing-page", "Page", "react-page", null)), new JSONArray());
+        setManifest(JSONArray.of(parent, child, node("existing-node", "existing-page", "Page", "react-page")), new JSONArray());
         when(inventory.listArtifactMetadata("app")).thenAnswer(call -> artifacts);
         JSONObject result = manager.previewConsistency("app", "child");
         assertTrue(result.getJSONArray("directories").stream().anyMatch(value -> "Design/Pages".equals(((JSONObject)value).getString("path"))));
@@ -425,7 +426,7 @@ class WorkspaceReconciliationTest {
     @Test
     void consistencyRepairsIncompleteLegacyRecycleMetadataWithoutRestoringDraft() {
         artifact("document", "deleted-doc", "tableDesign", null).put("deleted", "T");
-        JSONObject tombstone = JSONObject.of("id", "node-alias", "remoteId", "deleted-doc", "fileType", "db");
+        JSONObject tombstone = JSONObject.of("id", "node-alias", "remoteId", "deleted-doc", "docType", "tableDesign");
         setManifest(new JSONArray(), JSONArray.of(tombstone));
         JSONObject preview = consistency();
         assertEquals(1, preview.getJSONObject("counts").getIntValue("recycle"));

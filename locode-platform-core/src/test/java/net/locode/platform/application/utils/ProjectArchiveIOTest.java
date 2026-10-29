@@ -181,6 +181,18 @@ class ProjectArchiveIOTest {
     }
 
     @Test
+    void workspaceMetadataRequiresTheCurrentDocTypeContractWithoutRewritingArchiveBytes() throws Exception {
+        ProjectArchivePackage source = fixture("full-package");
+        byte[] original = source.files().get(".locode/workspace-nodes.json");
+        Map<String, byte[]> files = new LinkedHashMap<>(source.files());
+        JSONArray nodes = JSONArray.parseArray(new String(original, StandardCharsets.UTF_8));
+        nodes.getJSONObject(0).put("fileType", "db");
+        files.put(".locode/workspace-nodes.json", nodes.toJSONString().getBytes(StandardCharsets.UTF_8));
+        Assertions.assertThrows(ObjectException.class, () -> ProjectArchiveIO.prepare(new ProjectArchivePackage(source.manifest(), files)));
+        Assertions.assertArrayEquals(original, source.files().get(".locode/workspace-nodes.json"));
+    }
+
+    @Test
     void structuredDocumentContentIsAnEmbeddedJsonValueAndDecodesToDatabaseText() throws Exception {
         ProjectArchivePackage source = fixture("full-package");
         JSONObject workspace = JSONObject.parseObject(new String(source.files().get(ProjectArchiveIO.WORKSPACE_PATH), StandardCharsets.UTF_8));
@@ -354,8 +366,8 @@ class ProjectArchiveIOTest {
 
     @Test
     void workspaceUsesTypedIdsAndAllowsUnknownDocumentTypes() {
-        JSONArray nodes = JSONArray.of(JSONObject.of("id", "p", "type", "file", "fileType", "page", "name", "Page", "remoteId", "same"),
-                JSONObject.of("id", "a", "type", "file", "fileType", "api", "name", "Api", "remoteId", "same"));
+        JSONArray nodes = JSONArray.of(JSONObject.of("id", "p", "type", "file", "docType", "page", "name", "Page", "remoteId", "same"),
+                JSONObject.of("id", "a", "type", "file", "docType", "api", "name", "Api", "remoteId", "same"));
         Assertions.assertEquals(2, WorkspaceFilePaths.paths(nodes).size());
     }
 

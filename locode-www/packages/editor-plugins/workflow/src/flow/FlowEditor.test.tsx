@@ -39,7 +39,7 @@ describe('FlowEditor', () => {
       properties: { nodeType: 'C', nodeName: 'Isolated task' },
     });
     const original = structuredClone(initial);
-    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
     const requestInspectorTab = vi.fn();
     let runtime: CanvasRendererHostRuntime | null = null;
     const onCanvasRuntimeReady = vi.fn((value: CanvasRendererHostRuntime | null) => {
@@ -99,7 +99,7 @@ describe('FlowEditor', () => {
   it('saves an incomplete definition without using diagnostics as a gate', async () => {
     const initial = createDefaultFlowDocument('unfinished', 'Unfinished draft');
     initial.edges = [];
-    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
     render(<FlowEditor fileId={initial.id} documentSchema={initial} documentContext={provider} />);
     await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ id: initial.id }));
     await expect(act(async () => provider.save())).resolves.toBeUndefined();
@@ -119,7 +119,7 @@ describe('FlowEditor', () => {
       { id: 'to-task', startNodeId: 'start-1', endNodeId: 'task', properties: {} },
       { id: 'to-end', startNodeId: 'task', endNodeId: 'end-1', properties: {} },
     ];
-    const provider = new RendererDocumentProvider({ fileId: initial.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: initial.id, docType: 'flow' });
     const view = render(
       <FlowEditor
         fileId={initial.id}
@@ -195,7 +195,7 @@ describe('FlowEditor', () => {
     function HostEcho() {
       const [schema, setSchema] = useState(initial);
       const bridge = useMemo(() => {
-        const next = new RendererDocumentProvider({ fileId: 'flow-native-echo', fileType: 'flow' });
+        const next = new RendererDocumentProvider({ fileId: 'flow-native-echo', docType: 'flow' });
         const replace = next.replaceDocument.bind(next);
         next.replaceDocument = (content) => {
           replace(content);
@@ -271,7 +271,7 @@ describe('FlowEditor', () => {
       },
       { id: 'to-end', startNodeId: 'task', endNodeId: 'end-1', type: 'customLine', properties: {} },
     ];
-    const provider = new RendererDocumentProvider({ fileId, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId, docType: 'flow' });
     const view = render(
       <FlowEditor
         fileId={fileId}
@@ -294,7 +294,7 @@ describe('FlowEditor', () => {
     );
     const sessionDocument = provider.getDocument() as FlowDocumentSchema;
     view.unmount();
-    const resumed = new RendererDocumentProvider({ fileId, fileType: 'flow' });
+    const resumed = new RendererDocumentProvider({ fileId, docType: 'flow' });
     render(
       <FlowEditor
         fileId={fileId}
@@ -336,7 +336,7 @@ describe('FlowEditor', () => {
   it('keeps host replacements in the live flow history and unsaved lifecycle', async () => {
     const provider = new RendererDocumentProvider({
       fileId: 'flow-version-host',
-      fileType: 'flow',
+      docType: 'flow',
     });
     const initial = createDefaultFlowDocument('flow-version-host', 'Current flow');
     render(

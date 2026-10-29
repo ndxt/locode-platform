@@ -40,7 +40,7 @@ def migrate(connection, backup_path, apply=False):
                 node = matches[0]
                 if node.get('docType') != 'ontology':
                     raise ValueError(f"{model['DOC_ID']}: wrong docType")
-                if node.get('fileType') == 'ontology' and 'x-ontology-group' in content and model['DOC_NAME'] == node['name'] and 'baseVersion' in content.get('version', {}):
+                if 'x-ontology-group' in content and model['DOC_NAME'] == node['name'] and 'baseVersion' in content.get('version', {}):
                     continue
                 snapshots.append(model)
                 content['x-ontology-group'] = group
@@ -51,7 +51,7 @@ def migrate(connection, backup_path, apply=False):
                 version['number'] = version['baseVersion'] + 1
                 version['state'] = 'draft'
                 updates.append((json.dumps(content, ensure_ascii=False), node['name'], model['DOC_ID']))
-                node['fileType'] = 'ontology'
+                node['docType'] = 'ontology'
                 node['updatedAt'] = int(datetime.datetime.now(datetime.timezone.utc).timestamp() * 1000)
                 changed = True
             if changed:

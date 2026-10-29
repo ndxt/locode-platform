@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FileType } from '@shenbi/editor-core';
+import type { DocType } from '@shenbi/editor-core';
 import type { LocodeApiClient } from './client';
 import type { ActiveFileVersionDocument, FileVersionCommandHost } from './file-version-bindings';
 import { createFileVersionCommitBinding } from './file-version-commit-bindings';
@@ -23,13 +23,13 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function harness(fileType: FileType = 'flow') {
+function harness(docType: DocType = 'flow') {
   let active: ActiveFileVersionDocument = {
     fileId: 'file',
-    fileType,
+    docType,
     fileName: 'Current',
     activation: 1,
-    document: fileType === 'md' ? '# latest unsaved' : { id: 'file', edited: true },
+    document: docType === 'requirement' ? '# latest unsaved' : { id: 'file', edited: true },
   };
   let generation = '9007199254740993';
   const events: string[] = [];
@@ -56,7 +56,7 @@ function harness(fileType: FileType = 'flow') {
     resolveFileIdentity: vi.fn(async () => ({
       kind: 'node',
       nodeId: 'file',
-      fileType,
+      docType,
       runtimeId: 'native-file',
       remoteId: 'native-file',
     })),
@@ -108,10 +108,19 @@ function harness(fileType: FileType = 'flow') {
 }
 
 describe('single document Git commits', () => {
-  it.each(['page', 'mobile', 'api', 'flow', 'md', 'db', 'ontology', 'document'] as const)(
+  it.each([
+    'page',
+    'mobile',
+    'api',
+    'flow',
+    'requirement',
+    'tableDesign',
+    'ontology',
+    'plan',
+  ] as const)(
     'saves and verifies the current %s document before committing its native identity',
-    async (fileType) => {
-      const h = harness(fileType);
+    async (docType) => {
+      const h = harness(docType);
       expect(await h.binding.execute('file')).toMatchObject({ fileId: 'file', commitId });
       expect(h.events).toEqual(['save:file', 'sync', 'verify', '/app/git/app/object-commits']);
       expect(h.saveFile).toHaveBeenCalledOnce();
@@ -121,10 +130,10 @@ describe('single document Git commits', () => {
         headers: { 'X-Project-Generation': '9007199254740993' },
         body: {
           kind:
-            fileType === 'page' || fileType === 'mobile'
+            docType === 'page' || docType === 'mobile'
               ? 'page'
-              : fileType === 'api' || fileType === 'flow'
-                ? fileType
+              : docType === 'api' || docType === 'flow'
+                ? docType
                 : 'document',
           sourceId: 'native-file',
           idempotencyKey: expect.any(String),
@@ -135,7 +144,7 @@ describe('single document Git commits', () => {
         expectedContentRevision: 'content-7',
       });
       expect(h.binding.hasPending('file')).toBe(false);
-      if (!['page', 'mobile', 'api'].includes(fileType))
+      if (!['page', 'mobile', 'api'].includes(docType))
         expect(h.vfs.getResourcePublicationFileIds).not.toHaveBeenCalled();
     },
   );

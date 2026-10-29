@@ -51,7 +51,7 @@ function fixture() {
     status: {
       flowCode: 'flow1',
       applicationId: 'app1',
-      fileType: 'flow',
+      docType: 'flow',
       flowVersion: 3,
       status: 'published',
       hasPublishedVersion: true,
@@ -219,7 +219,7 @@ function fixture() {
             {
               id: 'flow-node',
               remoteId: 'flow1',
-              fileType: 'flow',
+              docType: 'flow',
               type: 'file',
               name: 'approval.flow.json',
               parentId: null,
@@ -233,7 +233,6 @@ function fixture() {
             ].map(([remoteId, name, docType, revision]) => ({
               id: `${remoteId}-node`,
               remoteId,
-              fileType: 'md',
               type: 'file',
               name,
               parentId: null,
@@ -261,7 +260,7 @@ function fixture() {
         items: body.map((selector: { remoteId: string }) => ({
           status: 'ok',
           remoteId: selector.remoteId,
-          fileType: 'md',
+          docType: 'requirement',
           nodeRevision:
             selector.remoteId === 'req1' ? state.requirementRevision : state.dependencyRevision,
           contentRevision:
@@ -317,17 +316,22 @@ async function batchFor(f: ReturnType<typeof fixture>, withDependency = false) {
     applicationId: 'app1',
     generation: '7',
     fileId: 'flow1',
-    fileType: 'flow',
+    docType: 'flow',
     moduleId: 'mod1',
   };
-  const sourceIdentity = { applicationId: 'app1', generation: '7', fileId: 'req1', fileType: 'md' };
+  const sourceIdentity = {
+    applicationId: 'app1',
+    generation: '7',
+    fileId: 'req1',
+    docType: 'requirement',
+  };
   const dependencyIdentity = {
     applicationId: 'app1',
     generation: '7',
     fileId: 'dep1',
-    fileType: 'md',
+    docType: 'requirement',
   };
-  const actual = await f.service.readFile({ fileId: 'flow1', fileType: 'flow' });
+  const actual = await f.service.readFile({ fileId: 'flow1', docType: 'flow' });
   const verified = {
     saved: true,
     valid: true,

@@ -75,6 +75,7 @@ function fixture(
       : {
           resolveArtifactReference: async () => ({
             fileId: options.nativeDocId ?? selectedDocId,
+            docType: 'tableDesign',
             expectedNodeRevision: '9',
             expectedContentRevision: '12',
           }),
@@ -125,7 +126,6 @@ for (const [name, operation] of [
     assert.equal(f.calls[0]!.operation, operation);
     assert.deepEqual(f.calls[0]!.artifacts, [
       {
-        fileType: 'db',
         path: 'B15_20261010_UserD/B03_20261013_H2_SELECTION.db.json',
         fileId: selectedDocId,
         docType: 'tableDesign',

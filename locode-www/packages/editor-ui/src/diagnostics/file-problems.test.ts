@@ -13,7 +13,7 @@ import {
 const tab = (id: string): FileTabState => ({
   kind: 'file',
   fileId: id,
-  fileType: 'page',
+  docType: 'page',
   filePath: `/${id}.page.json`,
   fileName: id,
   isDirty: false,

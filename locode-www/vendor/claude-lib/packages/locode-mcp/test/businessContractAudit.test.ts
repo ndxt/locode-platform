@@ -12,7 +12,7 @@ const responseAudit = (
 ) =>
   auditBusinessContracts([
     {
-      fileType: 'api',
+      docType: 'api',
       content: { meta: { optDesc: 'Preview calculation' }, extProps: { responses, ...effect } },
     },
   ])[0]!;
@@ -20,7 +20,7 @@ const responseAudit = (
 const exampleAudit = (fakeData: string, schema: Record<string, unknown>) =>
   auditBusinessContracts([
     {
-      fileType: 'api',
+      docType: 'api',
       content: {
         meta: { optDesc: 'Query example', fakeData },
         extProps: {
@@ -207,7 +207,7 @@ for (const [effect, code] of [
 test('batch audit identifies canonical API gaps without rewriting business definitions', () => {
   const artifacts: LocodeArtifactInput[] = [
     {
-      fileType: 'api',
+      docType: 'api',
       content: {
         id: 'register',
         name: 'Register',
@@ -227,7 +227,7 @@ test('batch audit identifies canonical API gaps without rewriting business defin
         ],
       },
     },
-    { fileType: 'page', content: { id: 'form', body: { component: 'Form', id: 'form' } } },
+    { docType: 'page', content: { id: 'form', body: { component: 'Form', id: 'form' } } },
   ];
   const before = JSON.stringify(artifacts);
   const audits = auditBusinessContracts(artifacts);
@@ -248,7 +248,7 @@ test('batch audit identifies canonical API gaps without rewriting business defin
 
 test('page declarations alone do not pass as parameter prefill; state actions provide inspectable evidence', () => {
   const page: LocodeArtifactInput = {
-    fileType: 'page',
+    docType: 'page',
     content: {
       id: 'form',
       params: { quantity: 0 },
@@ -274,7 +274,7 @@ test('page declarations alone do not pass as parameter prefill; state actions pr
 test('nested descriptors and code pages retain unresolved diagnostics rather than fabricated mappings', () => {
   const audits = auditBusinessContracts([
     {
-      fileType: 'api',
+      docType: 'api',
       content: {
         extProps: {
           requestBody: {
@@ -298,7 +298,7 @@ test('nested descriptors and code pages retain unresolved diagnostics rather tha
       },
     },
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       content: { paramsSchema: { id: { kind: 'string', description: 'Record key' } } },
       source: 'export default function Page() { return null; }',
     },
@@ -318,7 +318,7 @@ test('existing batch validator returns contract audit independently of structura
     },
   });
   const result = service.validateArtifacts([
-    { fileType: 'page', content: { id: 'page', name: 'Page', body: [] } },
+    { docType: 'page', content: { id: 'page', name: 'Page', body: [] } },
   ]);
   assert.ok(
     result.contractAudit?.[0]?.findings.some((finding) => finding.code === 'PAGE_ENTRY_CONTRACT'),

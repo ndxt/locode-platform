@@ -431,7 +431,7 @@ export class ToolLoopGuard {
       // The base may acquire native save stamps while the proposal stays unchanged.
       evidence = evidence.map((item) => ({
         artifactIndex: item.artifactIndex,
-        fileType: item.fileType,
+        docType: item.docType,
         fileId: item.fileId,
         name: item.name,
         path: item.path,

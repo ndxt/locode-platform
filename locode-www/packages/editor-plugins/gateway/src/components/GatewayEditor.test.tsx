@@ -48,7 +48,7 @@ describe('GatewayEditor', () => {
   };
 
   it('replaces through the live document bridge as an unsaved undoable edit, then saves explicitly', async () => {
-    const provider = new RendererDocumentProvider({ fileId: 'api-version-host', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'api-version-host', docType: 'api' });
     const onSave = vi.fn();
     const adapter = createHostAdapter({ fileId: 'api-version-host' });
     render(

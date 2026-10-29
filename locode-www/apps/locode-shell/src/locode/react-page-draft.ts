@@ -1,4 +1,4 @@
-export const REACT_PAGE_FILE_TYPE = 'react-page';
+export const REACT_PAGE_DOC_TYPE = 'react-page';
 export const REACT_PAGE_CONFIG_VERSION = 2;
 
 export interface ReactPageProjectDraft {
@@ -34,7 +34,7 @@ export function buildReactPageDraftPageDefinition(
     },
     config: {
       ...config,
-      type: REACT_PAGE_FILE_TYPE,
+      type: REACT_PAGE_DOC_TYPE,
       version: modules && Object.keys(modules).length > 0 ? REACT_PAGE_CONFIG_VERSION : 1,
       source,
       ...(options.entry ? { entry: options.entry } : {}),
@@ -59,8 +59,8 @@ export function extractReactPageSourceFromPageDefinition(value: unknown): string
   const pageDefinition = isRecord(raw.page) ? raw.page : raw;
   const config = parseOptionalJsonRecord(pageDefinition.config);
   if (!config) return undefined;
-  const type = firstString(config, ['type', 'fileType', 'pageType']);
-  if (type !== REACT_PAGE_FILE_TYPE) return undefined;
+  const type = firstString(config, ['type', 'docType', 'pageType']);
+  if (type !== REACT_PAGE_DOC_TYPE) return undefined;
   return typeof config.source === 'string' ? config.source : undefined;
 }
 
@@ -82,8 +82,8 @@ export function extractReactPageProjectFromPageDefinition(
   const pageDefinition = isRecord(raw.page) ? raw.page : raw;
   const config = parseOptionalJsonRecord(pageDefinition.config);
   if (!config) return undefined;
-  const type = firstString(config, ['type', 'fileType', 'pageType']);
-  if (type !== REACT_PAGE_FILE_TYPE || typeof config.source !== 'string') return undefined;
+  const type = firstString(config, ['type', 'docType', 'pageType']);
+  if (type !== REACT_PAGE_DOC_TYPE || typeof config.source !== 'string') return undefined;
   const entry = firstString(config, ['entry', 'entryFileName']) ?? 'react-page.page.tsx';
   return {
     source: config.source,

@@ -19,7 +19,7 @@ const service = new LocodeArtifactService({
     throw new Error('离线生成不得访问网络');
   },
 });
-const artifacts = result.pages.map((page) => ({ fileType: 'page' as const, content: { ...page } }));
+const artifacts = result.pages.map((page) => ({ docType: 'page' as const, content: { ...page } }));
 const validation = service.validateArtifacts(artifacts);
 if (!validation.ok || result.validation.some((item) => !item.ok) || result.issues.length) {
   throw new Error(JSON.stringify({ validation, issues: result.issues }));

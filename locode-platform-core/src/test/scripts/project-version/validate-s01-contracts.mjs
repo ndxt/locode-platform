@@ -246,7 +246,7 @@ const react = JSON.parse(full.files.get('React/sample.page.tsx.json').toString('
 pass('Original React module source ID text is preserved inside the native field',
   react.pageDefinition.config.modules['main.tsx'].includes("'api-query'"));
 pass('Native JSON retains React source and its IDE path without codec sidecars',
-  workspace.nodes.some((node) => node.id === 'node-react' && node.fileType === 'react-page')
+  workspace.nodes.some((node) => node.id === 'node-react' && node.docType === 'react-page')
   && typeof react.pageDefinition.config.source === 'string'
   && !full.files.has('.locode/artifact-index.json')
   && !full.files.has('React/sample.modules/main.tsx'));

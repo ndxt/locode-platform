@@ -10,7 +10,7 @@ import {
 const owner: FSNodeMetadata = {
   id: 'page-1',
   type: 'file',
-  fileType: 'react-page',
+  docType: 'react-page',
   name: 'Page',
   path: '/business/Page.page.tsx',
   parentId: 'business',
@@ -29,7 +29,7 @@ const root: FSNodeMetadata = {
 const moduleNode = (key: string, overrides: Partial<FSNodeMetadata> = {}): FSNodeMetadata => ({
   id: 'react-page-module:page-1:' + encodeURIComponent(key),
   type: 'file',
-  fileType: 'react-page-module',
+  docType: 'react-page-module',
   name: key.slice(2).replace(/\.tsx?$/, ''),
   path: root.path + '/' + key.slice(2).replace(/\.ts$/, '.tsx'),
   parentId: root.id,
@@ -157,7 +157,7 @@ describe('historical workspace backup versions', () => {
       files: [
         {
           fileId: 'markdown',
-          node: { ...owner, id: 'markdown', fileType: 'md' },
+          node: { ...owner, id: 'markdown', docType: 'requirement' },
           local: '',
           working: '',
         },
@@ -256,7 +256,7 @@ describe('React workspace recovery bundle', () => {
     const foreign: FSNodeMetadata = {
       ...child,
       id: 'notes',
-      fileType: 'md',
+      docType: 'requirement',
       name: 'notes',
       path: root.path + '/notes.md',
     };
@@ -373,7 +373,7 @@ describe('React workspace recovery bundle', () => {
     const note: FSNodeMetadata = {
       ...moduleNode('./Notes.tsx'),
       id: 'note',
-      fileType: 'md',
+      docType: 'requirement',
       path: root.path + '/notes.md',
     };
     const moved = { ...owner, name: 'Moved', path: '/business/Moved.page.tsx' };

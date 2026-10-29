@@ -204,7 +204,6 @@ function fixture() {
       nodes.push({
         id,
         type: 'file',
-        fileType: 'md',
         docType: 'plan',
         remoteId: id,
         name: '开发计划',
@@ -222,7 +221,7 @@ function fixture() {
     },
     async prepare(
       id = 'stage1',
-      input: LocodeArtifactInput = { fileType: 'md', docType: 'plan', source: '# 新计划' },
+      input: LocodeArtifactInput = { docType: 'plan', source: '# 新计划' },
     ) {
       await repository.put(
         createStageRecord({
@@ -262,25 +261,25 @@ test('plan documents list as Markdown and can be read by path, ID or explicit fi
   f.seedPlan();
   const context = await f.service.getContext();
   const plan = context.artifacts.find((item) => item.fileId === 'plan1')!;
-  assert.equal(plan.fileType, 'md');
+  assert.equal(plan.docType, 'plan');
   assert.equal(plan.path, '开发计划.md');
   for (const selector of [
     { path: plan.path },
     { fileId: plan.fileId },
-    { fileId: plan.fileId, fileType: 'md' as const },
+    { fileId: plan.fileId, docType: 'plan' as const },
   ]) {
     assert.equal((await f.service.readFile(selector)).source, '# 开发计划\n这不是 JSON。');
   }
-  assert.equal((await f.service.searchFiles({ fileType: 'md' })).total, 1);
+  assert.equal((await f.service.searchFiles({ docType: 'plan' })).total, 1);
 });
 
-test('plan staging preserves explicit and existing docType while new Markdown defaults to requirement', async () => {
+test('plan and requirement staging preserve their explicit document types', async () => {
   const f = fixture();
   f.seedPlan();
   const stage = await f.service.stageArtifacts([
-    { fileType: 'md', fileId: 'plan1', name: '开发计划', source: '# 更新' },
-    { fileType: 'md', docType: 'plan', name: '第二计划', source: '# 第二计划' },
-    { fileType: 'md', name: '需求', source: '# 需求' },
+    { docType: 'plan', fileId: 'plan1', name: '开发计划', source: '# 更新' },
+    { docType: 'plan', name: '第二计划', source: '# 第二计划' },
+    { docType: 'requirement', name: '需求', source: '# 需求' },
   ]);
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
   await f.service.commitStage(stage.stageId!);
@@ -289,15 +288,13 @@ test('plan staging preserves explicit and existing docType while new Markdown de
     ['plan', 'plan', 'requirement'],
   );
   assert.equal(f.drafts.get('plan1')?.docContent, '# 更新');
-  assert.equal((await f.service.searchFiles({ fileType: 'md' })).total, 3);
+  assert.equal((await f.service.searchFiles({ docType: 'plan' })).total, 2);
   assert.equal(
-    f.service.validateArtifacts([{ fileType: 'md', docType: 'plan', name: 'Bad', content: {} }]).ok,
+    f.service.validateArtifacts([{ docType: 'plan', name: 'Bad', content: {} }]).ok,
     false,
   );
   assert.equal(
-    f.service.validateArtifacts([
-      { fileType: 'document', docType: 'workspace', name: 'Bad', content: {} },
-    ]).ok,
+    f.service.validateArtifacts([{ docType: 'workspace', name: 'Bad', content: {} }]).ok,
     false,
   );
 });
@@ -307,10 +304,10 @@ test('Markdown diff compares source text and reports new or changed checkpoints'
   f.seedPlan();
   const [same, changed, empty, fresh] = await f.service.diffArtifacts({
     artifacts: [
-      { fileType: 'md', fileId: 'plan1', source: '# 开发计划\n这不是 JSON。' },
-      { fileType: 'md', fileId: 'plan1', source: '# 已完成阶段一' },
-      { fileType: 'md', fileId: 'plan1', source: '' },
-      { fileType: 'md', fileId: 'new-plan', source: '# 新计划' },
+      { docType: 'plan', fileId: 'plan1', source: '# 开发计划\n这不是 JSON。' },
+      { docType: 'plan', fileId: 'plan1', source: '# 已完成阶段一' },
+      { docType: 'plan', fileId: 'plan1', source: '' },
+      { docType: 'requirement', fileId: 'new-plan', source: '# 新计划' },
     ],
   });
   assert.equal(same?.changed, false);
@@ -327,7 +324,6 @@ test('existing document type conflicts fail validation and staging before writes
   const f = fixture();
   f.seedPlan();
   const input: LocodeArtifactInput = {
-    fileType: 'md',
     fileId: 'plan1',
     name: 'Plan',
     docType: 'requirement',
@@ -357,7 +353,7 @@ test('existing document type guard uses the workspace identity when inventory fa
   f.seedPlan();
   f.failInventory();
   const result = await f.service.stageArtifacts([
-    { fileType: 'md', fileId: 'plan1', name: 'Plan', docType: 'requirement', source: '# Updated' },
+    { fileId: 'plan1', name: 'Plan', docType: 'requirement', source: '# Updated' },
   ]);
   assert.equal(result.ok, false);
   assert.ok(result.issues.some((issue) => issue.code === 'DOCUMENT_TYPE_IMMUTABLE'));
@@ -536,7 +532,7 @@ test('only a verified native common module can supply current API repair ownersh
 
 function apiInput(): LocodeArtifactInput {
   return {
-    fileType: 'api',
+    docType: 'api',
     fileId: 'api1',
     content: {
       id: 'api1',
@@ -577,7 +573,7 @@ test('plan update keeps docType when inventory discovery fails', async () => {
   f.seedPlan();
   f.failInventory();
   const stage = await f.service.stageArtifacts([
-    { fileType: 'md', fileId: 'plan1', name: '开发计划', source: '# 保存计划' },
+    { docType: 'plan', fileId: 'plan1', name: '开发计划', source: '# 保存计划' },
   ]);
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
   await f.service.commitStage(stage.stageId!);
@@ -689,7 +685,7 @@ test('legacy compatibility does not give a new flow an implicit business module'
   };
   for (const moduleId of [undefined, 'app1_flow']) {
     const stage = await f.service.stageArtifacts([
-      { fileType: 'flow', content, ...(moduleId ? { moduleId } : {}) },
+      { docType: 'flow', content, ...(moduleId ? { moduleId } : {}) },
     ]);
     assert.equal(stage.ok, false, JSON.stringify(stage));
     assert.equal(stage.stageId, undefined);

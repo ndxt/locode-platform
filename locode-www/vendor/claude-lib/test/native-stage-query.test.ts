@@ -15,7 +15,7 @@ const retained = () => {
     payload: [
       {
         fileId: 'native-file',
-        input: { fileType: 'md', docType: 'plan', content: 'private source' },
+        input: { docType: 'plan', content: 'private source' },
       },
     ],
   });

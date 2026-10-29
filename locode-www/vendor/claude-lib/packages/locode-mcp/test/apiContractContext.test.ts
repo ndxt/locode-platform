@@ -668,7 +668,7 @@ function emptyFileTree(): Record<string, unknown> {
         id: 'local-api-node',
         remoteId: 'api-save',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: '保存接口.api.json',
         parentId: null,
         createdAt: 1,

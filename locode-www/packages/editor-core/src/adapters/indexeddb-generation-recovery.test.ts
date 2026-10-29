@@ -41,10 +41,17 @@ async function putRaw(store: string, value: unknown) {
 async function fixture() {
   const vfs = new IndexedDBFileSystemAdapter();
   adapters.push(vfs);
-  await vfs.createFile(projectId, null, 'local schema', 'db', { tables: ['local'] }, { id: 'db' });
+  await vfs.createFile(
+    projectId,
+    null,
+    'local schema',
+    'tableDesign',
+    { tables: ['local'] },
+    { id: 'tableDesign' },
+  );
   await vfs.putFileSyncState(projectId, {
-    fileId: 'db',
-    fileType: 'db',
+    fileId: 'tableDesign',
+    docType: 'tableDesign',
     status: 'recovery',
     localRevision: 2,
     remoteContentRevision: 'old-body',
@@ -54,10 +61,10 @@ async function fixture() {
     id: 'old-job',
     projectId,
     transactionId: 'original',
-    aggregateIds: ['db'],
+    aggregateIds: ['tableDesign'],
     state: 'failed',
     payload: { original: true },
-    localRevisions: { db: 2 },
+    localRevisions: { tableDesign: 2 },
     attempts: 1,
     nextAttemptAt: 0,
     createdAt: 1,
@@ -66,7 +73,7 @@ async function fixture() {
   const conflict: WorkspaceConflictRecord = {
     id: 'old-conflict',
     projectId,
-    fileId: 'db',
+    fileId: 'tableDesign',
     operationId: record.id,
     reason: 'retain original evidence',
     local: { tables: ['conflict'] },
@@ -76,9 +83,9 @@ async function fixture() {
   await vfs.putWorkspaceConflict(projectId, conflict);
   for (const [key, value] of [
     ['workspace-sync:revision', '9'],
-    ['workspace-sync:base:db', { tables: ['base'] }],
-    ['workspace-sync:module:db', 'old-module'],
-    ['workspace-sync:reload-link:db', { pending: true }],
+    ['workspace-sync:base:tableDesign', { tables: ['base'] }],
+    ['workspace-sync:module:tableDesign', 'old-module'],
+    ['workspace-sync:reload-link:tableDesign', { pending: true }],
     ['workspace-reconciliation:unavailable', { remote: '9' }],
     ['workspace-sync:archived-alias:alias', { fileId: 'alias' }],
     ['workspace-sync:archived-alias:remote', { fileId: 'remote' }],
@@ -89,7 +96,7 @@ async function fixture() {
   const states = await vfs.listFileSyncStates(projectId);
   const request: WorkspaceRecoveryTransaction = {
     expectedNodes: snapshot.nodes,
-    expectedLocalRevisions: { db: 2 },
+    expectedLocalRevisions: { tableDesign: 2 },
     expectedFileStates: states,
     expectedOutbox: [record],
     expectedConflicts: [conflict],
@@ -106,7 +113,7 @@ async function fixture() {
       conflicts: [conflict],
       files: [
         {
-          fileId: 'db',
+          fileId: 'tableDesign',
           node: snapshot.nodes[0]!,
           state: states[0]!,
           local: { tables: ['local'] },
@@ -123,7 +130,7 @@ async function fixture() {
           id: 'remote',
           name: 'remote schema',
           type: 'file',
-          fileType: 'db',
+          docType: 'tableDesign',
           parentId: null,
           path: '/remote schema.db',
           contentCached: false,
@@ -132,7 +139,7 @@ async function fixture() {
         },
         state: {
           fileId: 'remote',
-          fileType: 'db',
+          docType: 'tableDesign',
           status: 'metadata-only',
           localRevision: 0,
           updatedAt: 2,
@@ -152,7 +159,7 @@ function localCopy(fileId = 'local-copy', content = 'editable local copy') {
       id: fileId,
       name: 'Local copy',
       type: 'file' as const,
-      fileType: 'md' as const,
+      docType: 'requirement' as const,
       parentId: null,
       path: '/Local copy.md',
       contentCached: true,
@@ -161,7 +168,7 @@ function localCopy(fileId = 'local-copy', content = 'editable local copy') {
     },
     state: {
       fileId,
-      fileType: 'md' as const,
+      docType: 'requirement' as const,
       status: 'local-only' as const,
       localRevision: 1,
       updatedAt: 2,
@@ -185,7 +192,7 @@ function addReactCopies(request: WorkspaceRecoveryTransaction) {
         id: 'react-copy',
         name: 'Recovered',
         type: 'file',
-        fileType: 'react-page',
+        docType: 'react-page',
         parentId: null,
         path: '/Recovered.page.tsx',
         contentCached: true,
@@ -194,7 +201,7 @@ function addReactCopies(request: WorkspaceRecoveryTransaction) {
       },
       state: {
         fileId: 'react-copy',
-        fileType: 'react-page',
+        docType: 'react-page',
         status: 'local-only',
         localRevision: 1,
         updatedAt: 2,
@@ -223,7 +230,7 @@ function addReactCopies(request: WorkspaceRecoveryTransaction) {
         id: 'derived-module',
         name: 'Empty',
         type: 'file',
-        fileType: 'react-page-module',
+        docType: 'react-page-module',
         parentId: 'derived-directory',
         path: '/Recovered.modules/Empty.tsx',
         contentCached: true,
@@ -281,7 +288,7 @@ it.each(['missing-owner', 'independent-state', 'non-module-body', 'remote-identi
       code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
     });
     expect(await vfs.getNode(projectId, 'react-copy')).toBeUndefined();
-    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
   },
 );
 
@@ -306,7 +313,7 @@ it.each(['', 'editable local copy'])(
     expect(
       (await vfs.listSyncRecoveryBackups(projectId))
         .find((backup) => backup.id === request.backup.id)
-        ?.files.find((file) => file.fileId === 'db')?.local,
+        ?.files.find((file) => file.fileId === 'tableDesign')?.local,
     ).toEqual({ tables: ['local'] });
   },
 );
@@ -315,7 +322,7 @@ it.each(['old-node', 'old-state', 'old-job'] as const)(
   'refuses a local copy reusing an identity from an %s',
   async (source) => {
     const { vfs, request, record } = await fixture();
-    let fileId = 'db';
+    let fileId = 'tableDesign';
     if (source === 'old-state') {
       fileId = 'orphan-state';
       const state = { fileId, status: 'recovery' as const, localRevision: 1, updatedAt: 2 };
@@ -327,8 +334,8 @@ it.each(['old-node', 'old-state', 'old-job'] as const)(
       fileId = 'queued-only';
       const queued = {
         ...record,
-        aggregateIds: ['db', fileId],
-        localRevisions: { db: 2, [fileId]: 1 },
+        aggregateIds: ['tableDesign', fileId],
+        localRevisions: { tableDesign: 2, [fileId]: 1 },
       };
       await vfs.putOutboxRecord(projectId, queued);
       request.expectedOutbox = [queued];
@@ -338,7 +345,7 @@ it.each(['old-node', 'old-state', 'old-job'] as const)(
     await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toMatchObject({
       code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
     });
-    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
     expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:generation')).toBeUndefined();
   },
 );
@@ -357,7 +364,7 @@ it.each(['node-id', 'state-id', 'node-revision', 'state-revision'] as const)(
       code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
     });
     expect(await vfs.getNode(projectId, 'local-copy')).toBeUndefined();
-    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
   },
 );
 
@@ -375,7 +382,7 @@ it('rolls back backup and baseline replacement if a local-copy body cannot be st
   await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toThrow(
     'local copy cannot be stored',
   );
-  expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+  expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
   expect(await vfs.getNode(projectId, 'local-copy')).toBeUndefined();
   expect(await vfs.listOutboxRecords(projectId)).toEqual([record]);
   expect((await vfs.listSyncRecoveryBackups(projectId)).map((backup) => backup.id)).toEqual([
@@ -405,7 +412,7 @@ it('archives original local/working bodies, orphan records and jobs before repla
   const backups = await vfs.listSyncRecoveryBackups(projectId);
   expect(backups.map((backup) => backup.id).sort()).toEqual(['new-backup', 'previous']);
   const backup = backups.find((item) => item.id === 'new-backup')!;
-  expect(backup.files.find((file) => file.fileId === 'db')).toMatchObject({
+  expect(backup.files.find((file) => file.fileId === 'tableDesign')).toMatchObject({
     local: { tables: ['local'] },
     working: { tables: ['unsaved editor'] },
     base: { tables: ['base'] },
@@ -425,11 +432,16 @@ it('archives original local/working bodies, orphan records and jobs before repla
     backup.workspaceMeta?.some((meta) => meta.key.startsWith('workspace-sync:recovery-backup:')),
   ).toBe(false);
   expect(backup.workspaceMeta).toContainEqual({
-    key: 'workspace-sync:reload-link:db',
+    key: 'workspace-sync:reload-link:tableDesign',
     value: { pending: true },
     updatedAt: 1,
   });
-  for (const key of ['base:db', 'base:orphan', 'module:db', 'reload-link:db'])
+  for (const key of [
+    'base:tableDesign',
+    'base:orphan',
+    'module:tableDesign',
+    'reload-link:tableDesign',
+  ])
     expect(await vfs.getWorkspaceMeta(projectId, `workspace-sync:${key}`)).toBeUndefined();
   expect(
     await vfs.getWorkspaceMeta(projectId, 'workspace-reconciliation:unavailable'),
@@ -461,7 +473,7 @@ it.each(['missing', 'stale'] as const)(
   async (evidence) => {
     const { vfs, request, record, conflict } = await fixture();
     // The full state snapshot is authoritative, not a second revision projection.
-    request.expectedLocalRevisions = { db: -1 };
+    request.expectedLocalRevisions = { tableDesign: -1 };
     if (evidence === 'missing') {
       delete request.backup.outbox;
       delete request.backup.conflicts;
@@ -475,7 +487,7 @@ it.each(['missing', 'stale'] as const)(
     )!;
     expect(backup.outbox).toEqual([record]);
     expect(backup.conflicts).toEqual([conflict]);
-    expect(backup.files.find((file) => file.fileId === 'db')).toMatchObject({
+    expect(backup.files.find((file) => file.fileId === 'tableDesign')).toMatchObject({
       local: { tables: ['local'] },
       working: { tables: ['unsaved editor'] },
       state: { status: 'recovery', localRevision: 2 },
@@ -534,13 +546,13 @@ it.each([
       });
     if (race === 'body')
       await putRaw('fs_content', {
-        fileId: 'db',
+        fileId: 'tableDesign',
         content: { tables: ['new body at same revision'] },
         updatedAt: 2,
       });
     if (race === 'base')
       await vfs.putWorkspaceMeta(projectId, {
-        key: 'workspace-sync:base:db',
+        key: 'workspace-sync:base:tableDesign',
         value: { changed: true },
         updatedAt: 2,
       });
@@ -549,7 +561,7 @@ it.each([
     await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toMatchObject({
       code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
     });
-    expect(await vfs.getNode(projectId, 'db')).toBeDefined();
+    expect(await vfs.getNode(projectId, 'tableDesign')).toBeDefined();
     expect(await vfs.getNode(projectId, 'remote')).toBeUndefined();
     expect(await vfs.listOutboxRecords(projectId)).toEqual(jobs);
     expect(await vfs.listWorkspaceConflicts(projectId)).toEqual(conflicts);
@@ -567,7 +579,7 @@ it.each(['', '-1', '1.5', '1e3', '9223372036854775808'])(
     await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toMatchObject({
       code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
     });
-    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
+    expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
     expect(await vfs.getWorkspaceMeta(projectId, 'workspace-sync:revision')).toBe('9');
   },
 );
@@ -598,8 +610,8 @@ it.each(['beforeApply', 'backup', 'generation'] as const)(
       });
     }
     await expect(vfs.applyWorkspaceRecovery(projectId, request)).rejects.toThrow();
-    expect(await vfs.readFile(projectId, 'db')).toEqual({ tables: ['local'] });
-    expect(await vfs.getFileSyncState(projectId, 'db')).toMatchObject({
+    expect(await vfs.readFile(projectId, 'tableDesign')).toEqual({ tables: ['local'] });
+    expect(await vfs.getFileSyncState(projectId, 'tableDesign')).toMatchObject({
       status: 'recovery',
       localRevision: 2,
     });

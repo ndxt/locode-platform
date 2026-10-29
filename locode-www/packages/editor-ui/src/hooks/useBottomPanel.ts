@@ -44,8 +44,8 @@ export function useBottomPanel({
     () =>
       contributions.filter(
         (tab) =>
-          (!tab.fileTypes ||
-            Boolean(context.file?.type && tab.fileTypes.includes(context.file.type))) &&
+          (!tab.docTypes ||
+            Boolean(context.file?.type && tab.docTypes.includes(context.file.type))) &&
           (!tab.shouldRender || tab.shouldRender(context)),
       ),
     [contributions, context, revision],

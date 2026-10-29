@@ -395,7 +395,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); String identity = key.key().getString("flowCode") + ":" + definition.version();
                 body.put("nodeList", nodeRows.getOrDefault(identity, List.of())); body.put("transList", transitionRows.getOrDefault(identity, List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.docType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -405,7 +405,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
         for (TypedKey key : new ArrayList<>(definitions.keySet())) if ("table".equals(key.kind())) {
             List<ProjectImportDefinition> result = new ArrayList<>(); for (ProjectImportDefinition definition : definitions.get(key)) {
                 JSONObject body = definition.body(); if ("FORMAL_BASELINE".equals(definition.state())) body.put("columns", rows.getOrDefault(key.key().getString("tableId"), List.of()));
-                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.fileType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
+                result.add(new ProjectImportDefinition(key, definition.state(), definition.version(), definition.scope(), definition.docType(), JSON.toJSONString(body, JSONWriter.Feature.WriteMapNullValue)));
             } definitions.put(key, result);
         }
     }
@@ -437,7 +437,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             boolean tombstone = tombstones.containsKey(id); if (row != null && tombstone) continue;
             if (tombstone) row = tombstones.get(id);
             boolean authorized = row == null || ("directory".equals(key.kind()) ? "directory".equals(row.getString("type")) : "file".equals(row.getString("type")));
-            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("fileType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
+            List<ProjectImportDefinition> definitions = row == null ? List.of() : List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", row.getString("docType"), JSON.toJSONString(row, JSONWriter.Feature.WriteMapNullValue)));
             result.put(key, new NativeTarget(key, authorized, fit, row != null, tombstone || row != null && Boolean.TRUE.equals(row.get("deleted")), "W", definitions.isEmpty() ? null : portableDigest(key.kind(), definitions), definitions, false));
         } return result;
     }

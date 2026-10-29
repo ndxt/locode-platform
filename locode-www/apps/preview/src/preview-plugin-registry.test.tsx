@@ -478,12 +478,12 @@ describe('preview-plugin-registry', () => {
     const tabs = context.workspace.tabManager;
     tabs.openTab(
       'node-plan',
-      { fileName: 'Plan', filePath: '/Plan.md', fileType: 'md', isDirty: true },
+      { fileName: 'Plan', filePath: '/Plan.md', docType: 'requirement', isDirty: true },
       { preview: false },
     );
     tabs.openTab(
       'node-other',
-      { fileName: 'Other', filePath: '/Other.md', fileType: 'md', isDirty: false },
+      { fileName: 'Other', filePath: '/Other.md', docType: 'requirement', isDirty: false },
       { preview: false },
     );
     context.workspace.tabSnapshot = tabs.getSnapshot();
@@ -499,7 +499,7 @@ describe('preview-plugin-registry', () => {
     ).toBe(false);
     expect(rendered.props.options.getActiveFile()).toMatchObject({
       fileId: 'node-other',
-      fileType: 'md',
+      docType: 'requirement',
     });
     expect(rendered.props.options.getDirtyFileIds()).toEqual(['node-plan']);
     expect(rendered.props.options.getLocodeContext()).toMatchObject(context.locode);
@@ -515,7 +515,7 @@ describe('preview-plugin-registry', () => {
       id: 'node-page',
       remoteId: 'artifact-page',
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       name: 'Page',
       path: '/Page.page.json',
       parentId: null,
@@ -534,12 +534,12 @@ describe('preview-plugin-registry', () => {
     expect(
       await commands
         ?.find((item) => item.id === 'workspace.resolveResource')
-        ?.execute?.({} as any, { nodeId: node.id, fileType: 'page' }),
+        ?.execute?.({} as any, { nodeId: node.id, docType: 'page' }),
     ).toEqual({
       nodeId: node.id,
       remoteId: node.remoteId,
       runtimeId: node.remoteId,
-      fileType: 'page',
+      docType: 'page',
     });
     expect(
       await commands
@@ -556,7 +556,7 @@ describe('preview-plugin-registry', () => {
       id: 'page-1',
       name: '考勤列表',
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
       path: '/考勤记录/考勤列表.page.json',
       createdAt: 1,
@@ -576,7 +576,7 @@ describe('preview-plugin-registry', () => {
       replacePreviewFileId: 'previous-mcp-preview',
     });
 
-    expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
+    expect(result).toEqual({ opened: true, fileId: pageNode.id, docType: 'page' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: pageNode.id });
     expect(execute).toHaveBeenCalledWith('tab.open', {
       fileId: pageNode.id,
@@ -591,7 +591,7 @@ describe('preview-plugin-registry', () => {
       id: 'page-activity-1',
       name: '考勤编辑',
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
       path: '/考勤记录/考勤编辑.page.json',
       createdAt: 1,
@@ -622,7 +622,7 @@ describe('preview-plugin-registry', () => {
       activate: false,
     });
 
-    expect(result).toEqual({ opened: true, fileId: pageNode.id, fileType: 'page' });
+    expect(result).toEqual({ opened: true, fileId: pageNode.id, docType: 'page' });
     expect(execute).toHaveBeenCalledWith('tab.open', {
       fileId: pageNode.id,
       preview: false,
@@ -640,7 +640,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-1',
       name: '主库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/主库.db.json',
       createdAt: 1,
@@ -677,7 +677,7 @@ describe('preview-plugin-registry', () => {
       preview: false,
     });
 
-    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, docType: 'tableDesign' });
     expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
       resource: expect.objectContaining({ serviceId: 'resource-1' }),
       openTab: false,
@@ -700,7 +700,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-active',
       name: '业务库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/业务库.db.json',
       createdAt: 1,
@@ -715,7 +715,7 @@ describe('preview-plugin-registry', () => {
       {
         fileName: databaseNode.name,
         filePath: databaseNode.path,
-        fileType: 'db',
+        docType: 'tableDesign',
         isDirty: false,
       },
       { preview: true },
@@ -748,7 +748,7 @@ describe('preview-plugin-registry', () => {
       preview: false,
     });
 
-    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, docType: 'tableDesign' });
     expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
       resource: expect.objectContaining({ serviceId: 'resource-active' }),
       openTab: false,
@@ -774,7 +774,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-already-dirty',
       name: '业务库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/业务库.db.json',
       createdAt: 1,
@@ -787,7 +787,7 @@ describe('preview-plugin-registry', () => {
     context.workspace.tabManager.openTab(databaseNode.id, {
       fileName: databaseNode.name,
       filePath: databaseNode.path,
-      fileType: 'db',
+      docType: 'tableDesign',
       isDirty: true,
     });
     const command = resolvePreviewPlugins(context)
@@ -817,7 +817,7 @@ describe('preview-plugin-registry', () => {
     expect(result).toEqual({
       opened: false,
       fileId: databaseNode.id,
-      fileType: 'db',
+      docType: 'tableDesign',
       reason: 'dirty',
     });
     expect(execute).not.toHaveBeenCalledWith('tab.pin', expect.anything());
@@ -832,7 +832,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-inactive',
       name: '业务库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/业务库.db.json',
       createdAt: 1,
@@ -845,13 +845,13 @@ describe('preview-plugin-registry', () => {
     context.workspace.tabManager.openTab(databaseNode.id, {
       fileName: databaseNode.name,
       filePath: databaseNode.path,
-      fileType: 'db',
+      docType: 'tableDesign',
       isDirty: false,
     });
     context.workspace.tabManager.openTab('another-file', {
       fileName: '另一个页面',
       filePath: '/另一个页面.page.json',
-      fileType: 'page',
+      docType: 'page',
       isDirty: false,
     });
     const command = resolvePreviewPlugins(context)
@@ -879,7 +879,7 @@ describe('preview-plugin-registry', () => {
       preview: false,
     });
 
-    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, docType: 'tableDesign' });
     expect(execute).toHaveBeenCalledWith('tab.open', {
       fileId: databaseNode.id,
       preview: false,
@@ -898,7 +898,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-dirty-race',
       name: '业务库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/业务库.db.json',
       createdAt: 1,
@@ -913,7 +913,7 @@ describe('preview-plugin-registry', () => {
       {
         fileName: databaseNode.name,
         filePath: databaseNode.path,
-        fileType: 'db',
+        docType: 'tableDesign',
         isDirty: false,
       },
       { preview: true },
@@ -948,7 +948,7 @@ describe('preview-plugin-registry', () => {
     expect(result).toEqual({
       opened: false,
       fileId: databaseNode.id,
-      fileType: 'db',
+      docType: 'tableDesign',
       reason: 'dirty',
     });
     expect(execute).not.toHaveBeenCalledWith('tab.open', expect.anything());
@@ -962,7 +962,7 @@ describe('preview-plugin-registry', () => {
       id: 'database-file-without-focus',
       name: '业务库',
       type: 'file',
-      fileType: 'db',
+      docType: 'tableDesign',
       parentId: null,
       path: '/数据库/业务库.db.json',
       createdAt: 1,
@@ -975,7 +975,7 @@ describe('preview-plugin-registry', () => {
     context.workspace.tabManager.openTab(databaseNode.id, {
       fileName: databaseNode.name,
       filePath: databaseNode.path,
-      fileType: 'db',
+      docType: 'tableDesign',
       isDirty: false,
     });
     const command = resolvePreviewPlugins(context)
@@ -1001,7 +1001,7 @@ describe('preview-plugin-registry', () => {
       preview: false,
     });
 
-    expect(result).toEqual({ opened: true, fileId: databaseNode.id, fileType: 'db' });
+    expect(result).toEqual({ opened: true, fileId: databaseNode.id, docType: 'tableDesign' });
     expect(execute).toHaveBeenCalledWith('tab.open', {
       fileId: databaseNode.id,
       preview: false,
@@ -1015,7 +1015,7 @@ describe('preview-plugin-registry', () => {
       id: 'menu-1',
       name: '考勤菜单',
       type: 'file',
-      fileType: 'menu',
+      docType: 'menu',
       parentId: null,
       path: '/考勤管理/考勤菜单.menu.json',
       createdAt: 1,
@@ -1034,7 +1034,7 @@ describe('preview-plugin-registry', () => {
       path: '/workspace/考勤管理/考勤菜单.menu.json',
     });
 
-    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, docType: 'menu' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
     expect(execute).toHaveBeenCalledWith('workbench.openView', {
       viewId: 'permission.menu',
@@ -1053,7 +1053,7 @@ describe('preview-plugin-registry', () => {
       id: 'menu-1',
       name: '考勤菜单',
       type: 'file',
-      fileType: 'menu',
+      docType: 'menu',
       parentId: null,
       path: '/考勤管理/考勤菜单.menu.json',
       createdAt: 1,
@@ -1082,7 +1082,7 @@ describe('preview-plugin-registry', () => {
       },
     );
 
-    expect(result).toEqual({ opened: true, fileId: menuNode.id, fileType: 'menu' });
+    expect(result).toEqual({ opened: true, fileId: menuNode.id, docType: 'menu' });
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
     expect(execute).toHaveBeenCalledWith('workbench.openView', {
       viewId: 'permission.menu',
@@ -1109,7 +1109,7 @@ describe('preview-plugin-registry', () => {
         id: 'flow-1',
         name: '考勤审批流程',
         type: 'file',
-        fileType: 'flow',
+        docType: 'flow',
         parentId: null,
         path: '/考勤审批/考勤审批流程.flow.json',
         createdAt: 1,
@@ -1129,7 +1129,7 @@ describe('preview-plugin-registry', () => {
         ...(reveal ? {} : { reveal: false }),
       });
 
-      expect(result).toEqual({ opened: true, fileId: flowNode.id, fileType: 'flow' });
+      expect(result).toEqual({ opened: true, fileId: flowNode.id, docType: 'flow' });
       if (reveal) {
         expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: flowNode.id });
       } else {

@@ -19,8 +19,8 @@ export function isInspectorTabAvailable(
   tab: InspectorTabContribution,
   context: InspectorTabRenderContext,
 ): boolean {
-  const fileTypes = tab.fileTypes;
-  if (fileTypes && fileTypes.length > 0 && !fileTypes.includes(context.file?.type ?? '')) {
+  const docTypes = tab.docTypes;
+  if (docTypes && docTypes.length > 0 && !docTypes.includes(context.file?.type ?? '')) {
     return false;
   }
   return !tab.shouldRender || tab.shouldRender(context);

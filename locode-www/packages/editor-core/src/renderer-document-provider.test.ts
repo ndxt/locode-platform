@@ -3,7 +3,7 @@ import { RendererDocumentProvider } from './renderer-document-provider';
 
 describe('RendererDocumentProvider', () => {
   it('reads and replaces through the current renderer without invoking save, and retires stale callbacks', () => {
-    const provider = new RendererDocumentProvider({ fileId: 'A', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'A', docType: 'api' });
     const save = vi.fn();
     provider.onSaveRequest(save);
     const first = { get: () => ({ id: 'old' }), replace: vi.fn() };
@@ -22,7 +22,7 @@ describe('RendererDocumentProvider', () => {
   it('waits for all async save callbacks before resolving', async () => {
     const provider = new RendererDocumentProvider({
       fileId: 'renderer-1',
-      fileType: 'api',
+      docType: 'api',
     });
     const calls: string[] = [];
     let resolveFirst: (() => void) | undefined;
@@ -60,7 +60,7 @@ describe('RendererDocumentProvider', () => {
   });
 
   it('markDirty broadcasts only on value change', () => {
-    const provider = new RendererDocumentProvider({ fileId: 'r', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'r', docType: 'api' });
     const listener = vi.fn();
     provider.subscribe(listener);
 
@@ -78,7 +78,7 @@ describe('RendererDocumentProvider', () => {
   });
 
   it('markClean clears the dirty mirror silently and re-arms markDirty', () => {
-    const provider = new RendererDocumentProvider({ fileId: 'r', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'r', docType: 'api' });
     const listener = vi.fn();
     provider.subscribe(listener);
 
@@ -98,7 +98,7 @@ describe('RendererDocumentProvider', () => {
   });
 
   it('markClean keeps an unrelated reportUndoRedoState notify from carrying dirty', () => {
-    const provider = new RendererDocumentProvider({ fileId: 'r', fileType: 'api' });
+    const provider = new RendererDocumentProvider({ fileId: 'r', docType: 'api' });
     provider.markDirty(true);
     provider.markClean();
 

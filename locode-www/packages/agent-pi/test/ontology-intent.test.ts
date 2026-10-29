@@ -185,7 +185,7 @@ async function fixture(
           },
           identity: {
             fileId: 'isolated-native-id',
-            fileType: 'ontology',
+            docType: 'ontology',
             moduleId: 'fixture-module',
           },
           valid: true,

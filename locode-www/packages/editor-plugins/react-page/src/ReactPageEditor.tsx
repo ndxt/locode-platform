@@ -43,7 +43,7 @@ interface ReactPageModuleTreeNode {
   id: string;
   name?: string | undefined;
   type: 'file' | 'directory';
-  fileType?: string | undefined;
+  docType?: string | undefined;
   path: string;
   children?: ReactPageModuleTreeNode[] | undefined;
 }
@@ -654,7 +654,7 @@ export function ReactPageEditor({
       const nextModules: Record<string, string> = {};
       const errors: string[] = [];
       for (const node of files) {
-        if (node.type !== 'file' || node.fileType !== 'react-page-module') {
+        if (node.type !== 'file' || node.docType !== 'react-page-module') {
           continue;
         }
         const modulePath = relativeOwnedReactPageModulePath(

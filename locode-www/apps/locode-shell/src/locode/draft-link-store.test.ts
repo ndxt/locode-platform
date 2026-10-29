@@ -28,7 +28,7 @@ describe('locode draft link store scope isolation', () => {
       {
         projectId,
         fileId: 'same-file',
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'tenant-a-draft',
         syncStatus: 'synced',
       },
@@ -38,7 +38,7 @@ describe('locode draft link store scope isolation', () => {
       {
         projectId,
         fileId: 'same-file',
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'tenant-b-draft',
         syncStatus: 'synced',
       },
@@ -64,7 +64,7 @@ describe('locode draft link store scope isolation', () => {
     await saveLocodeDraftLink({
       projectId,
       fileId: 'legacy-file',
-      fileType: 'page',
+      docType: 'page',
       remoteId: 'legacy-draft',
       syncStatus: 'synced',
     });
@@ -81,7 +81,7 @@ describe('locode draft link store scope isolation', () => {
     await saveLocodeDraftLink({
       projectId,
       fileId: 'pending-file',
-      fileType: 'page',
+      docType: 'page',
       remoteId: 'remote-draft',
       remoteExists,
       syncStatus: 'pending',
@@ -110,7 +110,7 @@ async function seedLegacyLinks(count: number, projectId: string) {
   });
   const transaction = db.transaction('draft_links', 'readwrite');
   const old = JSON.stringify({
-    fileType: 'page',
+    docType: 'page',
     name: '测试',
     content: { text: '中'.repeat(2048) },
   });
@@ -120,7 +120,7 @@ async function seedLegacyLinks(count: number, projectId: string) {
       key: `${projectId}:${fileId}`,
       projectId,
       fileId,
-      fileType: 'page',
+      docType: 'page',
       remoteId: `remote-${fileId}`,
       syncStatus: i === 0 ? 'pending' : 'synced',
       lastSyncedDigest: old,

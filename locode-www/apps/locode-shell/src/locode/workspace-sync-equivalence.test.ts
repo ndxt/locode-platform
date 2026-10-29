@@ -19,7 +19,7 @@ const dir = (id: string, name: string): FSNodeMetadata => ({
 const file = (id: string, parentId: string): FSNodeMetadata => ({
   id,
   type: 'file',
-  fileType: 'md',
+  docType: 'requirement',
   name: id,
   remoteId: id,
   parentId,

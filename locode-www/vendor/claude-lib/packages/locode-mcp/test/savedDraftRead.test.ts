@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
 
 test('missing native drafts fail instead of converting null into an ID-only saved document', async () => {
-  for (const fileType of ['api', 'page', 'mobile', 'flow'] as const) {
+  for (const docType of ['api', 'page', 'mobile', 'flow'] as const) {
     for (const missing of [null, {}, []]) {
       const service = new LocodeArtifactService({
         applicationId: 'app1',
@@ -27,13 +27,13 @@ test('missing native drafts fail instead of converting null into an ID-only save
           ),
       });
       await assert.rejects(
-        service.readFile({ fileId: 'missing', fileType }),
-        fileType === 'api'
+        service.readFile({ fileId: 'missing', docType }),
+        docType === 'api'
           ? /native API definition is unavailable/
           : /native artifact draft is unavailable/,
       );
       const [diff] = await service.diffArtifacts({
-        artifacts: [{ fileId: 'missing', fileType, content: { id: 'missing' } }],
+        artifacts: [{ fileId: 'missing', docType, content: { id: 'missing' } }],
       });
       assert.equal(diff!.changed, null);
       assert.equal(diff!.baseReadback, 'unavailable');

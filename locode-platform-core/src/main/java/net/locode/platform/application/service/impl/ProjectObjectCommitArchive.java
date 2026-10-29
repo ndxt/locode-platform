@@ -74,13 +74,13 @@ final class ProjectObjectCommitArchive {
         definitions.add(selected); replacement.put("definitions", definitions);
         committed.put(identity, replacement); files.put(path, captured.get(path));
 
-        Map<String, JSONObject> nodes = previous == null ? new LinkedHashMap<>() : nodes(previous.files().get(NODES));
-        Map<String, JSONObject> sourceNodes = nodes(captured.get(NODES));
+        Map<String, JSONObject> nodes = previous == null ? new LinkedHashMap<>() : nodes(previous);
+        Map<String, JSONObject> sourceNodes = nodes(current);
         JSONObject fileNode = sourceNodes.values().stream().filter(value -> "file".equals(value.getString("type"))
-                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("fileType")))).findFirst().orElse(null);
+                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("docType")))).findFirst().orElse(null);
         Set<String> addedNodes = new LinkedHashSet<>();
         nodes.values().removeIf(value -> "file".equals(value.getString("type"))
-                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("fileType"))));
+                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("docType"))));
         if (fileNode != null) {
             // An object's node can change identity or move without removing another committed file.
             JSONObject node = fileNode;
@@ -148,7 +148,7 @@ final class ProjectObjectCommitArchive {
             String path = ((JSONObject) value).getString("path");
             if (!java.util.Arrays.equals(previous.files().get(path), current.files().get(path))) return false;
         }
-        Map<String, JSONObject> oldNodes = nodes(previous.files().get(NODES)), currentNodes = nodes(current.files().get(NODES));
+        Map<String, JSONObject> oldNodes = nodes(previous), currentNodes = nodes(current);
         JSONObject oldNode = targetNode(oldNodes, kind, sourceId), currentNode = targetNode(currentNodes, kind, sourceId);
         if (!Objects.equals(oldNode, currentNode)) return false;
         while (currentNode != null) {
@@ -162,7 +162,7 @@ final class ProjectObjectCommitArchive {
     }
     private static JSONObject targetNode(Map<String, JSONObject> nodes, String kind, String sourceId) {
         return nodes.values().stream().filter(value -> "file".equals(value.getString("type"))
-                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("fileType")))).findFirst().orElse(null);
+                && sourceId.equals(value.getString("remoteId")) && kind.equals(family(value.getString("docType")))).findFirst().orElse(null);
     }
 
     private static boolean closes(JSONObject dependency, Map<String, JSONObject> objects) {
@@ -194,15 +194,17 @@ final class ProjectObjectCommitArchive {
         for (Object value : manifest.getJSONArray("objects")) { JSONObject object = (JSONObject) value; result.put(token(object.getJSONObject("objectKey")), object); }
         return result;
     }
-    private static Map<String, JSONObject> nodes(byte[] bytes) {
+    private static Map<String, JSONObject> nodes(ProjectArchivePackage archive) {
         Map<String, JSONObject> result = new LinkedHashMap<>();
-        for (Object value : JSON.parseArray(new String(bytes, StandardCharsets.UTF_8))) { JSONObject node = (JSONObject) value; result.put(node.getString("id"), node); }
+        for (Object value : ProjectArchiveIO.workspaceNodes(archive)) {
+            JSONObject node = (JSONObject) value; result.put(node.getString("id"), node);
+        }
         return result;
     }
-    private static String family(String fileType) {
-        if (Set.of("page", "mobile", "react-page").contains(fileType)) return "page";
-        if (Set.of("md", "db", "document", "ontology").contains(fileType)) return "document";
-        return fileType;
+    private static String family(String docType) {
+        if (Set.of("page", "mobile", "react-page").contains(docType)) return "page";
+        if (Set.of("requirement", "plan", "tableDesign", "ontology", "ontoCandidate").contains(docType)) return "document";
+        return docType;
     }
     private static String token(JSONObject key) { return key.getString("kind") + ":" + key.getString("portableKey"); }
     private static byte[] nativeJson(Object value) { return JSON.toJSONString(value, JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue).getBytes(StandardCharsets.UTF_8); }

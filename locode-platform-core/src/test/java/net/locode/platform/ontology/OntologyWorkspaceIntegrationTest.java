@@ -103,7 +103,7 @@ class OntologyWorkspaceIntegrationTest {
         assertFalse(changes.getJSONObject(0).getBooleanValue("requiresSnapshot"));
         assertEquals(1, changes.getJSONObject(0).getJSONArray("touchedNodeIds").size());
         var node = snapshot.getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(1);
-        assertEquals("folder", node.getString("parentId")); assertEquals("ontology", node.getString("fileType"));
+        assertEquals("folder", node.getString("parentId")); assertEquals("ontology", node.getString("docType"));
         assertEquals("订单模型", node.getString("name"));
         assertNull(store.find("app", "other", "ontology", ""));
         String stable = snapshot.toJSONString();

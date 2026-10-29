@@ -23,11 +23,11 @@ const context: PluginContext = {
             {
               label: '订单列表（新）',
               rawValue: 'page-1',
-              fileType: 'page',
+              docType: 'page',
               filePath: '/orders.page.json',
             },
           ]
-        : [{ label: '<保存接口>', rawValue: 'api-1', fileType: 'api', filePath: '/save.api.json' }],
+        : [{ label: '<保存接口>', rawValue: 'api-1', docType: 'api', filePath: '/save.api.json' }],
   },
 };
 

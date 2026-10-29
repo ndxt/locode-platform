@@ -111,7 +111,7 @@ describe('FlowEditor initial viewport', () => {
     const sourceBefore = JSON.stringify(source);
     const graph = flowDocumentToGraph(source);
     const bounds = getFlowVisualBounds(graph.nodes, graph.edges);
-    const provider = new RendererDocumentProvider({ fileId: source.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: source.id, docType: 'flow' });
     const { container } = render(
       <FlowEditor fileId={source.id} documentSchema={source} documentContext={provider} />,
     );

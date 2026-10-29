@@ -6,7 +6,7 @@
 // Also implements the standard DocumentProvider interface for host-side use.
 // ---------------------------------------------------------------------------
 
-import type { FileContent, FileType } from './adapters/file-storage';
+import type { FileContent, DocType } from './adapters/file-storage';
 import type { DocumentProvider, DocumentProviderState } from './document-provider';
 
 type StateListener = (state: DocumentProviderState) => void;
@@ -24,7 +24,7 @@ type SaveCallback = () => void | Promise<void>;
  */
 export class RendererDocumentProvider implements DocumentProvider {
   readonly fileId: string;
-  readonly fileType: FileType;
+  readonly docType: DocType;
 
   private isDirty = false;
   private canUndoFlag = false;
@@ -40,9 +40,9 @@ export class RendererDocumentProvider implements DocumentProvider {
     | { get: () => FileContent; replace: (content: FileContent) => void }
     | undefined;
 
-  constructor(args: { fileId: string; fileType: FileType; initialContent?: FileContent }) {
+  constructor(args: { fileId: string; docType: DocType; initialContent?: FileContent }) {
     this.fileId = args.fileId;
-    this.fileType = args.fileType;
+    this.docType = args.docType;
     this.document = args.initialContent;
   }
 
@@ -51,7 +51,7 @@ export class RendererDocumentProvider implements DocumentProvider {
   getState(): DocumentProviderState {
     return {
       fileId: this.fileId,
-      fileType: this.fileType,
+      docType: this.docType,
       isDirty: this.isDirty,
       canUndo: this.canUndoFlag,
       canRedo: this.canRedoFlag,

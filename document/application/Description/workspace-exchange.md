@@ -30,7 +30,7 @@ Git 开发快照保留表草稿和 ER 原文；内容交换的“仅元数据”
 ## 文件定位与原生正文
 
 - 包根为 `manifest.json`、IDE 对应的业务文件及目录、`.locode/` 系统文件，不额外添加固定 `workspace/` 目录。manifest 固定 `formatVersion: 2`，记录来源项目身份、范围、选择、typed 对象、定义状态、引用、受控文件及完整性；不读取旧清单文件名作为回退。
-- 业务文件保持 IDE 的真实目录层次与文件显示名称；页面、接口、流程、文档可混放在同一业务目录。路径依据节点 parentId/name/fileType 计算，不能信任输入路径缓存。manifest 的 files 与对象 locations 使用相同项目根相对路径，`.locode` 和 `manifest.json` 是保留根名称，大小写变体同样禁止。
+- 业务文件保持 IDE 的真实目录层次与文件显示名称；页面、接口、流程、文档可混放在同一业务目录。路径依据节点 parentId/name/docType 计算，不能信任输入路径缓存。manifest 的 files 与对象 locations 使用相同项目根相对路径，`.locode` 和 `manifest.json` 是保留根名称，大小写变体同样禁止。
 - 每份定义只有一个原生 `BODY` location；聚合 JSON 可以通过 pointer 定位原生条目。正文保留原生主键、属性、null、业务数组顺序与内嵌字符串，不增加 metadata/源码分解封套。
 - 所有归档正文是 JSON 文本。原显示名为 Markdown 或 React 源文件时，文档属性及源码字符串仍在原生 JSON 中；必要时追加 `.json`，例如 `说明.md.json`、`sample.page.tsx.json`，不产生 `.modules/` 归档目录。
 - 数据库对象没有文件树节点时，正文放 `.locode/` 的固定补充位置并报告；不丢弃对象，也不在在线 workspace 自动创建“未分类”目录。所选来源的正式定义另有稳定系统位置；流程调用的 optParams.flowVersion 原样保留；为空表示运行时使用最新版本，显式值表示指定版本，不为凑齐引用而混入其他流程版本，也不以目标缺少该版本阻断交换。

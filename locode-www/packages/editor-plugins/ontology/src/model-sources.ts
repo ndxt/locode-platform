@@ -18,7 +18,7 @@ export function flattenModelFiles(tree: PluginFSTreeNode[]): PluginFSTreeNode[] 
 export function modelFileStamp(nodes: PluginFSTreeNode[], type?: string): string {
   return JSON.stringify(
     nodes
-      .filter((node) => node.type === 'file' && (!type || node.fileType === type))
+      .filter((node) => node.type === 'file' && (!type || node.docType === type))
       .map((node) => {
         const savedRemote = ['clean', 'metadata-only'].includes(node.syncStatus ?? '');
         return [
@@ -26,7 +26,7 @@ export function modelFileStamp(nodes: PluginFSTreeNode[], type?: string): string
           node.remoteId,
           node.remoteModuleId,
           node.path,
-          node.fileType,
+          node.docType,
           node.remoteContentRevision,
           savedRemote ? 'saved' : node.syncStatus,
           savedRemote ? undefined : (node.localRevision ?? node.updatedAt),
@@ -77,7 +77,7 @@ export async function loadModelSources(
   const before = modelScopeFiles(indexed, moduleId).filter((node) => node.id !== fileId);
   const sources = await Promise.all(
     before
-      .filter((node) => node.type === 'file' && node.fileType === 'ontology')
+      .filter((node) => node.type === 'file' && node.docType === 'ontology')
       .map(async (node) => {
         const definition = parse(await filesystem.readFile(node.id));
         if (typeof node.remoteModuleId !== 'string')

@@ -56,7 +56,7 @@ class ProjectImportNativeTargetLoaderH2Test {
     @Test void workspaceNodeDigestIgnoresOnlyRebuiltControlsAndRetainsStructure() {
         for (String kind : List.of("directory", "file-node")) {
             TypedKey key = TypedKey.of(kind, JSONObject.of("id", "node-key"));
-            JSONObject first = JSONObject.of("id", "node-key", "name", "申请", "parentId", "folder", "remoteId", "api-key", "fileType", "api", "createdAt", 1, "updatedAt", 1, "nodeRevision", "2", "contentRevision", "3", "dirty", false);
+            JSONObject first = JSONObject.of("id", "node-key", "name", "申请", "parentId", "folder", "remoteId", "api-key", "docType", "api", "createdAt", 1, "updatedAt", 1, "nodeRevision", "2", "contentRevision", "3", "dirty", false);
             JSONObject second = JSONObject.parseObject(first.toJSONString()); second.put("createdAt", 8); second.put("updatedAt", 9); second.put("nodeRevision", "50"); second.put("contentRevision", "51"); second.put("dirty", true); second.put("outbox", JSONObject.of("pending", true));
             String digest = ProjectImportNativeTargetLoader.portableDigest(kind, List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", null, first.toJSONString())));
             Assertions.assertEquals(digest, ProjectImportNativeTargetLoader.portableDigest(kind, List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", null, second.toJSONString()))));
@@ -335,7 +335,7 @@ class ProjectImportNativeTargetLoaderH2Test {
 
     @Test void workspaceNodesAndTombstonesComeOnlyFromTheActualSingleton() {
         var fresh = loader.loadNativeTargets(app, List.of(key("file-node", "id", "new-node"))).values().iterator().next(); Assertions.assertTrue(fresh.authorized()); Assertions.assertFalse(fresh.existing()); Assertions.assertNull(fresh.contentDigest());
-        String content = "{\"fileTree\":{\"nodes\":[{\"id\":\"dir\",\"type\":\"directory\",\"name\":\"module\"},{\"id\":\"file\",\"type\":\"file\",\"fileType\":\"page\",\"remoteId\":\"page\",\"parentId\":\"dir\"}],\"tombstones\":[{\"id\":\"removed\",\"type\":\"file\",\"fileType\":\"page\"}]}}";
+        String content = "{\"fileTree\":{\"nodes\":[{\"id\":\"dir\",\"type\":\"directory\",\"name\":\"module\"},{\"id\":\"file\",\"type\":\"file\",\"docType\":\"page\",\"remoteId\":\"page\",\"parentId\":\"dir\"}],\"tombstones\":[{\"id\":\"removed\",\"type\":\"file\",\"docType\":\"page\"}]}}";
         jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,DOC_TYPE,DOC_CONTENT) values('workspace','B','workspace',?)", content);
         TypedKey directory = key("directory", "id", "dir"), file = key("file-node", "id", "file"), removed = key("file-node", "id", "removed");
         var result = loader.loadNativeTargets(app, List.of(directory, file, removed)); Assertions.assertTrue(result.get(directory).authorized()); Assertions.assertTrue(result.get(file).existing()); Assertions.assertTrue(result.get(removed).deleted()); Assertions.assertTrue(result.get(removed).existing());

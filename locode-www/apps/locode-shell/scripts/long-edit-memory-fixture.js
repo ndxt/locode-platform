@@ -66,7 +66,7 @@ globalThis.longEditFixture = {
               name: id,
               path: `/${id}`,
               type: 'file',
-              fileType: 'page',
+              docType: 'page',
               parentId: null,
               createdAt: 0,
               updatedAt: 0,

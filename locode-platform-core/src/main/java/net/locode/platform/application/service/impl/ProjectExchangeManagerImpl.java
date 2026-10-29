@@ -127,9 +127,10 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
 
     static JSONObject preview(ProjectArchivePackage archive) {
         JSONObject manifest = archive.manifest();
-        byte[] nodes = archive.files().get(".locode/workspace-nodes.json");
+        List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(archive);
+        JSONArray nodes = ProjectArchiveIO.workspaceNodes(archive);
         Map<String, JSONObject> serviceMetadata = new LinkedHashMap<>();
-        for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
+        for (ProjectArchiveIO.DecodedDefinition definition : decoded) {
             if ("service".equals(definition.objectKey().getString("kind"))) {
                 JSONObject body = definition.body();
                 serviceMetadata.put(definition.sourceKey().getString("serviceId"),
@@ -147,7 +148,7 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         JSONArray databases = ProjectArchiveDatabases.read(archive);
         return JSONObject.of("sourceApplicationId", manifest.getString("sourceApplicationId"), "sourceProjectIdentity", manifest.getString("sourceProjectIdentity"),
                 "packageScope", manifest.getString("packageScope"), "snapshotType", manifest.getString("snapshotType"),
-                "contentDigest", manifest.getString("contentDigest"), "nodes", nodes == null ? new JSONArray() : JSON.parseArray(new String(nodes, java.nio.charset.StandardCharsets.UTF_8)),
+                "contentDigest", manifest.getString("contentDigest"), "nodes", nodes,
                 "objects", manifest.getJSONArray("objects"), "dependencies", manifest.getJSONArray("dependencies"), "coverage", manifest.getJSONObject("coverage"),
                 "databases", databases, "databaseCount", databases.size(),
                 "counts", JSONObject.of("objects", manifest.getJSONArray("objects").size(), "files", archive.files().size(), "databases", databases.size()));

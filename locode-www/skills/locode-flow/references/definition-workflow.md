@@ -1,6 +1,6 @@
 # Standalone workflow definitions
 
-For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` in the existing project/user layout; reuse the required pages/APIs/metadata rather than creating a fixed set. Web files use `fileType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
+For explicit approval/workflow/pending-approval requests, produce a standalone `<业务>流程.flow.json` in the existing project/user layout; reuse the required pages/APIs/metadata rather than creating a fixed set. Web files use `docType: "flow"`; JSON uses `type: "workflow-flow"` and nodes/edges, never PageSchema ActionChain arrays.
 
 Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The structural approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
 Its module/page/participant-role placeholders are not live identities. Replace them from current

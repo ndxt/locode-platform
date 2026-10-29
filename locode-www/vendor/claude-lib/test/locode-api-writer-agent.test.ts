@@ -349,7 +349,7 @@ describe('Locode API typed profile', () => {
         artifactDependencies: [
           {
             fileId: order.target.fileId,
-            fileType: 'api',
+            docType: 'api',
             nodeRevision: '1',
             contentRevision: '1',
             pointers: ['/extProps'],
@@ -390,7 +390,7 @@ describe('Locode API typed profile', () => {
       id: 'sibling',
       remoteId: 'different',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       name: order.target.name,
       parentId: null,
     });
@@ -405,7 +405,7 @@ describe('Locode API typed profile', () => {
     const order = createApiWriterPilotWorkOrder();
     order.artifactDependencies.push({
       fileId: 'reviewed-model',
-      fileType: 'ontology',
+      docType: 'ontology',
       nodeRevision: '5',
       contentRevision: '6',
       pointers: ['/objects/Quote'],
@@ -416,7 +416,7 @@ describe('Locode API typed profile', () => {
       id: 'model',
       remoteId: 'reviewed-model',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       name: 'model',
       parentId: null,
       nodeRevision: '5',
@@ -442,7 +442,7 @@ describe('Locode API typed profile', () => {
 
   it('does not compute a metadata fingerprint from display order or trust a draft/physical claim', async () => {
     const base = {
-      resourceId: 'db',
+      resourceId: 'tableDesign',
       metadataTableId: 'metadata-id',
       rawTable: { tableName: 'T_QUOTE' },
       columns: [
@@ -464,14 +464,14 @@ describe('Locode API typed profile', () => {
   it('captures actual metadata identity/units and detects a changed or revoked selected database on every fresh read', async () => {
     const order = createApiWriterPilotWorkOrder();
     order.databaseDependencies.push({
-      resourceId: 'db',
+      resourceId: 'tableDesign',
       metadataTableId: 'table',
       properties: ['amount'],
       purpose: 'reviewed metadata amount unit',
     });
     const backend = createApiWriterPilotBackend(order);
-    const resource = { serviceId: 'db', serviceName: 'Quote DB', serviceType: 'D' };
-    const table = { tableId: 'table', serviceId: 'db', tableName: 'T_QUOTE' };
+    const resource = { serviceId: 'tableDesign', serviceName: 'Quote DB', serviceType: 'D' };
+    const table = { tableId: 'table', serviceId: 'tableDesign', tableName: 'T_QUOTE' };
     const columns = [
       {
         tableId: 'table',
@@ -485,7 +485,7 @@ describe('Locode API typed profile', () => {
     backend.readValues.set(`/app/info/resources/services/${order.applicationId}`, [resource]);
     backend.readValues.set('/res/service', []);
     backend.readValues.set('/res/service/db/write-state', {
-      serviceId: 'db',
+      serviceId: 'tableDesign',
       expectedGenerations: { [order.applicationId]: order.generation },
     });
     backend.readValues.set('/res/meta/tables/db', [table]);
@@ -496,7 +496,7 @@ describe('Locode API typed profile', () => {
     const read = () => readLocodeApiWriterContext(backend.client, order.applicationId, order);
     const first = await read();
     expect(first.databases[0]).toMatchObject({
-      resourceId: 'db',
+      resourceId: 'tableDesign',
       metadataTableId: 'table',
       columns: [columns[0]],
     });
@@ -999,7 +999,7 @@ function setup(
             fileId: order.target.fileId,
             name: order.target.name,
             moduleId: order.moduleId,
-            fileType: 'api',
+            docType: 'api',
             content: JSON.parse(workspace.current().content),
           },
         ]);
@@ -1021,7 +1021,7 @@ function setup(
         data: [
           {
             fileId: order.target.fileId,
-            fileType: 'api',
+            docType: 'api',
             changed: readableDiff ? true : null,
             operation: readableDiff ? 'update' : 'unknown',
             baseReadback: readableDiff ? 'available' : 'unavailable',

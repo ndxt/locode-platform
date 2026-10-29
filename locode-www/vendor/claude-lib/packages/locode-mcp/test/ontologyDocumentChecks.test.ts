@@ -66,7 +66,7 @@ test('Node document checks reuse one authorized index and one document batch wit
               {
                 id: 'root-node',
                 type: 'file',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'root',
                 name: 'Root',
                 parentId: null,
@@ -74,7 +74,7 @@ test('Node document checks reuse one authorized index and one document batch wit
               {
                 id: 'group-node',
                 type: 'file',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'fragment',
                 name: 'Group',
                 parentId: null,
@@ -82,7 +82,7 @@ test('Node document checks reuse one authorized index and one document batch wit
               {
                 id: 'api-node',
                 type: 'file',
-                fileType: 'api',
+                docType: 'api',
                 remoteId: 'api',
                 name: 'API',
                 parentId: null,
@@ -90,7 +90,7 @@ test('Node document checks reuse one authorized index and one document batch wit
               {
                 id: 'other-node',
                 type: 'file',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'other-model',
                 remoteModuleId: 'other-module',
                 name: 'Other module model',
@@ -130,8 +130,8 @@ test('Node document checks reuse one authorized index and one document batch wit
     requests.filter((r) => r.path.endsWith('/contents:batch')).map((r) => r.body),
     [
       [
-        { remoteId: 'root', fileType: 'ontology' },
-        { remoteId: 'fragment', fileType: 'ontology' },
+        { remoteId: 'root', docType: 'ontology' },
+        { remoteId: 'fragment', docType: 'ontology' },
       ],
     ],
   );
@@ -147,7 +147,7 @@ test('native source collection respects the existing workspace 100-document batc
     remoteId: `doc${i}`,
     remoteModuleId: 'mod',
     type: 'file',
-    fileType: 'ontology',
+    docType: 'ontology',
     name: `Model ${i}`,
     parentId: null,
   }));
@@ -207,14 +207,14 @@ function cachedWorkspace() {
   const files = [
     {
       fileId: 'root',
-      fileType: 'ontology',
+      docType: 'ontology',
       name: 'Model',
       remoteContentRevision: '1',
       syncStatus: 'clean',
     },
     {
       fileId: 'api',
-      fileType: 'api',
+      docType: 'api',
       name: 'API',
       runtimeId: 'api',
       remoteContentRevision: '1',
@@ -297,7 +297,7 @@ test('new index identities and relevant content changes invalidate an in-flight 
       if (kind === 'new-file')
         cached.files.push({
           fileId: 'new',
-          fileType: 'api',
+          docType: 'api',
           name: 'New',
           runtimeId: 'new',
           remoteContentRevision: '1',

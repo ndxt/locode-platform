@@ -71,7 +71,7 @@ for (const [label, payload] of [
   ['null row', [null]],
   [
     'local-only VFS placeholder',
-    [{ fileId: 'local-db', remoteId: 'local-db', name: 'Local ER', fileType: 'db' }],
+    [{ fileId: 'local-db', remoteId: 'local-db', name: 'Local ER', docType: 'tableDesign' }],
   ],
   ['missing docId', [{ applicationId: 'app', docType: 'tableDesign', deleted: false }]],
   ['padded native identity', [{ ...native, docId: ' native-document ' }]],

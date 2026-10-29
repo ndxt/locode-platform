@@ -54,7 +54,7 @@ function service() {
 test('MCP consumes the exact shared workflow report without a second topology checker', () => {
   const content = document();
   const before = structuredClone(content);
-  const result = service().validateArtifacts([{ fileType: 'flow', moduleId: 'business', content }]);
+  const result = service().validateArtifacts([{ docType: 'flow', moduleId: 'business', content }]);
   assert.equal(result.ok, true);
   assert.deepEqual(result.issues, []);
   assert.deepEqual(result.diagnostics, [{ artifactIndex: 0, issues: validateWorkflow(content) }]);
@@ -66,7 +66,7 @@ test('MCP consumes the exact shared workflow report without a second topology ch
 test('workflow definition reminders do not prevent context validation or staging', async () => {
   const content = document();
   const host = service();
-  const artifacts = [{ fileType: 'flow' as const, moduleId: 'business', content }];
+  const artifacts = [{ docType: 'flow' as const, moduleId: 'business', content }];
   const validation = await host.validateArtifactsWithContext(artifacts);
   assert.equal(validation.ok, true, JSON.stringify(validation));
   assert.deepEqual(validation.diagnostics, [

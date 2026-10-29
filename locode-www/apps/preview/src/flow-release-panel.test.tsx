@@ -64,7 +64,7 @@ function host() {
     if (command === FILE.current)
       return {
         fileId: input.fileId,
-        fileType: 'flow',
+        docType: 'flow',
         fileName: '审批.flow.json',
         content: current,
         document,
@@ -122,7 +122,7 @@ describe('workflow publishing and runtime version history', () => {
     const contributions = createProjectVersionPlugin().contributes!.bottomPanelTabs!;
     expect(contributions[0]!.id).toBe('file-version');
     const release = contributions.find((row) => row.id === FLOW_RELEASE_PANEL_ID)!;
-    expect(release).toMatchObject({ label: '发布与历史', fileTypes: ['flow'], order: 10 });
+    expect(release).toMatchObject({ label: '发布与历史', docTypes: ['flow'], order: 10 });
     expect(getConsoleTabIds('flow', contributions)).toEqual([
       'problems',
       'flow-release',

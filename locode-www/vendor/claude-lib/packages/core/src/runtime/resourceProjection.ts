@@ -85,7 +85,7 @@ export function projectResourceMessages(messages: RuntimeMessage[]): RuntimeMess
 function resourceKey(call: RuntimeToolCall): string | undefined {
   if (['Read', 'mcp__locode_file__read'].includes(call.name) && isRecord(call.input)) {
     const allowed =
-      call.name === 'Read' ? ['file_path', 'offset', 'limit'] : ['fileId', 'path', 'fileType'];
+      call.name === 'Read' ? ['file_path', 'offset', 'limit'] : ['fileId', 'path', 'docType'];
     if (Object.keys(call.input).some((key) => !allowed.includes(key))) return undefined;
     const target =
       call.name === 'Read' ? call.input.file_path : (call.input.fileId ?? call.input.path);
@@ -140,8 +140,8 @@ function completeResourceBody(message: RuntimeMessage, call: RuntimeToolCall): s
         typeof call.input.fileId === 'string' &&
         data.ref.fileId !== call.input.fileId) ||
       (isRecord(call.input) &&
-        typeof call.input.fileType === 'string' &&
-        data.ref.fileType !== call.input.fileType) ||
+        typeof call.input.docType === 'string' &&
+        data.ref.docType !== call.input.docType) ||
       (typeof data.source !== 'string' && !isRecord(data.content)) ||
       message.content !== JSON.stringify(data)
     )

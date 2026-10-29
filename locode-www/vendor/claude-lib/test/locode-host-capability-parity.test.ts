@@ -95,7 +95,7 @@ describe('Locode actual host capability parity', () => {
           ? 'application'
           : 'application-independent',
       );
-      for (const input of [{}, { confirmPublish: true }, { fileId: 'flow-1', fileType: 'flow' }])
+      for (const input of [{}, { confirmPublish: true }, { fileId: 'flow-1', docType: 'flow' }])
         expect(actual.effects?.observationOnly?.(input), canonical.name).toBe(
           canonical.effects?.observationOnly?.(input),
         );

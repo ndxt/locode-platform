@@ -21,6 +21,44 @@ import java.util.*;
 
 class ReleasedDraftProjectionTest {
     @Test
+    void generatedBaselineDesignCanEnterWorkspaceAndSubsequentSyncValidation() {
+        ApplicationInfo app = application();
+        ProjectArchivePackage release = fixture(app, true, true);
+        JSONObject manifest = release.manifest();
+        Map<String, byte[]> files = new LinkedHashMap<>(release.files());
+        for (Object value : manifest.getJSONArray("objects")) {
+            JSONObject object = (JSONObject) value;
+            if (!"document".equals(object.getJSONObject("objectKey").getString("kind"))) continue;
+            for (Object entry : object.getJSONArray("definitions")) {
+                JSONObject definition = (JSONObject) entry;
+                for (Object item : definition.getJSONArray("locations")) {
+                    JSONObject location = (JSONObject) item;
+                    if (!"BODY".equals(location.getString("role")) || location.get("pointer") != null) continue;
+                    String path = location.getString("path");
+                    JSONObject body = JSON.parseObject(files.get(path));
+                    if (!"tableDesign".equals(body.getString("docType"))) continue;
+                    body.getJSONObject("docContent").put("tables", new JSONArray());
+                    files.put(path, ProjectArchiveSupport.canonicalBytes(body));
+                }
+            }
+        }
+        ProjectArchivePackage protection = fixture(app, false, true);
+        ProjectArchivePackage projected = projection(protection).project(app,
+            ProjectArchiveIO.prepare(new ProjectArchivePackage(manifest, files)), protection);
+        JSONObject generated = ProjectArchiveIO.decodeDefinitions(projected).stream()
+            .filter(value -> "file-node".equals(value.objectKey().getString("kind")))
+            .map(ProjectArchiveIO.DecodedDefinition::body)
+            .filter(node -> node.getString("name").startsWith("Released baseline-")).findFirst().orElseThrow();
+        Assertions.assertEquals("tableDesign", generated.getString("docType"));
+        Assertions.assertFalse(generated.containsKey("fileType"));
+        generated.put("createdAt", 1L); generated.put("updatedAt", 1L);
+        generated.put("nodeRevision", "1"); generated.put("contentRevision", "1");
+        JSONObject tree = JSONObject.of("nodes", JSONArray.of(generated), "tombstones", new JSONArray());
+        Assertions.assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(
+            new WorkspaceSyncManagerImpl(), "validateManifest", tree));
+    }
+
+    @Test
     void releasedVersionContainingOnlyFlowZeroRetainsItsRealIdentity() {
         ApplicationInfo app = application(); ProjectArchivePackage released = fixture(app, true, true);
         JSONObject manifest = released.manifest(); Map<String, byte[]> files = new LinkedHashMap<>(released.files());
@@ -155,8 +193,8 @@ class ReleasedDraftProjectionTest {
                         "sources", JSONObject.of("metadata", JSONObject.of("id", "formal-table", "columns", new JSONArray())))),
                 "graph", JSONObject.of("tables", JSONArray.of(JSONObject.of("id", "local-canvas", "x", 25, "y", 40))));
         rows.add(def("document", "docId", "design-doc", "CURRENT", null, JSONObject.of("docId", "design-doc", "applicationId", app.getApplicationId(), "docType", "tableDesign", "docContent", design.toJSONString())));
-        for (String[] item : List.of(new String[]{"page", "page-main"}, new String[]{"api", "api-main"}, new String[]{"flow", "flow-main"}, new String[]{"db", "design-doc"}))
-            nodes.add(JSONObject.of("id", "node-" + item[0], "type", "file", "name", "File-" + item[0], "fileType", item[0], "remoteId", item[1], "parentId", null));
+        for (String[] item : List.of(new String[]{"page", "page-main"}, new String[]{"api", "api-main"}, new String[]{"flow", "flow-main"}, new String[]{"tableDesign", "design-doc"}))
+            nodes.add(JSONObject.of("id", "node-" + item[0], "type", "file", "name", "File-" + item[0], "docType", item[0], "remoteId", item[1], "parentId", null));
         String workspaceId = ApplicationDocument.buildSingletonDocId(app.getApplicationId(), "workspace");
         rows.add(def("document", "docId", workspaceId, "CURRENT", null, JSONObject.of("docId", workspaceId, "applicationId", app.getApplicationId(), "docType", "workspace",
                 "docContent", JSONObject.of("fileTree", JSONObject.of("nodes", nodes, "tombstones", new JSONArray())).toJSONString())));

@@ -29,7 +29,7 @@ export interface LocodeApiWriterWorkOrder {
   nodeKinds: string[];
   artifactDependencies: Array<{
     fileId: string;
-    fileType: 'api' | 'ontology' | 'db' | 'document';
+    docType: 'api' | 'ontology' | 'tableDesign';
     nodeRevision: string;
     contentRevision: string;
     pointers: string[];
@@ -111,7 +111,7 @@ export const LOCODE_API_WRITER_WORK_ORDER_SCHEMA = closed({
     type: 'array',
     items: closed({
       fileId: text,
-      fileType: { type: 'string', enum: ['api', 'ontology', 'db', 'document'] },
+      docType: { type: 'string', enum: ['api', 'ontology', 'tableDesign'] },
       nodeRevision: revision,
       contentRevision: revision,
       pointers: {

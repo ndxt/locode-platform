@@ -62,7 +62,7 @@ export function ErConsoleFixture({ context }: { context: CanvasRendererRenderCon
             tabs={tabs}
             activeFile={{
               fileId: context.file.id ?? '',
-              fileType: 'db',
+              docType: 'tableDesign',
               ...(context.file.name !== undefined ? { fileName: context.file.name } : {}),
             }}
             panelContext={{ file: context.file }}

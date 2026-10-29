@@ -180,13 +180,13 @@ class ProjectImportBindingVerifierH2Test {
         Assertions.assertTrue(correct.get(node).authorized());
         Assertions.assertTrue(correct.get(node).compatible());
 
-        workspaceNode("db", "other-er", false);
+        workspaceNode("tableDesign", "other-er", false);
         Assertions.assertFalse(workspaceProofs(bindings, currentRead).get(node).compatible(),
                 "Another authorized ER node is not the artifact selected by the document binding");
         workspaceNode("api", "target-er", false);
         Assertions.assertFalse(workspaceProofs(bindings, currentRead).get(node).compatible(),
                 "Matching remote text does not prove the same artifact type");
-        workspaceNode("db", "target-er", true);
+        workspaceNode("tableDesign", "target-er", true);
         BindingProof recycled = workspaceProofs(bindings, currentRead).get(node);
         Assertions.assertTrue(recycled.deleted());
         Assertions.assertTrue(recycled.compatible(), "The same typed artifact remains compatible for an explicit same-ID draft restoration");
@@ -210,7 +210,7 @@ class ProjectImportBindingVerifierH2Test {
     void matchingNodeTextDoesNotAuthorizeAForeignArtifact(boolean currentRead) {
         workspaceDocuments();
         jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT,IS_DELETED) values('foreign-er','C','foreign','tableDesign','{}',false)");
-        workspaceNode("db", "foreign-er", false);
+        workspaceNode("tableDesign", "foreign-er", false);
         List<Binding> bindings = workspaceBindings("foreign-er", "target-node", false);
         Map<TypedKey, BindingProof> proofs = workspaceProofs(bindings, currentRead);
         Assertions.assertFalse(proofs.get(bindings.get(0).source()).authorized());
@@ -226,12 +226,12 @@ class ProjectImportBindingVerifierH2Test {
     private void workspaceDocuments() {
         jdbc.update("insert into F_MODULE_INFO(MODULE_ID,APPLICATION_ID,MODULE_TYPE) values('m','B','O'),('foreign','C','O')");
         jdbc.update("insert into F_APPLICATION_DOCUMENT(DOC_ID,APPLICATION_ID,MODULE_ID,DOC_TYPE,DOC_CONTENT,IS_DELETED) values('target-er','B','m','tableDesign','{}',false),('other-er','B','m','tableDesign','{}',false),('workspace','B',null,'workspace','{}',false)");
-        workspaceNode("db", "target-er", false);
+        workspaceNode("tableDesign", "target-er", false);
     }
 
-    private void workspaceNode(String fileType, String remoteId, boolean deleted) {
+    private void workspaceNode(String docType, String remoteId, boolean deleted) {
         JSONObject node = JSONObject.of("id", "target-node", "type", "file", "name", "Target ER",
-                "fileType", fileType, "remoteId", remoteId);
+                "docType", docType, "remoteId", remoteId);
         JSONObject tree = JSONObject.of("nodes", deleted ? new JSONArray() : JSONArray.of(node),
                 "tombstones", deleted ? JSONArray.of(node) : new JSONArray());
         jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_ID='workspace'",
@@ -241,8 +241,8 @@ class ProjectImportBindingVerifierH2Test {
     private static List<ProjectImportDefinition> workspaceSources() {
         return List.of(ProjectImportDefinition.of("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "PROJECT", "tableDesign",
                         JSONObject.of("docId", "source-er", "applicationId", "source", "docType", "tableDesign", "docContent", "{\"tables\":[]}")),
-                ProjectImportDefinition.of("file-node", JSONObject.of("id", "source-node"), "CURRENT", null, "PROJECT", "db",
-                        JSONObject.of("id", "source-node", "type", "file", "name", "Source ER", "fileType", "db", "remoteId", "source-er")));
+                ProjectImportDefinition.of("file-node", JSONObject.of("id", "source-node"), "CURRENT", null, "PROJECT", "tableDesign",
+                        JSONObject.of("id", "source-node", "type", "file", "name", "Source ER", "docType", "tableDesign", "remoteId", "source-er")));
     }
 
     private static List<Binding> workspaceBindings(String document, String node, boolean fresh) {

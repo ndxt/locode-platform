@@ -5,7 +5,7 @@
 // this interface so the host shell can treat them uniformly.
 // ---------------------------------------------------------------------------
 
-import type { FileContent, FileType } from './adapters/file-storage';
+import type { FileContent, DocType } from './adapters/file-storage';
 
 /**
  * A read-only snapshot of a document's state, used by the host to drive UI
@@ -13,7 +13,7 @@ import type { FileContent, FileType } from './adapters/file-storage';
  */
 export interface DocumentProviderState {
   readonly fileId: string;
-  readonly fileType: FileType;
+  readonly docType: DocType;
   readonly isDirty: boolean;
   readonly canUndo: boolean;
   readonly canRedo: boolean;
@@ -32,7 +32,7 @@ export interface DocumentProvider {
   readonly fileId: string;
 
   /** File type this provider handles ('page' | 'api' | ...). */
-  readonly fileType: FileType;
+  readonly docType: DocType;
 
   // ── State ────────────────────────────────────────────────
 
@@ -80,6 +80,6 @@ export interface DocumentProvider {
  */
 export type DocumentProviderFactory = (args: {
   fileId: string;
-  fileType: FileType;
+  docType: DocType;
   initialContent: FileContent;
 }) => DocumentProvider;

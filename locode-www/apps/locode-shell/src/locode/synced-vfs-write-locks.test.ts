@@ -130,7 +130,7 @@ it.each([
     await base.createDirectory(projectId, null, 'Destination', { id: 'destination' });
     await base.putFileSyncState(projectId, {
       fileId: 'page',
-      fileType: 'page',
+      docType: 'page',
       remoteId: 'native',
       status: 'clean',
       localRevision: 0,
@@ -185,7 +185,7 @@ it.each([
               {
                 id: 'page',
                 type: 'file',
-                fileType: 'page',
+                docType: 'page',
                 remoteId: 'native',
                 name: 'Page',
                 parentId: null,
@@ -248,9 +248,8 @@ it.each([
     };
     const actions = {
       createFile: () =>
-        adapter.createFile(projectId, null, 'Created', 'md', '# created', {
+        adapter.createFile(projectId, null, 'Created', 'requirement', '# created', {
           id: 'created',
-          docType: 'requirement',
         }),
       writeFileAtomic: () =>
         adapter.writeFileAtomic(projectId, 'page', content, { expectedLocalRevision: 0 }),
@@ -266,9 +265,8 @@ it.each([
       generationBlockedSave: () => adapter.writeFile(projectId, 'page', content),
       recoveredCreate: () =>
         rejectRecoveredWrite(() =>
-          adapter.createFile(projectId, null, 'Created', 'md', '# stale', {
+          adapter.createFile(projectId, null, 'Created', 'requirement', '# stale', {
             id: 'created',
-            docType: 'requirement',
           }),
         ),
       recoveredWrite: () =>

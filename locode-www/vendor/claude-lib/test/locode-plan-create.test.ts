@@ -34,7 +34,6 @@ describe('explicit Locode Markdown plan creation', () => {
     expect(f.createFile).toHaveBeenCalledOnce();
     expect(f.createFile.mock.calls[0]?.[5]).toMatchObject({
       id,
-      docType: 'plan',
       expectedPathAbsent: true,
     });
     expect(f.readPlanDocument).toHaveBeenCalledWith(id);
@@ -68,7 +67,7 @@ describe('explicit Locode Markdown plan creation', () => {
     await f.workspace.writeTextAtomic('/workspace/docs/design.md', '# Design', {
       expectedExists: false,
     });
-    expect(f.createFile.mock.calls.at(-1)?.[5]).toMatchObject({ docType: 'plan' });
+    expect(f.createFile.mock.calls.at(-1)?.[3]).toBe('plan');
   });
 
   it('rejects existing requirement paths without retyping, overwriting or allocating another identity', async () => {
@@ -290,7 +289,7 @@ function record(id: string, path = input.path) {
   return {
     ref: {
       fileId: id,
-      fileType: 'md' as const,
+      docType: 'plan' as const,
       name: 'development',
       path,
       raw: { docType: 'plan' },
@@ -306,7 +305,6 @@ function fixture() {
     type: 'file' | 'directory';
     path: string;
     parentId: string | null;
-    fileType?: string;
     docType?: string;
     createdAt: number;
     updatedAt: number;
@@ -320,7 +318,6 @@ function fixture() {
       name: path.split('/').at(-1)!.replace(/\.md$/, ''),
       parentId: 'docs',
       type: 'file',
-      fileType: 'md',
       docType,
       createdAt: 1,
       updatedAt: 1,
@@ -346,15 +343,15 @@ function fixture() {
       _app: string,
       parentId: string | null,
       name: string,
-      fileType: string,
+      docType: string,
       source: string,
-      options: { id?: string; docType?: string; expectedPathAbsent?: boolean },
+      options: { id?: string; expectedPathAbsent?: boolean },
     ) => {
-      const path = `${parentId ? nodes.get(parentId)!.path : ''}/${name}.${fileType}`;
+      const path = `${parentId ? nodes.get(parentId)!.path : ''}/${name}.md`;
       if (options.expectedPathAbsent && [...nodes.values()].some((node) => node.path === path))
         throw new Error('Atomic path conflict');
       const id = options.id ?? crypto.randomUUID();
-      addFile(id, path, source, options.docType ?? 'requirement');
+      addFile(id, path, source, docType);
       nodes.get(id)!.parentId = parentId;
       if (f.failAfterCreate) throw new Error('Outbox setup failed after local persistence.');
       return nodes.get(id)!;

@@ -130,7 +130,7 @@ async function fixture(initial?: ReturnType<typeof definition>) {
                 id: 'model-node',
                 type: 'file',
                 name: 'model',
-                fileType: 'ontology',
+                docType: 'ontology',
                 remoteId: 'native-fixture-doc',
                 parentId: null,
                 createdAt: 1,
@@ -160,7 +160,7 @@ async function fixture(initial?: ReturnType<typeof definition>) {
   });
   service.readFile = async () =>
     ({
-      ref: { fileId: 'native-fixture-doc', fileType: 'ontology', moduleId: 'mod', raw: {} },
+      ref: { fileId: 'native-fixture-doc', docType: 'ontology', moduleId: 'mod', raw: {} },
       content: await saved(),
     }) as never;
   const verifier = createLocodeArtifactRuntimeTools(service, {
@@ -268,7 +268,7 @@ describe('host-owned ontology write intent', () => {
           applicationId: 'app',
           generation: '7',
           fileId: 'native-fixture-doc',
-          fileType: 'ontology',
+          docType: 'ontology',
           moduleId: 'mod',
         });
         expect(item.expected).toMatchObject({

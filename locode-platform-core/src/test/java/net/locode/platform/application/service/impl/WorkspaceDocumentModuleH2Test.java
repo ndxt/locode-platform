@@ -202,10 +202,10 @@ class WorkspaceDocumentModuleH2Test {
     }
 
     private WorkspaceSyncOperation operation(ApplicationDocument document) {
-        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "md", document.getDocId(), document.getDocName(), document);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "requirement", document.getDocId(), document.getDocName(), document);
         operation.setNodeId(document.getDocId());
         operation.setNode(JSONObject.of("id", document.getDocId(), "remoteId", document.getDocId(), "type", "file",
-            "fileType", "md", "docType", document.getDocType(), "name", document.getDocName() + document.getDocId(),
+            "docType", document.getDocType(), "name", document.getDocName() + document.getDocId(),
             "createdAt", 1, "updatedAt", 1));
         return operation;
     }

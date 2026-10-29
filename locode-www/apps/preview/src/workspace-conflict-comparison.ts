@@ -61,11 +61,11 @@ export async function readWorkspaceRecoveryLocalVersion(options: LocalRecoveryOp
   let local: FileContent | undefined;
   let localReason = preview.localVersion?.reason;
   try {
-    const nodes = node?.fileType === 'react-page' ? await checked(vfs.listTree(projectId)) : [];
-    const bundle = node?.fileType === 'react-page' ? getReactPageRecoveryNodes(nodes, node) : [];
+    const nodes = node?.docType === 'react-page' ? await checked(vfs.listTree(projectId)) : [];
+    const bundle = node?.docType === 'react-page' ? getReactPageRecoveryNodes(nodes, node) : [];
     const working = options.getWorkingContent(localId);
     localWorking = working !== undefined;
-    if (node?.fileType === 'react-page') {
+    if (node?.docType === 'react-page') {
       const contents: Record<string, FileContent> = { ...preview.localContents };
       for (const member of bundle) {
         const memberWorking = options.getWorkingContent(member.id);

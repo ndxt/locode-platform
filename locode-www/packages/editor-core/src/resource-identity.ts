@@ -1,5 +1,5 @@
 import { createEditorCoreDisplayError } from './i18n';
-import type { FileType, FSNodeMetadata } from './adapters/file-storage';
+import type { DocType, FSNodeMetadata } from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
 
 /** Never infer identity from the spelling/length of an ID. */
@@ -8,14 +8,14 @@ export interface FileReference {
   /** Online runtime boundaries require a confirmed remote identity; editor reads do not. */
   requireRemote?: boolean | undefined;
   id: string;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
 }
 export interface FileIdentity {
   nodeId: string;
   remoteId?: string | undefined;
   /** Confirmed runtime target; only local adapters may use the node identity here. */
   runtimeId?: string | undefined;
-  fileType: FileType;
+  docType: DocType;
 }
 
 export function matchFileReference(
@@ -33,10 +33,10 @@ export function matchFileReference(
   if (
     node &&
     (node.type !== 'file' ||
-      !node.fileType ||
-      (ref.fileType &&
-        node.fileType !== ref.fileType &&
-        !(ref.fileType === 'page' && ['mobile', 'react-page'].includes(node.fileType))))
+      !node.docType ||
+      (ref.docType &&
+        node.docType !== ref.docType &&
+        !(ref.docType === 'page' && ['mobile', 'react-page'].includes(node.docType))))
   ) {
     throw createEditorCoreDisplayError('资源引用类型不匹配', 'identity.typeMismatch', {});
   }
@@ -50,7 +50,7 @@ export async function resolveFileIdentity(
 ): Promise<FileIdentity> {
   if (vfs.resolveFileIdentity) return vfs.resolveFileIdentity(projectId, ref);
   const node = matchFileReference(await vfs.listTree(projectId), ref);
-  if (!node?.fileType)
+  if (!node?.docType)
     throw createEditorCoreDisplayError('资源尚未同步或不存在', 'identity.unavailable', {});
   const remoteId = node.remoteId?.trim() || undefined;
   if (ref.requireRemote && !remoteId)
@@ -59,7 +59,7 @@ export async function resolveFileIdentity(
     nodeId: node.id,
     remoteId,
     runtimeId: remoteId ?? (vfs.capabilities?.localRuntimeIdentity ? node.id : undefined),
-    fileType: node.fileType,
+    docType: node.docType,
   };
 }
 

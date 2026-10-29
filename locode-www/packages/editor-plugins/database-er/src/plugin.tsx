@@ -31,7 +31,7 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) => {
           get label() {
             return erText('ui.tableProblems');
           },
-          fileTypes: ['db'],
+          docTypes: ['tableDesign'],
           subscribe: problems.subscribe,
           badgeCount: ({ file, diagnostics }) =>
             databaseProblemCount(problems.getReport(file?.id ?? '')) +
@@ -51,7 +51,7 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) => {
             return erText('ui.design');
           },
           order: 10,
-          fileTypes: ['db'],
+          docTypes: ['tableDesign'],
           onDeactivate: ({ file }) => {
             if (file?.id) designPanels.commitActiveInput(file.id);
           },
@@ -66,7 +66,7 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) => {
           get label() {
             return erText('ui.groups');
           },
-          fileTypes: ['db'],
+          docTypes: ['tableDesign'],
           defaultActive: true,
           render: (context) => <DatabaseGroupPanel context={context} />,
         },
@@ -74,7 +74,7 @@ export const createDatabaseErPlugin = (editSessions?: DatabaseEditSessions) => {
       canvasRenderers: [
         {
           id: 'database-er-canvas',
-          fileTypes: ['db'],
+          docTypes: ['tableDesign'],
           render: (context) => (
             <ERCanvasRenderer
               context={context}

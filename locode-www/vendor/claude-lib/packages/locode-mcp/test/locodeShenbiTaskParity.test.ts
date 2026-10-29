@@ -33,9 +33,8 @@ const planSource = [
 
 type Artifact = {
   applicationId?: string;
-  docType?: string;
   fileId?: string;
-  fileType: string;
+  docType: string;
   name?: string;
   path?: string;
   source?: string;
@@ -90,7 +89,7 @@ function createSameTaskService() {
         artifacts: [
           {
             fileId: planDocId,
-            fileType: 'md',
+            docType: 'plan',
             name: 'B10 ShenBi plan',
             path: planPath,
             moduleId,
@@ -121,7 +120,6 @@ function createSameTaskService() {
       if (artifacts.length !== 1) throw new Error('The fixed task stages exactly one plan.');
       const artifact = artifacts[0]!;
       if (
-        artifact.fileType !== 'md' ||
         artifact.docType !== 'plan' ||
         artifact.fileId !== planDocId ||
         typeof artifact.source !== 'string'
@@ -139,7 +137,6 @@ function createSameTaskService() {
         artifacts: [
           {
             fileId: planDocId,
-            fileType: 'md',
             docType: 'plan',
             path: planPath,
             expectedNodeRevision: '8',
@@ -160,7 +157,6 @@ function createSameTaskService() {
         committed: [
           {
             fileId: planDocId,
-            fileType: 'md',
             docType: 'plan',
             path: planPath,
             nodeRevision: '9',
@@ -169,15 +165,15 @@ function createSameTaskService() {
         ],
       };
     },
-    readFile: async (input: { fileId?: string; path?: string; fileType?: string }) => {
+    readFile: async (input: { fileId?: string; path?: string; docType?: string }) => {
       const identity = input.fileId ?? input.path ?? '';
       record('file_read', identity);
-      if ((input.fileId !== planDocId && input.path !== planPath) || input.fileType !== 'md')
+      if ((input.fileId !== planDocId && input.path !== planPath) || input.docType !== 'plan')
         throw new Error('The fixed task must read back its selected native plan.');
       return {
         ref: {
           fileId: planDocId,
-          fileType: 'md',
+          docType: 'plan',
           name: 'B10 ShenBi plan',
           path: planPath,
           moduleId,
@@ -301,11 +297,11 @@ if (process.argv.includes('--b10-stdio-fixture')) {
       });
       assert.deepEqual(toJsonValue(browserContext), stdioContext);
 
-      const readInput = { fileId: planDocId, fileType: 'md' };
+      const readInput = { fileId: planDocId, docType: 'plan' };
       const browserPlan = await runBrowser(LOCODE_FILE_READ_TOOL_NAME, readInput);
       const stdioPlan = await runStdio(LOCODE_FILE_READ_TOOL_NAME, readInput);
       assert.deepEqual(toJsonValue(browserPlan), stdioPlan);
-      assertSubset(browserPlan, { ref: { fileId: planDocId, fileType: 'md' } });
+      assertSubset(browserPlan, { ref: { fileId: planDocId, docType: 'plan' } });
 
       const browserStage = await runBrowser(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
         applicationId,
@@ -315,7 +311,6 @@ if (process.argv.includes('--b10-stdio-fixture')) {
         applicationId,
         artifacts: [
           {
-            fileType: 'md',
             fileId: planDocId,
             docType: 'plan',
             name: 'B10 ShenBi plan',
@@ -339,18 +334,18 @@ if (process.argv.includes('--b10-stdio-fixture')) {
       const browserReadback = await runBrowser(LOCODE_FILE_READ_TOOL_NAME, {
         applicationId,
         fileId: planDocId,
-        fileType: 'md',
+        docType: 'plan',
       });
       const stdioReadback = await runStdio(LOCODE_FILE_READ_TOOL_NAME, {
         applicationId,
         fileId: planDocId,
-        fileType: 'md',
+        docType: 'plan',
       });
       assert.deepEqual(toJsonValue(browserReadback), stdioReadback);
       assertSubset(browserReadback, {
         ref: {
           fileId: planDocId,
-          fileType: 'md',
+          docType: 'plan',
           moduleId,
           raw: { applicationId, docType: 'plan', nodeRevision: '9', contentRevision: '13' },
         },

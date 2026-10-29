@@ -95,7 +95,7 @@ IndexedDB 实现在同一事务内核对代数、完整旧状态、目标队列�
 
 ## 同步状态元数据
 
-`isWorkspaceSyncedFileType` 统一同步正文、版本比较与可恢复新草稿的文件类型范围。`inspectSyncRecovery` / `inspectSyncRecoveries` 的 `localOnly` 只查看本地持久正文；检查返回的 `localContent`、`remoteContent`、`localContents` 是可复用的临时结果，不写入状态仓库。正文缺失与有效空字符串分开表示，执行恢复时仍需最终 CAS。
+`isWorkspaceSyncedDocType` 统一同步正文、版本比较与可恢复新草稿的文件类型范围。`inspectSyncRecovery` / `inspectSyncRecoveries` 的 `localOnly` 只查看本地持久正文；检查返回的 `localContent`、`remoteContent`、`localContents` 是可复用的临时结果，不写入状态仓库。正文缺失与有效空字符串分开表示，执行恢复时仍需最终 CAS。
 
 `WorkspaceFileSyncState.pendingChange` 区分目录变更（`metadata`）与正文草稿变更（`content`）。旧版待同步记录缺少该字段时按正文处理；排序或移动不能降级已有正文修改。IndexedDB 在同一事务读取、修改目录并为真正变化的节点增加 revision，重排兄弟节点只记录排序值实际变化的节点；目录后代路径随父目录更新，不产生正文修改。文件重命名与正文保存标记为 `content`，并保留已有冲突／恢复保护；确认同步只清理与回执 revision 一致的标记，不清除并发的新修改。
 
@@ -152,7 +152,7 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 `FSNodeMetadata.id` / `FSTreeNode.id` 是节点 ID，供树、路径、标签、会话和文件操作使用。
 可选 `remoteId` 是后端工件 ID，供页面/API/流程读取、运行、发布使用；两者不要求相等。
-`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, fileType?, requireRemote? })`
+`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, docType?, requireRemote? })`
 统一正反向解析，只读取元数据。在线适配器在缺映射时刷新一次，仍缺失则报错；纯本地
 适配器通过 `capabilities.localRuntimeIdentity: true` 显式允许返回本地身份；未知适配器默认不允许。
 `requireRemote: true` 即使在本地适配器上也必须有工件映射。`requireRuntimeFileId(identity)` 只接受解析器确认的 `runtimeId`；
@@ -162,7 +162,7 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 文件树的 `FSNodeMetadata.apiTaskType` / `FSTreeNode.apiTaskType` 保存接口触发类型（G/P/U/D/T/M/S）。IndexedDB 在写入、缓存和升级时从接口正文提取该字段；列表读取只取元数据，不扫描正文。远端工作区快照提供同名字段。
 
-`tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`fileType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
+`tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`docType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
 
 宿主可通过 `CreateEditorOptions.beforeFileLoad` 在初始化新文档前让加载状态完成绘制。加载/失败标签没有可保存文档；`tab.save`、`tab.saveFile` 和 `tab.syncState` 会跳过它们。非历史异步命令不占用历史命令嵌套层级，后台读取期间的用户编辑仍记录撤销步骤。
 
@@ -232,3 +232,9 @@ VFS 可选提供 `inspectSyncRecovery`、`recoverWorkspace`、`resolveFileConfli
 
 保存冲突和目录移动/复制的测试使用同一个错误对象与 VFS，验证切换语言更新显示，
 不会重放操作或改变会话、历史、目录树及序列化恢复内容。
+
+## 唯一文档类型
+
+VFS 节点、文档会话、同步状态和命令只使用 `docType`。`DocType`、`DOC_TYPE_DEFINITIONS` 与 `DOC_TYPE_EXTENSIONS` 来自 schema，并从 editor-core 重导出。`requirement` 和 `plan` 为 Markdown，`tableDesign` 等设计工件为 JSON，React 源码为 TSX。新建接口只传一次类型：`createFile(projectId, parentId, name, docType, content, { id?, expectedPathAbsent? })`。
+
+不提供旧类型字段的升级或兼容分支。本地类型元数据损坏时，使用现有远端目录同步或本地/远端恢复入口处理；保留本地正文与未同步队列，由开发人员决定采用哪份内容。

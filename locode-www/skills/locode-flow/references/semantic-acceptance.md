@@ -23,7 +23,7 @@ Actor separation follows the reviewed workflow business rules. The verifier chec
 native identities against the expectation; it does not impose different people for every workflow.
 
 Obtain the current published `flowVersion` from a successful read-only `artifact_publish`
-preview (`fileType: "flow"`); its status exposes a positive native version, or null when
+preview (`docType: "flow"`); its status exposes a positive native version, or null when
 unpublished. Freeze that observed version in reviewed `expected`; draft version0 and a version
 from an older instance do not establish the current published definition. A changed version or
 failed preview requires fresh review before acceptance, never a guessed version or publish replay.

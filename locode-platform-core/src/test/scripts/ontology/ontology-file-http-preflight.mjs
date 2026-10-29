@@ -98,7 +98,7 @@ try {
       const nodes = workspace.data?.fileTree?.nodes;
       if (!Array.isArray(nodes)) throw new Error("Workspace nodes unavailable");
       const ontologyNodes = nodes.filter(
-        (item) => item.fileType === "ontology" && !item.deletedAt,
+        (item) => item.docType === "ontology" && !item.deletedAt,
       );
       if (
         ontologyNodes.some(

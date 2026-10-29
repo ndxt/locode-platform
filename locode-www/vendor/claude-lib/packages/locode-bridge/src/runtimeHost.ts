@@ -796,7 +796,7 @@ export function createLocodeRuntimeToolRegistry(
                 readPlanDocument: (documentId) =>
                   registryOptions.locodeArtifactService!.readFile({
                     fileId: documentId,
-                    fileType: 'md',
+                    docType: 'plan',
                   }),
               }
             : {}),

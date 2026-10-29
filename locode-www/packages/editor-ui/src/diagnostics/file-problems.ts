@@ -8,7 +8,7 @@ import type { FileTabState } from '@shenbi/editor-core';
 
 export const FILE_PROBLEMS_TIMEOUT_MS = 12_000;
 const OUTPUT_BUDGET = 12_000;
-const supportedTypes = new Set(['page', 'mobile', 'api', 'flow', 'db', 'ontology']);
+const supportedTypes = new Set(['page', 'mobile', 'api', 'flow', 'tableDesign', 'ontology']);
 
 /** Content/report identity only; this is never an editor or VFS write token. */
 export function problemsFingerprint(value: unknown): string {
@@ -73,7 +73,7 @@ function fileOf(tab: FileTabState | undefined, fileId: string): FileProblemsPage
   return {
     id: fileId,
     path: tab?.filePath ?? '',
-    type: tab?.fileType ?? '',
+    type: tab?.docType ?? '',
     ...(tab?.fileName ? { name: tab.fileName } : {}),
   };
 }
@@ -167,8 +167,8 @@ export function createFileProblemsReader(
     const initial = host.getState();
     const initialTab = initial.tabs.find((tab) => tab.fileId === request.fileId);
     if (initiallyOpen && !initialTab) throw cancelNavigation('The file was closed.');
-    if (initialTab && !supportedTypes.has(initialTab.fileType))
-      throw new Error(`Problems are unavailable for file type ${initialTab.fileType}.`);
+    if (initialTab && !supportedTypes.has(initialTab.docType))
+      throw new Error(`Problems are unavailable for file type ${initialTab.docType}.`);
     const continuation = Boolean(request.reportVersion || request.offset);
     const existing = initialTab ? host.readReport(request.fileId) : undefined;
     let opened = false;
@@ -233,10 +233,10 @@ export function createFileProblemsReader(
               });
             }
             if (tab.loadState === 'loading') return;
-            if (!supportedTypes.has(tab.fileType))
+            if (!supportedTypes.has(tab.docType))
               return finish(
                 undefined,
-                new Error(`Problems are unavailable for file type ${tab.fileType}.`),
+                new Error(`Problems are unavailable for file type ${tab.docType}.`),
               );
             const snapshot = host.readReport(request.fileId);
             if (

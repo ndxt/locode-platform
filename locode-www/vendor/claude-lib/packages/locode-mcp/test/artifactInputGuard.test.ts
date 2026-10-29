@@ -31,25 +31,25 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     name: '_raw alongside an otherwise valid artifact batch',
     input: {
       _raw: '{"truncated":true}',
-      artifacts: [{ fileType: 'page', content: validPageContent('raw-with-valid-artifact') }],
+      artifacts: [{ docType: 'page', content: validPageContent('raw-with-valid-artifact') }],
     },
   },
   { name: 'non-array artifacts', input: { artifacts: '{}' } },
   { name: 'empty artifacts', input: { artifacts: [] } },
   {
     name: 'Markdown requires text source',
-    input: { artifacts: [{ fileType: 'md', content: {} }] },
+    input: { artifacts: [{ docType: 'requirement', content: {} }] },
   },
   {
     name: 'Markdown cannot save a system document',
-    input: { artifacts: [{ fileType: 'md', source: '# x', docType: 'workspace' }] },
+    input: { artifacts: [{ source: '# x', docType: 'workspace' }] },
   },
   {
     name: 'database documents require the tableDesign docType',
     input: {
       artifacts: [
         {
-          fileType: 'db',
+          docType: 'page',
           name: 'tableDesign',
           path: 'tableDesign.db.json',
           fileId: 'table-design-doc',
@@ -63,7 +63,6 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
     input: {
       artifacts: [
         {
-          fileType: 'db',
           name: 'tableDesign',
           path: 'tableDesign.db.json',
           docType: 'workspace',
@@ -76,26 +75,30 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
   {
     name: 'a mixed batch containing a discarded item',
     input: {
-      artifacts: [{ fileType: 'page', content: validPageContent('valid-page') }, null],
+      artifacts: [{ docType: 'page', content: validPageContent('valid-page') }, null],
     },
   },
   {
-    name: 'an invalid fileType',
+    name: 'an invalid docType',
     input: {
-      artifacts: [{ fileType: 'not-a-locode-artifact', content: validPageContent('invalid-type') }],
+      artifacts: [{ docType: 'not-a-locode-artifact', content: validPageContent('invalid-type') }],
     },
   },
   {
     name: 'a page artifact without content',
-    input: { artifacts: [{ fileType: 'page', name: '缺少内容' }] },
+    input: { artifacts: [{ docType: 'page', name: '缺少内容' }] },
   },
   {
     name: 'a page artifact with string content',
-    input: { artifacts: [{ fileType: 'page', content: '{"body":{}}' }] },
+    input: { artifacts: [{ docType: 'page', content: '{"body":{}}' }] },
+  },
+  {
+    name: 'ontology candidate requires a JSON object body',
+    input: { artifacts: [{ docType: 'ontoCandidate', source: '# candidate' }] },
   },
   {
     name: 'a react page artifact without source',
-    input: { artifacts: [{ fileType: 'react-page', name: '缺少源码' }] },
+    input: { artifacts: [{ docType: 'react-page', name: '缺少源码' }] },
   },
 ];
 
@@ -154,7 +157,6 @@ test('artifact diff/validate/stage accept only explicitly typed tableDesign docu
     },
   };
   const artifact = {
-    fileType: 'db',
     fileId: 'table-design-doc',
     name: 'tableDesign',
     path: 'tableDesign.db.json',
@@ -198,7 +200,6 @@ test('tableDesign validation and staging do not require a Skill-read history', a
   const input = {
     artifacts: [
       {
-        fileType: 'db',
         fileId: 'table-design-doc',
         name: 'tableDesign',
         path: 'tableDesign.db.json',
@@ -246,7 +247,7 @@ test('embedded artifact runtime rejects structured artifacts and exposes paths o
     applicationId: 'app1',
     artifacts: [
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'large-page',
         name: '大页面',
         content: {
@@ -343,7 +344,7 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
   for (const call of received) {
     assert.deepEqual(call.artifacts, [
       {
-        fileType: 'page',
+        docType: 'page',
         path: 'pages/dashboard.page.json',
         content: page,
         fileId: 'page-from-path',
@@ -398,7 +399,7 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
   assert.deepEqual(received, [
     [
       {
-        fileType: 'react-page',
+        docType: 'react-page',
         path: 'pages/report.page.tsx',
         source,
       },
@@ -491,14 +492,14 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   assert.equal(jsonResult.isError, undefined, jsonResult.content);
   assert.deepEqual(received[0], [
     {
-      fileType: 'react-page',
+      docType: 'react-page',
       path: 'pages/complex.page.tsx',
       source: reactSource,
     },
   ]);
   assert.deepEqual(received[1], [
     {
-      fileType: 'page',
+      docType: 'page',
       path: 'pages/ordinary.page.json',
       content: jsonPage,
       fileId: 'ordinary-json-page',
@@ -612,7 +613,7 @@ test('embedded Markdown checkpoints preserve remote identity and exact source ac
   assert.equal(received.length, 3);
   for (const artifacts of received) {
     assert.deepEqual(artifacts, [
-      { fileType: 'md', path: 'plan.md', fileId: 'existing-plan', docType: 'plan', source },
+      { path: 'plan.md', fileId: 'existing-plan', docType: 'plan', source },
     ]);
   }
   const stage = tools.find((candidate) => candidate.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
@@ -624,8 +625,8 @@ test('embedded Markdown checkpoints preserve remote identity and exact source ac
   assert.equal(existing.isError, undefined, existing.content);
   assert.equal(
     (received.at(-1)![0] as Record<string, unknown>).docType,
-    undefined,
-    'Let the service preserve the stored document type',
+    'requirement',
+    'The artifact carries one explicit document type',
   );
   for (const entry of [
     '/workspace/plan.md',
@@ -774,7 +775,7 @@ test('embedded stage waits for saved drafts and preserves the authoritative iden
         calls.push('stage');
         assert.deepEqual(artifacts, [
           {
-            fileType: 'page',
+            docType: 'page',
             fileId: 'remote-page',
             name: '测试页面',
             path: 'page.page.json',
@@ -909,7 +910,7 @@ test('flow owner preflight still stages only the fresh synchronized content and 
         calls.push('stage');
         assert.deepEqual(artifacts, [
           {
-            fileType: 'flow',
+            docType: 'flow',
             path: 'order.flow.json',
             fileId: 'remote-flow',
             name: 'Saved flow',

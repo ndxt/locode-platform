@@ -171,7 +171,9 @@ trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条�
 
 ## 普通文档编辑
 
-`md` 使用 Markdown 编辑器；`document` 使用通用 JSON 编辑器，通过宿主文档上下文保存，保留未知 JSON 字段。JSON 格式错误时阻止保存，不把普通文档解释为页面或接口。具体文档类型由文件元数据 `docType` 标识。
+`docType` 是文件节点、标签和会话的唯一类型。`requirement`（需求）与 `plan`（计划）使用 Markdown 编辑器；`tableDesign`、`ontology`、`page`、`mobile`、`api`、`flow` 使用各自的 JSON 设计编辑器；`ontoCandidate`（本体候选）使用 JSON 文本编辑器，React 页面及辅助模块保留 TSX。格式与扩展名由 `@shenbi/schema` 的 `DOC_TYPE_DEFINITIONS` 推导，未知类型不能作为通用 JSON 或 Markdown 文档打开。
+
+持久化标签恢复时使用当前文件节点的 `docType`，保留未保存正文（包括空正文）与待加载标识。不单独升级旧字段，损坏的本地元数据使用现有同步/恢复入口处理。
 
 JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，插件复用保存、正文替换与只读行为，不复制编辑器。
 

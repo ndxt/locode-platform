@@ -223,7 +223,7 @@ export function createDatabaseProblemsProvider(
   let nextIdentity = 0;
   return {
     id: DATABASE_PROBLEMS_PROVIDER_ID,
-    fileTypes: ['db'],
+    docTypes: ['tableDesign'],
     subscribe: reports.subscribe,
     readReport: ({ file }) => {
       const report = reports.getReport(file.id);

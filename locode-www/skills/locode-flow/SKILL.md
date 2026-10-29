@@ -47,7 +47,7 @@ When ontology is part of the task, load `locode-ontology` and follow `skill://lo
 ## Standalone workflow topology
 
 A saved workflow is version0 draft and cannot prove runnable start/approval. Use
-`mcp__locode_artifact__publish` with the original `fileId` and `fileType: "flow"` for a fresh
+`mcp__locode_artifact__publish` with the original `fileId` and `docType: "flow"` for a fresh
 read-only preview, then its exact `nextAction.input` within the authorized release scope.
 Publication follows the actual tool contract, not Skill-read registration. Observe matching native
 publication; unknown write responses require readback, never blind replay. Publication alone does

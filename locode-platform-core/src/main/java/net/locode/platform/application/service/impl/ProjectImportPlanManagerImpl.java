@@ -78,7 +78,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         Set<TypedKey> skipped = requestedKeys(body.containsKey("skippedObjectKeys") ? body.getJSONArray("skippedObjectKeys") : new JSONArray(), selected);
         List<ProjectImportDefinition> allCandidates = ProjectImportDraftSource.candidates(archive, selected);
         for (ProjectImportDefinition row : allCandidates) if ("file-node".equals(row.sourceKey().kind())) {
-            JSONObject node = row.body(); String kind = net.locode.platform.application.utils.WorkspaceReferences.family(node.getString("fileType"));
+            JSONObject node = row.body(); String kind = net.locode.platform.application.utils.WorkspaceReferences.family(node.getString("docType"));
             String field = switch (kind) { case "page" -> "pageId"; case "api" -> "optApiId"; case "flow" -> "flowCode"; default -> "docId"; };
             TypedKey artifact = TypedKey.of(kind, JSONObject.of(field, node.getString("remoteId")));
             if (skipped.contains(artifact) || skipped.contains(row.sourceKey())) { skipped.add(row.sourceKey()); if (selected.contains(artifact)) skipped.add(artifact); }
@@ -100,7 +100,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         for (ProjectImportDefinition definition : candidates) if (ProjectImportDraftSource.externalRole(definition))
             requiredProjects.put(definition.sourceKey(), "R");
         for (ProjectImportDefinition definition : candidates) if (!ProjectImportDraftSource.context(definition)) {
-            SnapshotDefinition nativeRow = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
+            SnapshotDefinition nativeRow = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.docType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if (RESOURCES.contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); String access = ProjectSnapshotReferences.requiredResourceAccess(nativeRow, reference);
                 requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");

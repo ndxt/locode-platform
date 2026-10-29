@@ -18,7 +18,7 @@ function fixture() {
   const row: ResourcePublicationStatus = {
     resourceId: 'remote',
     name: '业务助手',
-    fileType: 'page',
+    docType: 'page',
     status: 'unpublished',
     hasPublishedVersion: false,
     draftDigest: 'd1',
@@ -38,7 +38,7 @@ function fixture() {
     vfs: {
       captureProjectGeneration: () => '9007199254740993',
       listTree: async () => [
-        { id: 'local', remoteId: 'remote', name: '业务助手', type: 'file', fileType: 'page' },
+        { id: 'local', remoteId: 'remote', name: '业务助手', type: 'file', docType: 'page' },
       ],
       getFileSyncState: async () => ({
         status: 'clean',
@@ -90,7 +90,7 @@ describe('useResourcePublication', () => {
         remoteId: 'remote-api',
         name: '接口',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         path: '/test.api.json',
         parentId: null,
         createdAt: 0,
@@ -104,7 +104,7 @@ describe('useResourcePublication', () => {
     const { result } = renderHook(() => useResourcePublication(options));
     await waitFor(() => expect(result.current.targets).toHaveLength(2));
     expect(
-      result.current.targets.find((target) => target.fileType === 'api')?.status,
+      result.current.targets.find((target) => target.docType === 'api')?.status,
     ).toBeUndefined();
     expect(result.current.error).toBe('接口状态不可用');
     await act(async () => {

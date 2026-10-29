@@ -71,7 +71,7 @@ function createWorkspaceFileState(overrides: Record<string, unknown> = {}) {
   return {
     activeFileId: 'page-1',
     activeFileName: 'Page 1',
-    activeFileType: 'page',
+    activeDocType: 'page',
     isDirty: false,
     canUndo: false,
     canRedo: false,
@@ -103,7 +103,7 @@ async function renderNativeReloadHost(
     id: fileId,
     name: 'Native API',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/Native API.api.json',
     createdAt: 1,
@@ -486,7 +486,7 @@ describe('native single-file reload bridge', () => {
         id: fileIdB,
         name: 'Native B',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         parentId: null,
         path: '/Native B.api.json',
         createdAt: 1,
@@ -600,7 +600,7 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
   tabManager.openTab('page-1', {
     fileName: 'Page 1',
     filePath: '/page-1.page',
-    fileType: 'page',
+    docType: 'page',
     isDirty: false,
   });
   const history = { current: 'saved body', undoStack: ['old body'], redoStack: [] };
@@ -608,7 +608,7 @@ function renderWorkspaceReload(getSyncDetails = vi.fn(async () => cleanSyncDetai
   const sessions = new DocumentSessionManager();
   sessions.ensureSession({
     fileId: 'inactive',
-    fileType: 'md',
+    docType: 'requirement',
     content: 'saved note',
     dirty: false,
   });
@@ -998,7 +998,7 @@ describe('useWorkspaceHost', () => {
     tabs.openTab('page', {
       fileName: '申请',
       filePath: '/申请.page',
-      fileType: 'page',
+      docType: 'page',
       isDirty: false,
     });
     tabs.openWorkbenchTab('version', {
@@ -1009,7 +1009,7 @@ describe('useWorkspaceHost', () => {
     const sessions = new DocumentSessionManager();
     sessions.ensureSession({
       fileId: 'inactive',
-      fileType: 'md',
+      docType: 'requirement',
       content: 'local work',
       dirty: true,
     });
@@ -1069,13 +1069,13 @@ describe('useWorkspaceHost', () => {
     for (const fileId of ['flow', 'related']) {
       tabManager.openTab(fileId, {
         filePath: `/${fileId}.flow`,
-        fileType: 'flow',
+        docType: 'flow',
         fileName: fileId,
         isDirty: true,
       });
       sessions.ensureSession({
         fileId,
-        fileType: 'flow',
+        docType: 'flow',
         content: { text: 'unsaved' },
         dirty: true,
       });
@@ -1174,7 +1174,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('locked', {
       filePath: '/locked.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: '生成中页面',
       isGenerating: true,
     });
@@ -1272,7 +1272,7 @@ describe('useWorkspaceHost', () => {
     useFileWorkspaceMock.mockReturnValue(
       createWorkspaceFileState({
         activeFileId: 'db-1',
-        activeFileType: 'db',
+        activeDocType: 'tableDesign',
         activeFileName: 'DB 1',
       }),
     );
@@ -1367,7 +1367,7 @@ describe('useWorkspaceHost', () => {
         id: 'file-1',
         name: '考勤列表',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: 'dir-2',
         path: '/考勤管理/考勤记录/考勤列表.page.json',
         createdAt: 1,
@@ -1431,7 +1431,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1496,7 +1496,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1530,7 +1530,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1556,13 +1556,13 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
     tabManager.openTab('page-2', {
       filePath: '/page-2.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 2',
       isDirty: true,
     });
@@ -1596,7 +1596,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1626,21 +1626,21 @@ describe('useWorkspaceHost', () => {
       const tabManager = new TabManager();
       tabManager.openTab('page-1', {
         filePath: '/page-1.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 1',
         isDirty: false,
       });
       tabManager.pinTab('page-1');
       tabManager.openTab('page-2', {
         filePath: '/page-2.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 2',
         isDirty: true,
       });
       tabManager.pinTab('page-2');
       tabManager.openTab('page-3', {
         filePath: '/page-3.page.json',
-        fileType: 'page',
+        docType: 'page',
         fileName: 'Page 3',
         isDirty: false,
       });
@@ -1675,7 +1675,7 @@ describe('useWorkspaceHost', () => {
         },
         activeDocument: {
           fileId: 'page-1',
-          fileType: 'page',
+          docType: 'page',
           state: { isDirty: false, canUndo: false, canRedo: false },
           actions: {
             save: vi.fn(),
@@ -1720,7 +1720,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     });
@@ -1752,7 +1752,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: true, canUndo: true, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1784,7 +1784,7 @@ describe('useWorkspaceHost', () => {
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
       filePath: '/page-1.page.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: true,
     });
@@ -1816,7 +1816,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1869,7 +1869,7 @@ describe('useWorkspaceHost', () => {
       },
       activeDocument: {
         fileId: 'page-1',
-        fileType: 'page',
+        docType: 'page',
         state: { isDirty: false, canUndo: false, canRedo: false },
         actions: {
           save: vi.fn(),
@@ -1898,7 +1898,6 @@ describe('useWorkspaceHost', () => {
       id: 'plan',
       name: '研发计划',
       type: 'file',
-      fileType: 'md',
       docType: 'plan',
       parentId: null,
       path: '/研发计划.md',
@@ -1958,7 +1957,7 @@ describe('useWorkspaceHost', () => {
       id: 'page-1',
       name: 'Page 1',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/Page 1.page.json',
       createdAt: 1,
@@ -1968,7 +1967,7 @@ describe('useWorkspaceHost', () => {
       id: 'page-2',
       name: 'Page 2',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/Page 2.page.json',
       createdAt: 2,
@@ -2034,7 +2033,7 @@ describe('useWorkspaceHost', () => {
         remoteId: 'artifact-page-1',
         name: '普通页面',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         parentId: null,
         path: '/普通页面.page.json',
         createdAt: 1,
@@ -2044,7 +2043,7 @@ describe('useWorkspaceHost', () => {
         id: 'mobile-1',
         name: '移动页面',
         type: 'file',
-        fileType: 'mobile',
+        docType: 'mobile',
         parentId: null,
         path: '/移动页面.mobile.json',
         createdAt: 2,
@@ -2054,7 +2053,7 @@ describe('useWorkspaceHost', () => {
         id: 'react-page-1',
         name: '收入试算',
         type: 'file',
-        fileType: 'react-page',
+        docType: 'react-page',
         parentId: null,
         path: '/收入试算.page.tsx',
         createdAt: 3,
@@ -2064,7 +2063,7 @@ describe('useWorkspaceHost', () => {
         id: 'react-page-module-1',
         name: '收入试算辅助模块',
         type: 'file',
-        fileType: 'react-page-module',
+        docType: 'react-page-module',
         parentId: null,
         path: '/收入试算.modules/helper.tsx',
         createdAt: 4,
@@ -2108,7 +2107,7 @@ describe('useWorkspaceHost', () => {
         remoteId: 'artifact-page-1',
         runtimeId: 'artifact-page-1',
         label: '普通页面',
-        fileType: 'page',
+        docType: 'page',
       }),
     ]);
     expect(result.current.filesystemService?.queryFileOptions?.('mobile')).toEqual([
@@ -2119,7 +2118,7 @@ describe('useWorkspaceHost', () => {
         rawValue: 'react-page-1',
         runtimeId: undefined,
         label: '收入试算',
-        fileType: 'react-page',
+        docType: 'react-page',
         category: 'page',
       }),
     ]);
@@ -2469,7 +2468,7 @@ describe('useWorkspaceHost', () => {
       const tabManager = new TabManager();
       tabManager.openTab(
         'old-copy',
-        { filePath: '/old-copy.md', fileType: 'md', fileName: '旧副本', isDirty },
+        { filePath: '/old-copy.md', docType: 'requirement', fileName: '旧副本', isDirty },
         { preview: false },
       );
       const history = { current: '未保存内容', undoStack: ['原始内容'], redoStack: [] };
@@ -2745,7 +2744,7 @@ describe('useWorkspaceHost', () => {
 
     vfs.listTree.mockClear();
     await act(async () => {
-      await result.current.filesystemService!.createFile('__hidden', 'db', {}, undefined, {
+      await result.current.filesystemService!.createFile('__hidden', 'tableDesign', {}, undefined, {
         suppressFileTreeRefresh: true,
       });
       await result.current.filesystemService!.deleteFile('__hidden', {
@@ -2774,7 +2773,7 @@ describe('useWorkspaceHost', () => {
       id: 'agent-session-1',
       name: 'session_1.md',
       type: 'file' as const,
-      fileType: 'db' as const,
+      docType: 'tableDesign' as const,
       parentId: 'agent-plans',
       path: '/.agent-runtime/plans/session_1.md',
       createdAt: 1,
@@ -2819,7 +2818,7 @@ describe('useWorkspaceHost', () => {
     vfs.getNode.mockResolvedValueOnce(agentNode as never);
 
     await act(async () => {
-      await result.current.filesystemService!.createFile('session_1', 'db', {});
+      await result.current.filesystemService!.createFile('session_1', 'tableDesign', {});
       await result.current.filesystemService!.deleteFile('agent-session-1');
     });
     await act(async () => {
@@ -2850,7 +2849,7 @@ describe('useWorkspaceHost', () => {
         id: 'agent-session-1',
         name: 'session_1',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         parentId: 'agent-root',
         path: '/.agent-runtime/plans/session_1.md',
         createdAt: 1,
@@ -2860,7 +2859,7 @@ describe('useWorkspaceHost', () => {
         id: 'visible-plan',
         name: '空白证管理模块开发计划',
         type: 'file',
-        fileType: 'md',
+        docType: 'requirement',
         parentId: null,
         path: '/空白证管理模块开发计划.md',
         createdAt: 1,
@@ -2918,20 +2917,26 @@ describe('useWorkspaceHost', () => {
       deleteRecycleFiles: vi.fn(async () => undefined),
       clearRecycleBin: vi.fn(async () => undefined),
     };
-    const recycleFiles = ['page', 'api', 'flow', 'md', 'db', 'ontology', 'document'].map(
-      (fileType) => ({
-        id: `${fileType}-1`,
-        name: `Deleted ${fileType}`,
-        fileType,
-        path: `/recycle/${fileType}-1`,
-        moduleId: 'test-module',
-        createdAt: 1,
-        updatedAt: 2,
-      }),
-    );
+    const recycleFiles = [
+      'page',
+      'api',
+      'flow',
+      'requirement',
+      'tableDesign',
+      'ontology',
+      'plan',
+    ].map((docType) => ({
+      id: `${docType}-1`,
+      name: `Deleted ${docType}`,
+      docType,
+      path: `/recycle/${docType}-1`,
+      moduleId: 'test-module',
+      createdAt: 1,
+      updatedAt: 2,
+    }));
     const execute = vi.fn(async (commandId: string) =>
       commandId === 'fs.listRecycleFiles'
-        ? [...recycleFiles, { id: 'unsupported', name: 'Unknown', fileType: 'unknown' }]
+        ? [...recycleFiles, { id: 'unsupported', name: 'Unknown', docType: 'unknown' }]
         : undefined,
     );
 
@@ -3043,17 +3048,17 @@ describe('useWorkspaceHost', () => {
     await waitFor(() => {
       expect(recycleRequestCount).toBe(2);
     });
-    resolveNew([{ id: 'new-page', name: 'New Page', fileType: 'page' }]);
+    resolveNew([{ id: 'new-page', name: 'New Page', docType: 'page' }]);
     await waitFor(() => {
       expect(result.current.recycleBinFiles).toEqual([
-        { id: 'new-page', name: 'New Page', fileType: 'page' },
+        { id: 'new-page', name: 'New Page', docType: 'page' },
       ]);
     });
-    resolveOld([{ id: 'old-page', name: 'Old Page', fileType: 'page' }]);
+    resolveOld([{ id: 'old-page', name: 'Old Page', docType: 'page' }]);
     await oldResponse;
 
     expect(result.current.recycleBinFiles).toEqual([
-      { id: 'new-page', name: 'New Page', fileType: 'page' },
+      { id: 'new-page', name: 'New Page', docType: 'page' },
     ]);
   });
 
@@ -3100,9 +3105,9 @@ describe('useWorkspaceHost', () => {
       },
     });
     const targets = [
-      { id: 'page-1', fileType: 'page' as const },
-      { id: 'db-1', fileType: 'db' as const },
-      { id: 'md-1', fileType: 'md' as const },
+      { id: 'page-1', docType: 'page' as const },
+      { id: 'db-1', docType: 'tableDesign' as const },
+      { id: 'md-1', docType: 'requirement' as const },
     ];
 
     await waitFor(() => {
@@ -3128,7 +3133,7 @@ describe('useWorkspaceHost', () => {
     const sessions = new DocumentSessionManager();
     sessions.ensureSession({
       fileId: 'orphan-session',
-      fileType: 'md',
+      docType: 'requirement',
       content: 'unsaved',
       dirty: true,
     });
@@ -3137,7 +3142,7 @@ describe('useWorkspaceHost', () => {
       {
         fileName: '生成中',
         filePath: '/a.md',
-        fileType: 'md',
+        docType: 'requirement',
         isDirty: false,
         isGenerating: true,
         openedFromFileId: 'tree-node',
@@ -3146,7 +3151,7 @@ describe('useWorkspaceHost', () => {
     );
     tabManager.openTab(
       'active',
-      { fileName: '当前', filePath: '/b.md', fileType: 'md', isDirty: false },
+      { fileName: '当前', filePath: '/b.md', docType: 'requirement', isDirty: false },
       { preview: false },
     );
     let readProtection!: () => Record<string, string>;
@@ -3201,7 +3206,7 @@ describe('useWorkspaceHost', () => {
       id: 'clean-page',
       name: 'Clean Page',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       parentId: null,
       path: '/clean-page.page.json',
       createdAt: 1,
@@ -3237,7 +3242,7 @@ describe('useWorkspaceHost', () => {
     ] as const) {
       sessions.ensureSession({
         fileId,
-        fileType: 'page',
+        docType: 'page',
         content: createSchema(fileId),
         dirty: isDirty,
       });
@@ -3245,7 +3250,7 @@ describe('useWorkspaceHost', () => {
         fileId,
         {
           filePath: `/${fileId}.page.json`,
-          fileType: 'page',
+          docType: 'page',
           fileName: fileId,
           isDirty,
         },
@@ -3421,7 +3426,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3443,7 +3448,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3467,7 +3472,6 @@ describe('useWorkspaceHost', () => {
       act(() => {
         result.current.handleOpenFileFromTree('db-1', {
           fileId: 'db-1',
-          fileType: 'db',
           docType: 'tableDesign',
           remoteId: 'doc-9',
         });
@@ -3495,7 +3499,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
@@ -3515,13 +3519,13 @@ describe('useWorkspaceHost', () => {
       const { result, executeMock } = renderDbHost();
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+          expect.objectContaining({ fileId: 'db-1', docType: 'tableDesign' }),
         );
       });
       expect(executeMock).not.toHaveBeenCalledWith(
@@ -3542,48 +3546,23 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', docType: 'tableDesign' });
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+          expect.objectContaining({ fileId: 'db-1', docType: 'tableDesign' }),
         );
       });
       expect(notifications.error).toHaveBeenCalledWith('boom');
       expect(executeMock.mock.calls.filter(([id]) => id === 'tab.open')).toHaveLength(1);
     });
 
-    it('routes non-tableDesign db docTypes to the generic tab.open', async () => {
-      const { result, executeMock } = renderDbHost({
-        registryIds: ['locode.database.openTableDesignNode'],
-      });
-
-      act(() => {
-        result.current.handleOpenFileFromTree('db-1', {
-          fileId: 'db-1',
-          fileType: 'db',
-          docType: 'other',
-        });
-      });
-
-      await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith(
-          'tab.open',
-          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
-        );
-      });
-      expect(executeMock).not.toHaveBeenCalledWith(
-        'locode.database.openTableDesignNode',
-        expect.anything(),
-      );
-    });
-
     it.each([
-      { fileId: 'page-1', fileType: 'page' },
-      { fileId: 'plan-1', fileType: 'md', docType: 'plan' },
-    ])('opens $fileType files generically and forwards document display metadata', async (node) => {
+      { fileId: 'page-1', docType: 'page' },
+      { fileId: 'plan-1', docType: 'plan' },
+    ])('opens $docType files generically and forwards document display metadata', async (node) => {
       const { result, executeMock } = renderDbHost({
         registryIds: ['locode.database.openTableDesignNode'],
       });
@@ -3610,7 +3589,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
@@ -3636,7 +3615,7 @@ describe('useWorkspaceHost', () => {
       });
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
@@ -3657,13 +3636,13 @@ describe('useWorkspaceHost', () => {
       const { result, executeMock } = renderDbHost();
 
       act(() => {
-        result.current.handleCreateFile(null, '订单库', 'db');
+        result.current.handleCreateFile(null, '订单库', 'tableDesign');
       });
 
       await waitFor(() => {
         expect(executeMock).toHaveBeenCalledWith(
           'fs.createFile',
-          expect.objectContaining({ name: '订单库', fileType: 'db' }),
+          expect.objectContaining({ name: '订单库', docType: 'tableDesign' }),
         );
       });
       await waitFor(() => {

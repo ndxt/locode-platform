@@ -34,7 +34,6 @@ async function fixture(
     node: {
       id: fileId,
       remoteId: fileId,
-      fileType: 'md',
       type: 'file',
       docType: 'plan',
       name: 'Plan.md',
@@ -65,10 +64,10 @@ async function fixture(
         kind: 'upsert',
         nodeId: fileId,
         remoteId: fileId,
-        fileType: options.plan ? 'md' : 'api',
+        docType: options.plan ? 'plan' : 'api',
         node: options.plan
           ? { ...native.node }
-          : { id: 'api1', remoteId: 'api1', fileType: 'api', type: 'file' },
+          : { id: 'api1', remoteId: 'api1', docType: 'api', type: 'file' },
         draft: options.plan
           ? {
               applicationId: 'app1',
@@ -102,14 +101,13 @@ async function fixture(
         input: options.plan
           ? {
               fileId,
-              fileType: 'md',
               docType: 'plan',
               source: '# Proposed native plan',
               expectedNodeRevision: '5',
               expectedContentRevision: '5',
             }
           : {
-              fileType: 'api',
+              docType: 'api',
               content: { id: 'api1', type: 'api-gateway', nodes: [], edges: [] },
             },
       },
@@ -137,8 +135,7 @@ async function fixture(
     resolvedBy: 'admin',
     nodeId: fileId,
     remoteId: fileId,
-    fileType: options.plan ? 'md' : 'api',
-    ...(options.plan ? { docType: 'plan' } : {}),
+    docType: options.plan ? 'plan' : 'api',
   };
   options.alterProof?.(proof);
   const committed = {
@@ -150,7 +147,7 @@ async function fixture(
     revision: '6',
     artifacts: options.plan
       ? []
-      : [{ nodeId: 'api1', remoteId: 'api1', fileType: 'api', moduleId: 'app1_common' }],
+      : [{ nodeId: 'api1', remoteId: 'api1', docType: 'api', moduleId: 'app1_common' }],
     ...(options.plan
       ? { nodes: [{ ...native.node, nodeRevision: '6', contentRevision: '6' }] }
       : {}),
@@ -332,7 +329,7 @@ for (const [key, value] of Object.entries({
   resolvedBy: '',
   nodeId: 'foreign',
   remoteId: 'foreign',
-  fileType: 'page',
+  docType: 'page',
 })) {
   test(`rejects mismatched absence proof field ${key}`, async () => {
     const f = await fixture({
@@ -602,7 +599,7 @@ test('a manually edited current plan does not prevent fencing the old operation 
   assert.deepEqual(after.payload, before.payload);
   assert.equal(after.authContextHash, before.authContextHash);
   assert.equal(after.workspaceCommitPending, true);
-  assert.equal(after.workspaceNotCommittedProof!.fileType, 'md');
+  assert.equal(after.workspaceNotCommittedProof!.docType, 'plan');
   assert.equal('expectedNodeRevision' in after.workspaceNotCommittedProof!, false);
   assert.equal('expectedContentRevision' in after.workspaceNotCommittedProof!, false);
 });
@@ -664,7 +661,6 @@ test('an unknown native plan outcome never closes or repeats resolution', async 
 });
 
 for (const [field, value] of Object.entries({
-  fileType: 'api',
   docType: 'requirement',
   requestDigest: 'b'.repeat(64),
   generation: '1',

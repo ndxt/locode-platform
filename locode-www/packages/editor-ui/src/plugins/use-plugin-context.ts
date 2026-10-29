@@ -172,8 +172,8 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
               listTree: () => filesystemRef.current?.listTree?.() ?? Promise.resolve([]),
             }
           : {}),
-        createFile: (name, fileType, content, parentId, createOptions) =>
-          filesystemRef.current!.createFile(name, fileType, content, parentId, createOptions),
+        createFile: (name, docType, content, parentId, createOptions) =>
+          filesystemRef.current!.createFile(name, docType, content, parentId, createOptions),
         readFile: (fileId) => filesystemRef.current!.readFile(fileId),
         ...(hasFilesystemReloadFile
           ? { reloadFile: (fileId: string) => filesystemRef.current!.reloadFile!(fileId) }

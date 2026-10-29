@@ -43,7 +43,7 @@ export function Console({
   onClose?: () => void;
   activeFile?: {
     fileId: string;
-    fileType: string;
+    docType: string;
     fileName?: string;
     /** 定时任务接口类型（'T' 时在接口日志面板展示任务状态区） */
     taskType?: string;
@@ -57,8 +57,8 @@ export function Console({
   jobController?: JobStatusController;
 }) {
   const { t } = useTranslation('editorUi');
-  const fileType = activeFile?.fileType ?? panelContext.file?.type;
-  const visibleTabIds = getConsoleTabIds(fileType, tabs);
+  const docType = activeFile?.docType ?? panelContext.file?.type;
+  const visibleTabIds = getConsoleTabIds(docType, tabs);
   const showProblems = visibleTabIds.includes('problems');
   const showDebug = visibleTabIds.includes('debug');
   const [localTab, setLocalTab] = useState<ConsoleTabId>(() => visibleTabIds[0]!);
@@ -89,7 +89,7 @@ export function Console({
       return [];
     }
     return useDiagnosticStore.getState().getFileDiagnostics(activeFile.fileId);
-  }, [activeFile?.fileId, activeFile?.fileType, diagnosticFiles]);
+  }, [activeFile?.fileId, activeFile?.docType, diagnosticFiles]);
   const problemCount = currentFileDiagnostics.length;
   const tabContext = React.useMemo(
     () => ({ ...panelContext, diagnostics: currentFileDiagnostics }),
@@ -223,7 +223,7 @@ export function Console({
         ) : activeTab === 'resources' ? (
           <ResourcePanel resourceCommandExecutor={resourceCommandExecutor} />
         ) : activeTab === 'debug' ? (
-          activeFile?.fileType === 'api' ? (
+          activeFile?.docType === 'api' ? (
             <ExecutionOutput />
           ) : activeFile?.fileId ? (
             <PageDebugPanel

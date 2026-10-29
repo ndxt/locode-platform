@@ -1,3 +1,4 @@
+import { isMarkdownDocType, type DocType } from '@shenbi/schema';
 import { bindBusinessAcceptanceEvidence } from './businessAcceptanceLedger.js';
 import {
   assertWorkflowFlowSaveIntent,
@@ -61,7 +62,7 @@ function artifactReadIdentity(
     !ref ||
     typeof ref.fileId !== 'string' ||
     !ref.fileId.trim() ||
-    ref.fileType !== type ||
+    ref.docType !== type ||
     (expectedId && ref.fileId !== expectedId)
   )
     throw new Error('Backend artifact identity is missing or does not match the requested target.');
@@ -69,7 +70,7 @@ function artifactReadIdentity(
     applicationId,
     generation,
     fileId: ref.fileId,
-    fileType: ref.fileType,
+    docType: ref.docType,
     ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
   };
 }
@@ -108,6 +109,7 @@ export interface LocodeArtifactRuntimeToolOptions {
         requireSynced?: boolean,
       ) => Promise<{
         fileId: string;
+        docType: DocType;
         expectedNodeRevision?: string;
         expectedContentRevision?: string;
       }>)
@@ -261,14 +263,13 @@ export function createLocodeArtifactRuntimeTools(
                     }));
                   const saved = await executionService.readFile({
                     ...(resolved ? { fileId: resolved.fileId } : { path: expected.path }),
-                    fileType: 'md',
                   });
                   services.abortSignal.throwIfAborted();
-                  if (typeof saved.source !== 'string')
+                  if (!isMarkdownDocType(saved.ref.docType) || typeof saved.source !== 'string')
                     throw new Error('Saved Markdown source is unavailable.');
                   const identity = artifactReadIdentity(
                     saved.ref,
-                    'md',
+                    saved.ref.docType,
                     service.applicationId,
                     service.observedProjectGeneration(),
                     resolved?.fileId,
@@ -298,12 +299,12 @@ export function createLocodeArtifactRuntimeTools(
                     : expected.path !== undefined
                       ? { path: expected.path }
                       : {}),
-                  fileType: expected.fileType,
+                  docType: expected.docType,
                 });
                 services.abortSignal.throwIfAborted();
                 const identity = artifactReadIdentity(
                   saved.ref,
-                  expected.fileType,
+                  expected.docType,
                   service.applicationId,
                   service.observedProjectGeneration(),
                   expected.fileId,
@@ -639,7 +640,7 @@ function runtimeToolDescription(
     'For a new development plan in the browser IDE, discover mcp__locode_plan_host__create_plan and pass an explicit project-relative path, complete source and expectedAbsent:true; this creates docType plan without retyping an existing file. ' +
     'Resolve the actual saved ID/type with file_search/file_read and compare the complete backend source before source verification. ' +
     'A matching synchronized Markdown checkpoint needs no additional stage/commit. Do not allocate a replacement ID or force docType plan after Write. ' +
-    'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and omit docType to preserve the stored type. ' +
+    'If a Markdown artifact operation is needed, use {paths:[{path:"/workspace/plan.md",fileId:"<actual saved remote id>"}]} and retain the observed docType; the host verifies it against the selected file. ' +
     'Uncertain synchronization requires readback of the same ID, not repeated unchanged writes or commits. ' +
     'For a selected tableDesign document use {paths:[{path:"/workspace/module/design.db.json",fileId:"<actual selected docId>",docType:"tableDesign"}]}. ' +
     'Database paths require the explicit selected native docId and a matching current workspace reference. Resource IDs and graph IDs never select a document. ' +
@@ -803,7 +804,7 @@ async function hydrateRuntimeArtifactsFromPaths(
       entry.fileId,
       entry.docType,
     );
-    if (artifact.fileType === 'db' && !host.resolveArtifactReference)
+    if (artifact.docType === 'tableDesign' && !host.resolveArtifactReference)
       throw new Error('Database document paths require native workspace identity resolution.');
     if (host.resolveArtifactReference) {
       const reference = await host.resolveArtifactReference(
@@ -811,14 +812,16 @@ async function hydrateRuntimeArtifactsFromPaths(
         file,
         name === LOCODE_ARTIFACT_STAGE_TOOL_NAME,
       );
-      if (artifact.fileType === 'db' && reference.fileId !== artifact.fileId)
+      if (artifact.docType === 'tableDesign' && reference.fileId !== artifact.fileId)
         throw new Error('Selected database docId does not match the native workspace path.');
+      if (entry.docType && entry.docType !== reference.docType)
+        throw new Error('Selected document type does not match the native workspace path.');
       Object.assign(artifact, reference);
-      if (artifact.fileType === 'flow')
+      if (artifact.docType === 'flow')
         artifact.content = bindWorkflowFlowSaveIntent(artifact.content, {
           id: reference.fileId,
         });
-      else if (artifact.fileType !== 'db' && isRecord(artifact.content))
+      else if (artifact.docType !== 'tableDesign' && isRecord(artifact.content))
         artifact.content = { ...artifact.content, id: reference.fileId };
     }
     artifacts.push(artifact);
@@ -870,7 +873,7 @@ function runtimeArtifactPathEntry(candidate: unknown): {
   if (
     candidate.docType !== undefined &&
     candidate.docType !== 'plan' &&
-    candidate.docType !== 'requirement' &&
+    !isMarkdownDocType(candidate.docType) &&
     candidate.docType !== 'tableDesign'
   ) {
     throw new Error('Document docType must be plan, requirement or tableDesign.');
@@ -888,23 +891,23 @@ function runtimeArtifactFromFile(
   path: string,
   source: string,
   fileId?: string,
-  docType?: 'plan' | 'requirement' | 'tableDesign',
+  requestedDocType?: 'plan' | 'requirement' | 'tableDesign',
 ): Record<string, unknown> {
   const normalized = path.replace(/\\/g, '/').toLowerCase();
   if (normalized.endsWith('.md')) {
-    if (docType === 'tableDesign')
+    if (requestedDocType === 'tableDesign')
       throw new Error('Markdown document paths cannot use tableDesign.');
     if (!fileId) {
       throw new Error(
         'Markdown paths require an explicit stable fileId. Resolve the existing remote ID before updating; allocate an ID only for a new document.',
       );
     }
-    return { fileType: 'md', path, fileId, source, ...(docType ? { docType } : {}) };
+    return { docType: requestedDocType ?? 'requirement', path, fileId, source };
   }
   if (normalized.endsWith('.db.json')) {
     if (!fileId || fileId !== fileId.trim())
       throw new Error('Database document paths require an explicit selected stable docId.');
-    if (docType !== undefined && docType !== 'tableDesign')
+    if (requestedDocType !== undefined && requestedDocType !== 'tableDesign')
       throw new Error('Database document paths require tableDesign.');
     let content: unknown;
     try {
@@ -924,21 +927,21 @@ function runtimeArtifactFromFile(
       throw new Error(
         'Database document paths require the complete current V2 tableDesign envelope.',
       );
-    return { fileType: 'db', path, fileId, docType: 'tableDesign', content };
+    return { path, fileId, docType: 'tableDesign', content };
   }
-  if (fileId !== undefined || docType !== undefined) {
+  if (fileId !== undefined || requestedDocType !== undefined) {
     throw new Error(
-      'Path entry fileId and docType are only supported for Markdown or .db.json tableDesign; other JSON identity comes from its content.',
+      'Path entry fileId and requestedDocType are only supported for Markdown or .db.json tableDesign; other JSON identity comes from its content.',
     );
   }
   if (normalized.endsWith('.page.tsx')) {
     if (!source.trim()) throw new Error(`Workspace React page is empty: ${path}`);
-    return { fileType: 'react-page', path, source };
+    return { docType: 'react-page', path, source };
   }
   if (normalized.endsWith('.tsx')) {
     throw new Error(`Embedded React page paths must end exactly with .page.tsx: ${path}`);
   }
-  const fileType = normalized.endsWith('.mobile.json')
+  const docType = normalized.endsWith('.mobile.json')
     ? 'mobile'
     : normalized.endsWith('.api.json')
       ? 'api'
@@ -947,7 +950,7 @@ function runtimeArtifactFromFile(
         : normalized.endsWith('.page.json')
           ? 'page'
           : undefined;
-  if (!fileType) throw new Error(`Cannot infer Locode artifact type from path: ${path}`);
+  if (!docType) throw new Error(`Cannot infer Locode artifact type from path: ${path}`);
   let content: unknown;
   try {
     content = JSON.parse(source);
@@ -956,20 +959,20 @@ function runtimeArtifactFromFile(
   }
   if (!isRecord(content)) throw new Error(`Workspace artifact root must be an object: ${path}`);
   const moduleId =
-    fileType === 'flow'
+    docType === 'flow'
       ? isRecord(content.attrs)
         ? content.attrs.moduleId
         : undefined
       : content.moduleId;
-  if (fileType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
+  if (docType === 'flow' && (typeof moduleId !== 'string' || !moduleId.trim())) {
     throw new Error(
       `FLOW_MODULE_REQUIRED ${path}: Set attrs.moduleId to the actual workflow business module before saving.`,
     );
   }
-  const authored = fileType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
+  const authored = docType === 'flow' ? assertWorkflowFlowSaveIntent(content) : content;
 
   return {
-    fileType,
+    docType,
     path,
     content: authored,
     ...(typeof authored.id === 'string' ? { fileId: authored.id } : {}),

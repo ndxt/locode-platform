@@ -331,7 +331,7 @@ function bumpSchemaVersion(context: LocodeDatabaseCommandContext, serviceId: str
 }
 
 function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
-  return (filesystem.queryFileOptions?.('db') ?? []).filter(
+  return (filesystem.queryFileOptions?.('tableDesign') ?? []).filter(
     (item): item is FileOptionLike =>
       Boolean(item) && typeof item.label === 'string' && typeof item.rawValue === 'string',
   );
@@ -971,7 +971,7 @@ async function writeOrCreateSnapshotFile(
     assertCurrent?.();
     return filesystem.createFile(
       fileName,
-      'db',
+      'tableDesign',
       content as unknown as Record<string, unknown>,
       undefined,
       { id: requestedFileId, suppressFileTreeRefresh: true },
@@ -2130,7 +2130,7 @@ export async function createLocodeTableDesignDocumentEntry(
   if (!name) throw shellError(() => shellText('messages.enterADesignFileName'));
   const fileId = await requireFilesystem(context).createFile(
     name.endsWith('.db.json') ? name : `${name}.db.json`,
-    'db',
+    'tableDesign',
     {
       type: 'database-er-module-table-design',
       version: 2,

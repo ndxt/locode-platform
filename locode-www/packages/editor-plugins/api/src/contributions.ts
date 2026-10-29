@@ -64,7 +64,7 @@ export interface ActivityBarItemContribution extends OrderedContribution {
   section?: ActivityBarSection;
   target?: ActivityBarTarget;
   relatedViewIds?: string[] | undefined;
-  relatedFileTypes?: string[] | undefined;
+  relatedDocTypes?: string[] | undefined;
   closeAuxiliaryOnSelect?: boolean;
   onClick?: () => void;
 }
@@ -152,7 +152,7 @@ export interface PrimaryPanelContribution extends LabeledRenderContribution<Side
 }
 
 export interface FileContextPanelContribution extends LabeledRenderContribution<SidebarTabRenderContext> {
-  fileTypes?: string[];
+  docTypes?: string[];
   defaultActive?: boolean;
 }
 
@@ -204,7 +204,7 @@ export interface InspectorTabRenderContext {
 }
 
 export interface InspectorTabContribution extends LabeledRenderContribution<InspectorTabRenderContext> {
-  fileTypes?: string[];
+  docTypes?: string[];
   shouldRender?: ((context: InspectorTabRenderContext) => boolean) | undefined;
   subscribe?: ((listener: () => void) => () => void) | undefined;
 }
@@ -220,7 +220,7 @@ export interface BottomPanelTabRenderContext {
 export interface BottomPanelTabContribution extends LabeledRenderContribution<BottomPanelTabRenderContext> {
   /** Concise live status shown beside the stable tab label. */
   statusText?: (context: BottomPanelTabRenderContext) => string | undefined;
-  fileTypes?: string[];
+  docTypes?: string[];
   shouldRender?: (context: BottomPanelTabRenderContext) => boolean;
   subscribe?: (listener: () => void) => () => void;
   /** Finish a pending cell/input edit before hiding, switching tabs or changing files. */
@@ -462,7 +462,7 @@ export interface CanvasRendererMatchContext {
 
 export interface CanvasRendererContribution extends OrderedContribution {
   /** File types this renderer handles (e.g. ['api']) */
-  fileTypes: string[];
+  docTypes: string[];
   /** Optional secondary matcher for suffix/content-based renderer selection. */
   matches?: ((context: CanvasRendererMatchContext) => boolean) | undefined;
   render: (context: CanvasRendererRenderContext) => React.ReactNode;
@@ -486,7 +486,7 @@ export interface DiagnosticProviderContribution extends OrderedContribution {
   /**
    * Optional file type filter. If omitted, the provider runs for every file type.
    */
-  fileTypes?: string[] | undefined;
+  docTypes?: string[] | undefined;
   provide: (context: DiagnosticProviderContext) => ValidationIssue[] | Promise<ValidationIssue[]>;
 }
 

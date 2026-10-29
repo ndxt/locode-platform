@@ -343,11 +343,11 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         fileId: { type: 'string', minLength: 1 },
-        fileType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
+        docType: { type: 'string', enum: ['api', 'page', 'mobile', 'flow'] },
         confirmPublish: { type: 'boolean', default: false },
         expectedDraftDigest: { type: 'string', minLength: 1 },
       },
-      required: ['fileId', 'fileType'],
+      required: ['fileId', 'docType'],
       additionalProperties: false,
       allOf: [
         {
@@ -1100,9 +1100,20 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: {
+        docType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
+          enum: [
+            'page',
+            'mobile',
+            'api',
+            'flow',
+            'react-page',
+            'requirement',
+            'plan',
+            'tableDesign',
+            'ontoCandidate',
+            'ontology',
+          ],
         },
       },
       additionalProperties: false,
@@ -1111,7 +1122,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Optional moduleId is an exact filter combined with query and fileType by AND; without it, search the current application catalog. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore with the same filters. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
+      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Optional moduleId is an exact filter combined with query and docType by AND; without it, search the current application catalog. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore with the same filters. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1122,9 +1133,20 @@ const LOCODE_BASE_TOOLS: Array<{
           pattern: '\\S',
           description: 'Exact native module ID; use context_get to select it. Not a module name.',
         },
-        fileType: {
+        docType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
+          enum: [
+            'page',
+            'mobile',
+            'api',
+            'flow',
+            'react-page',
+            'requirement',
+            'plan',
+            'tableDesign',
+            'ontoCandidate',
+            'ontology',
+          ],
         },
         limit: { type: 'integer', minimum: 1, maximum: 100 },
         offset: { type: 'integer', minimum: 0 },
@@ -1217,13 +1239,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), database tableDesign JSON (fileType: db, docType: tableDesign), or react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use diagnostics and actual graph/metadata/page evidence when reviewing or amending artifacts. For PageSchema file fields, prefer FileUpload.',
+      'Validate Locode page/api/flow JSON, Markdown requirements/plans (docType: requirement or plan, source text), database tableDesign or ontology candidate JSON (docType: tableDesign or ontoCandidate, content object), or react-page TSX without writing drafts. Returns supported structural issues plus contractAudit for applicable API/page/flow inputs; Live tableDesign validation checks canonical V2 columns and uses a native read-only gate for new/changed source identity, resource authorization and draft fingerprints. Exact unchanged source snapshots are preserved, not fresh proof. Offline ER proposals must not claim live source IDs; this does not create shared drafts or execute DDL. Use diagnostics and actual graph/metadata/page evidence when reviewing or amending artifacts. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), database tableDesign JSON (fileType: db, docType: tableDesign), or react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON, Markdown requirements/plans (docType: requirement or plan, source text), database tableDesign or ontology candidate JSON (docType: tableDesign or ontoCandidate, content object), or react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
@@ -1667,16 +1689,25 @@ function artifactBatchInputSchema(): ToolInputSchema {
         items: {
           type: 'object',
           properties: {
-            fileType: {
+            docType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db'],
+              enum: [
+                'page',
+                'mobile',
+                'api',
+                'flow',
+                'react-page',
+                'requirement',
+                'plan',
+                'tableDesign',
+                'ontoCandidate',
+              ],
             },
             fileId: { type: 'string' },
             expectedNodeRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
             expectedContentRevision: { type: 'string', pattern: '^(0|[1-9][0-9]*)$' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
-            docType: { type: 'string' },
             path: { type: 'string' },
             content: {
               type: 'object',
@@ -1687,41 +1718,48 @@ function artifactBatchInputSchema(): ToolInputSchema {
             modules: { type: 'object', additionalProperties: { type: 'string' } },
             deviationReason: { type: 'string' },
           },
-          required: ['fileType'],
+          required: ['docType'],
           additionalProperties: false,
           allOf: [
             {
               if: {
                 properties: {
-                  fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow'] },
+                  content: {
+                    type: 'object',
+                    properties: { type: { const: 'database-er-module-table-design' } },
+                    required: ['type'],
+                  },
                 },
-                required: ['fileType'],
+                required: ['content'],
+              },
+              then: { properties: { docType: { const: 'tableDesign' } } },
+            },
+            {
+              if: {
+                properties: {
+                  docType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow'] },
+                },
+                required: ['docType'],
               },
               then: { required: ['content'] },
             },
             {
               if: {
-                properties: { fileType: { type: 'string', enum: ['react-page', 'md'] } },
-                required: ['fileType'],
+                properties: {
+                  docType: { type: 'string', enum: ['react-page', 'requirement', 'plan'] },
+                },
+                required: ['docType'],
               },
               then: { required: ['source'] },
             },
             {
               if: {
-                properties: { fileType: { type: 'string', enum: ['db'] } },
-                required: ['fileType'],
-              },
-              then: {
-                required: ['content', 'docType'],
-                properties: { docType: { type: 'string', const: 'tableDesign' } },
-              },
-            },
-            {
-              if: {
-                properties: { docType: { type: 'string', const: 'tableDesign' } },
+                properties: { docType: { type: 'string', enum: ['tableDesign', 'ontoCandidate'] } },
                 required: ['docType'],
               },
-              then: { properties: { fileType: { type: 'string', const: 'db' } } },
+              then: {
+                required: ['content'],
+              },
             },
           ],
         },

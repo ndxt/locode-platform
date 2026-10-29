@@ -10,7 +10,7 @@ Create and repair concrete PageSchema JSON. Keep structure and behavior here; us
 repair does not require a theme pass. JSON is a useful default; supported React/TSX is also available
 through `locode-react-page` without a reason token or separate approval.
 
-New pages default to PC when no surface is explicitly requested: `.page.json`, `fileType:"page"`,
+New pages default to PC when no surface is explicitly requested: `.page.json`, `docType:"page"`,
 `surface:"page"`; do not ask merely to confirm this default. Explicit mobile-only work follows
 `locode-mobile`. For explicit PC-and-mobile work, this skill owns the PC document; use separate
 document IDs, surface-specific navigation and acceptance for its mobile counterpart. Editing an

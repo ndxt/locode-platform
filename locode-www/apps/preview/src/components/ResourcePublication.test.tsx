@@ -18,13 +18,13 @@ function target(
     resourceId: id,
     name: id,
     fileId: id,
-    fileType: 'page',
+    docType: 'page',
     relatedFileIds: [id],
     syncStatus: 'clean',
     status: {
       resourceId: id,
       name: id,
-      fileType: 'page',
+      docType: 'page',
       status: state,
       hasPublishedVersion: state === 'published' || state === 'modified',
       draftDigest: 'draft',
@@ -125,8 +125,8 @@ describe('page publication controls', () => {
       onPublish: vi.fn(),
     };
     const queued = {
-      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
-      'page:页面二': { resourceId: '页面二', fileType: 'page', phase: 'queued' },
+      'page:页面一': { resourceId: '页面一', docType: 'page', phase: 'queued' },
+      'page:页面二': { resourceId: '页面二', docType: 'page', phase: 'queued' },
     } as const;
     const { rerender } = render(<ResourcePublicationPanel {...props} busy={false} results={{}} />);
     expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('page publication controls', () => {
       onPublish: vi.fn(),
     };
     const queued = {
-      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
+      'page:页面一': { resourceId: '页面一', docType: 'page', phase: 'queued' },
     } as const;
     const done = {
       'page:页面一': { ...queued['page:页面一'], phase: 'skipped' as const },
@@ -205,7 +205,7 @@ describe('page publication controls', () => {
       onPublish: vi.fn(),
     };
     const queued = {
-      'page:页面一': { resourceId: '页面一', fileType: 'page', phase: 'queued' },
+      'page:页面一': { resourceId: '页面一', docType: 'page', phase: 'queued' },
     } as const;
     const done = {
       'page:页面一': { ...queued['page:页面一'], phase: 'success' as const },
@@ -261,7 +261,7 @@ describe('page publication controls', () => {
   it('sorts publication states in both directions and keeps selections through filtering', () => {
     const published = target('业务已发布', 'published');
     const missing = { ...target('业务状态待确认'), status: undefined };
-    const modified = { ...target('业务接口更新', 'modified'), fileType: 'api' as const };
+    const modified = { ...target('业务接口更新', 'modified'), docType: 'api' as const };
     const unpublished = target('业务未发布');
     const unknown = target('业务状态未知', 'unknown');
     const onPublish = vi.fn();
@@ -438,7 +438,7 @@ describe('page publication controls', () => {
   it('shows unconfirmed publication separately and opens recovery before any publish attempt', async () => {
     const page: ResourcePublicationTarget = {
       ...target('仓库列表查询'),
-      fileType: 'api',
+      docType: 'api',
       status: undefined,
       syncStatus: 'pending',
       syncIssue: {
@@ -488,7 +488,7 @@ describe('page publication controls', () => {
         results={{
           'page:业务页面': {
             resourceId: page.resourceId,
-            fileType: page.fileType,
+            docType: page.docType,
             phase: 'failed',
             message: '前序接口阻塞同步',
             recoveryFileId: 'blocking-api',
@@ -508,8 +508,8 @@ describe('page publication controls', () => {
   });
   it.each(['page', 'api'] as const)(
     'uses an accessible green check only for clean published %s tree nodes',
-    (fileType) => {
-      const published = { ...target('resource', 'published'), fileType };
+    (docType) => {
+      const published = { ...target('resource', 'published'), docType };
       const view = render(<ResourcePublicationBadge target={published} compact />);
       const icon = screen.getByRole('img', { name: '已发布' });
       expect(icon).toHaveAttribute('width', '14');
@@ -607,7 +607,7 @@ describe('page publication controls', () => {
   });
 
   it('offers saving and publication for APIs without page preview links', () => {
-    const api = { ...target('接口'), fileType: 'api' as const };
+    const api = { ...target('接口'), docType: 'api' as const };
     render(
       <ResourcePublicationToolbar
         target={api}
@@ -627,7 +627,7 @@ describe('page publication controls', () => {
 
   it('separates page/API selections and expands deduplicated failure details on demand', () => {
     const page = target('同名页面');
-    const api = { ...target('查询接口'), resourceId: page.resourceId, fileType: 'api' as const };
+    const api = { ...target('查询接口'), resourceId: page.resourceId, docType: 'api' as const };
     const publish = vi.fn();
     render(
       <ResourcePublicationPanel
@@ -639,7 +639,7 @@ describe('page publication controls', () => {
         results={{
           'api:同名页面': {
             resourceId: page.resourceId,
-            fileType: 'api',
+            docType: 'api',
             phase: 'failed',
             message: '字段缺失；动作参数不完整；字段缺失',
           },
@@ -725,10 +725,10 @@ describe('page publication controls', () => {
         loading={false}
         busy={false}
         results={{
-          'page:新页面': { resourceId: '新页面', fileType: 'page', phase: 'success' },
+          'page:新页面': { resourceId: '新页面', docType: 'page', phase: 'success' },
           'page:后台更新': {
             resourceId: '后台更新',
-            fileType: 'page',
+            docType: 'page',
             phase: 'failed',
             message: '同步冲突',
           },

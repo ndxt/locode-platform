@@ -104,7 +104,7 @@ describe('LocodeApiClient', () => {
           JSON.stringify({
             code: 611,
             message: '内部文件模块已停用，请选择业务模块',
-            data: { object: { nodeId: 'blocked-api', fileType: 'api', moduleId: 'app_files' } },
+            data: { object: { nodeId: 'blocked-api', docType: 'api', moduleId: 'app_files' } },
           }),
           { status: 200 },
         ),

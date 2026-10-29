@@ -31,7 +31,7 @@ function fixture() {
       path: '/folder/report.arbitrary',
       parentId: 'folder-node',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       createdAt: 1,
       updatedAt: 1,
     },

@@ -10,7 +10,7 @@ import {
   resolveFileIdentity,
   requireRuntimeFileId,
   isFileTabState,
-  type FileType,
+  type DocType,
   type FSNodeMetadata,
 } from '@shenbi/editor-core';
 import {
@@ -51,14 +51,15 @@ import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './p
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
 import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 
-const FILE_TAB_TYPES = new Set<FileType>([
+const FILE_TAB_TYPES = new Set<DocType>([
   'page',
   'mobile',
   'api',
   'flow',
-  'db',
+  'tableDesign',
   'dict',
-  'md',
+  'requirement',
+  'plan',
   'react-page',
 ]);
 
@@ -205,8 +206,8 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
               kind: 'node',
               id: payload.nodeId,
               requireRemote: true,
-              ...(typeof payload.fileType === 'string'
-                ? { fileType: payload.fileType as FileType }
+              ...(typeof payload.docType === 'string'
+                ? { docType: payload.docType as DocType }
                 : {}),
             });
             return { ...identity, runtimeId: requireRuntimeFileId(identity) };
@@ -250,8 +251,8 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
             if (node.type !== 'file') {
               return { opened: false, revealed: shouldReveal };
             }
-            const fileType = node.fileType;
-            if (fileType === 'menu') {
+            const docType = node.docType;
+            if (docType === 'menu') {
               const hasBackendMenuSource = Boolean(
                 pluginContext.backend?.request && pluginContext.backend.applicationId,
               );
@@ -275,9 +276,9 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
               await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
                 panelId: 'dictionary',
               });
-              return { opened: true, fileId: node.id, fileType };
+              return { opened: true, fileId: node.id, docType };
             }
-            if (fileType && FILE_TAB_TYPES.has(fileType)) {
+            if (docType && FILE_TAB_TYPES.has(docType)) {
               const preview =
                 isRecord(payload) && typeof payload.preview === 'boolean' ? payload.preview : true;
               const activate =
@@ -291,21 +292,21 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                   ? payload.replacePreviewFileId.trim()
                   : undefined;
               const focusTarget = resolveRevealTarget(payload);
-              if (fileType === 'db' && isDatabaseActivityPayload(payload) && focusTarget) {
+              if (docType === 'tableDesign' && isDatabaseActivityPayload(payload) && focusTarget) {
                 const existingTab = context.workspace.tabManager.getTab(node.id);
                 if (
                   context.workspace.tabManager.getActiveTabId() === node.id &&
                   isFileTabState(existingTab)
                 ) {
                   if (existingTab.isDirty) {
-                    return { opened: false, fileId: node.id, fileType, reason: 'dirty' };
+                    return { opened: false, fileId: node.id, docType, reason: 'dirty' };
                   }
                   if (existingTab.isPreview && preview === false) {
                     await pluginContext.commands?.execute?.('tab.pin', { fileId: node.id });
                   }
                   const latestTab = context.workspace.tabManager.getTab(node.id);
                   if (latestTab?.isDirty) {
-                    return { opened: false, fileId: node.id, fileType, reason: 'dirty' };
+                    return { opened: false, fileId: node.id, docType, reason: 'dirty' };
                   }
                   if (
                     context.workspace.tabManager.getActiveTabId() === node.id &&
@@ -315,7 +316,7 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                       fileId: node.id,
                       target: focusTarget,
                     });
-                    return { opened: true, fileId: node.id, fileType };
+                    return { opened: true, fileId: node.id, docType };
                   }
                 }
               }
@@ -331,9 +332,9 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                   target: focusTarget,
                 });
               }
-              return { opened: true, fileId: node.id, fileType };
+              return { opened: true, fileId: node.id, docType };
             }
-            return { opened: false, fileId: node.id, fileType, reason: 'unsupported-file-type' };
+            return { opened: false, fileId: node.id, docType, reason: 'unsupported-file-type' };
           },
         },
         {
@@ -352,13 +353,13 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
             if (!node || node.type !== 'file') {
               return { opened: false, reason: 'not-found' };
             }
-            if (!node.fileType || !['page', 'mobile', 'react-page'].includes(node.fileType)) {
+            if (!node.docType || !['page', 'mobile', 'react-page'].includes(node.docType)) {
               return { opened: false, reason: 'unsupported-file-type' };
             }
             return context.commands.executeAppCommand('workspace.openRuntimeResource', {
               ...(isRecord(payload) ? payload : {}),
               fileId: node.id,
-              fileType: node.fileType,
+              docType: node.docType,
               fileName: node.name,
             });
           },
@@ -592,7 +593,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
       return {
         fileId: tab.fileId,
         fileName: tab.fileName,
-        fileType: tab.fileType,
+        docType: tab.docType,
         filePath: tab.filePath,
         isDirty: tab.isDirty,
       };

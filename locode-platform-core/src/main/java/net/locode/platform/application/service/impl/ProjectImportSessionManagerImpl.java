@@ -961,7 +961,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         Set<String> databases = new HashSet<>(), used = new HashSet<>(); for (Object item : ProjectArchiveDatabases.read(archive)) databases.add(((JSONObject) item).getString("serviceId"));
         for (ProjectArchiveIO.DecodedDefinition definition : ProjectArchiveIO.decodeDefinitions(archive)) {
             String kind = definition.objectKey().getString("kind"); if (Set.of("application", "service", "resource-binding").contains(kind)) continue;
-            SnapshotDefinition nativeRow = new SnapshotDefinition(kind, definition.sourceKey(), definition.state(), definition.version(), definition.fileType(), definition.scope(), definition.body());
+            SnapshotDefinition nativeRow = new SnapshotDefinition(kind, definition.sourceKey(), definition.state(), definition.version(), definition.docType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if ("service".equals(reference.kind()) && databases.contains(reference.sourceKey().getString("serviceId"))) used.add(reference.sourceKey().getString("serviceId"));
         }
         return used.size();

@@ -3,11 +3,10 @@ import type { FSNodeMetadata, FSTreeNode } from './file-storage';
 interface InternalTreeNode {
   remoteModuleId?: string | undefined;
   remoteId?: string | undefined;
-  docType?: string | undefined;
+  docType?: FSNodeMetadata['docType'];
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: string | undefined;
   path: string;
   updatedAt: number;
   apiTaskType?: string | undefined;
@@ -33,12 +32,11 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
     const treeNode: InternalTreeNode = {
       id: meta.id,
       remoteModuleId: meta.remoteModuleId,
-      ...(meta.docType ? { docType: meta.docType } : {}),
       name: meta.name,
       type: meta.type,
       path: meta.path,
       updatedAt: meta.updatedAt,
-      fileType: meta.fileType,
+      docType: meta.docType,
       apiTaskType: meta.apiTaskType,
       hasSwaggerDoc: meta.hasSwaggerDoc,
       syncStatus: meta.syncStatus,
@@ -95,12 +93,11 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: node.path,
       updatedAt: node.updatedAt,
     };
-    if (node.docType) result.docType = node.docType;
     if (typeof node.remoteModuleId === 'string') result.remoteModuleId = node.remoteModuleId;
     if (node.apiTaskType) result.apiTaskType = node.apiTaskType;
     if (node.remoteId) result.remoteId = node.remoteId;
-    if (node.fileType) {
-      result.fileType = node.fileType as FSTreeNode['fileType'];
+    if (node.docType) {
+      result.docType = node.docType as FSTreeNode['docType'];
     }
     if (node.hasSwaggerDoc) {
       result.hasSwaggerDoc = true;

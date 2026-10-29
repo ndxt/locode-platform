@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/schema';
 import type {
   DirEntry,
   FileStat,
@@ -9,11 +10,11 @@ import type {
 import { isSkillReferenceUri } from '@local/claude-code-agent-runtime/browser';
 import type {
   FileContent,
-  FileType,
+  DocType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { FILE_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
+import { DOC_TYPE_EXTENSIONS, toWorkspaceRelativePath } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
 import {
   parseLocodePlanCreateInput,
@@ -30,9 +31,9 @@ const SKILL_RESOURCE_SERVER = 'locode-skills';
 const LOCODE_DATABASE_SNAPSHOT_PREFIX = '__db_resource__';
 
 // This host stores JSON/Markdown; TSX requires a different storage capability.
-const FILE_SUFFIXES = (Object.entries(FILE_TYPE_EXTENSIONS) as Array<[FileType, string]>)
+const FILE_SUFFIXES = (Object.entries(DOC_TYPE_EXTENSIONS) as Array<[DocType, string]>)
   .filter(([, suffix]) => suffix.endsWith('.json') || suffix === '.md')
-  .map(([fileType, suffix]) => ({ suffix, fileType }));
+  .map(([docType, suffix]) => ({ suffix, docType }));
 
 export interface LocodeWorkspaceAdapterOptions {
   projectId: string;
@@ -46,7 +47,7 @@ export interface LocodeWorkspaceChange {
   fileId: string;
   path: string;
   previousPath?: string | undefined;
-  fileType?: FileType | undefined;
+  docType?: DocType | undefined;
   content?: FileContent | undefined;
 }
 
@@ -70,6 +71,7 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
     requireSynced?: boolean,
   ): Promise<{
     fileId: string;
+    docType: DocType;
     expectedNodeRevision?: string;
     expectedContentRevision?: string;
   }>;
@@ -417,7 +419,7 @@ export function createLocodeWorkspaceAdapter({
         const newLocalMarkdown =
           node.id === selectedFileId &&
           node.type === 'file' &&
-          node.fileType === 'md' &&
+          isMarkdownDocType(node.docType) &&
           (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
           Boolean(node.remoteId) &&
           node.remoteId === node.id &&
@@ -483,7 +485,7 @@ export function createLocodeWorkspaceAdapter({
     const parsedContent = parseLocodeFileContent(content, fullPath);
     const fileInfo = inferLocodeFile(fullPath);
     if (
-      fileInfo.fileType === 'api' &&
+      fileInfo.docType === 'api' &&
       parsedContent &&
       typeof parsedContent === 'object' &&
       Object.hasOwn(parsedContent, 'id')
@@ -548,7 +550,7 @@ export function createLocodeWorkspaceAdapter({
           operation: 'write',
           fileId: existingNode.id,
           path: toWorkspaceRelativePath(writtenNode.path),
-          fileType: existingNode.fileType,
+          docType: existingNode.docType,
           content: writtenContent,
         });
         return {
@@ -576,13 +578,12 @@ export function createLocodeWorkspaceAdapter({
         projectId,
         parentId,
         fileInfo.name,
-        fileInfo.fileType,
+        (forcedPlanId || fullPath === planDocumentPath) && isMarkdownDocType(fileInfo.docType)
+          ? 'plan'
+          : fileInfo.docType,
         parsedContent,
         {
           ...(requestedFileId ? { id: requestedFileId } : {}),
-          ...((forcedPlanId || fullPath === planDocumentPath) && fileInfo.fileType === 'md'
-            ? { docType: 'plan' }
-            : {}),
           expectedPathAbsent: options.expectedExists === false,
         },
       );
@@ -595,7 +596,7 @@ export function createLocodeWorkspaceAdapter({
         operation: 'create',
         fileId: created.id,
         path: toWorkspaceRelativePath(persistedNode.path),
-        fileType: created.fileType,
+        docType: created.docType,
         content: persistedContent,
       });
       return {
@@ -633,7 +634,7 @@ export function createLocodeWorkspaceAdapter({
     async resolveArtifactReference(path, source, requireSynced = false) {
       invalidateNodeSnapshot();
       const located = await findNodeByWorkspacePath(path);
-      if (!located?.fileType || located.type !== 'file')
+      if (!located?.docType || located.type !== 'file')
         throw new Error(`Workspace artifact does not exist: ${path}`);
       const versioned = await vfs.readFileVersioned?.(projectId, located.id);
       const storedState = await vfs.getFileSyncState?.(projectId, located.id);
@@ -655,6 +656,7 @@ export function createLocodeWorkspaceAdapter({
       const content = versioned?.content ?? (await vfs.readFile(projectId, node.id));
       if (
         node.path !== located.path ||
+        node.docType !== located.docType ||
         (source.version !== undefined && currentVersion !== source.version) ||
         stringifyFileContent(content) !== source.content
       ) {
@@ -670,7 +672,7 @@ export function createLocodeWorkspaceAdapter({
           !node.remoteContentRevision)
       ) {
         const newLocalMarkdown =
-          node.fileType === 'md' &&
+          isMarkdownDocType(node.docType) &&
           (node.syncStatus === 'local-only' || node.syncStatus === 'pending') &&
           node.remoteId === node.id &&
           !node.remoteNodeRevision &&
@@ -683,6 +685,7 @@ export function createLocodeWorkspaceAdapter({
       // Local-only documents already have a VFS-owned identity. Never substitute a stale body.id.
       return {
         fileId: node.remoteId ?? node.id,
+        docType: located.docType,
         ...(requireSynced
           ? {
               expectedNodeRevision: node.remoteNodeRevision!,
@@ -987,7 +990,7 @@ export function createLocodeWorkspaceAdapter({
                 operation: 'delete',
                 fileId: node.id,
                 path: toWorkspaceRelativePath(node.path),
-                fileType: node.fileType,
+                docType: node.docType,
               }
             : undefined,
         );
@@ -1100,7 +1103,7 @@ export function createLocodeWorkspaceAdapter({
           fileId: movedNode.id,
           previousPath: toWorkspaceRelativePath(sourceNode.path),
           path: toWorkspaceRelativePath(movedNode.path),
-          fileType: movedNode.type === 'file' ? movedNode.fileType : undefined,
+          docType: movedNode.type === 'file' ? movedNode.docType : undefined,
         });
       });
     },
@@ -1236,7 +1239,7 @@ function isLocodeDatabaseSnapshotNode(node: FSNodeMetadata): boolean {
     isLocodeDatabaseSnapshotReference(node.name) ||
     isLocodeDatabaseSnapshotPath(node.path);
   if (!hasSnapshotIdentity) return false;
-  return node.fileType === 'db' || isLocodeDatabaseSnapshotPath(node.path);
+  return node.docType === 'tableDesign' || isLocodeDatabaseSnapshotPath(node.path);
 }
 
 function normalizeHiddenDatabaseSnapshotNode(
@@ -1299,14 +1302,14 @@ function extractRequestedFileId(content: Record<string, unknown>): string | unde
   return typeof content.id === 'string' && content.id.trim() ? content.id.trim() : undefined;
 }
 
-function inferLocodeFile(path: string): { name: string; fileType: FileType } {
+function inferLocodeFile(path: string): { name: string; docType: DocType } {
   const normalized = slashPath(path);
   const fileName = normalized.slice(normalized.lastIndexOf('/') + 1);
   for (const item of FILE_SUFFIXES) {
     if (fileName.endsWith(item.suffix)) {
       return {
         name: fileName.slice(0, -item.suffix.length),
-        fileType: item.fileType,
+        docType: item.docType,
       };
     }
   }
@@ -1318,12 +1321,15 @@ function inferLocodeFile(path: string): { name: string; fileType: FileType } {
 function inferCompatibleMoveTarget(
   sourceNode: FSNodeMetadata,
   destinationPath: string,
-): { name: string; fileType: FileType } {
+): { name: string; docType: DocType } {
   if (sourceNode.type !== 'file') {
     throw new Error('Only file nodes have Locode file type suffixes.');
   }
   const target = inferLocodeFile(destinationPath);
-  if (target.fileType !== sourceNode.fileType) {
+  if (isMarkdownDocType(target.docType) && isMarkdownDocType(sourceNode.docType)) {
+    return { ...target, docType: sourceNode.docType };
+  }
+  if (target.docType !== sourceNode.docType) {
     throw new Error(
       `Cannot move or rename ${displayNameForNode(sourceNode)} to ${destinationPath}: Locode file type changes are not supported.`,
     );
@@ -1333,7 +1339,7 @@ function inferCompatibleMoveTarget(
 
 function displayNameForNode(node: FSNodeMetadata): string {
   if (node.type === 'directory') return node.name;
-  const suffix = FILE_SUFFIXES.find((item) => item.fileType === node.fileType)?.suffix ?? '';
+  const suffix = FILE_SUFFIXES.find((item) => item.docType === node.docType)?.suffix ?? '';
   return suffix ? `${node.name}${suffix}` : node.name;
 }
 

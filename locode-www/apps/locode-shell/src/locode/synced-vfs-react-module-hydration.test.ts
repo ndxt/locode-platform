@@ -27,7 +27,7 @@ async function fixture() {
     id: 'react-parent',
     remoteId: 'native-parent',
     type: 'file',
-    fileType: 'react-page',
+    docType: 'react-page',
     name: 'Demo',
     parentId: null,
     createdAt: 1,
@@ -68,7 +68,7 @@ async function fixture() {
           {
             nodeId: node.id,
             remoteId: node.remoteId,
-            fileType: node.fileType,
+            docType: node.docType,
             nodeRevision: '1',
             contentRevision: '1',
             status: 'ok',
@@ -137,7 +137,7 @@ it('preserves pending module bodies and original queues when a missing parent is
   await f.base.writeFile(f.projectId, f.moduleId, 'UNSYNCHRONIZED MODULE EDIT');
   const state = {
     fileId: f.moduleId,
-    fileType: 'react-page-module' as const,
+    docType: 'react-page-module' as const,
     status: 'pending' as const,
     localRevision: 1,
     updatedAt: 1,
@@ -196,12 +196,12 @@ it('repairs a missing sidecar opened directly through its owner without replacin
 it('repairs a clean missing module despite an unrelated unproven queue while retaining the write barrier', async () => {
   const f = await fixture();
   f.adapter.dispose();
-  await f.base.createFile(f.projectId, null, 'Unrelated', 'md', '# unsent local work', {
+  await f.base.createFile(f.projectId, null, 'Unrelated', 'requirement', '# unsent local work', {
     id: 'unrelated-local',
   });
   await f.base.putFileSyncState(f.projectId, {
     fileId: 'unrelated-local',
-    fileType: 'md',
+    docType: 'requirement',
     status: 'pending',
     localRevision: 1,
     updatedAt: 1,
@@ -273,7 +273,7 @@ it('retains a missing pending module for explicit recovery instead of choosing t
   await f.evict(f.moduleId);
   const state = {
     fileId: f.moduleId,
-    fileType: 'react-page-module' as const,
+    docType: 'react-page-module' as const,
     status: 'pending' as const,
     localRevision: 4,
     updatedAt: 1,

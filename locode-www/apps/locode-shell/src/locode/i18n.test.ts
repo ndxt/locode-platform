@@ -62,8 +62,8 @@ describe('frontend-owned shell display locale', () => {
     for (const [key, value] of Object.entries(en)) {
       expect(value.trim(), key).not.toBe('');
       expect(value, key).not.toMatch(/[\u4e00-\u9fff]/);
-      expect(value.match(/\{\{[^}]+\}\}/g) ?? [], key).toEqual(
-        zh[key as keyof typeof zh].match(/\{\{[^}]+\}\}/g) ?? [],
+      expect((value.match(/\{\{[^}]+\}\}/g) ?? []).sort(), key).toEqual(
+        (zh[key as keyof typeof zh].match(/\{\{[^}]+\}\}/g) ?? []).sort(),
       );
     }
   });

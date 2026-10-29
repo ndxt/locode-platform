@@ -101,12 +101,12 @@ describe('ontology studio plugin', () => {
     expect(plugin.contributes?.activityBarItems ?? []).toEqual([]);
     expect(plugin.contributes?.primaryPanels ?? []).toEqual([]);
     expect(plugin.contributes?.workbenchViews ?? []).toEqual([]);
-    expect(plugin.contributes?.canvasRenderers?.[0]?.fileTypes).toEqual(['ontology']);
+    expect(plugin.contributes?.canvasRenderers?.[0]?.docTypes).toEqual(['ontology']);
     expect(plugin.contributes?.bottomPanelTabs?.map((tab) => tab.label)).toEqual([
       '设计',
       '校验与发布',
     ]);
     expect(plugin.contributes?.bottomPanelTabs?.[1]?.statusText).toBeUndefined();
-    expect(plugin.contributes?.diagnosticProviders?.[0]?.fileTypes).toEqual(['ontology']);
+    expect(plugin.contributes?.diagnosticProviders?.[0]?.docTypes).toEqual(['ontology']);
   });
 });

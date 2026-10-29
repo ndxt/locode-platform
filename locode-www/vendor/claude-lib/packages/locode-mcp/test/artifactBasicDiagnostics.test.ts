@@ -17,7 +17,7 @@ function service() {
 test('API identity capacity is a save constraint while graph diagnostics remain advisory', () => {
   const id = 'R05_mini_g4_1025_full_paged_merge';
   const artifact: LocodeArtifactInput = {
-    fileType: 'api',
+    docType: 'api',
     content: { id, name: 'Sync', type: 'api-gateway', nodes: [], edges: [] },
   };
   const result = service().validateArtifacts([artifact]);
@@ -33,11 +33,11 @@ test('API identity capacity is a save constraint while graph diagnostics remain 
 
 test('basic artifact errors locate the exact field without echoing or changing rejected values', () => {
   const artifacts = [
-    { fileType: 'api', content: { id: 'api1', name: 'API', type: 'private-wrong-type' } },
-    { fileType: 'mobile', content: { id: 'page1', name: 'Page' } },
-    { fileType: 'api', content: null },
-    { fileType: 'api', content: { type: 'api-gateway' } },
-    { fileType: 'flow', content: { id: 'flow1', name: 'Flow', type: 'private-wrong-type' } },
+    { docType: 'api', content: { id: 'api1', name: 'API', type: 'private-wrong-type' } },
+    { docType: 'mobile', content: { id: 'page1', name: 'Page' } },
+    { docType: 'api', content: null },
+    { docType: 'api', content: { type: 'api-gateway' } },
+    { docType: 'flow', content: { id: 'flow1', name: 'Flow', type: 'private-wrong-type' } },
   ] as unknown as LocodeArtifactInput[];
   const original = structuredClone(artifacts);
   const result = service().validateArtifacts(artifacts);
@@ -54,7 +54,7 @@ test('basic artifact errors locate the exact field without echoing or changing r
     assert.deepEqual(
       result.diagnostics?.find((entry) => entry.artifactIndex === artifactIndex)?.issues,
       validateDocument({
-        kind: artifact.fileType as 'api' | 'page' | 'mobile' | 'flow',
+        kind: artifact.docType as 'api' | 'page' | 'mobile' | 'flow',
         content: artifact.content,
       }),
     );
@@ -65,19 +65,17 @@ test('basic artifact errors locate the exact field without echoing or changing r
 
 test('document and code-page basic errors retain their source and field distinction', () => {
   const artifacts = [
-    { fileType: 'md', docType: 'workspace', source: 7 },
-    { fileType: 'document', docType: 'unsupported', content: [] },
-    { fileType: 'react-page', source: '' },
-    { fileType: 'invalid', content: {} },
+    { docType: 'workspace', source: 7 },
+    { docType: 'unsupported', content: [] },
+    { docType: 'react-page', source: '' },
+    { docType: 'invalid', content: {} },
   ] as unknown as LocodeArtifactInput[];
   const result = service().validateArtifacts(artifacts);
   for (const [artifactIndex, code, target] of [
     [0, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
-    [0, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/source'],
-    [0, 'ARTIFACT_NAME_REQUIRED', '/name'],
-    [1, 'ARTIFACT_DOCUMENT_BODY_INVALID', '/content'],
+    [1, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
     [2, 'ARTIFACT_SOURCE_REQUIRED', '/source'],
-    [3, 'ARTIFACT_FILE_TYPE_INVALID', '/fileType'],
+    [3, 'ARTIFACT_DOCUMENT_TYPE_INVALID', '/docType'],
   ] as const) {
     assert.ok(
       result.issues.some(
@@ -92,7 +90,7 @@ test('document and code-page basic errors retain their source and field distinct
 test('definition reports use the same shared issues and never change operation validity', () => {
   const artifacts: LocodeArtifactInput[] = [
     {
-      fileType: 'page',
+      docType: 'page',
       content: {
         id: 'page1',
         name: 'Page',
@@ -100,7 +98,7 @@ test('definition reports use the same shared issues and never change operation v
       },
     },
     {
-      fileType: 'api',
+      docType: 'api',
       content: { id: 'api1', name: 'API', type: 'api-gateway', nodes: [], edges: [] },
     },
   ];
@@ -112,7 +110,7 @@ test('definition reports use the same shared issues and never change operation v
     artifacts.map((artifact, artifactIndex) => ({
       artifactIndex,
       issues: validateDocument({
-        kind: artifact.fileType as 'page' | 'api',
+        kind: artifact.docType as 'page' | 'api',
         content: artifact.content,
       }),
     })),

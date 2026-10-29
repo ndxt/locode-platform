@@ -263,7 +263,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         JSONObject tree = workspace == null ? null : workspace.getJSONObject("fileTree");
         if (tree != null && tree.getJSONArray("nodes") != null) {
             for (Object item : tree.getJSONArray("nodes")) {
-                if (item instanceof JSONObject node && "api".equals(node.getString("fileType"))) {
+                if (item instanceof JSONObject node && "api".equals(node.getString("docType"))) {
                     String remoteId = node.getString("remoteId");
                     nodes.put(StringUtils.isBlank(remoteId) ? node.getString("id") : remoteId, node);
                 }

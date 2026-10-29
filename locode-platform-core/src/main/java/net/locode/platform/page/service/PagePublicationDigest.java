@@ -50,7 +50,7 @@ public final class PagePublicationDigest {
                 || (desktop != null && !desktop.isEmpty()) || (mobile != null && !mobile.isEmpty());
     }
 
-    public static String fileType(PageDraft page) {
+    public static String docType(PageDraft page) {
         JSONObject definition = page.getPageDefinition();
         if (definition == null) definition = page.getAppPageDefinition();
         if (definition != null) {

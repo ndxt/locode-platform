@@ -97,7 +97,7 @@ function createNode(): FSNodeMetadata {
     id: 'page-1',
     name: 'Page 1',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     parentId: null,
     path: '/Page 1.page.json',
     createdAt: Date.now(),
@@ -110,7 +110,7 @@ function createApiNode(): FSNodeMetadata {
     id: 'api-1',
     name: 'API 1',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/API 1.api.json',
     createdAt: Date.now(),
@@ -123,7 +123,7 @@ function createDbNode(): FSNodeMetadata {
     id: 'db-1',
     name: '测试MySQL',
     type: 'file',
-    fileType: 'db',
+    docType: 'tableDesign',
     parentId: null,
     path: '/测试MySQL.db.json',
     createdAt: Date.now(),
@@ -307,7 +307,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     async (moduleId) => {
       const node = {
         ...createNode(),
-        fileType: 'ontology' as const,
+        docType: 'ontology' as const,
         path: '/.agent-runtime/model',
       };
       const baseVfs = createBaseVfs(node);
@@ -368,7 +368,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     async (length) => {
       const node = {
         ...createNode(),
-        fileType: 'ontology' as const,
+        docType: 'ontology' as const,
         path: '/.agent-runtime/model',
       };
       const baseVfs = createBaseVfs(node);
@@ -454,20 +454,20 @@ describe('LocodeSyncedVfsAdapter', () => {
         expect.objectContaining({
           id: 'page-final',
           name: 'Final Page',
-          fileType: 'page',
+          docType: 'page',
           moduleId: 'module-page',
           path: '/回收站/Final Page.page.json',
         }),
         expect.objectContaining({
           id: 'api-1',
           name: 'Deleted API',
-          fileType: 'api',
+          docType: 'api',
           path: '/回收站/Deleted API.api.json',
         }),
         expect.objectContaining({
           id: 'flow-1',
           name: 'Deleted Flow',
-          fileType: 'flow',
+          docType: 'flow',
           path: '/回收站/Deleted Flow.flow.json',
         }),
       ]),
@@ -482,7 +482,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
-  it('maps recycled document rows back to file types, treating plan as md', async () => {
+  it('preserves semantic document types when listing recycled files', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/app/document/recycle/app-1') {
         return {
@@ -491,7 +491,6 @@ describe('LocodeSyncedVfsAdapter', () => {
             { docId: 'doc-req', docName: '需求说明书', docType: 'requirement' },
             { docId: 'doc-db', docName: '订单库', docType: 'tableDesign' },
             { docId: 'doc-onto', docName: '业务模型', docType: 'ontology' },
-            { docId: 'doc-other', docName: '普通文档', docType: 'note' },
           ],
         };
       }
@@ -510,32 +509,26 @@ describe('LocodeSyncedVfsAdapter', () => {
         expect.objectContaining({
           id: 'doc-plan',
           name: '发布计划',
-          fileType: 'md',
+          docType: 'plan',
           path: '/回收站/发布计划.md',
         }),
         expect.objectContaining({
           id: 'doc-req',
           name: '需求说明书',
-          fileType: 'md',
+          docType: 'requirement',
           path: '/回收站/需求说明书.md',
         }),
         expect.objectContaining({
           id: 'doc-db',
           name: '订单库',
-          fileType: 'db',
+          docType: 'tableDesign',
           path: '/回收站/订单库.db.json',
         }),
         expect.objectContaining({
           id: 'doc-onto',
           name: '业务模型',
-          fileType: 'ontology',
+          docType: 'ontology',
           path: '/回收站/业务模型.ontology.json',
-        }),
-        expect.objectContaining({
-          id: 'doc-other',
-          name: '普通文档',
-          fileType: 'document',
-          path: '/回收站/普通文档.document.json',
         }),
       ]),
     );
@@ -651,7 +644,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
       fileId: 'api-1',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
@@ -661,7 +654,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       {
         projectId: 'app-1',
         fileId: 'api-1',
-        fileType: 'api',
+        docType: 'api',
         remoteId: 'remote-api-1',
         syncStatus: 'synced',
       },
@@ -711,7 +704,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     const link: LocodeDraftLink = {
       projectId: 'app-1',
       fileId: 'api-1',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
@@ -744,7 +737,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
       fileId: 'api-1',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
@@ -754,7 +747,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       {
         projectId: 'app-1',
         fileId: 'api-1',
-        fileType: 'api',
+        docType: 'api',
         remoteId: 'remote-api-1',
         syncStatus: 'synced',
       },
@@ -809,7 +802,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
       fileId: 'api-1',
-      fileType: 'api',
+      docType: 'api',
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
@@ -819,7 +812,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       {
         projectId: 'app-1',
         fileId: 'api-1',
-        fileType: 'api',
+        docType: 'api',
         remoteId: 'remote-api-1',
         syncStatus: 'synced',
       },

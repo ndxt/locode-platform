@@ -92,11 +92,11 @@ function fixture() {
         httpStatus: 503,
         businessCode: 701,
       });
-    return { ref: { fileId: 'api1', fileType: 'api', raw: {} }, content: current };
+    return { ref: { fileId: 'api1', docType: 'api', raw: {} }, content: current };
   };
   const artifacts = [
     {
-      fileType: 'api' as const,
+      docType: 'api' as const,
       fileId: 'api1',
       content: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`p${i}`, i + 1])),
     },

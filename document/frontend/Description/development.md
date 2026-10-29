@@ -22,7 +22,7 @@
 1. 在具体业务插件声明 manifest 和贡献；协议来自 api，不能自行定义第二份 PluginContext。
 2. 通过 activate 注册资源并返回 cleanup；业务 store 与插件实例不能随翻译函数或标签树刷新重建。
 3. 可触发操作接 commands，状态读写用稳定服务/accessor；贡献菜单、快捷键复用同一命令。
-4. 文件 renderer 声明 fileTypes/matches；使用宿主文档桥保存、dirty 与历史，不另建全局正文缓存。
+4. 文件 renderer 声明 docTypes/matches；使用宿主文档桥保存、dirty 与历史，不另建全局正文缓存。
 5. 在 preview registry 和需要的应用入口注册；领域静态检查、运行行为和宿主会话分别验证。
 
 ## Review 关注点

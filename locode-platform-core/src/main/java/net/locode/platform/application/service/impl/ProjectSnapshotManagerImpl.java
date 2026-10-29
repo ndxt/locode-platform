@@ -85,7 +85,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
         }
         Map<String, byte[]> sourceFiles = source.files();
         JSONObject context = JSON.parseObject(sourceFiles.get(".locode/application.json"));
-        JSONArray nativeNodes = JSON.parseArray(new String(sourceFiles.get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+        JSONArray nativeNodes = ProjectArchiveIO.workspaceNodes(source);
         ApplicationInfo application = new ApplicationInfo();
         application.setApplicationId(sourceManifest.getString("sourceApplicationId")); application.setTopUnit(sourceManifest.getString("sourceTopUnit"));
         application.setProjectIdentity(sourceManifest.getString("sourceProjectIdentity")); application.setProjectRevision(Long.valueOf(sourceManifest.getString("captureRevision")));
@@ -153,7 +153,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
             String kind = "directory".equals(node.getString("type")) ? "directory" : "file-node";
             SnapshotDefinition definition = new SnapshotDefinition(kind, JSONObject.of("id", nodeId), "CURRENT", null, null, "PROJECT", node);
             if ("file-node".equals(kind)) {
-                String family = family(node.getString("fileType"));
+                String family = family(node.getString("docType"));
                 String primaryField = Map.of("page", "pageId", "api", "optApiId", "flow", "flowCode", "document", "docId").get(family);
                 String artifact = family + ":" + ProjectArchiveSupport.portableKey(family, JSONObject.of(primaryField, node.getString("remoteId")));
                 if (objects.containsKey(artifact)) { nodeArtifact.put(nodeId, artifact); artifactNode.put(artifact, nodeId); }
@@ -209,7 +209,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 SnapshotDefinition referenceSource = definition;
                 if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED && "application".equals(definition.kind())) {
                     JSONObject body = JSON.parseObject(JSON.toJSONString(definition.body(), JSONWriter.Feature.WriteMapNullValue)); body.remove("appSetUp");
-                    referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.fileType(), definition.scope(), body);
+                    referenceSource = new SnapshotDefinition(definition.kind(), definition.sourceKey(), definition.state(), definition.version(), definition.docType(), definition.scope(), body);
                 }
                 List<SnapshotReference> references = new ArrayList<>(ProjectSnapshotReferences.extract(referenceSource));
                 if ("flow".equals(definition.kind())) {
@@ -392,10 +392,10 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     private static String nativeWorkspacePath(String idePath) {
         return idePath + (idePath.endsWith(".json") ? "" : ".json");
     }
-    private static String family(String fileType) {
-        if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(fileType))) return "page";
-        if ("api".equals(fileType) || "flow".equals(fileType)) return fileType;
-        if (Set.of("md", "db", "document", "ontology").contains(StringUtils.defaultString(fileType))) return "document";
+    private static String family(String docType) {
+        if (Set.of("page", "mobile", "react-page").contains(StringUtils.defaultString(docType))) return "page";
+        if ("api".equals(docType) || "flow".equals(docType)) return docType;
+        if (Set.of("requirement", "plan", "tableDesign", "ontology", "ontoCandidate").contains(StringUtils.defaultString(docType))) return "document";
         throw invalid("file_type_unknown");
     }
     private static String keyToken(JSONObject key) {

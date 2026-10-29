@@ -277,9 +277,9 @@ class ProjectImportErPreparationH2Test {
         JSONObject content = JSONObject.of("type", "database-er-module-table-design", "version", 2, "format", "unified", "extension", "source-extension",
                 "resources", JSONArray.of(JSONObject.of("resourceId", "source-db")), "tables", members,
                 "graph", JSONObject.of("tables", positions, "tableIds", ids, "relations", new JSONArray(), "groups", new JSONArray()));
-        definitions.add(new SnapshotDefinition("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "db", "PROJECT",
+        definitions.add(new SnapshotDefinition("document", JSONObject.of("docId", "source-er"), "CURRENT", null, "tableDesign", "PROJECT",
                 JSONObject.of("applicationId", "source", "docId", "source-er", "docName", "Source ER", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN, "docContent", content.toJSONString())));
-        JSONObject node = JSONObject.of("id", "source-er-node", "type", "file", "fileType", "db", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+        JSONObject node = JSONObject.of("id", "source-er-node", "type", "file", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
                 "remoteId", "source-er", "name", "Source ER", "createdAt", 1L, "updatedAt", 1L);
         return new ProjectSnapshotManagerImpl().assemble(new LoadedProject(app, JSONObject.of("nodes", JSONArray.of(node), "tombstones", new JSONArray()), definitions, new JSONArray()),
                 new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.CURRENT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "author");

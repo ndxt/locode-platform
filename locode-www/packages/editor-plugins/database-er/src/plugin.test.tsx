@@ -28,13 +28,13 @@ describe('databaseErPlugin', () => {
       'database.groups',
     ]);
     expect(
-      databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes),
-    ).toEqual([['db']]);
+      databaseErPlugin.contributes?.canvasRenderers?.map((renderer) => renderer.docTypes),
+    ).toEqual([['tableDesign']]);
     expect(databaseErPlugin.contributes?.bottomPanelTabs?.map((tab) => tab.id)).toEqual([
       'problems',
       'database-design',
     ]);
-    expect(databaseErPlugin.contributes?.bottomPanelTabs?.[0]?.fileTypes).toEqual(['db']);
+    expect(databaseErPlugin.contributes?.bottomPanelTabs?.[0]?.docTypes).toEqual(['tableDesign']);
   });
 
   it('registers the global resource editor command', () => {
@@ -48,7 +48,7 @@ describe('databaseErPlugin', () => {
     const first = createDatabaseErPlugin();
     const second = createDatabaseErPlugin();
     const context = {
-      file: { id: 'file', name: '设计', type: 'db' },
+      file: { id: 'file', name: '设计', type: 'tableDesign' },
     } as CanvasRendererRenderContext;
     const registry = (plugin: typeof first) =>
       (
@@ -62,7 +62,7 @@ describe('databaseErPlugin', () => {
         {
           key: 'node',
           nodeId: 'node',
-          resourceId: 'db',
+          resourceId: 'tableDesign',
           resourceName: '数据库',
           tableName: 'ORDERS',
           unsaved: false,

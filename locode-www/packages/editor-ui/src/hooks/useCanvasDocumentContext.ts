@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { RendererDocumentProvider, type FileType, type HistorySnapshot } from '@shenbi/editor-core';
+import { RendererDocumentProvider, type DocType, type HistorySnapshot } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { DocumentProvider, FileContent } from '@shenbi/editor-core';
 
@@ -25,7 +25,7 @@ export function useCanvasDocumentContext(options: {
   getHistorySnapshot?: (() => HistorySnapshot<string> | undefined) | undefined;
   setHistorySnapshot?: ((snapshot: HistorySnapshot<string>) => void) | undefined;
   fileId?: string | undefined;
-  fileType?: string | undefined;
+  docType?: string | undefined;
   onDirtyChange: (dirty: boolean) => void;
   onSchemaChange?: ((schema: FileContent) => void) | undefined;
   onUndoRedoStateChange: (state: { canUndo: boolean; canRedo: boolean }) => void;
@@ -46,9 +46,9 @@ export function useCanvasDocumentContext(options: {
     () =>
       new RendererDocumentProvider({
         fileId: options.fileId ?? '',
-        fileType: (options.fileType ?? 'api') as FileType,
+        docType: (options.docType ?? 'api') as DocType,
       }),
-    [options.fileId, options.fileType],
+    [options.fileId, options.docType],
   );
   const [documentVersion, setDocumentVersion] = useState(0);
 

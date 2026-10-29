@@ -34,7 +34,7 @@ describe('workflow document presentation', () => {
       transList: [],
     });
     const original = structuredClone(content);
-    const provider = new RendererDocumentProvider({ fileId: content.id, fileType: 'flow' });
+    const provider = new RendererDocumentProvider({ fileId: content.id, docType: 'flow' });
     const onRuntimeReady = vi.fn<(runtime: CanvasRendererHostRuntime | null) => void>();
     const context = {
       content,

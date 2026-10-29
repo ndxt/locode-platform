@@ -17,7 +17,7 @@
 
 when/enabledWhen 仅支持 editorFocused、!inputFocused 与 && 组合；不支持 ||、括号或完整 VS Code 表达式。快捷键 priority 解决冲突，order 只控制展示排序；输入框聚焦默认不触发。
 
-canvas renderer 先按 fileTypes 粗匹配，再用可选 matches(file.id/name/type/path/content) 细筛，按 order 选择首个命中。renderer revealTarget 通过宿主先打开文件并等待就绪后定位；精确目标语法复用现有 locode-mcp-activity 合同。
+canvas renderer 先按 docTypes 粗匹配，再用可选 matches(file.id/name/type/path/content) 细筛，按 order 选择首个命中。renderer revealTarget 通过宿主先打开文件并等待就绪后定位；精确目标语法复用现有 locode-mcp-activity 合同。
 
 ## 会话、保存与恢复
 

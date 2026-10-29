@@ -96,7 +96,7 @@ name and input: `mode`, `nodeCode`, optional `param`/`reject`, actual
 and result-variable/branch information. It has no application lookup, assignment, save or
 publication effect; callers connect the fragment to their business workflow.
 
-Saved workflow drafts now use `artifact_publish` with `fileType: "flow"`, the same read-only
+Saved workflow drafts now use `artifact_publish` with `docType: "flow"`, the same read-only
 preview, reviewed-digest confirmation and independent readback contract as API/page/mobile.
 Native publication locks the draft and rejects stale digests. Runtime-generated IDs are normalized
 only for semantic comparison; role/page/condition/topology changes remain visible. A runnable
@@ -153,7 +153,7 @@ module IDs. It does not return all draft bodies or raw backend records. Module p
 `file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;
 follow every page for full-scope discovery. Search returns identity, path, route and document type;
 use `file_read` for content. `file_search.moduleId` selects one exact native module ID and combines
-with `query` and `fileType` by AND before pagination. It is not a module name or substring match;
+with `query` and `docType` by AND before pagination. It is not a module name or substring match;
 an unknown module has zero matches. Omit it to search the current application catalog. Keep the
 same module/query/type filters while following `nextOffset`; a module-filtered count is not the
 whole application denominator. Request `includeDescriptions:true`, optionally `moduleId`, when
@@ -532,11 +532,8 @@ selected business module and new unclassified APIs use the application's common 
 an explicit business module for variables, roles, organizations and stages. Context inventory queries
 are application-wide. No `_files` or `_flow` modules are created or used as file containers.
 
-Markdown files use `source` with `docType: requirement` or `docType: plan`. New Markdown defaults
-to `requirement`; updating an existing file without `docType` preserves its stored type, including
-when context inventory is unavailable. Copy and rename retain the text and document type. JSON
-documents continue to use `content`; table design documents require `fileType: db`,
-`docType: tableDesign`, and a stable existing `fileId`. The `locode-db` Skill provides guidance
+Markdown files use `source` with `docType: requirement` or `docType: plan`. New plain Markdown uses `requirement`; an existing artifact must retain its observed `docType`. The host resolves the selected file identity and type together. Copy and rename retain the text and document type. JSON
+documents continue to use `content`; table design documents require `docType: tableDesign`, and a stable existing `fileId`. The `locode-db` Skill provides guidance
 as needed; reading it is not execution permission. `artifact_diff` compares a table design against a fresh native read
 without writing; stage/commit saves the reviewed document and does not publish physical DDL.
 This does not add Markdown or table-design support to `localFiles`.
@@ -545,7 +542,7 @@ The embedded runtime also accepts Markdown checkpoints through the workspace-onl
 `paths: [{ path: "/workspace/plan.md", fileId: "<stable remote document id>", docType: "plan" }]`.
 Resolve an existing document ID with `file_search`/`file_read` before updating. An explicit stable ID
 is required because Markdown has no JSON identity field; never allocate a new ID to retry an
-uncertain save. Omit `docType` to preserve an existing type, and use `plan` for a new plan.
+uncertain save. Retain the observed `docType` when updating, and use `plan` for a new plan.
 The adapter reads exact workspace text into `source`. Validate, diff, stage, commit, then independently
 `file_read` the returned ID and compare `source`. Local `Write`/`Edit` does not satisfy this checkpoint.
 Page/API/flow JSON identity still comes from its content. Table-design documents use the stable

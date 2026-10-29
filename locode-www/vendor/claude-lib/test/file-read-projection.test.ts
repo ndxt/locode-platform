@@ -87,7 +87,7 @@ describe('ranked repeated file reads', () => {
   it('compares complete MCP envelopes and retains version, counts and unknown states exactly', () => {
     const group = (id: string, revision = '1'): RuntimeMessage[] => {
       const data = {
-        ref: { fileId: 'original', fileType: 'md', raw: { contentRevision: revision } },
+        ref: { fileId: 'original', docType: 'requirement', raw: { contentRevision: revision } },
         source,
         count: 15,
         acceptance: 'unverified',
@@ -98,7 +98,11 @@ describe('ranked repeated file reads', () => {
           role: 'assistant',
           content: '',
           toolCalls: [
-            { id, name: 'mcp__locode_file__read', input: { fileId: 'original', fileType: 'md' } },
+            {
+              id,
+              name: 'mcp__locode_file__read',
+              input: { fileId: 'original', docType: 'requirement' },
+            },
           ],
         },
         {

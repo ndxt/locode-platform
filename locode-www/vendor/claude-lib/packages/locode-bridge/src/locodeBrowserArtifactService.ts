@@ -117,7 +117,7 @@ function ontologyWorkspaceAccess(
           .filter((node) => node.type === 'file' && node.syncStatus !== 'recovery')
           .map((node) => ({
             fileId: node.remoteId ?? node.id,
-            fileType: node.fileType ?? '',
+            docType: node.docType ?? '',
             name: node.displayName ?? node.name,
             ...(node.remoteId ? { remoteId: node.remoteId, runtimeId: node.remoteId } : {}),
             ...(node.remoteModuleId ? { remoteModuleId: node.remoteModuleId } : {}),

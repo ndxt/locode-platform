@@ -461,6 +461,7 @@
     "theLocalSynchronizationBaselineForParameterIsMissingCompareLocalAndRemote": "“{{value1}}”的本地同步基线缺失，请比较本地与远端后选择恢复版本。",
     "parameterIsStillPendingSynchronizationButLocalContentIsUnavailableCheckThe": "“{{value1}}”仍标记为待同步，但本地没有可用正文；请核对远端草稿后从远端恢复。",
     "theSynchronizationStateForParameterNeedsRecoveryCompareAndChooseAVersion": "“{{value1}}”的同步状态需要恢复，请比较后选择版本。",
+    "localDocumentTypeMetadataDamaged": "“{{value1}}”的本地文件类型信息缺失或损坏。可采用远端重建工作区；恢复前会保留本地正文和未同步内容。",
     "parameterHasNoVerifiedRemoteIdentityOrVersionBaselineCompareBeforeChoosing": "“{{value1}}”缺少可核实的远端身份或版本基线，请比较后选择恢复版本。",
     "theLocalTreeEntryForParameterIsMissingButSynchronizationIsUnfinished": "文件 {{value1}} 的本地目录节点缺失，但仍有未完成的同步状态；请核对远端后恢复。",
     "unknown": "未知",

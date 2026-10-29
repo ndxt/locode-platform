@@ -154,22 +154,18 @@ const api = {
   ],
   edges: [],
 };
-const tab = (
-  fileId: string,
-  fileType: FileTabState['fileType'],
-  fileName: string,
-): FileTabState => ({
+const tab = (fileId: string, docType: FileTabState['docType'], fileName: string): FileTabState => ({
   kind: 'file',
   fileId,
-  fileType,
+  docType,
   fileName,
-  filePath: `/${fileId}.${fileType}.json`,
+  filePath: `/${fileId}.${docType}.json`,
   isDirty: false,
 });
 const initialTabs = [
   tab('ontology', 'ontology', '库存本体论'),
   tab('ontology-2', 'ontology', '第二个模型'),
-  tab('database', 'db', '库存 ER'),
+  tab('database', 'tableDesign', '库存 ER'),
   tab('api', 'api', '出库接口'),
 ];
 // Every acceptance source lives in this in-memory workspace; no native business data is read.
@@ -260,7 +256,7 @@ function Fixture() {
           id: item.fileId,
           name: item.fileName,
           type: 'file' as const,
-          fileType: item.fileType,
+          docType: item.docType,
           path: item.filePath,
           remoteId: item.fileId === 'api' ? 'api-runtime' : item.fileId,
           remoteContentRevision: String(
@@ -275,7 +271,7 @@ function Fixture() {
                 id: 'external',
                 name: '其他分组',
                 type: 'file' as const,
-                fileType: 'ontology',
+                docType: 'ontology',
                 path: '/external.ontology.json',
                 remoteId: 'external',
                 remoteContentRevision: '1',

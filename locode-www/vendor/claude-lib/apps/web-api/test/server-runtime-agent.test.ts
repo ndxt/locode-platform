@@ -2205,7 +2205,7 @@ test('server keeps all task tools available after independent invalid calls', as
           index: 0,
           toolUseId: 'valid-stage',
           name: 'artifact_stage',
-          inputDelta: '{"applicationId":"demo-app","artifacts":[{"fileType":"page"}]}',
+          inputDelta: '{"applicationId":"demo-app","artifacts":[{"docType":"page"}]}',
         };
         yield { type: 'message_stop', stopReason: 'tool_calls' };
         return;

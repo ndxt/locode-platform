@@ -226,7 +226,7 @@ async function verifyArtifactTransportLoop(
 ) {
   const target = {
     artifactIndex: 0,
-    fileType: 'api',
+    docType: 'api',
     fileId: 'existing-api',
     name: 'Existing API',
     path: '/existing.api.json',

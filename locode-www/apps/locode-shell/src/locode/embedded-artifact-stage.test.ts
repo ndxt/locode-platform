@@ -21,7 +21,7 @@ async function fixture() {
         node: {
           id: 'node',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           name: 'Page',
           path: '/Page.page.json',
           parentId: null,
@@ -83,6 +83,7 @@ describe('embedded artifact staging over the durable VFS', () => {
     const source = await workspace.readTextWithMetadata(path);
     expect(await workspace.resolveArtifactReference(path, source, true)).toEqual({
       fileId: 'real-resource',
+      docType: 'page',
       expectedNodeRevision: '4',
       expectedContentRevision: '3',
     });
@@ -91,13 +92,12 @@ describe('embedded artifact staging over the durable VFS', () => {
 
   it('allows an exact new local Markdown draft to be staged without syncing or flushing it', async () => {
     const { base, workspace, flush, pull } = await fixture();
-    await base.createFile(projectId, null, 'NewRequirement', 'md', '# New requirement', {
+    await base.createFile(projectId, null, 'NewRequirement', 'requirement', '# New requirement', {
       id: 'local-requirement',
-      docType: 'requirement',
     });
     await base.putFileSyncState(projectId, {
       fileId: 'local-requirement',
-      fileType: 'md',
+      docType: 'requirement',
       remoteId: 'local-requirement',
       status: 'local-only',
       localRevision: 1,
@@ -110,6 +110,7 @@ describe('embedded artifact staging over the durable VFS', () => {
     expect(pull).toHaveBeenCalledWith(projectId, { fresh: true, readOnly: true });
     expect(await workspace.resolveArtifactReference(path, pending, true)).toEqual({
       fileId: 'local-requirement',
+      docType: 'requirement',
     });
     expect(await base.getFileSyncState(projectId, 'local-requirement')).toMatchObject({
       status: 'local-only',
@@ -130,13 +131,19 @@ describe('embedded artifact staging over the durable VFS', () => {
       localRevision: 1,
       updatedAt: 5,
     });
-    await base.createFile(projectId, directory.id, 'NewRequirement', 'md', '# New requirement', {
-      id: 'local-nested-requirement',
-      docType: 'requirement',
-    });
+    await base.createFile(
+      projectId,
+      directory.id,
+      'NewRequirement',
+      'requirement',
+      '# New requirement',
+      {
+        id: 'local-nested-requirement',
+      },
+    );
     await base.putFileSyncState(projectId, {
       fileId: 'local-nested-requirement',
-      fileType: 'md',
+      docType: 'requirement',
       remoteId: 'local-nested-requirement',
       status: 'local-only',
       localRevision: 1,
@@ -151,6 +158,7 @@ describe('embedded artifact staging over the durable VFS', () => {
     expect(pull).toHaveBeenCalledWith(projectId, { fresh: true, readOnly: true });
     expect(await workspace.resolveArtifactReference(nestedPath, source, true)).toEqual({
       fileId: 'local-nested-requirement',
+      docType: 'requirement',
     });
     expect(await base.getFileSyncState(projectId, directory.id)).toMatchObject({
       status: 'local-only',
@@ -174,13 +182,12 @@ describe('embedded artifact staging over the durable VFS', () => {
     for (const fileId of ['local-nested-requirement', 'local-nested-plan']) {
       const docType = fileId.endsWith('plan') ? 'plan' : 'requirement';
       const name = fileId.endsWith('plan') ? 'NewPlan' : 'NewRequirement';
-      await base.createFile(projectId, directory.id, name, 'md', `# ${name}`, {
+      await base.createFile(projectId, directory.id, name, docType, `# ${name}`, {
         id: fileId,
-        docType,
       });
       await base.putFileSyncState(projectId, {
         fileId,
-        fileType: 'md',
+        docType: 'requirement',
         remoteId: fileId,
         status: 'local-only',
         localRevision: 1,

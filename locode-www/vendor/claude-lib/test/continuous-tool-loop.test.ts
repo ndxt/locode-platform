@@ -29,7 +29,7 @@ describe('continuous semantic progress boundaries', () => {
     committed: [
       {
         fileId,
-        fileType: 'flow',
+        docType: 'flow',
         name: 'Approval',
         moduleId: 'flow-module',
         path: '/approval.flow.json',
@@ -46,7 +46,7 @@ describe('continuous semantic progress boundaries', () => {
             { id: 'node-1', remoteId: fileId, nodeRevision: String(i), contentRevision: String(i) },
           ],
           artifacts: [
-            { nodeId: 'node-1', remoteId: fileId, fileType: 'flow', moduleId: 'flow-module' },
+            { nodeId: 'node-1', remoteId: fileId, docType: 'flow', moduleId: 'flow-module' },
           ],
         },
       },
@@ -71,7 +71,7 @@ describe('continuous semantic progress boundaries', () => {
   const diffReceipt = (i: number, proposedDigest = 'b'.repeat(64)) => [
     {
       artifactIndex: 0,
-      fileType: 'flow',
+      docType: 'flow',
       fileId: 'flow-1',
       name: 'Approval',
       path: '/approval.flow.json',

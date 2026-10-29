@@ -43,7 +43,7 @@ test('stage never converts a forbidden direct baseline into a create when invent
   await assert.rejects(
     service.stageArtifacts([
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'saved-page',
         content: {
           id: 'saved-page',
@@ -100,7 +100,7 @@ for (const [action, cycle] of [
 
 test('shared definition diagnostics remain advisory during validation and staging', async () => {
   const artifact: LocodeArtifactInput = {
-    fileType: 'api',
+    docType: 'api',
     fileId: 'api-candidate',
     moduleId: 'business',
     content: {
@@ -150,13 +150,13 @@ test('shared definition diagnostics remain advisory during validation and stagin
 for (const [label, artifact, mutate, code] of [
   [
     'document type',
-    { fileType: 'md', name: 'Plan', docType: 'plan', source: '# Plan' },
+    { name: 'Plan', docType: 'plan', source: '# Plan' },
     (value: LocodeArtifactInput) => (value.docType = 'workspace'),
     'ARTIFACT_DOCUMENT_TYPE_INVALID',
   ],
   [
     'artifact name',
-    { fileType: 'md', name: 'Plan', docType: 'plan', source: '# Plan' },
+    { name: 'Plan', docType: 'plan', source: '# Plan' },
     (value: LocodeArtifactInput) => (value.name = undefined),
     'ARTIFACT_NAME_REQUIRED',
   ],

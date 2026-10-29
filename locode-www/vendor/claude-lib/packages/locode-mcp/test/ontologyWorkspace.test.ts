@@ -36,8 +36,7 @@ function fixture(unsupported = false) {
       name: '订单模型',
       parentId: 'folder',
       remoteId: docId,
-      fileType: unsupported ? 'unknown-type' : 'ontology',
-      docType: 'ontology',
+      docType: unsupported ? 'unregistered-document' : 'ontology',
     },
   ];
   const service = new LocodeArtifactService({
@@ -90,9 +89,9 @@ test('ontology workspace identity and directory remain available to Agent contex
   );
   const context = await service.getContext();
   const ref = context.artifacts.find((a) => a.fileId === docId);
-  assert.equal(ref?.fileType, 'ontology');
+  assert.equal(ref?.docType, 'ontology');
   assert.equal(ref?.path, '业务设计/订单模型.ontology.json');
-  const read = await service.readFile({ fileId: docId, fileType: 'ontology' });
+  const read = await service.readFile({ fileId: docId, docType: 'ontology' });
   assert.equal(read.content?.ontologyId, 'order');
 });
 

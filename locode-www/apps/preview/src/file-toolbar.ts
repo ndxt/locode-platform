@@ -1,9 +1,9 @@
-import type { DocumentSessionManager, FileType, TabState } from '@shenbi/editor-core';
+import type { DocumentSessionManager, DocType, TabState } from '@shenbi/editor-core';
 
 type FileTab =
   | {
       fileId: string;
-      fileType: FileType;
+      docType: DocType;
       fileName?: string | undefined;
       filePath?: string | undefined;
     }
@@ -40,7 +40,10 @@ export function resolvePreviewFileToolbarVisibility(args: {
   history: boolean;
 } {
   const isFile = args.appMode === 'shell' && (!args.activeTab || args.activeTab.kind === 'file');
-  const isMarkdown = isFile && args.activeTab?.kind === 'file' && args.activeTab.fileType === 'md';
+  const isMarkdown =
+    isFile &&
+    args.activeTab?.kind === 'file' &&
+    (args.activeTab.docType === 'requirement' || args.activeTab.docType === 'plan');
   return {
     save: isFile,
     importFigma: isFile && !isMarkdown,
@@ -54,7 +57,11 @@ export function resolvePreviewMarkdownDownloadPayload(args: {
   sessions?: Pick<DocumentSessionManager, 'getSession'> | undefined;
 }): { content: string; fileName: string } | undefined {
   const { activeFileTab, sessions } = args;
-  if (!activeFileTab || activeFileTab.fileType !== 'md') return undefined;
+  if (
+    !activeFileTab ||
+    (activeFileTab.docType !== 'requirement' && activeFileTab.docType !== 'plan')
+  )
+    return undefined;
   const workingContent = sessions?.getSession(activeFileTab.fileId)?.workingContent;
   if (typeof workingContent !== 'string') return undefined;
   return {

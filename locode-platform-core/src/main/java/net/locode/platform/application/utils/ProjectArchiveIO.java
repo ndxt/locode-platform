@@ -280,6 +280,11 @@ public final class ProjectArchiveIO {
         return decodeDefinitions(validatedArchive(archive, DEFAULT_LIMITS));
     }
 
+    /** Reads the current docType contract from a previously validated archive. */
+    public static JSONArray workspaceNodes(ProjectArchivePackage archive) {
+        return JSON.parseArray(new String(archive.files().get(".locode/workspace-nodes.json"), StandardCharsets.UTF_8));
+    }
+
     private static List<DecodedDefinition> decodeDefinitions(ValidatedArchive validated) {
         List<DecodedDefinition> result = new ArrayList<>();
         for (Object objectValue : validated.manifest().getJSONArray("objects")) {
@@ -300,7 +305,7 @@ public final class ProjectArchiveIO {
     }
 
     public record DecodedDefinition(JSONObject objectKey, JSONObject sourceKey, String state, String version,
-            String scope, String fileType, JSONObject body) {
+            String scope, String docType, JSONObject body) {
         public DecodedDefinition {
             objectKey = copy(objectKey); sourceKey = copy(sourceKey); body = copy(body);
         }
@@ -312,14 +317,30 @@ public final class ProjectArchiveIO {
     private static void validateNativeContext(JSONObject manifest, Map<String, Object> json) {
         if (!(json.get(".locode/application.json") instanceof JSONObject application) || !manifest.get("sourceApplicationId").equals(application.get("applicationId"))
                 || !(json.get(".locode/workspace-nodes.json") instanceof JSONArray)) throw invalid("context", ".locode/application.json");
+        validateWorkspaceNodes((JSONArray) json.get(".locode/workspace-nodes.json"), ".locode/workspace-nodes.json");
         if (json.containsKey(WORKSPACE_PATH)) {
             if ("PARTIAL".equals(manifest.getString("packageScope")) || !(json.get(WORKSPACE_PATH) instanceof JSONObject workspace)
                 || !manifest.get("sourceApplicationId").equals(workspace.get("applicationId"))
                 || !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(workspace.getString("docType"))
                 || !(workspace.get("docContent") instanceof JSONObject)) throw invalid("context", WORKSPACE_PATH);
+            JSONObject tree = workspace.getJSONObject("docContent").getJSONObject("fileTree");
+            if (tree != null) {
+                validateWorkspaceNodes(tree.getJSONArray("nodes"), WORKSPACE_PATH);
+                validateWorkspaceNodes(tree.getJSONArray("tombstones"), WORKSPACE_PATH);
+            }
         }
         for (String field : List.of("gitConfig", "gitConfigRevision", "projectRevision", "generation", "projectIdentity", "imGroupId")) if (application.containsKey(field)) throw invalid("context", field);
         if (application.get("appSetUp") != null && !(application.get("appSetUp") instanceof JSONObject)) throw invalid("context", "appSetUp");
+    }
+
+    private static void validateWorkspaceNodes(JSONArray nodes, String path) {
+        if (nodes == null) return;
+        for (Object value : nodes) {
+            if (!(value instanceof JSONObject node)) continue;
+            String docType = node.getString("docType");
+            if (node.containsKey("fileType") || ("file".equals(node.getString("type")) && (docType == null || docType.isBlank())))
+                throw invalid("doc_type_contract", path);
+        }
     }
 
     private static JSONObject bodyLocation(JSONObject definition) {

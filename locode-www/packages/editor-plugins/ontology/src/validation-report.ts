@@ -361,7 +361,7 @@ export class OntologyValidationController {
             .map((file) => ({
               ...file,
               fileId: file.id,
-              fileType: file.fileType ?? '',
+              docType: file.docType ?? '',
               runtimeId: runtimeIds.get(file.id),
             })),
           readFile: (fileId) => fs.readFile(fileId),
@@ -430,7 +430,7 @@ export function createOntologyValidationProvider(store: {
   return {
     id: 'shenbi.diagnostics.ontology',
     order: 20,
-    fileTypes: ['ontology'],
+    docTypes: ['ontology'],
     subscribe: store.subscribeValidation,
     readReport: ({ file }) => {
       const state = store.validation(file.id).getSnapshot();

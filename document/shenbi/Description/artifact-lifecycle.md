@@ -48,6 +48,6 @@ API 局改保留完整 extProps，包括正式 params/requestBody/responses/effe
 
 ## 诊断和扩展
 
-I03 统一基础诊断给稳定错误码/字段路径，总数与截断状态明确，沿用脱敏与专用规则。I05 moduleId 精确筛选与 query/fileType 作交集、分页计数正确；搜索不是写授权。领域合同真源分别归 resource/dde/page/workflow，不再从 document/shenbi/templates 打包或加载。
+I03 统一基础诊断给稳定错误码/字段路径，总数与截断状态明确，沿用脱敏与专用规则。I05 moduleId 精确筛选与 query/docType 作交集、分页计数正确；搜索不是写授权。领域合同真源分别归 resource/dde/page/workflow，不再从 document/shenbi/templates 打包或加载。
 
 API 专用 profile 仍显式 pilot；默认3并发/一层嵌套，不把child完成、父代理“保存成功”或结构成功升级为全部目标交付。[评测](evaluation.md)保留失败分母和同质量收益限制。

@@ -10,7 +10,7 @@ import { WORKSPACE_LAYOUT_NAMESPACE } from '../persistence/workspace-persistence
 
 const fileTab: TabState = {
   fileId: 'policy-file',
-  fileType: 'page',
+  docType: 'page',
   fileName: 'Policy file',
   filePath: '/policy.page.json',
   schema: { id: 'policy-page', name: 'Policy file', body: [] },
@@ -86,7 +86,7 @@ function createFixture() {
       canvasRenderers: [
         {
           id: 'policy-file-renderer',
-          fileTypes: ['page'],
+          docTypes: ['page'],
           render: ({ environment, canvasHost }) => {
             context = environment.pluginContext!;
             requestFileResources = () =>
@@ -99,7 +99,7 @@ function createFixture() {
         {
           id: 'file-version',
           label: 'Policy file version',
-          fileTypes: ['page'],
+          docTypes: ['page'],
           onDeactivate: deactivateFileVersion,
           render: () => <div>File version content</div>,
         },

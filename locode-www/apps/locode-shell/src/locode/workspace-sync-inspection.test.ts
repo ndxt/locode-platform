@@ -36,7 +36,7 @@ async function fixture(storedGeneration?: string) {
   );
   await baseVfs.putFileSyncState(projectId, {
     fileId: 'local-page',
-    fileType: 'page',
+    docType: 'page',
     remoteId: 'remote-draft',
     localRevision: 1,
     status: 'recovery',
@@ -75,7 +75,7 @@ async function fixture(storedGeneration?: string) {
     id: 'remote-page',
     remoteId: 'remote-draft',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     name: 'Remote page',
     parentId: null,
     nodeRevision: '2',
@@ -105,7 +105,7 @@ async function fixture(storedGeneration?: string) {
           {
             nodeId: 'remote-page',
             remoteId: 'remote-draft',
-            fileType: 'page',
+            docType: 'page',
             nodeRevision: '2',
             contentRevision: '2',
             status: 'ok',

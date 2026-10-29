@@ -168,7 +168,6 @@ describe('Locode Panel running supplementary input', () => {
         id: 'local-plan',
         remoteId: status === 'local-only' ? undefined : 'saved-plan',
         type: 'file',
-        fileType: 'md',
         docType: 'plan',
         path: '/module/研发计划.md',
       }));
@@ -180,7 +179,6 @@ describe('Locode Panel running supplementary input', () => {
           vfs: { getNode, getFileSyncState } as never,
           getActiveFile: () => ({
             fileId: 'local-plan',
-            fileType: 'md',
             docType: 'plan',
             filePath: '/module/研发计划.md',
             isDirty: status === 'dirty',

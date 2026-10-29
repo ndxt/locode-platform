@@ -63,7 +63,7 @@ class WorkspacePageJsonH2Test {
             Assertions.assertNotNull(formal.getPublishTime());
 
             JSONObject content = environment.workspace.getContents("app", JSONArray.of(
-                    JSONObject.of("remoteId", saved.getPageId(), "fileType", "page")))
+                    JSONObject.of("remoteId", saved.getPageId(), "docType", "page")))
                     .getJSONArray("items").getJSONObject(0).getJSONObject("draft");
             Assertions.assertEquals(saved.getPageDefinition(), content.getJSONObject("pageDefinition"));
             Assertions.assertEquals(saved.getAppPageDefinition(), content.getJSONObject("appPageDefinition"));
@@ -125,7 +125,7 @@ class WorkspacePageJsonH2Test {
         WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("upsert", "page", page.getPageId(), "页面", page);
         operation.setNodeId(page.getPageId());
         operation.setNode(JSONObject.of("id", page.getPageId(), "remoteId", page.getPageId(), "type", "file",
-                "fileType", "page", "name", "page.page.json", "createdAt", 1, "updatedAt", 1));
+                "docType", "page", "name", "page.page.json", "createdAt", 1, "updatedAt", 1));
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId("client-operation");
         command.setTransactionId("client-transaction");

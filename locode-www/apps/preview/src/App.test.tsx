@@ -14,7 +14,7 @@ import userEvent from '@testing-library/user-event';
 import type { PageSchema } from '@shenbi/schema';
 import type {
   FileContent,
-  FileType,
+  DocType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
@@ -654,7 +654,7 @@ function cloneNode(node: FSNodeMetadata): FSNodeMetadata {
 function createTestFileNode(
   id: string,
   name: string,
-  fileType: FileType,
+  docType: DocType,
   content: FileContent,
 ): FSNodeMetadata {
   const now = Date.now();
@@ -662,7 +662,7 @@ function createTestFileNode(
     id,
     name,
     type: 'file',
-    fileType,
+    docType,
     parentId: null,
     path: `/${name}`,
     createdAt: now,
@@ -692,9 +692,9 @@ function createPreviewTestVfs(
     async listTree() {
       return [...nodes.values()].map(cloneNode);
     },
-    async createFile(_projectId, parentId, name, fileType, content) {
+    async createFile(_projectId, parentId, name, docType, content) {
       const node = {
-        ...createTestFileNode(`file-${name}-${Date.now()}`, name, fileType, content),
+        ...createTestFileNode(`file-${name}-${Date.now()}`, name, docType, content),
         parentId,
       };
       nodes.set(node.id, node);
@@ -1104,7 +1104,7 @@ describe('项目入口工作台恢复策略', () => {
         fileId: 'page-1',
         fileName: '首页',
         filePath: '/pages/home.page.json',
-        fileType: 'page',
+        docType: 'page',
         kind: 'file',
         isDirty: false,
       }),

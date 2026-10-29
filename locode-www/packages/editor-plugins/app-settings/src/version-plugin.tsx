@@ -36,7 +36,7 @@ export function createProjectVersionPlugin() {
           get label() {
             return i18n.t('flowRelease.tab', { ns: 'pluginAppSettings' });
           },
-          fileTypes: ['flow'],
+          docTypes: ['flow'],
           order: 10,
           render: (context) => (
             <FlowReleasePanel

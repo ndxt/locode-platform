@@ -19,7 +19,7 @@ function remote(revision = '1', id = 'api'): WorkspaceRemoteMetadataEntry {
       name: 'Example',
       path: '/Example.api.json',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       parentId: null,
       createdAt: 1,
       updatedAt: 1,
@@ -27,7 +27,7 @@ function remote(revision = '1', id = 'api'): WorkspaceRemoteMetadataEntry {
     state: {
       fileId: id,
       remoteId: 'remote-api',
-      fileType: 'api',
+      docType: 'api',
       status: 'clean',
       localRevision: 1,
       remoteNodeRevision: revision,

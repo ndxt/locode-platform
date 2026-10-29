@@ -25,9 +25,11 @@ CURRENT交换与Git开发采集的页面/API主体只取草稿，流程只取0�
 
 ## 包与身份
 
-包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/fileType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
+包根包含 `manifest.json`、IDE 对应的业务文件及目录，以及 `.locode/` 系统文件；不增加固定 `workspace/` 根目录。正文路径按真实 parentId/name/docType 计算，非 JSON 名称追加原生 JSON 后缀，manifest 的 files 与 locations 直接使用这些根目录相对路径。`.locode` 和 `manifest.json` 是工作区保留根名称。不按类型重排；必要祖先保留结构而不带未选兄弟正文。空目录保留，React 模块源码保留在原生字段中。无节点对象放固定补充位置并报告，不能据此新增在线“未分类”目录。
 
 机器格式见 [manifest schema](../../../locode-platform-core/src/main/resources/project-version/manifest-v2.schema.json)。`formatVersion` 固定 2，不设 format 1 自动兼容。Git 层检查清单结构、原生 JSON 形状与身份、文件路径、限额、bytes/SHA 和摘要，按原字节保存/取得正文。跨项目导入另核对声明引用、真实归属及选择，并执行主键替换。
+
+workspace 在线请求与采集目录只使用 `docType`。数据库存量由独立的一次性工具处理，不在归档读取、恢复或导入时自动转换旧字段。
 
 | 字段 | 冻结规则 |
 | --- | --- |

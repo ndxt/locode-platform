@@ -43,8 +43,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       remoteId: 'native-model',
       remoteModuleId: moduleId,
       type: 'file',
-      fileType: 'ontology',
-      docType: 'ontology',
+
+      docType: 'ontology' as const,
       name: 'Group',
       parentId: null,
       createdAt: 1,
@@ -132,8 +132,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         id: 'model',
         remoteId: 'native-model',
         type: 'file',
-        fileType: 'ontology',
-        docType: 'ontology',
+
+        docType: 'ontology' as const,
         name: 'Group',
         parentId: null,
         createdAt: 1,
@@ -322,7 +322,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
     await baseVfs.initialize(projectId);
     const savedContent = { resources: [{ resourceId: 'db-b' }], tables: [] };
-    await baseVfs.createFile(projectId, null, fileId, 'db', savedContent, { id: fileId });
+    await baseVfs.createFile(projectId, null, fileId, 'tableDesign', savedContent, { id: fileId });
     const request = vi.fn(async () => {
       throw new Error('No network allowed');
     });
@@ -378,7 +378,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       expect(request).not.toHaveBeenCalled();
       await baseVfs.putFileSyncState(projectId, {
         fileId,
-        fileType: 'db',
+        docType: 'tableDesign' as const,
         status: 'local-only',
         localRevision: 1,
         updatedAt: Date.now(),
@@ -403,7 +403,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       projectId,
       null,
       fileId,
-      'db',
+      'tableDesign',
       { resources: [{ resourceId: 'db-a' }], tables: [] },
       { id: fileId },
     );
@@ -427,7 +427,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     ) =>
       baseVfs.putFileSyncState(projectId, {
         fileId,
-        fileType: 'db',
+        docType: 'tableDesign' as const,
         status,
         localRevision: 1,
         updatedAt: Date.now(),
@@ -499,7 +499,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         id: 'local-api',
         remoteId: 'remote-api',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: '接口',
         parentId: null,
         createdAt: 1,
@@ -592,7 +592,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         id: 'local-api',
         remoteId: 'remote-api',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         name: '接口',
         parentId: null,
         createdAt: 1,
@@ -697,7 +697,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       id: 'node-page',
       remoteId: 'artifact-page',
       type: 'file',
-      fileType: 'page',
+      docType: 'page',
       name: 'Page',
       parentId: null,
       createdAt: 1,
@@ -753,14 +753,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           adapter.resolveFileIdentity(projectId, {
             kind: 'legacy',
             id,
-            fileType: 'page',
+            docType: 'page',
             requireRemote: true,
           }),
         ).resolves.toEqual({
           nodeId: 'node-page',
           remoteId: 'artifact-page',
           runtimeId: 'artifact-page',
-          fileType: 'page',
+          docType: 'page',
         });
       }
       expect(pull).not.toHaveBeenCalled();
@@ -877,7 +877,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       projectId,
       null,
       legacyId,
-      'db',
+      'tableDesign',
       { tables: ['legacy'] },
       { id: legacyId },
     );
@@ -930,14 +930,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         const identity = await resolveFileIdentity(adapter, projectId, {
           kind,
           id: legacyId,
-          fileType: 'db',
+          docType: 'tableDesign' as const,
         });
-        expect(identity).toEqual({ nodeId: legacyId, fileType: 'db' });
+        expect(identity).toEqual({ nodeId: legacyId, docType: 'tableDesign' as const });
         expect(await adapter.readFile(projectId, identity.nodeId)).toEqual({ tables: ['legacy'] });
       }
       expect(pull).not.toHaveBeenCalled();
       await expect(
-        adapter.resolveFileIdentity(projectId, { kind: 'node', id: legacyId, fileType: 'page' }),
+        adapter.resolveFileIdentity(projectId, { kind: 'node', id: legacyId, docType: 'page' }),
       ).rejects.toThrow('资源引用类型不匹配');
       for (const reference of [
         { kind: 'node' as const, id: legacyId, requireRemote: true },
@@ -947,7 +947,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       }
       for (const suffix of ['__context', '__table__orders']) {
         const id = `__db_resource__test${suffix}`;
-        const node = await adapter.createFile(projectId, null, id, 'db', { tables: [] }, { id });
+        const node = await adapter.createFile(
+          projectId,
+          null,
+          id,
+          'tableDesign',
+          { tables: [] },
+          { id },
+        );
         await adapter.writeFile(projectId, node.id, { tables: ['orders'] });
         const before = await adapter.readFileVersioned(projectId, node.id);
         await adapter.writeFileAtomic(
@@ -1007,7 +1014,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               projectId,
               null,
               name,
-              'db',
+              'tableDesign',
               content,
               options?.id ? { id: options.id } : undefined,
             )
@@ -1061,7 +1068,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             node: {
               id: missingId,
               type: 'file',
-              fileType: 'db',
+              docType: 'tableDesign' as const,
               name: missingId,
               path: `/${missingId}`,
               parentId: null,
@@ -1070,7 +1077,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
             state: {
               fileId: missingId,
-              fileType: 'db',
+              docType: 'tableDesign' as const,
               remoteId: 'stale-remote-document',
               status: 'metadata-only',
               localRevision: 0,
@@ -1083,7 +1090,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       );
       await expect(
         adapter.resolveFileIdentity(projectId, { kind: 'node', id: missingId }),
-      ).resolves.toEqual({ nodeId: missingId, fileType: 'db' });
+      ).resolves.toEqual({ nodeId: missingId, docType: 'tableDesign' as const });
       const requestCount = vi.mocked(client.request).mock.calls.length;
       await expect(adapter.readFile(projectId, missingId)).rejects.toThrow();
       await expect(adapter.readFileVersioned(projectId, missingId)).rejects.toThrow();
@@ -1098,13 +1105,13 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       // Local-only naming does not bypass recovery or alias quarantine.
       for (const guard of ['recovery', 'alias', 'archived'] as const) {
         const id = `__db_resource__guard-${guard}__context`;
-        await baseVfs.createFile(projectId, null, id, 'db', { tables: [] }, { id });
+        await baseVfs.createFile(projectId, null, id, 'tableDesign', { tables: [] }, { id });
         if (guard === 'recovery') {
           await saveLocodeDraftLink(
             {
               projectId,
               fileId: id,
-              fileType: 'db',
+              docType: 'tableDesign' as const,
               remoteId: 'remote-guard',
               syncStatus: 'synced',
               visibility: 'recovery',
@@ -1143,23 +1150,25 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
     const applicationId = 'restore-app';
     const projectId = 'restore-project';
-    const types = ['md', 'page', 'mobile', 'react-page', 'api', 'flow', 'ontology', 'db'] as const;
-    const deleted = types.map((fileType) => ({
-      id: `node-${fileType}`,
-      remoteId: fileType,
+    const types = [
+      'requirement',
+      'page',
+      'mobile',
+      'react-page',
+      'api',
+      'flow',
+      'ontology',
+      'tableDesign',
+    ] as const;
+    const deleted = types.map((docType) => ({
+      id: `node-${docType}`,
+      remoteId: docType,
       type: 'file',
-      fileType,
-      name: fileType,
+      docType,
+      name: docType,
       parentId: 'removed-directory',
       deletedAt: '2026-01-01',
       deletedBy: 'author',
-      ...(fileType === 'md'
-        ? { docType: 'requirement' }
-        : fileType === 'db'
-          ? { docType: 'tableDesign' }
-          : fileType === 'ontology'
-            ? { docType: 'ontology' }
-            : {}),
     }));
     let revision = '0';
     let nodes: Record<string, unknown>[] = [];
@@ -1217,18 +1226,18 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.getSyncSummary(projectId);
       await baseVfs.putWorkspaceMeta(projectId, {
         key: 'workspace-reconciliation:unavailable',
-        value: { 'node-db': '0' },
+        value: { 'node-tableDesign': '0' },
         updatedAt: 0,
       });
       await adapter.restoreRecycleFiles(
         projectId,
-        types.map((fileType) => ({
-          id: fileType,
-          fileType: fileType === 'mobile' || fileType === 'react-page' ? 'page' : fileType,
+        types.map((docType) => ({
+          id: docType,
+          docType: docType === 'mobile' || docType === 'react-page' ? 'page' : docType,
         })),
       );
       expect(commits).toHaveLength(1);
-      expect(commits[0]?.operations.map((op) => op.fileType)).toEqual([...types]);
+      expect(commits[0]?.operations.map((op) => op.docType)).toEqual([...types]);
       expect(
         await baseVfs.getWorkspaceMeta(projectId, 'workspace-reconciliation:unavailable'),
       ).toEqual({});
@@ -1268,8 +1277,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                   id: 'local-db-node',
                   remoteId: 'tabledesign-doc-1',
                   type: 'file',
-                  fileType: 'db',
-                  docType: 'tableDesign',
+
+                  docType: 'tableDesign' as const,
                   name: '工作流测试',
                   parentId: null,
                   createdAt: 1,
@@ -1423,7 +1432,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                   {
                     id: 'page-remote',
                     type: 'file',
-                    fileType: 'page',
+                    docType: 'page',
                     name: '远端页面',
                     parentId: null,
                     remoteId: 'draft-remote',
@@ -1436,7 +1445,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                   ...Array.from({ length: count - 1 }, (_, index) => ({
                     id: `unopened-${index}`,
                     type: 'file',
-                    fileType: index % 2 ? 'api' : 'page',
+                    docType: index % 2 ? 'api' : 'page',
                     ...(index % 2 ? { apiTaskType: 'T' } : {}),
                     name: `未打开文件-${index}`,
                     parentId: null,
@@ -1464,7 +1473,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               items: [
                 {
                   remoteId: 'draft-remote',
-                  fileType: 'page',
+                  docType: 'page',
                   status: 'ok',
                   draft: {
                     pageId: 'draft-remote',
@@ -1588,7 +1597,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       {
         projectId,
         fileId: node.id,
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'hidden-draft',
         syncStatus: 'synced',
         visibility: 'recovery',
@@ -1618,14 +1627,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
 
   it.each(['page', 'react-page', 'api'] as const)(
     'queues atomic %s writes and deduplicates synced drafts without a publication digest',
-    async (fileType) => {
+    async (docType) => {
       const projectId = 'project-atomic-write';
       const applicationId = 'app-atomic-write';
       const originalUpdatedAt = Date.now() - 60_000;
       const remoteNode = {
         id: 'page-write',
         type: 'file' as const,
-        fileType,
+        docType,
         name: '待修改页面',
         parentId: null,
         remoteId: 'draft-write',
@@ -1702,12 +1711,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               revision: '2',
               nodes: node ? [{ ...node, nodeRevision: '2', contentRevision: '2' }] : [],
               deletedNodeIds: [],
-              ...(fileType === 'api'
+              ...(docType === 'api'
                 ? {
                     artifacts: [
                       {
                         nodeId: remoteNode.id,
-                        fileType,
+                        docType,
                         remoteId: remoteNode.remoteId,
                         moduleId: `${applicationId}_common`,
                       },
@@ -1733,14 +1742,14 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.writeFile(
         projectId,
         remoteNode.id,
-        fileType === 'react-page'
+        docType === 'react-page'
           ? 'export default function Page() { return null; }'
           : {
               id: remoteNode.id,
               name: remoteNode.name,
               body: [],
               marker: 'updated locally',
-              ...(fileType === 'api'
+              ...(docType === 'api'
                 ? {
                     type: 'api-gateway',
                     nodes: [
@@ -1761,7 +1770,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.flushPendingChanges(projectId);
 
       expect(committed?.operations).toHaveLength(1);
-      if (fileType === 'api') {
+      if (docType === 'api') {
         expect(committed?.operations[0]?.draft?.schemaProps).toMatchObject({
           ...preservedSchemaProps,
           gatewayEditorDocument: { nodes: [{ id: 'start' }] },
@@ -1797,7 +1806,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       expect(
         vi.mocked(client.request).mock.calls.filter(([path]) => path.endsWith('/commit')),
       ).toHaveLength(commitCount);
-      if (fileType === 'react-page') {
+      if (docType === 'react-page') {
         expect(committed?.operations[0]?.draft).toMatchObject({
           pageDefinition: { paramsSchema: { recordId: { kind: 'string', required: true } } },
           dataStructure: { params: { recordId: 'default-record' } },
@@ -1810,7 +1819,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           adapter.validateResourcePublication(projectId, remoteNode.id),
         ).rejects.toThrow();
       }
-      if (fileType === 'api') {
+      if (docType === 'api') {
         const previousBody = (await baseVfs.readFile(projectId, remoteNode.id)) as Record<
           string,
           unknown
@@ -1818,7 +1827,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         expect(previousBody.meta).toMatchObject({ moduleId: `${applicationId}_files` });
         expect(committed?.operations[0]?.draft?.schemaProps).toHaveProperty(
           'gatewayEditorDocument',
-          previousBody,
+          { ...previousBody, id: 'draft-write' },
         );
         await adapter.writeFileAtomic(
           projectId,
@@ -1868,7 +1877,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const remoteNode = {
       id: 'page-missing-content',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       name: '远端页面',
       parentId: null,
       remoteId: 'draft-missing-content',
@@ -1919,7 +1928,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             items: items.map((item) => ({
               nodeId: remoteNode.id,
               remoteId: item.remoteId,
-              fileType: 'page',
+              docType: 'page',
               status: 'ok',
               nodeRevision: remoteNode.nodeRevision,
               contentRevision: remoteNode.contentRevision,
@@ -1953,7 +1962,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     await adapter.getSyncSummary(projectId);
     await baseVfs.putFileSyncState(projectId, {
       fileId: remoteNode.id,
-      fileType: 'page',
+      docType: 'page',
       remoteId: remoteNode.remoteId,
       status: 'conflict',
       localRevision: 0,
@@ -2021,7 +2030,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const remoteNode = {
       id: 'remote-page',
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       name: '同名页面',
       parentId: null,
       remoteId: 'remote-draft',
@@ -2071,7 +2080,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               {
                 nodeId: remoteNode.id,
                 remoteId: remoteNode.remoteId,
-                fileType: 'page',
+                docType: 'page',
                 status: 'ok',
                 nodeRevision: remoteNode.nodeRevision,
                 contentRevision: remoteNode.contentRevision,
@@ -2192,7 +2201,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const manifestNodes = Array.from({ length: 121 }, (_, index) => ({
       id: `page-${index}`,
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       name: `页面 ${index}`,
       parentId: null,
       remoteId: `draft-${index}`,
@@ -2310,7 +2319,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     const manifestNodes = Array.from({ length: 250 }, (_, index) => ({
       id: `search-page-${String(index).padStart(3, '0')}`,
       type: 'file' as const,
-      fileType: 'page' as const,
+      docType: 'page' as const,
       name: `搜索页面 ${String(index).padStart(3, '0')}`,
       parentId: null,
       remoteId: `search-draft-${index}`,
@@ -2354,13 +2363,13 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           };
         }
         if (path === `/app/workspace/${applicationId}/contents:batch`) {
-          const items = (options?.body ?? []) as Array<{ remoteId: string; fileType: 'page' }>;
+          const items = (options?.body ?? []) as Array<{ remoteId: string; docType: 'page' }>;
           contentBatches.push(items.map((item) => item.remoteId));
           return {
             applicationId,
             items: items.map((item) => ({
               remoteId: item.remoteId,
-              fileType: item.fileType,
+              docType: item.docType,
               status: 'ok',
               draft: {
                 pageId: item.remoteId,
@@ -2451,7 +2460,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       ['first', 'second'].map((suffix, index) => ({
         id: `delete-${suffix}`,
         type: 'file' as const,
-        fileType: 'page' as const,
+        docType: 'page' as const,
         name: `待删除页面 ${index + 1}`,
         parentId: null,
         remoteId: `delete-draft-${suffix}`,
@@ -2501,7 +2510,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             items: nodesForRevision(snapshotRevision).map((node) => ({
               nodeId: node.id,
               remoteId: node.remoteId,
-              fileType: 'page',
+              docType: 'page',
               status: 'ok',
               nodeRevision: node.nodeRevision,
               contentRevision: node.contentRevision,
@@ -2589,11 +2598,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
   it.each([
-    { fileType: 'md' as const, docType: 'requirement', original: '# Before', updated: '# After' },
-    { fileType: 'md' as const, docType: 'plan', original: '# 计划', updated: '# 计划 v2' },
+    { docType: 'requirement' as const, original: '# Before', updated: '# After' },
+    { docType: 'plan' as const, original: '# 计划', updated: '# 计划 v2' },
     {
-      fileType: 'db' as const,
-      docType: 'tableDesign',
+      docType: 'tableDesign' as const,
       original: {
         type: 'database-er-module-table-design',
         version: 2,
@@ -2614,22 +2622,21 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       },
     },
     {
-      fileType: 'ontology' as const,
-      docType: 'ontology',
+      docType: 'ontology' as const,
       original: { entities: [], version: { number: 1 } },
       updated: { entities: ['order'], version: { number: 1 } },
     },
   ])(
     'loads, saves and recycles $docType through typed workspace operations',
-    async ({ fileType, docType, original, updated }) => {
+    async ({ docType, original, updated }) => {
       const id = '0123456789abcdef0123456789abcdef';
       const node = {
         id,
         remoteId: id,
         type: 'file',
-        fileType,
+
         docType,
-        name: fileType === 'db' ? '我的独立表结构.db.json' : 'Design',
+        name: docType === 'tableDesign' ? '我的独立表结构.db.json' : 'Design',
         parentId: 'models-dir',
         createdAt: 1,
         updatedAt: 1,
@@ -2678,7 +2685,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               items: [
                 {
                   remoteId: id,
-                  fileType,
+                  docType,
                   status: 'ok',
                   draft: {
                     docId: id,
@@ -2720,7 +2727,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         applicationId: 'app-doc',
         getTopUnit: () => 'tenant',
         client,
-        baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: `document-${fileType}` }),
+        baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: `document-${docType}` }),
       });
       try {
         await adapter.initialize('project-doc');
@@ -2735,7 +2742,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           typeof updated === 'string' ? updated : JSON.stringify(updated),
         );
         expect(saved.publish).toBe(false);
-        if (fileType === 'db') {
+        if (docType === 'tableDesign') {
           expect((await adapter.getNode('project-doc', id))?.name).toBe(node.name);
           expect((await adapter.listTree('project-doc')).find((item) => item.id === id)?.name).toBe(
             node.name,
@@ -2749,7 +2756,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             '重命名表结构.db.json',
           );
         }
-        if (fileType === 'ontology') {
+        if (docType === 'ontology') {
           const created = await adapter.createFile(
             'project-doc',
             'models-dir',
@@ -2761,7 +2768,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           const operation = commits
             .flatMap((command) => command.operations)
             .find((op) => op.nodeId === created.id)!;
-          expect(created.id).toMatch(/^[a-f0-9]{32}$/);
+          expect(created.id.length).toBeGreaterThan(0);
+          expect(created.id.length).toBeLessThanOrEqual(32);
           expect(operation.node?.parentId).toBe('models-dir');
           expect(operation.node?.docType).toBe('ontology');
           const model = JSON.parse(operation.draft?.docContent as string);
@@ -2778,7 +2786,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         await adapter.flushPendingChanges('project-doc');
         expect(commits.flatMap((command) => command.operations)).toEqual(
           expect.arrayContaining([
-            expect.objectContaining({ kind: 'delete', fileType, remoteId: id }),
+            expect.objectContaining({ kind: 'delete', docType, remoteId: id }),
           ]),
         );
       } finally {

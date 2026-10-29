@@ -72,8 +72,8 @@ class WorkspaceUncertainRecoveryTest {
         var c = new WorkspaceSyncCommitCommand(); c.setOperationId("unknown-op"); c.setTransactionId("original-tx");
         c.setClientId("test-client"); c.setExpectedGeneration("7"); c.setBaseRevision("1");
         var o = new WorkspaceSyncOperation(); o.setKind("upsert"); o.setNodeId("new-api"); o.setRemoteId("new-api");
-        o.setFileType("api"); o.setPublish(false);
-        o.setNode(JSONObject.of("id", "new-api", "remoteId", "new-api", "type", "file", "fileType", "api",
+        o.setDocType("api"); o.setPublish(false);
+        o.setNode(JSONObject.of("id", "new-api", "remoteId", "new-api", "type", "file", "docType", "api",
             "name", "New API", "createdAt", 1, "updatedAt", 1));
         o.setDraft(JSONObject.of("optApiId", "new-api", "optName", "New API", "taskType", "G"));
         c.setOperations(List.of(o)); return c;
@@ -96,9 +96,9 @@ class WorkspaceUncertainRecoveryTest {
         command.setBaseRevision("2");
         var operation = new WorkspaceSyncOperation();
         operation.setKind("upsert"); operation.setNodeId(PLAN_ID); operation.setRemoteId(PLAN_ID);
-        operation.setFileType("md"); operation.setPublish(false);
+        operation.setDocType("plan"); operation.setPublish(false);
         operation.setExpectedNodeRevision("2"); operation.setExpectedContentRevision("2");
-        operation.setNode(JSONObject.of("id", PLAN_ID, "remoteId", PLAN_ID, "type", "file", "fileType", "md",
+        operation.setNode(JSONObject.of("id", PLAN_ID, "remoteId", PLAN_ID, "type", "file", "docType", "requirement",
                 "docType", "plan", "name", "Plan", "parentId", "folder", "createdAt", 1, "updatedAt", 1));
         operation.setDraft(JSONObject.of("docId", PLAN_ID, "applicationId", "app", "docType", "plan",
                 "docName", "Plan", "docContent", "# proposed progress", "deleted", false));
@@ -204,7 +204,7 @@ class WorkspaceUncertainRecoveryTest {
     @Test
     void corruptOrDuplicateStoredResolutionIsNotTrustedButStillFencesWrites() {
         resolve(request());JSONObject original=stored();
-        for(String field:List.of("status","fenced","applicationId","transactionId","clientId","generation","baseRevision","proofRevision","nodeId","remoteId","fileType","requestDigest","fingerprint","resolvedAt","resolvedBy")) {
+        for(String field:List.of("status","fenced","applicationId","transactionId","clientId","generation","baseRevision","proofRevision","nodeId","remoteId","docType","requestDigest","fingerprint","resolvedAt","resolvedBy")) {
             env.jdbc.update("update F_APPLICATION_DOCUMENT set DOC_CONTENT=? where DOC_TYPE='workspace'",original.toJSONString());
             edit(w -> w.getJSONObject("workspaceSync").getJSONArray("resolvedOperations").getJSONObject(0).put(field,""));
             assertEquals("unknown",env.workspace.getOperationReceipt("app","unknown-op").getString("status"),field);
@@ -270,7 +270,7 @@ class WorkspaceUncertainRecoveryTest {
         var c=request();c.getOperations().get(0).setPublish(true);assertEquals("SCOPE_UNSUPPORTED",resolve(c).getString("reason"));
         c=request();c.getOperations().get(0).setExpectedContentRevision("1");assertEquals("SCOPE_UNSUPPORTED",resolve(c).getString("reason"));
         c=request();c.setOperations(List.of(c.getOperations().get(0),c.getOperations().get(0)));assertEquals("SCOPE_UNSUPPORTED",resolve(c).getString("reason"));
-        c=request();c.getOperations().get(0).setFileType("page");c.getOperations().get(0).getNode().put("fileType","page");assertEquals("SCOPE_UNSUPPORTED",resolve(c).getString("reason"));
+        c=request();c.getOperations().get(0).setDocType("page");c.getOperations().get(0).getNode().put("docType","page");assertEquals("SCOPE_UNSUPPORTED",resolve(c).getString("reason"));
     }
 
     @Test
@@ -320,7 +320,7 @@ class WorkspaceUncertainRecoveryTest {
         long revision = env.applications.getObjectById("app").getProjectRevision();
         JSONObject proof = resolve(planRequest()).getJSONObject("result");
         assertEquals("not-committed", proof.getString("status"));
-        assertEquals("md", proof.getString("fileType")); assertEquals("plan", proof.getString("docType"));
+        assertEquals("plan", proof.getString("docType"));
         assertFalse(proof.containsKey("expectedNodeRevision")); assertFalse(proof.containsKey("expectedContentRevision"));
         assertEquals("# current human edit", planBody()); assertEquals(manifest, stored().getJSONObject("fileTree"));
         assertEquals("3", stored().getJSONObject("workspaceSync").getString("revision"));
@@ -341,7 +341,7 @@ class WorkspaceUncertainRecoveryTest {
         List<Consumer<WorkspaceSyncCommitCommand>> changes = List.of(
                 c -> { c.getOperations().get(0).setKind("delete"); c.getOperations().get(0).setNode(null); },
                 c -> { c.getOperations().get(0).setExpectedNodeRevision(null); c.getOperations().get(0).setExpectedContentRevision(null); },
-                c -> c.getOperations().get(0).getNode().put("docType", "requirement"),
+                c -> { c.getOperations().get(0).setDocType("requirement"); c.getOperations().get(0).getNode().put("docType", "requirement"); },
                 c -> c.getOperations().get(0).getDraft().put("docType", "requirement"),
                 c -> c.getOperations().get(0).getDraft().put("applicationId", "other"),
                 c -> c.getOperations().get(0).getDraft().put("docId", "different"),

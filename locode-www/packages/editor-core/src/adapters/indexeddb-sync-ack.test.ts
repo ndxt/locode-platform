@@ -27,7 +27,7 @@ function record(id: string, revision: number, attempts = 0): WorkspaceOutboxReco
         {
           kind: 'upsert',
           nodeId: 'api',
-          fileType: 'api',
+          docType: 'api',
           expectedNodeRevision: '1',
           expectedContentRevision: '1',
           draft: { moduleId: 'app_files' },

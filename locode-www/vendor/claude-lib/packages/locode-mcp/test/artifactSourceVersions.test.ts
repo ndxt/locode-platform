@@ -12,7 +12,7 @@ test('artifact commits retain source versions when staging reads a later workspa
       {
         id: 'local-node',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         name: '页面',
         parentId: null,
         remoteId: 'page-resource',
@@ -50,7 +50,7 @@ test('artifact commits retain source versions when staging reads a later workspa
   });
   const staged = await service.stageArtifacts([
     {
-      fileType: 'page',
+      docType: 'page',
       fileId: 'page-resource',
       content: {
         id: 'page-resource',

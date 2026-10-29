@@ -11,7 +11,7 @@ export type EditorMode = 'shell' | 'scenarios';
 
 export interface FileWorkspaceSnapshot {
   currentFileId: string | undefined;
-  activeFileType?: string | undefined;
+  activeDocType?: string | undefined;
   schemaName: string | undefined;
   isDirty: boolean;
   canUndo: boolean;
@@ -51,7 +51,7 @@ export interface UseFileWorkspaceResult {
   canUndo: boolean;
   canRedo: boolean;
   fileStatus: string;
-  activeFileType: string | undefined;
+  activeDocType: string | undefined;
   showPageContextPanel: boolean;
   filesPrimaryPanel: PrimaryPanelContribution | undefined;
   filesPrimaryPanelOptions: CreateFilesSidebarTabOptions | undefined;
@@ -116,7 +116,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   const currentLocale = useCurrentLocale();
 
   const activeFileId = mode === 'shell' ? snapshot.currentFileId : undefined;
-  const activeFileType = mode === 'shell' ? snapshot.activeFileType : undefined;
+  const activeDocType = mode === 'shell' ? snapshot.activeDocType : undefined;
   const isDirty = mode === 'shell' ? (documentState?.isDirty ?? snapshot.isDirty) : false;
   const canUndo = mode === 'shell' ? (documentState?.canUndo ?? snapshot.canUndo) : false;
   const canRedo = mode === 'shell' ? (documentState?.canRedo ?? snapshot.canRedo) : false;
@@ -462,12 +462,12 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   return {
     activeFileId,
     activeFileName,
-    activeFileType,
+    activeDocType,
     isDirty,
     canUndo,
     canRedo,
     fileStatus,
-    showPageContextPanel: activeFileType === 'page' || activeFileType === 'mobile',
+    showPageContextPanel: activeDocType === 'page' || activeDocType === 'mobile',
     filesPrimaryPanel,
     filesPrimaryPanelOptions: filesSidebarTabOptions,
     filesSidebarTab,

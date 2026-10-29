@@ -321,7 +321,7 @@ for (const arm of arms) {
     document = JSON.parse(file.content);
     validation = await service.validateArtifactsWithContext([
       {
-        fileType: 'api',
+        docType: 'api',
         fileId: order.target.fileId,
         name: order.target.name,
         moduleId: order.moduleId,

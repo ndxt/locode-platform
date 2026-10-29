@@ -16,7 +16,7 @@ interface PageDocumentProviderCommands {
 
 export class PageDocumentProvider implements DocumentProvider {
   readonly fileId: string;
-  readonly fileType = 'page' as const;
+  readonly docType = 'page' as const;
 
   private readonly state: PageDocumentProviderEditorState;
   private readonly commands: PageDocumentProviderCommands;
@@ -36,9 +36,9 @@ export class PageDocumentProvider implements DocumentProvider {
     this.unsubscribeState = args.state.subscribe((snapshot) => {
       const nextState = this.computeState(snapshot);
       if (
-        nextState.isDirty === this.currentState.isDirty
-        && nextState.canUndo === this.currentState.canUndo
-        && nextState.canRedo === this.currentState.canRedo
+        nextState.isDirty === this.currentState.isDirty &&
+        nextState.canUndo === this.currentState.canUndo &&
+        nextState.canRedo === this.currentState.canRedo
       ) {
         return;
       }
@@ -87,7 +87,7 @@ export class PageDocumentProvider implements DocumentProvider {
     if (snapshot.currentFileId !== this.fileId) {
       return {
         fileId: this.fileId,
-        fileType: this.fileType,
+        docType: this.docType,
         isDirty: false,
         canUndo: false,
         canRedo: false,
@@ -95,7 +95,7 @@ export class PageDocumentProvider implements DocumentProvider {
     }
     return {
       fileId: this.fileId,
-      fileType: this.fileType,
+      docType: this.docType,
       isDirty: snapshot.isDirty,
       canUndo: snapshot.canUndo,
       canRedo: snapshot.canRedo,

@@ -20,7 +20,7 @@ class ResourceIdentityManagerTest {
             .thenReturn(JSONObject.parseObject("{\"fileTree\":{\"nodes\":" + nodes + "}}"));
         return manager;
     }
-    private static final String PAGE = "{\"id\":\"node-a\",\"remoteId\":\"page-a\",\"type\":\"file\",\"fileType\":\"page\"}";
+    private static final String PAGE = "{\"id\":\"node-a\",\"remoteId\":\"page-a\",\"type\":\"file\",\"docType\":\"page\"}";
 
     @Test void translatesOnlyInsideTheRequestedApplication() {
         var manager = manager("[" + PAGE + "]");

@@ -8,7 +8,7 @@
 
 工具返回协议content/structuredContent及isError，内部HTTP还须核原生业务code；HTTP200可能是403/404/500业务错误。读失败/无权/未知与真实空结果分开；新建draft仅明确404认缺席，500/nullpointer不转成空base。读取完整内容、摘要、分页和LF/原字节hash分别声明。
 
-file_search的moduleId精确筛选与query/fileType求交集，实际分页计数一致；搜索成功不授予写权限。DB resource/schema/table/design/metadata身份不能互换，Long使用精确表示，不用JavaScript数值舍入后的ID执行。
+file_search的moduleId精确筛选与query/docType求交集，实际分页计数一致；搜索成功不授予写权限。DB resource/schema/table/design/metadata身份不能互换，Long使用精确表示，不用JavaScript数值舍入后的ID执行。
 
 ShenBi `gateway_run.body` 可省略；提供时统一是 JSON object，允许对象字段中嵌套数组，不接受 JSON 字符串、顶层数组/标量或 null。沿现有工具 Schema 校验，不自动解析字符串，不另读接口元数据实现重复参数校验。平台原生其它调用方式的 JSON 能力不变。
 

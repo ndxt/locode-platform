@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/editor-core';
 import { createDisplayError } from '@shenbi/i18n/core';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
@@ -42,15 +43,9 @@ function PageVersionPreview({ document }: { document: PageSchema }) {
     </div>
   );
 }
-export function FileVersionPreview({
-  document,
-  fileType,
-}: {
-  document: unknown;
-  fileType: string;
-}) {
+export function FileVersionPreview({ document, docType }: { document: unknown; docType: string }) {
   useCurrentLocale();
-  if (fileType === 'md') {
+  if (isMarkdownDocType(docType)) {
     if (typeof document !== 'string')
       throw createDisplayError(() =>
         i18n.t('fileVersion.markdownMustBeText', { ns: 'pluginAppSettings' }),
@@ -61,7 +56,7 @@ export function FileVersionPreview({
       </div>
     );
   }
-  if (fileType === 'db' || fileType === 'ontology' || fileType === 'document') {
+  if (docType === 'tableDesign' || docType === 'ontology' || docType === 'ontoCandidate') {
     return (
       <pre
         className="version-file-text"
@@ -73,15 +68,15 @@ export function FileVersionPreview({
   }
   const value = versionRecord(document);
   let preview: React.ReactNode;
-  if (fileType === 'page' || fileType === 'mobile') {
+  if (docType === 'page' || docType === 'mobile') {
     if (!value.body)
       throw createDisplayError(() =>
         i18n.t('fileVersion.pageBodyMissing', { ns: 'pluginAppSettings' }),
       );
     preview = <PageVersionPreview document={value as unknown as PageSchema} />;
-  } else if (fileType === 'flow') {
+  } else if (docType === 'flow') {
     preview = <FlowDefinitionView document={value as unknown as FlowDocumentSchema} />;
-  } else if (fileType === 'api') {
+  } else if (docType === 'api') {
     preview = <GatewayDefinitionView document={value as unknown as GatewayDocumentSchema} />;
   } else {
     throw createDisplayError(() =>

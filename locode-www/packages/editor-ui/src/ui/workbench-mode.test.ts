@@ -18,7 +18,7 @@ describe('workbench-mode', () => {
       kind: 'file',
       fileId: 'page-1',
       filePath: '/page-1.json',
-      fileType: 'page',
+      docType: 'page',
       fileName: 'Page 1',
       isDirty: false,
     };

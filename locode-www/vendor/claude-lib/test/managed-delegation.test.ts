@@ -347,7 +347,7 @@ async function fixture(
         data: [
           {
             fileId: selected.target.fileId,
-            fileType: 'api',
+            docType: 'api',
             changed: null,
             operation: 'unknown',
             baseReadback: 'unavailable',

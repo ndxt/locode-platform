@@ -15,7 +15,7 @@ import type {
   WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
-import { getEditorCoreDisplayMessage, isWorkspaceSyncedFileType } from '@shenbi/editor-core';
+import { getEditorCoreDisplayMessage, isWorkspaceSyncedDocType } from '@shenbi/editor-core';
 import {
   listLocodeModules,
   type LocodeModuleInfo,
@@ -52,7 +52,7 @@ function RecoveryBackupContents(props: {
   const nodes = copy.files.flatMap((file) => (file.node ? [file.node] : []));
   const ownedFiles = new Set(
     copy.files.flatMap((file) =>
-      file.node?.fileType === 'react-page'
+      file.node?.docType === 'react-page'
         ? getReactPageRecoveryNodes(nodes, file.node)
             .filter((node) => node.id !== file.fileId)
             .map((node) => node.id)
@@ -113,8 +113,8 @@ function RecoveryBackupContents(props: {
                 const restorable =
                   !error &&
                   resolvedFile.node?.type === 'file' &&
-                  Boolean(resolvedFile.node.fileType) &&
-                  resolvedFile.node.fileType !== 'react-page-module';
+                  Boolean(resolvedFile.node.docType) &&
+                  resolvedFile.node.docType !== 'react-page-module';
                 return (
                   <div key={version}>
                     <details>
@@ -346,19 +346,19 @@ export function WorkspaceRecoveryPanel(props: {
         .listTree(projectId)
         .then(async (nodes) => {
           const localFiles = nodes.filter(
-            (node) => node.type === 'file' && isWorkspaceSyncedFileType(node.fileType),
+            (node) => node.type === 'file' && isWorkspaceSyncedDocType(node.docType),
           );
           const names = new Map(localFiles.map((node) => [node.id, node.name]));
           for (const id of props.getWorkingFileIds?.() ?? []) {
             const owner = nodes.find(
               (node) =>
-                node.fileType === 'react-page' &&
+                node.docType === 'react-page' &&
                 getReactPageRecoveryNodes(nodes, node).some((member) => member.id === id),
             );
             const selectedId = owner?.id ?? id;
             if (!names.has(selectedId)) {
               const candidate = owner ?? (await vfs.getNode(projectId, selectedId));
-              if (candidate?.type === 'file' && isWorkspaceSyncedFileType(candidate.fileType))
+              if (candidate?.type === 'file' && isWorkspaceSyncedDocType(candidate.docType))
                 names.set(selectedId, candidate.name);
             }
           }
@@ -576,7 +576,7 @@ export function WorkspaceRecoveryPanel(props: {
     (id) =>
       localVersions[id]?.local !== undefined &&
       localVersions[id]?.node?.type === 'file' &&
-      isWorkspaceSyncedFileType(localVersions[id]?.node?.fileType),
+      isWorkspaceSyncedDocType(localVersions[id]?.node?.docType),
   );
   useEffect(() => {
     let active = true;
@@ -853,9 +853,9 @@ export function WorkspaceRecoveryPanel(props: {
     if (!selected || !moduleId) return;
     const node = await vfs.getNode(projectId, selected);
     const key =
-      node?.type === 'file' && node.fileType === 'api'
+      node?.type === 'file' && node.docType === 'api'
         ? 'meta'
-        : node?.type === 'file' && node.fileType === 'flow'
+        : node?.type === 'file' && node.docType === 'flow'
           ? 'attrs'
           : undefined;
     if (!key)

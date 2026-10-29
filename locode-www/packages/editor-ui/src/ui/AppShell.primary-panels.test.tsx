@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { FileText, Rocket } from 'lucide-react';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { FILE_TYPE_EXTENSIONS, type TabState } from '@shenbi/editor-core';
+import { DOC_TYPE_EXTENSIONS, type TabState } from '@shenbi/editor-core';
 import { AppShell as RawAppShell } from './AppShell';
 import { resolveSidebarTabs } from './sidebar-tabs';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
@@ -16,15 +16,15 @@ function AppShell(props: AppShellProps) {
   return <RawAppShell {...props} workspaceId={props.workspaceId ?? 'primary-panel-workspace'} />;
 }
 
-function createTab(fileType: TabState['fileType']): TabState {
+function createTab(docType: TabState['docType']): TabState {
   return {
-    fileId: `${fileType}-1`,
-    filePath: `/${fileType}-1.json`,
-    fileType,
-    fileName: `${fileType}-1`,
+    fileId: `${docType}-1`,
+    filePath: `/${docType}-1.json`,
+    docType,
+    fileName: `${docType}-1`,
     schema: {
-      id: `${fileType}-schema`,
-      name: `${fileType}-schema`,
+      id: `${docType}-schema`,
+      name: `${docType}-schema`,
       body: [],
     },
     isDirty: false,
@@ -163,63 +163,66 @@ describe('AppShell primary panels', () => {
     expect(fixture.mounted.background).toHaveBeenCalledTimes(2);
   });
 
-  it.each(['db', 'dict'] as const)('opens %s files in the shared Files panel', async (fileType) => {
-    render(
-      <AppShell
-        plugins={[
-          defineEditorPlugin({
-            id: 'plugin.shared-files-routing-test',
-            name: 'Shared Files Routing Test',
-            contributes: {
-              activityBarItems: [
-                {
-                  id: 'files',
-                  label: '文件',
-                  icon: FileText,
-                  order: 30,
-                  active: true,
-                  target: { type: 'panel', panelId: 'files' },
-                  relatedFileTypes: Object.keys(FILE_TYPE_EXTENSIONS),
-                },
-                {
-                  id: 'dict',
-                  label: '配置与管理',
-                  icon: FileText,
-                  order: 60,
-                  target: { type: 'panel', panelId: 'dictionary' },
-                },
-              ],
-              primaryPanels: [
-                {
-                  id: 'files',
-                  label: '文件',
-                  render: () => <div>Shared Files Panel</div>,
-                },
-                {
-                  id: 'dictionary',
-                  label: '配置与管理',
-                  render: () => <div>Configuration Panel</div>,
-                },
-              ],
-            },
-          }),
-        ]}
-        tabs={[createTab('page'), createTab(fileType)]}
-        activeTabId="page-1"
-      >
-        <div>Canvas</div>
-      </AppShell>,
-    );
+  it.each(['tableDesign', 'dict'] as const)(
+    'opens %s files in the shared Files panel',
+    async (docType) => {
+      render(
+        <AppShell
+          plugins={[
+            defineEditorPlugin({
+              id: 'plugin.shared-files-routing-test',
+              name: 'Shared Files Routing Test',
+              contributes: {
+                activityBarItems: [
+                  {
+                    id: 'files',
+                    label: '文件',
+                    icon: FileText,
+                    order: 30,
+                    active: true,
+                    target: { type: 'panel', panelId: 'files' },
+                    relatedDocTypes: Object.keys(DOC_TYPE_EXTENSIONS),
+                  },
+                  {
+                    id: 'dict',
+                    label: '配置与管理',
+                    icon: FileText,
+                    order: 60,
+                    target: { type: 'panel', panelId: 'dictionary' },
+                  },
+                ],
+                primaryPanels: [
+                  {
+                    id: 'files',
+                    label: '文件',
+                    render: () => <div>Shared Files Panel</div>,
+                  },
+                  {
+                    id: 'dictionary',
+                    label: '配置与管理',
+                    render: () => <div>Configuration Panel</div>,
+                  },
+                ],
+              },
+            }),
+          ]}
+          tabs={[createTab('page'), createTab(docType)]}
+          activeTabId="page-1"
+        >
+          <div>Canvas</div>
+        </AppShell>,
+      );
 
-    fireEvent.click(screen.getByRole('button', { name: '配置与管理' }));
-    expect(screen.getByText('Configuration Panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByText(`${fileType}-1`));
-    await waitFor(() => {
-      expect(screen.getByText('Shared Files Panel')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('Configuration Panel')).toBeNull();
-    expect(screen.getByRole('button', { name: '文件' })).toHaveAttribute('aria-pressed', 'true');
-  });
+      fireEvent.click(screen.getByRole('button', { name: '配置与管理' }));
+      expect(screen.getByText('Configuration Panel')).toBeInTheDocument();
+      fireEvent.click(screen.getByText(`${docType}-1`));
+      await waitFor(() => {
+        expect(screen.getByText('Shared Files Panel')).toBeInTheDocument();
+      });
+      expect(screen.queryByText('Configuration Panel')).toBeNull();
+      expect(screen.getByRole('button', { name: '文件' })).toHaveAttribute('aria-pressed', 'true');
+    },
+  );
 
   it('renders a files primary panel and page file context panel at the same time', () => {
     render(
@@ -329,7 +332,7 @@ describe('AppShell primary panels', () => {
               canvasRenderers: [
                 {
                   id: 'flow-canvas-test',
-                  fileTypes: ['flow'],
+                  docTypes: ['flow'],
                   render: () => <div>Flow Canvas</div>,
                 },
               ],
@@ -337,7 +340,7 @@ describe('AppShell primary panels', () => {
                 {
                   id: 'flow.components.test',
                   label: 'Flow Components',
-                  fileTypes: ['flow'],
+                  docTypes: ['flow'],
                   render: () => <div>Flow Components Panel</div>,
                 },
               ],
@@ -391,7 +394,7 @@ describe('AppShell primary panels', () => {
               canvasRenderers: [
                 {
                   id: 'db-canvas-test',
-                  fileTypes: ['db'],
+                  docTypes: ['tableDesign'],
                   render: () => <div>Database Canvas</div>,
                 },
               ],
@@ -399,7 +402,7 @@ describe('AppShell primary panels', () => {
                 {
                   id: 'database.groups.test',
                   label: '分组',
-                  fileTypes: ['db'],
+                  docTypes: ['tableDesign'],
                   defaultActive: true,
                   render: () => <div>Database Groups Panel</div>,
                 },
@@ -407,7 +410,7 @@ describe('AppShell primary panels', () => {
             },
           }),
         ]}
-        tabs={[createTab('db')]}
+        tabs={[createTab('tableDesign')]}
         activeTabId="db-1"
       >
         <div>Canvas</div>
@@ -458,7 +461,7 @@ describe('AppShell primary panels', () => {
               canvasRenderers: [
                 {
                   id: 'db-canvas-hidden-default-test',
-                  fileTypes: ['db'],
+                  docTypes: ['tableDesign'],
                   render: () => <div>Hidden Default Database Canvas</div>,
                 },
               ],
@@ -466,7 +469,7 @@ describe('AppShell primary panels', () => {
                 {
                   id: 'database.groups.test',
                   label: '分组',
-                  fileTypes: ['db'],
+                  docTypes: ['tableDesign'],
                   defaultActive: true,
                   render: () => <div>Hidden Default Database Groups Panel</div>,
                 },
@@ -474,7 +477,7 @@ describe('AppShell primary panels', () => {
             },
           }),
         ]}
-        tabs={[createTab('db')]}
+        tabs={[createTab('tableDesign')]}
         activeTabId="db-1"
       >
         <div>Canvas</div>

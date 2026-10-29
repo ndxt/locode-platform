@@ -95,7 +95,7 @@ it('creates the default flow with one native identity and the observed module, r
     await adapter.initialize(projectId);
     const node = (await editor.commands.execute('fs.createFile', {
       name: 'First flow',
-      fileType: 'flow',
+      docType: 'flow',
       parentId: null,
     })) as { id: string };
     const created = (await adapter.readFile(projectId, node.id)) as unknown as FlowDocumentSchema;
@@ -155,7 +155,7 @@ it('flow autosave and explicit filename rename preserve the business title and s
     id,
     remoteId: id,
     type: 'file',
-    fileType: 'flow',
+    docType: 'flow',
     name: 'Stable filename',
     parentId: null,
     createdAt: 1,
@@ -202,7 +202,7 @@ it('flow autosave and explicit filename rename preserve the business title and s
         items: [
           {
             remoteId: id,
-            fileType: 'flow',
+            docType: 'flow',
             status: 'ok',
             nodeRevision: '1',
             contentRevision: '1',

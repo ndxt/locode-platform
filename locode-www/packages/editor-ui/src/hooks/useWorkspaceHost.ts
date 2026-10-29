@@ -13,7 +13,7 @@ import {
   type DeleteNodesResult,
   type EditorEventMap,
   type EditorStateSnapshot,
-  type FileType,
+  type DocType,
   type FileContent,
   type FSNodeMetadata,
   type FSTreeNode,
@@ -128,15 +128,18 @@ function formatSharedFileTreeSyncSuccessMessage(
   });
 }
 
-function isRecycleFileType(value: unknown): value is RecycleFileMetadata['fileType'] {
+function isRecycleDocType(value: unknown): value is RecycleFileMetadata['docType'] {
   return (
     value === 'page' ||
+    value === 'mobile' ||
+    value === 'react-page' ||
     value === 'api' ||
     value === 'flow' ||
-    value === 'md' ||
-    value === 'db' ||
+    value === 'requirement' ||
+    value === 'tableDesign' ||
     value === 'ontology' ||
-    value === 'document'
+    value === 'ontoCandidate' ||
+    value === 'plan'
   );
 }
 
@@ -149,7 +152,7 @@ function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
       !isRecord(item) ||
       typeof item.id !== 'string' ||
       typeof item.name !== 'string' ||
-      !isRecycleFileType(item.fileType)
+      !isRecycleDocType(item.docType)
     ) {
       return [];
     }
@@ -157,7 +160,7 @@ function normalizeRecycleFiles(value: unknown): RecycleFileMetadata[] {
       {
         id: item.id,
         name: item.name,
-        fileType: item.fileType,
+        docType: item.docType,
         ...(typeof item.path === 'string' ? { path: item.path } : {}),
         ...(typeof item.moduleId === 'string' ? { moduleId: item.moduleId } : {}),
         ...(typeof item.createdAt === 'number' ? { createdAt: item.createdAt } : {}),
@@ -194,7 +197,6 @@ function flattenFsTree(nodes: FSTreeNode[], parentId: string | null = null): FSN
       id: node.id,
       name: node.name,
       type: node.type,
-      ...(node.fileType ? { fileType: node.fileType } : {}),
       ...(node.docType ? { docType: node.docType } : {}),
       parentId,
       path: node.path,
@@ -285,7 +287,6 @@ export interface WorkspaceTreeNodeOpenInfo {
   fileId: string;
   fileName?: string | undefined;
   filePath?: string | undefined;
-  fileType?: string | undefined;
   docType?: string | undefined;
   remoteId?: string | undefined;
 }
@@ -461,9 +462,8 @@ export interface WorkspaceHostState {
   handleCreateFile: (
     parentId: string | null,
     name: string,
-    fileType: string,
+    docType: string,
     content?: Record<string, unknown>,
-    docType?: string,
   ) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
   handleDeleteNode: (nodeId: string) => Promise<void>;
@@ -573,7 +573,7 @@ export interface UseWorkspaceHostOptions {
   activeDocument?:
     | {
         fileId: string;
-        fileType: FileType;
+        docType: DocType;
         state: {
           isDirty: boolean;
           canUndo: boolean;
@@ -1268,12 +1268,12 @@ export function useWorkspaceHost({
     snapshot: {
       currentFileId:
         appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
-      activeFileType:
+      activeDocType:
         appMode === 'shell'
           ? tabSnapshot.tabs.find(
               (tab): tab is Extract<(typeof tabSnapshot.tabs)[number], { kind: 'file' }> =>
                 tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
-            )?.fileType
+            )?.docType
           : undefined,
       schemaName: (appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema).name,
       isDirty: appMode === 'shell' ? shellSnapshot.isDirty : activeScenarioSnapshot.isDirty,
@@ -1425,7 +1425,7 @@ export function useWorkspaceHost({
     const createdNode = (await fileEditor.commands.execute('fs.createFile', {
       parentId: null,
       name: schema.name?.trim() || messages.toolbarUntitled,
-      fileType: 'page',
+      docType: 'page',
       content: schema,
     })) as { id?: string } | undefined;
     if (!createdNode?.id) {
@@ -1504,7 +1504,7 @@ export function useWorkspaceHost({
       },
       createFile: async (
         name: string,
-        fileType: string,
+        docType: string,
         content: Record<string, unknown> | string,
         parentId?: string,
         options?: { id?: string | undefined; suppressFileTreeRefresh?: boolean | undefined },
@@ -1513,7 +1513,7 @@ export function useWorkspaceHost({
           activeProjectId,
           parentId ?? null,
           name,
-          fileType as FileType,
+          docType as DocType,
           content,
           options?.id ? { id: options.id } : undefined,
         );
@@ -1759,7 +1759,7 @@ export function useWorkspaceHost({
               traverse(node.children);
             } else if (
               node.type === 'file' &&
-              (node.fileType === type ||
+              (node.docType === type ||
                 node.name.endsWith(`.${type}.json`) ||
                 node.id?.endsWith(`.${type}.json`) ||
                 node.path?.endsWith(`.${type}.json`))
@@ -1769,7 +1769,7 @@ export function useWorkspaceHost({
                 path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
                 filePath: node.path,
                 fileName: node.name,
-                fileType: node.fileType ?? type,
+                docType: node.docType ?? type,
                 rawValue: node.id,
                 remoteId: node.remoteId,
                 runtimeId:
@@ -1943,15 +1943,13 @@ export function useWorkspaceHost({
 
   const handleOpenFileFromTree = useCallback(
     (fileId: string, node?: WorkspaceTreeNodeOpenInfo, options?: { activate?: boolean }) => {
-      const isTableDesignNode =
-        node?.fileType === 'db' && (node.docType === undefined || node.docType === 'tableDesign');
+      const isTableDesignNode = node?.docType === 'tableDesign';
       return fileEditor.commands
         .execute('tab.open', {
           fileId,
           ...(options?.activate !== undefined ? { activate: options.activate } : {}),
           ...(node?.fileName ? { fileName: node.fileName } : {}),
           ...(node?.filePath ? { filePath: node.filePath } : {}),
-          ...(node?.fileType ? { fileType: node.fileType } : {}),
           ...(node?.docType ? { docType: node.docType } : {}),
           ...(isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')
             ? {
@@ -1985,22 +1983,15 @@ export function useWorkspaceHost({
   );
 
   const handleCreateFile = useCallback(
-    (
-      parentId: string | null,
-      name: string,
-      fileType: string,
-      content?: Record<string, unknown>,
-      docType?: string,
-    ) => {
-      if (fileType === 'db') {
+    (parentId: string | null, name: string, docType: string, content?: Record<string, unknown>) => {
+      if (docType === 'tableDesign') {
         const createPlainDbFile = () => {
           void fileEditor.commands
             .execute('fs.createFile', {
               parentId,
               name,
-              fileType,
+              docType,
               ...(content ? { content } : {}),
-              ...(docType ? { docType } : {}),
             })
             .then((result: unknown) => {
               if (isRecord(result) && typeof result.id === 'string') {
@@ -2063,9 +2054,8 @@ export function useWorkspaceHost({
         .execute('fs.createFile', {
           parentId,
           name,
-          fileType,
+          docType,
           ...(content ? { content } : {}),
-          ...(docType ? { docType } : {}),
         })
         .then((result: unknown) => {
           if (isRecord(result) && typeof result.id === 'string') {

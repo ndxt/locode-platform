@@ -6,7 +6,7 @@ load the Gateway graph schema only when reviewing or changing graph structure.
 
 For existing API batches, inventory only the requested application's paths/IDs first, using
 `file_search` or the embedded workspace's file listing. Pass the selected native moduleId together
-with query/fileType to limit file_search to that exact module, and keep filters while paging; this
+with query/docType to limit file_search to that exact module, and keep filters while paging; this
 module count does not replace the registered full task scope. Do not read every complete document before
 making the first edit. Group independent targets within the actual tool/context limits; read only
 the current documents and bound-page/metadata evidence needed for the repair. Save through the

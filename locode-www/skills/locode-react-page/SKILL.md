@@ -11,7 +11,7 @@ require ontology. Verify both tool and host support before writing; a restart ca
 
 ## Required contract
 
-- Use `.page.tsx` / `fileType: "react-page"`. `source` contains a default-exported component;
+- Use `.page.tsx` / `docType: "react-page"`. `source` contains a default-exported component;
   optional JSON `content` carries page metadata, `params` and native `paramsSchema`, never TSX.
 - Preserve existing ids, purpose, input contract and source/modules when editing. Read host inputs
   from `locode.params`, not hard-coded record ids or query strings. Page access is not API permission.

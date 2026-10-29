@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/editor-core';
 import { createDisplayError } from '@shenbi/i18n/core';
 import { i18n } from './i18n';
 export const FILE_VERSION_COMMANDS = {
@@ -11,7 +12,7 @@ export const FILE_VERSION_COMMANDS = {
 export const FILE_VERSION_PANEL_ID = 'file-version';
 export interface FileVersionDocument {
   fileId: string;
-  fileType: string;
+  docType: string;
   fileName: string;
   kind: string;
   sourceId: string;
@@ -29,8 +30,8 @@ export function fileVersionJson(value: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 /** Download prepared text without rewriting scripts, JSON strings or Markdown. */
-export function downloadFileVersion(content: string, fileName: string, fileType: string) {
-  const markdown = fileType === 'md';
+export function downloadFileVersion(content: string, fileName: string, docType: string) {
+  const markdown = isMarkdownDocType(docType);
   if (!markdown) fileVersionJson(content);
   const extension = markdown ? '.md' : '.json';
   const type = markdown ? 'text/markdown;charset=utf-8' : 'application/json;charset=utf-8';

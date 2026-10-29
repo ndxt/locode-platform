@@ -24,7 +24,7 @@ const tree: FSTreeNode[] = [
       id: String(index),
       name: name!,
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       apiTaskType: code,
       path: `/apis/${index}.api.json`,
     })),

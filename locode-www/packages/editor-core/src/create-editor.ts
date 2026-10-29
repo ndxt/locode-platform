@@ -13,15 +13,17 @@ import { History } from './history';
 import type { EditorEventMap, EditorStateSnapshot } from './types';
 import {
   MemoryFileStorageAdapter,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
+  isMarkdownDocType,
+  isDocType,
   type FileContent,
   type FileStorageAdapter,
-  type FileType,
+  type DocType,
 } from './adapters/file-storage';
 import type {
   DeleteNodesResult,
   RecycleFileTarget,
-  RecycleFileType,
+  RecycleDocType,
   RemoteFileRecoveryRequest,
   SharedFileTreeSyncMode,
   VirtualFileSystemAdapter,
@@ -75,9 +77,9 @@ function createEmptySchema(): PageSchema {
   return createRootContainerPageSchema({ id: 'page', name: 'page' });
 }
 
-function createDefaultPageFileContent(fileType: FileType, name: string): PageSchema {
+function createDefaultPageFileContent(docType: DocType, name: string): PageSchema {
   const schema = createRootContainerPageSchema({ id: 'page', name });
-  if (fileType === 'mobile') {
+  if (docType === 'mobile') {
     return {
       ...schema,
       surface: 'mobile',
@@ -95,18 +97,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-const RECYCLE_FILE_TYPES = new Set<RecycleFileType>([
+const RECYCLE_DOC_TYPES = new Set<RecycleDocType>([
   'page',
+  'mobile',
+  'react-page',
   'api',
   'flow',
-  'md',
-  'db',
+  'requirement',
+  'tableDesign',
   'ontology',
-  'document',
+  'ontoCandidate',
+  'plan',
 ]);
 
-function isRecycleFileType(value: unknown): value is RecycleFileType {
-  return typeof value === 'string' && RECYCLE_FILE_TYPES.has(value as RecycleFileType);
+function isRecycleDocType(value: unknown): value is RecycleDocType {
+  return typeof value === 'string' && RECYCLE_DOC_TYPES.has(value as RecycleDocType);
 }
 
 function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget[] {
@@ -114,12 +119,12 @@ function readRecycleTargets(args: unknown, commandId: string): RecycleFileTarget
     throw new Error(`${commandId} expects args: { targets }`);
   }
   return args.targets.map((target) => {
-    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleFileType(target.fileType)) {
-      throw new Error(`${commandId} expects targets: { id, fileType }[]`);
+    if (!isRecord(target) || typeof target.id !== 'string' || !isRecycleDocType(target.docType)) {
+      throw new Error(`${commandId} expects targets: { id, docType }[]`);
     }
     return {
       id: target.id,
-      fileType: target.fileType,
+      docType: target.docType,
     };
   });
 }
@@ -195,28 +200,28 @@ function assertSchemaObject(schema: unknown): asserts schema is PageSchema {
   }
 }
 
-function validateFileContent(fileType: FileType, content: unknown): asserts content is FileContent {
-  if (fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') {
+function validateFileContent(docType: DocType, content: unknown): asserts content is FileContent {
+  if (isMarkdownDocType(docType) || docType === 'react-page' || docType === 'react-page-module') {
     if (typeof content !== 'string') {
-      throw new Error(`${fileType} file content must be a string`);
+      throw new Error(`${docType} file content must be a string`);
     }
     return;
   }
-  if (isPageSchemaFileType(fileType)) {
+  if (isPageSchemaDocType(docType)) {
     assertSchemaObject(content);
     return;
   }
   if (!isRecord(content)) {
-    throw new Error(`${fileType} file content must be an object`);
+    throw new Error(`${docType} file content must be an object`);
   }
 }
 
-function normalizePageFileContent(fileType: FileType, content: FileContent): FileContent {
-  if (!isPageSchemaFileType(fileType)) {
+function normalizePageFileContent(docType: DocType, content: FileContent): FileContent {
+  if (!isPageSchemaDocType(docType)) {
     return content;
   }
   const schema = normalizePageSchemaNodeIds(content as PageSchema);
-  return fileType === 'mobile' && schema.surface !== 'mobile'
+  return docType === 'mobile' && schema.surface !== 'mobile'
     ? { ...schema, surface: 'mobile' }
     : schema;
 }
@@ -338,7 +343,7 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
   fileId: string;
   filePath: string;
   fileName: string;
-  fileType: FileType;
+  docType: DocType;
   content: FileContent;
   activate: boolean;
   preview: boolean;
@@ -354,15 +359,15 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
     args.filePath.trim().length === 0 ||
     typeof args.fileName !== 'string' ||
     args.fileName.trim().length === 0 ||
-    typeof args.fileType !== 'string' ||
+    typeof args.docType !== 'string' ||
     !('content' in args)
   ) {
     throw new Error(
-      'tab.openStreamingDocument expects args: { fileId, filePath, fileName, fileType, content }',
+      'tab.openStreamingDocument expects args: { fileId, filePath, fileName, docType, content }',
     );
   }
-  const fileType = args.fileType as FileType;
-  validateFileContent(fileType, args.content);
+  const docType = args.docType as DocType;
+  validateFileContent(docType, args.content);
   if (
     Object.prototype.hasOwnProperty.call(args, 'activate') &&
     typeof args.activate !== 'boolean'
@@ -396,8 +401,8 @@ function extractStreamingDocumentOpenArgs(args: unknown): {
     fileId: args.fileId.trim(),
     filePath: args.filePath.trim(),
     fileName: args.fileName.trim(),
-    fileType,
-    content: normalizePageFileContent(fileType, args.content),
+    docType,
+    content: normalizePageFileContent(docType, args.content),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
     preview: typeof args.preview === 'boolean' ? args.preview : true,
     isGenerating: typeof args.isGenerating === 'boolean' ? args.isGenerating : true,
@@ -526,7 +531,7 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
 
 function extractTabSyncStateArgs(
   args: unknown,
-  fileType: FileType,
+  docType: DocType,
 ): {
   fileId: string;
   schema?: FileContent;
@@ -553,8 +558,8 @@ function extractTabSyncStateArgs(
   };
 
   if (Object.prototype.hasOwnProperty.call(args, 'schema')) {
-    validateFileContent(fileType, args.schema);
-    result.schema = normalizePageFileContent(fileType, args.schema);
+    validateFileContent(docType, args.schema);
+    result.schema = normalizePageFileContent(docType, args.schema);
   }
   if (Object.prototype.hasOwnProperty.call(args, 'selectedNodeId')) {
     if (args.selectedNodeId !== undefined && typeof args.selectedNodeId !== 'string') {
@@ -1536,30 +1541,31 @@ function registerVFSCommands(
     recordHistory: false,
     async execute(_currentState, args) {
       if (!isRecord(args) || typeof args.name !== 'string') {
-        throw new Error('fs.createFile expects args: { name, fileType, parentId?, id? }');
+        throw new Error('fs.createFile expects args: { name, docType, parentId?, id? }');
       }
       const parentId = typeof args.parentId === 'string' ? args.parentId : null;
-      const fileType = (typeof args.fileType === 'string' ? args.fileType : 'page') as FileType;
+      const docType = args.docType ?? 'page';
+      if (!isDocType(docType)) throw new Error(`Unknown document type: ${String(docType)}`);
       const requestedId =
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
-      const docType =
-        typeof args.docType === 'string' && args.docType.trim() ? args.docType.trim() : undefined;
       const content =
         isRecord(args.content) ||
-        ((fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') &&
+        ((isMarkdownDocType(docType) ||
+          docType === 'react-page' ||
+          docType === 'react-page-module') &&
           typeof args.content === 'string')
           ? args.content
-          : fileType === 'md'
+          : isMarkdownDocType(docType)
             ? createDefaultMarkdownContent(args.name, docType)
-            : fileType === 'react-page'
+            : docType === 'react-page'
               ? createDefaultReactPageContent(args.name)
-              : fileType === 'react-page-module'
+              : docType === 'react-page-module'
                 ? 'export {};\n'
-                : fileType === 'api'
+                : docType === 'api'
                   ? createDefaultApiContent(args.name)
-                  : fileType === 'flow'
+                  : docType === 'flow'
                     ? createDefaultFlowContent(args.name)
-                    : fileType === 'ontology'
+                    : docType === 'ontology'
                       ? {
                           $schema: 'locode.business-ontology/v1',
                           ontologyId: 'model',
@@ -1571,20 +1577,18 @@ function registerVFSCommands(
                           actions: [],
                           groups: [],
                         }
-                      : fileType === 'menu'
+                      : docType === 'menu'
                         ? createDefaultMenuContent(args.name)
-                        : fileType === 'db'
+                        : docType === 'tableDesign'
                           ? createDefaultDbContent(args.name)
-                          : createDefaultPageFileContent(fileType, args.name);
+                          : createDefaultPageFileContent(docType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
         args.name,
-        fileType,
+        docType,
         content,
-        requestedId || docType
-          ? { ...(requestedId ? { id: requestedId } : {}), ...(docType ? { docType } : {}) }
-          : undefined,
+        requestedId ? { id: requestedId } : undefined,
       );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
@@ -2181,7 +2185,7 @@ function registerTabCommands(
       if (existingTab) {
         if (
           isFileTabState(existingTab) &&
-          typeof input.docType === 'string' &&
+          isDocType(input.docType) &&
           input.docType !== existingTab.docType
         ) {
           tabManager.updateTab(fileId, { docType: input.docType });
@@ -2225,17 +2229,15 @@ function registerTabCommands(
             ? {
                 name: existingTab.fileName,
                 path: isFileTabState(existingTab) ? existingTab.filePath : fileId,
-                fileType: isFileTabState(existingTab) ? existingTab.fileType : ('page' as FileType),
-                docType: isFileTabState(existingTab) ? existingTab.docType : undefined,
+                docType: isFileTabState(existingTab) ? existingTab.docType : ('page' as DocType),
               }
             : typeof input.fileName === 'string' &&
                 typeof input.filePath === 'string' &&
-                typeof input.fileType === 'string'
+                typeof input.docType === 'string'
               ? {
                   name: input.fileName,
                   path: input.filePath,
-                  fileType: input.fileType as FileType,
-                  docType: typeof input.docType === 'string' ? input.docType : undefined,
+                  docType: input.docType as DocType,
                 }
               : await vfs.getNode(projectId, fileId);
           if (!alive() || (!existingTab && load.activate && load.version !== activationVersion))
@@ -2256,8 +2258,7 @@ function registerTabCommands(
             {
               fileName: node.name,
               filePath: node.path,
-              fileType: node.fileType ?? 'page',
-              docType: node.docType,
+              docType: node.docType ?? 'page',
               isDirty: false,
               loadState: 'loading',
             },
@@ -2294,18 +2295,17 @@ function registerTabCommands(
               'fs.fileNotFound',
               { fileId: targetId },
             );
-          const fileType = targetNode.fileType ?? 'page';
-          validateFileContent(fileType, content);
+          const docType = targetNode.docType ?? 'page';
+          validateFileContent(docType, content);
           const session =
-            existingSession ?? sessions.ensureSession({ fileId: targetId, fileType, content });
+            existingSession ?? sessions.ensureSession({ fileId: targetId, docType, content });
           const readyTab = {
             ...tabManager.getTab(fileId)!,
             kind: 'file' as const,
             fileId: targetId,
             fileName: targetNode.name,
             filePath: targetNode.path,
-            fileType,
-            docType: targetNode.docType,
+            docType,
             isDirty: session.dirty,
             loadState: 'ready' as const,
             loadError: undefined,
@@ -2320,8 +2320,7 @@ function registerTabCommands(
             tabManager.updateTab(fileId, {
               fileName: readyTab.fileName,
               filePath: readyTab.filePath,
-              fileType,
-              docType: readyTab.docType,
+              docType,
               isDirty: session.dirty,
               loadState: 'ready',
               loadError: undefined,
@@ -2355,7 +2354,7 @@ function registerTabCommands(
         fileId,
         filePath,
         fileName,
-        fileType,
+        docType,
         content,
         activate,
         preview,
@@ -2374,7 +2373,7 @@ function registerTabCommands(
       } else {
         sessions.ensureSession({
           fileId,
-          fileType,
+          docType,
           content,
           dirty: false,
         });
@@ -2391,7 +2390,7 @@ function registerTabCommands(
         tabManager.updateTab(fileId, {
           filePath,
           fileName,
-          fileType,
+          docType,
           isDirty: false,
           isGenerating,
           readOnlyReason,
@@ -2409,7 +2408,7 @@ function registerTabCommands(
           fileId,
           {
             filePath,
-            fileType,
+            docType,
             fileName,
             isDirty: false,
             isGenerating,
@@ -2574,7 +2573,7 @@ function registerTabCommands(
         isGenerating,
         readOnlyReason,
         generationUpdatedAt,
-      } = extractTabSyncStateArgs(args, existingTab.fileType);
+      } = extractTabSyncStateArgs(args, existingTab.docType);
       const session = getSessionSnapshot(fileId);
       if (!session) {
         return { synced: false };
@@ -2695,9 +2694,9 @@ function registerTabCommands(
           fileId: fileId,
         });
       }
-      const fileType = node.fileType ?? existingTab.fileType ?? 'page';
+      const docType = node.docType ?? existingTab.docType ?? 'page';
       const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
-      validateFileContent(fileType, content);
+      validateFileContent(docType, content);
 
       if (
         !tabManager.getTab(fileId) ||
@@ -2749,13 +2748,12 @@ function registerTabCommands(
         syncEditorStateToTab(currentTab, currentState);
       }
 
-      sessions.ensureSession({ fileId, fileType, content });
+      sessions.ensureSession({ fileId, docType, content });
       sessions.replacePersistedContent(fileId, content);
       tabManager.clearHistorySnapshot(fileId);
       tabManager.updateTab(fileId, {
         filePath: node.path,
-        fileType,
-        docType: node.docType,
+        docType,
         fileName: node.name,
         isDirty: false,
       });

@@ -4,7 +4,7 @@ import { DocumentSessionManager } from './document-session';
 function ensureDemoSession(manager: DocumentSessionManager) {
   return manager.ensureSession({
     fileId: 'demo',
-    fileType: 'api',
+    docType: 'api',
     content: { name: 'base' },
   });
 }

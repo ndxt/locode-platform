@@ -32,7 +32,7 @@ const record = (index: number, digest: string) => ({
   projectId,
   fileId: String(index).padStart(5, '0'),
   remoteId: `remote-${index}`,
-  fileType: 'page' as const,
+  docType: 'page' as const,
   syncStatus: 'synced' as const,
   lastSyncedDigest: digest,
   lastPublishedDigest: digest,
@@ -45,7 +45,7 @@ const finish = (transaction: IDBTransaction) =>
 
 async function seed(count: number, legacy: boolean) {
   const raw = JSON.stringify({
-    fileType: 'page',
+    docType: 'page',
     name: 'Large page',
     content: { text: 'x'.repeat(64 * 1024) },
   });

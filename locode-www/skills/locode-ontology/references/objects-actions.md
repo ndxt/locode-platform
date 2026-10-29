@@ -46,7 +46,7 @@ The authoritative machine-readable format is `locode-www/packages/schema/contrac
 
 For an existing live model in embedded ShenBi:
 
-1. Resolve its actual storage fileId/path with `mcp__locode_file__read` (`fileType: "ontology"`).
+1. Resolve its actual storage fileId/path with `mcp__locode_file__read` (`docType: "ontology"`).
    Keep that identity, application/module scope and semantic ontologyId unchanged.
 2. Use workspace `Read` once for the entire current path, omitting offset/limit, before small
    `Edit` calls. Native `file_read` does not satisfy the workspace complete-read protection.

@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer';
-import { IndexedDBFileSystemAdapter, type FileContent, type FileType } from '@shenbi/editor-core';
+import { IndexedDBFileSystemAdapter, type FileContent, type DocType } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LocodeApiClient, LocodeRequestOptions } from './client';
@@ -29,20 +29,20 @@ const bytes = (content: FileContent) =>
     'utf8',
   );
 
-async function fixture(fileType: FileType, local: FileContent, remote: FileContent) {
+async function fixture(docType: DocType, local: FileContent, remote: FileContent) {
   const projectId = crypto.randomUUID();
   const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
   await baseVfs.initialize(projectId);
   const localTime = 1700000000000;
   const remoteTime = 1800000000000;
   const clock = vi.spyOn(Date, 'now').mockReturnValue(localTime);
-  const node = await baseVfs.createFile(projectId, null, 'Source', fileType, local, {
+  const node = await baseVfs.createFile(projectId, null, 'Source', docType, local, {
     id: 'artifact',
   });
   clock.mockRestore();
   await baseVfs.putFileSyncState(projectId, {
     fileId: node.id,
-    fileType,
+    docType,
     remoteId: 'native-artifact',
     localRevision: 3,
     remoteNodeRevision: '3',
@@ -59,7 +59,7 @@ async function fixture(fileType: FileType, local: FileContent, remote: FileConte
     id: node.id,
     remoteId: 'native-artifact',
     type: 'file',
-    fileType,
+    docType,
     name: node.name,
     parentId: null,
     createdAt: localTime,
@@ -72,7 +72,7 @@ async function fixture(fileType: FileType, local: FileContent, remote: FileConte
     {
       nodeId: node.id,
       remoteId: 'native-artifact',
-      fileType,
+      docType,
       nodeRevision: '4',
       contentRevision: '5',
       status: 'ok',
@@ -110,9 +110,9 @@ async function fixture(fileType: FileType, local: FileContent, remote: FileConte
       'decodeSharedFileContent',
     )
     .mockReturnValue({
-      fileType,
+      docType,
       content: remote,
-      ...(fileType === 'react-page' ? { reactPageProject: remote } : {}),
+      ...(docType === 'react-page' ? { reactPageProject: remote } : {}),
     });
   const evidence = async () => {
     const nodes = (await baseVfs.getWorkspaceSnapshot(projectId)).nodes;
@@ -158,19 +158,71 @@ async function fixture(fileType: FileType, local: FileContent, remote: FileConte
 }
 
 describe('recovery preview availability and version metadata', () => {
+  it.each([undefined, 'unregistered-type'])(
+    'reports damaged local document type %s without rewriting content or the original queued request',
+    async (docType) => {
+      const f = await fixture('requirement', '本地未同步正文', '远端正文');
+      const db = await (
+        f.baseVfs as unknown as { getDB(projectId: string): Promise<IDBDatabase> }
+      ).getDB(f.projectId);
+      const transaction = db.transaction('fs_nodes', 'readwrite');
+      const damaged: Record<string, unknown> = { ...f.node, docType };
+      if (docType === undefined) delete damaged.docType;
+      transaction.objectStore('fs_nodes').put(damaged);
+      await new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      await f.baseVfs.createFile(f.projectId, null, 'Menu', 'menu', {}, { id: 'valid-menu' });
+      await f.baseVfs.putOutboxRecord(f.projectId, {
+        id: 'original-request',
+        projectId: f.projectId,
+        transactionId: 'original-transaction',
+        aggregateIds: [f.node.id],
+        state: 'failed',
+        expectedGeneration: '0',
+        payload: { retained: 'original frozen request', source: '本地未同步正文' },
+        localRevisions: { [f.node.id]: 3 },
+        attempts: 1,
+        nextAttemptAt: 0,
+        createdAt: 1,
+        updatedAt: 1,
+      });
+      const before = await f.evidence();
+      const details = await f.adapter.getSyncDetails(f.projectId);
+      expect(details.fileIssues).toEqual([
+        expect.objectContaining({
+          fileId: f.node.id,
+          code: 'WORKSPACE_FILE_RECOVERY_REQUIRED',
+          localContentAvailable: true,
+          remoteIdentityKnown: true,
+        }),
+      ]);
+      expect(details.fileIssues?.[0]?.message).toContain('本地文件类型信息缺失或损坏');
+      expect(details.summary.recoveryRequired).toBe(1);
+      const preview = await f.adapter.inspectSyncRecovery(f.projectId, f.node.id, {
+        localOnly: true,
+      });
+      expect(preview.localContent).toBe('本地未同步正文');
+      expect(await f.evidence()).toEqual(before);
+      expect(f.request).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     ['page', { name: '本地页面' }, { name: '远端页面' }],
     ['mobile', { surface: 'mobile', name: '本地' }, { surface: 'mobile', name: '远端' }],
     ['api', { nodes: [], name: '本地接口' }, { nodes: [], name: '远端接口' }],
     ['flow', { attrs: { name: '本地流程' } }, { attrs: { name: '远端流程' } }],
-    ['md', '', '远端'],
-    ['db', { tables: [], name: '本地表设计' }, { tables: [], name: '远端表设计' }],
+    ['requirement', '', '远端'],
+    ['tableDesign', { tables: [], name: '本地表设计' }, { tables: [], name: '远端表设计' }],
     ['ontology', { objects: [], name: '本地模型' }, { objects: [], name: '远端模型' }],
-    ['document', { text: '本地资料' }, { text: '远端资料' }],
+    ['plan', '本地计划', '远端计划'],
   ] as const)(
     'reports %s timestamps and UTF-8 sizes without changing the local baseline',
-    async (fileType, local, remote) => {
-      const f = await fixture(fileType, local, remote);
+    async (docType, local, remote) => {
+      const f = await fixture(docType, local, remote);
       const before = await f.evidence();
       const preview = await f.adapter.inspectSyncRecovery(f.projectId, f.node.id);
       expect(preview.localVersion).toMatchObject({
@@ -197,7 +249,7 @@ describe('recovery preview availability and version metadata', () => {
   );
 
   it('returns local metadata and actionable reasons when the remote snapshot is unreachable', async () => {
-    const f = await fixture('md', '本地', 'remote');
+    const f = await fixture('requirement', '本地', 'remote');
     const before = await f.evidence();
     f.request.mockRejectedValue(new Error('snapshot network unavailable'));
     const preview = await f.adapter.inspectSyncRecovery(f.projectId, f.node.id);
@@ -219,7 +271,7 @@ describe('recovery preview availability and version metadata', () => {
   });
 
   it('keeps local storage errors visible while still inspecting the remote option', async () => {
-    const f = await fixture('md', 'local', 'remote');
+    const f = await fixture('requirement', 'local', 'remote');
     vi.spyOn(f.baseVfs, 'readFile').mockRejectedValueOnce(
       new Error('IndexedDB content read failed'),
     );
@@ -283,7 +335,7 @@ describe('recovery preview availability and version metadata', () => {
           node: {
             id: memberId,
             type: 'file',
-            fileType: 'react-page-module',
+            docType: 'react-page-module',
             name: 'Missing',
             path: '/Missing.tsx',
             parentId: null,
@@ -293,7 +345,7 @@ describe('recovery preview availability and version metadata', () => {
           },
           state: {
             fileId: memberId,
-            fileType: 'react-page-module',
+            docType: 'react-page-module',
             localRevision: 0,
             status: 'metadata-only',
             updatedAt: 1,
@@ -312,10 +364,12 @@ describe('recovery preview availability and version metadata', () => {
 });
 
 async function addMarkdownTarget(f: Awaited<ReturnType<typeof fixture>>, id: string) {
-  const node = await f.baseVfs.createFile(f.projectId, null, id, 'md', `local ${id}`, { id });
+  const node = await f.baseVfs.createFile(f.projectId, null, id, 'requirement', `local ${id}`, {
+    id,
+  });
   await f.baseVfs.putFileSyncState(f.projectId, {
     fileId: id,
-    fileType: 'md',
+    docType: 'requirement',
     remoteId: `native-${id}`,
     localRevision: 2,
     status: 'recovery',
@@ -370,7 +424,7 @@ describe('batched read-only recovery inspection', () => {
   it.each([0, 1])(
     'bounds 101 targets to 100/1 requests and retains other remote results when batch %s fails',
     async (failedBatch) => {
-      const f = await fixture('md', 'local first', 'remote first');
+      const f = await fixture('requirement', 'local first', 'remote first');
       f.decode.mockRestore();
       const targets = await Promise.all(
         Array.from({ length: 100 }, (_, index) => addMarkdownTarget(f, `target-${index}`)),
@@ -422,7 +476,7 @@ describe('batched read-only recovery inspection', () => {
   );
 
   it('retains later readable remote versions when an earlier deletion identity lookup fails', async () => {
-    const f = await fixture('md', 'local first', 'remote first');
+    const f = await fixture('requirement', 'local first', 'remote first');
     f.decode.mockRestore();
     const second = await addMarkdownTarget(f, 'second');
     f.setRemoteNodes([second.node]);
@@ -453,7 +507,7 @@ describe('batched read-only recovery inspection', () => {
   });
 
   it('rejects accepting a readable remote member when its atomic group has a remotely absent local member', async () => {
-    const f = await fixture('md', 'local first', 'remote first');
+    const f = await fixture('requirement', 'local first', 'remote first');
     f.decode.mockRestore();
     await addMarkdownTarget(f, 'second');
     await f.baseVfs.putOutboxRecord(f.projectId, {
@@ -507,7 +561,7 @@ describe('batched read-only recovery inspection', () => {
   });
 
   it('reads multiple targets in one snapshot and one content batch with the real decoder', async () => {
-    const f = await fixture('md', 'local first', 'remote first');
+    const f = await fixture('requirement', 'local first', 'remote first');
     f.decode.mockRestore();
     const second = await addMarkdownTarget(f, 'second');
     f.setRemoteNodes([f.remoteNode, second.node]);
@@ -537,15 +591,15 @@ describe('batched read-only recovery inspection', () => {
     expect(f.request.mock.calls[1]![1]).toMatchObject({
       method: 'POST',
       body: [
-        { remoteId: 'native-artifact', fileType: 'md', contentRevision: '5' },
-        { remoteId: 'native-second', fileType: 'md', contentRevision: '5' },
+        { remoteId: 'native-artifact', docType: 'requirement', contentRevision: '5' },
+        { remoteId: 'native-second', docType: 'requirement', contentRevision: '5' },
       ],
     });
     expect(await f.evidence()).toEqual(before);
   });
 
   it('returns local previews without any network request in local-only mode', async () => {
-    const f = await fixture('md', '', 'remote');
+    const f = await fixture('requirement', '', 'remote');
     f.request.mockRejectedValue(new Error('network must not run'));
     const before = await f.evidence();
     const previews = await f.adapter.inspectSyncRecoveries(f.projectId, [f.node.id], {
@@ -566,7 +620,7 @@ describe('batched read-only recovery inspection', () => {
   });
 
   it('keeps the selected remote preview when another member of its recovery group is unavailable', async () => {
-    const f = await fixture('md', 'local first', 'remote first');
+    const f = await fixture('requirement', 'local first', 'remote first');
     f.decode.mockRestore();
     const second = await addMarkdownTarget(f, 'second');
     f.setRemoteNodes([f.remoteNode, second.node]);

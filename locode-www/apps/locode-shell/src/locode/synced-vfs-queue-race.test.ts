@@ -45,7 +45,7 @@ describe('workspace recovery enqueue races', () => {
                 remoteId: 'remote-api',
                 name: '接口',
                 type: 'file',
-                fileType: 'api',
+                docType: 'api',
                 parentId: null,
                 sortOrder: 1000,
                 createdAt: 1,

@@ -44,7 +44,7 @@ it('shows each field hint below its input and keeps the full report only in the 
         />
       </section>
       <section aria-label="File console">
-        <Console activeFile={{ fileId: 'page', fileType: 'page' }} selectedTab="problems" />
+        <Console activeFile={{ fileId: 'page', docType: 'page' }} selectedTab="problems" />
       </section>
     </>,
   );

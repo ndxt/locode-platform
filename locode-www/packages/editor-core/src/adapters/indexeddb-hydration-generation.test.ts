@@ -22,7 +22,7 @@ async function fixture() {
     id: 'file',
     name: 'document',
     type: 'file' as const,
-    fileType: 'md' as const,
+    docType: 'requirement' as const,
     parentId: null,
     path: '/document.md',
     remoteId: 'resource',
@@ -34,7 +34,7 @@ async function fixture() {
   };
   const state: WorkspaceFileSyncState = {
     fileId: node.id,
-    fileType: node.fileType,
+    docType: node.docType,
     remoteId: node.remoteId,
     status: 'metadata-only',
     localRevision: 0,

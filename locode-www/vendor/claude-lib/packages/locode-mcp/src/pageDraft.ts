@@ -97,7 +97,7 @@ function normalizeValue(value: unknown): unknown {
 }
 
 function readPageSurface(record: Record<string, unknown>): PageSurface | undefined {
-  const value = firstString(record, ['surface', 'fileType', 'pageType', 'type']);
+  const value = firstString(record, ['surface', 'docType', 'pageType', 'type']);
   if (value === 'mobile') return 'mobile';
   if (value === 'page') return 'page';
   return undefined;

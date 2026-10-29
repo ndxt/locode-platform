@@ -33,7 +33,7 @@ const backupNode: FSNodeMetadata = {
   id: 'api',
   name: 'api',
   type: 'file',
-  fileType: 'api',
+  docType: 'api',
   path: '/api.api.json',
   parentId: null,
   createdAt: 1,
@@ -152,9 +152,9 @@ function workspaceRebuildFixture() {
     },
   );
   const listTree = vi.fn(async () => [
-    { id: 'api', type: 'file', name: '阻塞接口', fileType: 'api' },
-    { id: 'page', type: 'file', name: '未显示的页面', fileType: 'page' },
-    { id: 'clean', type: 'file', name: '已保存页面', fileType: 'page' },
+    { id: 'api', type: 'file', name: '阻塞接口', docType: 'api' },
+    { id: 'page', type: 'file', name: '未显示的页面', docType: 'page' },
+    { id: 'clean', type: 'file', name: '已保存页面', docType: 'page' },
   ]);
   const vfs = { ...f.vfs, listTree, recoverWorkspace };
   const working: Record<string, FileContent> = {
@@ -570,8 +570,8 @@ it('excludes local dictionary files from workspace rebuild candidates using the 
   const f = workspaceRebuildFixture();
   f.vfs.getSyncDetails.mockRejectedValue(new Error('同步状态读取失败'));
   f.vfs.listTree.mockResolvedValue([
-    { id: 'dict', type: 'file', name: '仅本机字典', fileType: 'dict' },
-    { id: 'api', type: 'file', name: '阻塞接口', fileType: 'api' },
+    { id: 'dict', type: 'file', name: '仅本机字典', docType: 'dict' },
+    { id: 'api', type: 'file', name: '阻塞接口', docType: 'api' },
   ]);
   render(<WorkspaceRecoveryPanel {...f.props} fileId={undefined} />);
   await screen.findByRole('button', { name: '以本地副本继续（1 项）' });
@@ -589,7 +589,7 @@ it('excludes a hidden dirty dictionary from new draft candidates while archiving
         ...backupNode,
         id,
         name: id,
-        fileType: id === 'dict' ? 'dict' : 'api',
+        docType: id === 'dict' ? 'dict' : 'api',
       }) as never,
   );
   const working: Record<string, FileContent> = { dict: '', hidden: { text: 'unsaved API' } };
@@ -992,14 +992,14 @@ it('keeps a structured failure reason and marks completion unknown when no outco
   expect(screen.getByText(/尚未确认操作是否已完成/)).toBeInTheDocument();
   expect(screen.queryByText('本次操作未修改工作区内容。')).not.toBeInTheDocument();
 });
-it.each(['page', 'api', 'flow', 'db', 'md', 'ontology'] as const)(
+it.each(['page', 'api', 'flow', 'tableDesign', 'requirement', 'ontology'] as const)(
   'explains failed %s recovery without hiding the original cause or claiming a write',
-  async (fileType) => {
+  async (docType) => {
     const f = fixture();
     f.vfs.getNode.mockImplementation(async (_p, id) => ({
       ...backupNode,
       id,
-      fileType,
+      docType,
       name: '保留文件',
     }));
     f.props.onResolve.mockRejectedValue(
@@ -1164,7 +1164,7 @@ function reactHistoryBackup(): WorkspaceSyncRecoveryBackup {
     ...backupNode,
     id: 'react-page',
     name: 'ReactPage',
-    fileType: 'react-page',
+    docType: 'react-page',
     path: '/ReactPage.page.tsx',
   };
   const directory: FSNodeMetadata = {
@@ -1174,12 +1174,12 @@ function reactHistoryBackup(): WorkspaceSyncRecoveryBackup {
     type: 'directory',
     path: '/ReactPage.modules',
   };
-  delete directory.fileType;
+  delete directory.docType;
   const module: FSNodeMetadata = {
     ...backupNode,
     id: 'react-page-module:react-page:./View.tsx',
     name: 'View',
-    fileType: 'react-page-module',
+    docType: 'react-page-module',
     parentId: directory.id,
     path: '/ReactPage.modules/View.tsx',
   };

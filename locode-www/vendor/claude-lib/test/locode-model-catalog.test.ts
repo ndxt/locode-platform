@@ -16,7 +16,7 @@ vi.mock('@local/claude-code-agent-locode-mcp/browser', () => ({
   LOCODE_DICTIONARY_CREATE_TOOL_NAME: 'dictionary-create',
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME: 'dictionary-update',
 }));
-vi.mock('@shenbi/editor-core', () => ({ FILE_TYPE_EXTENSIONS: {} }));
+vi.mock('@shenbi/editor-core', () => ({ DOC_TYPE_EXTENSIONS: {} }));
 vi.mock('../packages/locode-bridge/src/runtimeHost.js', () => ({
   createLocodeRuntimeHost: createHost,
   listRuntimeAttachmentHistory: vi.fn(),

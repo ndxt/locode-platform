@@ -255,7 +255,7 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 
   return {
     files,
-    createFile: vi.fn(async (name, _fileType, content, _parentId, options) => {
+    createFile: vi.fn(async (name, _docType, content, _parentId, options) => {
       if (options?.id && files.has(options.id)) {
         throw new Error(`File id already exists: ${options.id}`);
       }
@@ -3879,7 +3879,7 @@ describe('database resource host helpers', () => {
     expect(opened?.fileId).toBe('hidden-context-id');
     expect(filesystem.createFile).toHaveBeenCalledWith(
       contextFileName,
-      'db',
+      'tableDesign',
       expect.objectContaining({ type: 'database-er-ai-context' }),
       undefined,
       { id: 'hidden-context-id', suppressFileTreeRefresh: true },
@@ -5133,7 +5133,7 @@ describe('database resource host helpers', () => {
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
-    await filesystem.createFile('__db_resource__svc-1', 'db', {
+    await filesystem.createFile('__db_resource__svc-1', 'tableDesign', {
       id: 'db-1',
       name: '本地 PostgreSQL',
       databaseType: 'postgresql',

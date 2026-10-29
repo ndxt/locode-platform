@@ -28,7 +28,7 @@ async function createFixture(projectId: string, cached = false, allowContentRead
         remoteId: `remote-${id}`,
         name: id,
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         apiTaskType: 'G',
         parentId: null,
         sortOrder: 0,
@@ -80,7 +80,7 @@ async function createFixture(projectId: string, cached = false, allowContentRead
         applicationId: projectId,
         items: requested.map(({ remoteId }) => ({
           remoteId,
-          fileType: 'api',
+          docType: 'api',
           status: 'ok',
           nodeRevision: '1',
           contentRevision: '1',
@@ -171,7 +171,7 @@ async function createFixture(projectId: string, cached = false, allowContentRead
       {
         projectId,
         fileId: id,
-        fileType: 'api',
+        docType: 'api',
         remoteId: `remote-${id}`,
         remoteExists: true,
         syncStatus: 'synced',
@@ -290,7 +290,7 @@ describe('LocodeSyncedVfsAdapter file ordering', () => {
     const projectId = 'ordering-unchanged-content-save';
     const fixture = await createFixture(projectId, true);
     const content = { id: 'api-c', marker: 'original' };
-    const digest = draftDigest(JSON.stringify({ fileType: 'api', name: 'api-c', content }));
+    const digest = draftDigest(JSON.stringify({ docType: 'api', name: 'api-c', content }));
     const link = (await loadLocodeDraftLink(projectId, 'api-c', projectId))!;
     await saveLocodeDraftLink(
       { ...link, lastSyncedDigest: digest, lastPublishedDigest: digest },

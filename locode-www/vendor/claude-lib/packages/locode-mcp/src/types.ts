@@ -1,15 +1,6 @@
-import type { ValidationIssue } from '@shenbi/schema';
+import type { DocType, ValidationIssue } from '@shenbi/schema';
 
-export type LocodeArtifactType =
-  | 'page'
-  | 'mobile'
-  | 'api'
-  | 'flow'
-  | 'react-page'
-  | 'md'
-  | 'db'
-  | 'ontology'
-  | 'document';
+export type LocodeArtifactType = Exclude<DocType, 'dict' | 'menu' | 'react-page-module'>;
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -32,7 +23,7 @@ export interface LocodeModuleInfo {
 
 export interface LocodeArtifactRef {
   fileId: string;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   name: string;
   /** Fresh native reads may explicitly clear a previously observed module assignment. */
   moduleId?: string | undefined;
@@ -41,16 +32,13 @@ export interface LocodeArtifactRef {
   raw: Record<string, unknown>;
 }
 
-export interface LocodeArtifactSummary extends Omit<LocodeArtifactRef, 'raw'> {
-  docType?: string;
-}
+export type LocodeArtifactSummary = Omit<LocodeArtifactRef, 'raw'>;
 
 export interface LocodeArtifactInput {
   /** Embedded VFS read baseline, retained through staging and commit. */
   expectedNodeRevision?: string;
   expectedContentRevision?: string;
-  docType?: string;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   content?: Record<string, unknown>;
   source?: string;
   modules?: Record<string, string>;
@@ -97,7 +85,7 @@ export interface LocodeStageResult extends LocodeArtifactValidationResult {
   stageId?: string;
   artifacts: Array<{
     artifactIndex: number;
-    fileType: LocodeArtifactType;
+    docType: LocodeArtifactType;
     fileId: string;
     name: string;
     moduleId?: string;
@@ -115,7 +103,7 @@ export interface LocodeCommitResult {
   committed: Array<{
     fileId: string;
     path?: string;
-    fileType: LocodeArtifactType;
+    docType: LocodeArtifactType;
     name: string;
     moduleId?: string;
     operation: 'create' | 'update';
@@ -146,9 +134,8 @@ interface LocodeWorkspaceNotCommittedProofBase {
 
 export type LocodeWorkspaceNotCommittedProof = LocodeWorkspaceNotCommittedProofBase &
   (
-    | { fileType: 'api' }
+    | { docType: 'api' }
     | {
-        fileType: 'md';
         docType: 'plan';
       }
   );
@@ -279,7 +266,7 @@ export interface LocodeFileTreeNode {
   name: string;
   parentId: string | null;
   path: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   remoteId?: string;
   sortOrder?: number;
 }
@@ -348,7 +335,7 @@ export interface LocodeFileOperationCommitResult {
 
 export interface LocodeFileSearchInput {
   query?: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   moduleId?: string;
   limit?: number;
   offset?: number;
@@ -356,7 +343,7 @@ export interface LocodeFileSearchInput {
 
 export interface LocodeFileSearchResult {
   query?: string;
-  fileType?: LocodeArtifactType;
+  docType?: LocodeArtifactType;
   moduleId?: string;
   total: number;
   offset: number;
@@ -391,7 +378,7 @@ export interface LocodeArtifactDiffChange {
 
 export interface LocodeArtifactDiffResult {
   artifactIndex: number;
-  fileType: LocodeArtifactType;
+  docType: LocodeArtifactType;
   fileId?: string;
   name?: string;
   path?: string;

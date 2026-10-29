@@ -88,7 +88,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
               'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.components',
             );
           },
-          fileTypes: ['flow'],
+          docTypes: ['flow'],
           defaultActive: true,
           order: 10,
           render: (context) => <FlowNodePanel context={context} />,
@@ -100,7 +100,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
               'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.outline',
             );
           },
-          fileTypes: ['flow', 'workflow.instance'],
+          docTypes: ['flow', 'workflow.instance'],
           defaultActive: true,
           order: 20,
           badgeCount: (context) => getFlowOutlineBadgeCount(context.file?.id),
@@ -113,7 +113,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
               'plugin.createFlowManagementPlugin.contributes.fileContextPanels.label.context',
             );
           },
-          fileTypes: ['flow', 'workflow.instance'],
+          docTypes: ['flow', 'workflow.instance'],
           defaultActive: true,
           order: 30,
           render: (context) => <FlowParamsPanel context={context} />,
@@ -176,7 +176,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       canvasRenderers: [
         {
           id: 'workflow-flow-canvas',
-          fileTypes: ['flow'],
+          docTypes: ['flow'],
           order: 10,
           render: (context) => <WorkflowCanvasRenderer context={context} />,
         },

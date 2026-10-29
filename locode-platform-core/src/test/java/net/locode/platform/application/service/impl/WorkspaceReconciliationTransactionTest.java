@@ -108,7 +108,7 @@ class WorkspaceReconciliationTransactionTest {
         JSONObject tree = manager.getSnapshot("app").getJSONObject("fileTree");
         assertTrue(tree.getJSONArray("nodes").isEmpty());
         assertEquals(1, tree.getJSONArray("tombstones").size());
-        assertEquals("db", tree.getJSONArray("tombstones").getJSONObject(0).getString("fileType"));
+        assertEquals("tableDesign", tree.getJSONArray("tombstones").getJSONObject(0).getString("docType"));
         assertEquals("T", jdbc.queryForObject("select IS_DELETED from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
         assertEquals("{\"tables\":[]}", jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
         assertEquals(response.get("revision"), manager.reconcile("app", request, user).get("revision"));
@@ -210,10 +210,10 @@ class WorkspaceReconciliationTransactionTest {
             documentDraft(docId, "new content"), null);
         document.setKind("upsert");
         document.setNodeId(docId);
-        document.setNode(JSONObject.of("id", docId, "remoteId", docId, "type", "file", "fileType", "md", "docType", "requirement", "name", "Design", "createdAt", 1, "updatedAt", 1));
+        document.setNode(JSONObject.of("id", docId, "remoteId", docId, "type", "file", "docType", "requirement", "name", "Design", "createdAt", 1, "updatedAt", 1));
         var api = net.locode.platform.application.dto.WorkspaceSyncOperation.artifact("upsert", "api", "api-blocked", "Blocked API", JSONObject.of("moduleId", "other-module"));
         api.setNodeId("api-node");
-        api.setNode(JSONObject.of("id", "api-node", "remoteId", "api-blocked", "type", "file", "fileType", "api", "name", "Blocked API", "createdAt", 1, "updatedAt", 1));
+        api.setNode(JSONObject.of("id", "api-node", "remoteId", "api-blocked", "type", "file", "docType", "api", "name", "Blocked API", "createdAt", 1, "updatedAt", 1));
         var request = new net.locode.platform.application.dto.WorkspaceSyncCommitCommand();
         request.setOperationId("mixed-op"); request.setTransactionId("mixed-tx"); request.setClientId("test"); request.setBaseRevision("0");
         request.setExpectedGeneration("0");
@@ -254,11 +254,11 @@ class WorkspaceReconciliationTransactionTest {
                 documents.saveWorkspaceDocument(documentDraft(docId, "new body"), "tester");
                 documents.updateLockedDocument(workspace, JSONObject.of("workspaceSync", JSONObject.of("revision", "2"),
                     "fileTree", JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", docId, "remoteId", docId,
-                    "type", "file", "fileType", "md", "docType", "requirement", "name", "Design", "nodeRevision", "2", "contentRevision", "2")))).toJSONString(), "tester", new java.util.Date());
+                    "type", "file", "docType", "requirement", "name", "Design", "nodeRevision", "2", "contentRevision", "2")))).toJSONString(), "tester", new java.util.Date());
                 return null;
             }));
             assertTrue(locked.await(5, TimeUnit.SECONDS));
-            var read = executor.submit(() -> manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "fileType", "md", "contentRevision", "1"))));
+            var read = executor.submit(() -> manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "docType", "requirement", "contentRevision", "1"))));
             assertThrows(java.util.concurrent.TimeoutException.class, () -> read.get(150, TimeUnit.MILLISECONDS));
             release.countDown();
             writer.get(5, TimeUnit.SECONDS);
@@ -268,7 +268,7 @@ class WorkspaceReconciliationTransactionTest {
             assertEquals("version_changed", item.getString("status"));
             assertEquals("2", item.getString("contentRevision"));
             assertFalse(item.containsKey("draft"));
-            item = manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "fileType", "md", "contentRevision", "2")))
+            item = manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "docType", "requirement", "contentRevision", "2")))
                 .getJSONArray("items").getJSONObject(0);
             assertEquals("new body", item.getJSONObject("draft").getString("docContent"));
             assertEquals("2", item.getString("contentRevision"));

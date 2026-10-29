@@ -549,9 +549,9 @@
     },
     {
       "path": ".locode/workspace-nodes.json",
-      "bytes": 683,
+      "bytes": 680,
       "mediaType": "JSON",
-      "sha256": "c0a5deb2652536584feb648396b3593bdd85c2e077786b12db1ae3fa080f118b"
+      "sha256": "0ff22a45967903127f7ac2c51985424f8917b55060cb7172914e2d0708e874a4"
     },
     {
       "path": "公共/循环.api.json",
@@ -688,5 +688,5 @@
       }
     ]
   },
-  "contentDigest": "a221527f2c71a0ff3a6f89c43d560c372a2a7856e7b8ce147ebb708b8a7fb7ef"
+  "contentDigest": "d77e310269b91ebb88a390320132b7de23db8d03c3c6c242c1cce8e0ff9b9f9b"
 }

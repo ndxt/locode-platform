@@ -81,10 +81,10 @@ export function useFileProblemsReader(options: FileProblemsReaderOptions) {
         const inputVersion = fileProblemsInputVersion(current.scope, fileId, content);
         const stored = useDiagnosticStore.getState().files[fileId];
         const providers = current.providers.filter(
-          (provider) => !provider.fileTypes?.length || provider.fileTypes.includes(tab.fileType),
+          (provider) => !provider.docTypes?.length || provider.docTypes.includes(tab.docType),
         );
         const context = {
-          file: { id: fileId, type: tab.fileType, path: tab.filePath, name: tab.fileName },
+          file: { id: fileId, type: tab.docType, path: tab.filePath, name: tab.fileName },
           content:
             content && typeof content === 'object' && !Array.isArray(content)
               ? (content as Record<string, unknown>)

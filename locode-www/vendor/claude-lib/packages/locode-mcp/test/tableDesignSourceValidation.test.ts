@@ -59,7 +59,6 @@ function fixture(
         {
           id: 'document-node',
           type: 'file',
-          fileType: 'db',
           remoteId: documentId,
           remoteModuleId: moduleId,
           name: 'Design',
@@ -124,9 +123,7 @@ for (const toolName of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAG
     const f = fixture({ rejectProof: true });
     await assert.rejects(
       executeLocodeArtifactTool(f.service, toolName, {
-        artifacts: [
-          { fileType: 'db', docType: 'tableDesign', moduleId, name: 'Design', content: envelope() },
-        ],
+        artifacts: [{ docType: 'tableDesign', moduleId, name: 'Design', content: envelope() }],
       }),
       (error: unknown) => {
         assert.ok(error instanceof LocodeBackendError);
@@ -149,7 +146,7 @@ for (const toolName of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAG
     const f = fixture();
     const content = envelope();
     const result = (await executeLocodeArtifactTool(f.service, toolName, {
-      artifacts: [{ fileType: 'db', docType: 'tableDesign', moduleId, name: 'Design', content }],
+      artifacts: [{ docType: 'tableDesign', moduleId, name: 'Design', content }],
     })) as { ok: boolean; issues: unknown[] };
     assert.equal(result.ok, true, JSON.stringify(result.issues));
     const proofs = f.calls.filter((c) =>
@@ -173,7 +170,6 @@ for (const toolName of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_STAG
         executeLocodeArtifactTool(f.service, toolName, {
           artifacts: [
             {
-              fileType: 'db',
               docType: 'tableDesign',
               fileId,
               moduleId,
@@ -195,12 +191,11 @@ for (const mode of ['validate', 'stage'] as const) {
     mode === 'validate'
       ? service.validateArtifactsWithContext(artifacts)
       : service.stageArtifacts(artifacts);
-  test(`${mode} rejects a tableDesign relabelled as a generic document before any I/O or stage`, async () => {
+  test(`${mode} rejects table design JSON declared as a page before any I/O or stage`, async () => {
     const f = fixture();
     const result = await execute(f.service, [
       {
-        fileType: 'document',
-        docType: 'tableDesign',
+        docType: 'page',
         moduleId,
         name: 'Design',
         content: envelope(),
@@ -217,7 +212,7 @@ for (const mode of ['validate', 'stage'] as const) {
     Object.assign(content.tables[0]!, { columns: [{ columnName: 'ID', fieldType: 'string' }] });
     Object.assign(content.graph.tables[0]!, { data: { columns: [] } });
     const result = await execute(f.service, [
-      { fileType: 'db', moduleId, name: 'Design', content },
+      { docType: 'tableDesign', moduleId, name: 'Design', content },
     ]);
     assert.equal(result.ok, false);
     assert.ok(result.issues.some((i) => i.code === 'TABLE_DESIGN_STRUCTURE_INVALID'));
@@ -229,7 +224,7 @@ for (const mode of ['validate', 'stage'] as const) {
     const content = envelope();
     content.tables[0]!.sources.draft.id = 'b03a20261013f02a5e1c000000000001';
     await assert.rejects(
-      execute(f.service, [{ fileType: 'db', moduleId, name: 'Design', content }]),
+      execute(f.service, [{ docType: 'tableDesign', moduleId, name: 'Design', content }]),
     );
     assert.equal(f.puts(), 0);
     assert.equal(
@@ -248,7 +243,7 @@ for (const mode of ['validate', 'stage'] as const) {
     const content = envelope();
     const before = JSON.stringify(content);
     const result = await execute(f.service, [
-      { fileType: 'db', moduleId, name: 'Design', content },
+      { docType: 'tableDesign', moduleId, name: 'Design', content },
     ]);
     assert.equal(result.ok, true, JSON.stringify(result.issues));
     const proof = f.calls.find((c) => c.path.endsWith('/app/document/validate-table-design/app'))!;
@@ -262,7 +257,7 @@ for (const mode of ['validate', 'stage'] as const) {
   test(`${mode} binds actual existing native document even with a workspace node selector`, async () => {
     const f = fixture({ existing: true });
     const result = await execute(f.service, [
-      { fileType: 'db', fileId: 'document-node', name: 'Design', content: envelope() },
+      { docType: 'tableDesign', fileId: 'document-node', name: 'Design', content: envelope() },
     ]);
     assert.equal(result.ok, true, JSON.stringify(result.issues));
     const proof = f.calls.find((c) => c.path.endsWith('/app/document/validate-table-design/app'))!;
@@ -273,7 +268,9 @@ for (const mode of ['validate', 'stage'] as const) {
   test(`${mode} rejects foreign proof receipt and creates no local stage`, async () => {
     const f = fixture({ invalidReceipt: true });
     await assert.rejects(
-      execute(f.service, [{ fileType: 'db', moduleId, name: 'Design', content: envelope() }]),
+      execute(f.service, [
+        { docType: 'tableDesign', moduleId, name: 'Design', content: envelope() },
+      ]),
       /TABLE_DESIGN_SOURCE_INVALID/,
     );
     assert.equal(f.puts(), 0);

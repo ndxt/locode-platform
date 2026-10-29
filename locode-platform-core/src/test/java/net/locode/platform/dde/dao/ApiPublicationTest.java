@@ -101,7 +101,7 @@ class ApiPublicationTest {
         draft.setPublishTime(new Date());
         Assertions.assertEquals("unpublished", manager.listPublicationStatus("app").get(0).status());
         Mockito.when(documents.getDocumentJson("app", null, ApplicationDocument.DOC_TYPE_WORKSPACE, null))
-                .thenReturn(JSON.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"local\",\"remoteId\":\"api\",\"fileType\":\"api\",\"contentRevision\":\"7\"}]}}"));
+                .thenReturn(JSON.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"local\",\"remoteId\":\"api\",\"docType\":\"api\",\"contentRevision\":\"7\"}]}}"));
         OptApiInfo published = manager.publishOptApiDraft("api", "publisher", ApiPublicationDigest.digest(draft));
         Mockito.when(definitions.listApiWithDefByApplicationId("app")).thenReturn(List.of(published));
         ApiPublicationStatus status = manager.listPublicationStatus("app").get(0);

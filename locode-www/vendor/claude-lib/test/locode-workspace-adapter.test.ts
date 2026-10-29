@@ -277,9 +277,9 @@ describe('locode workspace adapter glob semantics', () => {
       'app-1',
       expect.any(String),
       'plan',
-      'md',
+      'plan',
       '# Module plan',
-      expect.objectContaining({ docType: 'plan' }),
+      expect.objectContaining({ expectedPathAbsent: false }),
     );
     await adapter.writeTextAtomic('/workspace/notes.md', '# Notes', {});
     expect(vfs.createFile.mock.calls.at(-1)?.[5]).not.toHaveProperty('docType');
@@ -471,9 +471,16 @@ describe('locode workspace adapter hidden DB context files', () => {
       createDirs: true,
     });
 
-    expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'README', 'md', '# Title\n\nBody', {
-      expectedPathAbsent: false,
-    });
+    expect(vfs.createFile).toHaveBeenCalledWith(
+      'app-1',
+      null,
+      'README',
+      'requirement',
+      '# Title\n\nBody',
+      {
+        expectedPathAbsent: false,
+      },
+    );
   });
 
   it('writes mobile files with the mobile file type', async () => {
@@ -515,13 +522,13 @@ describe('locode workspace adapter hidden DB context files', () => {
     expect(readBack.contentHash).toBe(written.contentHash);
   });
 
-  it.each(['ontology', 'document'] as const)(
+  it.each(['ontology'] as const)(
     'creates, reads and renames %s JSON with its storage identity',
-    async (fileType) => {
+    async (docType) => {
       const { adapter, vfs } = createAdapter();
-      const path = `/workspace/model.${fileType}.json`;
+      const path = `/workspace/model.${docType}.json`;
       const content =
-        fileType === 'ontology'
+        docType === 'ontology'
           ? {
               $schema: 'locode.business-ontology/v1',
               ontologyId: 'example',
@@ -531,27 +538,26 @@ describe('locode workspace adapter hidden DB context files', () => {
               objects: [],
             }
           : { id: 'allocated-document-id', description: 'Document' };
-      const storageId = fileType === 'ontology' ? 'model-id' : 'allocated-document-id';
+      const storageId = docType === 'ontology' ? 'model-id' : 'allocated-document-id';
       await adapter.writeTextAtomic(path, JSON.stringify(content), { createDirs: true });
-      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', fileType, content, {
-        ...(fileType === 'document' ? { id: storageId } : {}),
+      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', docType, content, {
         expectedPathAbsent: false,
       });
       expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
       expect(await adapter.fileIdForPath(path)).toBe(storageId);
-      expect(await adapter.pathForFileId(storageId)).toBe(`model.${fileType}.json`);
+      expect(await adapter.pathForFileId(storageId)).toBe(`model.${docType}.json`);
       expect(await adapter.listFiles()).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            path: `model.${fileType}.json`,
-            name: `model.${fileType}.json`,
+            path: `model.${docType}.json`,
+            name: `model.${docType}.json`,
           }),
         ]),
       );
-      await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
-      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(storageId);
+      await adapter.movePath!(path, `/workspace/renamed.${docType}.json`);
+      expect(await adapter.fileIdForPath(`/workspace/renamed.${docType}.json`)).toBe(storageId);
       await expect(
-        adapter.movePath!(`/workspace/renamed.${fileType}.json`, '/workspace/model.md'),
+        adapter.movePath!(`/workspace/renamed.${docType}.json`, '/workspace/model.md'),
       ).rejects.toThrow(/file type changes/);
     },
   );
@@ -855,7 +861,7 @@ type TestNode = {
   id: string;
   name: string;
   type: 'file' | 'directory';
-  fileType?: string;
+  docType?: string;
   parentId: string | null;
   path: string;
   createdAt: number;
@@ -872,7 +878,7 @@ function createAdapter(options?: {
     id: 'page-1',
     name: 'home',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     parentId: null,
     path: '/home.page.json',
     createdAt: 1,
@@ -883,7 +889,7 @@ function createAdapter(options?: {
     id: '__db_resource__svc__context',
     name: 'AI测试库',
     type: 'file',
-    fileType: 'db',
+    docType: 'tableDesign',
     parentId: null,
     path: '/__db_resource__svc__context.db.json',
     createdAt: 3,
@@ -904,7 +910,7 @@ function createAdapter(options?: {
     id: 'readme-1',
     name: 'README',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     parentId: null,
     path: '/README.md',
     createdAt: 7,
@@ -915,7 +921,7 @@ function createAdapter(options?: {
     id: 'api-root',
     name: 'root-api',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: null,
     path: '/root-api.api.json',
     createdAt: 9,
@@ -926,7 +932,7 @@ function createAdapter(options?: {
     id: 'page-nested',
     name: 'nested',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     parentId: folderNode.id,
     path: '/folder/nested.page.json',
     createdAt: 11,
@@ -937,7 +943,7 @@ function createAdapter(options?: {
     id: 'api-nested',
     name: 'nested',
     type: 'file',
-    fileType: 'api',
+    docType: 'api',
     parentId: folderNode.id,
     path: '/folder/nested.api.json',
     createdAt: 13,
@@ -995,8 +1001,8 @@ function createAdapter(options?: {
     if (index >= 0) visibleNodes[index] = node;
     else visibleNodes.push(node);
   };
-  const fileDisplayName = (node: { name: string; fileType?: string }) => {
-    return `${node.name}${node.fileType === 'md' ? '.md' : `.${node.fileType}.json`}`;
+  const fileDisplayName = (node: { name: string; docType?: string }) => {
+    return `${node.name}${node.docType === 'requirement' ? '.md' : `.${node.docType}.json`}`;
   };
   const vfs = {
     capabilities: options?.directoryCas ? { atomicCreateDirectoryCas: true } : undefined,
@@ -1012,7 +1018,7 @@ function createAdapter(options?: {
         _projectId: string,
         parentId: string | null,
         name: string,
-        fileType: string,
+        docType: string,
         content: Record<string, unknown> | string,
         createOptions?: { id?: string },
       ) => {
@@ -1021,9 +1027,9 @@ function createAdapter(options?: {
           id: createOptions?.id ?? `${name}-id`,
           name,
           type: 'file',
-          fileType,
+          docType,
           parentId,
-          path: `${parent?.path ?? ''}/${fileDisplayName({ name, fileType })}`,
+          path: `${parent?.path ?? ''}/${fileDisplayName({ name, docType })}`,
           createdAt: 7,
           updatedAt: 8,
           size: typeof content === 'string' ? content.length : JSON.stringify(content).length,

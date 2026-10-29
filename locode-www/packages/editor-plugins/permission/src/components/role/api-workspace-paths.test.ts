@@ -27,7 +27,7 @@ const snapshot = {
       {
         id: 'page',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         remoteId: 'page-1',
         name: '页面',
         parentId: 'pages',
@@ -35,12 +35,12 @@ const snapshot = {
       {
         id: 'local-api-node',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         remoteId: 'query-api',
         name: '查询订单',
         parentId: 'query',
       },
-      { id: 'root-api-node', type: 'file', fileType: 'api', remoteId: 'root-api', name: '根接口' },
+      { id: 'root-api-node', type: 'file', docType: 'api', remoteId: 'root-api', name: '根接口' },
     ],
   },
 };

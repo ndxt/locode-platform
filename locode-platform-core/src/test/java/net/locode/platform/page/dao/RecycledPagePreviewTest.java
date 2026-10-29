@@ -30,7 +30,7 @@ class RecycledPagePreviewTest {
         String nodeId = "2fbe35c2b8eb531b8235951e1bc65b1a";
         String pageId = "ontOilRequestPageV1";
         Mockito.when(documents.getDocumentJson("TestOnt01", null, ApplicationDocument.DOC_TYPE_WORKSPACE, null))
-            .thenReturn(JSONObject.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"" + nodeId + "\",\"remoteId\":\"" + pageId + "\",\"type\":\"file\",\"fileType\":\"page\"}]}}"));
+            .thenReturn(JSONObject.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"" + nodeId + "\",\"remoteId\":\"" + pageId + "\",\"type\":\"file\",\"docType\":\"page\"}]}}"));
         PageDraft draft = new PageDraft();
         draft.setPageId(pageId);
         draft.setApplicationId("TestOnt01");

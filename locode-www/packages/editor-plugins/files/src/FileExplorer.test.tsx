@@ -15,7 +15,7 @@ const tree: FSTreeNode[] = [
         id: 'file-1',
         name: 'home',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         path: '/pages/home.page.json',
       },
     ],
@@ -28,7 +28,7 @@ const treeWithDb: FSTreeNode[] = [
     id: 'db-1',
     name: '本地 PostgreSQL',
     type: 'file',
-    fileType: 'db',
+    docType: 'tableDesign',
     path: '/本地 PostgreSQL.db.json',
   },
 ];
@@ -44,7 +44,7 @@ const treeWithDirectoryOnlyDb: FSTreeNode[] = [
         id: 'db-1',
         name: '事项管理元数据',
         type: 'file',
-        fileType: 'db',
+        docType: 'tableDesign',
         path: '/事项管理/事项管理元数据.db.json',
       },
     ],
@@ -56,7 +56,6 @@ const mdDocTypeTree: FSTreeNode[] = [
     id: 'md-req',
     name: '需求文档',
     type: 'file',
-    fileType: 'md',
     docType: 'requirement',
     path: '/需求文档.md',
   },
@@ -64,14 +63,13 @@ const mdDocTypeTree: FSTreeNode[] = [
     id: 'md-legacy',
     name: '遗留文档',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     path: '/遗留文档.md',
   },
   {
     id: 'md-plan',
     name: '计划文档',
     type: 'file',
-    fileType: 'md',
     docType: 'plan',
     path: '/计划文档.md',
   },
@@ -79,7 +77,7 @@ const mdDocTypeTree: FSTreeNode[] = [
     id: 'page-x',
     name: '某页面',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     path: '/某页面.page.json',
   },
 ];
@@ -95,21 +93,21 @@ const mixedTree: FSTreeNode[] = [
         id: 'page-1',
         name: '页面',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         path: '/业务目录/页面.page.json',
       },
       {
         id: 'api-1',
         name: '接口',
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         path: '/业务目录/接口.api.json',
       },
       {
         id: 'flow-1',
         name: '流程',
         type: 'file',
-        fileType: 'flow',
+        docType: 'flow',
         path: '/业务目录/流程.flow.json',
       },
     ],
@@ -124,7 +122,7 @@ const mixedTree: FSTreeNode[] = [
         id: 'flow-2',
         name: '审批流程',
         type: 'file',
-        fileType: 'flow',
+        docType: 'flow',
         path: '/只有流程/审批流程.flow.json',
       },
     ],
@@ -142,14 +140,14 @@ const multiSelectTree: FSTreeNode[] = [
         id: 'file-1',
         name: 'home',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         path: '/pages/home.page.json',
       },
       {
         id: 'file-2',
         name: 'settings',
         type: 'file',
-        fileType: 'page',
+        docType: 'page',
         path: '/pages/settings.page.json',
       },
     ],
@@ -158,7 +156,7 @@ const multiSelectTree: FSTreeNode[] = [
     id: 'file-3',
     name: 'about',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     path: '/about.page.json',
   },
 ];
@@ -173,7 +171,7 @@ const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
       type: 'file',
       source: 'local',
       reason: 'localOnly',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
     },
   ],
@@ -184,7 +182,7 @@ const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
       type: 'file',
       source: 'manifest',
       reason: 'manifestOnly',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
     },
   ],
@@ -195,7 +193,7 @@ const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
       type: 'file',
       source: 'both',
       reason: 'metadataDifferent',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
       detail: '名称: VFS 本地改名 / Manifest 远端改名',
     },
@@ -207,7 +205,7 @@ const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
       type: 'file',
       source: 'local',
       reason: 'skippedLocal',
-      fileType: 'page',
+      docType: 'page',
       parentId: null,
     },
   ],
@@ -218,7 +216,7 @@ const sharedFileTreeInspection: SharedFileTreeInspectionResult = {
       type: 'unknown',
       source: 'manifest',
       reason: 'manifestTombstone',
-      fileType: 'page',
+      docType: 'page',
     },
   ],
   inspectedAt: '2026-06-26T00:00:00.000Z',
@@ -242,7 +240,7 @@ const nestedMultiSelectTree: FSTreeNode[] = [
             id: 'file-1',
             name: 'home',
             type: 'file',
-            fileType: 'page',
+            docType: 'page',
             path: '/pages/nested/home.page.json',
           },
         ],
@@ -279,7 +277,7 @@ describe('FileExplorer', () => {
         id: code,
         name: `API ${code}`,
         type: 'file',
-        fileType: 'api',
+        docType: 'api',
         apiTaskType: code,
         path: `/${code}.api.json`,
       })),
@@ -318,7 +316,7 @@ describe('FileExplorer', () => {
         treeLoadState={overrides.treeLoadState}
         activeFileId={overrides.activeFileId ?? 'file-1'}
         readOnly={overrides.readOnly}
-        visibleFileTypes={overrides.visibleFileTypes}
+        visibleDocTypes={overrides.visibleDocTypes}
         emptyText={overrides.emptyText}
         renderNodeMeta={overrides.renderNodeMeta}
         fileOpenTrigger={overrides.fileOpenTrigger}
@@ -355,6 +353,8 @@ describe('FileExplorer', () => {
         onReadLocalConflictFile={overrides.onReadLocalConflictFile}
         workspaceSyncDetails={overrides.workspaceSyncDetails}
         onRefreshWorkspaceSync={overrides.onRefreshWorkspaceSync}
+        onRetrySyncOperation={overrides.onRetrySyncOperation}
+        onDiscardSyncOperation={overrides.onDiscardSyncOperation}
         onResolveWorkspaceConflict={overrides.onResolveWorkspaceConflict}
         onOpenSyncRecovery={overrides.onOpenSyncRecovery}
         confirmDelete={overrides.confirmDelete}
@@ -450,7 +450,7 @@ describe('FileExplorer', () => {
 
     expect(onOpenFile).toHaveBeenCalledWith(
       'db-1',
-      expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+      expect.objectContaining({ fileId: 'db-1', docType: 'tableDesign' }),
     );
   });
 
@@ -644,10 +644,10 @@ describe('FileExplorer', () => {
     });
     expect(screen.getByText('React 页面')).toBeInTheDocument();
     expect(screen.getByText('React 模块')).toBeInTheDocument();
-    expect(screen.getByText('手机')).toBeInTheDocument();
+    expect(screen.getByText('移动页面')).toBeInTheDocument();
     expect(screen.getByText('模型')).toBeInTheDocument();
     expect(screen.getByText('表结构')).toBeInTheDocument();
-    expect(screen.getByText('普通文档')).toBeInTheDocument();
+    expect(screen.getByText('需求')).toBeInTheDocument();
     expect(screen.getByText('计划')).toBeInTheDocument();
     expect(screen.queryByText('字典')).not.toBeInTheDocument();
     expect(screen.queryByText('数据表')).not.toBeInTheDocument();
@@ -815,6 +815,131 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByText('合并同步')).toBeInTheDocument();
   });
+
+  it.each([
+    ['op-1', 1],
+    ['another-operation', 2],
+  ] as const)(
+    'shows a failed-operation error once without hiding independent blockers: %s',
+    async (blockedId, count) => {
+      const retry = vi.fn(async () => undefined);
+      const error = '表结构目录的文档类型缺失';
+      renderExplorer({
+        onSyncSharedFileTree: vi.fn(),
+        onRefreshWorkspaceSync: vi.fn(async () => undefined),
+        onRetrySyncOperation: retry,
+        onDiscardSyncOperation: vi.fn(async () => undefined),
+        workspaceSyncDetails: {
+          summary: {
+            mode: 'v2',
+            pending: 0,
+            syncing: 0,
+            failed: 1,
+            conflicts: 0,
+            online: true,
+            blocked: { code: 'FAILED', operationId: blockedId, message: error },
+            lastError: error,
+          },
+          operations: [
+            {
+              id: 'op-1',
+              aggregateIds: ['file-1'],
+              state: 'failed',
+              attempts: 1,
+              nextAttemptAt: 0,
+              createdAt: 1,
+              updatedAt: 1,
+              lastError: error,
+            },
+          ],
+          conflicts: [],
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+      expect(await screen.findAllByText(error)).toHaveLength(count);
+      expect(screen.getByRole('button', { name: '放弃' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      await waitFor(() => expect(retry).toHaveBeenCalledWith('op-1'));
+    },
+  );
+
+  it.each([
+    {
+      name: 'same file issue',
+      fileIds: ['file-1'],
+      code: 'LOCAL_METADATA_INVALID',
+      message: '文件类型损坏',
+      hidden: true,
+    },
+    {
+      name: 'different file',
+      fileIds: ['file-2'],
+      code: 'LOCAL_METADATA_INVALID',
+      message: '文件类型损坏',
+      hidden: false,
+    },
+    {
+      name: 'different code',
+      fileIds: ['file-1'],
+      code: 'OTHER_BLOCKER',
+      message: '文件类型损坏',
+      hidden: false,
+    },
+    {
+      name: 'different message',
+      fileIds: ['file-1'],
+      code: 'LOCAL_METADATA_INVALID',
+      message: '另一个阻塞原因',
+      hidden: false,
+    },
+    {
+      name: 'only some blocked files displayed',
+      fileIds: ['file-1', 'file-2'],
+      code: 'LOCAL_METADATA_INVALID',
+      message: '文件类型损坏',
+      hidden: false,
+    },
+  ])(
+    'deduplicates only the fully represented blocker: $name',
+    async ({ fileIds, code, message, hidden }) => {
+      const openRecovery = vi.fn();
+      renderExplorer({
+        onSyncSharedFileTree: vi.fn(),
+        onOpenSyncRecovery: openRecovery,
+        workspaceSyncDetails: {
+          summary: {
+            mode: 'v2',
+            pending: 0,
+            syncing: 0,
+            failed: 0,
+            conflicts: 0,
+            online: true,
+            recoveryRequired: 1,
+            blocked: { fileIds, code, message },
+          },
+          operations: [],
+          conflicts: [],
+          fileIssues: [
+            {
+              fileId: 'file-1',
+              code: 'LOCAL_METADATA_INVALID',
+              message: '文件类型损坏',
+              localContentAvailable: true,
+              remoteIdentityKnown: true,
+            },
+          ],
+        },
+      });
+      fireEvent.click(screen.getByRole('button', { name: '同步 Manifest' }));
+      expect(await screen.findAllByText('文件类型损坏')).toHaveLength(
+        !hidden && message === '文件类型损坏' ? 2 : 1,
+      );
+      if (hidden) expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      else expect(screen.getByRole('alert')).toHaveTextContent(message);
+      fireEvent.click(screen.getByRole('button', { name: '处理 home 的同步问题' }));
+      expect(openRecovery).toHaveBeenLastCalledWith('file-1');
+    },
+  );
 
   it('shows actionable orphan issues when queue and conflict counts are zero', async () => {
     const openRecovery = vi.fn();
@@ -1007,12 +1132,12 @@ describe('FileExplorer', () => {
       '页面',
       'React 页面',
       'React 模块',
-      '手机',
+      '移动页面',
       'API',
       '流程',
       '模型',
       '表结构',
-      '普通文档',
+      '需求',
       '计划',
     ]) {
       const item = screen.getByText(label).closest('button');
@@ -1031,35 +1156,35 @@ describe('FileExplorer', () => {
     fireEvent.change(input, { target: { value: '审批流程' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
+    expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow', undefined);
   });
 
-  it('新建文件菜单包含普通文档与计划，创建计划文档携带 docType', async () => {
+  it('新建文件菜单包含需求与计划，创建计划文档携带 docType', async () => {
     const { onCreateFile } = renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
     const planItem = await screen.findByText('计划');
-    expect(screen.getByText('普通文档')).toBeInTheDocument();
+    expect(screen.getByText('需求')).toBeInTheDocument();
     fireEvent.click(planItem);
 
     const input = await screen.findByRole('textbox');
     fireEvent.change(input, { target: { value: '迭代计划' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onCreateFile).toHaveBeenCalledWith(null, '迭代计划', 'md', undefined, 'plan');
+    expect(onCreateFile).toHaveBeenCalledWith(null, '迭代计划', 'plan', undefined);
   });
 
-  it('新建普通文档仍携带 requirement docType，正文用途不改变存储类型', async () => {
+  it('新建需求仍携带 requirement docType，正文用途不改变存储类型', async () => {
     const { onCreateFile } = renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
-    fireEvent.click(await screen.findByText('普通文档'));
+    fireEvent.click(await screen.findByText('需求'));
 
     const input = await screen.findByRole('textbox');
     fireEvent.change(input, { target: { value: '需求说明' } });
     fireEvent.keyDown(input, { key: 'Enter' });
 
-    expect(onCreateFile).toHaveBeenCalledWith(null, '需求说明', 'md', undefined, 'requirement');
+    expect(onCreateFile).toHaveBeenCalledWith(null, '需求说明', 'requirement', undefined);
   });
 
   it('新建文件菜单不提供数据库入口（数据库节点只读）', async () => {
@@ -1073,7 +1198,7 @@ describe('FileExplorer', () => {
     expect(screen.queryByText('数据库')).not.toBeInTheDocument();
   });
 
-  it('按计划过滤只显示计划文档，无 docType 的 md 归入普通文档', async () => {
+  it('按计划和需求的唯一 docType 分别过滤', async () => {
     renderExplorer({
       tree: mdDocTypeTree,
       activeFileId: undefined,
@@ -1092,10 +1217,10 @@ describe('FileExplorer', () => {
     expect(document.querySelector('[data-node-id="page-x"]')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
-    fireEvent.click(await screen.findByText('普通文档'));
+    fireEvent.click(await screen.findByText('需求'));
 
     await waitFor(() => {
-      expect(screen.getByTitle('当前过滤：普通文档')).toBeInTheDocument();
+      expect(screen.getByTitle('当前过滤：需求')).toBeInTheDocument();
     });
     expect(document.querySelector('[data-node-id="md-req"]')).not.toBeNull();
     expect(document.querySelector('[data-node-id="md-legacy"]')).not.toBeNull();
@@ -1311,7 +1436,7 @@ describe('FileExplorer', () => {
 
     expect(onOpenFile).toHaveBeenCalledWith(
       'file-1',
-      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+      expect.objectContaining({ fileId: 'file-1', docType: 'page' }),
     );
     expect(onSelectFile).toHaveBeenCalledWith('file-1');
     expectSelected('file-1');
@@ -1365,7 +1490,7 @@ describe('FileExplorer', () => {
 
     expect(onOpenFile).toHaveBeenCalledWith(
       'file-1',
-      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+      expect.objectContaining({ fileId: 'file-1', docType: 'page' }),
     );
   });
 
@@ -1384,7 +1509,7 @@ describe('FileExplorer', () => {
 
     expect(onOpenFile).toHaveBeenCalledWith(
       'file-1',
-      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+      expect.objectContaining({ fileId: 'file-1', docType: 'page' }),
     );
   });
 
@@ -1477,23 +1602,23 @@ describe('FileExplorer', () => {
       vi.unstubAllGlobals();
     });
 
-    it.each<[FSTreeNode['fileType'], string, string]>([
-      ['md', '/需求 文档.md', '需求 文档.md'],
+    it.each<[FSTreeNode['docType'], string, string]>([
+      ['requirement', '/需求 文档.md', '需求 文档.md'],
       ['page', '/业务目录/页面.page.json', '业务目录/页面.page.json'],
       ['mobile', '/业务目录/手机.mobile.json', '业务目录/手机.mobile.json'],
       ['api', '/业务目录/接口.api.json', '业务目录/接口.api.json'],
       ['flow', '/业务目录/审批.flow.json', '业务目录/审批.flow.json'],
-      ['db', '/本地 PostgreSQL.db.json', '本地 PostgreSQL.db.json'],
+      ['tableDesign', '/本地 PostgreSQL.db.json', '本地 PostgreSQL.db.json'],
       ['dict', '/字典.dict.json', '字典.dict.json'],
       ['ontology', '/模型.ontology.json', '模型.ontology.json'],
       ['react-page', '/页面.page.tsx', '页面.page.tsx'],
       ['react-module', '/模块.module.tsx', '模块.module.tsx'],
-      ['md', '/workspace/计划.md', 'workspace/计划.md'],
-    ])('在复制到下方提供统一入口并复制完整 %s 路径 %s', async (fileType, path, copiedPath) => {
+      ['requirement', '/workspace/计划.md', 'workspace/计划.md'],
+    ])('在复制到下方提供统一入口并复制完整 %s 路径 %s', async (docType, path, copiedPath) => {
       const writeText = vi.fn().mockResolvedValue(undefined);
       vi.stubGlobal('navigator', { clipboard: { writeText } });
       const { onOpenFile, onCreateFile, onDeleteNode, onRefresh } = renderExplorer({
-        tree: [{ id: 'copy-target', name: '显示名称', type: 'file', fileType, path }],
+        tree: [{ id: 'copy-target', name: '显示名称', type: 'file', docType, path }],
         activeFileId: 'another-open-file',
         onCopyNode: vi.fn(),
       });
@@ -1589,7 +1714,7 @@ describe('FileExplorer', () => {
             remoteId,
             name: '右键文档',
             type: 'file',
-            fileType: 'md',
+            docType: 'requirement',
             path: '/业务目录/右键文档.md',
           },
         ],
@@ -1617,7 +1742,7 @@ describe('FileExplorer', () => {
             remoteId: 'backend-first',
             name: '第一份文档',
             type: 'file',
-            fileType: 'md',
+            docType: 'requirement',
             path: '/第一份文档.md',
           },
           {
@@ -1625,7 +1750,7 @@ describe('FileExplorer', () => {
             remoteId: 'backend-second',
             name: '第二份文档',
             type: 'file',
-            fileType: 'api',
+            docType: 'api',
             path: '/第二份文档.api.json',
           },
         ],
@@ -1915,7 +2040,7 @@ describe('FileExplorer', () => {
           {
             id: 'deleted-page',
             name: 'Deleted Page',
-            fileType: 'page',
+            docType: 'page',
           },
         ],
       },
@@ -1990,7 +2115,7 @@ describe('FileExplorer', () => {
           {
             id: 'deleted-page',
             name: 'Deleted Page',
-            fileType: 'page',
+            docType: 'page',
           },
         ],
         onRestore,
@@ -2004,7 +2129,7 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByText('还原'));
 
     expect(onOpenFile).not.toHaveBeenCalled();
-    expect(onRestore).toHaveBeenCalledWith([{ id: 'deleted-page', fileType: 'page' }]);
+    expect(onRestore).toHaveBeenCalledWith([{ id: 'deleted-page', docType: 'page' }]);
   });
 
   it('回收站文件支持 Ctrl 多选后按 Delete 批量彻底删除', async () => {
@@ -2019,12 +2144,12 @@ describe('FileExplorer', () => {
           {
             id: 'deleted-page',
             name: 'Deleted Page',
-            fileType: 'page',
+            docType: 'page',
           },
           {
             id: 'deleted-api',
             name: 'Deleted API',
-            fileType: 'api',
+            docType: 'api',
           },
         ],
         onDelete,
@@ -2041,8 +2166,8 @@ describe('FileExplorer', () => {
       expect(confirmDelete).toHaveBeenCalledWith('确定彻底删除选中的 2 个回收站文件？');
       expect(onDelete).toHaveBeenCalledWith(
         expect.arrayContaining([
-          { id: 'deleted-page', fileType: 'page' },
-          { id: 'deleted-api', fileType: 'api' },
+          { id: 'deleted-page', docType: 'page' },
+          { id: 'deleted-api', docType: 'api' },
         ]),
       );
     });
@@ -2073,11 +2198,11 @@ describe('FileExplorer', () => {
     expect(onRenameNode).not.toHaveBeenCalled();
   });
 
-  it('visibleFileTypes 只保留允许类型并保留包含目标文件的父目录', async () => {
+  it('visibleDocTypes 只保留允许类型并保留包含目标文件的父目录', async () => {
     renderExplorer({
       tree: mixedTree,
       activeFileId: undefined,
-      visibleFileTypes: ['page', 'api'],
+      visibleDocTypes: ['page', 'api'],
       initialExpandedIds: ['dir-1'],
     });
 
@@ -2105,7 +2230,7 @@ describe('FileExplorer', () => {
           {
             id: 'deleted-page',
             name: 'Deleted Page',
-            fileType: 'page',
+            docType: 'page',
           },
         ],
         onRefresh,
@@ -2133,7 +2258,7 @@ describe('FileExplorer', () => {
         {
           fileId: 'file-2',
           name: '详情页',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
           refs: [
             {
@@ -2154,7 +2279,7 @@ describe('FileExplorer', () => {
           id: 'file-2',
           name: '详情页',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
         },
       ],
@@ -2170,7 +2295,7 @@ describe('FileExplorer', () => {
     expect(onLocateReferences).toHaveBeenCalledWith({
       fileId: 'file-1',
       name: 'home',
-      fileType: 'page',
+      docType: 'page',
     });
     const dialog = await screen.findByRole('dialog', { name: /引用来源/ });
     await waitFor(() => {
@@ -2191,7 +2316,7 @@ describe('FileExplorer', () => {
         {
           fileId: 'file-2',
           name: '保存接口',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
           refs: [
             {
@@ -2212,7 +2337,7 @@ describe('FileExplorer', () => {
           id: 'file-2',
           name: '保存接口',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
         },
       ],
@@ -2228,7 +2353,7 @@ describe('FileExplorer', () => {
     expect(onLocateApiReferences).toHaveBeenCalledWith({
       fileId: 'file-1',
       name: 'home',
-      fileType: 'page',
+      docType: 'page',
     });
     const dialog = await screen.findByRole('dialog', { name: /接口依赖/ });
     await waitFor(() => {
@@ -2249,7 +2374,7 @@ describe('FileExplorer', () => {
         {
           fileId: 'file-2',
           name: '保存接口',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
           refs: [
             {
@@ -2270,7 +2395,7 @@ describe('FileExplorer', () => {
           id: 'file-2',
           name: '保存接口',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
         },
       ],
@@ -2286,7 +2411,7 @@ describe('FileExplorer', () => {
     expect(onLocatePageReferences).toHaveBeenCalledWith({
       fileId: 'file-1',
       name: 'home',
-      fileType: 'page',
+      docType: 'page',
     });
     const dialog = await screen.findByRole('dialog', { name: /页面依赖/ });
     await waitFor(() => {
@@ -2307,7 +2432,7 @@ describe('FileExplorer', () => {
         {
           fileId: 'file-2',
           name: '保存接口',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
           refs: [
             {
@@ -2328,7 +2453,7 @@ describe('FileExplorer', () => {
           id: 'file-2',
           name: '保存接口',
           type: 'file',
-          fileType: 'page',
+          docType: 'page',
           path: '/pages/detail.page.json',
         },
       ],
@@ -2344,7 +2469,7 @@ describe('FileExplorer', () => {
     expect(onLocateFlowReferences).toHaveBeenCalledWith({
       fileId: 'file-1',
       name: 'home',
-      fileType: 'page',
+      docType: 'page',
     });
     const dialog = await screen.findByRole('dialog', { name: /流程依赖/ });
     await waitFor(() => {

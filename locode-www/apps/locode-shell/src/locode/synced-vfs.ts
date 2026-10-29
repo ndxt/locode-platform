@@ -1,3 +1,4 @@
+import { isMarkdownDocType } from '@shenbi/editor-core';
 import { shellText, shellError } from './i18n';
 import { metadataConflictFamily } from './workspace-sync-conflicts';
 import {
@@ -23,14 +24,15 @@ import {
 } from '@shenbi/editor-core';
 import { matchFileReference, type FileReference, type FileIdentity } from '@shenbi/editor-core';
 import {
-  FILE_TYPE_EXTENSIONS,
-  isWorkspaceSyncedFileType,
-  type WorkspaceSyncedFileType,
+  DOC_TYPE_EXTENSIONS,
+  isDocType,
+  isWorkspaceSyncedDocType,
+  type WorkspaceSyncedDocType,
   IndexedDBFileSystemAdapter,
   createWorkspaceArtifactId,
   normalizeCopiedFileContent,
   hasWorkspaceSyncPersistence,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
   groupWorkspaceConflicts,
   readConflictMetadata,
   readConflictRecord,
@@ -44,7 +46,7 @@ import {
   type DeleteNodesResult,
   type FSNodeMetadata,
   type FileContent,
-  type FileType,
+  type DocType,
   type RecycleFileMetadata,
   type RecycleFileTarget,
   type RemoteFileRecoveryPreview,
@@ -120,7 +122,7 @@ import {
 } from './draft-link-store';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import {
-  REACT_PAGE_FILE_TYPE,
+  REACT_PAGE_DOC_TYPE,
   buildReactPageDraftPageDefinition,
   extractReactPageProjectFromDraft,
   extractReactPageSourceFromDraft,
@@ -224,8 +226,8 @@ interface SharedFileTreeFileNode {
   apiTaskType?: string | undefined;
   id: string;
   type: 'file';
-  fileType: WorkspaceSyncedFileType;
-  docType?: string | undefined;
+  docType: WorkspaceSyncedDocType;
+
   name: string;
   parentId: string | null;
   sortOrder?: number | undefined;
@@ -239,7 +241,7 @@ type SharedFileTreeNode = SharedFileTreeDirectoryNode | SharedFileTreeFileNode;
 interface SharedFileTreeTombstone {
   id: string;
   remoteId?: string | undefined;
-  fileType?: WorkspaceSyncedFileType | undefined;
+  docType?: WorkspaceSyncedDocType | undefined;
   deletedAt: string;
   deletedBy?: string | undefined;
 }
@@ -254,8 +256,8 @@ interface SharedFileTreeManifest {
 interface RemoteDraftRef {
   id: string;
   name: string;
-  fileType: WorkspaceSyncedFileType;
-  docType?: string | undefined;
+  docType: WorkspaceSyncedDocType;
+
   createdAt?: number | undefined;
   lastUpdateTime?: string | undefined;
   updatedAt?: number | undefined;
@@ -268,8 +270,8 @@ export interface LocodeRemoteFileTreeRefreshResult {
   workspaceRevision?: string | undefined;
 }
 interface LoadedSharedFileContent {
-  fileType: WorkspaceSyncedFileType;
-  docType?: string | undefined;
+  docType: WorkspaceSyncedDocType;
+
   content: FileContent;
   lastUpdateTime?: string | undefined;
   remoteUpdatedAt?: number | undefined;
@@ -331,21 +333,21 @@ const WORKSPACE_API_METADATA_VERSION = 3;
 function hasOntologyModuleMetadata(
   nodes: readonly {
     type: string;
-    fileType?: string | undefined;
+    docType?: string | undefined;
     remoteModuleId?: string | undefined;
   }[],
 ) {
   return nodes.every(
     (node) =>
       node.type !== 'file' ||
-      node.fileType !== 'ontology' ||
+      node.docType !== 'ontology' ||
       typeof node.remoteModuleId === 'string',
   );
 }
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
-const REACT_PAGE_MODULE_FILE_TYPE = 'react-page-module';
+const REACT_PAGE_MODULE_DOC_TYPE = 'react-page-module';
 const REACT_PAGE_MODULE_ROOT_SUFFIX = '.modules';
 const REACT_PAGE_MODULE_DIR_ID_PREFIX = 'react-page-module-dir';
 const REACT_PAGE_MODULE_FILE_ID_PREFIX = 'react-page-module';
@@ -577,13 +579,13 @@ function isAgentRuntimePath(path: string | undefined): boolean {
   );
 }
 function isLocalOnlyNode(
-  node: Pick<FSNodeMetadata, 'name' | 'path' | 'fileType'> | undefined,
+  node: Pick<FSNodeMetadata, 'name' | 'path' | 'docType'> | undefined,
 ): boolean {
   return Boolean(
     node &&
     (node.name === '.agent-runtime' ||
       isAgentRuntimePath(node.path) ||
-      (node.fileType === 'db' && isLocodeDatabaseSnapshotFileName(node.name))),
+      (node.docType === 'tableDesign' && isLocodeDatabaseSnapshotFileName(node.name))),
   );
 }
 function areOnlyLocalNodes(nodes: FSNodeMetadata[]): boolean {
@@ -592,10 +594,10 @@ function areOnlyLocalNodes(nodes: FSNodeMetadata[]): boolean {
 function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
   return draftDigest(
     JSON.stringify({
-      fileType: node.fileType,
+      docType: node.docType,
       name: getNodeName(node, content),
       content:
-        node.fileType === 'api' && isGatewayDocument(content)
+        node.docType === 'api' && isGatewayDocument(content)
           ? applyGatewayMetaToDocument(content)
           : content,
     }),
@@ -603,8 +605,8 @@ function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
 }
 function normalizeRecoveredFileContent(node: FSNodeMetadata, content: FileContent): FileContent {
   if (
-    (node.fileType === 'api' && isGatewayDocument(content)) ||
-    (node.fileType === 'flow' && isRecord(content) && content.type === 'workflow-flow')
+    (node.docType === 'api' && isGatewayDocument(content)) ||
+    (node.docType === 'flow' && isRecord(content) && content.type === 'workflow-flow')
   )
     return normalizeCopiedFileContent(content, node)!;
   return content;
@@ -622,11 +624,11 @@ function stripUndefined<T extends Record<string, unknown>>(value: T): Partial<T>
   return result;
 }
 function normalizePageSchemaForDraft(
-  fileType: FileType | undefined,
+  docType: DocType | undefined,
   content: FileContent,
 ): PageSchema {
   const pageSchema = content as PageSchema;
-  if (fileType !== 'mobile' || pageSchema.surface === 'mobile') {
+  if (docType !== 'mobile' || pageSchema.surface === 'mobile') {
     return pageSchema;
   }
   return { ...pageSchema, surface: 'mobile' };
@@ -690,19 +692,26 @@ function extractTotalRows(payload: unknown): number | undefined {
 function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(value, key);
 }
-function isDocumentFileType(fileType: FileType | undefined): boolean {
-  return (
-    fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document'
-  );
+function requireStoredDocumentDocType(
+  value: unknown,
+): 'requirement' | 'plan' | 'tableDesign' | 'ontology' | 'ontoCandidate' {
+  if (
+    value === 'requirement' ||
+    value === 'plan' ||
+    value === 'tableDesign' ||
+    value === 'ontology' ||
+    value === 'ontoCandidate'
+  )
+    return value;
+  throw shellError(() => shellText('messages.theDocumentHasNoDoctypeAndCannotBeSaved'));
 }
-function documentTypeForFile(fileType: FileType | undefined): string | undefined {
-  return fileType === 'ontology'
-    ? 'ontology'
-    : fileType === 'md'
-      ? 'requirement'
-      : fileType === 'db'
-        ? 'tableDesign'
-        : undefined;
+function isDocumentDocType(docType: DocType | undefined): boolean {
+  return (
+    isMarkdownDocType(docType) ||
+    docType === 'tableDesign' ||
+    docType === 'ontology' ||
+    docType === 'ontoCandidate'
+  );
 }
 function normalizeParentId(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -892,19 +901,11 @@ function normalizeSharedFileTreeManifest(
             },
           ];
         }
-        const fileType = firstString(item, ['fileType']);
-        if (item.type !== 'file' || !isWorkspaceSyncedFileType(fileType)) {
+        const docType = firstString(item, ['docType']);
+        if (item.type !== 'file' || !isWorkspaceSyncedDocType(docType)) {
           throw shellError(() =>
             shellText('messages.sharedFileTreeNodeParameterHasAnInvalidTypeOrFiletype', {
               value1: index,
-            }),
-          );
-        }
-        const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
-        if (isDocumentFileType(fileType) && (!docType || docType === 'workspace')) {
-          throw shellError(() =>
-            shellText('messages.invalidOrdinaryDocumentTypeForWorkspaceNodeParameter', {
-              value1: id,
             }),
           );
         }
@@ -919,9 +920,8 @@ function normalizeSharedFileTreeManifest(
           {
             id,
             type: 'file',
-            fileType,
-            ...(docType ? { docType } : {}),
-            ...(fileType === 'api'
+            docType,
+            ...(docType === 'api'
               ? { apiTaskType: firstString(item, ['apiTaskType', 'taskType']) }
               : {}),
             name,
@@ -955,14 +955,14 @@ function normalizeSharedFileTreeManifest(
             }),
           );
         }
-        const fileType = firstString(item, ['fileType']);
+        const docType = firstString(item, ['docType']);
         const remoteId = firstString(item, ['remoteId']);
         const deletedBy = firstString(item, ['deletedBy']);
         return [
           {
             id,
             ...(remoteId ? { remoteId } : {}),
-            ...(isWorkspaceSyncedFileType(fileType) ? { fileType } : {}),
+            ...(isWorkspaceSyncedDocType(docType) ? { docType } : {}),
             deletedAt,
             ...(deletedBy ? { deletedBy } : {}),
           },
@@ -1071,7 +1071,7 @@ function buildSharedFileTreeManifestPathMap(
       }
       parentPath = resolvePath(parent);
     }
-    const extension = node.type === 'file' ? FILE_TYPE_EXTENSIONS[node.fileType] : '';
+    const extension = node.type === 'file' ? DOC_TYPE_EXTENSIONS[node.docType] : '';
     const path = `${parentPath}/${node.name}${extension}`;
     pathById.set(node.id, path);
     resolving.delete(node.id);
@@ -1124,9 +1124,9 @@ function sharedManifestNodeToDiffItem(
     reason,
     ...(node.type === 'file'
       ? {
-          fileType: node.fileType,
+          docType: node.docType,
           ...(node.docType ? { docType: node.docType } : {}),
-          ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+          ...(node.docType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
         }
       : {}),
     parentId: node.parentId,
@@ -1136,11 +1136,11 @@ function sharedManifestNodeToDiffItem(
 function sharedTombstoneToDiffItem(tombstone: SharedFileTreeTombstone): SharedFileTreeDiffItem {
   return {
     id: tombstone.id,
-    name: tombstone.fileType ? `${tombstone.fileType}:${tombstone.id}` : tombstone.id,
+    name: tombstone.docType ? `${tombstone.docType}:${tombstone.id}` : tombstone.id,
     type: 'unknown',
     source: 'manifest',
     reason: 'manifestTombstone',
-    ...(tombstone.fileType ? { fileType: tombstone.fileType } : {}),
+    ...(tombstone.docType ? { docType: tombstone.docType } : {}),
     detail: tombstone.deletedAt,
   };
 }
@@ -1155,7 +1155,6 @@ function localSharedNodeToDiffItem(
     type: node.type === 'directory' ? 'directory' : 'file',
     source: reason === 'metadataDifferent' ? 'both' : 'local',
     reason,
-    ...(node.type === 'file' && node.fileType ? { fileType: node.fileType } : {}),
     ...(node.type === 'file' && node.docType ? { docType: node.docType } : {}),
     parentId: node.parentId,
     ...(detail ? { detail } : {}),
@@ -1175,15 +1174,6 @@ function getSharedFileTreeMetadataDifferenceDetail(
   if ((localNode.parentId ?? null) !== manifestNode.parentId) {
     details.push(
       `父级: VFS ${localNode.parentId ?? 'root'} / Manifest ${manifestNode.parentId ?? 'root'}`,
-    );
-  }
-  if (
-    localNode.type === 'file' &&
-    manifestNode.type === 'file' &&
-    localNode.fileType !== manifestNode.fileType
-  ) {
-    details.push(
-      `文件类型: VFS ${localNode.fileType ?? 'unknown'} / Manifest ${manifestNode.fileType}`,
     );
   }
   if (
@@ -1257,7 +1247,7 @@ function buildRecycleFile(
   config: {
     idKey: string;
     nameKey: string;
-    fileType: RecycleFileMetadata['fileType'];
+    docType: RecycleFileMetadata['docType'];
     extension: string;
   },
 ): RecycleFileMetadata | undefined {
@@ -1272,7 +1262,7 @@ function buildRecycleFile(
   return {
     id,
     name,
-    fileType: config.fileType,
+    docType: config.docType,
     path: `/回收站/${name}.${config.extension}`,
     ...(moduleId ? { moduleId } : {}),
     ...(createdAt !== undefined ? { createdAt } : {}),
@@ -1285,7 +1275,7 @@ function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
   if (isRecord(content) && content.type === 'database-er-module-table-design') return node.name;
   if (
-    node.fileType === 'db' &&
+    node.docType === 'tableDesign' &&
     isRecord(content) &&
     typeof content.name === 'string' &&
     content.name.trim()
@@ -1293,7 +1283,7 @@ function getNodeName(node: FSNodeMetadata, content: FileContent): string {
     return content.name.trim();
   }
   if (
-    node.fileType === 'db' &&
+    node.docType === 'tableDesign' &&
     isRecord(content) &&
     typeof content.resourceName === 'string' &&
     content.resourceName.trim()
@@ -1307,7 +1297,9 @@ async function decorateDbNodeDisplayName(
   _baseVfs: VirtualFileSystemAdapter,
   node: FSNodeMetadata,
 ): Promise<FSNodeMetadata> {
-  return node.fileType === 'db' && node.displayName ? { ...node, name: node.displayName } : node;
+  return node.docType === 'tableDesign' && node.displayName
+    ? { ...node, name: node.displayName }
+    : node;
 }
 export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private readonly debugId = ++syncedVfsAdapterDebugSeq;
@@ -1477,7 +1469,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         !recoveryFileIds.has(node.id) &&
         (includeHiddenNodes ||
           node.type !== 'file' ||
-          node.fileType !== 'db' ||
+          node.docType !== 'tableDesign' ||
           !isLocodeDatabaseSnapshotFileName(node.name)),
     );
     const dbDecoratedNodes = await Promise.all(
@@ -1817,7 +1809,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                 {
                   projectId,
                   fileId: node.id,
-                  fileType: node.fileType!,
+                  docType: node.docType!,
                   remoteId: node.remoteId,
                   remoteExists: true,
                   syncStatus: 'synced',
@@ -1988,7 +1980,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             await this.syncPersistence!.putFileSyncState(projectId, {
               ...(currentState ?? {}),
               fileId,
-              fileType: node.fileType,
+              docType: node.docType,
               remoteId: link.remoteId,
               status: 'recovery',
               localRevision: currentState?.localRevision ?? 0,
@@ -2020,12 +2012,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         type: node.type,
         ...(node.type === 'file'
           ? {
-              fileType: node.fileType,
+              docType: node.docType,
               ...(node.docType ? { docType: node.docType } : {}),
               ...(typeof node.remoteModuleId === 'string'
                 ? { remoteModuleId: node.remoteModuleId }
                 : {}),
-              ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+              ...(node.docType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
             }
           : {}),
         parentId: node.parentId,
@@ -2038,7 +2030,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       const state: WorkspaceFileSyncState = {
         fileId: node.id,
-        ...(node.type === 'file' ? { fileType: node.fileType, remoteId: node.remoteId } : {}),
+        ...(node.type === 'file' ? { docType: node.docType, remoteId: node.remoteId } : {}),
         status: 'clean',
         localRevision: 0,
         ...(remoteNodeRevision ? { remoteNodeRevision } : {}),
@@ -2106,7 +2098,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         {
           projectId,
           fileId: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: node.remoteId,
           syncStatus: localPending ? 'pending' : 'synced',
           visibility:
@@ -2202,14 +2194,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       outbox.rejectGeneration('PROJECT_GENERATION_CHANGED');
     const acknowledgedBases: Record<string, FileContent> = {};
     for (const operation of command.operations) {
-      if (operation.kind !== 'upsert' || !operation.draft || !operation.fileType) continue;
+      if (operation.kind !== 'upsert' || !operation.draft || !operation.docType) continue;
       const localNode = await this.baseVfs.getNode(projectId, operation.nodeId);
-      if (localNode?.type !== 'file' || !isWorkspaceSyncedFileType(localNode.fileType)) continue;
+      if (localNode?.type !== 'file' || !isWorkspaceSyncedDocType(localNode.docType)) continue;
       const decoded = this.decodeSharedFileContent(
         {
           ...localNode,
           type: 'file',
-          fileType: localNode.fileType,
+          docType: localNode.docType,
           remoteId: operation.remoteId ?? localNode.id,
         },
         {
@@ -2283,10 +2275,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       if (!persistence.acknowledgeWorkspaceCommit)
         await persistence.putFileSyncState(projectId, nextState);
-      if (node?.type === 'file' && isWorkspaceSyncedFileType(node.fileType)) {
+      if (node?.type === 'file' && isWorkspaceSyncedDocType(node.docType)) {
         const operation = command.operations.find((item) => item.nodeId === fileId);
         const reactProject =
-          node.fileType === REACT_PAGE_FILE_TYPE
+          node.docType === REACT_PAGE_DOC_TYPE
             ? extractReactPageProjectFromDraft(operation?.draft ?? {})
             : undefined;
         const content = reactProject
@@ -2303,7 +2295,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ...existingLink,
           projectId,
           fileId,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId:
             responseNode?.remoteId ??
             node.remoteId ??
@@ -2409,7 +2401,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.syncPersistence!.listFileSyncStates(projectId),
     ]);
     const stateById = new Map(states.map((state) => [state.fileId, state]));
-    const allowedTypes = query.fileTypes ? new Set(query.fileTypes) : undefined;
+    const allowedTypes = query.docTypes ? new Set(query.docTypes) : undefined;
     const allowedIds = new Set(query.fileIds);
     const missing = snapshot.nodes
       .flatMap((node) => {
@@ -2418,8 +2410,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           node.type !== 'file' ||
           !allowedIds.has(node.id) ||
           Object.prototype.hasOwnProperty.call(query.workingContents ?? {}, node.id) ||
-          !isWorkspaceSyncedFileType(node.fileType) ||
-          (allowedTypes && !allowedTypes.has(node.fileType)) ||
+          !isWorkspaceSyncedDocType(node.docType) ||
+          (allowedTypes && !allowedTypes.has(node.docType)) ||
           state?.status !== 'metadata-only' ||
           !state.remoteId
         ) {
@@ -2437,7 +2429,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const response = await this.workspaceSyncClient.getContents(
         batch.map(({ node, state }) => ({
           remoteId: state.remoteId!,
-          fileType: node.fileType as WorkspaceSyncedFileType,
+          docType: node.docType as WorkspaceSyncedDocType,
           ...(state.remoteContentRevision ? { contentRevision: state.remoteContentRevision } : {}),
         })),
         signal,
@@ -2451,7 +2443,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const sharedNode: SharedFileTreeFileNode = {
           id: node.id,
           type: 'file',
-          fileType: node.fileType as WorkspaceSyncedFileType,
+          docType: node.docType as WorkspaceSyncedDocType,
           name: node.name,
           parentId: node.parentId,
           ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
@@ -2521,16 +2513,37 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const linkById = new Map(links.map((link) => [link.fileId, link]));
     const issues: WorkspaceSyncFileIssue[] = [];
     for (const node of nodes) {
-      if (
-        coveredFileIds.has(node.id) ||
-        isLocalOnlyNode(node) ||
-        (node.type === 'file' &&
-          !isWorkspaceSyncedFileType(node.fileType) &&
-          node.fileType !== REACT_PAGE_MODULE_FILE_TYPE)
-      )
-        continue;
+      if (isLocalOnlyNode(node)) continue;
       const state = stateById.get(node.id);
       const link = linkById.get(node.id);
+      if (node.type === 'file' && !isDocType(node.docType)) {
+        issues.push({
+          fileId: node.id,
+          fileName: node.displayName || node.name,
+          code: 'WORKSPACE_FILE_RECOVERY_REQUIRED',
+          get message() {
+            return shellText('messages.localDocumentTypeMetadataDamaged', {
+              value1: node.displayName || node.name,
+            });
+          },
+          localContentAvailable:
+            node.contentCached ??
+            (await this.readRecoveryLocalContent(projectId, node.id)) !== undefined,
+          remoteIdentityKnown: Boolean(
+            state?.remoteId ||
+            node.remoteId ||
+            (link?.syncStatus === 'synced' ? link.remoteId : undefined),
+          ),
+        });
+        continue;
+      }
+      if (
+        coveredFileIds.has(node.id) ||
+        (node.type === 'file' &&
+          !isWorkspaceSyncedDocType(node.docType) &&
+          node.docType !== REACT_PAGE_MODULE_DOC_TYPE)
+      )
+        continue;
       // A legacy mirror is never evidence of a newer edit than the durable state.
       const status =
         state?.status ??
@@ -2848,7 +2861,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const files: FSNodeMetadata[] = [];
     const visit = (nodes: typeof tree) => {
       for (const node of nodes) {
-        if (node.type === 'file' && node.fileType === 'db') files.push(node);
+        if (node.type === 'file' && node.docType === 'tableDesign') files.push(node);
         if ('children' in node && Array.isArray(node.children)) visit(node.children);
       }
     };
@@ -3503,7 +3516,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const node of localSnapshot.nodes) {
       const state = stateById.get(node.id);
       if (!state) continue;
-      if (node.type === 'file' && (!isWorkspaceSyncedFileType(node.fileType) || !state.remoteId))
+      if (node.type === 'file' && (!isWorkspaceSyncedDocType(node.docType) || !state.remoteId))
         continue;
       rawNodeById.set(
         node.id,
@@ -3529,7 +3542,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (!hasOntologyModuleMetadata([node])) return false;
         const previous = rawNodeById.get(node.id);
         const missingApiType =
-          node.fileType === 'api' && !firstString(node, ['apiTaskType', 'taskType']);
+          node.docType === 'api' && !firstString(node, ['apiTaskType', 'taskType']);
         if (missingApiType && (!previous || previous.contentRevision !== node.contentRevision)) {
           // The caller coalesces this delta into one metadata snapshot. Never read
           // API bodies to decorate the tree, or reuse a method from another revision.
@@ -3573,7 +3586,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           changedIds.has(node.id) &&
           links.some(
             (link) =>
-              link.fileType === node.fileType &&
+              link.docType === node.docType &&
               link.remoteId === node.remoteId &&
               (link.fileId !== node.id ||
                 (link.visibility === 'recovery' && link.orphanReason === 'manifest_external')),
@@ -3600,12 +3613,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             type: node.type,
             ...(node.type === 'file'
               ? {
-                  fileType: node.fileType,
+                  docType: node.docType,
                   ...(node.docType ? { docType: node.docType } : {}),
                   ...(typeof node.remoteModuleId === 'string'
                     ? { remoteModuleId: node.remoteModuleId }
                     : {}),
-                  ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+                  ...(node.docType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
                 }
               : {}),
             parentId: node.parentId,
@@ -3618,7 +3631,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           },
           state: {
             fileId: node.id,
-            ...(node.type === 'file' ? { fileType: node.fileType, remoteId: node.remoteId } : {}),
+            ...(node.type === 'file' ? { docType: node.docType, remoteId: node.remoteId } : {}),
             status: 'clean',
             localRevision: 0,
             ...(raw.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
@@ -3657,7 +3670,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         {
           projectId,
           fileId: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: node.remoteId,
           syncStatus: localPending ? 'pending' : 'synced',
           visibility: existing?.visibility === 'recovery' ? 'recovery' : 'workspace',
@@ -3751,13 +3764,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         !link ||
         canonical?.type !== 'file' ||
         canonical.id === conflict.fileId ||
-        canonical.fileType !== localNode.fileType ||
-        canonical.fileType !== link.fileType ||
+        canonical.docType !== localNode.docType ||
+        canonical.docType !== link.docType ||
         canonical.remoteId !== link.remoteId ||
         manifest.nodes.filter(
           (node) =>
             node.type === 'file' &&
-            node.fileType === canonical.fileType &&
+            node.docType === canonical.docType &&
             node.remoteId === canonical.remoteId,
         ).length !== 1 ||
         hasSharedTombstone(manifest, { id: canonical.id, remoteId: canonical.remoteId }) ||
@@ -3777,7 +3790,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         fileId: conflict.fileId,
         remoteFileId: canonical.id,
         remoteId: canonical.remoteId,
-        fileType: canonical.fileType,
+        docType: canonical.docType,
         ...(state ? { expectedLocalRevision: state.localRevision } : {}),
         ...(canonicalState?.remoteNodeRevision
           ? { expectedCanonicalNodeRevision: canonicalState.remoteNodeRevision }
@@ -3821,7 +3834,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const byId = new Map(nodes.map((node) => [node.id, node]));
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const owners = nodes.filter(
-      (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
+      (node) => node.type === 'file' && node.docType === REACT_PAGE_DOC_TYPE,
     );
     const bundles = new Map(
       owners.map((owner) => [owner.id, getReactPageRecoveryNodes(nodes, owner)]),
@@ -4016,7 +4029,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const node = snapshot.fileTree.nodes.find((node) => node.id === id);
       if (
         node?.type === 'file' &&
-        isWorkspaceSyncedFileType(node.fileType) &&
+        isWorkspaceSyncedDocType(node.docType) &&
         node.remoteId &&
         node.nodeRevision &&
         node.contentRevision
@@ -4035,14 +4048,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const response = await this.workspaceSyncClient.getContents(
           batch.map((node) => ({
             remoteId: node.remoteId!,
-            fileType: node.fileType!,
+            docType: node.docType!,
             contentRevision: node.contentRevision,
           })),
           signal,
         );
         for (const node of batch) {
           const item = response.items.find(
-            (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
+            (item) => item.remoteId === node.remoteId && item.docType === node.docType,
           );
           if (
             response.applicationId !== this.options.applicationId ||
@@ -4062,14 +4075,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               {
                 ...node,
                 type: 'file',
-                fileType: node.fileType as SharedFileTreeFileNode['fileType'],
+                docType: node.docType as SharedFileTreeFileNode['docType'],
                 remoteId: node.remoteId!,
                 createdAt: Number(node.createdAt) || 0,
                 updatedAt: Number(node.updatedAt) || 0,
               },
               item.draft,
             );
-            if (!loaded || (node.fileType === REACT_PAGE_FILE_TYPE && !loaded.reactPageProject))
+            if (!loaded || (node.docType === REACT_PAGE_DOC_TYPE && !loaded.reactPageProject))
               throw shellError(() => shellText('messages.unableToLoadRemoteContent') + node.name);
             results.set(node.id, {
               content: (loaded.reactPageProject ?? loaded.content) as FileContent,
@@ -4109,7 +4122,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nodes = localNodes ?? (await this.baseVfs.listTree(projectId));
     const derivedIds = new Set(
       nodes.flatMap((owner) =>
-        owner.fileType === REACT_PAGE_FILE_TYPE && fileIds.includes(owner.id)
+        owner.docType === REACT_PAGE_DOC_TYPE && fileIds.includes(owner.id)
           ? getReactPageRecoveryNodes(nodes, owner)
               .filter((node) => node.id !== owner.id)
               .map((node) => node.id)
@@ -4130,13 +4143,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         this.syncPersistence.getFileSyncState(projectId, id),
         this.loadDraftLink(projectId, id),
       ]);
-      const fileType = node?.fileType ?? state?.fileType ?? link?.fileType;
-      const fileTypes = new Set([node?.fileType, state?.fileType, link?.fileType].filter(Boolean));
+      const docType = node?.docType ?? state?.docType ?? link?.docType;
+      const docTypes = new Set([node?.docType, state?.docType, link?.docType].filter(Boolean));
       const identities = new Set([node?.remoteId, state?.remoteId, link?.remoteId].filter(Boolean));
       if (
         node?.type === 'directory' ||
-        !isWorkspaceSyncedFileType(fileType) ||
-        fileTypes.size !== 1 ||
+        !isWorkspaceSyncedDocType(docType) ||
+        docTypes.size !== 1 ||
         identities.size !== 1
       )
         return {
@@ -4150,7 +4163,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const remoteId = [...identities][0];
       if (
         snapshot.fileTree.nodes.some(
-          (item) => item.fileType === fileType && item.remoteId === remoteId,
+          (item) => item.docType === docType && item.remoteId === remoteId,
         )
       )
         return {
@@ -4387,12 +4400,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
                     ...(node.type === 'file'
                       ? {
-                          fileType: node.fileType,
+                          docType: node.docType,
                           remoteId: node.remoteId,
                           contentCached: false,
                           ...(node.docType ? { docType: node.docType } : {}),
                           ...(node.remoteModuleId ? { remoteModuleId: node.remoteModuleId } : {}),
-                          ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+                          ...(node.docType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
                         }
                       : {}),
                     ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
@@ -4404,7 +4417,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     updatedAt: Date.now(),
                     status: node.type === 'file' ? 'metadata-only' : 'clean',
                     ...(node.type === 'file'
-                      ? { fileType: node.fileType, remoteId: node.remoteId }
+                      ? { docType: node.docType, remoteId: node.remoteId }
                       : {}),
                     ...(raw?.nodeRevision ? { remoteNodeRevision: raw.nodeRevision } : {}),
                     ...(raw?.contentRevision ? { remoteContentRevision: raw.contentRevision } : {}),
@@ -4415,7 +4428,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                 const requested = new Set(options.fileIds ?? []);
                 const ontologySelections = new Map<string, { fileId: string; path: string }>();
                 const owners = local.nodes.filter(
-                  (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
+                  (node) => node.type === 'file' && node.docType === REACT_PAGE_DOC_TYPE,
                 );
                 for (const owner of owners) {
                   if (
@@ -4441,12 +4454,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                   if (
                     !original ||
                     original.type !== 'file' ||
-                    !isWorkspaceSyncedFileType(original.fileType) ||
+                    !isWorkspaceSyncedDocType(original.docType) ||
                     content === undefined
                   )
                     throw createLocalContentMissingError(fileId);
                   const ontologyScope =
-                    original.fileType === 'ontology' || original.docType === 'ontology'
+                    original.docType === 'ontology'
                       ? await this.checkOntologyBackupRestore(
                           projectId,
                           { fileId, node: original },
@@ -4486,17 +4499,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     id,
                     name,
                     type: 'file',
-                    fileType: original.fileType,
+                    docType: original.docType,
                     ...(original.docType ? { docType: original.docType } : {}),
                     ...(ontologyScope ? { remoteModuleId: ontologyScope.moduleId } : {}),
                     parentId: null,
-                    path: '/' + name + (FILE_TYPE_EXTENSIONS[original.fileType] ?? ''),
+                    path: '/' + name + (DOC_TYPE_EXTENSIONS[original.docType] ?? ''),
                     createdAt: now,
                     updatedAt: now,
                     contentCached: true,
                   };
                   const entries =
-                    original.fileType === REACT_PAGE_FILE_TYPE
+                    original.docType === REACT_PAGE_DOC_TYPE
                       ? buildReactPageRecoveryPlan({
                           nodes: files.map((file) => file.node!),
                           owner: copy,
@@ -4518,7 +4531,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                         : {
                             state: {
                               fileId: id,
-                              fileType: original.fileType,
+                              docType: original.docType,
                               // Only the owner queues a new draft; sidecars remain derived local files.
                               status: 'local-only' as const,
                               localRevision: 1,
@@ -4598,10 +4611,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const selected = backup && readWorkspaceRecoveryBackupVersion(backup, fileId, version);
     const file = selected?.file;
     const content = selected?.content;
-    if (content === undefined || !file?.node?.fileType)
+    if (content === undefined || !file?.node?.docType)
       throw shellError(() => shellText('messages.theBackupHasNoRecoverableFileContent'));
     const ontologyScope =
-      file.node.fileType === 'ontology' || file.node.docType === 'ontology'
+      file.node.docType === 'ontology'
         ? await this.checkOntologyBackupRestore(projectId, file, content)
         : undefined;
     const nodes = await this.baseVfs.listTree(projectId);
@@ -4623,7 +4636,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       id,
       name,
       type: 'file',
-      fileType: file.node.fileType,
+      docType: file.node.docType,
       ...(file.node.docType ? { docType: file.node.docType } : {}),
       ...(ontologyScope ? { remoteModuleId: ontologyScope.moduleId } : {}),
       parentId,
@@ -4631,12 +4644,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         (parentId ? (nodes.find((node) => node.id === parentId)?.path ?? '') : '') +
         '/' +
         name +
-        (FILE_TYPE_EXTENSIONS[file.node.fileType] ?? ''),
+        (DOC_TYPE_EXTENSIONS[file.node.docType] ?? ''),
       createdAt: now,
       updatedAt: now,
     };
     const project =
-      node.fileType === REACT_PAGE_FILE_TYPE &&
+      node.docType === REACT_PAGE_DOC_TYPE &&
       isRecord(content) &&
       typeof content.source === 'string' &&
       typeof content.entry === 'string' &&
@@ -4696,7 +4709,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ? {
               state: {
                 fileId: id,
-                ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
+                ...(entry.node.docType ? { docType: entry.node.docType } : {}),
                 remoteId: operation.remoteId,
                 status: 'pending' as const,
                 localRevision: 1,
@@ -4781,7 +4794,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const originals = remote.fileTree.nodes.filter(
       (item) =>
         item.type === 'file' &&
-        (item.fileType === 'ontology' || item.docType === 'ontology') &&
+        item.docType === 'ontology' &&
         (item.id === file.fileId || item.remoteId === originalId),
     );
     const nativeModules = new Set(
@@ -4891,7 +4904,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const candidates = manifest.nodes.filter(
             (node) =>
               node.type === 'file' &&
-              node.fileType !== REACT_PAGE_FILE_TYPE &&
+              node.docType !== REACT_PAGE_DOC_TYPE &&
               (!scopedLocalIds || scopedLocalIds.has(node.id)) &&
               localById.has(node.id) &&
               (stateById.get(node.id)?.status !== 'clean' ||
@@ -4908,14 +4921,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             const response = await this.workspaceSyncClient.getContents(
               batch.map((node) => ({
                 remoteId: node.remoteId,
-                fileType: node.fileType,
+                docType: node.docType,
                 contentRevision: raw.get(node.id)?.contentRevision,
               })),
               request.signal,
             );
             for (const node of batch) {
               const item = response.items.find(
-                (item) => item.remoteId === node.remoteId && item.fileType === node.fileType,
+                (item) => item.remoteId === node.remoteId && item.docType === node.docType,
               );
               if (
                 item?.status !== 'ok' ||
@@ -4929,10 +4942,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               const decoded = this.decodeSharedFileContent(node, item.draft);
               if (content === undefined || !decoded) continue;
               let equal =
-                node.fileType === 'api'
+                node.docType === 'api'
                   ? equivalentGatewayDocuments(content, decoded.content)
                   : equivalentJson(content, decoded.content);
-              if (!equal && node.fileType === 'api') {
+              if (!equal && node.docType === 'api') {
                 // Compare all fields this adapter writes, using the established codec.
                 // Keep the original local representation, including editor-only data.
                 const operation = await this.buildWorkspaceUpsertOperation(
@@ -4942,7 +4955,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                   {
                     projectId,
                     fileId: node.id,
-                    fileType: node.fileType,
+                    docType: node.docType,
                     remoteId: node.remoteId,
                     remoteExists: true,
                     syncStatus: 'synced',
@@ -5073,7 +5086,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               state: {
                 fileId: targetId,
                 ...(target.type === 'file'
-                  ? { fileType: target.fileType, remoteId: target.remoteId }
+                  ? { docType: target.docType, remoteId: target.remoteId }
                   : {}),
                 status: 'clean',
                 localRevision:
@@ -5156,11 +5169,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           for (const file of files) {
             if (file.remove)
               await this.removeDraftLink(projectId, file.fileId).catch(() => undefined);
-            else if (file.node?.type === 'file' && isWorkspaceSyncedFileType(file.node.fileType))
+            else if (file.node?.type === 'file' && isWorkspaceSyncedDocType(file.node.docType))
               await this.saveDraftLink({
                 projectId,
                 fileId: file.fileId,
-                fileType: file.node.fileType,
+                docType: file.node.docType,
                 remoteId: file.node.remoteId ?? file.fileId,
                 remoteExists: true,
                 syncStatus: 'synced',
@@ -5318,7 +5331,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (resolution === 'accept-remote') {
           const derivedIds = new Set(
             treeNodes.flatMap((owner) =>
-              owner.fileType === REACT_PAGE_FILE_TYPE && preview.affectedFileIds.includes(owner.id)
+              owner.docType === REACT_PAGE_DOC_TYPE && preview.affectedFileIds.includes(owner.id)
                 ? getReactPageRecoveryNodes(treeNodes, owner)
                     .filter((node) => node.id !== owner.id)
                     .map((node) => node.id)
@@ -5357,7 +5370,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const remoteNode = manifestNodes.get(id);
           if (
             remoteNode?.type === 'file' &&
-            remoteNode.fileType === REACT_PAGE_FILE_TYPE &&
+            remoteNode.docType === REACT_PAGE_DOC_TYPE &&
             typeof result.content === 'object'
           ) {
             const project = result.content as unknown as ReactPageRecoveryProject;
@@ -5413,7 +5426,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           });
         }
         const reactOwners = [...localNodes.values()].filter(
-          (node) => node.type === 'file' && node.fileType === REACT_PAGE_FILE_TYPE,
+          (node) => node.type === 'file' && node.docType === REACT_PAGE_DOC_TYPE,
         );
         const localReactProjects = new Map<string, ReactPageRecoveryProject>();
         const reactSidecarIds = new Set<string>();
@@ -5454,15 +5467,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (
             canonical?.type !== 'file' ||
             local?.type !== 'file' ||
-            canonical.fileType !== local.fileType ||
-            (state?.fileType !== undefined && canonical.fileType !== state.fileType) ||
+            canonical.docType !== local.docType ||
+            (state?.docType !== undefined && canonical.docType !== state.docType) ||
             (link !== undefined &&
-              (canonical.fileType !== link.fileType || canonical.remoteId !== link.remoteId)) ||
+              (canonical.docType !== link.docType || canonical.remoteId !== link.remoteId)) ||
             canonical.remoteId !== state?.remoteId ||
             manifest.nodes.filter(
               (node) =>
                 node.type === 'file' &&
-                node.fileType === canonical.fileType &&
+                node.docType === canonical.docType &&
                 node.remoteId === canonical.remoteId,
             ).length !== 1
           )
@@ -5481,7 +5494,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             fileId: alias.fileId,
             remoteFileId: canonical.id,
             remoteId: canonical.remoteId,
-            fileType: canonical.fileType,
+            docType: canonical.docType,
             archivedAt: Date.now(),
           });
         }
@@ -5490,7 +5503,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (aliasById.has(id)) {
             files.push({ fileId: id, remove: true });
             const owner = localNodes.get(id);
-            if (owner?.fileType === REACT_PAGE_FILE_TYPE)
+            if (owner?.docType === REACT_PAGE_DOC_TYPE)
               for (const nodeId of buildReactPageRecoveryPlan({
                 nodes: treeNodes,
                 owner,
@@ -5523,7 +5536,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (acceptRemote) {
             if (!remoteMetadata) {
               files.push({ fileId: id, remove: true });
-              if (local?.fileType === REACT_PAGE_FILE_TYPE)
+              if (local?.docType === REACT_PAGE_DOC_TYPE)
                 for (const nodeId of buildReactPageRecoveryPlan({
                   nodes: treeNodes,
                   owner: local,
@@ -5539,7 +5552,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               state: {
                 fileId: id,
                 ...(remote?.type === 'file'
-                  ? { fileType: remote.fileType, remoteId: remote.remoteId }
+                  ? { docType: remote.docType, remoteId: remote.remoteId }
                   : {}),
                 status: 'clean',
                 localRevision: (currentState?.localRevision ?? 0) + 1,
@@ -5589,7 +5602,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           const knownRemoteDeleted =
             !raw &&
             local.type === 'file' &&
-            isWorkspaceSyncedFileType(local.fileType) &&
+            isWorkspaceSyncedDocType(local.docType) &&
             Boolean(
               currentState?.remoteNodeRevision ||
               currentState?.remoteContentRevision ||
@@ -5612,7 +5625,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                 (parentId ? (paths.get(parentId) ?? '') : '') +
                 '/' +
                 name +
-                (FILE_TYPE_EXTENSIONS[local.fileType!] ?? ''),
+                (DOC_TYPE_EXTENSIONS[local.docType!] ?? ''),
               remoteId: undefined,
               remoteNodeRevision: undefined,
               remoteContentRevision: undefined,
@@ -5635,8 +5648,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             renamedConflictPath = true;
             // A historical observation is not a new collision. Only a still-occupied
             // path needs a distinct name; retrying recovery must not grow suffix chains.
-            const suffix =
-              local.type === 'file' ? (FILE_TYPE_EXTENSIONS[local.fileType!] ?? '') : '';
+            const suffix = local.type === 'file' ? (DOC_TYPE_EXTENSIONS[local.docType!] ?? '') : '';
             const parentPath = local.path.slice(0, local.path.lastIndexOf('/') + 1);
             const occupiedPaths = new Set(
               [
@@ -5677,7 +5689,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             remoteContentRevision: raw?.contentRevision,
             updatedAt: Date.now(),
           };
-          if (node.type === 'file' && isWorkspaceSyncedFileType(node.fileType)) {
+          if (node.type === 'file' && isWorkspaceSyncedDocType(node.docType)) {
             if (content === undefined) throw createLocalContentMissingError(id);
             const link = knownRemoteDeleted ? undefined : await this.loadDraftLink(projectId, id);
             const operation = await this.buildWorkspaceUpsertOperation(
@@ -5692,7 +5704,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               expectedNodeRevision: raw?.nodeRevision,
               expectedContentRevision: raw?.contentRevision,
             });
-            state.fileType = node.fileType;
+            state.docType = node.docType;
             state.remoteId = operation.remoteId;
             const project = localReactProjects.get(id);
             if (project) reactBundleMutations.push({ owner: node, previousOwner: local, project });
@@ -5734,7 +5746,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               ...(entry.content !== undefined ? { content: entry.content } : {}),
               state: {
                 fileId: entry.node.id,
-                ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
+                ...(entry.node.docType ? { docType: entry.node.docType } : {}),
                 localRevision: revision,
                 status: acceptRemote ? 'clean' : 'pending',
                 updatedAt: Date.now(),
@@ -5818,14 +5830,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           }
           if (
             file.node?.type !== 'file' ||
-            !isWorkspaceSyncedFileType(file.node.fileType) ||
+            !isWorkspaceSyncedDocType(file.node.docType) ||
             !file.state
           )
             continue;
           await this.saveDraftLink({
             projectId,
             fileId: file.fileId,
-            fileType: file.node.fileType,
+            docType: file.node.docType,
             remoteId: file.state.remoteId ?? file.fileId,
             remoteExists: remoteNodes.has(file.fileId),
             syncStatus: acceptRemote ? 'synced' : 'pending',
@@ -5920,12 +5932,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     nodes: FSNodeMetadata[],
     linkByFileId: ReadonlyMap<string, LocodeDraftLinkMetadata>,
   ): Promise<FSNodeMetadata[]> {
-    const apiNodes = nodes.filter((node) => node.type === 'file' && node.fileType === 'api');
+    const apiNodes = nodes.filter((node) => node.type === 'file' && node.docType === 'api');
     if (apiNodes.length === 0) {
       return nodes;
     }
     return nodes.map((node): FSNodeMetadata => {
-      if (node.type !== 'file' || node.fileType !== 'api') {
+      if (node.type !== 'file' || node.docType !== 'api') {
         return node;
       }
       const link = linkByFileId.get(node.id);
@@ -5950,6 +5962,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             !previous ||
             previous.updatedAt !== node.updatedAt ||
             previous.path !== node.path ||
+            previous.docType !== node.docType ||
             previous.remoteNodeRevision !== node.remoteNodeRevision ||
             previous.remoteContentRevision !== node.remoteContentRevision ||
             previous.contentCached !== node.contentCached
@@ -5982,7 +5995,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         await this.flushPendingChanges(projectId);
       }
       if (mode === 'pullManifest' || mode === 'merge') {
-        await this.requestRemotePull(projectId);
+        // An explicit directory refresh also repairs local metadata when the remote revision is unchanged.
+        await this.requestRemotePull(
+          projectId,
+          mode === 'pullManifest' ? { fresh: true, fullSnapshot: true } : undefined,
+        );
       }
       const after = await this.getSnapshot(projectId);
       const beforeById = new Map(before.nodes.map((node) => [node.id, node]));
@@ -5994,6 +6011,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             !previous ||
             previous.updatedAt !== node.updatedAt ||
             previous.path !== node.path ||
+            previous.docType !== node.docType ||
             previous.remoteNodeRevision !== node.remoteNodeRevision ||
             previous.remoteContentRevision !== node.remoteContentRevision ||
             previous.contentCached !== node.contentCached
@@ -6077,23 +6095,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     parentId: string | null,
     name: string,
-    fileType: FileType,
+    docType: DocType,
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
     return this.withPreparedWorkspaceWrite(projectId, () =>
-      this.createFileUnlocked(projectId, parentId, name, fileType, content, options),
+      this.createFileUnlocked(projectId, parentId, name, docType, content, options),
     );
   }
   private async createFileUnlocked(
     projectId: string,
     parentId: string | null,
     name: string,
-    fileType: FileType,
+    docType: DocType,
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
-    if (fileType === 'ontology') {
+    if (docType === 'ontology') {
       const model = isRecord(content) ? content : {};
       const scope = isRecord(model.scope) ? model.scope : {};
       let moduleId = scope.moduleId;
@@ -6118,7 +6136,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         'x-ontology-group': '',
       };
     }
-    if (fileType === 'flow') {
+    if (docType === 'flow') {
       const flow = assertWorkflowFlowSaveIntent(content);
       const attrs = flow.attrs as Record<string, unknown>;
       const id = options?.id ?? (flow.id as string);
@@ -6129,30 +6147,29 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       content = bindWorkflowFlowSaveIntent(flow, { id, moduleId });
       options = { ...options, id };
     }
-    if (fileType === 'api' && isGatewayDocument(content)) {
+    if (docType === 'api' && isGatewayDocument(content)) {
       const id =
         normalizeGatewayApiId(options?.id ?? content.id ?? '') || createWorkspaceArtifactId();
       content = { ...applyGatewayMetaToDocument(content), id };
       options = { ...options, id };
     }
-    const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
+    const node = await this.baseVfs.createFile(projectId, parentId, name, docType, content, {
       ...options,
-      ...(isDocumentFileType(fileType)
+      ...(isDocumentDocType(docType)
         ? {
             id: options?.id ?? createWorkspaceArtifactId(),
-            docType: options?.docType ?? documentTypeForFile(fileType),
           }
         : {}),
     });
     if (isLocalOnlyNode(node)) {
       return node;
     }
-    if (isWorkspaceSyncedFileType(fileType)) {
+    if (isWorkspaceSyncedDocType(docType)) {
       const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
         projectId,
         fileId: node.id,
-        fileType,
+        docType,
         remoteId: node.id,
         remoteExists: false,
         syncStatus: 'pending',
@@ -6162,7 +6179,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       {
         await this.syncPersistence.putFileSyncState(projectId, {
           fileId: node.id,
-          fileType,
+          docType,
           remoteId: node.id,
           status: 'local-only',
           localRevision: 1,
@@ -6265,7 +6282,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       !node ||
       node.type !== 'file' ||
       isLocalOnlyNode(node) ||
-      !isWorkspaceSyncedFileType(node.fileType) ||
+      !isWorkspaceSyncedDocType(node.docType) ||
       !state?.remoteId ||
       !canReadRemote
     ) {
@@ -6282,7 +6299,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       [
         {
           remoteId: state.remoteId,
-          fileType: node.fileType,
+          docType: node.docType,
           ...(state.remoteContentRevision ? { contentRevision: state.remoteContentRevision } : {}),
         },
       ],
@@ -6315,7 +6332,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const sharedNode: SharedFileTreeFileNode = {
       id: node.id,
       type: 'file',
-      fileType: node.fileType,
+      docType: node.docType,
       ...(node.docType ? { docType: node.docType } : {}),
       name: node.name,
       parentId: node.parentId,
@@ -6327,7 +6344,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const loaded = this.decodeSharedFileContent(sharedNode, item.draft);
     if (!loaded)
       throw shellError(() =>
-        shellText('messages.unsupportedRemoteFileTypeParameter', { value1: node.fileType }),
+        shellText('messages.unsupportedRemoteFileTypeParameter', { value1: node.docType }),
       );
     if (signal.aborted || this.disposed) {
       throw signal.reason ?? new DOMException('Workspace adapter disposed', 'AbortError');
@@ -6354,7 +6371,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.saveDraftLink({
       projectId,
       fileId,
-      fileType: loaded.fileType,
+      docType: loaded.docType,
       remoteId: state.remoteId,
       syncStatus: 'synced',
       visibility: 'workspace',
@@ -6395,7 +6412,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return content;
     } catch (localError) {
       const node = await this.baseVfs.getNode(projectId, fileId);
-      if (node?.fileType === 'react-page-module') {
+      if (node?.docType === 'react-page-module') {
         await this.repairCachedReactPageModules(projectId, fileId);
         return this.baseVfs.readFile(projectId, fileId);
       }
@@ -6434,14 +6451,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (
           !node ||
           node.type !== 'file' ||
-          !['api', 'page', 'mobile'].includes(node.fileType ?? '') ||
+          !['api', 'page', 'mobile'].includes(node.docType ?? '') ||
           !state?.remoteId ||
           !['clean', 'metadata-only'].includes(state.status) ||
           state.pendingChange ||
           state.remoteId !== initial.remoteId
         )
           throw shellError(() => shellText('messages.nativeReloadProtected', { reason: fileId }));
-        const fileType = node.fileType as 'api' | 'page' | 'mobile';
+        const docType = node.docType as 'api' | 'page' | 'mobile';
         const generation = (
           await this.ensureWorkspaceSyncOutbox(projectId)
         ).getEstablishedGeneration();
@@ -6459,7 +6476,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             !current ||
             current.type !== 'file' ||
             current.remoteId !== state.remoteId ||
-            current.fileType !== node.fileType ||
+            current.docType !== node.docType ||
             current.name !== node.name ||
             current.parentId !== node.parentId ||
             current.sortOrder !== node.sortOrder ||
@@ -6475,18 +6492,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const response = await this.workspaceSyncClient.getContents([
           {
             remoteId: state.remoteId,
-            fileType,
+            docType,
             contentRevision: remote!.contentRevision,
           },
         ]);
         const item = response.items[0];
-        const nativeIdField = node.fileType === 'api' ? 'optApiId' : 'pageId';
+        const nativeIdField = node.docType === 'api' ? 'optApiId' : 'pageId';
         if (
           response.applicationId !== this.options.applicationId ||
           response.items.length !== 1 ||
           item?.status !== 'ok' ||
           item.remoteId !== state.remoteId ||
-          item.fileType !== node.fileType ||
+          item.docType !== node.docType ||
           item.nodeId !== fileId ||
           item.nodeRevision !== remote!.nodeRevision ||
           item.contentRevision !== remote!.contentRevision ||
@@ -6499,7 +6516,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           {
             id: fileId,
             type: 'file',
-            fileType,
+            docType,
             name: node.name,
             parentId: node.parentId,
             remoteId: state.remoteId,
@@ -6516,7 +6533,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ...(link ?? {}),
           projectId,
           fileId,
-          fileType: loaded.fileType,
+          docType: loaded.docType,
           remoteId: state.remoteId,
           syncStatus: 'synced',
           visibility: 'workspace',
@@ -6593,7 +6610,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         new Error(result?.reason ?? shellText('messages.recoveryRemoteUnavailable')),
         { code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' },
       );
-    if (node?.fileType === REACT_PAGE_FILE_TYPE && !options?.includeProject)
+    if (node?.docType === REACT_PAGE_DOC_TYPE && !options?.includeProject)
       return (result.content as unknown as ReactPageRecoveryProject).source;
     return result.content;
   }
@@ -6610,7 +6627,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         return versioned;
       } catch (localError) {
         const node = await this.baseVfs.getNode(projectId, fileId);
-        if (node?.fileType === 'react-page-module') {
+        if (node?.docType === 'react-page-module') {
           await this.repairCachedReactPageModules(projectId, fileId);
           return this.baseVfs.readFileVersioned(projectId, fileId);
         }
@@ -6676,14 +6693,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         shellText('messages.theResourceIsMissingOrRecycledAndCannotBeSavedLocalContent'),
       );
     const node = await this.baseVfs.getNode(projectId, fileId);
-    if (node?.type === 'file' && node.fileType === 'api' && isGatewayDocument(content)) {
+    if (node?.type === 'file' && node.docType === 'api' && isGatewayDocument(content)) {
       content = { ...applyGatewayMetaToDocument(content), id: node.remoteId ?? node.id };
     }
     await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
       node?.type === 'file' &&
       !isLocalOnlyNode(node) &&
-      (isWorkspaceSyncedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
+      (isWorkspaceSyncedDocType(node.docType) || node.docType === REACT_PAGE_MODULE_DOC_TYPE);
     const beforeWriteState = shouldTrackLocalRevision
       ? await this.syncPersistence.getFileSyncState(projectId, fileId)
       : undefined;
@@ -6703,7 +6720,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     if (!versionedWrite) return;
-    if (persistedNode?.type === 'file' && persistedNode.fileType === REACT_PAGE_MODULE_FILE_TYPE) {
+    if (persistedNode?.type === 'file' && persistedNode.docType === REACT_PAGE_MODULE_DOC_TYPE) {
       const owner = await this.findReactPageOwnerForModule(projectId, persistedNode);
       if (!owner) {
         return;
@@ -6764,13 +6781,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !persistedNode ||
       persistedNode.type !== 'file' ||
-      !isWorkspaceSyncedFileType(persistedNode.fileType)
+      !isWorkspaceSyncedDocType(persistedNode.docType)
     ) {
       return;
     }
     const existingLink = await this.loadDraftLink(projectId, fileId);
     const reactPageProject =
-      persistedNode.fileType === REACT_PAGE_FILE_TYPE
+      persistedNode.docType === REACT_PAGE_DOC_TYPE
         ? await this.collectReactPageProjectFiles(projectId, persistedNode, content)
         : undefined;
     const nextDigest =
@@ -6798,12 +6815,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(existingLink ?? {
           projectId,
           fileId,
-          fileType: persistedNode.fileType,
+          docType: persistedNode.docType,
           remoteId: persistedNode.id,
         }),
         projectId,
         fileId,
-        fileType: persistedNode.fileType,
+        docType: persistedNode.docType,
         remoteId:
           persistedNode.remoteId ??
           beforeWriteState?.remoteId ??
@@ -6904,7 +6921,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             (node) =>
               node &&
               !isLocalOnlyNode(node) &&
-              (node.type === 'directory' || isWorkspaceSyncedFileType(node.fileType)),
+              (node.type === 'directory' || isWorkspaceSyncedDocType(node.docType)),
           );
         },
       },
@@ -6968,7 +6985,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const requiresSharedManifest = affectedNodes.some(
       (node) =>
         !isLocalOnlyNode(node) &&
-        (node.type === 'directory' || isWorkspaceSyncedFileType(node.fileType)),
+        (node.type === 'directory' || isWorkspaceSyncedDocType(node.docType)),
     );
     this.debug('delete-batch:start', {
       batchId,
@@ -7017,8 +7034,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             node,
           ): node is FSNodeMetadata & {
             type: 'file';
-            fileType: WorkspaceSyncedFileType;
-          } => node.type === 'file' && isWorkspaceSyncedFileType(node.fileType),
+            docType: WorkspaceSyncedDocType;
+          } => node.type === 'file' && isWorkspaceSyncedDocType(node.docType),
         )
         .sort((left, right) => depthOf(right) - depthOf(left));
       for (const node of orderedFiles) {
@@ -7028,7 +7045,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           kind: 'delete',
           nodeId: node.id,
           remoteId: link?.remoteId ?? node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           ...(state?.remoteNodeRevision ? { expectedNodeRevision: state.remoteNodeRevision } : {}),
           ...(state?.remoteContentRevision
             ? { expectedContentRevision: state.remoteContentRevision }
@@ -7036,7 +7053,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           tombstone: {
             id: node.id,
             remoteId: link?.remoteId ?? node.id,
-            fileType: node.fileType,
+            docType: node.docType,
             deletedAt: now,
             ...(this.options.getUserCode?.() ? { deletedBy: this.options.getUserCode?.() } : {}),
           },
@@ -7202,7 +7219,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (
             node?.type === 'file' &&
             node.name !== newName &&
-            isWorkspaceSyncedFileType(node.fileType) &&
+            isWorkspaceSyncedDocType(node.docType) &&
             !isLocalOnlyNode(node)
           )
             await this.readFile(projectId, nodeId);
@@ -7218,7 +7235,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.assertMetadataAliasWritable(projectId, nodeId);
     const original = await this.baseVfs.getNode(projectId, nodeId);
     if (original?.name === newName) return original;
-    if (original?.type === 'file' && original.fileType === 'flow') {
+    if (original?.type === 'file' && original.docType === 'flow') {
       const source = assertWorkflowFlowSaveIntent(await this.baseVfs.readFile(projectId, nodeId));
       const moduleId = (source.attrs as Record<string, unknown>).moduleId;
       if (typeof moduleId !== 'string' || !moduleId.trim())
@@ -7242,8 +7259,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncPersistence.putFileSyncState(projectId, {
         ...(currentState ?? {}),
         fileId: nodeId,
-        ...(renamedNode.type === 'file' && renamedNode.fileType
-          ? { fileType: renamedNode.fileType }
+        ...(renamedNode.type === 'file' && renamedNode.docType
+          ? { docType: renamedNode.docType }
           : {}),
         status: 'pending',
         localRevision,
@@ -7268,7 +7285,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             : {}),
         }),
       };
-      if (renamedNode.type === 'file' && isWorkspaceSyncedFileType(renamedNode.fileType)) {
+      if (renamedNode.type === 'file' && isWorkspaceSyncedDocType(renamedNode.docType)) {
         const content = await this.baseVfs.readFile(projectId, nodeId);
         operation = await this.buildWorkspaceUpsertOperation(
           projectId,
@@ -7355,12 +7372,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           });
           continue;
         }
-        if (!isWorkspaceSyncedFileType(copiedNode.fileType)) continue;
+        if (!isWorkspaceSyncedDocType(copiedNode.docType)) continue;
         const content = await this.baseVfs.readFile(projectId, copiedNode.id);
         const pendingLink: LocodeDraftLink = {
           projectId,
           fileId: copiedNode.id,
-          fileType: copiedNode.fileType,
+          docType: copiedNode.docType,
           remoteId: copiedNode.id,
           remoteExists: false,
           syncStatus: 'pending',
@@ -7370,7 +7387,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           this.saveDraftLink(pendingLink),
           this.syncPersistence.putFileSyncState(projectId, {
             fileId: copiedNode.id,
-            fileType: copiedNode.fileType,
+            docType: copiedNode.docType,
             remoteId: copiedNode.id,
             status: 'local-only',
             pendingChange: 'content',
@@ -7400,7 +7417,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const localNode = await this.baseVfs.getNode(projectId, reference.id);
       if (
         localNode?.type === 'file' &&
-        localNode.fileType === 'db' &&
+        localNode.docType === 'tableDesign' &&
         isLocodeDatabaseSnapshotFileName(localNode.name)
       ) {
         // Internal DB snapshots are intentionally absent from listTree, but
@@ -7415,7 +7432,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }
         if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
         matchFileReference([localNode], reference);
-        return { nodeId: localNode.id, fileType: 'db' };
+        return { nodeId: localNode.id, docType: 'tableDesign' };
       }
     }
     const find = async () => matchFileReference(await this.listTree(projectId), reference);
@@ -7425,7 +7442,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node = await find();
     }
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
-    if (!node?.fileType || (reference.requireRemote && !node.remoteId))
+    if (!node?.docType || (reference.requireRemote && !node.remoteId))
       throw shellError(() =>
         shellText('messages.theResourceIsMissingOrNotSynchronizedCompleteSynchronizationAndRetry'),
       );
@@ -7433,7 +7450,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       nodeId: node.id,
       remoteId: node.remoteId,
       runtimeId: node.remoteId,
-      fileType: node.fileType,
+      docType: node.docType,
     };
   }
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
@@ -7453,7 +7470,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return (await this.decorateVisibleWorkspaceNodes(projectId, [node], true))[0];
   }
   private async isRecoveryFile(projectId: string, node: FSNodeMetadata): Promise<boolean> {
-    if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) {
+    if (node.type !== 'file' || !isWorkspaceSyncedDocType(node.docType)) {
       return false;
     }
     const link = await this.loadDraftLink(projectId, node.id).catch(() => undefined);
@@ -7473,7 +7490,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           buildRecycleFile(row, {
             idKey: 'pageId',
             nameKey: 'pageName',
-            fileType: 'page',
+            docType: 'page',
             extension: 'page.json',
           }),
         )
@@ -7483,7 +7500,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           buildRecycleFile(row, {
             idKey: 'optApiId',
             nameKey: 'optName',
-            fileType: 'api',
+            docType: 'api',
             extension: 'api.json',
           }),
         )
@@ -7493,7 +7510,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           buildRecycleFile(row, {
             idKey: 'flowCode',
             nameKey: 'flowName',
-            fileType: 'flow',
+            docType: 'flow',
             extension: 'flow.json',
           }),
         )
@@ -7503,22 +7520,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           buildRecycleFile(row, {
             idKey: 'docId',
             nameKey: 'docName',
-            fileType:
-              row.docType === 'requirement' || row.docType === 'plan'
-                ? 'md'
-                : row.docType === 'tableDesign'
-                  ? 'db'
-                  : row.docType === 'ontology'
-                    ? 'ontology'
-                    : 'document',
-            extension:
-              row.docType === 'requirement' || row.docType === 'plan'
-                ? 'md'
-                : row.docType === 'tableDesign'
-                  ? 'db.json'
-                  : row.docType === 'ontology'
-                    ? 'ontology.json'
-                    : 'document.json',
+            docType: requireStoredDocumentDocType(row.docType),
+            extension: DOC_TYPE_EXTENSIONS[requireStoredDocumentDocType(row.docType)].slice(1),
           }),
         )
         .filter((file): file is RecycleFileMetadata => Boolean(file)),
@@ -7535,9 +7538,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const tombstone = snapshot.fileTree.tombstones.find(
         (node) =>
           node.remoteId === target.id &&
-          (node.fileType === target.fileType ||
-            (target.fileType === 'page' &&
-              ['mobile', 'react-page'].includes(String(node.fileType)))),
+          (node.docType === target.docType ||
+            (target.docType === 'page' && ['mobile', 'react-page'].includes(String(node.docType)))),
       );
       if (!tombstone || typeof tombstone.id !== 'string' || typeof tombstone.name !== 'string') {
         throw shellError(
@@ -7552,7 +7554,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         kind: 'restore',
         nodeId: tombstone.id,
         remoteId: target.id,
-        fileType: tombstone.fileType as FileType,
+        docType: tombstone.docType as DocType,
         node: {
           ...node,
           parentId:
@@ -7582,15 +7584,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async deleteRecycleFiles(_projectId: string, targets: RecycleFileTarget[]): Promise<void> {
     const headers = { 'X-Project-Generation': this.captureProjectGeneration(_projectId) };
     const pageIds = targets
-      .filter((target) => target.fileType === 'page')
+      .filter((target) => target.docType === 'page')
       .map((target) => target.id);
-    const apiIds = targets.filter((target) => target.fileType === 'api').map((target) => target.id);
+    const apiIds = targets.filter((target) => target.docType === 'api').map((target) => target.id);
     const flowCodes = targets
-      .filter((target) => target.fileType === 'flow')
+      .filter((target) => target.docType === 'flow')
       .map((target) => target.id);
     await Promise.all([
       ...targets
-        .filter((target) => isDocumentFileType(target.fileType))
+        .filter((target) => isDocumentDocType(target.docType))
         .map((target) =>
           this.client.request(`/app/document/recycle/${encodeURIComponent(target.id)}`, {
             method: 'DELETE',
@@ -7614,9 +7616,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     this.invalidateSharedRecycleRemoteIdsCache();
   }
   async clearRecycleBin(projectId: string): Promise<void> {
-    const targets = (await this.listRecycleFiles(projectId)).map(({ id, fileType }) => ({
+    const targets = (await this.listRecycleFiles(projectId)).map(({ id, docType }) => ({
       id,
-      fileType,
+      docType,
     }));
     await this.deleteRecycleFiles(projectId, targets);
   }
@@ -7642,7 +7644,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const identity = await this.resolveFileIdentity(projectId, {
       kind: 'legacy',
       id: fileId,
-      fileType: 'api',
+      docType: 'api',
       requireRemote: true,
     });
     fileId = identity.nodeId;
@@ -7707,7 +7709,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const identity = await this.resolveFileIdentity(projectId, {
       kind: 'legacy',
       id: fileId,
-      fileType: 'api',
+      docType: 'api',
       requireRemote: true,
     });
     fileId = identity.nodeId;
@@ -7801,7 +7803,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
         continue;
       }
-      if (!isWorkspaceSyncedFileType(node.fileType)) {
+      if (!isWorkspaceSyncedDocType(node.docType)) {
         continue;
       }
       presentFileIds.add(node.id);
@@ -7985,7 +7987,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         return [
           {
             ...conflict,
-            ...(node ? { fileName: node.name, filePath: node.path, fileType: node.fileType } : {}),
+            ...(node ? { fileName: node.name, filePath: node.path, docType: node.docType } : {}),
             ...(conflict.remoteFileId && nodeById.get(conflict.remoteFileId)
               ? { remoteFilePath: nodeById.get(conflict.remoteFileId)!.path }
               : {}),
@@ -8024,14 +8026,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const localNodes = await this.baseVfs.listTree(projectId);
     const canonicalByIdentity = new Map<string, SharedFileTreeFileNode>(
       manifest.nodes.flatMap((node) =>
-        node.type === 'file' ? [[`${node.fileType}:${node.remoteId}`, node] as const] : [],
+        node.type === 'file' ? [[`${node.docType}:${node.remoteId}`, node] as const] : [],
       ),
     );
     const manifestById = new Map(manifest.nodes.map((node) => [node.id, node]));
     const identityCounts = new Map<string, number>();
     for (const node of manifest.nodes) {
       if (node.type !== 'file') continue;
-      const identity = `${node.fileType}:${node.remoteId}`;
+      const identity = `${node.docType}:${node.remoteId}`;
       identityCounts.set(identity, (identityCounts.get(identity) ?? 0) + 1);
     }
     const links = await this.listDraftLinks(projectId).catch(() => []);
@@ -8045,7 +8047,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const changedLinks: LocodeDraftLink[] = [];
     for (const node of localNodes) {
-      if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) continue;
+      if (node.type !== 'file' || !isWorkspaceSyncedDocType(node.docType)) continue;
       const link = linkByFileId.get(node.id);
       if (!link) continue;
       // A directory entry never hydrated locally is a mirror, not a local copy.
@@ -8081,11 +8083,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         remoteId: link.remoteId,
       });
       if (tombstoned) continue;
-      const identity = `${node.fileType}:${link.remoteId}`;
+      const identity = `${node.docType}:${link.remoteId}`;
       const registered = manifestById.get(node.id);
       const canonical =
         registered?.type === 'file' &&
-        registered.fileType === node.fileType &&
+        registered.docType === node.docType &&
         registered.remoteId === link.remoteId
           ? registered
           : identityCounts.get(identity) === 1
@@ -8114,7 +8116,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         await this.syncPersistence.putFileSyncState(projectId, {
           ...(state ?? {}),
           fileId: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: link.remoteId,
           status: 'conflict',
           localRevision: state?.localRevision ?? 0,
@@ -8190,9 +8192,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     node: SharedFileTreeFileNode,
     remote?: RemoteDraftRef,
   ): Promise<LoadedSharedFileContent | undefined> {
-    if (isDocumentFileType(node.fileType)) {
+    if (isDocumentDocType(node.docType)) {
       const response = await this.workspaceSyncClient.getContents([
-        { remoteId: node.remoteId, fileType: node.fileType },
+        { remoteId: node.remoteId, docType: node.docType },
       ]);
       const item = response.items[0];
       return item?.status === 'ok'
@@ -8200,9 +8202,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : undefined;
     }
     const path =
-      node.fileType === 'api'
+      node.docType === 'api'
         ? `/dde/info/draft/${node.remoteId}`
-        : node.fileType === 'flow'
+        : node.docType === 'flow'
           ? `/flow/define/draft/${node.remoteId}`
           : `/page/info/draft/${node.remoteId}`;
     const draft = await this.client.request<unknown>(path);
@@ -8214,20 +8216,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     remote?: RemoteDraftRef,
   ): LoadedSharedFileContent | undefined {
     const raw = isRecord(draft) ? draft : (remote?.raw ?? {});
-    if (isDocumentFileType(node.fileType)) {
+    if (isDocumentDocType(node.docType)) {
       const content = raw.docContent;
       return {
-        fileType: node.fileType,
-        content:
-          node.fileType === 'md'
-            ? String(content ?? '')
-            : typeof content === 'string'
-              ? JSON.parse(content)
-              : (content ?? {}),
+        docType: node.docType,
+        content: isMarkdownDocType(node.docType)
+          ? String(content ?? '')
+          : typeof content === 'string'
+            ? JSON.parse(content)
+            : (content ?? {}),
         ...extractDraftRemoteVersion(raw, getSharedFileRemoteVersion(node, remote)),
       };
     }
-    if (node.fileType === REACT_PAGE_FILE_TYPE) {
+    if (node.docType === REACT_PAGE_DOC_TYPE) {
       const projectDraft = extractReactPageProjectFromDraft(raw);
       const project = projectDraft
         ? {
@@ -8242,7 +8243,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         getSharedFileRemoteVersion(node, remote),
       );
       return {
-        fileType: REACT_PAGE_FILE_TYPE,
+        docType: REACT_PAGE_DOC_TYPE,
         content: source ?? '',
         ...(project ? { reactPageProject: project } : {}),
         ...(remoteVersion.lastUpdateTime ? { lastUpdateTime: remoteVersion.lastUpdateTime } : {}),
@@ -8251,14 +8252,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           : {}),
       };
     }
-    if (node.fileType === 'page' || node.fileType === 'mobile') {
+    if (node.docType === 'page' || node.docType === 'mobile') {
       const schema = mergeLocodePageDraftToSchema(raw);
       const remoteVersion = extractDraftRemoteVersion(
         raw,
         getSharedFileRemoteVersion(node, remote),
       );
       return {
-        fileType: schema.surface === 'mobile' || node.fileType === 'mobile' ? 'mobile' : 'page',
+        docType: schema.surface === 'mobile' || node.docType === 'mobile' ? 'mobile' : 'page',
         content: schema,
         ...(remoteVersion.lastUpdateTime ? { lastUpdateTime: remoteVersion.lastUpdateTime } : {}),
         ...(remoteVersion.remoteUpdatedAt !== undefined
@@ -8266,13 +8267,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           : {}),
       };
     }
-    if (node.fileType === 'api') {
+    if (node.docType === 'api') {
       const remoteVersion = extractDraftRemoteVersion(
         raw,
         getSharedFileRemoteVersion(node, remote),
       );
       return {
-        fileType: 'api',
+        docType: 'api',
         content: backendDraftToGatewayDocument(raw, {
           id: node.remoteId,
           name: node.name,
@@ -8283,14 +8284,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           : {}),
       };
     }
-    if (node.fileType === 'flow') {
+    if (node.docType === 'flow') {
       const flowJsonDesc = isRecord(raw.flowJsonDesc) ? raw.flowJsonDesc : {};
       const remoteVersion = extractDraftRemoteVersion(
         raw,
         getSharedFileRemoteVersion(node, remote),
       );
       return {
-        fileType: 'flow',
+        docType: 'flow',
         content: backendFormatToFlowDocument(
           { ...flowJsonDesc, moduleId: raw.moduleId },
           firstString(raw, ['flowCode']) ?? node.remoteId,
@@ -8412,14 +8413,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (
       !node ||
-      (!isPageSchemaFileType(node.fileType) &&
-        node.fileType !== REACT_PAGE_FILE_TYPE &&
-        node.fileType !== 'api')
+      (!isPageSchemaDocType(node.docType) &&
+        node.docType !== REACT_PAGE_DOC_TYPE &&
+        node.docType !== 'api')
     ) {
       throw shellError(() => shellText('messages.onlyPagesOrApisCanBePublished'));
     }
     const content = await this.readFile(projectId, fileId);
-    if (node.fileType === 'api' || isPageSchemaFileType(node.fileType)) return;
+    if (node.docType === 'api' || isPageSchemaDocType(node.docType)) return;
     const project = await this.collectReactPageProjectFiles(projectId, node, content);
     if (!project.source.trim())
       throw shellError(() => shellText('messages.theReactPageHasNoEntrySource'));
@@ -8456,17 +8457,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !node ||
       node.type !== 'file' ||
-      !['page', 'mobile', REACT_PAGE_FILE_TYPE, 'api'].includes(node.fileType ?? '')
+      !['page', 'mobile', REACT_PAGE_DOC_TYPE, 'api'].includes(node.docType ?? '')
     ) {
       throw shellError(() => shellText('messages.onlyPagesOrApisCanBePublished'));
     }
-    if (node.fileType !== REACT_PAGE_FILE_TYPE) return [fileId];
+    if (node.docType !== REACT_PAGE_DOC_TYPE) return [fileId];
     const tree = await this.baseVfs.listTree(projectId);
     return [
       ...tree
         .filter(
           (candidate) =>
-            candidate.fileType === REACT_PAGE_MODULE_FILE_TYPE &&
+            candidate.docType === REACT_PAGE_MODULE_DOC_TYPE &&
             relativeOwnedReactPageModulePath(node, candidate),
         )
         .map((candidate) => candidate.id),
@@ -8485,7 +8486,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const moduleNodes = tree
       .filter(
         (candidate) =>
-          candidate.type === 'file' && candidate.fileType === REACT_PAGE_MODULE_FILE_TYPE,
+          candidate.type === 'file' && candidate.docType === REACT_PAGE_MODULE_DOC_TYPE,
       )
       .sort((left, right) => left.path.localeCompare(right.path));
     for (const moduleNode of moduleNodes) {
@@ -8507,7 +8508,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const ownerId = reactPageOwnerIdFromModuleFileId(moduleNode.id);
     if (ownerId) {
       const owner = await this.baseVfs.getNode(projectId, ownerId);
-      if (owner?.type === 'file' && owner.fileType === REACT_PAGE_FILE_TYPE) {
+      if (owner?.type === 'file' && owner.docType === REACT_PAGE_DOC_TYPE) {
         return owner;
       }
     }
@@ -8525,7 +8526,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const owner = tree.find(
           (candidate) =>
             candidate.type === 'file' &&
-            candidate.fileType === REACT_PAGE_FILE_TYPE &&
+            candidate.docType === REACT_PAGE_DOC_TYPE &&
             candidate.parentId === directory.parentId &&
             nodeBaseName(candidate.path, candidate.name).replace(/\.page\.tsx$/i, '') ===
               pageBaseName,
@@ -8539,7 +8540,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return tree.find(
       (candidate) =>
         candidate.type === 'file' &&
-        candidate.fileType === REACT_PAGE_FILE_TYPE &&
+        candidate.docType === REACT_PAGE_DOC_TYPE &&
         nodeDirectoryPath(candidate.path) === moduleDirectory,
     );
   }
@@ -8548,8 +8549,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async repairCachedReactPageModules(projectId: string, fileId: string): Promise<boolean> {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type !== 'file') return false;
-    const isModule = node.fileType === REACT_PAGE_MODULE_FILE_TYPE;
-    if (node.fileType !== REACT_PAGE_FILE_TYPE && !isModule) return false;
+    const isModule = node.docType === REACT_PAGE_MODULE_DOC_TYPE;
+    if (node.docType !== REACT_PAGE_DOC_TYPE && !isModule) return false;
     if (isModule && (await this.readRecoveryLocalContent(projectId, fileId)) !== undefined)
       return true;
     const owner = isModule ? await this.findReactPageOwnerForModule(projectId, node) : node;
@@ -8564,7 +8565,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         .filter(
           (item) =>
             item.type === 'file' &&
-            item.fileType === REACT_PAGE_MODULE_FILE_TYPE &&
+            item.docType === REACT_PAGE_MODULE_DOC_TYPE &&
             relativeOwnedReactPageModulePath(owner, item),
         )
         .map((item) => item.id),
@@ -8599,7 +8600,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (
             this.disposed ||
             value.generation !== expectedGeneration ||
-            remote?.fileType !== REACT_PAGE_FILE_TYPE ||
+            remote?.docType !== REACT_PAGE_DOC_TYPE ||
             remote.remoteId !== state.remoteId ||
             !state.remoteNodeRevision ||
             !state.remoteContentRevision ||
@@ -8612,7 +8613,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         const response = await this.workspaceSyncClient.getContents([
           {
             remoteId: state.remoteId,
-            fileType: REACT_PAGE_FILE_TYPE,
+            docType: REACT_PAGE_DOC_TYPE,
             contentRevision: state.remoteContentRevision,
           },
         ]);
@@ -8623,7 +8624,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           item?.status !== 'ok' ||
           item.nodeId !== owner.id ||
           item.remoteId !== state.remoteId ||
-          item.fileType !== REACT_PAGE_FILE_TYPE ||
+          item.docType !== REACT_PAGE_DOC_TYPE ||
           item.nodeRevision !== state.remoteNodeRevision ||
           item.contentRevision !== state.remoteContentRevision ||
           !isRecord(item.draft) ||
@@ -8632,7 +8633,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         )
           throw shellError(() => shellText('messages.theReactModuleScopeChangedCompareItAgain'));
         const loaded = this.decodeSharedFileContent(
-          { ...owner, type: 'file', fileType: REACT_PAGE_FILE_TYPE, remoteId: state.remoteId },
+          { ...owner, type: 'file', docType: REACT_PAGE_DOC_TYPE, remoteId: state.remoteId },
           item.draft,
         );
         if (!loaded?.reactPageProject) throw createLocalContentMissingError(fileId);
@@ -8724,9 +8725,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           id: fileId,
           name: fileName,
           type: 'file',
-          fileType: REACT_PAGE_MODULE_FILE_TYPE,
+          docType: REACT_PAGE_MODULE_DOC_TYPE,
           parentId: parent.id,
-          path: `${parent.path}/${fileName}${FILE_TYPE_EXTENSIONS['react-page-module']}`,
+          path: `${parent.path}/${fileName}${DOC_TYPE_EXTENSIONS['react-page-module']}`,
           createdAt: now,
           updatedAt: now,
         },
@@ -8757,7 +8758,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     existingLink?: LocodeDraftLink,
     reactProjectOverride?: ReactPageProjectFiles,
   ): Promise<WorkspaceSyncOperation> {
-    if (node.type !== 'file' || !isWorkspaceSyncedFileType(node.fileType)) {
+    if (node.type !== 'file' || !isWorkspaceSyncedDocType(node.docType)) {
       throw shellError(() =>
         shellText('messages.workspaceSynchronizationDoesNotSupportThisFileTypeParameter', {
           value1: node.path,
@@ -8772,11 +8773,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const userCode = this.options.getUserCode?.();
     let draft: Record<string, unknown>;
     const publish = false;
-    if (isDocumentFileType(node.fileType)) {
-      node = { ...node, docType: node.docType ?? documentTypeForFile(node.fileType) };
+    if (isDocumentDocType(node.docType)) {
       if (!node.docType)
         throw shellError(() => shellText('messages.theDocumentHasNoDoctypeAndCannotBeSaved'));
-      const ontologyDocument = node.fileType === 'ontology' || node.docType === 'ontology';
+      const ontologyDocument = node.docType === 'ontology';
       if (ontologyDocument && typeof content === 'string') {
         try {
           const model: unknown = JSON.parse(content);
@@ -8806,11 +8806,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         docType: node.docType,
         docName: node.name,
         docContent: typeof content === 'string' ? content : JSON.stringify(content),
-        ...((node.fileType === 'ontology' || node.docType === 'ontology') && node.remoteModuleId
+        ...(node.docType === 'ontology' && node.remoteModuleId
           ? { moduleId: node.remoteModuleId }
           : {}),
       };
-    } else if (node.fileType === REACT_PAGE_FILE_TYPE) {
+    } else if (node.docType === REACT_PAGE_DOC_TYPE) {
       const project =
         reactProjectOverride ?? (await this.collectReactPageProjectFiles(projectId, node, content));
       // Source files carry TSX, not the page's calling contract. Read the current
@@ -8838,8 +8838,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(userCode ? { lastUpdator: userCode } : {}),
         lastUpdateTime: now,
       } satisfies PageDraftPayload;
-    } else if (isPageSchemaFileType(node.fileType)) {
-      const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
+    } else if (isPageSchemaDocType(node.docType)) {
+      const pageSchema = normalizePageSchemaForDraft(node.docType, content);
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
       draft = {
         pageId: remoteId,
@@ -8851,7 +8851,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(userCode ? { lastUpdator: userCode } : {}),
         lastUpdateTime: now,
       } satisfies PageDraftPayload;
-    } else if (node.fileType === 'api') {
+    } else if (node.docType === 'api') {
       const gatewayDocument = isGatewayDocument(content)
         ? { ...applyGatewayMetaToDocument(content), id: remoteId }
         : undefined;
@@ -8953,7 +8953,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         lastUpdateTime: now,
       } satisfies FlowDraftPayload;
     }
-    if (node.fileType === 'api' || node.fileType === 'flow') {
+    if (node.docType === 'api' || node.docType === 'flow') {
       const module = await this.syncPersistence.getWorkspaceMeta<{ from: string; to: string }>(
         projectId,
         `workspace-sync:module:${node.id}`,
@@ -8964,7 +8964,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       kind: 'upsert',
       nodeId: node.id,
       remoteId,
-      fileType: node.fileType,
+      docType: node.docType,
       ...(state?.remoteNodeRevision ? { expectedNodeRevision: state.remoteNodeRevision } : {}),
       ...(state?.remoteContentRevision
         ? { expectedContentRevision: state.remoteContentRevision }
@@ -9370,8 +9370,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (!hasWorkspaceRecoveryBaseline(node, state)) return false;
         if (node.type === 'directory') return true;
         return (
-          isWorkspaceSyncedFileType(node.fileType) &&
-          linkById.get(node.id)?.visibility !== 'recovery'
+          isWorkspaceSyncedDocType(node.docType) && linkById.get(node.id)?.visibility !== 'recovery'
         );
       })
       .sort((left, right) => left.path.split('/').length - right.path.split('/').length);
@@ -9415,7 +9414,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         localRevisions[node.id] = localRevision;
         continue;
       }
-      if (!isWorkspaceSyncedFileType(node.fileType)) continue;
+      if (!isWorkspaceSyncedDocType(node.docType)) continue;
       if (node.contentCached === false) continue;
       const versioned = await this.syncPersistence!.readFileVersioned(projectId, node.id).catch(
         (error: unknown) => {
@@ -9434,7 +9433,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         node = versioned.node;
         localRevision = versioned.localRevision;
       }
-      if (!isWorkspaceSyncedFileType(node.fileType)) continue;
+      if (!isWorkspaceSyncedDocType(node.docType)) continue;
       const currentState = await this.syncPersistence!.getFileSyncState(projectId, node.id);
       if (
         currentState &&
@@ -9447,7 +9446,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(existingLink ?? {
           projectId,
           fileId: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: node.remoteId ?? existingState?.remoteId ?? node.id,
         }),
         remoteId: existingState?.remoteId ?? node.remoteId ?? existingLink?.remoteId ?? node.id,
@@ -9458,7 +9457,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!currentState)
         await this.syncPersistence!.putFileSyncState(projectId, {
           fileId: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           remoteId: link.remoteId,
           status: 'pending',
           pendingChange: 'content',

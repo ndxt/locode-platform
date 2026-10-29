@@ -32,7 +32,7 @@ test('localFiles hydrates a project-root page and snapshots its content', async 
   assert.equal('localFiles' in hydrated, false);
   assert.deepEqual(hydrated.artifacts, [
     {
-      fileType: 'page',
+      docType: 'page',
       content: original,
       path: '账号管理/账号列表.page.json',
       fileId: 'page-local',
@@ -125,7 +125,7 @@ test('localFiles accepts React source without a reason token', async (t) => {
     { localFiles: [{ path: '演示.page.tsx' }] },
     { LOCODE_MCP_LOCAL_ARTIFACT_ROOT: root },
   );
-  assert.equal(hydrated.artifacts[0]?.fileType, 'react-page');
+  assert.equal(hydrated.artifacts[0]?.docType, 'react-page');
   assert.equal(hydrated.artifacts[0]?.source, 'export default function Demo() { return null; }');
 });
 

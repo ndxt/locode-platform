@@ -4,7 +4,7 @@ import { compactDraftDigests, draftDigest, normalizeDraftDigest } from './draft-
 describe('draft digest compatibility', () => {
   it('hashes old serialization verbatim and accepts mixed versions', () => {
     const old = JSON.stringify({
-      fileType: 'page',
+      docType: 'page',
       name: '中文页面',
       content: { body: [], state: {} },
     });

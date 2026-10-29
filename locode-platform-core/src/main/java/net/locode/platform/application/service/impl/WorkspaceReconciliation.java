@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
+import net.locode.platform.application.utils.WorkspaceDocTypes;
 import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
 
@@ -59,7 +60,7 @@ final class WorkspaceReconciliation {
                 byRemote.computeIfAbsent(remoteId, key -> new ArrayList<>()).add(node);
             }
             if (Objects.equals(parentId, StringUtils.defaultIfBlank(node.getString("parentId"), null))) {
-                occupied.add(segment(node.getString("type"), node.getString("fileType"), node.getString("name")));
+                occupied.add(segment(node.getString("type"), node.getString("docType"), node.getString("name")));
             }
         }
         for (Object value : tombstones) {
@@ -86,30 +87,25 @@ final class WorkspaceReconciliation {
             String remoteId = artifact.getString("remoteId");
             String family = artifact.getString("family");
             String identity = digest(List.of(applicationId, family, StringUtils.defaultString(remoteId)));
-            String fileType = family;
+            String docType = family;
             String reason = null;
             if ("document".equals(family)) {
-                fileType = switch (StringUtils.defaultString(artifact.getString("docType"))) {
-                    case "plan", "requirement" -> "md";
-                    case "tableDesign" -> "db";
-                    case "ontology" -> "ontology";
-                    default -> "document";
-                };
+                docType = artifact.getString("docType");
             }
             try {
-                if ("page".equals(family)) fileType = pageType(artifact);
-                else if (!artifact.getBooleanValue("publishedOnly")) validateContent(fileType, artifact);
+                if ("page".equals(family)) docType = pageType(artifact);
+                else if (!artifact.getBooleanValue("publishedOnly")) validateContent(docType, artifact);
             } catch (RuntimeException e) {
                 reason = "content";
             }
             String name = StringUtils.defaultIfBlank(artifact.getString("name"),
                 StringUtils.defaultIfBlank(artifact.getString("docType"), remoteId));
-            String proposed = safeName(name, fileType);
+            String proposed = safeName(name, docType);
             List<JSONObject> existing = byRemote.getOrDefault(remoteId, List.of());
             String status = existing.isEmpty() ? "missing" : "registered";
             if (artifact.getBooleanValue("publishedOnly")) reason = "draft";
             if (StringUtils.isBlank(remoteId) || remoteCounts.get(remoteId) > 1 || existing.size() > 1) reason = "identity";
-            if (existing.size() == 1 && !compatible(fileType, artifact.getString("docType"), existing.get(0))) reason = "identity";
+            if (existing.size() == 1 && !compatible(docType, existing.get(0))) reason = "identity";
             String nodeId = existing.isEmpty() ? remoteId : existing.get(0).getString("id");
             if (existing.isEmpty() && (byId.containsKey(nodeId) || recycled.contains(nodeId))) reason = "identity";
             // Deletion is the actionable reason even when an old body or directory reference is also invalid.
@@ -119,18 +115,17 @@ final class WorkspaceReconciliation {
             if ("missing".equals(status)) {
                 String base = proposed;
                 int index = 2;
-                while (occupied.contains(segment("file", fileType, proposed))
-                    || (parentId == null && WorkspaceFilePaths.isReservedRoot(proposed + WorkspaceFilePaths.extension(fileType)))) {
+                while (occupied.contains(segment("file", docType, proposed))
+                    || (parentId == null && WorkspaceFilePaths.isReservedRoot(proposed + WorkspaceFilePaths.extension(docType)))) {
                     proposed = base + " (" + index++ + ")";
                 }
-                occupied.add(segment("file", fileType, proposed));
+                occupied.add(segment("file", docType, proposed));
             } else if (existing.size() == 1) {
                 proposed = existing.get(0).getString("name");
             }
-            JSONObject item = JSONObject.of("identity", identity, "fileType", fileType, "remoteId", remoteId,
+            JSONObject item = JSONObject.of("identity", identity, "docType", docType, "remoteId", remoteId,
                 "name", name, "proposedName", proposed, "parentId", existing.size() == 1 ? existing.get(0).get("parentId") : parentId,
                 "nodeId", nodeId, "status", status);
-            if (artifact.getString("docType") != null) item.put("docType", artifact.getString("docType"));
             if (artifact.getString("apiTaskType") != null) item.put("apiTaskType", artifact.getString("apiTaskType"));
             if (reason != null) item.put("reason", message(reason));
             item.put("fingerprint", digest(JSONObject.of("artifact", artifact, "parentId", parentId, "proposedName", proposed)));
@@ -139,9 +134,8 @@ final class WorkspaceReconciliation {
         return JSONObject.of("applicationId", applicationId, "parentId", parentId, "directories", directories, "items", items);
     }
 
-    private static boolean compatible(String type, String docType, JSONObject node) {
-        return type.equals(node.getString("fileType")) && (docType == null || StringUtils.isBlank(node.getString("docType"))
-            || docType.equals(node.getString("docType")));
+    private static boolean compatible(String docType, JSONObject node) {
+        return Objects.equals(docType, node.getString("docType"));
     }
 
     static String pageType(JSONObject artifact) {
@@ -151,7 +145,7 @@ final class WorkspaceReconciliation {
         if (mobile) page = requireJson(artifact.get("mobileContent"));
         if (page.get("page") instanceof JSONObject nested) page = nested;
         JSONObject config = optionalJson(page.get("config"));
-        String type = config == null ? null : firstString(config, "type", "fileType", "pageType");
+        String type = config == null ? null : firstString(config, "type", "docType", "pageType");
         if ("react-page".equals(type)) {
             if (!(config.get("source") instanceof String)) throw new IllegalArgumentException();
             return "react-page";
@@ -163,7 +157,7 @@ final class WorkspaceReconciliation {
     }
 
     private static void validateContent(String type, JSONObject artifact) {
-        if ("md".equals(type)) {
+        if ("markdown".equals(WorkspaceDocTypes.format(type))) {
             if (!(artifact.get("content") instanceof String)) throw new IllegalArgumentException();
             return;
         }
@@ -177,7 +171,7 @@ final class WorkspaceReconciliation {
         JSONObject content = requireJson(artifact.get("content"));
         boolean recognized = switch (type) {
             case "flow" -> arrays(content, "nodeList", "transList") || arrays(content, "nodes", "edges");
-            case "db" -> List.of("tables", "tableList", "table_list", "schemas", "items").stream()
+            case "tableDesign" -> List.of("tables", "tableList", "table_list", "schemas", "items").stream()
                 .anyMatch(key -> content.get(key) instanceof JSONArray);
             case "ontology" -> content.get("objects") instanceof JSONArray
                 && ("locode.business-ontology/v1".equals(content.getString("$schema")) || content.get("scope") instanceof JSONObject);
@@ -210,17 +204,17 @@ final class WorkspaceReconciliation {
         return object;
     }
 
-    static String safeName(String name, String fileType) {
-        String value = StringUtils.defaultIfBlank(name, fileType).replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_").trim().replaceAll("[. ]+$", "");
-        String extension = WorkspaceFilePaths.extension(fileType);
-        if (value.toLowerCase(Locale.ROOT).endsWith(extension)) value = value.substring(0, value.length() - extension.length());
-        if (value.isBlank()) value = fileType;
+    static String safeName(String name, String docType) {
+        String value = StringUtils.defaultIfBlank(name, docType).replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_").trim().replaceAll("[. ]+$", "");
+        String extension = WorkspaceDocTypes.isKnown(docType) ? WorkspaceFilePaths.extension(docType) : "";
+        if (!extension.isEmpty() && value.toLowerCase(Locale.ROOT).endsWith(extension)) value = value.substring(0, value.length() - extension.length());
+        if (value.isBlank()) value = docType;
         if (value.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?")) value = "_" + value;
         return value;
     }
 
-    private static String segment(String type, String fileType, String name) {
-        return (StringUtils.defaultString(name) + ("file".equals(type) ? WorkspaceFilePaths.extension(fileType) : "")).toLowerCase(Locale.ROOT);
+    private static String segment(String type, String docType, String name) {
+        return (StringUtils.defaultString(name) + ("file".equals(type) && WorkspaceDocTypes.isKnown(docType) ? WorkspaceFilePaths.extension(docType) : "")).toLowerCase(Locale.ROOT);
     }
 
     static String directoryPath(JSONObject node, Map<String, JSONObject> byId) {

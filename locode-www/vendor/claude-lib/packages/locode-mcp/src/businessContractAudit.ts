@@ -3,7 +3,7 @@ import type { LocodeArtifactInput } from './types.js';
 
 export interface BusinessContractAudit {
   artifactIndex: number;
-  fileType: string;
+  docType: string;
   fileId?: string;
   findings: Array<{ code: string; path: string; message: string }>;
   runtimeVerification: string[];
@@ -16,12 +16,12 @@ const described = (value: unknown) => typeof value === 'string' && !!value.trim(
 /** Quality diagnostics, not inferred business rules or proof of runtime behavior. Never mutates artifacts. */
 export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): BusinessContractAudit[] {
   return artifacts.flatMap((artifact, artifactIndex) => {
-    if (!['api', 'page', 'mobile', 'react-page'].includes(artifact.fileType)) return [];
+    if (!['api', 'page', 'mobile', 'react-page'].includes(artifact.docType)) return [];
     const content = artifact.content ?? {};
     const fileId = artifact.fileId ?? (typeof content.id === 'string' ? content.id : undefined);
     const audit: BusinessContractAudit = {
       artifactIndex,
-      fileType: artifact.fileType,
+      docType: artifact.docType,
       ...(fileId ? { fileId } : {}),
       findings: [],
       runtimeVerification: [],
@@ -74,7 +74,7 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
         }
       }
     };
-    if (artifact.fileType === 'api') {
+    if (artifact.docType === 'api') {
       const ext = record(content.extProps) ? content.extProps : {};
       if (!described(record(content.meta) ? content.meta.optDesc : undefined))
         issue(
@@ -257,7 +257,7 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
             `params.${name}`,
             'This default has no declared external input contract.',
           );
-    if (artifact.fileType === 'react-page') {
+    if (artifact.docType === 'react-page') {
       if (
         record(fields) &&
         Object.keys(fields).length &&

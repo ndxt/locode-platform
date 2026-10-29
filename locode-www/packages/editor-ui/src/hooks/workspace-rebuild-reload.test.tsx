@@ -19,7 +19,7 @@ async function fixture() {
   const node: FSNodeMetadata = {
     id: 'note',
     type: 'file',
-    fileType: 'md',
+    docType: 'requirement',
     name: 'Note',
     path: '/Note.md',
     parentId: null,
@@ -46,7 +46,11 @@ async function fixture() {
   await editor.commands.execute('tab.open', { fileId: node.id, preview: false });
   editor.sessions.updateWorkingContent(node.id, 'W3', true);
   await editor.commands.execute('tab.syncState', { fileId: node.id, isDirty: true });
-  editor.sessions.ensureSession({ fileId: 'hidden', fileType: 'md', content: 'saved hidden' });
+  editor.sessions.ensureSession({
+    fileId: 'hidden',
+    docType: 'requirement',
+    content: 'saved hidden',
+  });
   editor.sessions.updateWorkingContent('hidden', '', true);
 
   const hook = renderHook(() => {

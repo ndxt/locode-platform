@@ -89,7 +89,7 @@ function setup(
         {
           id: 'file',
           type: 'file',
-          fileType: 'ontology',
+          docType: 'ontology',
           path: '/model.ontology.json',
           name: 'Model',
           remoteModuleId: 'sales',

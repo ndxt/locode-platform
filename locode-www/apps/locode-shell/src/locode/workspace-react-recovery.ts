@@ -51,7 +51,7 @@ function idModuleKey(owner: FSNodeMetadata, node: FSNodeMetadata): string | unde
 }
 
 function ownedModuleKey(owner: FSNodeMetadata, node: FSNodeMetadata): string | undefined {
-  if (node.type !== 'file' || node.fileType !== 'react-page-module') return undefined;
+  if (node.type !== 'file' || node.docType !== 'react-page-module') return undefined;
   // An explicit identity from another page always wins over a coincident path.
   if (node.id.startsWith(filePrefix)) return idModuleKey(owner, node);
   const root = rootPath(owner) + '/';
@@ -140,11 +140,11 @@ export function readWorkspaceRecoveryBackupVersion(
   if (!selected) return undefined;
   const nodes = backup.files.flatMap((file) => (file.node ? [file.node] : []));
   const owners =
-    selected.node?.fileType === 'react-page'
+    selected.node?.docType === 'react-page'
       ? [selected]
       : backup.files.filter(
           (file) =>
-            file.node?.fileType === 'react-page' &&
+            file.node?.docType === 'react-page' &&
             (selected.fileId.startsWith(`${filePrefix}${file.fileId}:`) ||
               getReactPageRecoveryNodes(nodes, file.node).some(
                 (node) => node.id === selected.fileId,
@@ -154,7 +154,7 @@ export function readWorkspaceRecoveryBackupVersion(
     throw shellError(() => shellText('messages.reactModuleIdentityIsNotUnique') + selected.fileId);
   const ownerFile = owners[0];
   if (!ownerFile?.node) {
-    if (selected.node?.fileType === 'react-page-module' || selected.fileId.startsWith(filePrefix))
+    if (selected.node?.docType === 'react-page-module' || selected.fileId.startsWith(filePrefix))
       return undefined;
     const content = selected[version];
     return content === undefined ? undefined : { file: selected, content };
@@ -166,7 +166,7 @@ export function readWorkspaceRecoveryBackupVersion(
   const incompleteModule = backup.files.find(
     (file) =>
       file.fileId.startsWith(`${filePrefix}${ownerFile.fileId}:`) &&
-      (file.node?.type !== 'file' || file.node.fileType !== 'react-page-module'),
+      (file.node?.type !== 'file' || file.node.docType !== 'react-page-module'),
   );
   if (incompleteModule)
     throw shellError(
@@ -215,7 +215,7 @@ export function buildReactPageRecoveryPlan(options: {
   const { nodes, owner, project } = options;
   if (
     owner.type !== 'file' ||
-    owner.fileType !== 'react-page' ||
+    owner.docType !== 'react-page' ||
     typeof project.source !== 'string'
   ) {
     throw shellError(() => shellText('messages.reactPageRecoveryRequiresAValidPageAndSource'));
@@ -343,7 +343,7 @@ export function buildReactPageRecoveryPlan(options: {
       id: existing?.id ?? newId('file', key, `${filePrefix}${owner.id}:${encodeURIComponent(key)}`),
       name,
       type: 'file',
-      fileType: 'react-page-module',
+      docType: 'react-page-module',
       parentId: parent.id,
       path: parent.path + '/' + name + '.tsx',
       createdAt: existing?.createdAt ?? now,

@@ -27,26 +27,26 @@ export function validatePlan(plan) {
   const keys = new Set(all.map((item) => item.key));
   check(keys.size === all.length, "T01_DUPLICATE_KEY");
   check(
-    plan.artifacts.filter((item) => item.fileType === "page").length === 3,
+    plan.artifacts.filter((item) => item.docType === "page").length === 3,
     "T01_EXACT_THREE_PAGES",
   );
   check(
     plan.artifacts
-      .filter((item) => item.fileType === "page")
+      .filter((item) => item.docType === "page")
       .map((item) => item.name)
       .sort()
       .join(",") === ["请假类别", "申请请假", "审批请假"].sort().join(","),
     "T01_PAGE_NAMES",
   );
   check(
-    plan.artifacts.filter((item) => item.fileType === "api").length === 6,
+    plan.artifacts.filter((item) => item.docType === "api").length === 6,
     "T01_EXACT_SIX_APIS",
   );
   check(
     plan.tables.length === 2 && plan.roles.length === 2,
     "T01_TABLE_ROLE_COUNTS",
   );
-  const flows = plan.artifacts.filter((item) => item.fileType === "flow");
+  const flows = plan.artifacts.filter((item) => item.docType === "flow");
   check(flows.length === 1, "T01_EXACT_ONE_FLOW");
   const topology = flows[0].topology;
   check(
@@ -102,7 +102,7 @@ export function validatePlan(plan) {
   );
   check(
     plan.artifacts
-      .filter((item) => item.fileType === "page")
+      .filter((item) => item.docType === "page")
       .every((item) => item.dependencies.includes(query.key)),
     "T01_THREE_PAGES_REUSE_QUERY",
   );
@@ -122,7 +122,7 @@ export function validatePlan(plan) {
     check(
       permission.powerType === "A"
         ? plan.artifacts.some(
-            (item) => item.fileType === "api" && item.key === permission.target,
+            (item) => item.docType === "api" && item.key === permission.target,
           )
         : plan.modules.some((item) => item.key === permission.target),
       "T01_PERMISSION_TARGET_TYPE",
@@ -145,7 +145,7 @@ export function validatePlan(plan) {
   const formal = [
     ...plan.tables.map((item) => item.key),
     ...plan.artifacts
-      .filter((item) => ["page", "api", "flow"].includes(item.fileType))
+      .filter((item) => ["page", "api", "flow"].includes(item.docType))
       .map((item) => item.key),
   ].sort();
   check(

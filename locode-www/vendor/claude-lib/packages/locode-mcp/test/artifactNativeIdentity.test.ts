@@ -1,3 +1,4 @@
+import { DOC_TYPE_EXTENSIONS, isMarkdownDocType } from '@shenbi/schema';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LocodeArtifactService } from '../src/artifactService.js';
@@ -74,7 +75,7 @@ function fixture(
     {
       id: 'workspace-api-node',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       remoteId: apiId,
       remoteModuleId: moduleId,
       name: 'Display API name.api.json',
@@ -87,7 +88,6 @@ function fixture(
     nodes.push({
       id: 'workspace-document-node',
       type: 'file',
-      fileType: 'db',
       remoteId: documentId,
       remoteModuleId: moduleId,
       docType: 'tableDesign',
@@ -182,24 +182,23 @@ function fixture(
   return { service, repository, requests, readApiDraft: () => structuredClone(apiDraft) };
 }
 
-for (const [fileType, docType] of [
-  ['md', 'requirement'],
-  ['md', 'plan'],
-  ['db', 'tableDesign'],
-  ['ontology', 'ontology'],
-  ['document', 'businessNotes'],
+for (const docType of [
+  'requirement',
+  'plan',
+  'tableDesign',
+  'ontology',
+  'ontoCandidate',
 ] as const) {
   test(`${docType} creation freezes explicit native module and does not infer it from the display path`, async () => {
     const { service, repository, requests } = fixture();
     const artifact: LocodeArtifactInput = {
-      fileType,
       docType,
       moduleId,
       name: 'Reviewed design',
-      path: `Unrelated folder/Reviewed design.${fileType === 'md' ? 'md' : `${fileType}.json`}`,
-      ...(fileType === 'md'
+      path: `Unrelated folder/Reviewed design${DOC_TYPE_EXTENSIONS[docType]}`,
+      ...(isMarkdownDocType(docType)
         ? { source: '# Reviewed design' }
-        : { content: fileType === 'db' ? emptyDesign() : { tables: [] } }),
+        : { content: docType === 'tableDesign' ? emptyDesign() : { tables: [] } }),
     };
     const result = await service.stageArtifacts([artifact]);
     assert.equal(result.ok, true, JSON.stringify(result.issues));
@@ -234,7 +233,7 @@ for (const explicitFileId of [undefined, '  normalized-api  ']) {
   test(`API staging binds its trimmed native identity across envelope and body (${explicitFileId === undefined ? 'body' : 'envelope'})`, async () => {
     const { service, repository } = fixture();
     const artifact: LocodeArtifactInput = {
-      fileType: 'api',
+      docType: 'api',
       ...(explicitFileId === undefined ? {} : { fileId: explicitFileId }),
       moduleId,
       content: {
@@ -273,7 +272,7 @@ for (const [name, module] of [
   test(`document module validation rejects ${name} before staging or writing`, async () => {
     const { service, requests } = fixture({ module });
     const result = await service.stageArtifacts([
-      { fileType: 'db', moduleId, name: 'Design', content: emptyDesign() },
+      { docType: 'tableDesign', moduleId, name: 'Design', content: emptyDesign() },
     ]);
     assert.equal(result.ok, false);
     assert.equal(result.stageId, undefined);
@@ -295,14 +294,17 @@ test('existing ordinary document retains actual module in list, read and unquali
     (await service.getContext()).artifacts.find((ref) => ref.fileId === documentId)?.moduleId,
     moduleId,
   );
-  const read = await service.readFile({ fileId: 'workspace-document-node', fileType: 'db' });
+  const read = await service.readFile({
+    fileId: 'workspace-document-node',
+    docType: 'tableDesign',
+  });
   assert.equal(read.ref.fileId, documentId);
   assert.equal(read.ref.name, 'Reviewed database design');
   assert.equal(read.ref.moduleId, moduleId);
   const result = await service.stageArtifacts([
     {
       fileId: documentId,
-      fileType: 'db',
+      docType: 'tableDesign',
       name: 'Updated design',
       content: emptyDesign(),
     },
@@ -318,7 +320,7 @@ test('ordinary document module cannot move to another same-application module', 
   const { service, requests } = fixture({ existingDocument: true });
   const artifact: LocodeArtifactInput = {
     fileId: 'workspace-document-node',
-    fileType: 'db',
+    docType: 'tableDesign',
     moduleId: 'other-owner',
     name: 'Updated design',
     content: emptyDesign(),
@@ -341,7 +343,7 @@ for (const moduleId of ['', 'app1_files', 'app1_flow']) {
   test(`ordinary document rejects unusable explicit module ${JSON.stringify(moduleId)}`, async () => {
     const { service, requests } = fixture();
     const result = await service.stageArtifacts([
-      { fileType: 'db', moduleId, name: 'Design', content: emptyDesign() },
+      { docType: 'tableDesign', moduleId, name: 'Design', content: emptyDesign() },
     ]);
     assert.equal(result.ok, false);
     assert.equal(result.stageId, undefined);
@@ -372,7 +374,7 @@ for (const action of ['copy', 'rename'] as const) {
     await service.commitFileOperationStage(stage.stageId);
     const commit = requests.findLast((request) => request.path.endsWith('/commit'));
     const operation = commit?.body.operations.find(
-      (item: any) => item.kind === 'upsert' && item.fileType === 'db',
+      (item: any) => item.kind === 'upsert' && item.docType === 'tableDesign',
     );
     assert.ok(operation);
     assert.equal(operation.draft.moduleId, moduleId);
@@ -386,7 +388,7 @@ test('native identity equality does not normalize padded IDs into the requested 
   draft.optApiId = ` ${apiId} `;
   const invalid = fixture({ apiDraft: draft });
   await assert.rejects(
-    () => invalid.service.readFile({ fileId: apiId, fileType: 'api' }),
+    () => invalid.service.readFile({ fileId: apiId, docType: 'api' }),
     /Native API identity or application/,
   );
   assert.equal(
@@ -399,13 +401,13 @@ test('native identity equality does not normalize padded IDs into the requested 
   );
 });
 
-for (const [fileType, idField, endpoint] of [
+for (const [docType, idField, endpoint] of [
   ['api', 'optApiId', '/dde/info/draft/'],
   ['page', 'pageId', '/page/info/draft/'],
   ['flow', 'flowCode', '/flow/define/draft/'],
 ] as const) {
   for (const field of [idField, 'applicationId']) {
-    test(`${fileType} read refuses a native DTO missing ${field} without inferred identity`, async () => {
+    test(`${docType} read refuses a native DTO missing ${field} without inferred identity`, async () => {
       const draft: Record<string, unknown> = {
         [idField]: 'exact-native-id',
         applicationId: 'app1',
@@ -434,8 +436,8 @@ for (const [fileType, idField, endpoint] of [
         },
       });
       await assert.rejects(
-        () => service.readFile({ fileId: 'exact-native-id', fileType }),
-        fileType === 'api'
+        () => service.readFile({ fileId: 'exact-native-id', docType }),
+        docType === 'api'
           ? /Native API identity or application/
           : /Native artifact identity or application/,
       );

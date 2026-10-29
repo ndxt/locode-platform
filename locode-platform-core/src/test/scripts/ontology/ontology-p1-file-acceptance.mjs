@@ -125,7 +125,7 @@ try {
     (item) => item.remoteId === report.temporaryDocId,
   );
   check(
-    node?.fileType === "ontology" && node.parentId === folder.id,
+    node?.docType === "ontology" && node.parentId === folder.id,
     "File identity or folder mismatch",
   );
   const read = await request(`/app/document/${report.temporaryDocId}`);
@@ -144,7 +144,7 @@ try {
     kind: "upsert",
     nodeId: node.id,
     remoteId: node.remoteId,
-    fileType: "ontology",
+    docType: "ontology",
     expectedNodeRevision: node.nodeRevision,
     expectedContentRevision: node.contentRevision,
     node: { ...node, updatedAt: Date.now() },

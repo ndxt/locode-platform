@@ -75,7 +75,7 @@ Each menu item must include:
 - `order`: numeric sort order under the same parent.
 - `status`: `enabled` or `hidden`.
 - `route`: route path beginning with `/`.
-- `component`: real page id from `file_search` (fileType page); follow nextOffset while hasMore and use file_read for target details. context_get only reports artifact counts. The UI builds options from `queryFileOptions('page')` and stores `rawValue` first, with file path kept for display/search.
+- `component`: real page id from `file_search` (docType page); follow nextOffset while hasMore and use file_read for target details. context_get only reports artifact counts. The UI builds options from `queryFileOptions('page')` and stores `rawValue` first, with file path kept for display/search.
 - `permission`: colon-delimited permission key.
 - `icon`: icon token such as `icon-folder`, `icon-menu`, or another existing business icon. Do not use built-in role/org/user icons unless the user explicitly asks to create custom management entries for those built-ins.
 - `visible`: boolean.

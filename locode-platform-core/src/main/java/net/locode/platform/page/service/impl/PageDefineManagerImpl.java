@@ -192,8 +192,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
                     boolean published = PagePublicationDigest.hasDefinition(definition);
                     String publishedDigest = published ? PagePublicationDigest.digest(definition) : null;
                     return new PagePublicationStatus(draft.getPageId(), draft.getPageName(),
-                        node == null || StringUtils.isBlank(node.getString("fileType"))
-                            ? PagePublicationDigest.fileType(draft) : node.getString("fileType"), !published ? "unpublished"
+                        node == null || StringUtils.isBlank(node.getString("docType"))
+                            ? PagePublicationDigest.docType(draft) : node.getString("docType"), !published ? "unpublished"
                             : draftDigest.equals(publishedDigest) ? "published" : "modified",
                         published, draftDigest, publishedDigest,
                         published ? definition.getPublishTime() : null, revision, null);

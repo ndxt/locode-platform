@@ -1,9 +1,19 @@
 # 前端验证入口与范围
 
-所属领域：frontend。状态：现有验证方法和定向验证范围。更新日期：2026-10-27；代码核验：2026-10-24。
+所属领域：frontend。状态：现有验证方法和定向验证范围。更新日期：2026-10-29；代码核验：2026-10-29。
 代码真源：[工程测试规则](../../../locode-www/AGENTS.md)。
 
 从 locode-www 执行针对变更所属包的 test/type-check；插件协议变更同时执行 lint:plugin-context-boundaries 与 test:plugin-context-boundaries。页面执行变更查 engine + preview；保存/会话变更查 core + UI + 具体 renderer；后端同步变更查 shell adapter。历史报告不替代当前测试。
+
+## Workspace docType 与普通缓存恢复（2026-10-29）
+
+运行时只使用 `docType`；没有 Java 启动转换、归档转换或浏览器专用类型升级分支。数据库使用独立维护工具；本地类型信息缺失按普通缓存损坏发现和恢复。手动“从 Manifest 同步”读取完整远端目录，使远端版本未改变时也能修复干净的本地元数据；待同步正文仍受现有保护。
+
+定向验证：Shell 全包 64 文件、1221 项通过；最终完整目录刷新补丁后，V2 同步及恢复检查 61 项通过。Core 缓存/恢复 81 项、UI 持久化 10 项、版本加载 32 项、重复提示 8 项及插件边界 5 项通过；core、preview、shell、files 类型检查及 Shell 生产 TypeScript ESLint 通过。后端当前契约 154 项通过、1 项原有跳过，独立数据库工具 5 项通过。跳过测试的 Maven 打包不计入测试结果。
+
+右侧浏览器 TestOnt01 实测：原失败队列重试后，3 条原任务完成；表结构文件 `Released baseline-bTK7bqIKR7altBvifj-4ug.db` 可打开并绘制。随后仅移除该文件本地节点的 `docType`，界面出现一条通用损坏提示；通过“从 Manifest 同步”恢复 `tableDesign`，该节点 ID 和正文均不变。最终待同步、失败、冲突、需处理文件均为 0，VFS/Manifest 无差异。前后只读对照确认原 32 份正文全部一致、191 个节点身份保留；新增的第 33 份正文来自首次打开该表结构文件。未清空本地库，未发布页面或执行 DDL。截图保存在本机临时目录 `TestOnt01-doctype-sync-verified.png`，不是仓库测试输入。
+
+范围限制：这不是全仓测试全部通过的结论。Agent-pi ontology intent 测试仍有 8 项写入前冻结检查失败，字段还原对照结果相同，该功能未扩展修改；另有两个版本面板断言差异涉及 Git 工作台英文名称和流程 SVG 固定坐标。TSX 文件被当前仓库 ESLint 配置忽略，因此其检查依据为类型检查及相关测试，不能将空 lint 输出当成通过证据。
 
 ## 文件同步、备份与恢复失败提示（2026-10-24）
 

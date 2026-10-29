@@ -17,7 +17,7 @@ import {
 } from '../src/toolDefinitions.js';
 import { isMcpPersistentWriteToolCall } from '../src/activity.js';
 
-const input: LocodeArtifactPublicationInput = { fileId: 'native/one', fileType: 'api' };
+const input: LocodeArtifactPublicationInput = { fileId: 'native/one', docType: 'api' };
 const confirmed = { ...input, confirmPublish: true, expectedDraftDigest: 'digest-1' };
 const draft = {
   optApiId: input.fileId,
@@ -35,7 +35,7 @@ const published = {
 };
 const workflowDraft = {
   flowCode: input.fileId,
-  fileType: 'flow',
+  docType: 'flow',
   applicationId: 'app-1',
   status: 'unpublished',
   hasPublishedVersion: false,
@@ -114,7 +114,7 @@ test('publication descriptors reject ontology type substitution in browser and e
     assert.equal(tool.description.includes('plan_read'), false);
     assert.doesNotMatch(tool.description, /\bprogress_read\b/);
     const properties = tool.inputSchema.properties as Record<string, { enum?: string[] }>;
-    assert.deepEqual(properties.fileType!.enum, ['api', 'page', 'mobile', 'flow']);
+    assert.deepEqual(properties.docType!.enum, ['api', 'page', 'mobile', 'flow']);
   }
   const mismatch = fixture({ statuses: [[]] });
   await assert.rejects(
@@ -140,7 +140,7 @@ test('workflow publication uses native identity, reviewed digest and fresh runna
     statuses: [flow, flow, done],
     receipt: { flowCode: input.fileId, flowVersion: 1 },
   });
-  const result = await f.run({ ...confirmed, fileType: 'flow' });
+  const result = await f.run({ ...confirmed, docType: 'flow' });
   assert.equal(result.ok, true);
   assert.equal(result.status?.flowVersion, 1);
   assert.equal(result.runtimeAcceptance, 'unverified');
@@ -149,24 +149,24 @@ test('workflow publication uses native identity, reviewed digest and fresh runna
   assert.ok(f.calls[2]!.url.pathname.endsWith('/flow/define/publish/native%2Fone'));
   assert.deepEqual(f.calls[2]!.body, { expectedDraftDigest: 'digest-1' });
   const lost = fixture({ statuses: [flow, flow, done], postError: true });
-  const reconciled = await lost.run({ ...confirmed, fileType: 'flow' });
+  const reconciled = await lost.run({ ...confirmed, docType: 'flow' });
   assert.equal(reconciled.ok, true);
   assert.equal(reconciled.status?.flowVersion, 1);
   assert.equal(lost.calls.filter((call) => call.method === 'POST').length, 1);
   const unknown = fixture({ statuses: [flow, flow, new Error('read failed')], postError: true });
-  const uncertain = await unknown.run({ ...confirmed, fileType: 'flow' });
+  const uncertain = await unknown.run({ ...confirmed, docType: 'flow' });
   assert.equal(uncertain.ok, false);
   assert.equal(uncertain.readback, 'unknown');
   assert.equal(uncertain.nextAction, undefined);
   assert.equal(unknown.calls.filter((call) => call.method === 'POST').length, 1);
   const wrongApp = fixture({ statuses: [{ ...flow, applicationId: 'other-app' }] });
-  await assert.rejects(wrongApp.run({ ...confirmed, fileType: 'flow' }), /identity\/version/);
+  await assert.rejects(wrongApp.run({ ...confirmed, docType: 'flow' }), /identity\/version/);
   assert.equal(wrongApp.calls.filter((call) => call.method === 'POST').length, 0);
 });
 
 test('workflow previews preserve positive native versions and normalize only unpublished null or omitted versions', async () => {
   const current = fixture({ statuses: [workflowPublished, workflowPublished] });
-  const preview = await current.run({ ...input, fileType: 'flow' });
+  const preview = await current.run({ ...input, docType: 'flow' });
   assert.equal(preview.ok, true);
   assert.equal(preview.status?.flowVersion, 2);
   assert.deepEqual(preview.nextAction, { kind: 'none' });
@@ -178,7 +178,7 @@ test('workflow previews preserve positive native versions and normalize only unp
   for (const flowVersion of [undefined, null]) {
     const native = { ...workflowDraft, flowVersion };
     const f = fixture({ statuses: [native, native] });
-    const result = await f.run({ ...input, fileType: 'flow' });
+    const result = await f.run({ ...input, docType: 'flow' });
     assert.equal(result.ok, true);
     assert.equal(result.status?.flowVersion, null);
     assert.equal(
@@ -191,7 +191,7 @@ test('workflow previews preserve positive native versions and normalize only unp
 test('workflow publication rejects missing, noninteger, unsafe and fictitious native versions before any write', async () => {
   for (const flowVersion of [undefined, null, 0, -1, 1.5, '2', Number.MAX_SAFE_INTEGER + 1]) {
     const f = fixture({ statuses: [{ ...workflowPublished, flowVersion }] });
-    await assert.rejects(f.run({ ...confirmed, fileType: 'flow' }), /identity\/version/);
+    await assert.rejects(f.run({ ...confirmed, docType: 'flow' }), /identity\/version/);
     assert.equal(
       f.calls.some((call) => call.method === 'POST'),
       false,
@@ -199,7 +199,7 @@ test('workflow publication rejects missing, noninteger, unsafe and fictitious na
   }
   for (const flowVersion of [0, '0', 1]) {
     const f = fixture({ statuses: [{ ...workflowDraft, flowVersion }] });
-    await assert.rejects(f.run({ ...input, fileType: 'flow' }), /identity\/version/);
+    await assert.rejects(f.run({ ...input, docType: 'flow' }), /identity\/version/);
     assert.equal(
       f.calls.some((call) => call.method === 'POST'),
       false,
@@ -211,7 +211,7 @@ test('workflow publication version changes during validation cannot become stabl
   const f = fixture({
     statuses: [workflowPublished, { ...workflowPublished, flowVersion: 3 }],
   });
-  const result = await f.run({ ...input, fileType: 'flow' });
+  const result = await f.run({ ...input, docType: 'flow' });
   assert.equal(result.ok, false);
   assert.equal(result.nextAction, undefined);
   assert.equal(result.requiresConfirmation, false);
@@ -228,7 +228,7 @@ test('workflow publish readback must match an observed receipt version and never
     statuses: [workflowDraft, workflowDraft, { ...workflowPublished, flowVersion: 3 }],
     receipt: { flowCode: input.fileId, flowVersion: 2 },
   });
-  const mismatch = await changed.run({ ...confirmed, fileType: 'flow' });
+  const mismatch = await changed.run({ ...confirmed, docType: 'flow' });
   assert.equal(mismatch.ok, false);
   assert.equal(mismatch.acknowledgment, 'observed');
   assert.equal(mismatch.status?.flowVersion, 3);
@@ -240,7 +240,7 @@ test('workflow publish readback must match an observed receipt version and never
       statuses: [workflowDraft, workflowDraft, workflowPublished],
       receipt: { flowCode: input.fileId, flowVersion },
     });
-    const result = await f.run({ ...confirmed, fileType: 'flow' });
+    const result = await f.run({ ...confirmed, docType: 'flow' });
     assert.equal(result.ok, false);
     assert.equal(result.acknowledgment, 'invalid');
     assert.equal(result.nextAction, undefined);
@@ -251,7 +251,7 @@ test('workflow publish readback must match an observed receipt version and never
     statuses: [workflowDraft, workflowDraft, { ...workflowPublished, flowVersion: undefined }],
     postError: true,
   });
-  const failed = await invalidReadback.run({ ...confirmed, fileType: 'flow' });
+  const failed = await invalidReadback.run({ ...confirmed, docType: 'flow' });
   assert.equal(failed.ok, false);
   assert.equal(failed.readback, 'unknown');
   assert.equal(failed.status, undefined);
@@ -260,14 +260,14 @@ test('workflow publish readback must match an observed receipt version and never
 });
 
 test('API and page publication statuses do not expose a fictitious workflow version', async () => {
-  for (const fileType of ['api', 'page', 'mobile'] as const) {
+  for (const docType of ['api', 'page', 'mobile'] as const) {
     const row = {
       ...published,
-      ...(fileType === 'api' ? {} : { pageId: input.fileId, fileType }),
+      ...(docType === 'api' ? {} : { pageId: input.fileId, docType }),
       flowVersion: 2,
     };
     const f = fixture({ statuses: [[row], [row]] });
-    const result = await f.run({ ...input, fileType });
+    const result = await f.run({ ...input, docType });
     assert.equal(result.ok, true);
     assert.equal(Object.hasOwn(result.status!, 'flowVersion'), false);
   }
@@ -413,7 +413,7 @@ test('missing, ambiguous, incomplete and unknown native status evidence fail bef
 test('unsupported types and malformed confirmation fail before IO', async () => {
   for (const bad of [
     { ...input, fileId: 7 },
-    { ...input, fileType: 'ontology' },
+    { ...input, docType: 'ontology' },
     { ...input, confirmPublish: 'true' },
     { ...input, confirmPublish: true },
     { ...confirmed, expectedDraftDigest: 8 },
@@ -439,17 +439,17 @@ test('current native serialization omits null unpublished digest; published dige
   await assert.rejects(inconsistent.run());
 });
 
-for (const fileType of ['page', 'mobile'] as const)
-  test(`${fileType} publishes through native page endpoint and rejects another type with the same ID`, async () => {
-    const row = { ...draft, pageId: input.fileId, fileType };
+for (const docType of ['page', 'mobile'] as const)
+  test(`${docType} publishes through native page endpoint and rejects another type with the same ID`, async () => {
+    const row = { ...draft, pageId: input.fileId, docType };
     const f = fixture({
       statuses: [[row], [row], [{ ...row, ...published }]],
       receipt: { pageId: input.fileId },
     });
-    assert.equal((await f.run({ ...confirmed, fileType })).ok, true);
+    assert.equal((await f.run({ ...confirmed, docType })).ok, true);
     assert.equal(f.calls[2]!.url.pathname, '/locode2/api/page/info/publish/native%2Fone');
-    const wrong = fixture({ statuses: [[{ ...row, fileType: 'react-page' }]] });
-    await assert.rejects(wrong.run({ ...confirmed, fileType }));
+    const wrong = fixture({ statuses: [[{ ...row, docType: 'react-page' }]] });
+    await assert.rejects(wrong.run({ ...confirmed, docType }));
     assert.equal(
       wrong.calls.some((c) => c.method === 'POST'),
       false,
@@ -466,7 +466,7 @@ test('service reads exact saved identity and validates content; refuses mismatch
   });
   validating.readFile = async () =>
     ({
-      ref: { fileId: input.fileId, fileType: 'api', name: 'API', moduleId: 'module' },
+      ref: { fileId: input.fileId, docType: 'api', name: 'API', moduleId: 'module' },
       content: { marker: 'saved' },
     }) as never;
   validating.validateArtifactsWithContext = async (artifacts) => {
@@ -478,7 +478,7 @@ test('service reads exact saved identity and validates content; refuses mismatch
   assert.equal((await validating.publishArtifact(input)).ok, true);
   assert.equal(reads, 1);
   validating.readFile = async () =>
-    ({ ref: { fileId: 'wrong', fileType: 'api' }, content: {} }) as never;
+    ({ ref: { fileId: 'wrong', docType: 'api' }, content: {} }) as never;
   await assert.rejects(validating.publishArtifact(input), /identity/);
 });
 
@@ -521,7 +521,7 @@ test('Browser runtime and MCP return the same observed workflow publication vers
   });
   service.readFile = async () =>
     ({
-      ref: { fileId: input.fileId, fileType: 'flow', name: 'Workflow', moduleId: 'module' },
+      ref: { fileId: input.fileId, docType: 'flow', name: 'Workflow', moduleId: 'module' },
       content: {},
     }) as never;
   service.validateArtifactsWithContext = async () => ({ ok: true, issues: [] });
@@ -530,7 +530,7 @@ test('Browser runtime and MCP return the same observed workflow publication vers
     signal.throwIfAborted();
     return service;
   };
-  const request = { ...input, fileType: 'flow' as const };
+  const request = { ...input, docType: 'flow' as const };
   const tool = createLocodeArtifactRuntimeTools(service).find(
     (entry) => entry.name === LOCODE_ARTIFACT_PUBLISH_TOOL_NAME,
   )!;
@@ -580,7 +580,7 @@ test('embedded publication gates confirmed writes and refreshes only actual obse
   for (const request of [
     confirmed,
     { ...input, confirmPublish: 'true' },
-    { ...input, fileType: 'react-page' },
+    { ...input, docType: 'react-page' },
     null,
   ])
     assert.equal(tool.effects?.observationOnly?.(request), false);
@@ -680,7 +680,7 @@ test('publication uses the permission decision without a separate Skill-read gat
   assert.equal(calls, 1);
   assert.equal((await executeRuntime(tool, confirmed, 'allow', count)).isError, undefined);
   assert.equal(
-    (await executeRuntime(tool, { ...confirmed, fileType: 'flow' }, 'allow', count)).isError,
+    (await executeRuntime(tool, { ...confirmed, docType: 'flow' }, 'allow', count)).isError,
     undefined,
   );
   assert.equal(calls, 3);

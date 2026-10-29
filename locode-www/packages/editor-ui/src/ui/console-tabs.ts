@@ -6,20 +6,20 @@ const contextualTabs: Record<string, readonly string[]> = {
   'react-page': ['problems', 'debug'],
   api: ['problems', 'output', 'debug'],
   flow: ['problems'],
-  db: ['problems'],
+  tableDesign: ['problems'],
 };
 const builtinIds = new Set(['problems', 'output', 'debug', 'resources']);
 
 /** Shared by rendering and host selection so hidden tabs cannot remain active. */
 export function getConsoleTabIds(
-  fileType?: string,
+  docType?: string,
   contributions: readonly BottomPanelTabContribution[] = [],
 ): string[] {
-  if (!fileType) {
+  if (!docType) {
     return ['resources'];
   }
   const tabs = contributions.filter(
-    (tab) => !tab.fileTypes || Boolean(fileType && tab.fileTypes.includes(fileType)),
+    (tab) => !tab.docTypes || Boolean(docType && tab.docTypes.includes(docType)),
   );
   const contextual = tabs
     .filter((tab) => !builtinIds.has(tab.id) && tab.id !== 'file-version')
@@ -27,7 +27,7 @@ export function getConsoleTabIds(
     .map((tab) => tab.id);
   return [
     ...new Set([
-      ...(contextualTabs[fileType ?? ''] ?? []),
+      ...(contextualTabs[docType ?? ''] ?? []),
       ...contextual,
       'resources',
       ...tabs.filter((tab) => tab.id === 'file-version').map((tab) => tab.id),

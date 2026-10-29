@@ -109,7 +109,7 @@ export function createApiWriterPilotBackend(order = createApiWriterPilotWorkOrde
           id: 'native-pilot-api',
           type: 'file',
           remoteId: order.target.fileId,
-          fileType: 'api',
+          docType: 'api',
           name: order.target.name,
           parentId: null,
           nodeRevision: order.target.base.nodeRevision,
@@ -167,7 +167,7 @@ export function createApiWriterPilotBackend(order = createApiWriterPilotWorkOrde
             const node = nodes.find((item) => item.remoteId === selector.remoteId);
             return {
               remoteId: selector.remoteId,
-              fileType: selector.fileType,
+              docType: selector.docType,
               status: 'ok',
               nodeRevision: node?.nodeRevision,
               contentRevision: node?.contentRevision,

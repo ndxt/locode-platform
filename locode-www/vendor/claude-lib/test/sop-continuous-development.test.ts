@@ -100,7 +100,7 @@ describe.each(['claude', 'pi'] as const)(
         id: 'original',
         applicationId: 'app',
         kind: 'artifact',
-        payload: [{ fileId: 'old-native-plan', input: { fileType: 'md', docType: 'plan' } }],
+        payload: [{ fileId: 'old-native-plan', input: { docType: 'plan' } }],
       });
       original.state = 'failed';
       original.workspaceCommitPending = true;

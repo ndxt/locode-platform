@@ -97,19 +97,19 @@ describe('Inspector', () => {
     expect(screen.getByText('属性面板')).toBeInTheDocument();
   });
 
-  it('按 activeFile.type 过滤带 fileTypes 的 tab', () => {
+  it('按 activeFile.type 过滤带 docTypes 的 tab', () => {
     const tabs: InspectorTabContribution[] = [
       {
         id: 'page-only',
         label: '页面专属',
-        fileTypes: ['page'],
+        docTypes: ['page'],
         order: 10,
         render: () => <div>页面面板</div>,
       },
       {
         id: 'api-only',
         label: '接口专属',
-        fileTypes: ['api'],
+        docTypes: ['api'],
         order: 20,
         render: () => <div>接口面板</div>,
       },

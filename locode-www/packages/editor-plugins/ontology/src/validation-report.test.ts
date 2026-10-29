@@ -24,7 +24,7 @@ const file = { id: 'file', type: 'ontology', name: '模型' };
 const nativeFile: PluginFSTreeNode = {
   id: 'file',
   type: 'file',
-  fileType: 'ontology',
+  docType: 'ontology',
   name: '模型',
   path: '/model.ontology.json',
   remoteModuleId: 'module',
@@ -98,7 +98,7 @@ describe('local ontology validation report', () => {
       id: 'api-file',
       remoteId: 'api-runtime',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       path: '/create.api.json',
       name: 'Create',
       remoteContentRevision: '4',
@@ -205,7 +205,7 @@ describe('local ontology validation report', () => {
     nodes.push({
       id: 'new-group',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       path: '/new',
       name: 'Group',
     });
@@ -231,7 +231,7 @@ describe('local ontology validation report', () => {
     nodes.push({
       id: 'api',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       path: '/api',
       name: 'API',
       remoteContentRevision: '2',
@@ -268,7 +268,7 @@ describe('local ontology validation report', () => {
     nodes.push({
       id: 'group',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       remoteModuleId: 'module',
       path: '/group',
       name: 'Group',
@@ -305,7 +305,7 @@ describe('local ontology validation report', () => {
     nodes.push({
       id: 'group',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       remoteModuleId: 'module',
       path: '/group',
       name: 'Group',
@@ -324,7 +324,7 @@ describe('local ontology validation report', () => {
       id: 'api',
       remoteId: 'api-runtime',
       type: 'file',
-      fileType: 'api',
+      docType: 'api',
       path: '/api',
       name: 'API',
       remoteContentRevision: '1',

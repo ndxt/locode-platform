@@ -20,7 +20,6 @@ async function fixture() {
       name: 'Plan',
       path: '/docs/Plan.md',
       parentId: 'folder-node',
-      fileType: 'md',
       docType: 'plan',
     },
     {
@@ -29,7 +28,7 @@ async function fixture() {
       name: 'Other',
       path: '/Other.api.json',
       parentId: null,
-      fileType: 'api',
+      docType: 'api',
     },
   ];
   const vfs = {
@@ -59,7 +58,7 @@ async function fixture() {
     id: pending.stageId,
     kind: 'artifact',
     applicationId: 'app',
-    payload: [{ fileId: pending.fileId, input: { fileType: 'md', docType: 'plan' } }],
+    payload: [{ fileId: pending.fileId, input: { docType: 'plan' } }],
   });
   original.state = 'failed';
   original.workspaceCommitPending = true;
@@ -142,7 +141,7 @@ describe('native unresolved file writes protect their targets without session or
       id: 'new-stage',
       applicationId: 'app',
       kind: 'artifact',
-      payload: [{ fileId: 'native-plan', input: { fileType: 'md', docType: 'plan' } }],
+      payload: [{ fileId: 'native-plan', input: { docType: 'plan' } }],
       stepIds: ['artifact:plan'],
     });
     await f.repository.put(stage);
@@ -168,7 +167,7 @@ describe('native unresolved file writes protect their targets without session or
         id: 'other-stage',
         applicationId: 'app',
         kind: 'artifact',
-        payload: [{ fileId: 'other-native', input: { fileType: 'api' } }],
+        payload: [{ fileId: 'other-native', input: { docType: 'api' } }],
         stepIds: ['artifact:other'],
       }),
     );
@@ -249,7 +248,7 @@ describe('native unresolved file writes protect their targets without session or
     original.payload = [
       {
         fileId: pending.fileId,
-        input: { fileType: 'md', docType: 'plan', source: 'private-original-plan-body' },
+        input: { docType: 'plan', source: 'private-original-plan-body' },
       },
     ];
     original.error = 'private-backend-diagnostic';
@@ -324,7 +323,7 @@ describe('native unresolved file writes protect their targets without session or
       id: 'replacement',
       applicationId: 'app',
       kind: 'artifact',
-      payload: [{ fileId: pending.fileId, input: { fileType: 'md', docType: 'plan' } }],
+      payload: [{ fileId: pending.fileId, input: { docType: 'plan' } }],
     });
     stage.preparedRequest = {
       expectedGeneration: '7',
@@ -415,7 +414,7 @@ describe('native unresolved file writes protect their targets without session or
         id: 'new-' + fileId,
         kind: 'artifact',
         applicationId: 'app',
-        payload: [{ fileId, input: { fileType: 'md', docType: 'plan' } }],
+        payload: [{ fileId, input: { docType: 'plan' } }],
       });
       stage.preparedRequest = {
         expectedGeneration: '7',

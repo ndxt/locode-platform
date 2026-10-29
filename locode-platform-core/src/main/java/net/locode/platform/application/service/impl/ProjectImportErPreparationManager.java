@@ -56,14 +56,14 @@ public class ProjectImportErPreparationManager {
         for (ProjectArchiveIO.DecodedDefinition row : ProjectArchiveIO.decodeDefinitions(archive)) {
             String kind = row.objectKey().getString("kind");
             if (!Set.of("document", "directory", "file-node", "module").contains(kind)) continue;
-            ProjectImportDefinition definition = ProjectImportDefinition.of(kind, row.sourceKey(), row.state(), row.version(), row.scope(), row.fileType(), row.body());
+            ProjectImportDefinition definition = ProjectImportDefinition.of(kind, row.sourceKey(), row.state(), row.version(), row.scope(), row.docType(), row.body());
             source.computeIfAbsent(definition.sourceKey(), ignored -> new ArrayList<>()).add(definition);
         }
         Map<TypedKey, JSONObject> needed = new LinkedHashMap<>();
         Map<String, TypedKey> sourceNodes = new HashMap<>();
         for (var entry : source.entrySet()) if ("file-node".equals(entry.getKey().kind())) {
             JSONObject body = entry.getValue().get(0).body();
-            if ("db".equals(body.getString("fileType")) && sourceNodes.putIfAbsent(body.getString("remoteId"), entry.getKey()) != null) throw invalid();
+            if ("tableDesign".equals(body.getString("docType")) && sourceNodes.putIfAbsent(body.getString("remoteId"), entry.getKey()) != null) throw invalid();
         }
         for (var entry : source.entrySet()) {
             JSONObject body = entry.getValue().get(0).body();
@@ -118,7 +118,7 @@ public class ProjectImportErPreparationManager {
             if (node != null) {
                 var actualNode = targets.loadNativeTargets(app, List.of(mapped.get(node))).get(mapped.get(node));
                 if (actualNode != null && actualNode.existing() && (actualNode.definitions().size() != 1
-                        || !"db".equals(actualNode.definitions().get(0).body().getString("fileType"))
+                        || !"tableDesign".equals(actualNode.definitions().get(0).body().getString("docType"))
                         || !docId.equals(actualNode.definitions().get(0).body().getString("remoteId")))) throw invalid();
             }
             documents.add(JSONObject.of("sourceDocId", sourceDoc, "docId", docId, "moduleId", targetModule,
@@ -159,7 +159,7 @@ public class ProjectImportErPreparationManager {
                 if ("directory".equals(row.getJSONObject("target").getString("kind"))) proposed.add(directoryNode(row, node(app, readKey(row.getJSONObject("target")).key().getString("id"))));
             }
             for (Object value : documents) { JSONObject row = (JSONObject) value;
-                proposed.add(JSONObject.of("id", row.getString("nodeId"), "type", "file", "fileType", "db", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+                proposed.add(JSONObject.of("id", row.getString("nodeId"), "type", "file", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
                         "remoteId", row.getString("docId"), "name", row.getString("docName"), "parentId", row.getString("parentId"), "createdAt", 1L, "updatedAt", 1L));
             }
             try { workspace.validateImportNodes(app.getApplicationId(), proposed); }
@@ -192,7 +192,7 @@ public class ProjectImportErPreparationManager {
                     "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN, "docName", document.getString("docName"), "docContent", document.getJSONObject("content").toJSONString());
             writer.prepareDocument(app, body, user);
             JSONObject old = node(app, nodeId); JSONObject node = old == null ? new JSONObject() : copy(old);
-            node.put("id", nodeId); node.put("type", "file"); node.put("fileType", "db"); node.put("docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+            node.put("id", nodeId); node.put("type", "file"); node.put("docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
             node.put("remoteId", docId); node.put("name", document.getString("docName")); node.put("parentId", document.getString("parentId"));
             node.putIfAbsent("createdAt", System.currentTimeMillis()); node.put("updatedAt", System.currentTimeMillis());
             node.remove("deletedAt"); node.remove("deletedBy"); node.remove("path");
@@ -263,7 +263,7 @@ public class ProjectImportErPreparationManager {
             proposed.add(JSONObject.of("id", id, "type", "directory", "name", row.getJSONObject("sourceBody").getString("name"), "parentId", row.getString("targetParentId")));
         }
         for (Object value : documents) { JSONObject row = (JSONObject) value; replacing.add(row.getString("nodeId"));
-            proposed.add(JSONObject.of("id", row.getString("nodeId"), "sourceDocId", row.getString("sourceDocId"), "type", "file", "fileType", "db", "name", row.getString("docName"), "parentId", row.getString("parentId")));
+            proposed.add(JSONObject.of("id", row.getString("nodeId"), "sourceDocId", row.getString("sourceDocId"), "type", "file", "docType", "tableDesign", "name", row.getString("docName"), "parentId", row.getString("parentId")));
         }
         if (existing != null) for (Object value : existing) { JSONObject row = (JSONObject) value; if (!replacing.contains(row.getString("id"))) occupied.put(nameKey(row), row); }
         for (Object value : proposed) { JSONObject row = (JSONObject) value, conflict = occupied.putIfAbsent(nameKey(row), row);
@@ -275,7 +275,7 @@ public class ProjectImportErPreparationManager {
         return diagnostics;
     }
     private static String nameKey(JSONObject node) {
-        return Objects.toString(node.getString("parentId"), "") + "\n" + WorkspaceFilePaths.segment(node.getString("type"), node.getString("fileType"), node.getString("name")).toLowerCase(Locale.ROOT);
+        return Objects.toString(node.getString("parentId"), "") + "\n" + WorkspaceFilePaths.segment(node.getString("type"), node.getString("docType"), node.getString("name")).toLowerCase(Locale.ROOT);
     }
 
     private static void ancestors(TypedKey key, Map<TypedKey, List<ProjectImportDefinition>> source, Map<TypedKey, JSONObject> needed, Set<TypedKey> visiting, String root) {

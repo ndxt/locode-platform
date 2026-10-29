@@ -108,7 +108,7 @@ test('file reads summarize workspace declarations and nested navigation using th
       return Response.json({ code: 0, data });
     },
   });
-  const result = await service.readFile({ fileId: page.id, fileType: 'page' });
+  const result = await service.readFile({ fileId: page.id, docType: 'page' });
   assert.deepEqual(result.content, page);
   assert.deepEqual(result.workspace, {
     hasRefreshHandler: true,

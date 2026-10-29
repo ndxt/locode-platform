@@ -14,7 +14,7 @@ function node(id: string, extra: Partial<FSNodeMetadata> = {}): FSNodeMetadata {
   return {
     id,
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     name: id,
     path: `/${id}.page.json`,
     parentId: null,
@@ -169,9 +169,9 @@ describe('shared panel and MCP conflict comparison', () => {
   });
   it('shows the complete React project including unsaved module editors', async () => {
     const f = fixture();
-    const owner = node('owner', { fileType: 'react-page', path: '/Page.page.tsx' });
+    const owner = node('owner', { docType: 'react-page', path: '/Page.page.tsx' });
     const child = node('react-page-module:owner:Button.tsx', {
-      fileType: 'react-page-module',
+      docType: 'react-page-module',
       path: '/Page.modules/Button.tsx',
     });
     f.vfs.inspectSyncRecovery.mockResolvedValue({
@@ -208,12 +208,12 @@ describe('shared panel and MCP conflict comparison', () => {
     async (working) => {
       const f = fixture();
       const owner = node('owner', {
-        fileType: 'react-page',
+        docType: 'react-page',
         path: '/Page.page.tsx',
         contentCached: true,
       });
       const child = node('react-page-module:owner:Child.tsx', {
-        fileType: 'react-page-module',
+        docType: 'react-page-module',
         path: '/Page.modules/Child.tsx',
         contentCached: false,
       });

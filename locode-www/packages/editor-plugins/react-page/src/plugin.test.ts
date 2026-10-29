@@ -11,10 +11,10 @@ vi.mock('./ReactPageModuleEditor', () => ({
 
 vi.mock('./ReactPagePanels', () => ({
   createReactPageInspectorTabs: () => [
-    { id: 'react-page.props', label: '属性', fileTypes: ['react-page'], render: () => null },
-    { id: 'react-page.style', label: '样式', fileTypes: ['react-page'], render: () => null },
-    { id: 'react-page.events', label: '事件', fileTypes: ['react-page'], render: () => null },
-    { id: 'react-page.source', label: '源码', fileTypes: ['react-page'], render: () => null },
+    { id: 'react-page.props', label: '属性', docTypes: ['react-page'], render: () => null },
+    { id: 'react-page.style', label: '样式', docTypes: ['react-page'], render: () => null },
+    { id: 'react-page.events', label: '事件', docTypes: ['react-page'], render: () => null },
+    { id: 'react-page.source', label: '源码', docTypes: ['react-page'], render: () => null },
   ],
 }));
 
@@ -22,7 +22,7 @@ describe('createReactPagePlugin', () => {
   it('registers the react-page canvas renderer and inspector tabs', () => {
     const plugin = createReactPagePlugin();
 
-    expect(plugin.contributes?.canvasRenderers?.map((renderer) => renderer.fileTypes)).toEqual([
+    expect(plugin.contributes?.canvasRenderers?.map((renderer) => renderer.docTypes)).toEqual([
       ['react-page'],
       ['react-page-module'],
     ]);

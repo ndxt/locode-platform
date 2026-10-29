@@ -16,7 +16,7 @@ import {
 
 export interface RuntimeLogFileContext {
   fileId: string;
-  fileType: string;
+  docType: string;
   fileName?: string;
 }
 

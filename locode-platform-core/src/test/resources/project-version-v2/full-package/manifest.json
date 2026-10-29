@@ -1211,15 +1211,15 @@
     },
     {
       "path": ".locode/workspace-nodes.json",
-      "bytes": 1829,
+      "bytes": 1802,
       "mediaType": "JSON",
-      "sha256": "b4108dd8968ab08cce41506f37f7bfcb9a239ac25712d0b0af1840061a5eae22"
+      "sha256": "cf754dc000615a7b6fc0938251bc32b4f97e090f1d3e619f582ef8f45f72a9fd"
     },
     {
       "path": ".locode/workspace.json",
-      "bytes": 2920,
+      "bytes": 2886,
       "mediaType": "JSON",
-      "sha256": "2155248625178fbcb307d8d3da5fffb71d2738c38f5eec49642b32e6e1c6ccaf"
+      "sha256": "c3d50ba495606c2a797c7f66c7b14990d935340e1db34179031d11fbe182fc60"
     },
     {
       "path": "React/sample.page.tsx.json",
@@ -1382,5 +1382,5 @@
       }
     ]
   },
-  "contentDigest": "35b9f6c634aa2b0b133dff7e4af431e106f44585ba93658bd4c94ed1b0175c2c"
+  "contentDigest": "7772d4b2873e17878f9e24b4077d648b282fc673583a122d0ba9938651fd9fb5"
 }

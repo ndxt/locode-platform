@@ -30,7 +30,7 @@ JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapsh
   - `commands`
   - `shortcuts`
 
-`activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedFileTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
+`activityBarItems` 可通过 `relatedViewIds` 声明 workbench view 与左侧入口的归属关系，也可通过 `relatedDocTypes` 声明普通文件 tab 类型与默认左侧 panel 的归属关系。设置 `hidden: true` 只会隐藏活动栏按钮，不会移除对应的 panel、命令、文件关联或 workbench view。宿主会据此在顶部 tab 切换时回显对应 activity/panel；未声明的文件类型由宿主回退到 Files 面板。
 
 `PrimaryPanelContribution.keepAlive?: boolean` 允许主侧栏在首次可见激活后保持挂载。切换入口或模式、隐藏侧栏时，宿主隐藏该面板并保留组件；未打开的面板不提前挂载。移除贡献或切换工作区时清理已挂载面板。未设置 `keepAlive` 的面板在切换或关闭侧栏时卸载。
 
@@ -151,11 +151,11 @@ Inspector contribution 的 `selection` 上下文同时提供只读选中信息�
 
 ## Canvas Renderer 选择规则
 
-- `canvasRenderer.fileTypes` 仍然是第一层粗匹配条件。
-- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `fileType`。
+- `canvasRenderer.docTypes` 仍然是第一层粗匹配条件。
+- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `docType`。
 - `matches` 的 `context.file` 至少包含 `id / name / type / path`，并可携带当前 `content`。
-- 宿主会先筛出 `fileTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
-- 未声明 `matches` 的旧插件保持兼容，仍然只按 `fileTypes` 参与匹配。
+- 宿主会先筛出 `docTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
+- 未声明 `matches` 的旧插件保持兼容，仍然只按 `docTypes` 参与匹配。
 
 Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资源内的精确定位。
 定位目标直接复用 `@shenbi/locode-mcp-activity` 的闭集契约；宿主先打开 tab，
@@ -186,11 +186,11 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 
 ## 底部 Panel 标签
 
-`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/fileTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/resources 区分。文件编辑窗口按文件类型展示适用标签；任务页面只展示项目级 resources，不展示文件领域标签和单文件版本标签。
+`PluginContributes.bottomPanelTabs` / `BottomPanelTabContribution` 声明 `id/label/order/docTypes/render`，可提供 `shouldRender`、`badgeCount`、`subscribe` 与 `onDeactivate`。`BottomPanelTabRenderContext` 提供当前 `file` 和 `environment`。标签标识需与内置 problems/output/debug/resources 区分。文件编辑窗口按文件类型展示适用标签；任务页面只展示项目级 resources，不展示文件领域标签和单文件版本标签。
 
 `CanvasRendererHostContext.interaction.requestBottomPanelTab(tabId)` 为可选方法，宿主负责展开并激活适用标签。未支持此能力的宿主不会获得画布内替代抽屉；协议不增加 PluginContext 服务。`onDeactivate` 用于提交当前编辑，不能另建业务工作副本。异步领域控制器由文件 renderer 持有，标签切换不销毁它。
 
-插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `fileTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
+插件协议以 `src/*.ts` 为唯一源，包根入口保持 `src/index.ts`，省略扩展名的导入解析到 TypeScript；编译生成的 JavaScript 仅作为 `dist` 构建产物。Inspector 贡献聚合保留同 `id` 的候选及原对象身份，宿主先按 `docTypes` 和 `shouldRender` 筛选适用项，再按 `id` 去重并按 `order` 排序。浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
 
@@ -205,8 +205,8 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 旧字段不批量改写。菜单和登录页表单对无效绑定提示重新选择，保存前拦截；菜单后端另行校验
 页面工件存在、属于当前应用且未回收。清空绑定仍然允许。
 
-宿主命令 `workspace.resolveResource` 接受 `{ nodeId, fileType? }`，返回
-`{ nodeId, remoteId?, runtimeId, fileType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
+宿主命令 `workspace.resolveResource` 接受 `{ nodeId, docType? }`，返回
+`{ nodeId, remoteId?, runtimeId, docType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
 运行链接。纯本地宿主允许返回本地身份。流程等插件通过该命令跨越运行边界，不直接读取
 宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。
 

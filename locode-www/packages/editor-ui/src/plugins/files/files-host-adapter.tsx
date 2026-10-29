@@ -255,7 +255,7 @@ function renderWorkspaceFileNodeMeta(
       </span>
     ) : null;
   }
-  const swagger = node.fileType === 'api' && node.hasSwaggerDoc ? <SwaggerFileBadge /> : null;
+  const swagger = node.docType === 'api' && node.hasSwaggerDoc ? <SwaggerFileBadge /> : null;
   const sync = node.syncStatus ? <WorkspaceSyncBadge status={node.syncStatus} /> : null;
   return swagger || sync ? (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>

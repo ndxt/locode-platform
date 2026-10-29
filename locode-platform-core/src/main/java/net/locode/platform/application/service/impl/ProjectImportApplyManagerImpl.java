@@ -232,7 +232,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                 JSONObject old = actual.get(id); ObjectAction action = actions.get(definition.sourceKey());
                 if (old != null && recycled != null || action.decision() == Decision.CREATE && (old != null || recycled != null)
                         || action.decision() == Decision.UPDATE && old == null && recycled == null) throw invalid("target_changed");
-                if (recycled != null) for (String field : List.of("type", "fileType", "remoteId", "docType"))
+                if (recycled != null) for (String field : List.of("type", "docType", "remoteId"))
                     if (!Objects.equals(recycled.get(field), incoming.get(field))) throw invalid("target_changed");
                 JSONObject node = old == null ? recycled == null ? new JSONObject() : JSON.parseObject(recycled.toJSONString()) : JSON.parseObject(old.toJSONString());
                 if (changed(action)) {
@@ -245,7 +245,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                 if (old == null) { node.put("createdAt", now); node.put("createdBy", user.getUserCode()); }
                 node.put("updatedAt", now); node.put("updatedBy", user.getUserCode());
                 if ("file-node".equals(definition.sourceKey().kind()) && written.contains(artifactKey(node))) node.put("contentRevision", nextRevision);
-                WorkspaceSyncOperation operation = new WorkspaceSyncOperation(); operation.setKind("metadata"); operation.setNodeId(id); operation.setRemoteId(node.getString("remoteId")); operation.setFileType(node.getString("fileType")); operation.setNode(node);
+                WorkspaceSyncOperation operation = new WorkspaceSyncOperation(); operation.setKind("metadata"); operation.setNodeId(id); operation.setRemoteId(node.getString("remoteId")); operation.setDocType(node.getString("docType")); operation.setNode(node);
                 operation.setExpectedNodeRevision(old == null ? null : old.getString("nodeRevision")); operation.setExpectedContentRevision(old == null ? null : old.getString("contentRevision")); changes.add(operation);
                 actual.put(id, node);
             }
@@ -258,7 +258,7 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
 
     private static final List<String> NODE_CONTROLS = List.of("createdAt", "createdBy", "updatedAt", "updatedBy", "outbox", "dirty", "syncStatus", "nodeRevision", "contentRevision", "receipt", "archiveSources", "deleted", "deletedAt", "deletedBy");
     private static TypedKey artifactKey(JSONObject node) {
-        String type = node.getString("fileType"), remote = node.getString("remoteId");
+        String type = node.getString("docType"), remote = node.getString("remoteId");
         if (type == null || remote == null) return null;
         String kind = WorkspaceReferences.family(type);
         String field = switch (kind) { case "page" -> "pageId"; case "api" -> "optApiId"; case "flow" -> "flowCode"; default -> "docId"; };

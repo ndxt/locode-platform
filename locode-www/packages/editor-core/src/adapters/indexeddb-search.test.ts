@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBObjectStore, IDBRequest } from 'fake-indexeddb';
-import type { FileContent, FileType } from './file-storage';
+import type { FileContent, DocType } from './file-storage';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
 
 describe('IndexedDB workspace search', () => {
@@ -19,8 +19,8 @@ describe('IndexedDB workspace search', () => {
     vi.unstubAllGlobals();
   });
 
-  async function createFile(id: string, content: FileContent, fileType: FileType = 'md') {
-    return adapter.createFile(projectId, null, id, fileType, content, { id });
+  async function createFile(id: string, content: FileContent, docType: DocType = 'requirement') {
+    return adapter.createFile(projectId, null, id, docType, content, { id });
   }
 
   async function useSearchIndex(
@@ -54,7 +54,7 @@ describe('IndexedDB workspace search', () => {
             id,
             name: id,
             type: 'file',
-            fileType: 'md',
+            docType: 'requirement',
             parentId: null,
             path: `/${id}.md`,
             createdAt: 1,
@@ -62,7 +62,7 @@ describe('IndexedDB workspace search', () => {
           },
           state: {
             fileId: id,
-            fileType: 'md',
+            docType: 'requirement',
             remoteId: `remote-${id}`,
             status: 'clean',
             localRevision: 0,
@@ -125,7 +125,7 @@ describe('IndexedDB workspace search', () => {
         kind: 'text',
         query: 'needle',
         fileIds: ['page', 'markdown'],
-        fileTypes: ['md'],
+        docTypes: ['requirement'],
       }),
     ).toMatchObject({
       matches: [expect.objectContaining({ fileId: 'markdown' })],

@@ -32,9 +32,9 @@ if (!localStorage.getItem(layoutKey))
     }),
   );
 const tree: FSTreeNode[] = [
-  { id: 'page-1', type: 'file', fileType: 'page', name: '项目列表', path: '/项目列表.page.json' },
-  { id: 'api-1', type: 'file', fileType: 'api', name: '项目查询', path: '/项目查询.api.json' },
-  { id: 'api-2', type: 'file', fileType: 'api', name: '项目筛选项', path: '/项目筛选项.api.json' },
+  { id: 'page-1', type: 'file', docType: 'page', name: '项目列表', path: '/项目列表.page.json' },
+  { id: 'api-1', type: 'file', docType: 'api', name: '项目查询', path: '/项目查询.api.json' },
+  { id: 'api-2', type: 'file', docType: 'api', name: '项目筛选项', path: '/项目筛选项.api.json' },
 ];
 const initialTab: TabState = {
   kind: 'workbench',
@@ -82,7 +82,7 @@ const files: EditorPluginManifest = {
                     fileId: node.id,
                     resourceId: node.id,
                     name: node.name,
-                    fileType: node.fileType,
+                    docType: node.docType,
                     syncStatus: 'clean',
                     relatedFileIds: [node.id],
                     status: { status: 'published' },

@@ -5,7 +5,7 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import type {
-  FileType,
+  DocType,
   FSNodeMetadata,
   VirtualFileSystemAdapter,
   WorkspaceSyncDetails,
@@ -14,14 +14,14 @@ import type {
 import { WorkspaceRecoveryPanel } from './components/WorkspaceRecoveryPanel';
 
 const parameters = new URLSearchParams(window.location.search);
-const fileType = (parameters.get('type') ?? 'api') as FileType;
+const docType = (parameters.get('type') ?? 'api') as DocType;
 const mode = parameters.get('mode') ?? 'blocked';
-const name = `恢复验收-${fileType}`;
+const name = `恢复验收-${docType}`;
 const node: FSNodeMetadata = {
   id: 'isolated-file',
   name,
   type: 'file',
-  fileType,
+  docType,
   parentId: null,
   path: `/验收/${name}`,
   createdAt: 1,

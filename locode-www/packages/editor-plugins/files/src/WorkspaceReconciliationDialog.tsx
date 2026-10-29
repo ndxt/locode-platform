@@ -319,7 +319,7 @@ function RecoverySession({
               </thead>
               <tbody>
                 {rows.map((item) => {
-                  const Icon = getFileIcon(item.fileType);
+                  const Icon = getFileIcon(item.docType);
                   const itemResult = resultByIdentity.get(item.identity);
                   const directory = preview?.directories.find(
                     (entry) => entry.id === item.parentId,
@@ -355,7 +355,7 @@ function RecoverySession({
                         >
                           <Icon
                             size={16}
-                            style={{ flexShrink: 0, color: getFileColor(item.fileType) }}
+                            style={{ flexShrink: 0, color: getFileColor(item.docType) }}
                           />
                           <span>{item.proposedName || item.name}</span>
                         </div>
@@ -366,9 +366,9 @@ function RecoverySession({
                         )}
                       </td>
                       <td>
-                        {getExplorerEntry(item.fileType)?.labelKey
-                          ? t(getExplorerEntry(item.fileType)!.labelKey)
-                          : item.fileType}
+                        {getExplorerEntry(item.docType)?.labelKey
+                          ? t(getExplorerEntry(item.docType)!.labelKey)
+                          : item.docType}
                       </td>
                       <td title={directory?.path}>
                         {directory?.path ||

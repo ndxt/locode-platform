@@ -161,7 +161,7 @@ describe('usePreviewPlugins', () => {
     tabs.openTab('dirty-api', {
       fileName: '我的接口名称',
       filePath: '/mine.api.json',
-      fileType: 'api',
+      docType: 'api',
       isDirty: false,
     });
     tabs.openWorkbenchTab(
@@ -232,7 +232,7 @@ describe('usePreviewPlugins', () => {
         canvasRenderers: [
           {
             id: 'fixture.api',
-            fileTypes: ['api'],
+            docTypes: ['api'],
             render: (renderer) => <DirtyRenderer renderer={renderer} />,
           },
         ],

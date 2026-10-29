@@ -53,8 +53,8 @@ invent users, system roles or a substitute dictionary.
 
 For each new page, reuse an explicit developer choice from the session, reviewed requirements or
 selected plan. Without an explicit surface requirement, default to PC using `.page.json`,
-`fileType:"page"` and `surface:"page"`, using `locode-page` and theme guidance when useful. Do not ask merely to confirm the PC default. A request for only mobile
-pages uses `.mobile.json`, `fileType:"mobile"`, `surface:"mobile"` and `locode-mobile`.
+`docType:"page"` and `surface:"page"`, using `locode-page` and theme guidance when useful. Do not ask merely to confirm the PC default. A request for only mobile
+pages uses `.mobile.json`, `docType:"mobile"`, `surface:"mobile"` and `locode-mobile`.
 When PC and mobile are both explicitly requested, generate separate documents with independent
 document IDs, keep navigation and references bound to the intended surface's actual IDs, and
 validate and accept each surface separately. Reuse the agreed API/business contracts where
@@ -67,7 +67,7 @@ employee/approval use cases, an open mobile tab, sample files or project name.
 If explicit sources conflict, clarify the affected output before generation while continuing
 independent work. Record an explicit surface decision with its source; label an unrequested PC
 choice as the platform default, never as a developer-confirmed requirement. Retain these choices
-in the existing plan/handoff and verify the actual saved fileType and PageSchema surface on readback.
+in the existing plan/handoff and verify the actual saved docType and PageSchema surface on readback.
 This rule does not convert or regenerate existing pages merely because their surface differs
 from the default.
 

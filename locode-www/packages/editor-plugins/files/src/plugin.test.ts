@@ -15,17 +15,18 @@ describe('createFilesPlugin', () => {
 
     expect(plugin.id).toBe('shenbi.plugin.files');
     expect(plugin.contributes?.activityBarItems?.map((item) => item.id)).toEqual(['files']);
-    expect(plugin.contributes?.activityBarItems?.[0]?.relatedFileTypes).toEqual([
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedDocTypes).toEqual([
       'page',
       'mobile',
       'api',
       'flow',
-      'db',
+      'tableDesign',
       'dict',
       'menu',
-      'md',
+      'requirement',
+      'plan',
       'ontology',
-      'document',
+      'ontoCandidate',
       'react-page',
       'react-page-module',
     ]);

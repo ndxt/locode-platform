@@ -35,7 +35,7 @@ async function fixture() {
     id: fileId,
     remoteId: 'native-page',
     type: 'file',
-    fileType: 'page',
+    docType: 'page',
     name: 'Remote mirror',
     parentId: null,
     createdAt: 1,

@@ -56,7 +56,7 @@ import {
   getSchemaNodeByTreeId,
   isFileTabState,
   isFileTabUnavailable,
-  isPageSchemaFileType,
+  isPageSchemaDocType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
   type WorkspaceSyncRecoveryPreview,
@@ -85,7 +85,7 @@ import {
   usePluginContext,
   useScenarioSession,
   useTabManager,
-  isRuntimePreviewableFileType,
+  isRuntimePreviewableDocType,
   type JobRunRecord,
   type JobStatusController,
 } from '@shenbi/editor-ui';
@@ -257,13 +257,13 @@ export function hasReachedWorkspaceRevision(
   return Number.isFinite(currentTime) && Number.isFinite(targetTime) && currentTime >= targetTime;
 }
 
-function isReloadableExternalFileType(fileType: string | undefined): boolean {
+function isReloadableExternalDocType(docType: string | undefined): boolean {
   return Boolean(
-    fileType &&
-    (isPageSchemaFileType(fileType) ||
-      fileType === 'api' ||
-      fileType === 'flow' ||
-      fileType === 'react-page'),
+    docType &&
+    (isPageSchemaDocType(docType) ||
+      docType === 'api' ||
+      docType === 'flow' ||
+      docType === 'react-page'),
   );
 }
 
@@ -1237,7 +1237,7 @@ function PreviewShellAppContent({
     if (
       !activeDocumentTab ||
       isFileTabUnavailable(activeDocumentTab) ||
-      !isPageSchemaFileType(activeDocumentTab.fileType)
+      !isPageSchemaDocType(activeDocumentTab.docType)
     ) {
       return undefined;
     }
@@ -1271,14 +1271,14 @@ function PreviewShellAppContent({
       return undefined;
     }
 
-    if (!isPageSchemaFileType(activeDocumentTab.fileType)) {
+    if (!isPageSchemaDocType(activeDocumentTab.docType)) {
       const undoRedoState = rendererUndoRedoStateByFile[activeDocumentTab.fileId] ?? {
         canUndo: false,
         canRedo: false,
       };
       return {
         fileId: activeDocumentTab.fileId,
-        fileType: activeDocumentTab.fileType,
+        docType: activeDocumentTab.docType,
         state: {
           isDirty: activeDocumentTab.isDirty,
           canUndo: undoRedoState.canUndo,
@@ -1292,7 +1292,7 @@ function PreviewShellAppContent({
               const savedSession = fileEditor.sessions?.getSession(activeDocumentTab.fileId);
               const saved = savedSession?.persistedContent;
               if (
-                activeDocumentTab.fileType === 'db' &&
+                activeDocumentTab.docType === 'tableDesign' &&
                 savedSession &&
                 !savedSession.dirty &&
                 savedSession.savedRevision === savedSession.revision &&
@@ -1311,7 +1311,7 @@ function PreviewShellAppContent({
                 suppressNextRendererSaveNotifyRef.current = false;
               }
             }
-            if (activeDocumentTab.fileType !== 'db') {
+            if (activeDocumentTab.docType !== 'tableDesign') {
               return;
             }
             const { api, context } = locodeDatabasePersistenceRef.current;
@@ -1338,7 +1338,7 @@ function PreviewShellAppContent({
 
     return {
       fileId: activeDocumentTab.fileId,
-      fileType: activeDocumentTab.fileType,
+      docType: activeDocumentTab.docType,
       state: {
         isDirty: pageDocumentSnapshot?.isDirty ?? shellSnapshot.isDirty,
         canUndo: pageDocumentSnapshot?.canUndo ?? shellSnapshot.canUndo,
@@ -1413,11 +1413,11 @@ function PreviewShellAppContent({
         throw createDisplayError(() =>
           previewText('fileContentHasNotFinishedLoadingLoadItSuccessfullyBeforePublishing'),
         );
-      if (tabManager.getActiveTabId() === fileId && !isPageSchemaFileType(tab.fileType)) {
+      if (tabManager.getActiveTabId() === fileId && !isPageSchemaDocType(tab.docType)) {
         await activeRendererDispatchRef.current?.save();
       }
       const content =
-        tabManager.getActiveTabId() === fileId && isPageSchemaFileType(tab.fileType)
+        tabManager.getActiveTabId() === fileId && isPageSchemaDocType(tab.docType)
           ? fileEditor.state.getSchema()
           : fileEditor.sessions?.getSession(fileId)?.workingContent;
       // Avoid the generic save notification dispatching a different renderer after a tab switch.
@@ -1492,7 +1492,7 @@ function PreviewShellAppContent({
         opened.location.href = buildApplicationsRuntimePageUrl({
           pageId,
           applicationId: locodeDatabaseHost?.applicationId ?? runtimeProjectId,
-          ...(target.fileType === 'mobile' ? { direct: true } : {}),
+          ...(target.docType === 'mobile' ? { direct: true } : {}),
           ...(token ? { token } : {}),
           ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
           draftPreview: draft,
@@ -1532,7 +1532,7 @@ function PreviewShellAppContent({
           (tab) =>
             changedFileIds.has(tab.fileId) &&
             !tab.isDirty &&
-            isReloadableExternalFileType(tab.fileType),
+            isReloadableExternalDocType(tab.docType),
         );
       await Promise.all(
         tabsToReload.map((tab) =>
@@ -1594,7 +1594,6 @@ function PreviewShellAppContent({
           fileId: node.id,
           fileName: node.name,
           filePath: node.path,
-          fileType: node.fileType,
           docType: node.docType,
           remoteId: node.remoteId,
         },
@@ -1631,17 +1630,17 @@ function PreviewShellAppContent({
 
   const activeSchema = appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema;
   const activeComponentSurface = useMemo(
-    () => resolvePreviewComponentContractSurface(appMode, activeDocumentTab?.fileType),
-    [activeDocumentTab?.fileType, appMode],
+    () => resolvePreviewComponentContractSurface(appMode, activeDocumentTab?.docType),
+    [activeDocumentTab?.docType, appMode],
   );
   const activeComponentContracts = useMemo(
-    () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.fileType),
-    [activeDocumentTab?.fileType, appMode],
+    () => resolvePreviewComponentContracts(appMode, activeDocumentTab?.docType),
+    [activeDocumentTab?.docType, appMode],
   );
   const getActiveComponentContract = useCallback(
     (componentType: string) =>
-      resolvePreviewComponentContract(appMode, activeDocumentTab?.fileType, componentType),
-    [activeDocumentTab?.fileType, appMode],
+      resolvePreviewComponentContract(appMode, activeDocumentTab?.docType, componentType),
+    [activeDocumentTab?.docType, appMode],
   );
   const shellSchemaName =
     appMode === 'shell' && workspaceState.tabSnapshot.tabs.length === 0
@@ -1656,7 +1655,7 @@ function PreviewShellAppContent({
       activeFileTab: activeDocumentTab
         ? {
             fileId: activeDocumentTab.fileId,
-            fileType: activeDocumentTab.fileType,
+            docType: activeDocumentTab.docType,
             fileName: activeDocumentTab.fileName,
             filePath: activeDocumentTab.filePath,
           }
@@ -1741,7 +1740,7 @@ function PreviewShellAppContent({
 
   const handleOpenRuntimePage = useCallback(
     async (file: FileTabState) => {
-      if (!isRuntimePreviewableFileType(file.fileType)) {
+      if (!isRuntimePreviewableDocType(file.docType)) {
         void messageApi.warning(
           previewText('onlyPCMobileAndReactPageFilesCanBeOpenedInTheRuntime'),
         );
@@ -1760,7 +1759,7 @@ function PreviewShellAppContent({
         identity = await resolveFileIdentity(vfs, runtimeProjectId, {
           kind: 'node',
           id: file.fileId,
-          fileType: file.fileType,
+          docType: file.docType,
           requireRemote: true,
         });
       } catch (error) {
@@ -1773,8 +1772,8 @@ function PreviewShellAppContent({
       }
       if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
       const token = getAccessToken();
-      const isMobileFile = file.fileType === 'mobile';
-      const isReactPageFile = file.fileType === 'react-page';
+      const isMobileFile = file.docType === 'mobile';
+      const isReactPageFile = file.docType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: requireRuntimeFileId(identity),
         ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
@@ -1806,12 +1805,12 @@ function PreviewShellAppContent({
         return { opened: false, reason: 'invalid-resource' };
       }
       const node = await vfs.getNode(runtimeProjectId, payload.fileId);
-      const fileType = typeof payload.fileType === 'string' ? payload.fileType : node?.fileType;
+      const docType = typeof payload.docType === 'string' ? payload.docType : node?.docType;
       if (
         !node ||
         node.type !== 'file' ||
-        !fileType ||
-        !isRuntimePreviewableFileType(fileType as import('@shenbi/editor-core').FileType)
+        !docType ||
+        !isRuntimePreviewableDocType(docType as import('@shenbi/editor-core').DocType)
       ) {
         void messageApi.warning(
           previewText('onlyPCMobileAndReactPageFilesCanBeOpenedInTheRuntime'),
@@ -1824,7 +1823,7 @@ function PreviewShellAppContent({
         identity = await resolveFileIdentity(vfs, runtimeProjectId, {
           kind: 'node',
           id: node.id,
-          fileType: node.fileType,
+          docType: node.docType,
           requireRemote: true,
         });
       } catch (error) {
@@ -1837,8 +1836,8 @@ function PreviewShellAppContent({
       }
       if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
       const token = getAccessToken();
-      const isMobileFile = fileType === 'mobile';
-      const isReactPageFile = fileType === 'react-page';
+      const isMobileFile = docType === 'mobile';
+      const isReactPageFile = docType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
         pageId: requireRuntimeFileId(identity),
         ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
@@ -1919,7 +1918,7 @@ function PreviewShellAppContent({
       const identity = await resolveFileIdentity(vfs, runtimeProjectId, {
         kind: 'legacy',
         id: fileId,
-        fileType: 'page',
+        docType: 'page',
       });
       const content = await vfs.readFile(runtimeProjectId, identity.nodeId);
       if (!content) {
@@ -2281,7 +2280,7 @@ function PreviewShellAppContent({
       if (!isFileTabState(tab)) return undefined;
       return {
         fileId: tab.fileId,
-        fileType: tab.fileType,
+        docType: tab.docType,
         fileName: tab.fileName,
         activation: fileVersionActivationRef.current.activation,
       };
@@ -2295,7 +2294,7 @@ function PreviewShellAppContent({
           previewText('fileContentIsLoadingReadTheCurrentVersionAgainShortly'),
         );
       const renderer = activeRendererDispatchRef.current;
-      const document = isPageSchemaFileType(tab.fileType)
+      const document = isPageSchemaDocType(tab.docType)
         ? fileEditor.state.getSnapshot().currentFileId === tab.fileId
           ? fileEditor.state.getSchema()
           : undefined
@@ -2366,7 +2365,7 @@ function PreviewShellAppContent({
           );
         }
         if (current.readOnlyReason) throw new Error(current.readOnlyReason);
-        if (isPageSchemaFileType(current.fileType)) {
+        if (isPageSchemaDocType(current.docType)) {
           await fileEditor.commands.execute('schema.replace', { schema: content });
         } else {
           const renderer = activeRendererDispatchRef.current;
@@ -2807,7 +2806,7 @@ function PreviewShellAppContent({
       }
       if (target.kind !== 'database') return undefined;
       return documentTabsRef.current.find((tab): tab is FileTabState => {
-        if (!isFileTabState(tab) || tab.fileType !== 'db' || !tab.isDirty) return false;
+        if (!isFileTabState(tab) || tab.docType !== 'tableDesign' || !tab.isDirty) return false;
         if (tab.fileId === target.resourceId) return true;
         const session = fileEditor.sessions?.getSession(tab.fileId);
         return getDatabaseResourceId(session?.workingContent) === target.resourceId;
@@ -2879,7 +2878,7 @@ function PreviewShellAppContent({
               ? (target.fileId ?? target.nodeId)
               : target.kind === 'database'
                 ? openTabs.find((tab) => {
-                    if (tab.fileType !== 'db') return false;
+                    if (tab.docType !== 'tableDesign') return false;
                     const session = fileEditor.sessions?.getSession(tab.fileId);
                     return getDatabaseResourceId(session?.workingContent) === target.resourceId;
                   })?.fileId
@@ -3048,7 +3047,7 @@ function PreviewShellAppContent({
               };
             }
             const useAutomaticPreview =
-              options.intent === 'automatic' && navigationPlan.node.fileType !== 'db';
+              options.intent === 'automatic' && navigationPlan.node.docType !== 'tableDesign';
             const openResult = await commandExecutor('engine.openResource', {
               target: {
                 ...target,
@@ -3251,7 +3250,7 @@ function PreviewShellAppContent({
             return previewText('mCPRemoteVersion');
           },
           language:
-            typeof local === 'string' && node?.fileType === 'react-page' ? 'typescript' : 'json',
+            typeof local === 'string' && node?.docType === 'react-page' ? 'typescript' : 'json',
           local: local === undefined ? previewText('localContentDoesNotExist') : serialize(local),
           remote: remote === undefined ? previewText('theRemoteFileWasDeleted') : serialize(remote),
         };
@@ -3514,7 +3513,7 @@ function PreviewShellAppContent({
             operation: 'create',
             fileId: node.id,
             path: toLocodeWorkspaceEventPath(node.path),
-            fileType: node.fileType,
+            docType: node.docType,
           });
         }),
         on('fs:treeChanged', () => emit(undefined)),
@@ -3568,7 +3567,7 @@ function PreviewShellAppContent({
           if (node.type === 'directory') {
             return <ResourcePublicationFolderBadge node={node} targets={publication.targets} />;
           }
-          if (!isPublishableResourceType(node.fileType)) return null;
+          if (!isPublishableResourceType(node.docType)) return null;
           const target = publication.targets.find((item) => item.fileId === node.id);
           return (
             <ResourcePublicationBadge
@@ -3887,7 +3886,7 @@ function PreviewShellAppContent({
               onDownloadMarkdown={handleDownloadMarkdown}
               showSaveAction={
                 fileToolbarVisibility.save &&
-                !(publicationEnabled && isPublishableResourceType(activeDocumentTab?.fileType))
+                !(publicationEnabled && isPublishableResourceType(activeDocumentTab?.docType))
               }
               showImportFigmaSample={fileToolbarVisibility.importFigma}
               showDownloadMarkdown={fileToolbarVisibility.downloadMarkdown}
@@ -3904,7 +3903,7 @@ function PreviewShellAppContent({
               onUndo={workspaceState.handleUndoGuarded}
               onRedo={workspaceState.handleRedoGuarded}
             />
-            {publicationEnabled && isPublishableResourceType(activeDocumentTab?.fileType) ? (
+            {publicationEnabled && isPublishableResourceType(activeDocumentTab?.docType) ? (
               <ResourcePublicationToolbar
                 target={activePublicationTarget}
                 dirty={activePublicationDirty}

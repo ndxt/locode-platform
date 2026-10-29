@@ -23,7 +23,7 @@ export function createRuntimeMonitorPlugin() {
       bottomPanelTabs: [
         {
           id: 'output',
-          fileTypes: ['api'],
+          docTypes: ['api'],
           get label() {
             return i18n.t('console.output', { ns: 'editorUi' });
           },

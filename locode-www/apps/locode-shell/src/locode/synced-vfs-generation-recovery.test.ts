@@ -35,8 +35,8 @@ describe('project generation recovery', () => {
       stalledBootstrap?: boolean;
       sendingCommit?: boolean;
       preparingDelete?: boolean;
-      fileType?: 'md' | 'db' | 'ontology' | 'api';
-      docType?: string;
+      docType?: 'requirement' | 'plan' | 'tableDesign' | 'ontology' | 'api';
+
       ontologyRevisions?: Record<string, number>;
     } = {},
   ) {
@@ -44,14 +44,20 @@ describe('project generation recovery', () => {
     const base = new IndexedDBFileSystemAdapter();
     disposables.push(base);
     await base.initialize(projectId);
-    const fileType = fixtureOptions.fileType ?? 'md';
-    await base.createFile(projectId, null, 'Local source', fileType, 'unsynchronized source', {
-      id: 'local-copy',
-      docType: fixtureOptions.docType ?? 'requirement',
-    });
+    const docType = fixtureOptions.docType ?? 'requirement';
+    await base.createFile(
+      projectId,
+      null,
+      'Local source',
+      fixtureOptions.docType ?? 'requirement',
+      'unsynchronized source',
+      {
+        id: 'local-copy',
+      },
+    );
     await base.putFileSyncState(projectId, {
       fileId: 'local-copy',
-      fileType,
+      docType,
       status: fixtureOptions.sendingCommit ? 'pending' : 'recovery',
       localRevision: 3,
       updatedAt: 1,
@@ -93,12 +99,12 @@ describe('project generation recovery', () => {
             kind: 'upsert',
             nodeId: 'local-copy',
             remoteId: 'local-copy',
-            fileType: 'md',
+            docType: 'requirement' as const,
             node: await base.getNode(projectId, 'local-copy'),
             draft: {
               docId: 'local-copy',
               applicationId: projectId,
-              docType: 'requirement',
+              docType: 'requirement' as const,
               docContent: 'unsynchronized source',
             },
             publish: false,
@@ -126,7 +132,7 @@ describe('project generation recovery', () => {
     await saveLocodeDraftLink({
       projectId,
       fileId: 'remote-node',
-      fileType: 'md',
+      docType: 'requirement' as const,
       remoteId: 'remote-document',
       syncStatus: 'pending',
       visibility: 'recovery',
@@ -174,8 +180,8 @@ describe('project generation recovery', () => {
                 id: 'remote-node',
                 remoteId: 'remote-document',
                 type: 'file',
-                fileType: 'md',
-                docType: 'requirement',
+
+                docType: 'requirement' as const,
                 name: 'Current remote',
                 parentId: null,
                 createdAt: 1,
@@ -221,14 +227,14 @@ describe('project generation recovery', () => {
             {
               remoteId: 'remote-document',
               nodeId: 'remote-node',
-              fileType: 'md',
+              docType: 'requirement' as const,
               status: 'ok',
               nodeRevision: '8',
               contentRevision: '8',
               draft: {
                 docId: 'remote-document',
                 applicationId: projectId,
-                docType: 'requirement',
+                docType: 'requirement' as const,
                 docContent: 'current remote source',
               },
             },
@@ -251,7 +257,9 @@ describe('project generation recovery', () => {
         const command = options!.body as WorkspaceSyncCommitCommand;
         for (const operation of command.operations) {
           if (
-            ['md', 'db', 'ontology', 'document'].includes(operation.fileType ?? '') &&
+            ['requirement', 'tableDesign', 'ontology', 'document'].includes(
+              operation.docType ?? '',
+            ) &&
             (typeof operation.draft?.docId !== 'string' ||
               !operation.draft.docId ||
               operation.draft.docId.length > 32 ||
@@ -696,12 +704,11 @@ describe('project generation recovery', () => {
   });
 
   it.each([
-    { fileType: 'md' as const, docType: 'requirement', working: '' },
-    { fileType: 'md' as const, docType: 'plan', working: '# Recovered plan' },
-    { fileType: 'db' as const, docType: 'tableDesign', working: { tables: [], relations: [] } },
+    { docType: 'requirement' as const, working: '' },
+    { docType: 'plan' as const, working: '# Recovered plan' },
+    { docType: 'tableDesign' as const, working: { tables: [], relations: [] } },
     {
-      fileType: 'ontology' as const,
-      docType: 'ontology',
+      docType: 'ontology' as const,
       working: {
         entities: [],
         version: {},
@@ -710,8 +717,8 @@ describe('project generation recovery', () => {
     },
   ])(
     'reopens a $docType copy under the native identity capacity without replaying the archived job',
-    async ({ fileType, docType, working }) => {
-      const f = await fixture({ allowFreshCommit: true, fileType, docType });
+    async ({ docType, working }) => {
+      const f = await fixture({ allowFreshCommit: true, docType });
       const backup = await f.adapter.recoverWorkspace(f.projectId, {
         source: 'local',
         fileIds: ['local-copy'],
@@ -741,7 +748,7 @@ describe('project generation recovery', () => {
         },
       });
       expect(commits[0]!.operations[0]!.nodeId).not.toBe('local-copy');
-      if (fileType === 'ontology')
+      if (docType === 'ontology')
         expect(commits[0]!.operations[0]!.draft?.moduleId).toBe('ontology-module');
       expect(backup.outbox).toEqual([f.record]);
       expect(await f.base.readFile(f.projectId, copy.id)).toEqual(working);
@@ -753,7 +760,7 @@ describe('project generation recovery', () => {
   );
 
   it('reopens an API recovery copy with one native-capacity artifact identity and a separate operation identity', async () => {
-    const f = await fixture({ allowFreshCommit: true, fileType: 'api' });
+    const f = await fixture({ allowFreshCommit: true, docType: 'api' });
     const working = {
       id: '11111111-1111-4111-8111-111111111111',
       name: 'Original API',
@@ -779,7 +786,7 @@ describe('project generation recovery', () => {
       fileIds: ['local-copy'],
       localContents: { 'local-copy': working },
     });
-    const copy = (await f.base.listTree(f.projectId)).find((node) => node.fileType === 'api')!;
+    const copy = (await f.base.listTree(f.projectId)).find((node) => node.docType === 'api')!;
     expect(copy.id.length).toBeGreaterThan(0);
     expect(copy.id.length).toBeLessThanOrEqual(32);
     expect(await f.base.readFile(f.projectId, copy.id)).toMatchObject({
@@ -830,7 +837,7 @@ describe('project generation recovery', () => {
     );
     await f.base.putFileSyncState(f.projectId, {
       fileId: ownerId,
-      fileType: 'react-page',
+      docType: 'react-page',
       status: 'recovery',
       localRevision: 3,
       updatedAt: 1,
@@ -851,8 +858,8 @@ describe('project generation recovery', () => {
       localContents: { [ownerId]: workingSource, [moduleId]: '' },
     });
     const copiedNodes = await f.base.listTree(f.projectId);
-    const copiedOwner = copiedNodes.find((node) => node.fileType === 'react-page')!;
-    const copiedModule = copiedNodes.find((node) => node.fileType === 'react-page-module')!;
+    const copiedOwner = copiedNodes.find((node) => node.docType === 'react-page')!;
+    const copiedModule = copiedNodes.find((node) => node.docType === 'react-page-module')!;
     const copiedDirectory = copiedNodes.find((node) => node.id === copiedModule.parentId)!;
     expect(copiedOwner.id).not.toBe(ownerId);
     expect(copiedModule.id).not.toBe(moduleId);
@@ -886,7 +893,7 @@ describe('project generation recovery', () => {
       kind: 'upsert',
       nodeId: copiedOwner.id,
       remoteId: copiedOwner.id,
-      fileType: 'react-page',
+      docType: 'react-page',
       publish: false,
       draft: {
         pageId: copiedOwner.id,
@@ -898,8 +905,7 @@ describe('project generation recovery', () => {
 
   it('checks ontology uniqueness before a local workspace rebuild replaces the old cache', async () => {
     const f = await fixture({
-      fileType: 'ontology',
-      docType: 'ontology',
+      docType: 'ontology' as const,
       ontologyRevisions: { '': 0 },
     });
     const before = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
@@ -929,7 +935,7 @@ describe('project generation recovery', () => {
   });
 
   it('refuses two selected ontology copies for the same unoccupied module and group before rebuilding', async () => {
-    const f = await fixture({ fileType: 'ontology', docType: 'ontology' });
+    const f = await fixture({ docType: 'ontology' as const });
     const content = {
       scope: { applicationId: f.projectId, moduleId: 'ontology-module' },
       'x-ontology-group': 'sales',
@@ -938,7 +944,6 @@ describe('project generation recovery', () => {
     };
     await f.base.createFile(f.projectId, null, 'Another model', 'ontology', content, {
       id: 'another-copy',
-      docType: 'ontology',
     });
     const before = (await f.base.getWorkspaceSnapshot(f.projectId)).nodes;
     const backupCount = (await f.base.listSyncRecoveryBackups(f.projectId)).length;
@@ -988,10 +993,10 @@ describe('project generation recovery', () => {
     expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
   });
 
-  it.each(['md', 'db', 'ontology'] as const)(
+  it.each(['requirement', 'tableDesign', 'ontology'] as const)(
     'identifies an unarchived current %s session and leaves its original body and queue intact',
-    async (fileType) => {
-      const f = await fixture({ fileType });
+    async (docType) => {
+      const f = await fixture({ docType });
       const registration = f.adapter.registerReconciliationProtection(f.projectId, () => ({
         'local-copy': editorCore.EDITOR_UNSAVED_SESSION_REASON,
       }));

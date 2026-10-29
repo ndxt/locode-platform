@@ -94,7 +94,7 @@ export type SavedArtifactEvidence = {
   kind: 'api' | 'flow' | 'page' | 'mobile';
   generated: unknown;
   /** Raw mcp__locode_artifact__commit result, not an assistant's completion text. */
-  commit?: { status?: string; committed: Array<{ fileId: string; fileType: string }> };
+  commit?: { status?: string; committed: Array<{ fileId: string; docType: string }> };
   /** Opaque version returned by the actual workspace write that produced generated. */
   generatedVersion?: string;
   /** Raw workspace tool metadata; timestamps and call IDs are copied from actual trace evidence. */
@@ -123,7 +123,7 @@ export function assessSavedArtifact(evidence: SavedArtifactEvidence) {
   const committed =
     evidence.commit?.status === 'completed' &&
     evidence.commit.committed.some(
-      (item) => item.fileId === evidence.fileId && item.fileType === evidence.kind,
+      (item) => item.fileId === evidence.fileId && item.docType === evidence.kind,
     );
   const { autosave } = evidence;
   const { nativeRead } = evidence.readback;

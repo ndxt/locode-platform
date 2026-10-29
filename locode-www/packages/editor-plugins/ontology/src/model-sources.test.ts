@@ -10,7 +10,7 @@ function fixture() {
     {
       id: 'root',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       path: '/root',
       name: 'Root',
       remoteContentRevision: '1',
@@ -19,7 +19,7 @@ function fixture() {
     {
       id: 'group',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       path: '/sales',
       name: '销售模型',
       remoteContentRevision: '2',
@@ -28,13 +28,13 @@ function fixture() {
     {
       id: 'other',
       type: 'file',
-      fileType: 'ontology',
+      docType: 'ontology',
       path: '/other',
       name: '其他模块',
       remoteContentRevision: '3',
       remoteModuleId: 'other',
     },
-    { id: 'api', type: 'file', fileType: 'api', path: '/api', name: '接口' },
+    { id: 'api', type: 'file', docType: 'api', path: '/api', name: '接口' },
   ];
   const data: Record<string, unknown> = {
     root,
@@ -65,7 +65,7 @@ it('reuses the authorized VFS index and saved contents, overlaying only the acti
 it('keeps scope-less group fragments in their native module and skips known other modules', async () => {
   const { context, nodes, data } = fixture();
   nodes.forEach((node) => {
-    if (node.fileType === 'ontology') node.remoteModuleId = node.id === 'other' ? 'other' : 'm';
+    if (node.docType === 'ontology') node.remoteModuleId = node.id === 'other' ? 'other' : 'm';
   });
   const fragment = { 'x-ontology-group': 'sales', policies: group.policies };
   data.group = fragment;

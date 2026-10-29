@@ -56,7 +56,7 @@ describe('Console', () => {
         {
           ...diagnostic,
           id: 'other-error',
-          file: { id: 'other-db', type: 'db' },
+          file: { id: 'other-db', type: 'tableDesign' },
         },
       ],
     });
@@ -68,8 +68,8 @@ describe('Console', () => {
     );
     render(
       <Console
-        activeFile={{ fileId: 'db-1', fileType: 'db' }}
-        panelContext={{ file: { id: 'db-1', type: 'db' } }}
+        activeFile={{ fileId: 'db-1', docType: 'tableDesign' }}
+        panelContext={{ file: { id: 'db-1', type: 'tableDesign' } }}
         selectedTab="problems"
         tabs={[{ id: 'problems', label: '问题', render: renderProblems, badgeCount }]}
       />,
@@ -100,7 +100,7 @@ describe('Console', () => {
   });
 
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
-    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+    render(<Console activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }} />);
 
     fireEvent.click(screen.getByText('调试'));
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
@@ -115,7 +115,7 @@ describe('Console', () => {
     render(
       <Console
         selectedTab="resources"
-        activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }}
+        activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }}
         resourceCommandExecutor={execute}
       />,
     );
@@ -125,7 +125,7 @@ describe('Console', () => {
   });
 
   it('Debug 页在 api 文件下沿用网关执行视图', () => {
-    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
+    render(<Console activeFile={{ fileId: 'api-1', docType: 'api', fileName: 'API 1' }} />);
 
     fireEvent.click(screen.getByText('调试'));
     expect(screen.getByRole('toolbar', { name: '调试控制栏' })).toBeInTheDocument();
@@ -133,7 +133,7 @@ describe('Console', () => {
   });
 
   it('网关执行开始时会自动切换到 Debug 页', () => {
-    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+    render(<Console activeFile={{ fileId: 'page-1', docType: 'page', fileName: 'Page 1' }} />);
 
     act(() => {
       useExecutionStore.setState({ isRunning: true });
@@ -148,9 +148,9 @@ describe('Console', () => {
     render(
       <Console
         selectedTab="output"
-        activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }}
+        activeFile={{ fileId: 'api-1', docType: 'api', fileName: 'API 1' }}
         panelContext={context}
-        tabs={[{ id: 'output', label: '日志与状态', fileTypes: ['api'], render: renderLogs }]}
+        tabs={[{ id: 'output', label: '日志与状态', docTypes: ['api'], render: renderLogs }]}
       />,
     );
     expect(screen.getByText('后台接口日志')).toBeInTheDocument();
@@ -160,7 +160,7 @@ describe('Console', () => {
   });
 
   it('缺少日志插件时提示连接后台且不展示模拟日志', () => {
-    render(<Console selectedTab="output" activeFile={{ fileId: 'api-1', fileType: 'api' }} />);
+    render(<Console selectedTab="output" activeFile={{ fileId: 'api-1', docType: 'api' }} />);
     expect(screen.getByText('请启用运行与监控插件并连接后台后查看接口日志。')).toBeInTheDocument();
     expect(screen.queryByText('获取用户信息')).not.toBeInTheDocument();
   });
@@ -170,7 +170,7 @@ describe('Console', () => {
     render(
       <Console
         selectedTab="output"
-        activeFile={{ fileId: 'local-api-file', fileType: 'api', taskType: 'T' }}
+        activeFile={{ fileId: 'local-api-file', docType: 'api', taskType: 'T' }}
         panelContext={{
           environment: {
             pluginContext: {
@@ -208,7 +208,7 @@ describe('Console', () => {
       const locate = vi.fn();
       render(
         <Console
-          activeFile={{ fileId: 'current', fileType: type }}
+          activeFile={{ fileId: 'current', docType: type }}
           selectedTab="problems"
           onLocateDiagnostic={locate}
         />,

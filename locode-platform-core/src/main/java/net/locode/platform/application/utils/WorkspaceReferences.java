@@ -89,11 +89,7 @@ public final class WorkspaceReferences {
         return result;
     }
 
-    public static String family(String fileType) {
-        return switch (fileType) {
-            case "page", "mobile", "react-page" -> "page";
-            case "api", "flow" -> fileType;
-            default -> "document";
-        };
+    public static String family(String docType) {
+        return WorkspaceDocTypes.family(docType);
     }
 }

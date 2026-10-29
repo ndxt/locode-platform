@@ -21,7 +21,7 @@ declare module '@local/claude-code-agent-locode-bridge' {
     fileId: string;
     path: string;
     previousPath?: string | undefined;
-    fileType?: unknown;
+    docType?: unknown;
     content?: unknown;
   }
 }

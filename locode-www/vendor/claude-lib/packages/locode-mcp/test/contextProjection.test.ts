@@ -31,7 +31,7 @@ function fixture() {
     })),
     artifacts: Array.from({ length: 203 }, (_, i) => ({
       fileId: `f${String(i).padStart(3, '0')}`,
-      fileType: 'api' as const,
+      docType: 'api' as const,
       name: `API ${i}`,
       path: `apis/${i}.api.json`,
       moduleId: 'm000',
@@ -93,7 +93,7 @@ test('exact module and query/type filters intersect before sorting and paginatio
   const first = await service.searchFiles({
     moduleId: 'm000',
     query: 'API 20',
-    fileType: 'api',
+    docType: 'api',
     limit: 1,
   });
   assert.equal(first.moduleId, 'm000');
@@ -106,7 +106,7 @@ test('exact module and query/type filters intersect before sorting and paginatio
   const next = (await executeLocodeArtifactTool(service, LOCODE_FILE_SEARCH_TOOL_NAME, {
     moduleId: 'm000',
     query: 'API 20',
-    fileType: 'api',
+    docType: 'api',
     limit: 1,
     offset: first.nextOffset,
   })) as typeof first;
@@ -120,7 +120,7 @@ test('exact module and query/type filters intersect before sorting and paginatio
   const last = await service.searchFiles({
     moduleId: 'm000',
     query: 'API 20',
-    fileType: 'api',
+    docType: 'api',
     limit: 1,
     offset: next.nextOffset!,
   });
@@ -131,7 +131,7 @@ test('exact module and query/type filters intersect before sorting and paginatio
   assert.equal(last.total, 3);
   assert.equal(last.nextOffset, null);
   assert.equal((await service.searchFiles({ moduleId: 'm001', query: 'API 20' })).total, 1);
-  assert.equal((await service.searchFiles({ moduleId: 'm000', fileType: 'page' })).total, 0);
+  assert.equal((await service.searchFiles({ moduleId: 'm000', docType: 'page' })).total, 0);
   assert.equal((await service.searchFiles({ moduleId: 'm00', query: 'API' })).total, 0);
   assert.equal((await service.searchFiles({ moduleId: ' m000 ', query: 'API' })).total, 0);
   assert.equal(
@@ -161,7 +161,7 @@ test('embedded RuntimeTool and public MCP SDK transport preserve the same exact 
   const runtimeTool = createLocodeArtifactRuntimeTools(service).find(
     (tool) => tool.name === LOCODE_FILE_SEARCH_TOOL_NAME,
   )!;
-  const input = { applicationId: 'app', moduleId: 'm001', query: 'API 202', fileType: 'api' };
+  const input = { applicationId: 'app', moduleId: 'm001', query: 'API 202', docType: 'api' };
   const iterator = runtimeTool.execute(input, {
     toolUseId: 'search',
     agentId: 'test',
@@ -264,7 +264,7 @@ test('actual embedded file reads reuse identical outbound bodies without changin
   const nativeRead = {
     ref: {
       fileId: 'original',
-      fileType: 'md' as const,
+      docType: 'requirement' as const,
       name: 'Plan',
       raw: { contentRevision: '1', docContent: source },
     },
@@ -278,7 +278,7 @@ test('actual embedded file reads reuse identical outbound bodies without changin
   const tool = createLocodeArtifactRuntimeTools(service).find(
     (tool) => tool.name === LOCODE_FILE_READ_TOOL_NAME,
   )!;
-  const input = { fileId: 'original', fileType: 'md' };
+  const input = { fileId: 'original', docType: 'requirement' };
   const read = async (id: string): Promise<RuntimeMessage[]> => {
     const iterator = tool.execute(input, {
       toolUseId: id,

@@ -83,7 +83,7 @@ public class ProjectSnapshotDatabaseLoader {
         String appId = application.getApplicationId(), field = fields.get(kind);
         Object[] keys = new Object[]{appId, sourceId};
         JSONObject body;
-        String state = "DRAFT", version = "0", fileType = "page".equals(kind) ? null : kind;
+        String state = "DRAFT", version = "0", docType = "page".equals(kind) ? null : kind;
         if ("page".equals(kind)) {
             Object draft = single(pageDrafts.listObjectsBySql("select * from F_PAGE_DRAFT where APPLICATION_ID = ? and PAGE_ID = ?", keys));
             if (draft == null) throw objectError("object_unavailable");
@@ -98,7 +98,7 @@ public class ProjectSnapshotDatabaseLoader {
                     "select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_ID = ?", keys));
             if (document == null || !ApplicationDocument.isFileDocType(document.getDocType())) throw objectError("object_unavailable");
             body = entity(document); state = "CURRENT"; version = null;
-            fileType = documentFileType(document.getDocType(), document.getDocContent());
+            docType = document.getDocType();
         } else {
             FlowInfo selected = single(flows.listObjectsBySql("select * from F_FLOW_DEFINE where APPLICATION_ID = ? and FLOW_CODE = ? and FLOW_VERSION = 0", keys));
             if (selected == null || Boolean.TRUE.equals(selected.isDeleted())) throw objectError("object_unavailable");
@@ -110,7 +110,7 @@ public class ProjectSnapshotDatabaseLoader {
         if (!Objects.equals(sourceId, body.getString(field)) || !Objects.equals(appId, body.getString("applicationId"))
                 || !"document".equals(kind) && !Objects.equals(application.getTopUnit(), body.getString("topUnit"))
                 || Boolean.TRUE.equals(body.get("deleted")) || "T".equals(body.get("deleted"))) throw objectError("object_unavailable");
-        return new SnapshotDefinition(kind, JSONObject.of(field, sourceId), state, version, fileType,
+        return new SnapshotDefinition(kind, JSONObject.of(field, sourceId), state, version, docType,
                 "PROJECT", body);
     }
 
@@ -213,8 +213,8 @@ public class ProjectSnapshotDatabaseLoader {
                 } else diagnostic(diagnostics, "workspace_invalid", "ERROR", value.getDocId());
                 add(definitions, "document", "CURRENT", null, null, "PROJECT", body, "docId");
             } else {
-                String fileType = documentFileType(value.getDocType(), value.getDocContent());
-                add(definitions, "document", "CURRENT", null, fileType, "PROJECT", body, "docId");
+                String docType = value.getDocType();
+                add(definitions, "document", "CURRENT", null, docType, "PROJECT", body, "docId");
             }
         }
         if (definitions.stream().noneMatch(value -> "document".equals(value.kind())
@@ -420,7 +420,7 @@ public class ProjectSnapshotDatabaseLoader {
     private static void addRows(List<SnapshotDefinition> target, String kind, List<?> rows, String... keys) {
         for (Object value : safe(rows)) add(target, kind, "CURRENT", null, null, "PROJECT", entity(value), keys);
     }
-    private static void add(List<SnapshotDefinition> target, String kind, String state, String version, String fileType,
+    private static void add(List<SnapshotDefinition> target, String kind, String state, String version, String docType,
                             String scope, JSONObject body, String... keys) {
         JSONObject source = new JSONObject();
         for (String key : keys) {
@@ -429,7 +429,7 @@ public class ProjectSnapshotDatabaseLoader {
                     I18nSupport.getMessage("error.project_snapshot.source_key_missing", kind, key));
             source.put(key, value);
         }
-        target.add(new SnapshotDefinition(kind, source, state, version, fileType, scope, body));
+        target.add(new SnapshotDefinition(kind, source, state, version, docType, scope, body));
     }
     static JSONObject entity(Object value) {
         if (value instanceof JSONObject object) return JSON.parseObject(JSON.toJSONString(object, JSONWriter.Feature.WriteMapNullValue));
@@ -463,12 +463,6 @@ public class ProjectSnapshotDatabaseLoader {
                 .thenComparing(value -> ((JSONObject) value).getString(key), Comparator.nullsLast(String::compareTo)));
         return rows;
     }
-    private static String documentFileType(String type, String content) {
-        if (ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(type) || ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(type)) return "md";
-        if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(type)) return "db";
-        if (ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(type)) return "ontology";
-        return JSON.isValid(content) ? "document" : "md";
-    }
     private static JSONObject parse(String text, JSONArray diagnostics, String id) {
         try { return JSON.parseObject(text); }
         catch (RuntimeException error) { diagnostic(diagnostics, "document_invalid", "ERROR", id); return null; }
@@ -489,7 +483,7 @@ public class ProjectSnapshotDatabaseLoader {
 
 record LoadedProject(ApplicationInfo application, JSONObject workspace, List<SnapshotDefinition> definitions, JSONArray diagnostics) { }
 
-record SnapshotDefinition(String kind, JSONObject sourceKey, String state, String version, String fileType, String scope, JSONObject body) {
+record SnapshotDefinition(String kind, JSONObject sourceKey, String state, String version, String docType, String scope, JSONObject body) {
     JSONObject objectKey() { return ProjectArchiveSupport.objectKey(kind, sourceKey); }
     String token() { return kind + ":" + objectKey().getString("portableKey"); }
 }

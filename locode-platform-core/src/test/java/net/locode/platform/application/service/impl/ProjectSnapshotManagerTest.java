@@ -306,7 +306,7 @@ class ProjectSnapshotManagerTest {
             if ("ontology".equals(definition.kind())) definition.body().put("definitionJson", ontology.toJSONString());
         }
         SnapshotDefinition designDefinition = def("document", JSONObject.of("docId", "incomplete-design"), "CURRENT", null,
-                "db", "PROJECT", JSONObject.of("docId", "incomplete-design", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+                "tableDesign", "PROJECT", JSONObject.of("docId", "incomplete-design", "docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
                         "docContent", design.toJSONString()));
         loaded.definitions().add(designDefinition);
 
@@ -336,11 +336,11 @@ class ProjectSnapshotManagerTest {
         JSONObject common = loaded.definitions().stream().filter(value -> "app_common".equals(value.sourceKey().getString("moduleId"))).findFirst().orElseThrow().body();
         common.put("preModuleId", "app"); common.put("moduleType", "C");
         JSONObject requirement = JSONObject.of("docId", "requirement", "applicationId", "app", "moduleId", "app", "docType", "requirement", "docName", "需求", "docContent", "# app stays in prose\r\n");
-        JSONObject technical = JSONObject.of("docId", "technical", "applicationId", "app", "moduleId", "app_common", "docType", "ontoCandidate", "docName", "技术", "docContent", "{}");
-        loaded.definitions().add(def("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "md", "PROJECT", requirement));
-        loaded.definitions().add(def("document", JSONObject.of("docId", "technical"), "CURRENT", null, "document", "PROJECT", technical));
-        loaded.workspace().getJSONArray("nodes").add(node("requirement-file", null, "需求", "md", "requirement"));
-        loaded.workspace().getJSONArray("nodes").add(node("technical-file", null, "技术", "document", "technical"));
+        JSONObject technical = JSONObject.of("docId", "technical", "applicationId", "app", "moduleId", "app_common", "docType", "ontology", "docName", "技术", "docContent", "{}");
+        loaded.definitions().add(def("document", JSONObject.of("docId", "requirement"), "CURRENT", null, "requirement", "PROJECT", requirement));
+        loaded.definitions().add(def("document", JSONObject.of("docId", "technical"), "CURRENT", null, "ontology", "PROJECT", technical));
+        loaded.workspace().getJSONArray("nodes").add(node("requirement-file", null, "需求", "requirement", "requirement"));
+        loaded.workspace().getJSONArray("nodes").add(node("technical-file", null, "技术", "ontology", "technical"));
         ProjectArchivePackage archive = manager.assemble(loaded, selectedNodes("requirement-file", "technical-file"), "developer");
         ProjectArchiveIO.validate(archive);
         Assertions.assertEquals("PARTIAL", archive.manifest().getString("packageScope"));
@@ -583,7 +583,7 @@ class ProjectSnapshotManagerTest {
         definitions.add(def("relation", JSONObject.of("relationId", "relation"), "FORMAL_BASELINE", null, null, "PROJECT", JSONObject.of("relationId", "relation", "parentTableId", "table-formal", "childTableId", "table-other")));
         JSONObject workspaceBody = JSONObject.of("docId", "workspace-document", "applicationId", "app", "docName", "workspace", "docType", "workspace", "creator", "source-author");
         definitions.add(current("document", JSONObject.of("docId", "workspace-document"), workspaceBody));
-        definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "md", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
+        definitions.add(def("document", JSONObject.of("docId", "plan"), "CURRENT", null, "plan", "PROJECT", JSONObject.of("docId", "plan", "docType", ApplicationDocument.DOC_TYPE_DEVELOP_PLAN, "docName", "计划", "docContent", "# 计划\n必须保持普通文字 page-desktop。\n")));
         definitions.add(def("document", JSONObject.of("docId", "ontology-draft"), "CURRENT", null, "ontology", "PROJECT", JSONObject.of("docId", "ontology-draft", "moduleId", "business", "docType", "ontology", "docName", "本体", "docContent", "{\"objects\":[]}")));
         definitions.add(def("ontology", JSONObject.of("ontologyId", "ontology"), "PUBLISHED", "1", null, "PROJECT", JSONObject.of("ontologyId", "ontology", "moduleId", "business", "sourceDraftId", "ontology-draft", "definitionJson", "{\"objects\":[],\"links\":[]}", "dependencyEvidence", new JSONArray())));
         JSONArray nodes = JSONArray.of(dir("business-directory", null, "业务"), dir("category-directory", "business-directory", "类别"),
@@ -611,8 +611,8 @@ class ProjectSnapshotManagerTest {
                 "flowJsonDesc", JSONObject.of("nodeList", nodes, "transList", transitions));
     }
     private static JSONObject dir(String id, String parent, String name) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "directory"); }
-    private static JSONObject node(String id, String parent, String name, String type, String remoteId) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "file", "fileType", type, "remoteId", remoteId); }
-    private static SnapshotDefinition def(String kind, JSONObject key, String state, String version, String fileType, String scope, JSONObject body) { return new SnapshotDefinition(kind, key, state, version, fileType, scope, body); }
+    private static JSONObject node(String id, String parent, String name, String type, String remoteId) { return JSONObject.of("id", id, "parentId", parent, "name", name, "type", "file", "docType", type, "remoteId", remoteId); }
+    private static SnapshotDefinition def(String kind, JSONObject key, String state, String version, String docType, String scope, JSONObject body) { return new SnapshotDefinition(kind, key, state, version, docType, scope, body); }
     private static SnapshotDefinition current(String kind, JSONObject key, JSONObject body) { return def(kind, key, "CURRENT", null, null, "PROJECT", body); }
     private static JSONObject key(String kind, String field, String id) { return ProjectArchiveSupport.objectKey(kind, JSONObject.of(field, id)); }
     private static ProjectSnapshotRequest all(ProjectSnapshotRequest.SnapshotType type) { return new ProjectSnapshotRequest(type, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()); }

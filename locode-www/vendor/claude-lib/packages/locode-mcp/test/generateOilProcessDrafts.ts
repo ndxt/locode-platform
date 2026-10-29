@@ -148,8 +148,8 @@ const service = new LocodeArtifactService({
   },
 });
 const validation = service.validateArtifacts([
-  { fileType: 'api', content: query },
-  { fileType: 'flow', content: flow },
+  { docType: 'api', content: query },
+  { docType: 'flow', content: flow },
 ]);
 
 const report = {

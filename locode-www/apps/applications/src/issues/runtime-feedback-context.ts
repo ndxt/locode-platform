@@ -40,7 +40,7 @@ export function createRuntimeFeedbackContext(
     remoteId: resource.id,
     label: resource.name,
     fileName: resource.name,
-    fileType: 'page',
+    docType: 'page',
     category: 'page',
     status: 'available',
   }));

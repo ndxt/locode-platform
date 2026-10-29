@@ -1,14 +1,15 @@
-import type { FSNodeMetadata, FileType } from '@shenbi/editor-core';
+import type { FSNodeMetadata, DocType } from '@shenbi/editor-core';
 import type { McpWorkspaceNodeActivityTarget } from '@shenbi/locode-mcp-activity';
 
-const WORKSPACE_RESOURCE_FILE_TYPES = new Set<FileType>([
+const WORKSPACE_RESOURCE_DOC_TYPES = new Set<DocType>([
   'page',
   'mobile',
   'api',
   'flow',
-  'db',
+  'tableDesign',
   'dict',
-  'md',
+  'requirement',
+  'plan',
   'react-page',
 ]);
 
@@ -104,8 +105,8 @@ export function planMcpWorkspaceNodeNavigation(
   if (!node) return { kind: 'not-found' };
   if (
     node.type === 'file' &&
-    node.fileType !== undefined &&
-    WORKSPACE_RESOURCE_FILE_TYPES.has(node.fileType)
+    node.docType !== undefined &&
+    WORKSPACE_RESOURCE_DOC_TYPES.has(node.docType)
   ) {
     return { kind: 'open-resource', node };
   }

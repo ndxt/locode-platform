@@ -95,7 +95,7 @@ export function locodeToolEffects(name: string): LocodeToolEffects {
         isRecord(input) &&
         typeof input.fileId === 'string' &&
         !!input.fileId.trim() &&
-        ['api', 'page', 'mobile', 'flow'].includes(String(input.fileType)) &&
+        ['api', 'page', 'mobile', 'flow'].includes(String(input.docType)) &&
         (input.confirmPublish === undefined || input.confirmPublish === false),
     };
   const pathRead = supportsWorkspaceArtifactPaths(name);

@@ -75,7 +75,7 @@ function fixture(
               id: 'workspace-node',
               remoteId: nativeId,
               type: 'file',
-              fileType: 'api',
+              docType: 'api',
               name: 'Reviewed API.api.json',
               parentId: null,
             },

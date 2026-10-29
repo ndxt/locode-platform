@@ -1,5 +1,7 @@
 # Locode MCP 4.1.0 / Skills 4.1.0 发布清单
 
+> 本文保留 2026-10-12 已发布版本的验收契约与证据。当前源码已统一使用唯一 `docType`，旧的双字段输入不是新调用规范；现行契约见 [README](README.md)。此次源码变更尚未重新发布，不改写下面的历史验收记录。
+
 同事已发布两个精确版本。2026-10-12 官方 registry 回读确认 MCP/Skills 的 latest 与 next
 均为 4.1.0；发布 tarball 已从 registry 下载、在仓库外隔离安装并完成候选与 stdio 回归。
 发布包证据、shasum 和 integrity 见 [4.1.0 验收记录](VALIDATION-4.1.0.md)。

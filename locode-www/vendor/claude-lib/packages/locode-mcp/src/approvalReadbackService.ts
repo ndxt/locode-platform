@@ -66,7 +66,7 @@ export async function readNativeApproval(
       !isRecord(status) ||
       status.flowCode !== expected.flowCode ||
       status.applicationId !== options.applicationId ||
-      status.fileType !== 'flow' ||
+      status.docType !== 'flow' ||
       status.flowVersion !== expected.flowVersion ||
       status.status !== 'published' ||
       status.hasPublishedVersion !== true ||

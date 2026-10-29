@@ -203,7 +203,7 @@ public class ReleasedDraftProjection {
             String nodeId = UuidOpt.getUuidAsString22();
             rows.add(new Row("file-node", JSONObject.of("id", nodeId), "CURRENT", null, "PROJECT",
                     JSONObject.of("id", nodeId, "type", "file", "name", "Released baseline-" + docId + ".db", "parentId", null,
-                            "fileType", "db", "remoteId", docId)));
+                            "docType", "tableDesign", "remoteId", docId)));
         }
     }
 
@@ -234,7 +234,7 @@ public class ReleasedDraftProjection {
         Set<String> active = new HashSet<>();
         for (Row row : rows) if (Set.of("page", "api", "flow", "document").contains(row.kind()))
             active.add(row.kind() + ":" + row.key().values().iterator().next());
-        rows.removeIf(row -> "file-node".equals(row.kind()) && !active.contains(family(row.body().getString("fileType")) + ":" + row.body().getString("remoteId")));
+        rows.removeIf(row -> "file-node".equals(row.kind()) && !active.contains(family(row.body().getString("docType")) + ":" + row.body().getString("remoteId")));
         JSONArray nodes = new JSONArray();
         for (Row row : rows) if (Set.of("directory", "file-node").contains(row.kind())) nodes.add(row.body());
         for (Row row : rows) if ("document".equals(row.kind()) && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(row.body().getString("docType"))) {

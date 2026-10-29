@@ -59,9 +59,9 @@ describe('queryPermissionPageFileOptions', () => {
   it('combines PageSchema and React Page options without widening the page query', () => {
     const queryFileOptions = vi.fn((type: string) =>
       type === 'page'
-        ? [{ label: '普通页面', rawValue: 'page-1', fileType: 'page' }]
+        ? [{ label: '普通页面', rawValue: 'page-1', docType: 'page' }]
         : type === 'react-page'
-          ? [{ label: '收入试算', rawValue: 'react-page-1', fileType: 'react-page' }]
+          ? [{ label: '收入试算', rawValue: 'react-page-1', docType: 'react-page' }]
           : [],
     );
 

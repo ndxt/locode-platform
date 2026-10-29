@@ -28,7 +28,7 @@ describe('useWorkspacePersistence', () => {
       fileId: 'design',
       fileName: '设计文档',
       filePath: '/design.db.json',
-      fileType: 'db' as const,
+      docType: 'tableDesign' as const,
       isDirty: false,
       loadState: 'loading' as const,
     };
@@ -37,7 +37,7 @@ describe('useWorkspacePersistence', () => {
       type: 'file' as const,
       name: '设计文档',
       path: '/design.db.json',
-      fileType: 'db' as const,
+      docType: 'tableDesign' as const,
       parentId: null,
       createdAt: 1,
       updatedAt: 1,
@@ -114,6 +114,102 @@ describe('useWorkspacePersistence', () => {
     expect(saved.tabs.tabs[0]?.loadState).toBeUndefined();
     expect(saved.dirtyContents).toBeUndefined();
   });
+
+  it.each([
+    {
+      docType: 'api' as const,
+      content: { id: 'unsaved', type: 'api-gateway', nodes: [{ id: 'local-node' }] },
+    },
+    { docType: 'plan' as const, content: '' },
+  ])(
+    'preserves explicit unsaved $docType content when restoring tabs',
+    async ({ docType, content }) => {
+      Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+      const tab = {
+        kind: 'file' as const,
+        fileId: 'draft',
+        fileName: '本地草稿',
+        filePath: '/draft',
+        docType,
+        isDirty: true,
+      };
+      const node = {
+        id: 'draft',
+        type: 'file' as const,
+        name: tab.fileName,
+        path: tab.filePath,
+        docType,
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      const stored = {
+        tabs: { activeTabId: 'draft', tabs: [tab] },
+        expandedIds: [],
+        dirtyContents: { draft: content },
+      };
+      const sessions = createSessionsMock();
+      const readFile = vi.fn(async () => {
+        throw new Error('Must not overwrite unsaved content');
+      });
+      const restoreSnapshot = vi.fn();
+      const setJSON = vi.fn(async () => undefined);
+      renderHook(() =>
+        useWorkspacePersistence({
+          appMode: 'shell',
+          activeProjectId: 'p',
+          activeScenario: 'a',
+          setActiveScenario: vi.fn(),
+          renderMode: 'direct',
+          setRenderMode: vi.fn(),
+          scenarioValues: ['a'],
+          renderModeValues: ['direct'],
+          fileEditor: { commands: { execute: vi.fn(async () => undefined) } },
+          fileExplorerExpandedIds: [],
+          setFileExplorerExpandedIds: vi.fn(),
+          setFileExplorerFocusedId: vi.fn(),
+          tabManager: { restoreSnapshot },
+          tabSnapshot: { tabs: [tab], activeTabId: 'draft' },
+          vfs: { listTree: vi.fn(async () => [node]), readFile },
+          vfsInitialized: true,
+          vfsInitializationFailed: false,
+          workspacePersistence: {
+            getJSON: vi.fn(async <T,>(_ns: string, key: string) =>
+              key === 'tabs' ? (stored as T) : null,
+            ),
+            setJSON,
+          },
+          persistenceKeys: {
+            namespace: 'test',
+            activeScenarioKey: 'scenario',
+            renderModeKey: 'mode',
+            shellSessionKey: 'tabs',
+          },
+          createEmptySchema: () => ({ id: 'empty', body: [] }),
+          sessions,
+        }),
+      );
+      await waitFor(() =>
+        expect(sessions.ensureSession).toHaveBeenCalledWith({
+          fileId: 'draft',
+          docType,
+          content,
+          dirty: true,
+        }),
+      );
+      expect(readFile).not.toHaveBeenCalled();
+      expect(restoreSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({ tabs: [expect.objectContaining({ docType, isDirty: true })] }),
+      );
+      await waitFor(() =>
+        expect(setJSON).toHaveBeenCalledWith(
+          'test',
+          'tabs',
+          expect.objectContaining({ dirtyContents: { draft: content } }),
+        ),
+      );
+    },
+  );
 
   it('会恢复场景和 render mode，并继续持久化后续变更', async () => {
     const setJSON = vi.fn(async () => undefined);
@@ -211,7 +307,7 @@ describe('useWorkspacePersistence', () => {
             fileId: 'file-1',
             fileName: 'home',
             filePath: '/pages/home.page.json',
-            fileType: 'page',
+            docType: 'page',
             schema: { id: 'page-home', name: 'home', body: [] },
             isDirty: false,
           },
@@ -277,7 +373,7 @@ describe('useWorkspacePersistence', () => {
                 type: 'file',
                 name: 'home',
                 path: '/pages/home.page.json',
-                fileType: 'page',
+                docType: 'page',
               },
             ]),
             readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
@@ -329,7 +425,7 @@ describe('useWorkspacePersistence', () => {
     const setRenderMode = vi.fn();
     const listTree = vi.fn(async () => [
       { id: 'dir-1', type: 'directory', name: 'pages', path: '/pages' },
-      { id: 'file-1', type: 'file', name: 'home', path: '/pages/home.page.json', fileType: 'page' },
+      { id: 'file-1', type: 'file', name: 'home', path: '/pages/home.page.json', docType: 'page' },
     ]);
     const readFile = vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] }));
     const workspacePersistence = {
@@ -425,7 +521,7 @@ describe('useWorkspacePersistence', () => {
               fileId: 'file-1',
               fileName: 'home',
               filePath: '/pages/home.page.json',
-              fileType: 'page',
+              docType: 'page',
               schema: { id: 'page-home', name: 'home', body: [] },
               isDirty: false,
             },
@@ -460,7 +556,7 @@ describe('useWorkspacePersistence', () => {
                   fileId: 'file-1',
                   fileName: 'home',
                   filePath: '/pages/home.page.json',
-                  fileType: 'page',
+                  docType: 'page',
                   isDirty: false,
                 },
                 {
@@ -529,7 +625,7 @@ describe('useWorkspacePersistence', () => {
               type: 'file',
               name: 'home',
               path: '/pages/home.page.json',
-              fileType: 'page',
+              docType: 'page',
             },
           ]),
           readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
@@ -593,7 +689,7 @@ describe('useWorkspacePersistence', () => {
                   fileId: 'file-1',
                   fileName: 'home',
                   filePath: '/pages/home.page.json',
-                  fileType: 'page',
+                  docType: 'page',
                   kind: 'file',
                   isDirty: false,
                 },
@@ -660,7 +756,7 @@ describe('useWorkspacePersistence', () => {
               type: 'file',
               name: 'home',
               path: '/pages/home.page.json',
-              fileType: 'page',
+              docType: 'page',
             },
           ]),
           readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
@@ -716,7 +812,7 @@ describe('useWorkspacePersistence', () => {
                   fileId: 'api-1',
                   fileName: 'gateway',
                   filePath: '/gateway.api.json',
-                  fileType: 'api',
+                  docType: 'api',
                   schema: { id: 'stale', type: 'api-gateway', nodes: [], edges: [] },
                   isDirty: true,
                 },
@@ -775,7 +871,7 @@ describe('useWorkspacePersistence', () => {
               type: 'file',
               name: 'gateway',
               path: '/gateway.api.json',
-              fileType: 'api',
+              docType: 'api',
             },
           ]),
           readFile: vi.fn(async () => ({
@@ -805,7 +901,7 @@ describe('useWorkspacePersistence', () => {
         tabs: [
           expect.objectContaining({
             fileId: 'api-1',
-            fileType: 'api',
+            docType: 'api',
             isDirty: false,
           }),
         ],
@@ -833,7 +929,7 @@ describe('useWorkspacePersistence', () => {
             fileId: 'page-1',
             fileName: 'home',
             filePath: '/home.page.json',
-            fileType: 'page',
+            docType: 'page',
             schema: {
               id: 'page-home',
               name: 'home-dirty',
@@ -896,7 +992,7 @@ describe('useWorkspacePersistence', () => {
         },
         vfs: {
           listTree: vi.fn(async () => [
-            { id: 'page-1', type: 'file', name: 'home', path: '/home.page.json', fileType: 'page' },
+            { id: 'page-1', type: 'file', name: 'home', path: '/home.page.json', docType: 'page' },
           ]),
           // readFile should NOT be called for dirty tabs with legacy schema
           readFile: vi.fn(async () => {

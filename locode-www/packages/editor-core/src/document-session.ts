@@ -1,10 +1,10 @@
-import { isPageSchemaFileType, type FileContent, type FileType } from './adapters/file-storage';
+import { isPageSchemaDocType, type FileContent, type DocType } from './adapters/file-storage';
 
 export type DocumentOwner = 'page-editor' | 'renderer';
 
 export interface DocumentSession {
   fileId: string;
-  fileType: FileType;
+  docType: DocType;
   owner: DocumentOwner;
   persistedContent: FileContent;
   workingContent: FileContent;
@@ -45,8 +45,8 @@ function sameContent(left: unknown, right: unknown): boolean {
   );
 }
 
-function defaultOwnerForFileType(fileType: FileType): DocumentOwner {
-  return isPageSchemaFileType(fileType) ? 'page-editor' : 'renderer';
+function defaultOwnerForDocType(docType: DocType): DocumentOwner {
+  return isPageSchemaDocType(docType) ? 'page-editor' : 'renderer';
 }
 
 export class DocumentSessionManager {
@@ -71,7 +71,7 @@ export class DocumentSessionManager {
 
   ensureSession(args: {
     fileId: string;
-    fileType: FileType;
+    docType: DocType;
     content: FileContent;
     dirty?: boolean;
     owner?: DocumentOwner;
@@ -83,8 +83,8 @@ export class DocumentSessionManager {
     }
     const session: DocumentSession = {
       fileId: args.fileId,
-      fileType: args.fileType,
-      owner: args.owner ?? defaultOwnerForFileType(args.fileType),
+      docType: args.docType,
+      owner: args.owner ?? defaultOwnerForDocType(args.docType),
       persistedContent: cloneContent(args.content),
       workingContent: cloneContent(args.content),
       dirty: args.dirty ?? false,

@@ -328,7 +328,7 @@ describe('Runtime issue feedback', () => {
         writeFile: async () => undefined,
         deleteFile: async () => undefined,
         queryFileOptions: (type) =>
-          type === 'page' ? [{ rawValue: id, label: name, fileType: 'page' }] : [],
+          type === 'page' ? [{ rawValue: id, label: name, docType: 'page' }] : [],
       },
     });
     const view = render(

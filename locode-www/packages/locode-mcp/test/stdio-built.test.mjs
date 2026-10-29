@@ -198,7 +198,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     applicationId: 'app-built-stdio',
     artifacts: [
       {
-        fileType: 'page',
+        docType: 'page',
         fileId: 'workspace-built-page',
         name: 'Workspace page',
         content: {
@@ -284,7 +284,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.deepEqual(blockedPreview.structuredContent.result.document, legacyFlow);
   const geometryCheck = await callTool(rpc, toolNames.validate, {
     applicationId: 'app-built-stdio',
-    artifacts: [{ fileType: 'flow', content: sourceFlow }],
+    artifacts: [{ docType: 'flow', content: sourceFlow }],
   });
   assert.equal(geometryCheck.structuredContent.result.ok, true);
   const geometryPreview = await callTool(rpc, 'flow_layout', { document: sourceFlow });
@@ -300,7 +300,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     applicationId: 'app-built-stdio',
     artifacts: [
       {
-        fileType: 'api',
+        docType: 'api',
         fileId: 'built-large-api',
         name: '构建产物大接口',
         content: {
@@ -389,7 +389,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     applicationId: 'app-built-stdio',
     artifacts: [
       {
-        fileType: 'flow',
+        docType: 'flow',
         fileId: 'bad-flow',
         moduleId: 'business',
         content: {
