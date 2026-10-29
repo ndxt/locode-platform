@@ -116,6 +116,7 @@ export interface ContractPropSetterConfig {
   commandPayload?: Record<string, unknown>;
   valueKinds?: ContractTypedValueKind[];
   accept?: string;
+  /** Static file upload subfolder; resolved below the current project's static folder. */
   defaultFolderPath?: string;
   resourceLabel?: string;
   allowCustomVariable?: boolean;

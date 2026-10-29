@@ -11,8 +11,8 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=imageText | pdfText | pdfImage | textShade; setter=enum - imageText | pdfText | pdfImage | textShade
-- `fileData`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 需要添加水印的文件(S)，目前仅支持图片和pdf
-- `imageFile`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable; dependsOn={"field":"optType","value":"pdfImage"} - 图片水印文件，仅optType=pdfImage时有效
+- `fileData`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - 需要添加水印的文件(S)，目前仅支持图片和pdf
+- `imageFile`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable; dependsOn={"field":"optType","value":"pdfImage"} - 图片水印文件，仅optType=pdfImage时有效
 - `x`: number; default=-1; dependsOn={"field":"optType","value":"pdfImage"} - float 水印图片的X坐标，比例值-1 ～ 1 之间，0.5为pdf页面中心
 - `y`: number; default=0; dependsOn={"field":"optType","value":"pdfImage"} - y坐标
 - `width`: number; default=0; dependsOn={"field":"optType","value":"pdfImage"} - float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值

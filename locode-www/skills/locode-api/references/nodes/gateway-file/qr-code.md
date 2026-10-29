@@ -28,7 +28,7 @@ Source: `packages/schema/contracts/gateway`
 - `offColor`: string; default=#FFFFFF; setter=color - 二维码的背景色
 - `onColor`: string; default=#000000; setter=color - 二维码的色块颜色
 - `frameColor`: string; default=#000000; setter=color - 二维码边框颜色
-- `logoImage`: object; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 二维码中间的logo图片
+- `logoImage`: object; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - 二维码中间的logo图片
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

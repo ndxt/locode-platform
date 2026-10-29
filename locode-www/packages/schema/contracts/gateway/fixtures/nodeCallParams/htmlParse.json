@@ -7,8 +7,8 @@
       "value": "数据集名(通常是http节点respondType=string的输出)"
     },
     "htmlFile": {
-      "__type__": "fileId",
-      "value": "文件ID"
+      "__type__": "filePath",
+      "value": "static/文件.html"
     },
     "itemSelector": "列表项选择器,匹配多个item每个抽一条记录;留空则整篇文档抽一条",
     "fields": {

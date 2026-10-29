@@ -144,6 +144,14 @@ File nodes and report templates may use:
 { "__type__": "variable", "value": "node_file" }
 ```
 
+New static uploads and file selections default to `filePath` with the library-relative path,
+for example `{ "__type__": "filePath", "value": "static/templates/report.docx" }`.
+Upload through the current project's file library and copy the returned file information's `path`
+exactly into `value`; do not append the file name again or convert the result to `fileId`.
+The existing `defaultFolderPath` setter option is a subfolder below `static` (`templates` means
+`static/templates`); an existing `static` prefix is not repeated. Explicit `fileId`, prefixed paths,
+and runtime `variable` references remain distinct supported inputs.
+
 Assignment targets use `leftValue` and must not point at stack/context roots beginning with `__`:
 
 ```json

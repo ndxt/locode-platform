@@ -5,9 +5,13 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
+import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.impl.FileUploadManagerImpl;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -305,6 +309,43 @@ class OptNodeParamUtilExpressionTest {
         bizModel.putDataSet("fileId", "FILE-42");
         bizModel.putDataSet("filePath", "LIB1:folder/path.txt");
         return transform(bizModel);
+    }
+
+    @Test
+    void uploadResponsePathCanBeUsedUnchangedAsTypedFilePathInTheCurrentApplication() throws Exception {
+        FileInfo uploaded = new FileInfo();
+        uploaded.setFileId("UPLOADED-TEMPLATE");
+        uploaded.setLibraryId("APP1");
+        uploaded.setFolderId("templates-folder");
+        uploaded.setFileName("模板.xlsx");
+        uploaded.setFileMd5("template-content");
+        uploaded.setFileSize(8L);
+        FileFolderInfo folder = new FileFolderInfo();
+        folder.setFolderId("templates-folder");
+        folder.setLibraryId("APP1");
+        FileLibraryManager libraries = mock(FileLibraryManager.class);
+        when(libraries.getFileFolderInfoById("templates-folder")).thenReturn(folder);
+        when(libraries.getFileFolderPath(folder)).thenReturn("static/templates");
+        FileUploadManagerImpl uploads = new FileUploadManagerImpl();
+        ReflectionTestUtils.setField(uploads, "fileLibraryManager", libraries);
+        JSONObject response = uploads.uploadedFileInfo(uploaded);
+
+        FileManager files = mock(FileManager.class);
+        when(files.getLastVersionFileByPath("APP1", List.of("static", "templates"), "模板.xlsx"))
+            .thenReturn(uploaded);
+        when(files.loadFileStream("template-content"))
+            .thenReturn(new ByteArrayInputStream("template".getBytes(StandardCharsets.UTF_8)));
+        FileDataSet result = OptNodeParamUtil.getFileParam(
+            node(JSONObject.of("templateFile", JSONObject.of("__type__", "filePath", "value", response.getString("path")))),
+            transform(), files, "APP1", "templateFile");
+
+        assertEquals("static/templates/模板.xlsx", response.getString("path"));
+        assertEquals("模板.xlsx", result.getFileName());
+        try (var input = result.getFileInputStream()) {
+            assertEquals("template", new String(input.readAllBytes(), StandardCharsets.UTF_8));
+        }
+        verify(files).getLastVersionFileByPath("APP1", List.of("static", "templates"), "模板.xlsx");
+        verify(files, never()).loadFileContent(anyString(), anyString());
     }
 
     private void assertNumber(double expected, Object actual) {

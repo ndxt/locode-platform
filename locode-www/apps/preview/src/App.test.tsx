@@ -39,6 +39,7 @@ import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaU
 import type { RuntimeProjectListItem } from './project-catalog';
 import type { PluginFileSystemService } from '@shenbi/editor-plugin-api';
 import type { LocodeDatabaseResourceApi } from '../../locode-shell/src/locode/database-resources';
+import * as locodeAdminCommands from '../../locode-shell/src/locode/admin-command-bindings';
 import {
   openLocodeTableDesignDocumentDraft,
   type LocodeDatabaseCommandContext,
@@ -1479,6 +1480,47 @@ describe('preview/App integration', () => {
     const image = screen.getByAltText('Logo vector') as HTMLImageElement;
     expect(image.getAttribute('src')).toBe('blob:figma-asset');
     expect(messageMock.success).toHaveBeenCalledWith('已导入 Figma 页面');
+  });
+
+  it('Figma 现有资产上传使用 static 并保存返回 path 对应的持久 browse URL', async () => {
+    const filePath = 'static/figma-import/返回改名.svg';
+    const browseUrl =
+      '/apis/locode/file/browse/preview-test-project/static/figma-import/returned.svg';
+    const upload = vi.fn(async () => ({
+      fileId: 'file-1',
+      path: filePath,
+      previewUrl: 'blob:temporary-upload-result',
+    }));
+    const browse = vi.fn(async () => browseUrl);
+    const commandBindingsSpy = vi.spyOn(locodeAdminCommands, 'createLocodeAdminCommandBindings');
+    commandBindingsSpy.mockReturnValue({
+      'locode.projectFiles.upload': upload,
+      'locode.projectFiles.browseUrl': browse,
+    });
+    try {
+      await renderAppAndWaitFirstPage();
+      fireEvent.click(screen.getByRole('button', { name: /导入 Figma|Import Figma/i }));
+      fireEvent.click(screen.getByRole('button', { name: /从导出包导入|Import export package/i }));
+      const input = document.querySelector('input[accept=".figma-import.zip,.zip,.json"]');
+      const file = new File([decodeBase64Zip(FIGMA_IMPORT_ZIP_BASE64)], 'figma.figma-import.zip', {
+        type: 'application/zip',
+      });
+      fireEvent.change(input!, { target: { files: [file] } });
+      await waitFor(() => {
+        expect(screen.getByAltText('Logo vector')).toHaveAttribute('src', browseUrl);
+      });
+      expect(upload).toHaveBeenCalledWith(
+        expect.objectContaining({
+          folderPath: 'static/figma-import',
+          applicationId: TEST_PROJECT_ID,
+          libraryId: TEST_PROJECT_ID,
+        }),
+      );
+      expect(browse).toHaveBeenCalledExactlyOnceWith({ filePath });
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+    } finally {
+      commandBindingsSpy.mockRestore();
+    }
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {

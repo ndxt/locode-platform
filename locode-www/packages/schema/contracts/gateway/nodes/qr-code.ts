@@ -63,7 +63,7 @@ export const qrCodeProps: ContractProps = [
   propEntry(
     'logoImage',
     fileProp('二维码中间的logo图片', {
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
 ];

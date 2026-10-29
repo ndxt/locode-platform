@@ -7,7 +7,7 @@ export const toPdfProps: ContractProps = [
     'file',
     fileProp('文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件', {
       required: true,
-      setter: { type: 'file', valueKinds: ['fileId', 'filePath', 'variable'] },
+      setter: { type: 'file', valueKinds: ['filePath', 'fileId', 'variable'] },
     }),
   ),
   propEntry(

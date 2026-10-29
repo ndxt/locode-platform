@@ -14,7 +14,7 @@ Before generating with this contract, read [Usage rules](skill://locode-api/refe
 
 - `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 变量， 数据集就用这个
 - `fileName`: string; setter=typedValue, valueKinds=template|constant - 文书文件名
-- `templateFile`: object; default={"__type__":"fileId","value":""}; setter=file, valueKinds=filePath|fileId|variable - Word 模板文件
+- `templateFile`: object; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - Word 模板文件
 - `toPdf`: boolean; default=false - true | false 文件是否转换为pdf
 - `pictures`: object; default={}; setter=mapTable, valueKinds=constant|template - 图片MAP
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

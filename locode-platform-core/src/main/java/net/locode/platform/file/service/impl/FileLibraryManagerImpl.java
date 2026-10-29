@@ -14,6 +14,7 @@ import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileLibraryManager;
+import net.locode.platform.file.utils.FileLibraryPaths;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -71,12 +72,41 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
     }
 
     @Override
+    public String getFileFolderPath(FileFolderInfo folderInfo) {
+        if (folderInfo == null || StringUtils.isBlank(folderInfo.getLibraryId())) {
+            throw FileLibraryPaths.invalidPath(null);
+        }
+        String libraryId = folderInfo.getLibraryId();
+        java.util.Set<String> visited = new java.util.HashSet<>();
+        List<String> names = new ArrayList<>();
+        FileFolderInfo current = folderInfo;
+        while (current != null) {
+            if (!Strings.CS.equals(libraryId, current.getLibraryId())
+                    || StringUtils.isBlank(current.getFolderId()) || !visited.add(current.getFolderId())) {
+                throw FileLibraryPaths.invalidPath(folderInfo.getFolderId());
+            }
+            if (Strings.CS.equals(libraryId, current.getFolderId())) {
+                if (!"/".equals(current.getParentFolder())) {
+                    throw FileLibraryPaths.invalidPath(folderInfo.getFolderId());
+                }
+                java.util.Collections.reverse(names);
+                return String.join("/", names);
+            }
+            FileLibraryPaths.validateSegment(current.getFolderName());
+            names.add(current.getFolderName());
+            current = fileFolderInfoDao.getObjectById(current.getParentFolder());
+        }
+        throw FileLibraryPaths.invalidPath(folderInfo.getFolderId());
+    }
+
+    @Override
     public List<FileFolderInfo> listSubFoldersByFolderId(String folderId) {
         return fileFolderInfoDao.listObjectsByProperties(CollectionsOpt.createHashMap("parentFolder", folderId));
     }
 
     @Override
     public void saveFileFolderInfo(FileFolderInfo fileFolderInfo) {
+        FileLibraryPaths.validateSegment(fileFolderInfo.getFolderName());
         fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         if (fileFolderInfoDao.isExistFolder(fileFolderInfo.getParentFolder(), fileFolderInfo.getFolderName())) {
@@ -87,6 +117,7 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
 
     @Override
     public void updateFileFolderInfo(FileFolderInfo fileFolderInfo) {
+        FileLibraryPaths.validateSegment(fileFolderInfo.getFolderName());
         fileFolderInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         fileFolderInfoDao.updateObject(fileFolderInfo);
     }
@@ -133,7 +164,9 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
         if (folderInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.file_library_root_missing"));
         }
-        String[] folderPaths = folderPath.split("/");
+        String normalizedPath = FileLibraryPaths.normalizeFolderPath(folderPath);
+        if (normalizedPath.isEmpty()) return folderInfo;
+        String[] folderPaths = normalizedPath.split("/");
         String parentFolder = libraryInfo.getLibraryId();
         for (String path : folderPaths) { // 找到最后一个目录
             FileFolderInfo tempInfo = fileFolderInfoDao.getObjectByProperties(
@@ -155,14 +188,16 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
 
     @Override
     public FileFolderInfo getFileFolderByPath(FileLibraryInfo libraryInfo, String folderPath) {
-        if (libraryInfo == null || StringUtils.isBlank(folderPath)) {
+        if (libraryInfo == null) {
             return null;
         }
         FileFolderInfo folder = fileFolderInfoDao.getObjectById(libraryInfo.getLibraryId());
         if (folder == null) {
             return null;
         }
-        for (String name : StringUtils.split(folderPath, '/')) {
+        String normalizedPath = FileLibraryPaths.normalizeFolderPath(folderPath);
+        if (normalizedPath.isEmpty()) return folder;
+        for (String name : normalizedPath.split("/")) {
             folder = fileFolderInfoDao.getObjectByProperties(CollectionsOpt.createHashMap(
                     "libraryId", libraryInfo.getLibraryId(), "folderName", name, "parentFolder", folder.getFolderId()));
             if (folder == null) {

@@ -234,6 +234,7 @@ export function ResourcePanel({
   const libraryLoadRequestSeqRef = React.useRef(0);
   const propertyRequestSeqRef = React.useRef(0);
   const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const zipUploadInputRef = React.useRef<HTMLInputElement>(null);
   const operationBusyRef = React.useRef(false);
   const moveLoadRequestSeqRef = React.useRef(0);
   const hostReloadRequestSeqRef = React.useRef(0);
@@ -491,11 +492,13 @@ export function ResourcePanel({
                     (await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
                       id: item.id,
                       kind: item.kind,
+                      ...(item.kind === 'folder' ? { latestOnly: true } : {}),
                     })) ?? '',
                   ).trim()
                 : '');
             if (downloadUrl) {
-              window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+              if (item.kind === 'folder') saveResourceDownload(downloadUrl, `${item.name}.zip`);
+              else window.open(downloadUrl, '_blank', 'noopener,noreferrer');
               setLastActionText(() =>
                 i18n.t('resourcePanel.downloadStarted', { ns: 'editorUi', value: item.name }),
               );
@@ -873,6 +876,96 @@ export function ResourcePanel({
     ],
   );
 
+  const handleDownloadFolder = React.useCallback(async () => {
+    const folderId = currentFolderPath ?? libraryFolderId;
+    if (!resourceCommandExecutor || !folderId || operationBusyRef.current) return;
+    operationBusyRef.current = true;
+    setOperationBusy(true);
+    try {
+      const url = await resourceCommandExecutor('locode.projectFiles.downloadUrl', {
+        id: folderId,
+        kind: 'folder',
+        latestOnly: true,
+      });
+      if (typeof url !== 'string' || !url)
+        throw new Error(
+          i18n.t('resourcePanel.downloadUnsupported', { ns: 'editorUi', value: currentFolderName }),
+        );
+      saveResourceDownload(
+        url,
+        `${currentFolderTrail.at(-1)?.name || libraryAppName || currentFolderName}.zip`,
+      );
+      setLastActionText(() =>
+        i18n.t('resourcePanel.downloadStarted', { ns: 'editorUi', value: currentFolderName }),
+      );
+    } catch (error) {
+      const detail = getErrorMessage(
+        error,
+        i18n.t('resourcePanel.downloadFailed', { ns: 'editorUi', value: currentFolderName }),
+      );
+      setLastActionText(detail);
+      void message.error(detail);
+    } finally {
+      operationBusyRef.current = false;
+      setOperationBusy(false);
+    }
+  }, [
+    currentFolderPath,
+    libraryFolderId,
+    resourceCommandExecutor,
+    currentFolderName,
+    currentFolderTrail,
+    libraryAppName,
+    setLastActionText,
+  ]);
+
+  const handleUploadZip = React.useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const file = event.target.files?.[0];
+      event.target.value = '';
+      const folderId = currentFolderPath ?? libraryFolderId;
+      if (!file || !folderId || !resourceCommandExecutor || operationBusyRef.current) return;
+      operationBusyRef.current = true;
+      setOperationBusy(true);
+      setLastActionText(() =>
+        i18n.t('resourcePanel.uploading', { ns: 'editorUi', value: file.name }),
+      );
+      try {
+        const result = await resourceCommandExecutor('locode.projectFiles.uploadZip', {
+          file,
+          folderId,
+        });
+        const count =
+          result && typeof result === 'object' && 'importedFileCount' in result
+            ? Number(result.importedFileCount)
+            : 0;
+        const refreshed = await reloadFromHost();
+        setLastActionText(() =>
+          refreshed
+            ? i18n.t('resourcePanel.zipImported', { ns: 'editorUi', count })
+            : i18n.t('resourcePanel.uploadRefreshFailed', { ns: 'editorUi' }),
+        );
+      } catch (error) {
+        const detail = getErrorMessage(
+          error,
+          i18n.t('resourcePanel.uploadFailed', { ns: 'editorUi' }),
+        );
+        setLastActionText(detail);
+        void message.error(detail);
+      } finally {
+        operationBusyRef.current = false;
+        setOperationBusy(false);
+      }
+    },
+    [
+      currentFolderPath,
+      libraryFolderId,
+      resourceCommandExecutor,
+      reloadFromHost,
+      setLastActionText,
+    ],
+  );
+
   return (
     <div
       className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-panel text-[12px] text-text-primary"
@@ -892,7 +985,7 @@ export function ResourcePanel({
           }
         `}
       </style>
-      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 overflow-x-auto border-b border-border-ide px-3">
         <div className="flex shrink-0 items-center gap-2">
           <button
             className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
@@ -917,6 +1010,30 @@ export function ResourcePanel({
           >
             <Upload size={14} />
             {i18n.t('resourcePanel.upload', { ns: 'editorUi' })}
+          </button>
+          <input
+            ref={zipUploadInputRef}
+            type="file"
+            accept=".zip,application/zip"
+            className="hidden"
+            aria-label={i18n.t('resourcePanel.zipUploadInput', { ns: 'editorUi' })}
+            onChange={handleUploadZip}
+          />
+          <button
+            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide px-3 hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45"
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
+            onClick={() => zipUploadInputRef.current?.click()}
+          >
+            <Archive size={14} />
+            {i18n.t('resourcePanel.uploadZip', { ns: 'editorUi' })}
+          </button>
+          <button
+            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide px-3 hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45"
+            disabled={!resourceCommandExecutor || !libraryReady || loading || operationBusy}
+            onClick={() => void handleDownloadFolder()}
+          >
+            <Download size={14} />
+            {i18n.t('resourcePanel.downloadZip', { ns: 'editorUi' })}
           </button>
         </div>
 
@@ -1792,6 +1909,12 @@ function ResourceOperationDialog({
           </label>
         ) : null}
 
+        {isProperties || isMove ? (
+          <p className="my-2 text-[11px] leading-5 text-amber-600">
+            {i18n.t('resourcePanel.pathReferenceWarning', { ns: 'editorUi' })}
+          </p>
+        ) : null}
+
         {isFolderForm ? (
           <div className="space-y-4">
             <div className="grid grid-cols-[84px_minmax(0,1fr)] items-center gap-x-2 gap-y-4">
@@ -2174,6 +2297,16 @@ function groupResourceItems(items: ResourceItem[]): ResourceItem[] {
     );
   }
   return grouped;
+}
+
+function saveResourceDownload(url: string, fileName: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL?.(url), 60_000);
 }
 
 function getErrorMessage(error: unknown, fallback: string): string {

@@ -24,6 +24,7 @@ import {
   getContractPropEntries,
   isContractEnumOptionVisible,
   isContractPropVisible,
+  parseFileResourcePath,
   resolveContractPresentation,
 } from '@shenbi/schema';
 import type {
@@ -3204,12 +3205,6 @@ const PROJECT_FILE_COMMAND_IDS = {
   detail: 'locode.projectFiles.detail',
 } as const;
 
-interface ParsedFileResourcePath {
-  libraryId: string;
-  folderPath: string;
-  fileName: string;
-}
-
 interface ProjectFileEntry {
   id: string;
   name: string;
@@ -3260,12 +3255,21 @@ function buildFileValuePayload(kind: FileValueKind, rawValue: string) {
 }
 
 function normalizeFolderPath(value: string): string {
-  return value
-    .replace(/\\/g, '/')
-    .split('/')
-    .map((segment) => segment.trim())
-    .filter(Boolean)
-    .join('/');
+  return value.replace(/\\/g, '/').split('/').filter(Boolean).join('/');
+}
+
+function resolveStaticFolderPath(value: string | undefined): string {
+  const folderPath = normalizeFolderPath(value ?? '');
+  if (
+    folderPath
+      .split('/')
+      .some((segment) => segment === '.' || segment === '..' || segment.includes(':'))
+  ) {
+    throw new Error(setterText('files.invalidStaticFolder'));
+  }
+  return folderPath === 'static' || folderPath.startsWith('static/')
+    ? folderPath
+    : joinFolderPath('static', folderPath);
 }
 
 function joinFolderPath(parentPath: string, childName: string): string {
@@ -3276,27 +3280,9 @@ function joinFolderPath(parentPath: string, childName: string): string {
   return `${normalizedParent}/${normalizedChild}`;
 }
 
-function parseFileResourcePath(value: string): ParsedFileResourcePath | undefined {
-  const source = value.trim();
-  const separatorIndex = source.indexOf(':');
-  if (separatorIndex <= 0) return undefined;
-  const libraryId = source.slice(0, separatorIndex).trim();
-  const relativePath = normalizeFolderPath(source.slice(separatorIndex + 1));
-  if (!libraryId || !relativePath) return undefined;
-  const lastSlashIndex = relativePath.lastIndexOf('/');
-  if (lastSlashIndex < 0) {
-    return { libraryId, folderPath: '', fileName: relativePath };
-  }
-  return {
-    libraryId,
-    folderPath: relativePath.slice(0, lastSlashIndex),
-    fileName: relativePath.slice(lastSlashIndex + 1),
-  };
-}
-
-function buildFileResourcePath(libraryId: string, folderPath: string, fileName: string): string {
+function buildFileResourcePath(folderPath: string, fileName: string): string {
   const normalizedFolderPath = normalizeFolderPath(folderPath);
-  return `${libraryId}:${normalizedFolderPath ? `${normalizedFolderPath}/` : ''}${fileName}`;
+  return `${normalizedFolderPath ? `${normalizedFolderPath}/` : ''}${fileName}`;
 }
 
 function pickRecordString(record: Record<string, unknown>, keys: string[]): string {
@@ -3312,7 +3298,9 @@ function normalizeProjectFileEntry(value: unknown): ProjectFileEntry | undefined
   if (!isRecord(value)) return undefined;
   const fileId = pickRecordString(value, ['fileId', 'id']);
   const folderId = pickRecordString(value, ['folderId', 'id']);
-  const name = pickRecordString(value, ['fileName', 'folderName', 'name']);
+  const name = ['fileName', 'folderName', 'name']
+    .map((key) => value[key])
+    .find((candidate): candidate is string => typeof candidate === 'string' && Boolean(candidate));
   const explicitKind = pickRecordString(value, ['kind', 'type']).toLowerCase();
   const kind: 'folder' | 'file' =
     explicitKind === 'folder' || explicitKind === 'directory' || (!fileId && Boolean(folderId))
@@ -3401,20 +3389,6 @@ async function resolveProjectFolderId(
   return currentFolderId;
 }
 
-async function resolveFilePathEntry(
-  pluginContext: PluginContext | undefined,
-  filePath: string,
-): Promise<ProjectFileEntry | undefined> {
-  const parsed = parseFileResourcePath(filePath);
-  if (!parsed) return undefined;
-  const library = await loadProjectFileLibrary(pluginContext);
-  const rootFolderId = library.folderId || parsed.libraryId;
-  const folderId = await resolveProjectFolderId(pluginContext, rootFolderId, parsed.folderPath);
-  if (!folderId) return undefined;
-  const items = await listProjectFolder(pluginContext, folderId);
-  return items.find((entry) => entry.kind === 'file' && entry.name === parsed.fileName);
-}
-
 function resolveDisplayFileName(kind: FileValueKind, value: string): string {
   if (!value.trim()) return '';
   if (kind === 'filePath') {
@@ -3426,7 +3400,23 @@ function resolveDisplayFileName(kind: FileValueKind, value: string): string {
 function openExternalUrl(url: unknown) {
   if (typeof url === 'string' && url.trim()) {
     window.open(url.trim(), '_blank', 'noopener,noreferrer');
+    releaseFileObjectUrlLater(url);
   }
+}
+
+function releaseFileObjectUrlLater(url: string) {
+  if (url.startsWith('blob:')) setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+function downloadFileUrl(url: unknown, fileName: string) {
+  if (typeof url !== 'string' || !url.trim()) return;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  releaseFileObjectUrlLater(url);
 }
 
 function FileResourceField({
@@ -3515,12 +3505,14 @@ function FileResourceField({
     try {
       const library = await loadProjectFileLibrary(pluginContext);
       const libraryId = library.libraryId;
-      const folderId = library.folderId || libraryId;
-      if (!libraryId || !folderId) {
+      const rootFolderId = library.folderId || libraryId;
+      if (!libraryId || !rootFolderId) {
         throw new Error(setterText('files.libraryMissing'));
       }
-      await loadBrowserFolder(libraryId, folderId, '', [
-        { folderId, folderPath: '', name: libraryId },
+      const folderId = await resolveProjectFolderId(pluginContext, rootFolderId, 'static');
+      if (!folderId) throw new Error(setterText('files.staticFolderMissing'));
+      await loadBrowserFolder(libraryId, folderId, 'static', [
+        { folderId, folderPath: 'static', name: 'static' },
       ]);
     } catch (error) {
       setBrowserError(
@@ -3532,42 +3524,30 @@ function FileResourceField({
 
   const selectBrowserFile = (entry: ProjectFileEntry) => {
     const nextFileId = entry.fileId ?? entry.id;
-    const nextValue =
-      supportedKinds.includes('filePath') && browserLibraryId
-        ? buildFileResourcePath(browserLibraryId, browserFolderPath, entry.name)
-        : nextFileId;
-    const nextKind =
-      supportedKinds.includes('filePath') && browserLibraryId ? 'filePath' : 'fileId';
+    const useFilePath =
+      currentKind !== 'fileId' && supportedKinds.includes('filePath') && browserLibraryId;
+    const nextValue = useFilePath
+      ? buildFileResourcePath(browserFolderPath, entry.name)
+      : nextFileId;
+    const nextKind = useFilePath ? 'filePath' : 'fileId';
     onCommit(buildFileValuePayload(nextKind, nextValue));
     setBrowserOpen(false);
     setActionError('');
-  };
-
-  const resolveCurrentFileId = async () => {
-    if (currentKind === 'fileId') return currentRawValue.trim();
-    if (currentKind === 'filePath') {
-      const entry = await resolveFilePathEntry(pluginContext, currentRawValue);
-      return entry?.fileId ?? entry?.id ?? '';
-    }
-    return '';
   };
 
   const handleDownload = async () => {
     setActionBusy(true);
     setActionError('');
     try {
-      const fileId = await resolveCurrentFileId();
-      if (!fileId) throw new Error(setterText('files.downloadFileMissing'));
+      if (!currentRawValue.trim()) throw new Error(setterText('files.downloadFileMissing'));
       const url = await executeProjectFileCommand(
         pluginContext,
         PROJECT_FILE_COMMAND_IDS.downloadUrl,
-        {
-          fileId,
-          id: fileId,
-          kind: 'file',
-        },
+        currentKind === 'filePath'
+          ? { filePath: currentRawValue }
+          : { fileId: currentRawValue.trim(), id: currentRawValue.trim(), kind: 'file' },
       );
-      openExternalUrl(url);
+      downloadFileUrl(url, resolveDisplayFileName(currentKind, currentRawValue));
     } catch (error) {
       setActionError(error instanceof Error ? error.message : setterText('files.downloadFailed'));
     } finally {
@@ -3579,15 +3559,13 @@ function FileResourceField({
     setActionBusy(true);
     setActionError('');
     try {
-      const fileId = await resolveCurrentFileId();
-      if (!fileId) throw new Error(setterText('files.previewFileMissing'));
+      if (!currentRawValue.trim()) throw new Error(setterText('files.previewFileMissing'));
       const url = await executeProjectFileCommand(
         pluginContext,
         PROJECT_FILE_COMMAND_IDS.previewUrl,
-        {
-          fileId,
-          id: fileId,
-        },
+        currentKind === 'filePath'
+          ? { filePath: currentRawValue }
+          : { fileId: currentRawValue.trim(), id: currentRawValue.trim() },
       );
       openExternalUrl(url);
     } catch (error) {
@@ -3605,11 +3583,16 @@ function FileResourceField({
     setActionError('');
     try {
       const library = await loadProjectFileLibrary(pluginContext);
+      if (!library.libraryId) throw new Error(setterText('files.libraryMissing'));
       const parsedCurrentPath =
         currentKind === 'filePath' ? parseFileResourcePath(currentRawValue) : undefined;
-      const libraryId = parsedCurrentPath?.libraryId || library.libraryId;
-      const targetFolderPath = normalizeFolderPath(
-        parsedCurrentPath?.folderPath || setter?.defaultFolderPath || '',
+      const libraryId = library.libraryId;
+      const currentFolderPath = parsedCurrentPath?.folderPath;
+      const useCurrentFolder =
+        (!parsedCurrentPath?.libraryId || parsedCurrentPath.libraryId === libraryId) &&
+        (currentFolderPath === 'static' || currentFolderPath?.startsWith('static/'));
+      const targetFolderPath = resolveStaticFolderPath(
+        useCurrentFolder ? currentFolderPath : setter?.defaultFolderPath,
       );
       const result = await executeProjectFileCommand(
         pluginContext,
@@ -3624,18 +3607,10 @@ function FileResourceField({
       );
       const resultRecord = isRecord(result) ? result : {};
       const resultFileId = pickRecordString(resultRecord, ['fileId', 'id']);
-      const resultFileName = pickRecordString(resultRecord, ['fileName', 'name']) || file.name;
-      const resultLibraryId =
-        pickRecordString(resultRecord, ['libraryId', 'applicationId']) || libraryId;
-      const resultFolderPath =
-        pickRecordString(resultRecord, ['folderPath', 'path']) || targetFolderPath;
-      if (supportedKinds.includes('filePath') && resultLibraryId) {
-        onCommit(
-          buildFileValuePayload(
-            'filePath',
-            buildFileResourcePath(resultLibraryId, resultFolderPath, resultFileName),
-          ),
-        );
+      const resultPath = typeof resultRecord.path === 'string' ? resultRecord.path : '';
+      if (supportedKinds.includes('filePath')) {
+        if (!resultPath.trim()) throw new Error(setterText('files.uploadPathMissing'));
+        onCommit(buildFileValuePayload('filePath', resultPath));
       } else if (resultFileId) {
         onCommit(buildFileValuePayload('fileId', resultFileId));
       } else {

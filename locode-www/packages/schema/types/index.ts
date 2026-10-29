@@ -37,4 +37,5 @@ export * from './workflow-approval';
 export * from './table-design-structure';
 export * from './gateway-api-description';
 export * from './gateway-api-identity';
+export * from './file-resource-path';
 export * from '../validation';

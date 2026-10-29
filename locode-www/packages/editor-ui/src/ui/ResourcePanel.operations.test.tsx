@@ -100,6 +100,64 @@ describe('文件服务器文件系统操作', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+  it('打包当前目录只请求最新文件并保存 ZIP 文件名', async () => {
+    const host = await renderFileSystem();
+    fireEvent.click(resourceContent().getByText('static'));
+    await resourceContent().findByText('dashboard.png');
+    let saved: HTMLAnchorElement | undefined;
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      saved = this;
+    });
+    fireEvent.click(screen.getByRole('button', { name: '打包下载' }));
+    await waitFor(() => expect(saved?.download).toBe('static.zip'));
+    expect(host.execute).toHaveBeenCalledWith('locode.projectFiles.downloadUrl', {
+      id: 'assets',
+      kind: 'folder',
+      latestOnly: true,
+    });
+    expect(saved?.href).toBe('https://files.example.test/download/data');
+  });
+
+  it('ZIP 批量上传使用当前目录身份并在完成后刷新', async () => {
+    const host = createFileServer();
+    const original = host.execute.getMockImplementation()!;
+    host.execute.mockImplementation(async (command, payload) => {
+      if (command === 'locode.projectFiles.uploadZip') {
+        host.rows.push({ fileId: 'zip-entry', folderId: 'assets', fileName: 'imported.txt' });
+        return { folderId: 'assets', importedFileCount: 1, createdFolderCount: 0 };
+      }
+      return original(command, payload);
+    });
+    await renderFileSystem(host);
+    fireEvent.click(resourceContent().getByText('static'));
+    await resourceContent().findByText('dashboard.png');
+    const file = new File(['zip contents'], 'bundle.zip', { type: 'application/zip' });
+    fireEvent.change(screen.getByLabelText('批量上传 ZIP 文件输入'), { target: { files: [file] } });
+    expect(await resourceContent().findByText('imported.txt')).toBeInTheDocument();
+    expect(host.execute).toHaveBeenCalledWith('locode.projectFiles.uploadZip', {
+      file,
+      folderId: 'assets',
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('批量上传完成：1 个文件');
+  });
+
+  it('ZIP 批量上传失败保留当前目录并显示失败原因', async () => {
+    const host = createFileServer();
+    const original = host.execute.getMockImplementation()!;
+    host.execute.mockImplementation(async (command, payload) => {
+      if (command === 'locode.projectFiles.uploadZip') throw new Error('没有写入权限');
+      return original(command, payload);
+    });
+    await renderFileSystem(host);
+    fireEvent.change(screen.getByLabelText('批量上传 ZIP 文件输入'), {
+      target: { files: [new File(['zip'], 'bundle.zip')] },
+    });
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('没有写入权限'));
+    expect(resourceContent().getByText('测量结果.csv')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '批量上传（ZIP）' })).toBeEnabled();
+  });
   it('文件系统加载后台资源并支持切换列表', async () => {
     const host = await renderFileSystem();
     expect(screen.getByText('上传文件')).toBeInTheDocument();

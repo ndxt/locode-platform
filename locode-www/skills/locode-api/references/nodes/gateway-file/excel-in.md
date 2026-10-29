@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `excelFile`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - excel文件
+- `excelFile`: object; required; default={"__type__":"filePath","value":""}; setter=file, valueKinds=filePath|fileId|variable - excel文件
 - `sheet`: string; required; default=0; setter=typedValue, valueKinds=constant|variable - sheetName （文字）或者 sheetIndex（数字）
 - `beginRow`: number; default=0 - 开始行
 - `endRow`: number; default=-1 - 结束行

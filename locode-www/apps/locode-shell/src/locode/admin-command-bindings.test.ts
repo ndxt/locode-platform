@@ -1151,7 +1151,6 @@ describe('file server command bindings', () => {
         await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.upload]!({
           file,
           folderPath,
-          folderId: 'ignored-by-upload-api',
           fileId: 'previous-version',
         }),
       ).toEqual(uploaded);
@@ -1212,6 +1211,7 @@ describe('file server command bindings', () => {
     [LOCODE_PROJECT_FILE_COMMAND_IDS.updateFolder, { id: 'foreign-folder', name: '目录' }],
     [LOCODE_PROJECT_FILE_COMMAND_IDS.removeFolder, { id: 'foreign-folder' }],
     [LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl, { id: 'foreign-folder', kind: 'folder' }],
+    [LOCODE_PROJECT_FILE_COMMAND_IDS.uploadZip, { folderId: 'foreign-folder', file: new Blob() }],
   ])('rejects out-of-project folder requests through %s', async (commandId, payload) => {
     const request = vi.fn();
     const createObjectUrl = vi.fn();
@@ -1280,6 +1280,83 @@ describe('file server command bindings', () => {
     );
     expect(request).toHaveBeenCalledExactlyOnceWith('/file/info/file/file-1');
     expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/file/download/file/file-1');
+  });
+
+  it.each([undefined, true, false])(
+    'directory ZIP forwards latestOnly=%s explicitly',
+    async (latestOnly) => {
+      const createObjectUrl = vi.fn(async () => 'blob:zip');
+      const bindings = createFileBindings(vi.fn(), createObjectUrl);
+      await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl]!({
+        id: 'app-1',
+        kind: 'folder',
+        latestOnly,
+      });
+      expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith('/file/download/folder/app-1', {
+        query: { latestOnly: latestOnly !== false },
+        cache: 'no-cache',
+      });
+    },
+  );
+
+  it.each([
+    LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl,
+    LOCODE_PROJECT_FILE_COMMAND_IDS.downloadUrl,
+  ])('reads relative filePath through authorized browse in %s', async (command) => {
+    const createObjectUrl = vi.fn(async () => 'blob:static');
+    const request = vi.fn();
+    const bindings = createFileBindings(request, createObjectUrl);
+    await expect(bindings[command]!({ filePath: 'static/图 +#/模板.xlsx' })).resolves.toBe(
+      'blob:static',
+    );
+    expect(createObjectUrl).toHaveBeenCalledExactlyOnceWith(
+      '/file/browse/app-1/static/%E5%9B%BE%20%2B%23/%E6%A8%A1%E6%9D%BF.xlsx',
+      { cache: 'no-cache' },
+    );
+    expect(request).not.toHaveBeenCalled();
+    await expect(
+      bindings[command]!({ filePath: 'other-project:static/private.txt' }),
+    ).rejects.toThrow('只能操作当前项目文件库中的文件');
+    await expect(bindings[command]!({ filePath: 'static/../private.txt' })).rejects.toThrow();
+    expect(createObjectUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('uploads ZIP to the bound current folder with multipart transport', async () => {
+    const file = new File(['archive'], 'bundle.zip', { type: 'application/zip' });
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ code: 0, data: { importedFileCount: 1 } }), {
+          headers: { 'content-type': 'application/json' },
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const bindings = createFileBindings(vi.fn());
+    await expect(
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.uploadZip]!({ file, folderId: 'app-1' }),
+    ).resolves.toEqual({ importedFileCount: 1 });
+    const [url, init] = fetchMock.mock.calls[0]! as unknown as [string, RequestInit];
+    expect(String(url)).toContain('/file/upload/zip?');
+    expect(new URL(String(url), 'http://localhost').searchParams.get('folderId')).toBe('app-1');
+    expect(init.body).toBeInstanceOf(FormData);
+    expect((init.body as FormData).get('file')).toBe(file);
+    expect(new Headers(init.headers).has('Content-Type')).toBe(false);
+  });
+
+  it('provides persistent browse URLs only for current-project static assets', async () => {
+    const request = vi.fn();
+    const bindings = createFileBindings(request);
+    const url = await bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({
+      filePath: 'static/figma-import/图.png',
+    });
+    expect(String(url)).toContain('/file/browse/app-1/static/figma-import/%E5%9B%BE.png');
+    expect(String(url).startsWith('blob:')).toBe(false);
+    await expect(async () =>
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({ filePath: 'attachments/private.txt' }),
+    ).rejects.toThrow();
+    await expect(async () =>
+      bindings[LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl]!({ filePath: 'other:static/a.png' }),
+    ).rejects.toThrow();
+    expect(request).not.toHaveBeenCalled();
   });
 
   it.each([

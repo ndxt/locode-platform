@@ -10,8 +10,10 @@ import net.locode.platform.file.service.FileLibraryManager;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.service.FileStore;
 import net.locode.platform.file.utils.UploadDownloadUtils;
+import net.locode.platform.file.utils.FileLibraryPaths;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.session.SessionDataUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,21 +56,26 @@ public class BrowseController extends BaseController {
         if (i >= n-1) {
             return null;
         }
-        String libCode = URLDecoder.decode(uriPieces[i],  StandardCharsets.UTF_8);// TOP_UNIT FILE_LIBRARY
+        String libCode = decodeSegment(uriPieces[i]);// TOP_UNIT FILE_LIBRARY
         i++;
         List<String> path = new ArrayList<>();
         for (; i < n - 1; i++){
-            path.add(URLDecoder.decode(uriPieces[i], StandardCharsets.UTF_8));
+            path.add(decodeSegment(uriPieces[i]));
         }
         return new ImmutableTriple<>(libCode,
-                path, URLDecoder.decode(uriPieces[n - 1], StandardCharsets.UTF_8));
+                path, decodeSegment(uriPieces[n - 1]));
+    }
+
+    private static String decodeSegment(String segment) {
+        // URL paths are not form data: an unescaped '+' is a literal plus, not a space.
+        String decoded = URLDecoder.decode(segment.replace("+", "%2B"), StandardCharsets.UTF_8);
+        FileLibraryPaths.validateSegment(decoded);
+        return decoded;
     }
 
     @RequestMapping(value = "/**", method = RequestMethod.GET)
     @Operation(summary = "根据文件路径预览文件，/file/browse/{libraryId}/{path}/{...subPath}/{filename.ext}")
     public void previewLastVersionFile(HttpServletRequest request, HttpServletResponse response) {
-        // 设置缓存控制头，例如 "Cache-Control: private, max-age=604800" //一周 604800 一个与 3794400 一小时 3600
-        response.setHeader("Cache-Control", "private, max-age=3600");
         String uri = request.getRequestURI();
         ImmutableTriple<String, List<String>, String> t = splitFileUri(uri);
         if(t == null){
@@ -79,8 +86,13 @@ public class BrowseController extends BaseController {
         if(fileInfo == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }
+        fileLibraryManager.checkWebAccessFilePower(SessionDataUtils.getSessionUser(request), fileInfo);
+        String entityTag = UploadDownloadUtils.entityTag(fileInfo.getFileId() + "\n"
+                + fileInfo.getFileMd5() + "\n" + fileInfo.getPreviewFileMd5() + "\n" + fileInfo.getFileName());
+        UploadDownloadUtils.revalidate(response, entityTag);
+        if (UploadDownloadUtils.notModified(request, response, entityTag)) return;
         DownloadController.viewFileInBrowser(fileManager, fileLibraryManager, fileStore,
-                fileInfo, request, response);
+                fileInfo, request, response, true);
     }
 
 }

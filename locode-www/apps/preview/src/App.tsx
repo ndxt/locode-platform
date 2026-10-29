@@ -2572,7 +2572,7 @@ function PreviewShellAppContent({
         const uploaded = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.upload, {
           file,
           fileName,
-          folderPath: 'figma-import',
+          folderPath: 'static/figma-import',
           ...(locodeHostApplicationId || runtimeProjectId
             ? {
                 applicationId: locodeHostApplicationId || runtimeProjectId,
@@ -2584,19 +2584,14 @@ function PreviewShellAppContent({
         if (!isPlainRecord(uploaded)) {
           return undefined;
         }
-        const directUrl = pickRecordString(uploaded, ['previewUrl', 'fileUrl', 'url']);
-        if (directUrl) {
-          return directUrl;
-        }
-        const fileId = pickRecordString(uploaded, ['fileId', 'id']);
-        if (!fileId) {
+        const filePath = typeof uploaded.path === 'string' ? uploaded.path : '';
+        if (!filePath.trim()) {
           return undefined;
         }
-        const previewUrl = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.previewUrl, {
-          id: fileId,
-          fileId,
+        const browseUrl = await executeAppCommand(LOCODE_PROJECT_FILE_COMMAND_IDS.browseUrl, {
+          filePath,
         });
-        return typeof previewUrl === 'string' && previewUrl.trim() ? previewUrl.trim() : undefined;
+        return typeof browseUrl === 'string' && browseUrl.trim() ? browseUrl.trim() : undefined;
       } catch {
         return undefined;
       }

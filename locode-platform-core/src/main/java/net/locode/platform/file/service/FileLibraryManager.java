@@ -24,6 +24,9 @@ public interface FileLibraryManager {
      */
     FileFolderInfo getFileFolderInfoById(String folderId);
 
+    /** Library-relative directory path; the virtual root has the empty path. */
+    String getFileFolderPath(FileFolderInfo folderInfo);
+
     /**
      * 根据父文件夹ID列出所有子文件夹
      * @param folderId 父文件夹ID

@@ -19,6 +19,7 @@
 | [workflow](workflow/README.md)                     | 定义/实例、审批、业务/页面绑定、待办/流水、可靠性                      |
 | [ontology](ontology/README.md)                     | 本体模型、对象/动作/来源、绑定/生成/诊断/漂移                          |
 | [frontend](frontend/README.md)                     | 编辑器宿主、插件协议、VFS客户端、预览、i18n/UI/性能                    |
+| [file](file/README.md)                             | 文件上传/读取、静态资源引用、文件库与目录管理、ZIP 往返重构方案        |
 | [shenbi](shenbi/README.md)                         | 开发Agent、上下文、Skills、任务/委派/恢复与分层评测                    |
 | [mcp](mcp/README.md)                               | 外部开发stdio连接、工具请求/暂存/提交/回执                             |
 | [business-assistant](business-assistant/README.md) | AgentBubble业务问答/导航/查询/待办/补参/办理/统计                      |
