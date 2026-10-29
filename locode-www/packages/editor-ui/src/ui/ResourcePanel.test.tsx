@@ -125,7 +125,7 @@ describe('ResourcePanel folder browser', () => {
     for (const name of ['static', 'attachments', '项目文档']) {
       expect(main.getByText(name)).toBeInTheDocument();
     }
-    expect(main.getByText('4 项')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('4 项');
     expect(execute).toHaveBeenCalledWith('locode.projectFiles.listFolder', { folderId: 'root' });
 
     fireEvent.click(main.getByText('项目文档'));
@@ -154,7 +154,7 @@ describe('ResourcePanel folder browser', () => {
     render(<ResourcePanel resourceCommandExecutor={createResourceExecutor({ root: [] })} />);
     const main = within(screen.getByRole('main'));
     expect(await main.findByText(/暂无资源/)).toBeInTheDocument();
-    expect(main.getByText('0 项')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('0 项');
     expect(screen.queryByRole('button', { name: '返回根目录' })).toBeNull();
   });
 
@@ -169,7 +169,7 @@ describe('ResourcePanel folder browser', () => {
     expect(main.getAllByText(/^素材-\d+\.txt$/)).toHaveLength(23);
     expect(main.getByText('素材-1.txt')).toBeInTheDocument();
     expect(main.getByText('素材-23.txt')).toBeInTheDocument();
-    expect(main.getByText('23 项')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('23 项');
   });
 
   it('browses nested folders and returns through directory ancestors and the root path', async () => {
@@ -272,7 +272,7 @@ describe('ResourcePanel file versions', () => {
     expect(main.getAllByText('report.pdf')).toHaveLength(1);
     expect(main.getByText('Report.pdf')).toBeInTheDocument();
     expect(main.getByText('report.docx')).toBeInTheDocument();
-    expect(main.getByText('3 项')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('3 项');
     expect(main.getAllByRole('button', { name: /^查看版本：/ })).toHaveLength(1);
     expect(main.getByRole('button', { name: '查看版本：report.pdf' })).toBeInTheDocument();
   });
@@ -421,6 +421,6 @@ describe('ResourcePanel file versions', () => {
     await waitFor(() => expect(main.queryByText('2 个版本')).toBeNull());
     expect(main.getAllByText('共享文件.txt')).toHaveLength(1);
     expect(main.queryByRole('button', { name: '查看版本：共享文件.txt' })).toBeNull();
-    expect(main.getByText('1 项')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('1 项');
   });
 });

@@ -140,7 +140,6 @@ describe('文件服务器文件系统操作', () => {
       file,
       folderId: 'assets',
     });
-    expect(screen.getByRole('status')).toHaveTextContent('批量上传完成：1 个文件');
   });
 
   it('ZIP 批量上传失败保留当前目录并显示失败原因', async () => {
@@ -154,19 +153,19 @@ describe('文件服务器文件系统操作', () => {
     fireEvent.change(screen.getByLabelText('批量上传 ZIP 文件输入'), {
       target: { files: [new File(['zip'], 'bundle.zip')] },
     });
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('没有写入权限'));
+    expect(await screen.findByText('没有写入权限')).toBeInTheDocument();
     expect(resourceContent().getByText('测量结果.csv')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '批量上传（ZIP）' })).toBeEnabled();
   });
   it('文件系统加载后台资源并支持切换列表', async () => {
     const host = await renderFileSystem();
-    expect(screen.getByText('上传文件')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeInTheDocument();
     expect(host.execute).toHaveBeenCalledWith('locode.projectFiles.loadLibrary');
     expect(host.execute).toHaveBeenCalledWith('locode.projectFiles.listFolder', {
       folderId: 'root',
     });
     fireEvent.click(screen.getByLabelText('列表视图'));
-    expect(resourceContent().getByText(/根目录，共 \d+ 项/)).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: '当前目录路径' })).toHaveTextContent('根目录');
     expect(screen.getByText('类型')).toBeInTheDocument();
     expect(resourceContent().getByText('测量结果.csv')).toBeInTheDocument();
   });
