@@ -148,12 +148,15 @@ class TableIndexPublishTest {
     }
 
     @Test
-    void existingTableRequiresFreshCompletePhysicalEvidence() {
-        // 证据由服务端直读：真实表已不存在时必须显式失败，不得当作"无索引"生成发布清单。
+    void confirmedMissingTableRebuildIncludesDraftIndexes() {
+        // 真正确认缺表后重建完整表与草稿索引，不能只把缺表当作"无索引"而遗漏建表。
         physicalUrl = "jdbc:h2:mem:evidence_missing;MODE=MySQL";
         poolCode = "test-evidence-missing";
         existing(null);
-        Assertions.assertThrows(ObjectException.class, () -> manager.makePublishSqlList("draft-id"));
+        List<String> sql = manager.makePublishSqlList("draft-id");
+        Assertions.assertEquals(2, sql.size());
+        Assertions.assertTrue(sql.get(0).startsWith("create table sample"));
+        Assertions.assertEquals("create unique index uq_sample_code on sample (code)", sql.get(1));
     }
 
     @Test

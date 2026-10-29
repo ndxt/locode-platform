@@ -2,12 +2,18 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
+  assertWorkspaceWritable,
+  readWorkspaceProtection,
+  withWorkspaceMaintenance,
+} from '@shenbi/editor-core';
+import {
   aggregateResourceBundles,
   computePhysicalDrift,
   createDatabaseSchemaBundle,
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   normalizeDatabaseDocument,
+  tableIdentityKey,
   type ColumnDef,
   type DatabaseSchemaBundle,
   type DatabaseERDocument,
@@ -38,6 +44,8 @@ import {
   publishLocodeDatabaseDraftTable,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
+  previewLocodeTableDeletion,
+  deleteLocodeTableDefinition,
   saveLocodeDatabaseTableProperties,
   saveLocodeDatabaseMetadataRelation,
   syncLocodeDatabaseSingleTableMetadata,
@@ -55,6 +63,149 @@ import {
 } from './database-draft-bindings';
 
 type AiContextTableForTest = Record<string, unknown> & { tableName?: string };
+
+describe('explicit table definition removal', () => {
+  const resource = { serviceId: 'removal-resource', serviceName: 'Removal DB' };
+  const input = {
+    fileId: 'local-file',
+    documentId: 'remote-design',
+    resourceId: resource.serviceId,
+    tableName: 'TEST_TABLE',
+    draftTableId: 'draft',
+    expectedFingerprint: 'reviewed',
+  };
+  function removalFixture() {
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      previewTableDeletion: vi.fn(async () => ({ canDelete: true, fingerprint: 'reviewed' })),
+      deleteTableDefinition: vi.fn(async () => ({ deleted: true })),
+    });
+    return {
+      api,
+      context: {
+        applicationId: 'removal-app',
+        filesystem: {
+          ...createMemoryFilesystem(),
+          queryFileOptions: () => [
+            { label: 'Design', rawValue: 'local-file', remoteId: 'remote-design' },
+          ],
+        },
+      },
+    };
+  }
+  it('uses only the selected target preview and delete without structure scans or readbacks', async () => {
+    const { api, context } = removalFixture();
+    await expect(previewLocodeTableDeletion(context, api, input)).resolves.toMatchObject({
+      canDelete: true,
+    });
+    await deleteLocodeTableDefinition(context, api, input);
+    expect(api.previewTableDeletion).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+    expect(api.readPhysicalSchema).not.toHaveBeenCalled();
+  });
+  it('rejects unbound resources and missing confirmation before any delete request', async () => {
+    const { api, context } = removalFixture();
+    await expect(
+      deleteLocodeTableDefinition(context, api, { ...input, resourceId: 'not-bound' }),
+    ).rejects.toThrow();
+    await expect(
+      deleteLocodeTableDefinition(context, api, { ...input, expectedFingerprint: '' }),
+    ).rejects.toThrow();
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+  });
+  it('resolves the native design from the file tree instead of trusting the renderer ID', async () => {
+    const { api, context } = removalFixture();
+    await previewLocodeTableDeletion(context, api, { ...input, documentId: 'local-file' });
+    await deleteLocodeTableDefinition(context, api, { ...input, documentId: 'wrong-document' });
+    expect(api.previewTableDeletion).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    context.filesystem.queryFileOptions = () => [];
+    await expect(previewLocodeTableDeletion(context, api, input)).rejects.toThrow('保存并同步');
+    expect(api.previewTableDeletion).toHaveBeenCalledOnce();
+  });
+  it('honors protected table buffers and does not replay uncertain mutations', async () => {
+    const { api, context } = removalFixture();
+    const guarded: LocodeDatabaseCommandContext = {
+      ...context,
+      withDatabaseProtection: async (_targets, work) =>
+        work({ [tableIdentityKey(resource.serviceId, input.tableName)]: 'unsaved draft' }),
+    };
+    await expect(deleteLocodeTableDefinition(guarded, api, input)).rejects.toThrow('unsaved draft');
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+    vi.mocked(api.deleteTableDefinition!).mockRejectedValue(new Error('transport timeout'));
+    await expect(deleteLocodeTableDefinition(context, api, input)).rejects.toThrow(
+      'transport timeout',
+    );
+    expect(api.deleteTableDefinition).toHaveBeenCalledOnce();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+  });
+
+  it('deletes under the existing maintenance lock without rejecting its own table protection', async () => {
+    const { api, context } = removalFixture();
+    const scope = 'table-removal-maintenance-owner';
+    const key = `dbtable:${tableIdentityKey(resource.serviceId, input.tableName)}`;
+    const protectedContext: LocodeDatabaseCommandContext = {
+      ...context,
+      protectionScope: scope,
+      withDatabaseProtection: (targets, work) =>
+        withWorkspaceMaintenance(
+          scope,
+          targets.map(
+            (target) => `dbtable:${tableIdentityKey(target.resourceId, target.tableName)}`,
+          ),
+          () => work({}),
+        ),
+    };
+    vi.mocked(api.deleteTableDefinition!).mockImplementation(async () => {
+      expect(() => assertWorkspaceWritable(scope, key)).toThrow('正在核对目录');
+      return { deleted: true };
+    });
+    await expect(
+      deleteLocodeTableDefinition(protectedContext, api, input),
+    ).resolves.toBeUndefined();
+    expect(api.deleteTableDefinition).toHaveBeenCalledExactlyOnceWith({
+      ...input,
+      applicationId: context.applicationId,
+    });
+    expect(() => assertWorkspaceWritable(scope, key)).not.toThrow();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(api.readSingleTableSchema).not.toHaveBeenCalled();
+  });
+
+  it('keeps the lightweight lease when full protection is absent and blocks another maintenance owner', async () => {
+    const { api, context } = removalFixture();
+    const scope = 'table-removal-lightweight-lease';
+    const key = `dbtable:${tableIdentityKey(resource.serviceId, input.tableName)}`;
+    const scopedContext = { ...context, protectionScope: scope };
+    await withWorkspaceMaintenance(scope, [key], async () => {
+      await expect(deleteLocodeTableDefinition(scopedContext, api, input)).rejects.toThrow(
+        '正在核对目录',
+      );
+    });
+    expect(api.deleteTableDefinition).not.toHaveBeenCalled();
+    vi.mocked(api.deleteTableDefinition!).mockImplementation(async () => {
+      expect(await readWorkspaceProtection(scope)).toMatchObject({ [key]: expect.any(String) });
+      return { deleted: true };
+    });
+    await deleteLocodeTableDefinition(scopedContext, api, input);
+    expect(api.deleteTableDefinition).toHaveBeenCalledOnce();
+    expect(await readWorkspaceProtection(scope)).toEqual({});
+  });
+});
 
 describe('table identity and business properties', () => {
   it('publishes the same relation from two documents without creating a duplicate', async () => {

@@ -311,15 +311,16 @@ public class TableStructManagerImpl implements TableStructManager {
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
         SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
-        // 正式元数据与真实表的存续必须一致，否则说明库被外部改动，须先反向工程；
-        // 例外：物理表已被删除且元数据标记待重建（tableState=W）时，允许按新建发布重建。
-        if (meta == null && physical != null || meta != null && physical == null && !"W".equals(meta.getTableState()))
+        // 已存在物理表却没有正式元数据时，仍须先反向工程建立发布基准。
+        if (meta == null && physical != null)
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         // 元数据必须先反映物理列结构，草稿只能在这个基准上发布；业务配置不参与物理比对。
-        DBType dbType = metaDataCache.getDataService(draft.getServiceId()).getDBType();
+        DataService database = metaDataCache.getDataService(draft.getServiceId());
+        DBType dbType = database.getDBType();
         if (meta != null && physical != null && !TableStructureState.physical(meta, dbType).equals(TableStructureState.physical(physical, dbType)))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
-        List<String> sql = makePublishSqlList(tableId);
+        // 缺表直接按已保存草稿规划重建；规划器严格确认缺失，不写入 W/N，也不重复探测已读存在性。
+        List<String> sql = tableBatchManager.makeAlterTableSqlList(database, draft, draft.toTableInfo(dbType), physical != null);
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
         // 已支持的索引/视图仍按现有规则规划；预览后实时定义变化必须重新确认。
@@ -525,7 +526,7 @@ public class TableStructManagerImpl implements TableStructManager {
         Pair<Integer, String> validation = VIEW.equals(pending.getTableType())
                 ? GeneralDDLOperations.checkViewWellDefined(pending) : GeneralDDLOperations.checkTableWellDefined(pending);
         if (validation.getLeft() != 0) return ResponseData.makeErrorMessageWithData(validation.getRight(), validation.getLeft(), validation.getRight());
-        List<String> sql = tableBatchManager.makeAlterTableSqlList(database, struct, pending);
+        List<String> sql = reviewed.getJSONArray("sql").toJavaList(String.class);
         List<String> errors = new ArrayList<>();
         JSONObject execution = JSONObject.of("resourceId", struct.getServiceId(), "draftTableId", struct.getTableId(),
                 "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false,

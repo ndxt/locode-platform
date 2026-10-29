@@ -220,7 +220,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
   const structureStatus = data.structureStatus ?? 'unverified';
   const structureTooltip = getTableStructureTooltip(data);
   const canPublishTableAction =
-    canPublishTable(data.compareKind, data.publishStatus, structureStatus, data.pendingRebuild) &&
+    canPublishTable(data.compareKind, data.publishStatus, structureStatus, data.hasDraftTable) &&
     Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
   const canSyncMetadataAction =

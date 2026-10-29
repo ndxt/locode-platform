@@ -183,7 +183,8 @@ export function databaseProjectWriteHeaders(
   if (
     method === 'GET' ||
     !/^\/res\/(?:table(?:\/|$)|meta(?:\/|$))/.test(path) ||
-    path === '/res/table/revert/preview'
+    path === '/res/table/revert/preview' ||
+    path === '/res/table/removal/preview'
   )
     return {};
   const current = state(client);

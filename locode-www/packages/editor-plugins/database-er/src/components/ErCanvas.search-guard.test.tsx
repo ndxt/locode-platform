@@ -3014,6 +3014,274 @@ describe('ER canvas search guard', () => {
   });
 });
 
+describe('ER canvas table removal integration', () => {
+  async function setupRemoval(
+    status: 'synced' | 'draft_new' | 'db_missing' = 'synced',
+    options: { readOnly?: boolean; deleteError?: string; otherReferences?: boolean } = {},
+  ) {
+    const fixture = seedPublishedRelationFixture();
+    const document = { ...fixture.document, docId: 'removal-design' };
+    const keepOtherTables = (table: { tableName: string }) => table.tableName !== 'BLANK_CERT';
+    const metadata = {
+      ...fixture.bundle.metadata,
+      tables:
+        status === 'draft_new'
+          ? fixture.bundle.metadata.tables.filter(keepOtherTables)
+          : fixture.bundle.metadata.tables,
+    };
+    const physical = {
+      ...fixture.bundle.physical,
+      tables:
+        status === 'synced'
+          ? fixture.bundle.physical.tables
+          : fixture.bundle.physical.tables.filter(keepOtherTables),
+    };
+    const bundle = createDatabaseSchemaBundle({
+      ...fixture.bundle,
+      draft: {
+        ...fixture.bundle.draft,
+        tables: fixture.bundle.draft.tables.map((table) => ({
+          ...table,
+          publishStatus: status === 'draft_new' && table.tableName === 'BLANK_CERT' ? 'N' : 'S',
+        })),
+      },
+      metadata,
+      physical,
+      physicalDrift: computePhysicalDrift(metadata, physical),
+    });
+    const commands = {
+      execute: vi.fn(async (command: string, _payload?: unknown) => {
+        if (command === 'locode.database.openResourceDraft')
+          return createResourceOpenResult(document, bundle);
+        if (command === 'locode.database.readCachedSchemaBundle') return bundle;
+        if (command === 'locode.database.listFieldTypeLabels') return {};
+        if (command === 'locode.database.previewTableDeletion')
+          return options.otherReferences
+            ? {
+                canDelete: false,
+                referencedDocuments: [{ documentId: 'other', docName: '其它设计' }],
+              }
+            : { canDelete: true, fingerprint: 'fp' };
+        if (command === 'locode.database.deleteTableDefinition' && options.deleteError)
+          throw new Error(options.deleteError);
+        // The host delete command returns no document/bundle; success is an undefined return.
+        return undefined;
+      }),
+    };
+    const saveCallbacks: SaveRequestCallback[] = [];
+    const context = createContext(document, { commands, saveCallbacks });
+    context.surface = { readOnly: Boolean(options.readOnly) };
+    const view = render(<ERCanvasRenderer context={context} />);
+    await waitFor(() => {
+      const nodes = reactFlowMockState.props?.nodes as DatabaseERDocument['nodes'];
+      expect(nodes?.find((node) => node.id === 'table-blank-cert')?.data.structureStatus).toBe(
+        status,
+      );
+    });
+    const selected = (reactFlowMockState.props?.nodes as DatabaseERDocument['nodes']).find(
+      (node) => node.id === 'table-blank-cert',
+    );
+    await act(async () => {
+      (reactFlowMockState.props?.onNodeClick as (event: unknown, node: unknown) => void)(
+        { target: view.container.querySelector('.er-canvas') },
+        selected,
+      );
+    });
+    await waitFor(() => expect(saveCallbacks).toHaveLength(1));
+    const current = () => useDatabaseErStore.getState().documentsByFileId['db-search-guard-file']!;
+    const undo = async () => {
+      const callback = vi.mocked(context.document!.onUndoRequest!).mock.calls.at(-1)?.[0];
+      expect(callback).toBeDefined();
+      await act(async () => {
+        await callback?.();
+      });
+    };
+    return { ...view, context, commands, saveCallbacks, current, undo };
+  }
+
+  it('removes an ordinary table and its relations only from the design, saves that layout and keeps undo', async () => {
+    const fixture = await setupRemoval();
+    fireEvent.click(screen.getByRole('button', { name: '删除选中对象' }));
+    await waitFor(() => expect(fixture.current().nodes).toHaveLength(2));
+    expect(fixture.current().edges).toEqual([]);
+    expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.previewTableDeletion',
+      expect.anything(),
+    );
+    expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.deleteTableDefinition',
+      expect.anything(),
+    );
+    await act(async () => {
+      await fixture.saveCallbacks.at(-1)?.();
+    });
+    expect(fixture.commands.execute).toHaveBeenCalledWith(
+      'locode.database.persistTableDesign',
+      expect.objectContaining({
+        document: expect.objectContaining({
+          nodes: expect.arrayContaining([expect.objectContaining({ id: 'table-users' })]),
+          edges: [],
+        }),
+      }),
+    );
+    const persisted = fixture.commands.execute.mock.calls.find(
+      ([command]) => command === 'locode.database.persistTableDesign',
+    )?.[1] as { document: DatabaseERDocument };
+    expect(persisted.document.nodes).toHaveLength(2);
+    await fixture.undo();
+    expect(fixture.current().nodes).toHaveLength(3);
+    expect(fixture.current().edges).toHaveLength(1);
+  });
+
+  it.each(['Delete', 'Backspace'])(
+    'routes canvas %s through removal while ignoring text inputs',
+    async (key) => {
+      const fixture = await setupRemoval();
+      const flow = screen.getByTestId('react-flow');
+      const input = window.document.createElement('input');
+      flow.append(input);
+      fireEvent.keyDown(input, { key });
+      expect(fixture.current().nodes).toHaveLength(3);
+      fireEvent.keyDown(flow, { key });
+      await waitFor(() => expect(fixture.current().nodes).toHaveLength(2));
+      expect(fixture.current().edges).toEqual([]);
+    },
+  );
+
+  it.each(['search', 'readonly'] as const)(
+    'blocks toolbar and keyboard deletion in %s mode',
+    async (mode) => {
+      const fixture = await setupRemoval('draft_new', { readOnly: mode === 'readonly' });
+      if (mode === 'search') await activateSearch();
+      expect(screen.getByRole('button', { name: '删除选中对象' })).toBeDisabled();
+      fireEvent.keyDown(screen.getByTestId('react-flow'), { key: 'Delete' });
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(fixture.current().nodes).toHaveLength(3);
+      expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+        'locode.database.previewTableDeletion',
+        expect.anything(),
+      );
+    },
+  );
+
+  it.each(['draft_new', 'db_missing'] as const)(
+    'confirms %s deletion, preserves cancellation and clears undo only after success',
+    async (status) => {
+      const fixture = await setupRemoval(status);
+      const open = async () => {
+        fireEvent.click(screen.getByRole('button', { name: '删除选中对象' }));
+        const dialog = await screen.findByRole('dialog', { name: '彻底删除表 BLANK_CERT？' });
+        await waitFor(() =>
+          expect(within(dialog).getByRole('button', { name: '彻底删除' })).toBeEnabled(),
+        );
+        return dialog;
+      };
+      const first = await open();
+      fireEvent.click(within(first).getByRole('button', { name: /取\s*消/ }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(fixture.current().nodes).toHaveLength(3);
+      expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+        'locode.database.deleteTableDefinition',
+        expect.anything(),
+      );
+      const second = await open();
+      fireEvent.click(within(second).getByRole('button', { name: '彻底删除' }));
+      await waitFor(() => expect(fixture.current().nodes).toHaveLength(2));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(fixture.current().edges).toEqual([]);
+      expect(fixture.commands.execute).toHaveBeenCalledWith(
+        'locode.database.deleteTableDefinition',
+        expect.objectContaining({
+          fileId: 'db-search-guard-file',
+          documentId: 'removal-design',
+          resourceId: 'resource-1',
+          tableName: 'BLANK_CERT',
+          expectedFingerprint: 'fp',
+        }),
+      );
+      const writes = fixture.commands.execute.mock.calls.filter(([command]) =>
+        ['locode.database.deleteTableDefinition', 'locode.database.persistTableDesign'].includes(
+          command,
+        ),
+      );
+      expect(writes.map(([command]) => command)).toEqual([
+        'locode.database.deleteTableDefinition',
+        'locode.database.persistTableDesign',
+      ]);
+      expect((writes[1]?.[1] as { document: DatabaseERDocument }).document.nodes).toHaveLength(2);
+      expect(fixture.context.document?.reportUndoRedoState).toHaveBeenLastCalledWith(
+        expect.objectContaining({ canUndo: false, canRedo: false }),
+      );
+      await fixture.undo();
+      expect(fixture.current().nodes).toHaveLength(2);
+    },
+  );
+
+  it('keeps the member and relations when shared deletion fails and does not persist a removed layout', async () => {
+    const fixture = await setupRemoval('db_missing', { deleteError: '删除版本已变化' });
+    fireEvent.click(screen.getByRole('button', { name: '删除选中对象' }));
+    const dialog = await screen.findByRole('dialog', { name: '彻底删除表 BLANK_CERT？' });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: '彻底删除' })).toBeEnabled(),
+    );
+    fireEvent.click(within(dialog).getByRole('button', { name: '彻底删除' }));
+    expect(await within(dialog).findByText('删除版本已变化')).toBeInTheDocument();
+    expect(fixture.current().nodes).toHaveLength(3);
+    expect(fixture.current().edges).toHaveLength(1);
+    expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.persistTableDesign',
+      expect.anything(),
+    );
+  });
+
+  it('offers only reversible removal when another design still references the shared table', async () => {
+    const fixture = await setupRemoval('draft_new', { otherReferences: true });
+    fireEvent.click(screen.getByRole('button', { name: '删除选中对象' }));
+    const dialog = await screen.findByRole('dialog', { name: '彻底删除表 BLANK_CERT？' });
+    await within(dialog).findByText(/其它设计/);
+    expect(within(dialog).getByRole('button', { name: '彻底删除' })).toBeDisabled();
+    fireEvent.click(within(dialog).getByRole('button', { name: '仅移出当前设计' }));
+    await waitFor(() => expect(fixture.current().nodes).toHaveLength(2));
+    expect(fixture.commands.execute).not.toHaveBeenCalledWith(
+      'locode.database.deleteTableDefinition',
+      expect.anything(),
+    );
+    await fixture.undo();
+    expect(fixture.current().nodes).toHaveLength(3);
+  });
+
+  it.each(['draft_new', 'db_missing'] as const)(
+    'blocks %s removal when the open confirmation becomes read-only',
+    async (status) => {
+      const fixture = await setupRemoval(status, { otherReferences: true });
+      fireEvent.click(screen.getByRole('button', { name: '删除选中对象' }));
+      const dialog = await screen.findByRole('dialog', { name: '彻底删除表 BLANK_CERT？' });
+      await within(dialog).findByText(/其它设计/);
+      fixture.rerender(
+        <ERCanvasRenderer context={{ ...fixture.context, surface: { readOnly: true } }} />,
+      );
+      const document = fixture.current();
+      const commandsBefore = fixture.commands.execute.mock.calls.length;
+      const historyBefore = vi.mocked(fixture.context.document!.reportUndoRedoState!).mock.calls
+        .length;
+      const dirtyBefore = vi.mocked(fixture.context.document!.markDirty!).mock.calls.length;
+      await act(async () => {
+        fireEvent.click(within(dialog).getByRole('button', { name: '仅移出当前设计' }));
+        await Promise.resolve();
+      });
+      expect(fixture.current()).toBe(document);
+      expect(fixture.current().nodes).toHaveLength(3);
+      expect(fixture.current().edges).toHaveLength(1);
+      expect(fixture.commands.execute).toHaveBeenCalledTimes(commandsBefore);
+      expect(fixture.context.document!.reportUndoRedoState).toHaveBeenCalledTimes(historyBefore);
+      expect(fixture.context.document!.markDirty).toHaveBeenCalledTimes(dirtyBefore);
+      expect(screen.getByRole('dialog', { name: '彻底删除表 BLANK_CERT？' })).toBeInTheDocument();
+    },
+  );
+});
+
 describe('ER table data source integration', () => {
   it.each(['create', 'update', 'delete'] as const)(
     'writes %s using the active document identity and live table identity',

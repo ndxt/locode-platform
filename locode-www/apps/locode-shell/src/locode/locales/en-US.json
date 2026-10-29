@@ -1,5 +1,6 @@
 {
   "messages": {
+    "tableDeletionDesignUnsynced": "Save and sync this design file before deleting shared table definitions.",
     "committedContentMismatch": "The saved table-design content returned by the server does not match this file. Local content and the original sync request were preserved. Check the synchronization result.",
     "generationRecoveryRemoteChanged": "The remote project changed during backup. Local content was preserved. Review it again before recovery.",
     "nativeReloadLinkIncomplete": "The local body and version baseline were refreshed, but draft-link metadata could not be saved. Retry this file's refresh to complete it; no statistics were written.",
@@ -502,6 +503,9 @@
     "recoveryRemoteAbsent": "The remote directory no longer contains this file. Its body cannot be restored from remote; review the local copy or clean up leftover records.",
     "sessionVerificationUnavailable": "Sign-in status could not be verified. Existing credentials are preserved. Check the connection or service and retry.",
     "retrySessionVerification": "Retry sign-in verification",
-    "corruptVersionTracking": "The local operation tracker is damaged or quarantined. Preserve the evidence and check the original server operation; this does not mean it was not executed."
+    "corruptVersionTracking": "The local operation tracker is damaged or quarantined. Preserve the evidence and check the original server operation; this does not mean it was not executed.",
+    "tableDeletionUnavailable": "Table definition deletion is unavailable for this resource.",
+    "tableDeletionPreviewRequired": "Review and confirm the table deletion preview first.",
+    "tableDeletionResultUnknown": "No confirmed deletion result was received. Refresh and verify before submitting again."
   }
 }

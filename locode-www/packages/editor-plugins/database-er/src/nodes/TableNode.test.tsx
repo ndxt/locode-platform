@@ -612,7 +612,7 @@ describe('TableNode', () => {
     expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
   });
 
-  it('renders physical-missing tables with sync action only until rebuild is marked', () => {
+  it('renders physical-missing tables without a real draft with sync action only', () => {
     renderTableNode({
       id: 'table-physical-missing',
       selected: false,
@@ -637,10 +637,40 @@ describe('TableNode', () => {
     } as Parameters<typeof TableNode>[0]);
 
     expect(screen.getByLabelText('META_REMOVED')).toHaveClass('er-table-node--physical-missing');
-    // 反向工程可先标记待重建；发布需等草稿被置回新建态（publishStatus=N）。
+    // 文档或元数据投影不能替代可用于发布的真实草稿。
     expect(screen.getByRole('button', { name: '同步到元数据' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '发布修改' })).not.toBeInTheDocument();
   });
+
+  it.each([
+    ['N', '发布表'],
+    ['W', '发布修改'],
+    ['S', '发布该表'],
+    [undefined, '发布该表'],
+  ] as const)(
+    'offers direct missing-table publication for real draft marker %s without a rebuild flag',
+    (publishStatus, actionLabel) => {
+      const onPushTable = vi.fn();
+      renderTableNode({
+        id: 'missing-with-draft',
+        selected: false,
+        data: {
+          tableName: 'MISSING_WITH_DRAFT',
+          columns: [],
+          structureStatus: 'db_missing',
+          compareKind: 'physical_missing',
+          physicalDriftStatus: 'metadata_missing_in_physical',
+          hasDraftTable: true,
+          pendingRebuild: false,
+          publishStatus,
+          onPushTable,
+        },
+      } as Parameters<typeof TableNode>[0]);
+
+      fireEvent.click(screen.getByRole('button', { name: actionLabel }));
+      expect(onPushTable).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it('shows database drift even when the draft comparison is synced and publication flag is S', () => {
     const { container } = renderTableNode({
@@ -686,6 +716,7 @@ describe('TableNode', () => {
         draftMetadataStatus: 'unknown',
         physicalDriftStatus: 'unknown',
         publishStatus: 'W',
+        hasDraftTable: true,
         onPushTable: vi.fn(),
       },
     } as Parameters<typeof TableNode>[0]);

@@ -184,6 +184,54 @@ describe('table operations', () => {
     expect(host.write).toHaveBeenCalledTimes(1);
   });
 
+  it('does not confirm missing-table publication from an old S flag after a failed or uncertain write', async () => {
+    const table = { id: 'orders', tableName: 'orders', columns: [{ name: 'id', type: 'INT' }] };
+    const metadata = { id: 'db', name: 'db', tables: [table] };
+    const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
+    const rowsFor = (physicalExists: boolean) =>
+      buildTableOperationRows(
+        compareDatabaseSchemas(document, metadata, {
+          draftSnapshot: {
+            ...metadata,
+            tables: [{ ...table, id: 'draft-orders', publishStatus: 'S' }],
+          },
+          physicalDrift: computePhysicalDrift(metadata, {
+            ...metadata,
+            tables: physicalExists ? [table] : [],
+          }),
+        }),
+        'publish',
+      );
+    const missing = rowsFor(false);
+    const row = missing[0]!;
+    expect(row).toMatchObject({ eligible: true, completed: false, structureStatus: 'db_missing' });
+    for (const status of [undefined, 701]) {
+      const host = service({
+        write: vi.fn(async () => {
+          throw Object.assign(new Error('publication not confirmed'), { status });
+        }),
+        read: vi.fn(async () => missing),
+      });
+      const result = await executeTableOperation(host, 'publish', row, preview, vi.fn());
+      expect(result.phase).toBe(status ? 'failed' : 'uncertain');
+      expect(host.write).toHaveBeenCalledTimes(1);
+      expect(reconcileTableOperationResults({ [row.key]: result }, missing)[row.key]?.phase).toBe(
+        result.phase,
+      );
+      if (!status)
+        expect(
+          reconcileTableOperationResults({ [row.key]: result }, rowsFor(true))[row.key]?.phase,
+        ).toBe('success');
+    }
+    const unconfirmedReadback = service({
+      accept: vi.fn(() => missing),
+      read: vi.fn(async () => missing),
+    });
+    expect(
+      (await executeTableOperation(unconfirmedReadback, 'publish', row, preview, vi.fn())).phase,
+    ).toBe('uncertain');
+  });
+
   it('keeps timeouts uncertain while status is still pending, and allows later reconciliation', async () => {
     const host = service({
       write: vi.fn(async () => {

@@ -24,6 +24,10 @@ public interface TableBatchManager {
 
     List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable);
 
+    /** Reuse presence from the caller's current physical read; null requests a fresh identity check. */
+    List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
+                                     Boolean physicalExists);
+
     JSONArray previewRevert(JSONArray targets, String user);
 
     JSONArray revert(JSONArray targets, String user);

@@ -245,6 +245,23 @@ export interface DatabaseERDocument {
 
 export type DraftPublishStatus = 'N' | 'W' | 'S';
 
+export interface DatabaseTableRemovalInput {
+  fileId: string;
+  documentId?: string;
+  resourceId: string;
+  tableName: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  expectedFingerprint?: string;
+}
+
+export interface DatabaseTableRemovalPreview {
+  canDelete: boolean;
+  fingerprint?: string;
+  message?: string;
+  referencedDocuments?: Array<{ documentId: string; applicationId: string; docName: string }>;
+}
+
 export interface SchemaColumnSnapshot {
   name: string;
   type: string;

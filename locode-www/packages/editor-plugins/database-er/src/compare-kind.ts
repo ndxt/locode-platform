@@ -22,11 +22,11 @@ export function canPublishTable(
   compareKind: DatabaseCompareKind | undefined,
   publishStatus?: DraftPublishStatus,
   structureStatus?: TableStructureStatus,
-  pendingRebuild = false,
+  hasDraftTable = false,
 ) {
-  // 物理表已被删除：仅允许反向工程标记待重建（草稿回到新建态）后按新建发布重建。
+  // 缺表已核验且存在真实草稿即可预览重建，不要求先反向工程修改发布标记。
   if (structureStatus === 'db_missing') {
-    return pendingRebuild && publishStatus === 'N';
+    return hasDraftTable;
   }
   if (
     structureStatus !== 'synced' &&

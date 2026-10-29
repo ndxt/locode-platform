@@ -91,6 +91,7 @@ export function buildTableOperationRows(
     const meta = metadata.get(key);
     const real = physical.get(key);
     const publishStatus = draft?.publishStatus ?? table?.publishStatus;
+    const hasDraftTable = comparison.draftSnapshot.source !== 'document' && Boolean(draft);
     const assessment = assessTableStructure({
       draft: comparison.draftSnapshot.source === 'document' ? undefined : draft,
       metadata: meta,
@@ -116,19 +117,21 @@ export function buildTableOperationRows(
         : (table?.compareKind ?? (draft ? 'draft_only' : meta ? 'metadata_only' : 'physical_only'));
     const tableId = draft?.id ?? table?.draftTableId;
     const completed =
-      operation === 'publish' || operation === 'revert'
-        ? publishStatus === 'S'
-        : kind === 'physical_missing'
-          ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
-            // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
-            pendingRebuild && publishStatus === 'N'
-          : Boolean(meta && real?.status === 'matched');
+      operation === 'publish'
+        ? publishStatus === 'S' && structureStatus === 'synced'
+        : operation === 'revert'
+          ? publishStatus === 'S'
+          : kind === 'physical_missing'
+            ? // 物理表已被删除：反向工程的完成态是"已标记待重建"（草稿回到新建 N），
+              // 物理表在重建发布前仍缺失属预期，不能按 matched 核验。
+              pendingRebuild && publishStatus === 'N'
+            : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
         ? Boolean(
-            draft &&
+            hasDraftTable &&
             tableId &&
-            canPublishTable(kind, publishStatus, structureStatus, pendingRebuild),
+            canPublishTable(kind, publishStatus, structureStatus, hasDraftTable),
           )
         : operation === 'revert'
           ? Boolean(meta && publishStatus !== 'S' && structureStatus !== 'unverified')
@@ -146,13 +149,11 @@ export function buildTableOperationRows(
               ? !meta
                 ? erText('ui.theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped')
                 : erText('ui.noChangesToRevert')
-              : !tableId
+              : !hasDraftTable || !tableId
                 ? erText('ui.noTableDefinitionDraft')
-                : kind === 'physical_missing'
-                  ? erText('ui.thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt')
-                  : publishStatus === 'S'
-                    ? erText('ui.noChangesToPublish')
-                    : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
+                : publishStatus === 'S'
+                  ? erText('ui.noChangesToPublish')
+                  : erText('ui.resolvePhysicalTableAndMetadataDifferencesFirst');
     return {
       key: resourceId
         ? tableOperationKey(

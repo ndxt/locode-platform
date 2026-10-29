@@ -1,5 +1,6 @@
 {
   "messages": {
+    "tableDeletionDesignUnsynced": "请先保存并同步当前设计文件，再删除共享表定义。",
     "committedContentMismatch": "后台返回的已保存表结构设计内容与本次文件身份不匹配，本地内容和原同步请求已保留。请核对同步结果。",
     "generationRecoveryRemoteChanged": "备份期间远端项目发生变化，本地内容仍保留，请重新核对后恢复。",
     "nativeReloadLinkIncomplete": "本地正文和版本基线已刷新，但关联元数据未保存。请重试此文件的刷新以完成恢复；此次未写入统计。",
@@ -502,6 +503,9 @@
     "recoveryRemoteAbsent": "远端目录中已无此文件，无法从远端恢复正文；可查看本地副本或清理残留记录。",
     "sessionVerificationUnavailable": "暂时无法核验登录状态。现有凭证已保留，请检查连接或服务状态后重试。",
     "retrySessionVerification": "重新核验登录状态",
-    "corruptVersionTracking": "本地原操作跟踪记录损坏或已隔离，请保存证据并核对服务器原操作；不能将其视为未执行。"
+    "corruptVersionTracking": "本地原操作跟踪记录损坏或已隔离，请保存证据并核对服务器原操作；不能将其视为未执行。",
+    "tableDeletionUnavailable": "当前资源不支持表定义删除。",
+    "tableDeletionPreviewRequired": "请先核验并确认表删除预览。",
+    "tableDeletionResultUnknown": "未收到明确删除结果，请刷新核对，不要重复提交。"
   }
 }

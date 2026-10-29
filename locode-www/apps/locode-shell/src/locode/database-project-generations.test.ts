@@ -14,6 +14,7 @@ function fixture() {
     unbound: {},
   };
   const fetcher = vi.fn(async (url: string, _init: RequestInit) => {
+    void _init;
     const path = new URL(url).pathname.replace('/apis/locode', '');
     const state = /^\/res\/service\/([^/]+)\/write-state$/.exec(path);
     let data: unknown = {};
@@ -29,6 +30,29 @@ function fixture() {
 }
 
 describe('native shared database write generation', () => {
+  it('keeps deletion preview read-only while actual deletion uses the frozen resource generation', async () => {
+    const f = fixture();
+    await f.client.request('/res/table/removal/preview', {
+      method: 'POST',
+      body: { resourceId: 'one' },
+    });
+    expect(new Headers(f.fetcher.mock.calls[0]![1].headers).has('X-Project-Generations')).toBe(
+      false,
+    );
+    await expect(
+      f.client.request('/res/table/removal', { method: 'POST', body: { resourceId: 'one' } }),
+    ).rejects.toThrow('原项目编辑基线');
+    await f.client.request('/res/table/list/one', { captureDatabaseGeneration: 'one' });
+    f.fetcher.mockClear();
+    await f.client.request('/res/table/removal', {
+      method: 'POST',
+      body: { resourceId: 'one', expectedFingerprint: 'reviewed' },
+    });
+    expect(f.fetcher).toHaveBeenCalledOnce();
+    expect(
+      JSON.parse(new Headers(f.fetcher.mock.calls[0]![1].headers).get('X-Project-Generations')!),
+    ).toEqual({ A: '9007199254740993', shared: '2' });
+  });
   it('freezes the editor read baseline and never refreshes it while sending or re-reading', async () => {
     const f = fixture();
     bindDatabaseProjectGeneration(f.client, 'A', () => '9007199254740993');

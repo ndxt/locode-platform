@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.LeftRightPair;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
@@ -14,6 +15,7 @@ import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.application.service.ProjectWriteTargetResolver;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -26,6 +28,7 @@ import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.ProjectResourceWriteManager;
+import net.locode.platform.resource.service.TableDesignRemovalManager;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.resource.service.TranslateColumn;
 import net.locode.platform.system.po.UserInfo;
@@ -50,6 +53,9 @@ public class TableDesignController extends BaseController {
     private ProjectResourceWriteManager projectResourceWrites;
 
     @Autowired
+    private TableDesignRemovalManager tableDesignRemovalManager;
+
+    @Autowired
     private TableStructManager tableStructManager;
 
     @Autowired
@@ -60,6 +66,25 @@ public class TableDesignController extends BaseController {
 
     @Autowired
     private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
+
+    @Operation(summary = "预览彻底删除缺失物理表的共享定义", description = "单表现场核验及其他活动设计引用检查，不执行 DDL")
+    @PostMapping("/removal/preview")
+    @WrapUpResponseBody
+    public JSONObject previewRemoval(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableDesignRemovalManager.preview(form, SessionDataUtils.assertGetSessionUser(request).getUserCode());
+    }
+
+    @Operation(summary = "彻底删除缺失物理表的共享定义", description = "提交预览 fingerprint；仅删除草稿、元数据及字段关系，不删除物理表或设计文档")
+    @PostMapping("/removal")
+    @WrapUpResponseBody
+    public JSONObject removeDesignTable(@RequestBody JSONObject form, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        if (form == null || org.apache.commons.lang3.StringUtils.isBlank(form.getString("resourceId")))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.table_design.removal.changed"));
+        var target = projectResourceWrites.resolve(Set.of(form.getString("resourceId")), List.of(), List.of(), List.of());
+        return projectResourceWrites.execute(target, ProjectWriteTargetResolver.expectedGenerations(request), user,
+                () -> tableDesignRemovalManager.remove(form, user.getUserCode()));
+    }
 
     @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；仅有草稿或真实表不可读的表跳过")
     @PostMapping("/revert/preview")

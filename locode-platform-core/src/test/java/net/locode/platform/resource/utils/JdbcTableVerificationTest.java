@@ -83,12 +83,16 @@ class JdbcTableVerificationTest {
             Assertions.assertEquals("ID", table.getJSONArray("columns").getJSONObject(0).getString("columnName"));
             Assertions.assertEquals("a%b", JdbcTableVerification.read(connection, "PUBLIC", "a%b").getString("tableName"));
             JSONObject folded = JdbcTableVerification.read(connection, "PUBLIC", "a_b");
+            Assertions.assertTrue(JdbcTableVerification.tableExists(connection, "PUBLIC", "a_b"));
+            Assertions.assertFalse(JdbcTableVerification.tableExists(connection, "PUBLIC", "A%B"));
+            Assertions.assertFalse(JdbcTableVerification.tableExists(connection, "PUBLIC", "MISSING"));
             Assertions.assertEquals("A_B", folded.getString("tableName"));
             Assertions.assertEquals("a_b", folded.getString("requestedTableName"));
             Assertions.assertEquals("upper", folded.getString("unquotedIdentifierCase"));
             Assertions.assertEquals("unquoted-case-fold", folded.getString("identityResolution"));
             Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "MISSING"));
             statement.execute("create table \"a_b\" (QUOTED_ID int)");
+            Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.tableExists(connection, "PUBLIC", "a_b"));
             Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "a_b"),
                     "When exact and folded identities both exist, binding metadata must disambiguate them");
             statement.execute("create table \"MixedCase\" (QUOTED_ID int)");

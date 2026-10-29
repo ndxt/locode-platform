@@ -16,6 +16,8 @@ import {
   normalizeDatabaseIdentifier,
   aggregateResourceBundles,
   type DatabaseTablePublishPreview,
+  type DatabaseTableRemovalInput,
+  type DatabaseTableRemovalPreview,
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
   readTableBusinessProperties,
@@ -1381,6 +1383,12 @@ export interface LocodeExpressionCalculateInput {
 }
 
 export interface LocodeDatabaseResourceApi {
+  previewTableDeletion?: (
+    input: DatabaseTableRemovalInput & { applicationId: string },
+  ) => Promise<DatabaseTableRemovalPreview>;
+  deleteTableDefinition?: (
+    input: DatabaseTableRemovalInput & { applicationId: string },
+  ) => Promise<{ deleted: boolean }>;
   readDraftTableById?: (input: { tableId: string }) => Promise<
     | {
         resourceId: string;
@@ -4450,6 +4458,18 @@ export function createLocodeDatabaseResourceApi(
     deleteTableData: (input) => deleteLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    previewTableDeletion: (input) =>
+      client.request('/res/table/removal/preview', { method: 'POST', body: input }),
+    deleteTableDefinition: async (input) => {
+      try {
+        return await client.request<{ deleted: boolean }>('/res/table/removal', {
+          method: 'POST',
+          body: input,
+        });
+      } finally {
+        clearMetadataTableListCache(input.resourceId);
+      }
+    },
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),
     saveDraftTableColumns: (input) => saveLocodeDatabaseDraftTableColumns(client, input),
     saveDraftTableProperties: (input) => saveLocodeDatabaseDraftTableProperties(client, input),

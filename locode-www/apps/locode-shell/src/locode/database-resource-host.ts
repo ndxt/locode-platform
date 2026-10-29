@@ -39,6 +39,8 @@ import {
   type DatabaseTableDataSourceInput,
   type DatabaseTablePublishInput,
   type DatabaseTablePublishPreview,
+  type DatabaseTableRemovalInput,
+  type DatabaseTableRemovalPreview,
   type DatabaseTableDdlReadInput,
   type DatabaseTableDdlReadResult,
   type DatabaseTableRevertInput,
@@ -4024,6 +4026,70 @@ export async function createLocodeDatabaseDraftTable(
       },
     );
   }
+}
+
+function resolveTableRemovalDocument(
+  context: LocodeDatabaseCommandContext,
+  input: DatabaseTableRemovalInput,
+) {
+  const filesystem = requireFilesystem(context);
+  const fileId = resolveDatabaseWorkspaceFileId(filesystem, input.fileId);
+  const option = getAvailableDatabaseFileOptions(filesystem).find(
+    (item) => item.rawValue === fileId,
+  );
+  const documentId = option?.remoteId?.trim();
+  if (!documentId) throw shellError(() => shellText('messages.tableDeletionDesignUnsynced'));
+  return { ...input, fileId, documentId };
+}
+
+export async function previewLocodeTableDeletion(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableRemovalInput,
+): Promise<DatabaseTableRemovalPreview> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource || !api.previewTableDeletion)
+    throw shellError(() => shellText('messages.tableDeletionUnavailable'));
+  const result = await api.previewTableDeletion({
+    ...resolveTableRemovalDocument(context, input),
+    applicationId: requireApplicationId(context),
+    resourceId: resource.serviceId,
+  });
+  assertDatabaseContextActive(context);
+  return result;
+}
+
+export async function deleteLocodeTableDefinition(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableRemovalInput,
+): Promise<void> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource || !api.deleteTableDefinition || !input.expectedFingerprint)
+    throw shellError(() => shellText('messages.tableDeletionPreviewRequired'));
+  const remove = async () => {
+    try {
+      const result = await api.deleteTableDefinition!({
+        ...resolveTableRemovalDocument(context, input),
+        applicationId: requireApplicationId(context),
+        resourceId: resource.serviceId,
+      });
+      if (result?.deleted !== true)
+        throw shellError(() => shellText('messages.tableDeletionResultUnknown'));
+    } finally {
+      // A transport failure may have happened after commit; invalidate without replaying or scanning.
+      clearPhysicalSchemaCache(context, resource.serviceId);
+      clearMetadataTableOptionCache({
+        applicationId: requireApplicationId(context),
+        resourceId: resource.serviceId,
+      });
+    }
+  };
+  // Full protection already owns the workspace maintenance lock for this table.
+  // A nested write lease would reject our own lock as an unrelated directory repair.
+  if (context.withDatabaseProtection)
+    await protectDatabaseTarget(context, resource.serviceId, input.tableName, remove);
+  else await withDatabaseWriteLease(context, resource.serviceId, [input.tableName], remove);
 }
 
 export async function saveLocodeDatabaseDraftTableColumns(

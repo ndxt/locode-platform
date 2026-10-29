@@ -1,5 +1,6 @@
 {
   "ui": {
+    "deleteTableFailureHint": "若删除请求中断，后台可能已完成操作。请关闭窗口，刷新核对当前表状态后再操作；不会自动重试删除。",
     "tableProblems": "问题",
     "tableProblemsSummary": "{{tables}} 张表，{{problems}} 项问题",
     "tableProblemsEmpty": "当前设计成员没有已确认的表结构问题。",
@@ -673,7 +674,6 @@
     "theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped": "新建草稿没有正式元数据，保留并跳过",
     "noChangesToRevert": "没有待撤销变更",
     "noTableDefinitionDraft": "没有表结构草稿",
-    "thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt": "物理表已删除，请先反向工程标记重建",
     "noChangesToPublish": "没有待发布变更",
     "resolvePhysicalTableAndMetadataDifferencesFirst": "请先处理物理表与元数据差异",
     "theCompletePublishingPreviewWasNotReceivedCheckTheServerVersionAnd": "未取得完整的发布预览，请检查服务端版本并重新预览。",
@@ -700,7 +700,18 @@
     "focusSelected": "聚焦选中节点 (Shift+3)",
     "uuid": "UUID",
     "sequence": "序列",
-    "diff": "Diff"
+    "diff": "Diff",
+    "deleteSelectedTable": "删除选中对象",
+    "deleteTableConfirmTitle": "彻底删除表 {{table}}？",
+    "deleteTableConfirmDescription": "将删除该表的共享草稿、已有元数据和关联配置，并移出当前设计。此操作无法通过撤销恢复；其他状态的表仅移出当前设计。",
+    "deleteTableChecking": "正在核验表状态与设计引用…",
+    "deleteTablePermanently": "彻底删除",
+    "removeTableFromDesignOnly": "仅移出当前设计",
+    "deleteTableContextChanged": "设计文件已切换或被锁定，请重新选择表。",
+    "deleteTableCommittedContextChanged": "共享表已删除，但当前设计已切换，请重新打开原设计核对并移除失效引用。",
+    "deleteTableLayoutSaveFailed": "共享表已删除，设计布局尚未保存。请保存当前设计：{{error}}",
+    "deleteTablePreviewUnavailable": "无法确认当前表是否可以删除，请刷新核对。",
+    "deleteTableOtherReferences": "以下设计文件仍引用该共享表，无法彻底删除：{{files}}。请先移除这些引用，或仅移出当前设计。"
   },
   "fieldTypes": {
     "identity": "自增字段",

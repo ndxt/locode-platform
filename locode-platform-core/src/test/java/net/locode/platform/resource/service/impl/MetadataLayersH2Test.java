@@ -398,9 +398,12 @@ class MetadataLayersH2Test {
         batch.revert(batch.previewRevert(JSONArray.of(ref(d)),"tester"),"tester");
         assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
         ddl("drop table SAMPLE");
-        // 未反向工程标记前：状态 W，发布被存续核验拒绝。
+        // 未反向工程标记前：实时状态 W，但只读预览已可确认缺表并规划重建。
         assertEquals("W", batch.status(drafts.getObjectById(d.getTableId())));
-        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        JSONObject directPreview = design.previewPublish(d.getTableId());
+        assertTrue(directPreview.getJSONArray("sql").getString(0).toLowerCase().contains("create table"));
+        assertEquals("S", meta.getMetaTableByName(resource.getServiceId(), "SAMPLE").getTableState());
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
         // 反向工程：不删元数据，标记待重建（tableState=W），草稿置新建（N）。
         reverse.syncDb(resource.getServiceId(), "tester", new String[]{"SAMPLE"});
         MetaTable marked = meta.getMetaTableByName(resource.getServiceId(), "SAMPLE");
@@ -419,6 +422,124 @@ class MetadataLayersH2Test {
         try(Statement statement=physical.createStatement();ResultSet rows=statement.executeQuery("select ID, NAME from SAMPLE")){assertFalse(rows.next());}
         assertEquals("S", meta.getMetaTableByName(resource.getServiceId(), "SAMPLE").getTableState());
         assertEquals("S", batch.status(drafts.getObjectById(d.getTableId())));
+    }
+
+    @Test void missingTablePublishesDirectlyAndPreservesSharedMetadataConfiguration() throws Exception {
+        ddl("create table DIRECT_REBUILD (ID bigint primary key, TITLE varchar(40))");
+        TableStruct d = draft("DIRECT_REBUILD"); MetaTable original = reverse("DIRECT_REBUILD");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        reverse.patchMetadata(JSONObject.of("tableIds", JSONArray.of(original.getTableId()), "props",
+                JSONObject.of("writeOptLog", "T", "objectTitle", "title")), "tester", false);
+        reverse.patchMetadata(JSONObject.of("tableIds", JSONArray.of(original.getTableId()), "props",
+                JSONObject.of("columnName", "TITLE", "fieldLabelName", "标题MiXeD",
+                        "autoCreateRule", "C", "autoCreateParam", "MiXeD")), "tester", true);
+        d = drafts.getObjectById(d.getTableId());
+        JSONArray fields = d.getMetadataJson().getJSONArray("columns");
+        fields.getJSONObject(1).put("maxLength", 80);
+        fields.add(JSONObject.of("columnName", "NOTE", "fieldType", FieldType.STRING, "maxLength", 60));
+        design.updateTableStruct(d, drafts.getObjectById(d.getTableId()).getDraftFingerprint());
+        ddl("drop table DIRECT_REBUILD");
+        TableStruct saved = drafts.getObjectById(d.getTableId());
+        String bodyBefore = saved.getMetadataJson().toJSONString();
+        String fingerprintBefore = saved.getDraftFingerprint();
+
+        JSONObject preview = design.previewPublish(d.getTableId());
+        assertEquals(preview.getString("fingerprint"), design.previewPublish(d.getTableId()).getString("fingerprint"));
+        assertEquals("S", meta.getObjectById(original.getTableId()).getTableState());
+        assertEquals("W", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        assertEquals(bodyBefore, drafts.getObjectById(d.getTableId()).getMetadataJson().toJSONString());
+        assertEquals(fingerprintBefore, drafts.getObjectById(d.getTableId()).getDraftFingerprint());
+        assertTrue(preview.getJSONArray("sql").getString(0).toUpperCase().contains("NOTE"));
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        var result = design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user);
+        assertEquals(0, result.getCode(), JSON.toJSONString(result));
+
+        MetaTable restored = meta.getObjectWithReferences(original.getTableId());
+        assertEquals(original.getTableId(), meta.getMetaTableByName(resource.getServiceId(), "DIRECT_REBUILD").getTableId());
+        assertEquals("T", restored.getWriteOptLog());
+        assertEquals("title", restored.getObjectTitle());
+        assertEquals("标题MiXeD", restored.findFieldByColumn("TITLE").getFieldLabelName());
+        assertEquals("C", restored.findFieldByColumn("TITLE").getAutoCreateRule());
+        assertEquals("MiXeD", restored.findFieldByColumn("TITLE").getAutoCreateParam());
+        assertEquals(80, restored.findFieldByColumn("TITLE").getColumnLength());
+        assertNotNull(restored.findFieldByColumn("NOTE"));
+        assertEquals("S", restored.getTableState());
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID, TITLE, NOTE from DIRECT_REBUILD")) {
+            assertFalse(rows.next());
+        }
+    }
+
+    @Test void missingTablePublicationRejectsReappearedPhysicalTable() throws Exception {
+        ddl("create table REAPPEARED (ID bigint primary key)");
+        TableStruct d = draft("REAPPEARED"); reverse("REAPPEARED");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        ddl("drop table REAPPEARED");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        ddl("create table REAPPEARED (ID bigint primary key)");
+        ddl("insert into REAPPEARED (ID) values (42)");
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertThrows(ObjectException.class, () -> design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user));
+        assertTrue(design.makePublishSqlList(d.getTableId()).isEmpty());
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID from REAPPEARED")) {
+            assertTrue(rows.next()); assertEquals(42, rows.getInt(1));
+        }
+    }
+
+    @Test void missingTablePublicationRejectsChangedSavedDraft() throws Exception {
+        ddl("create table DRAFT_CHANGED (ID bigint primary key)");
+        TableStruct d = draft("DRAFT_CHANGED"); reverse("DRAFT_CHANGED");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        ddl("drop table DRAFT_CHANGED");
+        JSONObject preview = design.previewPublish(d.getTableId());
+        TableStruct changed = drafts.getObjectById(d.getTableId());
+        String baseline = changed.getDraftFingerprint();
+        changed.getMetadataJson().getJSONArray("columns").add(JSONObject.of("columnName", "NOTE", "fieldType", FieldType.STRING, "maxLength", 60));
+        design.updateTableStruct(changed, baseline);
+        net.locode.platform.system.po.UserInfo user = new net.locode.platform.system.po.UserInfo(); user.setUserCode("tester");
+        assertThrows(ObjectException.class, () -> design.publishReviewed(d.getTableId(), preview.getString("fingerprint"), java.util.Map.of(), user));
+        assertNull(reverse.getRealTableWithColumns(resource.getServiceId(), "DRAFT_CHANGED"));
+    }
+
+    @Test void missingPhysicalReadMustBeConfirmedBeforeRebuildPreview() throws Exception {
+        ddl("create table INVISIBLE (ID bigint primary key)");
+        TableStruct d = draft("INVISIBLE"); MetaTable original = reverse("INVISIBLE");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        MetaDataManagerImpl incompleteReader = spy(reverse);
+        doReturn(null).when(incompleteReader).getRealTableWithColumns(resource.getServiceId(), "INVISIBLE");
+        inject(design, "metaDataManager", incompleteReader);
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        assertEquals("S", meta.getObjectById(original.getTableId()).getTableState());
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        assertNotNull(reverse.getRealTableWithColumns(resource.getServiceId(), "INVISIBLE"));
+    }
+
+    @Test void missingTableWithoutSavedDraftCannotPublishOrCreateDraftDuringPreview() throws Exception {
+        ddl("create table NO_DRAFT (ID bigint primary key)");
+        MetaTable original = reverse("NO_DRAFT");
+        ddl("drop table NO_DRAFT");
+        assertThrows(ObjectException.class, () -> design.previewPublish(original.getTableId()));
+        assertNull(drafts.getTableByName(resource.getServiceId(), "NO_DRAFT"));
+        assertEquals("S", meta.getObjectById(original.getTableId()).getTableState());
+        assertNull(reverse.getRealTableWithColumns(resource.getServiceId(), "NO_DRAFT"));
+    }
+
+    @Test void missingTablePreviewRejectsInsufficientPhysicalReadPermission() throws Exception {
+        ddl("create table NO_PERMISSION (ID bigint primary key)");
+        TableStruct d = draft("NO_PERMISSION"); MetaTable original = reverse("NO_PERMISSION");
+        batch.revert(batch.previewRevert(JSONArray.of(ref(d)), "tester"), "tester");
+        ddl("create user LIMITED password 'test-password'");
+        AbstractDBConnectPools.delDataSource(resource);
+        resource.setUsername("LIMITED"); resource.setPassword("test-password");
+        MetaDataManagerImpl incompleteReader = spy(reverse);
+        doReturn(null).when(incompleteReader).getRealTableWithColumns(resource.getServiceId(), "NO_PERMISSION");
+        inject(design, "metaDataManager", incompleteReader);
+        assertThrows(ObjectException.class, () -> design.previewPublish(d.getTableId()));
+        assertEquals("S", meta.getObjectById(original.getTableId()).getTableState());
+        assertEquals("S", drafts.getObjectById(d.getTableId()).getPublishStatus());
+        try (Statement statement = physical.createStatement(); ResultSet rows = statement.executeQuery("select ID from NO_PERMISSION")) {
+            assertFalse(rows.next());
+        }
     }
 
     @Test void publishColumnChangesOnStandardH2UsesNativeClauses() throws Exception {

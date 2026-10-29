@@ -50,6 +50,14 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
             : listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_TYPE = ?", new Object[]{applicationId, docType});
     }
 
+    /** Explicit shared-table removal only: retained sources may outlive a resource binding. */
+    public List<ApplicationDocument> listActiveTableDesignsByTenant(String topUnit) {
+        return listObjectsBySql("select d.* from F_APPLICATION_DOCUMENT d join F_APPLICATION_INFO a "
+                        + "on a.APPLICATION_ID=d.APPLICATION_ID where a.TOP_UNIT=? and d.DOC_TYPE='tableDesign' "
+                        + "and coalesce(d.IS_DELETED, 'F')='F' order by d.APPLICATION_ID,d.DOC_ID",
+                new Object[]{topUnit});
+    }
+
     public void saveDocument(ApplicationDocument document) {
         super.saveNewObject(document);
     }

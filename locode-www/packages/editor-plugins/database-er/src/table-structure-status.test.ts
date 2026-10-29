@@ -122,22 +122,57 @@ describe('table structure status', () => {
     expect(buildTableOperationRows(result, 'sync')[0]?.eligible).toBe(true);
   });
 
-  it('allows missing-table rebuild only with Meta W and a real draft', () => {
-    const draft = { ...table, publishStatus: 'N' as const };
-    const unmarked = compare({ draft, metadata: table });
-    expect(buildTableOperationRows(unmarked, 'publish')[0]).toMatchObject({
-      structureStatus: 'db_missing',
-      eligible: false,
-      pendingRebuild: false,
-    });
-    const marked = compare({ draft, metadata: { ...table, tableState: 'W' } });
-    expect(buildTableOperationRows(marked, 'publish')[0]).toMatchObject({
-      structureStatus: 'db_missing',
-      eligible: true,
-      pendingRebuild: true,
-    });
+  it.each(['N', 'W', 'S', undefined] as const)(
+    'allows verified missing-table rebuild with a real draft regardless of publication marker %s',
+    (publishStatus) => {
+      const draft = { ...table, publishStatus };
+      for (const tableState of [undefined, 'W']) {
+        const result = compare({ draft, metadata: { ...table, tableState } });
+        expect(buildTableOperationRows(result, 'publish')[0]).toMatchObject({
+          structureStatus: 'db_missing',
+          eligible: true,
+          completed: false,
+          pendingRebuild: tableState === 'W',
+        });
+        expect(buildDisplayNodes(document, result)[0]?.data).toMatchObject({
+          structureStatus: 'db_missing',
+          hasDraftTable: true,
+        });
+      }
+    },
+  );
+
+  it('blocks missing-table rebuild without a real draft or with incomplete source evidence', () => {
     const noDraft = compare({ metadata: { ...table, tableState: 'W' } });
-    expect(buildTableOperationRows(noDraft, 'publish')[0]?.eligible).toBe(false);
+    expect(buildTableOperationRows(noDraft, 'publish')[0]).toMatchObject({
+      eligible: false,
+      completed: false,
+      reason: '没有表结构草稿',
+    });
+    const metadata = { id: 'db', name: 'db', tables: [table] };
+    const documentOnly = compareDatabaseSchemas(document, metadata, {
+      physicalDrift: computePhysicalDrift(metadata, { tables: [] }),
+    });
+    expect(buildTableOperationRows(documentOnly, 'publish')[0]?.eligible).toBe(false);
+    expect(buildDisplayNodes(document, documentOnly)[0]?.data.hasDraftTable).not.toBe(true);
+
+    for (const incomplete of [
+      { draftTableReadStatus: 'incomplete' as const },
+      { metadataTableReadStatus: 'incomplete' as const },
+      { physicalTableReadStatus: 'incomplete' as const },
+      { physicalReadStatus: 'incomplete' as const },
+    ]) {
+      const result = compare({
+        draft: { ...table, publishStatus: 'S' },
+        metadata: table,
+        ...incomplete,
+      });
+      expect(buildTableOperationRows(result, 'publish')[0]).toMatchObject({
+        structureStatus: 'unverified',
+        eligible: false,
+        completed: false,
+      });
+    }
   });
 
   it('recognizes completed reverts while DB and Meta still differ', () => {

@@ -33,6 +33,7 @@ import type {
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
+  DatabaseTableRemovalInput,
   DatabaseTablePropertiesSaveInput,
   DatabaseMetadataColumnBehaviorUpdateInput,
   DatabaseMetadataRelationSaveInput,
@@ -116,6 +117,8 @@ import {
   createLocodeDatabaseTableData,
   updateLocodeDatabaseTableData,
   deleteLocodeDatabaseTableData,
+  previewLocodeTableDeletion,
+  deleteLocodeTableDefinition,
   resolveLocodeDatabaseTableDataSource,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
@@ -3004,6 +3007,18 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDraftTableCreateInput,
+            ),
+          'locode.database.previewTableDeletion': (payload: unknown) =>
+            previewLocodeTableDeletion(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRemovalInput,
+            ),
+          'locode.database.deleteTableDefinition': (payload: unknown) =>
+            deleteLocodeTableDefinition(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRemovalInput,
             ),
           'locode.database.saveDraftTableColumns': (payload: unknown) =>
             saveLocodeDatabaseDraftTableColumns(

@@ -32,6 +32,8 @@ import {
   type TableBatchAction,
 } from './TableBatchPatchPanel';
 import { DesignResourcePicker } from './DesignResourcePicker';
+import { TableRemovalDialog, type TableRemovalCheck } from './TableRemovalDialog';
+import { removeTableFromDesign, requiresSharedTableDeletion } from '../table-removal';
 import { normalizeDatabaseIdentifier, tableIdentityKey } from '../table-identity';
 import React, {
   useCallback,
@@ -82,6 +84,7 @@ import {
   PlusSquare,
   RotateCcw,
   Search,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -147,6 +150,7 @@ import type {
   TableStructureStatus,
   DatabaseTableDataReadResult,
   DatabaseTableDdlReadResult,
+  DatabaseTableRemovalPreview,
   MetadataTableSnapshot,
   MetadataRelationSnapshot,
   TablePropertyValues,
@@ -1994,6 +1998,15 @@ export function ERCanvasRenderer({
   const tableEditStateRef = useRef<TableManagerEditState>({ dirty: false, saving: false });
   const refreshDesignProtectionRef = useRef<(() => void) | undefined>(undefined);
   const [designLocked, setDesignLocked] = useState(false);
+  const [tableRemoval, setTableRemoval] = useState<{
+    nodeId: string;
+    tableName: string;
+    resourceId: string;
+    draftTableId?: string;
+    metadataTableId?: string;
+    identity: string;
+  } | null>(null);
+  const tableRemovalRunningRef = useRef(false);
   const reportTableEditState = useCallback((state: TableManagerEditState) => {
     tableEditStateRef.current = state;
     refreshDesignProtectionRef.current?.();
@@ -3188,7 +3201,7 @@ export function ERCanvasRenderer({
       }
 
       const nextCanvasNodes = applyNodeChanges(
-        nonSelectionChanges,
+        nonSelectionChanges.filter((change) => change.type !== 'remove'),
         latestCanvasNodesRef.current,
       ) as InteractiveTableNode[];
       latestCanvasNodesRef.current = nextCanvasNodes;
@@ -4557,7 +4570,7 @@ export function ERCanvasRenderer({
         selectedNode.data.compareKind,
         selectedNode.data.publishStatus,
         selectedNode.data.structureStatus,
-        selectedNode.data.pendingRebuild,
+        selectedNode.data.hasDraftTable,
       ),
     );
   }, [isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
@@ -4573,7 +4586,11 @@ export function ERCanvasRenderer({
     if (!selectedCompareTable?.draftTableId) {
       return erText('ui.thisTableHasNoDefinitionDraftSynchronizeMetadataOrCreateADraft');
     }
-    if (selectedNode.data.publishStatus !== 'N' && selectedNode.data.publishStatus !== 'W') {
+    if (
+      selectedNode.data.structureStatus !== 'db_missing' &&
+      selectedNode.data.publishStatus !== 'N' &&
+      selectedNode.data.publishStatus !== 'W'
+    ) {
       return erText('ui.thisTableDraftHasNoChangesToPublish');
     }
     if (
@@ -4581,13 +4598,221 @@ export function ERCanvasRenderer({
         selectedNode.data.compareKind,
         selectedNode.data.publishStatus,
         selectedNode.data.structureStatus,
-        selectedNode.data.pendingRebuild,
+        selectedNode.data.hasDraftTable,
       )
     ) {
       return erText('ui.theCurrentTableDefinitionStatusDoesNotAllowPublishing');
     }
     return undefined;
   }, [locale, isLocodeResourceFile, selectedCompareTable?.draftTableId, selectedNode]);
+
+  const removeCurrentMember = useCallback(
+    (nodeId: string, permanent = false) => {
+      const current = getCurrentDesignDocument();
+      const next = removeTableFromDesign(current, nodeId);
+      replaceDocument(next, { previousDocument: current });
+      latestCanvasNodesRef.current = latestCanvasNodesRef.current.filter(
+        (node) => node.id !== nodeId,
+      );
+      if (permanent) {
+        // Shared records cannot be restored through the document's local undo history.
+        const history = getWorkingHistory(JSON.stringify(workingDesignContent(next)));
+        history.clear(JSON.stringify(workingDesignContent(next)));
+        reportWorkingHistory(history);
+      }
+      selectedNodeIdRef.current = null;
+      setSelectedNodeId(null);
+      setSelectedRelationEdgeId(null);
+      return next;
+    },
+    [getCurrentDesignDocument, getWorkingHistory, replaceDocument, reportWorkingHistory],
+  );
+
+  const requestDeleteSelection = useCallback(async () => {
+    if (
+      context.surface.readOnly ||
+      designLocked ||
+      isTableSearchActive ||
+      tableRemoval ||
+      preparingTableOperation ||
+      tableOperation ||
+      tableDesignPersistPromiseRef.current
+    )
+      return;
+    if (tableEditStateRef.current.dirty || tableEditStateRef.current.saving) {
+      feedbackAccess?.notifications?.warning?.(
+        erText('ui.saveOrDiscardColumnAndRecordChangesInTheTableEditorBefore'),
+      );
+      return;
+    }
+    const identity = activeResourceRef.current;
+    if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return;
+    if (activeResourceRef.current !== identity) return;
+    if (selectedNode) {
+      if (isLocodeResourceFile && requiresSharedTableDeletion(selectedNode.data.structureStatus)) {
+        const resourceId = selectedNode.data.resourceId ?? document.locodeResource?.serviceId;
+        if (!resourceId || !commandAccess) return;
+        setTableRemoval({
+          nodeId: selectedNode.id,
+          tableName: selectedNode.data.tableName,
+          resourceId,
+          identity,
+          ...(selectedNode.data.draftTableId
+            ? { draftTableId: selectedNode.data.draftTableId }
+            : {}),
+          ...(selectedNode.data.metadataTableId
+            ? { metadataTableId: selectedNode.data.metadataTableId }
+            : {}),
+        });
+      } else {
+        removeCurrentMember(selectedNode.id);
+      }
+    } else if (selectedRelationEdgeId) {
+      const current = getCurrentDesignDocument();
+      replaceDocument({
+        ...current,
+        edges: current.edges.filter((edge) => edge.id !== selectedRelationEdgeId),
+      });
+      setSelectedRelationEdgeId(null);
+    }
+  }, [
+    commandAccess,
+    context.surface.readOnly,
+    designLocked,
+    document.locodeResource?.serviceId,
+    feedbackAccess,
+    getCurrentDesignDocument,
+    isLocodeResourceFile,
+    isTableSearchActive,
+    preparingTableOperation,
+    removeCurrentMember,
+    replaceDocument,
+    selectedNode,
+    selectedRelationEdgeId,
+    tableOperation,
+    tableRemoval,
+  ]);
+
+  useEffect(() => {
+    const handleDelete = (event: KeyboardEvent) => {
+      if (
+        (event.key !== 'Delete' && event.key !== 'Backspace') ||
+        event.repeat ||
+        isEditableTarget(event.target) ||
+        !(event.target instanceof Node) ||
+        !reactFlowWrapper.current?.contains(event.target)
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      void requestDeleteSelection();
+    };
+    window.addEventListener('keydown', handleDelete, true);
+    return () => window.removeEventListener('keydown', handleDelete, true);
+  }, [requestDeleteSelection]);
+
+  useEffect(() => {
+    setTableRemoval(null);
+  }, [operationIdentity]);
+
+  const previewTableRemoval = useCallback(async (): Promise<TableRemovalCheck> => {
+    if (!tableRemoval || activeResourceRef.current !== tableRemoval.identity || !commandAccess)
+      throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+    const result = (await commandAccess.execute('locode.database.previewTableDeletion', {
+      fileId,
+      documentId: document.docId,
+      resourceId: tableRemoval.resourceId,
+      tableName: tableRemoval.tableName,
+      draftTableId: tableRemoval.draftTableId,
+      metadataTableId: tableRemoval.metadataTableId,
+    })) as DatabaseTableRemovalPreview | undefined;
+    if (!result) throw new ErDisplayError(erMessage('ui.deleteTablePreviewUnavailable'));
+    return {
+      ...(result.fingerprint ? { fingerprint: result.fingerprint } : {}),
+      ...(!result.canDelete
+        ? {
+            blockedReason: result.referencedDocuments?.length
+              ? erText('ui.deleteTableOtherReferences', {
+                  files: result.referencedDocuments
+                    .map((item) => item.docName || item.documentId)
+                    .join('、'),
+                })
+              : result.message || erText('ui.deleteTablePreviewUnavailable'),
+          }
+        : {}),
+    };
+  }, [commandAccess, document.docId, fileId, tableRemoval]);
+
+  const deleteSharedTable = useCallback(
+    async (fingerprint: string) => {
+      if (
+        !tableRemoval ||
+        activeResourceRef.current !== tableRemoval.identity ||
+        !commandAccess ||
+        context.surface.readOnly ||
+        designLocked ||
+        tableEditStateRef.current.dirty ||
+        tableEditStateRef.current.saving ||
+        Boolean(tableDesignPersistPromiseRef.current) ||
+        tableRemovalRunningRef.current
+      )
+        throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+      tableRemovalRunningRef.current = true;
+      try {
+        await commandAccess.execute('locode.database.deleteTableDefinition', {
+          fileId,
+          documentId: document.docId,
+          resourceId: tableRemoval.resourceId,
+          tableName: tableRemoval.tableName,
+          draftTableId: tableRemoval.draftTableId,
+          metadataTableId: tableRemoval.metadataTableId,
+          expectedFingerprint: fingerprint,
+        });
+        if (activeResourceRef.current !== tableRemoval.identity)
+          throw new ErDisplayError(erMessage('ui.deleteTableCommittedContextChanged'));
+        const next = removeCurrentMember(tableRemoval.nodeId, true);
+        try {
+          const saved = (await commandAccess.execute('locode.database.persistTableDesign', {
+            fileId,
+            document: next,
+          })) as { localRevision?: number; content?: Record<string, unknown> } | undefined;
+          if (
+            activeResourceRef.current === tableRemoval.identity &&
+            latestDocumentRef.current === next
+          ) {
+            const accepted = {
+              ...next,
+              ...(saved?.localRevision !== undefined ? { localRevision: saved.localRevision } : {}),
+              ...(saved?.content ? { tableDesignSource: saved.content } : {}),
+            };
+            replaceDocument(accepted, { markDirty: false, recordHistory: false });
+            latestFileDirtyRef.current = false;
+            context.document?.markDirty(false);
+          }
+        } catch (error) {
+          feedbackAccess?.notifications?.warning?.(
+            erText('ui.deleteTableLayoutSaveFailed', {
+              error: error instanceof Error ? error.message : String(error),
+            }),
+          );
+        }
+      } finally {
+        tableRemovalRunningRef.current = false;
+      }
+    },
+    [
+      commandAccess,
+      context.document,
+      context.surface.readOnly,
+      designLocked,
+      document.docId,
+      feedbackAccess,
+      fileId,
+      removeCurrentMember,
+      replaceDocument,
+      tableRemoval,
+    ],
+  );
 
   const selectedDdlResourceId = selectedNode?.data.resourceId ?? document.locodeResource?.serviceId;
   const selectedDdlTableName = selectedNode?.data.tableName;
@@ -4939,6 +5164,24 @@ export function ERCanvasRenderer({
             >
               <Upload size={16} />
             </TooltipButton>
+            <TooltipButton
+              label={erText('ui.deleteSelectedTable')}
+              className="canvas-chrome-button"
+              disabled={
+                context.surface.readOnly ||
+                designLocked ||
+                isTableSearchActive ||
+                preparingTableOperation ||
+                Boolean(tableOperation) ||
+                Boolean(tableRemoval) ||
+                (!selectedNode && !selectedRelationEdgeId)
+              }
+              onClick={() => {
+                void requestDeleteSelection();
+              }}
+            >
+              <Trash2 size={16} />
+            </TooltipButton>
             {isLocodeResourceFile && (
               <Dropdown
                 trigger={['click']}
@@ -5204,7 +5447,7 @@ export function ERCanvasRenderer({
         }}
         snapToGrid
         snapGrid={[16, 16]}
-        deleteKeyCode={isTableSearchActive ? null : ['Backspace', 'Delete']}
+        deleteKeyCode={null}
         multiSelectionKeyCode="Shift"
         proOptions={{ hideAttribution: true }}
         nodesDraggable={!effectivePan}
@@ -5338,6 +5581,27 @@ export function ERCanvasRenderer({
               addDesignMembers(latestDocumentRef.current, resource, names, bundle, selectedGroupId),
             );
           }}
+        />
+      )}
+      {tableRemoval && (
+        <TableRemovalDialog
+          key={`${tableRemoval.identity}:${tableRemoval.nodeId}`}
+          tableName={tableRemoval.tableName}
+          preview={previewTableRemoval}
+          remove={deleteSharedTable}
+          removeFromDesign={async () => {
+            if (
+              activeResourceRef.current !== tableRemoval.identity ||
+              context.surface.readOnly ||
+              designLocked ||
+              tableEditStateRef.current.dirty ||
+              tableEditStateRef.current.saving ||
+              tableDesignPersistPromiseRef.current
+            )
+              throw new ErDisplayError(erMessage('ui.deleteTableContextChanged'));
+            removeCurrentMember(tableRemoval.nodeId);
+          }}
+          onClose={() => setTableRemoval(null)}
         />
       )}
       <Modal

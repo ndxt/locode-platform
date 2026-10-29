@@ -1,5 +1,6 @@
 {
   "ui": {
+    "deleteTableFailureHint": "An interrupted deletion may already have completed on the server. Close this dialog and refresh to verify the table before acting again. Deletion is never retried automatically.",
     "tableProblems": "Problems",
     "tableProblemsSummary": "{{tables}} tables, {{problems}} problems",
     "tableProblemsEmpty": "No confirmed table structure problems in the current design members.",
@@ -673,7 +674,6 @@
     "theNewDraftHasNoPublishedMetadataItIsPreservedAndSkipped": "The new draft has no published metadata. It is preserved and skipped.",
     "noChangesToRevert": "No changes to revert",
     "noTableDefinitionDraft": "No table definition draft",
-    "thePhysicalTableWasDeletedReverseEngineerItFirstToMarkIt": "The physical table was deleted. Reverse engineer it first to mark it for rebuilding.",
     "noChangesToPublish": "No changes to publish",
     "resolvePhysicalTableAndMetadataDifferencesFirst": "Resolve physical table and metadata differences first",
     "theCompletePublishingPreviewWasNotReceivedCheckTheServerVersionAnd": "The complete publishing preview was not received. Check the server version and preview again.",
@@ -700,7 +700,18 @@
     "focusSelected": "Focus Selected Node (Shift+3)",
     "uuid": "UUID",
     "sequence": "Sequence",
-    "diff": "Diff"
+    "diff": "Diff",
+    "deleteSelectedTable": "Delete selected object",
+    "deleteTableConfirmTitle": "Permanently delete table {{table}}?",
+    "deleteTableConfirmDescription": "Deletes the shared draft, existing metadata and relation settings, and removes the table from this design. Undo cannot restore these records. Tables in other states are only removed from this design.",
+    "deleteTableChecking": "Checking table state and design references…",
+    "deleteTablePermanently": "Delete permanently",
+    "removeTableFromDesignOnly": "Remove from this design only",
+    "deleteTableContextChanged": "The design changed or is locked. Select the table again.",
+    "deleteTableCommittedContextChanged": "The shared table was deleted, but the active design changed. Reopen the original design and remove its stale reference.",
+    "deleteTableLayoutSaveFailed": "The shared table was deleted, but the design layout is not saved. Save this design: {{error}}",
+    "deleteTablePreviewUnavailable": "Cannot confirm whether this table can be deleted. Refresh and verify.",
+    "deleteTableOtherReferences": "Other designs still reference this shared table: {{files}}. Remove those references first, or remove it from this design only."
   },
   "fieldTypes": {
     "identity": "Identity",
