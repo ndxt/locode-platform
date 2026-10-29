@@ -1,0 +1,238 @@
+- img "Locode"
+- button "返回租户工作台":
+  - generic: 测试与演示
+- button "测 测试导入项目":
+  - generic: 测
+  - generic: 测试导入项目
+- button "预览应用":
+- button "发布中心，0 项待发布":
+- button "搜索（Ctrl+Shift+F）":
+- button "Swagger 文档":
+- button "打开文档":
+- button "切换侧边栏":
+- button "无组件侧边栏" [disabled]:
+- button "切换控制台":
+- button "切换检查器":
+- button "AI 智能助手":
+- button "打开命令面板":
+- button "最大化中心区域":
+- button "语言":
+- button "切换主题":
+- generic: 杨
+- generic: 杨淮生「租户管理员」
+- button "退出登录":
+- button "文件":
+- button "配置与管理":
+- button "任务":
+- button "版本与发布（Git）" [pressed]:
+- button "运行与监控":
+- button "组员交流":
+- button "设置":
+- generic: 版本与发布
+- generic: 版本与发布
+- generic: 项目版本与模块交换
+- navigation "版本与发布":
+  - button "Git 保存 保存开发内容与查看提交历史":
+    - generic: Git 保存
+    - generic: 保存开发内容与查看提交历史
+  - button "版本发布 发布正式版本与恢复历史 Tag":
+    - generic: 版本发布
+    - generic: 发布正式版本与恢复历史 Tag
+  - button "导出内容 导出开发内容或已发布版本":
+    - generic: 导出内容
+    - generic: 导出开发内容或已发布版本
+  - button "导入模块 将模块内容导入本项目草稿":
+    - generic: 导入模块
+    - generic: 将模块内容导入本项目草稿
+- generic: 版本与发布
+- generic: 版本发布
+- generic: 导入模块
+- main:
+  - heading "导入模块" [level=1]
+  - button "核对服务器原操作":
+    - generic: 核对服务器原操作
+  - button "重新加载工作区":
+    - generic: 重新加载工作区
+  - alert:
+    - img "info-circle":
+    - generic: 项目版本上下文
+    - generic: 打开工作区时自动读取当前项目版本上下文。遇到“尚未加载”提示时，请先保存未保存内容并处理同步问题，再使用“重新加载工作区”。此操作重新读取上下文，保留项目内容与版本历史；“刷新”仅更新版本列表。
+  - generic: 操作结果
+  - generic: 已完成
+  - generic: UoE6UEk4R1u0kzRyzNMhqw
+  - generic: 新增：0
+  - generic: 更新：18
+  - generic: 复用：87
+  - generic: 保留目标：7
+  - generic: 明确跳过：0
+  - button "结束跟踪并重载干净工作区":
+    - generic: 结束跟踪并重载干净工作区
+  - button "核对原操作":
+    - generic: 核对原操作
+  - button "完 成":
+    - generic: 完 成
+  - generic: 导入模块
+  - paragraph: 将所选内容导入本项目：页面、接口写草稿，流程写版本 0。表结构先生成设计，正常发布并核验后再完成依赖内容导入。
+  - generic "PYXyhfZiRLCipdIZJCu6Lg · 导入完成":
+    - text: PYXyhfZiRLCipdIZJCu6Lg · 导入完成
+    - combobox "继续已有导入会话"
+  - img "down":
+  - button "读取会话状态":
+    - generic: 读取会话状态
+  - button "开始新的模块导入":
+    - generic: 开始新的模块导入
+  - generic: 导入完成
+  - generic: 部分核验，仍有未核实项
+  - generic: 来源应用关联 1 个数据库
+  - generic: 本次所选内容实际使用 1 个来源库
+  - button "核对原阶段操作":
+    - generic: 核对原阶段操作
+  - table:
+    - rowgroup:
+      - row "表名称 目标数据库 处理 表草稿 已核验元数据 核验状态与未核实项 核对未完成的表发布":
+        - columnheader "表名称"
+        - columnheader "目标数据库"
+        - columnheader "处理"
+        - columnheader "表草稿"
+        - columnheader "已核验元数据"
+        - columnheader "核验状态与未核实项"
+        - columnheader "核对未完成的表发布"
+    - rowgroup:
+      - row "LEAVE_APPROVAL_RECORD TestImport01:H2 按来源覆盖已有草稿 jgi0wOiFQ42krpZ5oPkSlg 0vDHnxcslH4fWi4Zlz8rbg 部分核验，仍有未核实项 核对未完成的表发布":
+        - cell "LEAVE_APPROVAL_RECORD"
+        - cell "TestImport01:H2"
+        - cell "按来源覆盖已有草稿"
+        - cell "jgi0wOiFQ42krpZ5oPkSlg"
+        - cell "0vDHnxcslH4fWi4Zlz8rbg"
+        - cell "部分核验，仍有未核实项":
+          - generic: 部分核验，仍有未核实项
+          - generic "查看 1 项未核实证据"
+        - cell "核对未完成的表发布":
+          - button "核对未完成的表发布":
+            - generic: 核对未完成的表发布
+      - row "LEAVE_FLOW_OPERATION TestImport01:H2 按来源覆盖已有草稿 3gBrpERnRya4xqxbpN_QeA AA_2SJ89fmujVlR5yA32sA 部分核验，仍有未核实项 核对未完成的表发布":
+        - cell "LEAVE_FLOW_OPERATION"
+        - cell "TestImport01:H2"
+        - cell "按来源覆盖已有草稿"
+        - cell "3gBrpERnRya4xqxbpN_QeA"
+        - cell "AA_2SJ89fmujVlR5yA32sA"
+        - cell "部分核验，仍有未核实项":
+          - generic: 部分核验，仍有未核实项
+          - generic "查看 1 项未核实证据"
+        - cell "核对未完成的表发布":
+          - button "核对未完成的表发布":
+            - generic: 核对未完成的表发布
+      - row "LEAVE_REQUEST TestImport01:H2 按来源覆盖已有草稿 tp7WGuKkS-SrBU3tjTMLyw 8GQnc9ThJM1m7HnXhRLcjg 部分核验，仍有未核实项 核对未完成的表发布":
+        - cell "LEAVE_REQUEST"
+        - cell "TestImport01:H2"
+        - cell "按来源覆盖已有草稿"
+        - cell "tp7WGuKkS-SrBU3tjTMLyw"
+        - cell "8GQnc9ThJM1m7HnXhRLcjg"
+        - cell "部分核验，仍有未核实项":
+          - generic: 部分核验，仍有未核实项
+          - generic "查看 1 项未核实证据"
+        - cell "核对未完成的表发布":
+          - button "核对未完成的表发布":
+            - generic: 核对未完成的表发布
+  - region "ER文件预览":
+    - heading "ER文件预览" [level=4]
+    - paragraph: ER文件按原文件身份保存，工作区入口随文档同步；一个文件可包含多张表，此处独立列出。
+    - table:
+      - rowgroup:
+        - row "设计文档 处理":
+          - columnheader "设计文档"
+          - columnheader "处理"
+      - rowgroup:
+        - row "考勤管理系统【内置文件数据库】 8u8bz7zST2aX9X4f8vnjxw 替换文件内容":
+          - cell "考勤管理系统【内置文件数据库】 8u8bz7zST2aX9X4f8vnjxw":
+            - generic: 考勤管理系统【内置文件数据库】
+            - generic: 8u8bz7zST2aX9X4f8vnjxw
+          - cell "替换文件内容"
+  - alert:
+    - img "exclamation-circle":
+    - generic: 部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+    - generic: TestImport01:H2 · LEAVE_APPROVAL_RECORD
+    - generic: 核对下列尚不能验证的结构项
+    - generic: 继续导入
+    - generic: 重新核验物理表和元数据
+    - generic: 放弃会话并保留已完成内容
+    - generic: check constraints, triggers and runtime behavior
+  - alert:
+    - img "exclamation-circle":
+    - generic: 部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+    - generic: TestImport01:H2 · LEAVE_FLOW_OPERATION
+    - generic: 核对下列尚不能验证的结构项
+    - generic: 继续导入
+    - generic: 重新核验物理表和元数据
+    - generic: 放弃会话并保留已完成内容
+    - generic: check constraints, triggers and runtime behavior
+  - alert:
+    - img "exclamation-circle":
+    - generic: 部分结构超出现有类型转换或核验能力，已保留未核验项并允许继续；未核验内容不代表已经验证通过。
+    - generic: TestImport01:H2 · LEAVE_REQUEST
+    - generic: 核对下列尚不能验证的结构项
+    - generic: 继续导入
+    - generic: 重新核验物理表和元数据
+    - generic: 放弃会话并保留已完成内容
+    - generic: check constraints, triggers and runtime behavior
+  - alert:
+    - img "check-circle":
+    - generic: 模块导入已完成，页面和接口为草稿，流程为版本 0。
+  - alert:
+    - img "exclamation-circle":
+    - generic: 警告 · 不阻断
+    - strong: 接口 · 请假视频演示/api/演示-请假提交
+    - generic: 流程启动版本原值保留，导入时不核对是否匹配。导入的流程仅为版本0草稿；运行所需的指定流程版本若不存在，启动可能失败。未指定版本时使用最新版本。
+    - generic: 位置：$.dataOptDescJson.nodes[15].callParams.optParams.flowVersion
+    - generic: 可继续导入，流程版本原值保留。运行前核对目标是否具有所需版本；未指定版本时使用最新版本。
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "exclamation-circle":
+    - generic: 警告 · 不阻断
+    - strong: 接口 · 请假审批/api/leave-submit
+    - generic: 流程启动版本原值保留，导入时不核对是否匹配。导入的流程仅为版本0草稿；运行所需的指定流程版本若不存在，启动可能失败。未指定版本时使用最新版本。
+    - generic: 位置：$.dataOptDescJson.nodes[15].callParams.optParams.flowVersion
+    - generic: 可继续导入，流程版本原值保留。运行前核对目标是否具有所需版本；未指定版本时使用最新版本。
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "info-circle":
+    - generic: 提示 · 不阻断
+    - strong: "application · applicationId: TestOnt02"
+    - generic: 保留目标应用资料和运行配置，来源应用定义不写入。
+    - generic: 位置：对象定义
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "info-circle":
+    - generic: 提示 · 不阻断
+    - strong: "文档 · docId: 9829a2c9d3b3bc54043d87644d99f917"
+    - generic: 目标工作区单例保留，来源仅用于导入选择与路径定位。
+    - generic: 位置：对象定义
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "info-circle":
+    - generic: 提示 · 不阻断
+    - strong: "resource-binding · applicationId: TestOnt02, resourceId: TestOnt02:H2"
+    - generic: 保留目标资源授权，来源资源关联仅为归档上下文，不写入或扩大目标权限。
+    - generic: 位置：对象定义
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "info-circle":
+    - generic: 提示 · 不阻断
+    - strong: 角色 · public
+    - generic: 共享资源或外部文件仅绑定目标已有对象，不复制来源内容。
+    - generic: 位置：对象定义
+    - generic "高级诊断：代码与原生标识"
+  - alert:
+    - img "info-circle":
+    - generic: 提示 · 不阻断
+    - strong: 数据库服务 · 考勤管理系统【内置文件数据库】
+    - generic: 共享资源或外部文件仅绑定目标已有对象，不复制来源内容。
+    - generic: 位置：对象定义
+    - generic "高级诊断：代码与原生标识"
+- contentinfo "南大先腾 · 乐扣":
+  - img "南大先腾 · 乐扣"
+  - link "苏ICP备10211477号-3":
+    - /url: http://beian.miit.gov.cn/
+  - generic: "|"
+  - generic: "@2018 江苏南大先腾信息产业股份有限公司 版权所有"
+  - generic: 咨询热线 025-84207500-100
