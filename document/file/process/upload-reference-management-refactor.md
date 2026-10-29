@@ -374,3 +374,22 @@ ZIP 往返 SHA-256：`606b38b82ce3c7806e5382e1f8787eab9cd3fd10f1eec1e82d514d460b
 - 网格和列表实际显示均为左侧目录、右侧图标的单行工具栏，没有原常驻状态提示或重复目录行。
 
 本地样本、实际下载包、响应记录、内容比对 JSON 与截图保存在 `target/file-toolbar-acceptance-20261029/`。本次没有增加上传或下载大小设置代码。
+
+### 9.8 DDE 上传回填、真实文件函数与算子读取复验
+
+2026-10-29，继续使用编辑器既有 DDE 对象读取组件实际上传 `DDE 实读 20261029 + # %.json`。上传第一版并完成读取后，再由同一控件上传同名第二版；两次响应的 `path` 均为 `static/DDE 实读 20261029 + # %.json`。前后导出的节点 JSON 均原样保存 `{ "__type__": "filePath", "value": "static/DDE 实读 20261029 + # %.json" }`，没有改为 fileId 或手工补应用 ID。
+
+完整 HTTP 流程的准备仍受独立问题阻塞：隔离草稿 `gateway-1793243546192` 经外部 MCP 校验、暂存后，提交返回明确的 `WORKSPACE_COMMIT_REJECTED`（业务码 611，文档类型与 workspace 文件类型不匹配）。本轮没有修改 workspace 类型、绕过其保存校验或发布接口，也没有把该次提交当作成功。
+
+为直接验证用户要求的文件读取链路，在 `target/dde-filepath-acceptance-20261029/` 编写临时只读 Java 验证程序：从运行中后台使用的 JAR 提取并校验运行库，显式装配真实 `FileManagerImpl`、文件 DAO 和 `SystemFileStore`；使用该 JAR 的现有配置连接真实 MySQL，并强制只读事务，结束回滚关闭。未启动 Spring Boot、组件扫描、迁移或调度，未使用 mock 文件服务，也未从本地样本构造返回数据。调用 `fetchFileDataSet` 和真实 `ReadObjectFileOperation.runOpt`，后者经过 `getFileParam` 再调用 `fetchFileDataSet`；本地样本只在读到真实存储内容之后用于比较。
+
+| 实际读取 | 文件记录 | 结果 |
+| --- | --- | --- |
+| 第一版上传后 | `27b71a84d1d54d3b8a45b4f2ed988ab7`，113 字节 | 函数读取和算子输出均为 version 1、`DDE_FILEPATH_OLD_20261029`，中文 JSON 逐值及原始字节一致 |
+| 同名第二版上传后，原参数不变 | `6639d2ab54814c7ebff97fe3891c3384`，154 字节 | 两条调用链均选中 version 2、`DDE_FILEPATH_LATEST_20261029`，包含中文及 `+ # %` 的内容一致，算子返回 code 0 |
+| 版本记录检查 | 新旧记录同库、同目录、同名，MD5 不同 | 旧版仍存在；读取最新记录并非删除旧版的结果 |
+| DDE 控件按路径下载 | `/file/browse/TestOnt01/static/...` 返回 200 | 下载内容 SHA-256 与第二版一致 |
+
+第一版 SHA-256：`04b28fd169ef9166c30c574091ae03a18537520505229e4172a56c915ec90e56`；第二版及按路径下载 SHA-256：`4248f77a327a3499d21e199364f6622b975a4b4cc3880cab0b5dbea240478d6c`。两次读取使用相同后台 JAR（SHA-256 `cc2f286cb791ecf450d7c37a1dd35e59d35265aaafd2efa87a9fbde1a37858b2`）和配置。临时验证 JVM 最初未对齐 Windows 编码，原始流比较已通过而算子中文比较失败；按当前后台 PID 9444 的实际启动参数补齐 `-Dfile.encoding=UTF-8` 后，两版算子均通过，未修改产品编码实现。
+
+本节证明的是当前构建代码、真实数据库与文件存储上的函数及 DDE 文件算子执行，**不是完整 Gateway HTTP 流程或其权限链验收**。第 9.6 节未完成的函数/算子真实读取已在本节补齐，HTTP 流程仍有上述草稿保存阻塞。上传回执、前后节点 JSON、真实流/算子报告、下载样本、临时验证源码及截图均保留在上述 target 目录。本轮只更新此验收记录，没有修改平台源码。
