@@ -142,8 +142,10 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
             ObjectAction action = actions.get(definition.sourceKey()); Binding binding = plan.bindings().get(definition.sourceKey());
             if (binding == null || !binding.target().equals(definition.targetKey())) throw invalid("plan_invalid");
             if (sharedResource(definition.sourceKey().kind())) {
-                if (action.decision() != Decision.UPDATE || !action.confirmedUpdate() || action.expectedMapping() != null || action.mappingMode() != null
-                        || !"RESOURCE".equals(binding.mode()) || !"W".equals(binding.requiredAccess()) || !"RESOURCE_OVERWRITE".equals(definition.disposition())) throw invalid("plan_invalid");
+                boolean createCatalog = "catalog".equals(definition.sourceKey().kind()) && action.decision() == Decision.CREATE && "NEW".equals(binding.mode());
+                if ((!createCatalog && (action.decision() != Decision.UPDATE || !"RESOURCE".equals(binding.mode())))
+                        || !action.confirmedUpdate() || action.expectedMapping() != null || action.mappingMode() != null
+                        || !"W".equals(binding.requiredAccess()) || !"RESOURCE_OVERWRITE".equals(definition.disposition())) throw invalid("plan_invalid");
                 continue;
             }
             if (action.decision() == Decision.KEEP_TARGET) { if (changed(action)) throw invalid("plan_invalid"); continue; }

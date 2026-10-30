@@ -2,6 +2,11 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VersionImportSessionPanel } from '../../../packages/editor-plugins/app-settings/src/VersionImportSessionPanel';
 import { PROJECT_VERSION_COMMANDS as IDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
+import * as versionSelection from '../../../packages/editor-plugins/app-settings/src/VersionSelection';
+import {
+  importRoleGroups,
+  toggleRoleGrantSkips,
+} from '../../../packages/editor-plugins/app-settings/src/VersionImportRoles';
 import {
   VersionImportBindings,
   VersionDatabaseMappings,
@@ -115,6 +120,7 @@ function host(
   const onPlan = vi.fn();
   const onOperation = vi.fn(async () => undefined);
   const beforeWrite = vi.fn(async () => true);
+  const onInvalidatePlan = vi.fn();
   const invoke = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
     if (command === IDS.importSessions) return [listed];
     if (command === IDS.importSession) return session;
@@ -170,9 +176,10 @@ function host(
       onOperation={onOperation}
       beforeWrite={beforeWrite}
       operation={operation}
+      onInvalidatePlan={onInvalidatePlan}
     />,
   );
-  return { invoke, onPlan, onOperation, beforeWrite };
+  return { invoke, onPlan, onOperation, beforeWrite, onInvalidatePlan };
 }
 async function resume() {
   const select = await screen.findByRole('combobox', { name: '继续已有导入会话' });
@@ -199,6 +206,269 @@ async function mapDatabase(name: string) {
 }
 
 describe('durable module import', () => {
+  const verifiedSession = {
+    ...baseSession,
+    state: 'METADATA_VERIFIED',
+    databaseMappings: [
+      { sourceServiceId: 'A', targetServiceId: 'X' },
+      { sourceServiceId: 'B', targetServiceId: 'X' },
+    ],
+  };
+
+  it('makes verified mappings read-only and cancels an explicit edit without any server write', async () => {
+    const { invoke, onInvalidatePlan } = host(verifiedSession);
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.targetOptions
+        ? {
+            ...targets,
+            resources: [
+              ...targets.resources,
+              { kind: 'service', key: { serviceId: 'Y' }, serviceType: 'D', name: '目标库Y' },
+            ],
+          }
+        : original(command, payload),
+    );
+    await resume();
+    expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('目标库X (X)')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: '重新调整数据库映射' }));
+    expect(onInvalidatePlan).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '重新核验物理表和元数据' })).toBeDisabled();
+    expect(screen.getByText(/正在调整数据库映射/)).toBeVisible();
+    const database = screen.getByRole('combobox', { name: '来源库A目标数据库' });
+    fireEvent.mouseDown(database.closest('.ant-select')!);
+    fireEvent.click(
+      await screen.findByText('目标库Y (Y)', { selector: '.ant-select-item-option-content' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '取消调整，保留原映射' }));
+    expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
+    expect(screen.getAllByText('目标库X (X)')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled();
+    expect(
+      invoke.mock.calls.some(([command]) =>
+        [IDS.importDesignPlan, IDS.importDesign, IDS.importPlan, IDS.verifyImportSchema].includes(
+          command as typeof IDS.importPlan,
+        ),
+      ),
+    ).toBe(false);
+  });
+
+  it('does not apply an edited mapping until confirmation and requires verification after preparing its tables', async () => {
+    const { invoke } = host(verifiedSession);
+    await resume();
+    fireEvent.click(screen.getByRole('button', { name: '重新调整数据库映射' }));
+    const preview = screen.getByRole('button', { name: '预检数据库与表设计' });
+    await waitFor(() => expect(preview).toBeEnabled());
+    fireEvent.click(preview);
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.importDesignPlan, expect.anything()),
+    );
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).getByText('数据库及表设计预检')).toBeVisible());
+    expect(invoke.mock.calls.filter(([command]) => command === IDS.importDesign)).toHaveLength(0);
+    expect(
+      invoke.mock.calls.filter(([command]) => command === IDS.verifyImportSchema),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '确认生成表设计' }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith(IDS.importDesign, expect.anything()));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument(),
+    );
+    expect(
+      invoke.mock.calls.filter(([command]) => command === IDS.verifyImportSchema),
+    ).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '核验物理表和元数据' }));
+    await screen.findByRole('button', { name: '预览导入草稿' });
+    expect(screen.queryByRole('combobox', { name: '来源库A目标数据库' })).not.toBeInTheDocument();
+    expect(
+      invoke.mock.calls.filter(([command]) => command === IDS.verifyImportSchema),
+    ).toHaveLength(1);
+  });
+  const grants = Array.from({ length: 41 }, (_, index) => ({
+    objectKey: { kind: 'role', portableKey: `grant-${index}` },
+    sourceKey: { roleCode: 'source-role', optApiId: `menu-${index}` },
+    definitions: [],
+  }));
+  const roleSource = {
+    ...source,
+    objects: [...source.objects, ...grants],
+    dependencies: [
+      ...source.dependencies,
+      ...grants.map((grant) => ({
+        fromObjectKey: grant.objectKey,
+        toObjectKey: { kind: 'role', portableKey: 'source-role' },
+        required: true,
+        referencePath: '$.roleCode',
+      })),
+    ],
+  };
+  const roleSession = {
+    ...baseSession,
+    state: 'METADATA_VERIFIED',
+    source: roleSource,
+    selection: versionSelection.ALL_VERSION_CONTENT,
+  };
+
+  it('finds a missing role used only by a workflow and skips only the selected role grants', () => {
+    const flow = { kind: 'flow', portableKey: 'f1' };
+    const data = {
+      ...roleSource,
+      objects: [
+        ...roleSource.objects,
+        { objectKey: flow, sourceKey: { flowCode: 'f1' } },
+        {
+          objectKey: { kind: 'role', portableKey: 'source-role' },
+          sourceKey: { roleCode: 'source-role' },
+        },
+      ],
+      dependencies: [
+        ...roleSource.dependencies,
+        {
+          fromObjectKey: flow,
+          toObjectKey: { kind: 'role', portableKey: 'workflow-only-role' },
+          required: true,
+          referencePath: '$.flowJsonDesc.nodeList[0].roleCode',
+        },
+      ],
+    };
+    const groups = importRoleGroups(data, versionSelection.ALL_VERSION_CONTENT);
+    expect(groups.map((group) => group.roleCode)).toEqual(['source-role', 'workflow-only-role']);
+    const selected = toggleRoleGrantSkips(groups[0]!, [pageKey], true);
+    expect(selected).toHaveLength(42);
+    expect(selected).not.toContainEqual({ kind: 'role', portableKey: 'source-role' });
+    expect(selected).not.toContainEqual(flow);
+    expect(toggleRoleGrantSkips(groups[0]!, selected, false)).toEqual([pageKey]);
+  });
+
+  it('creates a named project role once, then previews with the fresh identity and context', async () => {
+    const { invoke, beforeWrite } = host(roleSession);
+    const original = invoke.getMockImplementation()!;
+    let created = false;
+    let finish!: (value: unknown) => void;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === 'permission.role.create') {
+        await new Promise((resolve) => {
+          finish = resolve;
+        });
+        created = true;
+        return { id: 'target-role', code: 'target-role', name: '审批角色' };
+      }
+      if (command === IDS.targetOptions && created)
+        return {
+          ...targets,
+          projectRevision: '8',
+          generation: '4',
+          resources: [
+            ...targets.resources,
+            { kind: 'role', key: { roleCode: 'target-role' }, name: '审批角色' },
+          ],
+        };
+      return original(command, payload);
+    });
+    await resume();
+    fireEvent.click(await screen.findByRole('button', { name: '新建目标角色' }));
+    const dialog = screen.getByRole('dialog');
+    const create = within(dialog).getByRole('button', { name: '创建并绑定' });
+    expect(create).toBeDisabled();
+    fireEvent.change(within(dialog).getByRole('textbox', { name: '角色名称（必填）' }), {
+      target: { value: '审批角色' },
+    });
+    fireEvent.click(create);
+    await waitFor(() => expect(create).toBeDisabled());
+    fireEvent.click(create);
+    expect(
+      invoke.mock.calls.filter(([command]) => command === 'permission.role.create'),
+    ).toHaveLength(1);
+    expect(beforeWrite).toHaveBeenCalledTimes(1);
+    finish(undefined);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({
+          expectedRevision: '8',
+          expectedGeneration: '4',
+          resourceBindings: [
+            {
+              source: { kind: 'role', portableKey: 'source-role' },
+              target: { roleCode: 'target-role' },
+            },
+          ],
+        }),
+      ),
+    );
+  });
+
+  it('prefills the actual source role name and still requires a nonempty name after editing', async () => {
+    host({
+      ...roleSession,
+      source: {
+        ...roleSource,
+        objects: [
+          {
+            objectKey: { kind: 'role', portableKey: 'named-role' },
+            sourceKey: { roleCode: 'named-role' },
+            roleName: '项目审核员',
+          },
+          ...roleSource.objects,
+        ],
+      },
+    });
+    await resume();
+    fireEvent.click(await screen.findByRole('button', { name: /按默认规则处理的角色（1 组/ }));
+    const row = screen.getByText('named-role', { selector: 'strong' }).closest('tr')!;
+    fireEvent.click(within(row).getByRole('button', { name: '新建目标角色' }));
+    const dialog = screen.getByRole('dialog');
+    const name = within(dialog).getByRole('textbox', { name: '角色名称（必填）' });
+    expect(name).toHaveValue('项目审核员');
+    expect(within(dialog).getByRole('button', { name: '创建并绑定' })).toBeEnabled();
+    fireEvent.change(name, { target: { value: '  ' } });
+    expect(within(dialog).getByRole('button', { name: '创建并绑定' })).toBeDisabled();
+  });
+
+  it('skips all 41 grants in a source role in one action without skipping pages or role definitions', async () => {
+    const { invoke } = host(roleSession);
+    await resume();
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: '跳过角色 source-role 的 41 条授权' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.importPlan,
+        expect.objectContaining({ skippedObjectKeys: grants.map((grant) => grant.objectKey) }),
+      ),
+    );
+  });
+
+  it('shows the missing source role first and leaves normal roles collapsed until requested', async () => {
+    host({
+      ...roleSession,
+      source: {
+        ...roleSource,
+        objects: [
+          {
+            objectKey: { kind: 'role', portableKey: 'normal-role' },
+            sourceKey: { roleCode: 'normal-role' },
+          },
+          ...roleSource.objects,
+        ],
+      },
+    });
+    await resume();
+    expect(
+      await screen.findByRole('combobox', { name: '为 source-role 选择目标角色' }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole('combobox', { name: '为 normal-role 选择目标角色' }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /按默认规则处理的角色（1 组/ }));
+    expect(screen.getByRole('combobox', { name: '为 normal-role 选择目标角色' })).toBeVisible();
+  });
+
   it('shows the persisted retention categories in a completed import report', async () => {
     host({
       ...baseSession,
@@ -555,6 +825,114 @@ describe('durable module import', () => {
     ).toBe(false);
   }, 15_000);
 
+  it('keeps the next step and verification failures before the prepared table details', async () => {
+    const { invoke, onPlan } = host({
+      ...baseSession,
+      state: 'WAITING_PUBLICATION',
+      designs: [plannedDesign],
+    });
+    await resume();
+    expect(screen.getAllByText(/等待表结构发布/).length).toBeGreaterThan(0);
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.verifyImportSchema)
+        return {
+          ...baseSession,
+          state: 'WAITING_PUBLICATION',
+          designs: [plannedDesign],
+          diagnostics: [
+            {
+              severity: 'ERROR',
+              message: 'ORDERS 草稿已变化',
+              tableName: 'ORDERS',
+              targetServiceId: 'X',
+            },
+          ],
+        };
+      return original(command, payload);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '核验物理表和元数据' }));
+    const next = await screen.findByRole('region', { name: '下一步操作' });
+    await within(next).findByText('表结构核验未通过，还有 1 项问题需要处理。');
+    const problems = screen.getByRole('region', { name: '结构核验说明' });
+    expect(problems).toHaveTextContent('ORDERS 草稿已变化');
+    const table = screen.getByRole('row', { name: /ORDERS.*查看标识/ });
+    expect(next.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(problems.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '预览导入草稿' })).not.toBeInTheDocument();
+    expect(onPlan).not.toHaveBeenCalled();
+  });
+
+  it('shows verification progress on its own button and offers the next step after success', async () => {
+    const { invoke } = host({ ...baseSession, state: 'WAITING_PUBLICATION' });
+    await resume();
+    let finishVerification!: (value: unknown) => void;
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.verifyImportSchema)
+        return new Promise((resolve) => {
+          finishVerification = resolve;
+        });
+      return original(command, payload);
+    });
+    const verify = screen.getByRole('button', { name: '核验物理表和元数据' });
+    fireEvent.click(verify);
+    await waitFor(() => expect(verify).toHaveClass('ant-btn-loading'));
+    expect(screen.getByRole('button', { name: '预检数据库与表设计' })).not.toHaveClass(
+      'ant-btn-loading',
+    );
+    expect(screen.getByRole('button', { name: '预检数据库与表设计' })).toBeDisabled();
+    finishVerification({ ...baseSession, state: 'METADATA_VERIFIED' });
+    const preview = await screen.findByRole('button', { name: '预览导入草稿' });
+    expect(screen.getByRole('region', { name: '下一步操作' })).toContainElement(preview);
+    expect(screen.getByText(/表结构核验已通过。下一步点击/)).toBeInTheDocument();
+    expect(invoke.mock.calls.some(([command]) => command === IDS.importPlan)).toBe(false);
+  });
+
+  it('can reverify expired metadata evidence before explicitly requesting a new import preview', async () => {
+    const { invoke, onPlan } = host({ ...baseSession, state: 'METADATA_VERIFIED' });
+    await resume();
+    const original = invoke.getMockImplementation()!;
+    let finishVerification!: (value: unknown) => void;
+    let expired = true;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.importPlan && expired) throw new Error('metadata_changed');
+      if (command === IDS.verifyImportSchema)
+        return new Promise((resolve) => {
+          finishVerification = resolve;
+        });
+      return original(command, payload);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await screen.findByText('metadata_changed');
+    const next = screen.getByRole('region', { name: '下一步操作' });
+    const verify = within(next).getByRole('button', { name: '重新核验物理表和元数据' });
+    await waitFor(() => expect(verify).toBeEnabled());
+    fireEvent.click(verify);
+    await waitFor(() => expect(verify).toHaveClass('ant-btn-loading'));
+    expect(within(next).getByRole('button', { name: '预览导入草稿' })).toBeDisabled();
+    expect(within(next).getByRole('button', { name: '预览导入草稿' })).not.toHaveClass(
+      'ant-btn-loading',
+    );
+    expect(invoke).toHaveBeenCalledWith(IDS.verifyImportSchema, {
+      sessionId: 'session-1',
+      idempotencyKey: expect.any(String),
+    });
+    expired = false;
+    finishVerification({ ...baseSession, state: 'METADATA_VERIFIED', sessionRevision: '4' });
+    await waitFor(() => expect(verify).toBeEnabled());
+    expect(screen.queryByText('metadata_changed')).not.toBeInTheDocument();
+    expect(onPlan).not.toHaveBeenCalled();
+    expect(invoke.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(1);
+    expect(
+      invoke.mock.calls.some(([command]) =>
+        [IDS.importDesignPlan, IDS.importDesign, IDS.import].includes(command as typeof IDS.import),
+      ),
+    ).toBe(false);
+    fireEvent.click(within(next).getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() => expect(onPlan).toHaveBeenCalledTimes(1));
+  });
+
   it('offers a confirmed exit from publication waiting without deleting designs or publishing DDL', async () => {
     const { invoke } = host({ ...baseSession, state: 'WAITING_PUBLICATION' });
     await resume();
@@ -581,7 +959,7 @@ describe('durable module import', () => {
   it('freezes explicit preparation skips while still requiring every source database mapping', async () => {
     const { invoke } = host();
     await resume();
-    fireEvent.click(screen.getByText('明确跳过', { selector: 'summary' }));
+    fireEvent.click(screen.getByRole('button', { name: /明确跳过/ }));
     fireEvent.click(screen.getByRole('checkbox', { name: '准备阶段明确跳过 页面.json' }));
     expect(screen.getByRole('button', { name: '预检数据库与表设计' })).toBeDisabled();
     await mapDatabase('来源库A');
@@ -826,8 +1204,8 @@ describe('durable module import', () => {
       />,
     );
     expect(
-      screen.getByText('$.nodes.create.callParams.flowCode', { exact: false }),
-    ).not.toBeVisible();
+      screen.queryByText('$.nodes.create.callParams.flowCode', { exact: false }),
+    ).not.toBeInTheDocument();
     expect(screen.getByText('必需 1 项')).toBeVisible();
     fireEvent.click(screen.getByText('引用位置（1）'));
     expect(screen.getByText('$.nodes.create.callParams.flowCode', { exact: false })).toBeVisible();
@@ -861,10 +1239,8 @@ describe('durable module import', () => {
     expect(screen.getByText('来源库A')).toBeVisible();
     expect(screen.getByText('A', { selector: 'code' })).toBeVisible();
     expect(screen.getByText('必需 19 项')).toBeVisible();
-    const firstPath = screen.getByText(`${paths[0]}（必需）`);
-    const lastPath = screen.getByText(`${paths[19]}（可选）`);
-    expect(firstPath).not.toBeVisible();
-    expect(lastPath).not.toBeVisible();
+    expect(screen.queryByText(`${paths[0]}（必需）`)).not.toBeInTheDocument();
+    expect(screen.queryByText(`${paths[19]}（可选）`)).not.toBeInTheDocument();
     const select = screen.getByRole('combobox', { name: '来源库A目标数据库' });
     expect(select).toBeVisible();
     expect(select).toBeEnabled();
@@ -876,8 +1252,8 @@ describe('durable module import', () => {
       [JSON.stringify(['service', 'A'])]: { target: { serviceId: 'X' } },
     });
     fireEvent.click(screen.getByText('引用位置（20）'));
-    expect(firstPath).toBeVisible();
-    expect(lastPath).toBeVisible();
+    expect(screen.getByText(`${paths[0]}（必需）`)).toBeVisible();
+    expect(screen.getByText(`${paths[19]}（可选）`)).toBeVisible();
   });
 
   it('lets the optional skip table change its page size without losing selected objects', async () => {
@@ -892,8 +1268,11 @@ describe('durable module import', () => {
       selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
     });
     await resume();
-    fireEvent.click(screen.getByText('明确跳过', { selector: 'summary' }));
-    const skip = screen.getByText('明确跳过', { selector: 'summary' }).closest('details')!;
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /明确跳过/ }));
+    const skip = screen
+      .getByRole('button', { name: /明确跳过/ })
+      .closest<HTMLElement>('.ant-collapse-item')!;
     expect(within(skip).getAllByRole('checkbox')).toHaveLength(8);
     fireEvent.click(within(skip).getAllByRole('checkbox')[0]!);
     const pageSize = within(skip).getByRole('combobox');
@@ -904,6 +1283,54 @@ describe('durable module import', () => {
     expect(within(skip).getAllByRole('checkbox')).toHaveLength(20);
     expect(within(skip).getAllByRole('checkbox')[0]).toBeChecked();
   }, 15_000);
+
+  it('resolves a large source selection once and leaves collapsed reference lists unmounted during verification', async () => {
+    const resolveSelection = vi.spyOn(versionSelection, 'selectedVersionObjectTokens');
+    let renderedReferencePaths = 0;
+    const objects = Array.from({ length: 2314 }, (_, index) => ({
+      objectKey: { kind: 'role', portableKey: `role-${index}` },
+      sourceKey: { roleCode: `role-${index}` },
+      definitions: [],
+    }));
+    const packageSource = {
+      ...source,
+      objects: [...source.objects, ...objects],
+      dependencies: Array.from({ length: 5305 }, (_, index) => ({
+        fromObjectKey: pageKey,
+        toObjectKey: index < 774 ? dbKey('A') : objects[index % objects.length]!.objectKey,
+        required: true,
+        dependencyType: index < 774 ? 'RESOURCE' : 'PROJECT',
+        get referencePath() {
+          renderedReferencePaths++;
+          return `$.nodes[${index}].config.databaseId`;
+        },
+      })),
+    };
+    const { invoke } = host({
+      ...baseSession,
+      state: 'METADATA_VERIFIED',
+      source: packageSource,
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+    });
+    await resume();
+    expect(resolveSelection).toHaveBeenCalledTimes(1);
+    expect(renderedReferencePaths).toBe(0);
+    expect(screen.getByText('引用位置（774）')).toBeVisible();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重新核验物理表和元数据' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.verifyImportSchema, expect.anything()),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '重新核验物理表和元数据' })).toBeEnabled(),
+    );
+    expect(resolveSelection).toHaveBeenCalledTimes(1);
+    expect(renderedReferencePaths).toBe(0);
+    fireEvent.click(screen.getByRole('button', { name: '重新调整数据库映射' }));
+    fireEvent.click(screen.getByRole('button', { name: /明确跳过/ }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(8);
+    expect(resolveSelection).toHaveBeenCalledTimes(1);
+  });
 
   it('rejects non-database mappings and keeps unused database choices in a partial import', () => {
     const rows = importBindingSources(source).filter((row) => row.serviceType === 'D');

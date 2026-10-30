@@ -62,7 +62,8 @@ public final class ProjectImportBindingIndex {
                     || mode == null || !Set.of("NEW", "EXISTING", "RESOURCE", "EXTERNAL_FILE").contains(mode)
                     || requiredAccess == null || !Set.of("R", "W").contains(requiredAccess)) throw invalid();
             boolean resource = Set.of("service", "catalog", "rule", "formula").contains(source.kind());
-            if (resource != "RESOURCE".equals(mode) || "external-file".equals(source.kind()) != "EXTERNAL_FILE".equals(mode)) throw invalid();
+            boolean newCatalog = "catalog".equals(source.kind()) && "NEW".equals(mode) && "W".equals(requiredAccess);
+            if ((!newCatalog && resource != "RESOURCE".equals(mode)) || "external-file".equals(source.kind()) != "EXTERNAL_FILE".equals(mode)) throw invalid();
             if (!"NEW".equals(mode) && (expectedTargetDigest == null || !expectedTargetDigest.matches("[0-9a-f]{64}"))) throw invalid();
             if ("NEW".equals(mode) && expectedTargetDigest != null) throw invalid();
         }

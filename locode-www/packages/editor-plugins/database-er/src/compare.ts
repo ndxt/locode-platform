@@ -505,6 +505,8 @@ function normalizeDefaultValue(
     }
   }
   if (quoted) return `literal:${literal}`;
+  // JDBC may uppercase the standalone SQL keyword; literals and other expressions stay distinct.
+  if (/^null$/i.test(normalized)) return 'expression:NULL';
   return `expression:${normalized}`;
 }
 

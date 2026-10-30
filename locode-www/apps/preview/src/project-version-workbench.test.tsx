@@ -1621,11 +1621,11 @@ describe('project version workbench', () => {
     );
     fireEvent.click(await screen.findByRole('button', { name: /保留目标配置：1 项/ }));
     expect(await screen.findByText(/会话中的内容操作与当前回执不一致/)).toBeVisible();
-    expect(screen.queryByText('应用 · 正确回执的应用')).not.toBeInTheDocument();
+    expect(screen.queryByText('应用配置 · 正确回执的应用')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /保留目标配置：1 项/ })).toBeVisible();
     expect(execute).toHaveBeenCalledWith(IDS.importSession, { sessionId: 'receipt-session' });
     fireEvent.click(screen.getByRole('button', { name: '重新读取明细' }));
-    expect(await screen.findByText('应用 · 正确回执的应用')).toBeVisible();
+    expect(await screen.findByText('应用配置 · 正确回执的应用')).toBeVisible();
     expect(reads).toBe(2);
     expect(execute.mock.calls.some(([command]) => command === IDS.import)).toBe(false);
   });

@@ -349,7 +349,7 @@ class ProjectImportApplyManagerH2Test {
         }
     }
 
-    private static class Environment {
+    static class Environment {
         final JdbcTemplate jdbc;
         final ApplicationInfoDao applications;
         final ProjectImportNativeTargetLoader targets = new ProjectImportNativeTargetLoader();
@@ -471,10 +471,13 @@ class ProjectImportApplyManagerH2Test {
             Assertions.assertEquals("preserved", jdbc.queryForObject("select V from TEST_RUNTIME_AND_BUSINESS", String.class));
         }
     }
-    private static void schema(JdbcTemplate jdbc, Class<?> type) {
-        List<String> columns = new ArrayList<>(); for (Field field : type.getDeclaredFields()) { Column column = field.getAnnotation(Column.class); if (column == null) continue;
-            String sqlType = field.getType() == JSONObject.class || column.name().endsWith("_KEY_JSON") || column.name().equals("DOC_CONTENT") ? "clob" : field.getType() == Date.class ? "timestamp" : field.getType() == Long.class ? "bigint" : field.getType() == Boolean.class ? "boolean" : "varchar(2000)";
-            columns.add(column.name() + " " + sqlType + (field.isAnnotationPresent(Id.class) ? " primary key" : ""));
-        } jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
+    static void schema(JdbcTemplate jdbc, Class<?> type) {
+        List<String> columns = new ArrayList<>(), keys = new ArrayList<>(); for (Field field : type.getDeclaredFields()) { Column column = field.getAnnotation(Column.class); if (column == null) continue;
+            String sqlType = field.getType() == JSONObject.class || column.name().endsWith("_KEY_JSON") || column.name().equals("DOC_CONTENT") ? "clob" : field.getType() == Date.class ? "timestamp" : field.getType() == Long.class ? "bigint" : field.getType() == Integer.class ? "integer" : field.getType() == Boolean.class ? "boolean" : "varchar(2000)";
+            columns.add(column.name() + " " + sqlType);
+            if (field.isAnnotationPresent(Id.class)) keys.add(column.name());
+        }
+        if (!keys.isEmpty()) columns.add("primary key (" + String.join(",", keys) + ")");
+        jdbc.execute("create table " + type.getAnnotation(jakarta.persistence.Table.class).name() + " (" + String.join(",", columns) + ")");
     }
 }

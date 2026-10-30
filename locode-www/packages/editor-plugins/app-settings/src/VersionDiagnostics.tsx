@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Alert, Space, Tag } from 'antd';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
@@ -143,6 +144,59 @@ function diagnosticSourceKey(row: VersionRecord, source: VersionRecord | undefin
   return { sourceKey: sourceId ? { sourceId } : {} };
 }
 
+/** Collapse repeated representations, retaining every original location as evidence. */
+export function groupVersionDiagnostics(rows: VersionRecord[]) {
+  const groups = new Map<string, VersionRecord[]>();
+  rows.forEach((row, index) => {
+    const owner = record(row.sourceKey ?? row.objectKey);
+    const context = record(row.referenceContext);
+    const path = versionString(row.referencePath);
+    let identity: unknown = index;
+    if (owner.kind === 'flow' && context.kind === 'flow-assignee') {
+      identity = [context.kind, context.roleType, context.roleCode];
+    } else if (
+      owner.kind === 'api' &&
+      context.kind === 'api-reference' &&
+      context.nodeId &&
+      Object.hasOwn(context, 'referenceValue') &&
+      /^\$\.(dataOptDescJson|schemaProps\.gatewayEditorDocument)\.nodes\[\d+\]\.(callParams|config)\./.test(
+        path,
+      )
+    ) {
+      identity = [
+        context.nodeId,
+        context.referenceKind,
+        context.referenceValue,
+        row.requiredTargetKey,
+        path.replace(/^.*\.nodes\[\d+\]\.(callParams|config)\./, ''),
+      ];
+    }
+    const key = JSON.stringify([owner, row.code, row.severity, row.message, identity]);
+    const group = groups.get(key);
+    if (group) group.push(row);
+    else groups.set(key, [row]);
+  });
+  return [...groups.values()];
+}
+
+function DiagnosticLocations({ rows }: { rows: VersionRecord[] }) {
+  return (
+    <Space orientation="vertical" style={{ overflowWrap: 'anywhere' }}>
+      {rows.map((row, index) => {
+        const context = record(row.referenceContext);
+        return (
+          <div key={index}>
+            {Boolean(context.nodeName || context.nodeId) && (
+              <strong>{`${versionString(context.nodeName) || versionString(context.nodeId)} · `}</strong>
+            )}
+            {versionString(row.referencePath) || versionString(row.path)}
+          </div>
+        );
+      })}
+    </Space>
+  );
+}
+
 export function VersionDiagnostics({
   value,
   source,
@@ -159,29 +213,32 @@ export function VersionDiagnostics({
   retention?: unknown;
 }) {
   useCurrentLocale();
-  const retained = retention == null ? [] : versionRows(versionRecord(retention).objects ?? []);
-  const rows = (Array.isArray(value) ? versionRows(value) : []).filter((row) => {
-    if (
-      row.severity !== 'INFO' ||
-      ![
-        'import.reference.application_preserved',
-        'import.reference.resource_binding_preserved',
-        'import.reference.singleton_context_preserved',
-        'import.reference.external_preserved',
-      ].includes(versionString(row.code))
-    )
-      return true;
-    const key = diagnosticSourceKey(row, source);
-    const native = record(key.key ?? key.sourceKey);
-    return !retained.some((item) => {
-      const retainedKey = record(item.sourceKey);
-      return (
-        retainedKey.kind === key.kind &&
-        Object.keys(native).length > 0 &&
-        sameKey(record(retainedKey.key), native)
-      );
+  const rows = useMemo(() => {
+    const retained = retention == null ? [] : versionRows(versionRecord(retention).objects ?? []);
+    return (Array.isArray(value) ? versionRows(value) : []).filter((row) => {
+      if (
+        row.severity !== 'INFO' ||
+        ![
+          'import.reference.application_preserved',
+          'import.reference.resource_binding_preserved',
+          'import.reference.singleton_context_preserved',
+          'import.reference.external_preserved',
+        ].includes(versionString(row.code))
+      )
+        return true;
+      const key = diagnosticSourceKey(row, source);
+      const native = record(key.key ?? key.sourceKey);
+      return !retained.some((item) => {
+        const retainedKey = record(item.sourceKey);
+        return (
+          retainedKey.kind === key.kind &&
+          Object.keys(native).length > 0 &&
+          sameKey(record(retainedKey.key), native)
+        );
+      });
     });
-  });
+  }, [value, source, retention]);
+  const groups = useMemo(() => groupVersionDiagnostics(rows), [rows]);
   if (collapseInfo) {
     const important = rows.filter((row) => row.severity === 'ERROR' || row.severity === 'WARN');
     const information = rows.filter((row) => row.severity !== 'ERROR' && row.severity !== 'WARN');
@@ -215,7 +272,8 @@ export function VersionDiagnostics({
   }
   return (
     <Space orientation="vertical" style={{ width: '100%' }}>
-      {rows.map((row, index) => {
+      {groups.map((group, index) => {
+        const row = group[0]!;
         const description = describeVersionSource(source, diagnosticSourceKey(row, source));
         const code = versionString(row.code);
         if (['snapshot.common_module_missing', 'snapshot.common_module_ambiguous'].includes(code))
@@ -234,6 +292,7 @@ export function VersionDiagnostics({
             : 'info';
         const position = versionString(row.referencePath) || versionString(row.path);
         const hint = actionHint(code, description.kind);
+        const context = record(row.referenceContext);
         return (
           <Alert
             key={index}
@@ -250,16 +309,38 @@ export function VersionDiagnostics({
             description={
               <Space orientation="vertical">
                 <span>{versionString(row.message) || versionString(row.code)}</span>
-                {position && (
+                {context.kind === 'flow-assignee' && (
                   <span>
-                    {i18n.t('diagnostics.position', {
-                      ns: 'pluginAppSettings',
-                      position:
-                        position === '$'
-                          ? i18n.t('diagnostics.objectDefinition', { ns: 'pluginAppSettings' })
-                          : position,
-                    })}
+                    {i18n.t(
+                      context.roleType === 'GW' ? 'diagnostics.station' : 'diagnostics.rank',
+                      {
+                        ns: 'pluginAppSettings',
+                        code: versionString(context.roleCode),
+                      },
+                    )}
                   </span>
+                )}
+                {group.length > 1 ? (
+                  <VersionImportDetails
+                    title={i18n.t('diagnostics.locations', {
+                      ns: 'pluginAppSettings',
+                      count: group.length,
+                    })}
+                  >
+                    <DiagnosticLocations rows={group} />
+                  </VersionImportDetails>
+                ) : (
+                  position && (
+                    <span>
+                      {i18n.t('diagnostics.position', {
+                        ns: 'pluginAppSettings',
+                        position:
+                          position === '$'
+                            ? i18n.t('diagnostics.objectDefinition', { ns: 'pluginAppSettings' })
+                            : position,
+                      })}
+                    </span>
+                  )
                 )}
                 {description.pairedFile && (
                   <span>
@@ -285,7 +366,7 @@ export function VersionDiagnostics({
                 <details>
                   <summary>{i18n.t('diagnostics.advanced', { ns: 'pluginAppSettings' })}</summary>
                   <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                    {JSON.stringify(row, null, 2)}
+                    {JSON.stringify(group.length > 1 ? group : row, null, 2)}
                   </pre>
                 </details>
               </Space>

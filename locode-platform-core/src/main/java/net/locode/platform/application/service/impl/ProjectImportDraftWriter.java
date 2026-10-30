@@ -30,9 +30,12 @@ import net.locode.platform.resource.dao.I18nMessageDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.dao.DataCatalogDao;
+import net.locode.platform.resource.dao.DataDictionaryDao;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.dao.RoleFormulaDao;
 import net.locode.platform.resource.po.DataCatalog;
+import net.locode.platform.resource.po.DataDictionary;
+import net.locode.platform.system.utils.TenantBuiltinCatalogs;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.resource.service.DictionaryManager;
@@ -48,6 +51,8 @@ import org.springframework.stereotype.Component;
 
 import java.util.Date;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** 已证明typed定义的导入写入器；仅写草稿和明确授权覆盖的字典/规则/公式，不访问业务库或发布。 */
 @Component
@@ -72,6 +77,7 @@ public class ProjectImportDraftWriter {
     @Autowired private ProjectImportNativeTargetLoader targets;
     @Autowired private ProjectWriteGateManager gate;
     @Autowired private DataCatalogDao catalogs;
+    @Autowired private DataDictionaryDao dictionaries;
     @Autowired private DataCheckRuleDao rules;
     @Autowired private RoleFormulaDao formulas;
     @Autowired private DictionaryManager dictionaryManager;
@@ -204,9 +210,38 @@ public class ProjectImportDraftWriter {
             case "i18n" -> { body.put("applicationId", application.getApplicationId()); save(messages, I18nMessage.class, body, definition.targetKey().key(), decision, user, now); }
             case "catalog" -> {
                 DataCatalog actual = catalogs.lockCatalog(definition.targetKey().key().getString("catalogCode"));
+                JSONObject sourceCatalog = JSON.parseObject(body.toJSONString());
+                sourceCatalog.put("catalogCode", definition.sourceKey().key().getString("catalogCode"));
+                String contextTarget = ProjectImportCatalogs.tenantContextTarget(sourceCatalog, application.getTopUnit());
+                String targetCode = definition.targetKey().key().getString("catalogCode");
+                var builtin = TenantBuiltinCatalogs.find(application.getTopUnit(), targetCode);
+                if (!targetCode.equals(body.getString("catalogCode")) || contextTarget != null && !contextTarget.equals(targetCode)
+                        || builtin != null && contextTarget == null) throw invalid();
+                if (decision == Decision.CREATE) {
+                    if (actual != null || expectedTargetDigest != null || !ProjectImportCatalogs.canCreate(sourceCatalog)) throw invalid();
+                    SecurityMetadata.assertResourceAdmin(application.getTopUnit(), user.getUserCode());
+                    DataCatalog created = builtin == null ? body.toJavaObject(DataCatalog.class) : builtin.create(application.getTopUnit(), user.getUserCode());
+                    created.setTopUnit(application.getTopUnit());
+                    created.setSourceId(definition.sourceKey().key().getString("catalogCode"));
+                    created.setCreator(user.getUserCode()); created.setCreateTime(now);
+                    created.setLastUpdator(user.getUserCode()); created.setLastUpdateTime(now);
+                    dictionaryManager.saveNewDataCatalog(created);
+                    if (builtin != null) {
+                        created.setDataDictionaries(mergeCatalogEntries(targetCode, dictionaries.listDataDictionaryForUpdate(targetCode),
+                                body.toJavaObject(DataCatalog.class).getDataDictionaries()));
+                        dictionaryManager.updateDataCatalog(created);
+                    }
+                    break;
+                }
                 if (actual == null || !actual.getCatalogCode().equals(body.getString("catalogCode")) || expectedTargetDigest == null) throw invalid();
+                if (!application.getTopUnit().equals(actual.getTopUnit())) throw invalid();
                 SecurityMetadata.assertResourceAdmin(actual.getTopUnit(), user.getUserCode());
-                DataCatalog replacement = body.toJavaObject(DataCatalog.class); replacement.setTopUnit(actual.getTopUnit());
+                if (builtin != null && (!"F".equals(actual.getCatalogStyle()) || !"L".equals(actual.getCatalogType()))) throw invalid();
+                DataCatalog replacement = builtin == null ? body.toJavaObject(DataCatalog.class) : actual;
+                if (builtin != null) replacement.setDataDictionaries(mergeCatalogEntries(targetCode, dictionaries.listDataDictionaryForUpdate(targetCode),
+                        body.toJavaObject(DataCatalog.class).getDataDictionaries()));
+                replacement.setTopUnit(actual.getTopUnit());
+                replacement.setCatalogStyle(actual.getCatalogStyle());
                 replacement.setCreator(actual.getCreator()); replacement.setCreateTime(actual.getCreateTime());
                 replacement.setLastUpdator(user.getUserCode()); replacement.setLastUpdateTime(now);
                 if (replacement.getDataDictionaries() == null) replacement.setDataDictionaries(List.of());
@@ -228,6 +263,27 @@ public class ProjectImportDraftWriter {
             }
             default -> throw invalid();
         }
+    }
+
+    /** Source wins only for equal local entry codes; target-only entries and their parent links remain intact. */
+    private List<DataDictionary> mergeCatalogEntries(String catalogCode, List<DataDictionary> target, List<DataDictionary> source) {
+        Map<String, DataDictionary> merged = new LinkedHashMap<>();
+        if (target != null) for (DataDictionary entry : target) merged.put(entry.getDataCode(), entry);
+        if (source == null) throw invalid();
+        Map<String, String> renamed = new LinkedHashMap<>();
+        java.util.Set<String> incoming = new java.util.HashSet<>();
+        for (DataDictionary entry : source) {
+            if (entry == null || entry.getDataCode() == null || entry.getDataCode().isBlank() || !incoming.add(entry.getDataCode())) throw invalid();
+            // Resolve equality using the target DATA_CODE column's collation, including case-sensitive databases.
+            DataDictionary existing = dictionaries.getDataDictionaryForUpdate(catalogCode, entry.getDataCode());
+            if (existing != null && !existing.getDataCode().equals(entry.getDataCode())) {
+                merged.remove(existing.getDataCode());
+                renamed.put(existing.getDataCode(), entry.getDataCode());
+            }
+            merged.put(entry.getDataCode(), entry);
+        }
+        for (DataDictionary entry : merged.values()) if (renamed.containsKey(entry.getParentCode())) entry.setParentCode(renamed.get(entry.getParentCode()));
+        return List.copyOf(merged.values());
     }
 
     /** 缺少草稿的正式目标可首次生成草稿；现有草稿只能由明确UPDATE覆盖。 */

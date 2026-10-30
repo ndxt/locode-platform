@@ -401,7 +401,10 @@
       "checkDependency": "先处理该对象引用的目标绑定，再重新预检；此项可能由相关绑定尚未通过核验引起。",
       "checkConversion": "核对对象原生身份、所属模块和引用绑定，先处理相关绑定诊断后重新预检；若仍失败，请保留高级诊断排查转换支持。",
       "flowVersion": "可继续导入，流程版本原值保留。运行前核对目标是否具有所需版本；未指定版本时使用最新版本。"
-    }
+    },
+    "station": "岗位：{{code}}",
+    "rank": "职务：{{code}}",
+    "locations": "引用位置（{{count}} 处）"
   },
   "bindings": {
     "databaseMappings": "数据库映射",
@@ -427,7 +430,8 @@
     "nativeKeyHelp": "填写目标已有对象的原键，由服务端预检核对对象、权限及引用。",
     "nativeKeyLabel": "{{name}}目标{{field}}",
     "nativeKeyPlaceholder": "目标 {{field}}",
-    "serverVerifiedTarget": "服务端核对的目标对象"
+    "serverVerifiedTarget": "服务端核对的目标对象",
+    "verifiedDatabaseMappingHelp": "当前数据库映射已核验，以下为只读结果。需要修改时，请使用“重新调整数据库映射”，再进行预检、确认与核验。"
   },
   "selection": {
     "objectsAndSettings": "对象及相关配置",
@@ -605,7 +609,15 @@
     "freeze": "冻结选择并创建导入会话",
     "databaseCount": "来源应用关联 {{count}} 个数据库",
     "previewDesigns": "预检数据库与表设计",
-    "publishHelp": "表设计已准备。请在数据库设计器核对完整结构并正常预览、发布SQL。已有实际结构完全符合时无需重复DDL；返回核验后再导入依赖内容。",
+    "publishHelp": "表设计已准备。发布表结构后，点击“核验物理表和元数据”；核验通过后，再预览并确认导入草稿。表发布窗口中的“完成”只结束表发布，不会完成模块导入。",
+    "nextStep": "下一步操作",
+    "verificationBlocked": "表结构核验未通过，还有 {{count}} 项问题需要处理。",
+    "verificationBlockedHelp": "下方列出具体表和原因。处理后重新核验，通过后才能预览导入草稿；不会自动重复发布表或写入内容。",
+    "verifiedHelp": "表结构核验已通过。下一步点击“预览导入草稿”，核对并确认后才会写入页面、接口及流程等内容。",
+    "adaptedTables": "保留目标表设计的来源适配：{{count}} 张表",
+    "adaptedTablesHelp": "保留为目标数据库调整后的设计，来源差异只记入报告，不因此阻断导入。是否可以继续，以当前目标设计、物理表和元数据的核验结果为准。",
+    "adaptationDetails": "查看来源与目标设计的差异",
+    "adaptationDifference": "{{field}}：来源 {{source}}；目标 {{target}}",
     "verify": "核验物理表和元数据",
     "table": "表名称",
     "database": "目标数据库",
@@ -626,7 +638,7 @@
     "action": "处理",
     "states": {
       "SOURCE_FROZEN": "来源已冻结",
-      "WAITING_PUBLICATION": "等待结构发布",
+      "WAITING_PUBLICATION": "等待表结构发布",
       "METADATA_VERIFIED": "元数据已核验",
       "DEPENDENTS_PREVIEWED": "依赖内容已预检",
       "DEPENDENTS_APPLIED": "依赖内容已写入",
@@ -723,6 +735,34 @@
       "runtime": "业务运行行为",
       "comparisonCapability": "当前结构比较能力未覆盖",
       "fieldType": "字段类型尚未完成核验"
-    }
+    },
+    "editMappings": "重新调整数据库映射",
+    "cancelMappingEdit": "取消调整，保留原映射",
+    "mappingEditingHelp": "正在调整数据库映射，当前编辑内容尚未核验。请重新预检并确认表设计，再核验物理表和元数据；取消可保留原已核验映射。已发布表不会撤销。"
+  },
+  "importRoles": {
+    "title": "来源角色（{{count}} 组）",
+    "help": "没有冲突的角色按既定规则处理，无需逐个确认。缺少定义时可选择目标角色或新建具名角色；也可只跳过该角色的授权，不会跳过页面、接口或流程。",
+    "source": "来源角色",
+    "target": "目标角色",
+    "grants": "授权处理",
+    "missingDefinition": "包内缺少角色定义；新建时请填写角色名称。",
+    "grantDetails": "授权明细（{{count}} 条）",
+    "chooseTarget": "为 {{role}} 选择目标角色",
+    "create": "新建目标角色",
+    "createAndBind": "创建并绑定",
+    "cancel": "取消",
+    "name": "角色名称（必填）",
+    "createHelp": "为来源角色 {{role}} 创建本项目角色；系统生成新的角色 ID，不会自动授予用户。",
+    "skipGrants": "跳过角色 {{role}} 的 {{count}} 条授权",
+    "skipHelp": "按来源角色批量跳过授权；角色定义与依赖该角色的其他对象仍按各自规则处理。更改后请重新预检。",
+    "missingCreatedCode": "角色已创建，但未返回角色 ID。请刷新候选角色后选择，勿重复创建。",
+    "adjustBindings": "返回调整角色映射",
+    "summary": "{{missing}} 组缺少角色定义；{{automatic}} 组按默认规则处理（以预检为准）。",
+    "automaticRoles": "按默认规则处理的角色（{{count}} 组，可展开调整）"
+  },
+  "importCatalogs": {
+    "summary": "字典：新增 {{created}} 个，更新 {{updated}} 个，沿用 {{retained}} 个，跳过 {{skipped}} 个。",
+    "builtinRule": "五类内置字典（DT / PR / RT / ST / RL）保留目标字典配置和目标独有条目；来源新增条目自动补充，同码条目采用来源值覆盖。数量按字典统计。"
   }
 }

@@ -344,7 +344,8 @@ export function FlowEditor({
       const contextSource = remoteContextRef.current ?? nextContext;
       return stripVolatileFlowFields(
         flowGraphToDocument({
-          id: fileId ?? history.document.id,
+          // Workspace fileId keys editor state; the authored document owns the native flow ID.
+          id: history.document.id,
           name: history.document.name,
           attrs: nextAttrs,
           layout: history.document.layout,
@@ -359,7 +360,7 @@ export function FlowEditor({
         }),
       );
     },
-    [fileId, flowStoreKey, history.document],
+    [history.document],
   );
 
   useEffect(() => {

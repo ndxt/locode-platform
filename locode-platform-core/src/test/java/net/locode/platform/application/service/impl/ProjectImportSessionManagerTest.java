@@ -6,6 +6,8 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.DBType;
 import net.locode.platform.application.utils.ProjectMetadataDraftProjection;
 import net.locode.platform.application.dto.ProjectSnapshotRequest;
+import net.locode.platform.application.dto.ProjectImportBindingIndex.TypedKey;
+import net.locode.platform.application.dto.ProjectImportDefinition;
 import net.locode.platform.application.po.ApplicationVersionOperation;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationImportSession;
@@ -36,6 +38,51 @@ import java.util.Map;
 import java.util.List;
 
 class ProjectImportSessionManagerTest {
+    @Test
+    void preparedErEditsArePreservedWithCurrentDigestsWhileUnrelatedBindingsStayFrozen() {
+        ProjectImportSessionManagerImpl manager = new ProjectImportSessionManagerImpl();
+        ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("app");
+        ApplicationInfoDao applications = Mockito.mock(ApplicationInfoDao.class); Mockito.when(applications.getObjectById("app")).thenReturn(app);
+        ProjectImportNativeTargetLoader targets = Mockito.mock(ProjectImportNativeTargetLoader.class);
+        ReflectionTestUtils.setField(manager, "applications", applications); ReflectionTestUtils.setField(manager, "nativeTargets", targets);
+        JSONObject doc = JSONObject.of("docId", "er-target", "applicationId", "app", "moduleId", "module", "docType", "tableDesign", "docContent", "manually adapted design");
+        JSONObject node = JSONObject.of("id", "node-target", "type", "file", "docType", "tableDesign", "remoteId", "er-target", "name", "renamed ER");
+        TypedKey docKey = TypedKey.of("document", JSONObject.of("docId", "er-target")), nodeKey = TypedKey.of("file-node", JSONObject.of("id", "node-target"));
+        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = new java.util.LinkedHashMap<>();
+        actual.put(docKey, preparedFile(docKey, doc, "a".repeat(64), true, false));
+        actual.put(nodeKey, preparedFile(nodeKey, node, "b".repeat(64), true, false));
+        Mockito.when(targets.loadNativeTargets(Mockito.eq(app), Mockito.anyList())).thenAnswer(call -> actual);
+        JSONArray frozen = JSONArray.of(
+                JSONObject.of("source", JSONObject.of("kind", "document", "key", JSONObject.of("docId", "er-source")), "target", JSONObject.of("kind", "document", "key", docKey.key()), "targetDigest", "1".repeat(64), "finalize", false),
+                JSONObject.of("source", JSONObject.of("kind", "file-node", "key", JSONObject.of("id", "node-source")), "target", JSONObject.of("kind", "file-node", "key", nodeKey.key()), "targetDigest", "2".repeat(64), "finalize", false),
+                JSONObject.of("source", JSONObject.of("kind", "module", "key", JSONObject.of("moduleId", "module-source")), "target", JSONObject.of("kind", "module", "key", JSONObject.of("moduleId", "module")), "targetDigest", "3".repeat(64), "finalize", true));
+        ApplicationImportSession session = new ApplicationImportSession(); session.setApplicationId("app");
+        session.setContextJson(JSONObject.of("preparedBindings", frozen, "designDocuments", JSONArray.of(JSONObject.of("sourceDocId", "er-source", "docId", "er-target", "sourceNodeId", "node-source", "nodeId", "node-target", "moduleId", "module"))));
+        JSONArray result = ReflectionTestUtils.invokeMethod(manager, "preparedBindings", session);
+        Assertions.assertEquals("a".repeat(64), result.getJSONObject(0).getString("targetDigest"));
+        Assertions.assertEquals("b".repeat(64), result.getJSONObject(1).getString("targetDigest"));
+        Assertions.assertEquals("3".repeat(64), result.getJSONObject(2).getString("targetDigest"));
+        Assertions.assertEquals("1".repeat(64), frozen.getJSONObject(0).getString("targetDigest"), "Initial preparation evidence remains immutable");
+        Assertions.assertEquals("manually adapted design", doc.getString("docContent"));
+        Mockito.verify(targets).loadNativeTargets(app, List.of(docKey, nodeKey));
+
+        for (String mismatch : List.of("permission", "deleted", "application", "module", "type", "entry")) {
+            JSONObject changedDoc = JSONObject.parseObject(doc.toJSONString()), changedNode = JSONObject.parseObject(node.toJSONString());
+            if ("application".equals(mismatch)) changedDoc.put("applicationId", "another-project");
+            if ("module".equals(mismatch)) changedDoc.put("moduleId", "another-module");
+            if ("type".equals(mismatch)) changedDoc.put("docType", "requirement");
+            if ("entry".equals(mismatch)) changedNode.put("remoteId", "another-document");
+            actual.put(docKey, preparedFile(docKey, changedDoc, "a".repeat(64), !"permission".equals(mismatch), "deleted".equals(mismatch)));
+            actual.put(nodeKey, preparedFile(nodeKey, changedNode, "b".repeat(64), true, false));
+            Assertions.assertThrows(ObjectException.class, () -> ReflectionTestUtils.invokeMethod(manager, "preparedBindings", session), mismatch);
+        }
+    }
+
+    private static ProjectImportNativeTargetLoader.NativeTarget preparedFile(TypedKey key, JSONObject body, String digest, boolean authorized, boolean deleted) {
+        return new ProjectImportNativeTargetLoader.NativeTarget(key, authorized, true, true, deleted, "W", digest,
+                List.of(new ProjectImportDefinition(key, "CURRENT", null, "PROJECT", null, body.toJSONString())), false);
+    }
+
     @Test
     void acceptedContentRereadsTheActualPreparedDraftAndRejectsBothDraftAndFrozenIdentityDrift() {
         ProjectImportSessionManagerImpl manager = new ProjectImportSessionManagerImpl();

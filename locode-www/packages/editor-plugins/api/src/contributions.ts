@@ -270,6 +270,8 @@ export interface InspectorTabRequestOptions {
 
 export interface WorkbenchViewContribution extends OrderedContribution {
   label: string;
+  /** Keep an activated view mounted while its tab remains open, including when another tab is active. */
+  keepAlive?: boolean;
   /** Fixed platform tabs may display the live view label without changing stored tab names. */
   useViewLabelForTab?: boolean;
   /** Project a platform tab label from its existing context without changing stored user titles. */

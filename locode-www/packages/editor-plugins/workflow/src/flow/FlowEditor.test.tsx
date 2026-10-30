@@ -12,7 +12,8 @@ import { createDefaultFlowDocument } from '../flow-document';
 import type { FlowDocumentSchema } from '../types';
 import { FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useMemo, useState } from 'react';
-import { backendFormatToFlowDocument } from '../flow-backend-format';
+import { backendFormatToFlowDocument, flowDocumentToBackendFormat } from '../flow-backend-format';
+import { bindWorkflowFlowSaveIntent } from '@shenbi/schema';
 import { getFlowInspectorState } from '../flow-store';
 
 afterEach(() => {
@@ -29,6 +30,65 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 }
 
 describe('FlowEditor', () => {
+  it('preserves native flow identity through editing and publication save when workspace file identity differs', async () => {
+    const fileId = 'workspace-entry-id';
+    const initial = createDefaultFlowDocument('native-flow-code', 'Imported workflow');
+    initial.attrs = { ...initial.attrs, flowCode: initial.id, moduleId: 'target-module' };
+    const provider = new RendererDocumentProvider({ fileId, docType: 'flow' });
+    render(
+      <FlowEditor
+        fileId={fileId}
+        fileName="Imported workflow.flow.json"
+        documentSchema={initial}
+        documentContext={provider}
+      />,
+    );
+    await waitFor(() =>
+      expect(provider.getWorkingDocument()).toMatchObject({
+        id: initial.id,
+        attrs: { flowCode: initial.id },
+      }),
+    );
+    expect(getFlowInspectorState().fileId).toBe(fileId);
+    const working = provider.getWorkingDocument() as FlowDocumentSchema;
+    await act(async () =>
+      provider.replaceWorkingDocument({
+        ...working,
+        attrs: { ...working.attrs, flowDesc: 'Edited before publication' },
+      }),
+    );
+    await act(async () => provider.save());
+    const saved = provider.getDocument() as FlowDocumentSchema;
+    expect(saved).toMatchObject({
+      id: initial.id,
+      attrs: { flowCode: initial.id, flowDesc: 'Edited before publication' },
+    });
+    // The publisher saves the working draft through this same strict native writer boundary.
+    const bound = bindWorkflowFlowSaveIntent(saved, { id: initial.id, moduleId: 'target-module' });
+    expect(flowDocumentToBackendFormat(bound as unknown as FlowDocumentSchema).attrs).toMatchObject(
+      { flowCode: initial.id },
+    );
+    expect(() =>
+      bindWorkflowFlowSaveIntent(
+        { ...saved, attrs: { ...saved.attrs, flowCode: 'conflicting-flow-code' } },
+        { id: initial.id },
+      ),
+    ).toThrow(/FLOW_INTENT_CONFLICT \/attrs\/flowCode/);
+  });
+
+  it('keeps the workspace identity fallback for a new flow without authored content', async () => {
+    const fileId = 'new-flow-file';
+    const provider = new RendererDocumentProvider({ fileId, docType: 'flow' });
+    render(
+      <FlowEditor fileId={fileId} fileName="New workflow.flow.json" documentContext={provider} />,
+    );
+    await waitFor(() => expect(provider.getWorkingDocument()).toMatchObject({ id: fileId }));
+    await act(async () => provider.save());
+    expect(bindWorkflowFlowSaveIntent(provider.getDocument(), { id: fileId })).toMatchObject({
+      id: fileId,
+      attrs: { flowCode: fileId },
+    });
+  });
   it('keeps the host runtime through context rerenders and reveals diagnostics without modifying content', async () => {
     const initial = createDefaultFlowDocument('locate-draft', 'Locate draft');
     initial.nodes.push({

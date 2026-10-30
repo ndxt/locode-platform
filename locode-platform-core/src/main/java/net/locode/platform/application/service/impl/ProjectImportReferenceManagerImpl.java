@@ -17,6 +17,7 @@ import net.locode.platform.application.service.ProjectImportBindingVerifier.Bind
 import net.locode.platform.application.service.ProjectImportReferenceManager;
 import net.locode.platform.application.utils.ProjectArchiveSupport;
 import net.locode.platform.application.utils.WorkspaceReferences;
+import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -34,6 +35,7 @@ import java.util.*;
 public class ProjectImportReferenceManagerImpl implements ProjectImportReferenceManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
     @Autowired private ModuleInfoDao modules;
+    @Autowired private ProjectImportAssignmentReferences assignmentReferences;
     private static final Set<String> RESOURCE_KINDS = Set.of("service", "catalog", "rule", "formula");
     private static final List<String> NONPORTABLE = List.of("archiveSources", "creator", "createTime", "lastUpdator",
             "lastUpdateTime", "publishedBy", "publishTime", "publishedTime", "flowPublishTime", "dependencyHash", "publishedDigest",
@@ -78,6 +80,7 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
         }
         Set<String> definitionIdentities = new HashSet<>();
         for (ProjectImportDefinition definition : definitions) {
+            int diagnosticStart = diagnostics.size();
             TypedKey source = definition.sourceKey();
             if (!definitionIdentities.add(source.kind() + ":" + source.keyJson() + ":" + definition.state() + ":" + definition.version())) {
                 diagnostic(diagnostics, "definition_duplicate", source, "$", "ERROR"); continue;
@@ -194,8 +197,49 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
             } catch (RuntimeException | ClassNotFoundException error) {
                 diagnostic(diagnostics, "native_adapter_uncovered", source, "$", "ERROR");
             }
+            if ("api".equals(source.kind())) for (int i = diagnosticStart; i < diagnostics.size(); i++) {
+                Diagnostic diagnostic = diagnostics.get(i);
+                JSONObject context = apiReferenceContext(definition.body(), diagnostic.referencePath());
+                if (context != null) diagnostics.set(i, new Diagnostic(diagnostic.code(), diagnostic.severity(), source,
+                        diagnostic.referencePath(), diagnostic.message(), context));
+            }
         }
+        if (ProjectImportAssignmentReferences.hasReferences(definitions))
+            diagnostics.addAll(assignmentReferences.inspect(application, definitions, index, verified));
         return new Preflight(diagnostics.stream().noneMatch(item -> "ERROR".equals(item.severity())), converted, diagnostics);
+    }
+
+    /** Node identity and original reference value are required before a UI may group native/editor diagnostics. */
+    private static JSONObject apiReferenceContext(JSONObject body, String path) {
+        if (path == null) return null;
+        var match = java.util.regex.Pattern.compile("^(\\$\\.(?:dataOptDescJson|schemaProps\\.gatewayEditorDocument)\\.nodes\\[\\d+])\\.(?:config|callParams)\\.(.+)$").matcher(path);
+        if (!match.matches()) return null;
+        String field = match.group(2).substring(match.group(2).lastIndexOf('.') + 1);
+        String kind = switch (field) {
+            case "flowCode", "subFlowCode" -> "flow";
+            case "flowVersion" -> "flow-version";
+            case "databaseId" -> "service";
+            case "catalog" -> "catalog";
+            case "formulaCode" -> "formula";
+            case "optApiId" -> "api";
+            case "tableId" -> "table";
+            case "ruleId" -> "rule";
+            case "moduleId" -> "module";
+            case "value" -> "external-file";
+            default -> null;
+        };
+        if (kind == null) return null;
+        try {
+            if ("external-file".equals(kind)) {
+                Object container = ProjectImportDeclaredPath.value(body, path.substring(0, path.length() - ".value".length()));
+                if (!(container instanceof JSONObject wrapper) || !"fileId".equals(wrapper.get("__type__"))) return null;
+            }
+            Object rawNode = ProjectImportDeclaredPath.value(body, match.group(1));
+            if (!(rawNode instanceof JSONObject node) || !(node.get("id") instanceof String id) || id.isBlank()) return null;
+            Object value = ProjectImportDeclaredPath.value(body, path);
+            if (value == null) return null;
+            return JSONObject.of("kind", "api-reference", "nodeId", id, "referenceKind", kind, "referenceValue", value);
+        } catch (IllegalArgumentException absent) { return null; }
     }
 
     /** Only draft runtime JSON can remain unresolved; native ownership and persisted authorization tuples cannot. */
@@ -230,8 +274,11 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
     }
 
     private static void rolePower(JSONObject body, TypedKey target) {
-        if (!Set.of("A", "M").contains(body.getString("powerType")) || ("M".equals(body.getString("powerType")) && body.get("optScopeCodes") != null))
+        String scope = RolePower.POWER_TYPE_MODULE.equals(body.getString("powerType"))
+                ? RolePower.normalizeScope(body.getString("optScopeCodes")) : body.getString("optScopeCodes");
+        if (!Set.of("A", "M").contains(body.getString("powerType")) || ("M".equals(body.getString("powerType")) && scope != null))
             throw new IllegalArgumentException("Role power type or scope differs");
+        body.put("optScopeCodes", scope);
         if (!target.key().get("roleCode").equals(body.get("roleCode")) || !target.key().get("optApiId").equals(body.get("optApiId")))
             throw new IllegalArgumentException("Role power target identity differs");
     }
@@ -257,7 +304,19 @@ public class ProjectImportReferenceManagerImpl implements ProjectImportReference
     private static void flowContainment(JSONObject body, TypedKey source, JSONObject original, ApplicationInfo application) {
         List<JSONObject> containers = new ArrayList<>(); containers.add(body);
         if (body.get("flowJsonDesc") != null) {
-            Object graph = body.get("flowJsonDesc"); containers.add(graph instanceof String text ? JSON.parseObject(text) : (JSONObject) graph);
+            Object graph = body.get("flowJsonDesc");
+            JSONObject document = graph instanceof String text ? JSON.parseObject(text) : (JSONObject) graph;
+            containers.add(document);
+            // These are mirrors of the owning flow, not independently bindable runtime references.
+            if (document.get("attrs") != null) {
+                if (!(document.get("attrs") instanceof JSONObject attrs)) throw new IllegalArgumentException("Flow attributes are not an object");
+                for (String field : List.of("flowCode", "moduleId")) {
+                    if (!attrs.containsKey(field)) continue;
+                    if (original.get(field) == null || !original.get(field).equals(attrs.get(field)))
+                        throw new IllegalArgumentException("Flow attribute identity differs from its native owner");
+                    attrs.put(field, body.get(field));
+                }
+            }
         }
         for (JSONObject container : containers) {
             for (String collection : List.of("nodeList", "transList")) {

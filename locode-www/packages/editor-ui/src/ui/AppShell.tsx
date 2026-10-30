@@ -26,7 +26,6 @@ import {
   type PagePanelOpenMethodRequest,
   type PluginContext,
   type WorkbenchModeId,
-  type WorkbenchViewDocumentContext,
   type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
@@ -58,6 +57,7 @@ import type { JobStatusController } from './JobStatusPanel';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { PrimaryPanelHost } from './PrimaryPanelHost';
+import { WorkbenchViewHost } from './WorkbenchViewHost';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
 import { JsonDocumentEditor } from './JsonDocumentEditor';
 import '../styles/editor-ui.css';
@@ -1495,24 +1495,15 @@ export function AppShell({
       activeFileTab?.fileName ?? activeWorkbenchTab?.fileName ?? schemaName ?? 'canvas';
     await exportCanvasImage(activeName);
   }, [activeFileTab?.fileName, activeWorkbenchTab?.fileName, exportCanvasImage, schemaName]);
-  const activeWorkbenchDocumentContext = React.useMemo<
-    WorkbenchViewDocumentContext | undefined
-  >(() => {
-    if (!activeWorkbenchTab) {
-      return undefined;
-    }
-    const fileId = activeWorkbenchTab.fileId;
-    return {
-      updateContent: (content) => {
-        setWorkbenchContentByTabId((previous) => {
-          if (previous[fileId] === content) {
-            return previous;
-          }
-          return { ...previous, [fileId]: content };
-        });
-      },
-    };
-  }, [activeWorkbenchTab]);
+  const handleWorkbenchContentChange = React.useCallback(
+    (fileId: string, content: Record<string, unknown>) => {
+      setWorkbenchContentByTabId((previous) => {
+        if (previous[fileId] === content) return previous;
+        return { ...previous, [fileId]: content };
+      });
+    },
+    [],
+  );
   const activeFileContext = React.useMemo(() => {
     if (activeFileTab) {
       return {
@@ -4934,6 +4925,21 @@ export function AppShell({
                   : 320,
               }}
             >
+              <WorkbenchViewHost
+                key={JSON.stringify([
+                  workspaceId,
+                  pluginContext?.backend?.applicationId,
+                  pluginContext?.backend?.topUnit,
+                  pluginContext?.backend?.userCode,
+                ])}
+                views={workbenchViews}
+                tabs={tabs ?? []}
+                activeTabId={activeWorkbenchTab?.fileId}
+                context={resolvedPluginContext}
+                onContentChange={handleWorkbenchContentChange}
+                onCanvasRuntimeReady={handleActiveCanvasRuntimeReady}
+                requestInspectorTab={handleRequestInspectorTab}
+              />
               {fileUnavailable && activeFileTab ? (
                 <div
                   className="flex flex-1 min-h-0 flex-col items-center justify-center gap-3 p-6 text-text-secondary"
@@ -4971,26 +4977,8 @@ export function AppShell({
                 </div>
               ) : !hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
-              ) : activeWorkbenchView ? (
-                <div className="flex-1 min-h-0 overflow-hidden">
-                  {activeWorkbenchTab
-                    ? activeWorkbenchView.render(resolvedPluginContext, {
-                        fileId: activeWorkbenchTab.fileId,
-                        fileName: activeWorkbenchTab.fileName,
-                        viewId: activeWorkbenchTab.viewId,
-                        ...(activeWorkbenchTab.instanceId
-                          ? { instanceId: activeWorkbenchTab.instanceId }
-                          : {}),
-                        ...(activeWorkbenchTab.params ? { params: activeWorkbenchTab.params } : {}),
-                        ...(activeWorkbenchDocumentContext
-                          ? { document: activeWorkbenchDocumentContext }
-                          : {}),
-                        onCanvasRuntimeReady: handleActiveCanvasRuntimeReady,
-                        requestInspectorTab: handleRequestInspectorTab,
-                      })
-                    : null}
-                </div>
-              ) : activeFileTab?.docType === 'requirement' || activeFileTab?.docType === 'plan' ? (
+              ) : activeWorkbenchView ? null : activeFileTab?.docType === 'requirement' ||
+                activeFileTab?.docType === 'plan' ? (
                 <MarkdownDocumentEditor
                   key={activeFileTab.fileId}
                   documentId={activeFileTab.fileId}

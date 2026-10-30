@@ -1,6 +1,7 @@
 package net.locode.platform.migration.service;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import org.springframework.stereotype.Component;
@@ -15,6 +16,28 @@ public class MigrationSqlRegistry {
     private final OptApiInfoManager apis;
     public MigrationSqlRegistry(OptApiInfoManager apis) { this.apis = apis; }
     public record Definition(String digest, Map<String, JSONObject> nodes, JSONObject projections, List<JSONObject> stages) { }
+
+    /** This marker belongs to guarded SQL definitions consumed by the restricted migration executor. */
+    public static boolean isPlatformTransactionReference(JSONObject extra, JSONObject graph, JSONObject node) {
+        JSONObject migration = extra != null && extra.get("migration") instanceof JSONObject declaredMigration ? declaredMigration : null;
+        if (migration == null || !Integer.valueOf(2).equals(migration.get("schemaVersion")) || graph == null || node == null) return false;
+        String id = node.getString("id");
+        if (id == null || !(id.startsWith("target_") || id.startsWith("insert_") || id.startsWith("update_"))) return false;
+        boolean editor = "api-gateway".equals(graph.getString("type"));
+        String kind = node.getString(editor ? "kind" : "type");
+        if (kind == null || !(id.startsWith("target_") ? Set.of("sql-query", "sqlQuery") : Set.of("sql-run", "sqlRun")).contains(kind)) return false;
+        JSONObject config = node.get(editor ? "config" : "callParams") instanceof JSONObject nodeConfig ? nodeConfig : null;
+        if (config == null || !"PLATFORM_TRANSACTION".equals(config.get("databaseId"))) return false;
+        if (!(graph.get("nodes") instanceof JSONArray nodes)) return false;
+        for (Object value : nodes) {
+            if (!(value instanceof JSONObject guard)) continue;
+            String guardKind = guard.getString(editor ? "kind" : "type");
+            if (!"basic-data-migration".equals(guardKind) && !"basicDataMigration".equals(guardKind)) continue;
+            JSONObject parameters = guard.get(editor ? "config" : "callParams") instanceof JSONObject guardConfig ? guardConfig : null;
+            if (parameters != null && "script-definition".equals(parameters.get("action"))) return true;
+        }
+        return false;
+    }
     public AutoCloseable pin(Definition definition) {
         Definition previous = pinned.get(); pinned.set(definition); return () -> { if (previous == null) pinned.remove(); else pinned.set(previous); };
     }

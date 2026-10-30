@@ -31,6 +31,7 @@ import {
 import { VersionDiagnostics, describeVersionSource } from './VersionDiagnostics';
 import { VersionImportDetails } from './VersionImportDetails';
 import { VersionImportRetention } from './VersionImportRetention';
+import { VersionImportRoles } from './VersionImportRoles';
 import {
   VersionDatabaseMappings,
   VersionImportBindings,
@@ -52,6 +53,7 @@ type ImportPreview = {
   data: VersionRecord;
   source: VersionRecord;
   targets: VersionRecord;
+  selection: VersionSelection;
   updateKeys: VersionRecord[];
   designSkippedObjectKeys?: VersionRecord[];
   replan: (keys: VersionRecord[], skippedObjectKeys?: VersionRecord[]) => Promise<VersionRecord>;
@@ -63,6 +65,7 @@ type Props = {
   beforeWrite: () => Promise<boolean>;
   operation: VersionRecord | undefined;
   onAbandon?: (result: VersionRecord) => void;
+  onInvalidatePlan?: () => void;
 };
 
 const text = (key: string, params?: Record<string, unknown>) =>
@@ -101,6 +104,7 @@ export function VersionImportSessionPanel({
   beforeWrite,
   operation,
   onAbandon,
+  onInvalidatePlan,
 }: Props) {
   useCurrentLocale();
   const [source, setSource] = React.useState<VersionRecord>();
@@ -112,6 +116,12 @@ export function VersionImportSessionPanel({
   const [bindings, setBindings] = React.useState<ImportBindingDrafts>({});
   const [tableChoices, setTableChoices] = React.useState<VersionRecord[]>([]);
   const [designSkips, setDesignSkips] = React.useState<VersionRecord[]>([]);
+  const [mappingEdit, setMappingEdit] = React.useState<{
+    bindings: ImportBindingDrafts;
+    tableChoices: VersionRecord[];
+    designSkips: VersionRecord[];
+  }>();
+  const [grantSkips, setGrantSkips] = React.useState<VersionRecord[]>([]);
   const [sourceTableNames, setSourceTableNames] = React.useState<Record<string, string>>({});
   const [designPlan, setDesignPlan] = React.useState<VersionRecord>();
   const [confirmAbandon, setConfirmAbandon] = React.useState(false);
@@ -122,19 +132,44 @@ export function VersionImportSessionPanel({
     nextAction?: string;
   }>();
   const [busy, setBusy] = React.useState(false);
+  const [busyAction, setBusyAction] = React.useState<
+    'verify' | 'designs' | 'content' | 'refresh'
+  >();
   const [error, setError] = useDisplayMessageState();
   const sequence = React.useRef(0);
   const createRequest = React.useRef<VersionRecord | undefined>(undefined);
+  const roleCreationPending = React.useRef(false);
   const blocked = Boolean(
     operation && !['SUCCEEDED', 'ABANDONED'].includes(versionString(operation.state)),
   );
   const state = versionString(session?.state);
+  const verifiedMappingsReadOnly = state === 'METADATA_VERIFIED' && !mappingEdit;
+  const verificationErrorCount = versionRows(session?.diagnostics ?? []).filter(
+    (row) => row.severity === 'ERROR',
+  ).length;
   const frozenSource = session
     ? session.sourceAvailable === true
       ? versionRecord(session.source)
       : undefined
     : source;
   const frozenSelection = session ? (session.selection as VersionSelection) : selection;
+  const selectedObjectTokens = React.useMemo(
+    () =>
+      frozenSource ? selectedVersionObjectTokens(frozenSource, frozenSelection) : new Set<string>(),
+    [frozenSource, frozenSelection],
+  );
+  const designSkipObjects = React.useMemo(() => {
+    if (!frozenSource) return [];
+    // Resolve the dependency closure once per selection, not once for every object on every render.
+    return versionRows(frozenSource.objects ?? []).filter((object) => {
+      const key = versionRecord(object.objectKey);
+      return (
+        selectedObjectTokens.has(JSON.stringify([key.kind, key.portableKey])) &&
+        !['application', 'file-node', 'directory'].includes(versionString(key.kind)) &&
+        !(key.kind === 'service' && object.serviceType === 'D')
+      );
+    });
+  }, [frozenSource, selectedObjectTokens]);
   const sessionId = versionString(session?.sessionId);
   const databaseName = (id: unknown) => {
     const resource = versionRows(targets?.resources ?? []).find(
@@ -142,8 +177,12 @@ export function VersionImportSessionPanel({
     );
     return versionString(resource?.name || resource?.serviceName) || versionString(id);
   };
-  const work = async (action: () => Promise<void>) => {
+  const work = async (
+    action: () => Promise<void>,
+    name?: 'verify' | 'designs' | 'content' | 'refresh',
+  ) => {
     setBusy(true);
+    setBusyAction(name);
     setError(() => '');
     try {
       await action();
@@ -157,6 +196,7 @@ export function VersionImportSessionPanel({
       }
     } finally {
       setBusy(false);
+      setBusyAction(undefined);
     }
   };
   const list = async () => setSessions(versionRows(await invoke(COMMANDS.importSessions)));
@@ -182,7 +222,11 @@ export function VersionImportSessionPanel({
     // A new receipt is read back; it never repeats the write.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [operation?.operationId, operation?.state]);
+  React.useEffect(() => {
+    if (state !== 'METADATA_VERIFIED') setMappingEdit(undefined);
+  }, [state]);
   const loadSessionTargets = async (value: VersionRecord) => {
+    setGrantSkips([]);
     setTableChoices(versionRows(value.tableChoices ?? []));
     setDesignSkips(versionRows(value.skippedObjectKeys ?? []));
     if (value.sourceAvailable !== true) {
@@ -203,6 +247,7 @@ export function VersionImportSessionPanel({
     setBindings(mapped);
   };
   const openSession = async (id: string) => {
+    setMappingEdit(undefined);
     setDesignPlan(undefined);
     setBindings({});
     setTableChoices([]);
@@ -228,6 +273,16 @@ export function VersionImportSessionPanel({
     setSession(value);
     await openSession(versionString(value.sessionId));
     await list();
+  };
+  const verifySchema = async () => {
+    setSession(
+      versionRecord(
+        await invoke(COMMANDS.verifyImportSchema, {
+          sessionId,
+          idempotencyKey: crypto.randomUUID(),
+        }),
+      ),
+    );
   };
   const planDesigns = async () => {
     if (!session || !frozenSource || !targets) return;
@@ -262,7 +317,7 @@ export function VersionImportSessionPanel({
     await read(sessionId);
   };
   const prepareImport = async () => {
-    if (!session || !frozenSource) return;
+    if (!session || !frozenSource || mappingEdit) return;
     // This is a new reviewed stage after publication, not a retry with replaced counters.
     const target = versionRecord(await invoke(COMMANDS.targetOptions));
     setTargets(target);
@@ -289,16 +344,44 @@ export function VersionImportSessionPanel({
       versionRecord(
         await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys, skippedObjectKeys }),
       );
-    const data = await replan([]);
+    const data = await replan([], grantSkips);
     onPlan({
       kind: 'import',
       data,
       source: frozenSource,
       targets: target,
+      selection: frozenSelection,
       updateKeys: versionImportUpdateKeys(frozenSource, data),
       designSkippedObjectKeys: versionRows(session.skippedObjectKeys ?? []),
       replan,
     });
+  };
+  const createRole = async (sourceKey: VersionRecord, name: string) => {
+    if (roleCreationPending.current) return false;
+    roleCreationPending.current = true;
+    let created = false;
+    try {
+      await work(async () => {
+        if (!(await beforeWrite())) return;
+        // Reuse project role authorization, generation checks and backend-generated identity.
+        const role = versionRecord(
+          await invoke('permission.role.create', { code: '', name, description: '' }),
+        );
+        const roleCode = versionString(role.code);
+        if (!roleCode)
+          throw new Error(i18n.t('importRoles.missingCreatedCode', { ns: 'pluginAppSettings' }));
+        // A new role changes the project context; every later preview reads these fresh counters.
+        setBindings((previous) => ({
+          ...previous,
+          [JSON.stringify([sourceKey.kind, sourceKey.portableKey])]: { target: { roleCode } },
+        }));
+        created = true;
+        setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
+      });
+    } finally {
+      roleCreationPending.current = false;
+    }
+    return created;
   };
   return (
     <Card title={i18n.t('package.importModule', { ns: 'pluginAppSettings' })}>
@@ -322,11 +405,12 @@ export function VersionImportSessionPanel({
           />
           <Button
             disabled={busy}
+            loading={busy && busyAction === 'refresh'}
             onClick={() =>
               void work(async () => {
                 await list();
                 if (sessionId) await read(sessionId);
-              })
+              }, 'refresh')
             }
           >
             {text('refresh')}
@@ -335,6 +419,7 @@ export function VersionImportSessionPanel({
             disabled={busy}
             onClick={() => {
               setSession(undefined);
+              setMappingEdit(undefined);
               setSource(undefined);
               setBindings({});
               setDesignPlan(undefined);
@@ -420,6 +505,74 @@ export function VersionImportSessionPanel({
             {typeof session.usedDatabaseCount === 'number' && (
               <span>{text('usedDatabaseCount', { count: session.usedDatabaseCount })}</span>
             )}
+            {frozenSource && state === 'WAITING_PUBLICATION' && (
+              <section aria-label={text('nextStep')}>
+                <Space orientation="vertical" style={{ width: '100%' }}>
+                  <Alert
+                    type={verificationErrorCount ? 'error' : 'info'}
+                    showIcon
+                    title={
+                      verificationErrorCount
+                        ? text('verificationBlocked', { count: verificationErrorCount })
+                        : text('publishHelp')
+                    }
+                    description={
+                      verificationErrorCount ? text('verificationBlockedHelp') : undefined
+                    }
+                  />
+                  <Button
+                    type="primary"
+                    loading={busy && busyAction === 'verify'}
+                    disabled={busy || blocked}
+                    onClick={() => void work(verifySchema, 'verify')}
+                  >
+                    {text('verify')}
+                  </Button>
+                </Space>
+              </section>
+            )}
+            {frozenSource && state === 'METADATA_VERIFIED' && (
+              <section aria-label={text('nextStep')}>
+                <Space orientation="vertical" style={{ width: '100%' }}>
+                  <Alert
+                    type={mappingEdit ? 'warning' : 'success'}
+                    showIcon
+                    title={text(mappingEdit ? 'mappingEditingHelp' : 'verifiedHelp')}
+                  />
+                  <VersionImportRoles
+                    source={frozenSource}
+                    selection={frozenSelection}
+                    targets={targets}
+                    value={bindings}
+                    onChange={setBindings}
+                    skipped={grantSkips}
+                    onSkippedChange={setGrantSkips}
+                    onCreate={createRole}
+                    disabled={busy || blocked || Boolean(mappingEdit)}
+                    error={error}
+                    selectedObjectTokens={selectedObjectTokens}
+                  />
+                  <Space wrap>
+                    <Button
+                      type="primary"
+                      loading={busy && busyAction === 'content'}
+                      disabled={busy || blocked || Boolean(mappingEdit)}
+                      onClick={() => void work(prepareImport, 'content')}
+                    >
+                      {text('previewDrafts')}
+                    </Button>
+                    <Button
+                      loading={busy && busyAction === 'verify'}
+                      disabled={busy || blocked || Boolean(mappingEdit)}
+                      onClick={() => void work(verifySchema, 'verify')}
+                    >
+                      {text('actions.reverify')}
+                    </Button>
+                  </Space>
+                </Space>
+              </section>
+            )}
+            <ImportSchemaDiagnostics value={session.diagnostics} />
             {!['COMPLETED', 'ABANDONED'].includes(state) && (
               <>
                 <Alert type="info" showIcon title={text('resolutionHelp')} />
@@ -460,96 +613,122 @@ export function VersionImportSessionPanel({
                     source={frozenSource}
                     targets={targets}
                     value={bindings}
+                    readOnly={verifiedMappingsReadOnly}
                     onChange={(value) => {
                       setBindings(value);
                       setTableChoices([]);
                       setDesignPlan(undefined);
                     }}
                   />
-                  <details>
-                    <summary>{i18n.t('actions.skip', { ns: 'pluginAppSettings' })}</summary>
-                    <p>{text('designSkipHelp')}</p>
-                    <Table
-                      size="small"
-                      pagination={{
-                        defaultPageSize: 8,
-                        showSizeChanger: true,
-                        pageSizeOptions: [8, 20, 50, 100],
+                  {verifiedMappingsReadOnly && (
+                    <Button
+                      disabled={
+                        busy ||
+                        blocked ||
+                        !((session.nextActions ?? []) as string[]).includes('replan')
+                      }
+                      onClick={() => {
+                        setMappingEdit({ bindings, tableChoices, designSkips });
+                        setDesignPlan(undefined);
+                        onInvalidatePlan?.();
                       }}
-                      rowKey={(row) => JSON.stringify(row.objectKey)}
-                      dataSource={versionRows(frozenSource.objects ?? []).filter((object) => {
-                        const key = versionRecord(object.objectKey);
-                        return (
-                          selectedVersionObjectTokens(frozenSource, frozenSelection).has(
-                            JSON.stringify([key.kind, key.portableKey]),
-                          ) &&
-                          !['application', 'file-node', 'directory'].includes(
-                            versionString(key.kind),
-                          ) &&
-                          !(key.kind === 'service' && object.serviceType === 'D')
-                        );
-                      })}
-                      columns={[
-                        {
-                          title: i18n.t('package.sourceObject', { ns: 'pluginAppSettings' }),
-                          render: (_, row) => {
-                            const key = versionRecord(row.objectKey),
-                              description = describeVersionSource(frozenSource, key);
-                            const table = versionRows(session.designs ?? []).find(
-                              (table) =>
-                                table.sourceTableId === versionRecord(row.sourceKey).tableId,
-                            );
-                            return `${description.kindName} · ${versionString(table?.tableName) || sourceTableNames[versionString(versionRecord(row.sourceKey).tableId)] || description.name}`;
-                          },
-                        },
-                        {
-                          title: i18n.t('actions.skip', { ns: 'pluginAppSettings' }),
-                          render: (_, row) => {
-                            const key = versionRecord(row.objectKey);
-                            return (
-                              <Checkbox
-                                aria-label={text('designSkipObject', {
-                                  name:
-                                    sourceTableNames[
-                                      versionString(versionRecord(row.sourceKey).tableId)
-                                    ] || describeVersionSource(frozenSource, key).name,
-                                })}
-                                checked={designSkips.some(
-                                  (value) =>
-                                    value.kind === key.kind &&
-                                    value.portableKey === key.portableKey,
-                                )}
-                                onChange={(event) => {
-                                  setDesignSkips((previous) =>
-                                    event.target.checked
-                                      ? [...previous, key]
-                                      : previous.filter(
-                                          (value) =>
-                                            value.kind !== key.kind ||
-                                            value.portableKey !== key.portableKey,
-                                        ),
-                                  );
-                                  setTableChoices([]);
-                                  setDesignPlan(undefined);
-                                }}
-                              />
-                            );
-                          },
-                        },
-                      ]}
-                    />
-                  </details>
-                  <Button
-                    type="primary"
-                    loading={busy}
-                    disabled={
-                      blocked ||
-                      Boolean(missingDatabaseMappings(frozenSource, targets, bindings).length)
-                    }
-                    onClick={() => void work(planDesigns)}
-                  >
-                    {text('previewDesigns')}
-                  </Button>
+                    >
+                      {text('editMappings')}
+                    </Button>
+                  )}
+                  {mappingEdit && (
+                    <Button
+                      disabled={busy || blocked}
+                      onClick={() => {
+                        setBindings(mappingEdit.bindings);
+                        setTableChoices(mappingEdit.tableChoices);
+                        setDesignSkips(mappingEdit.designSkips);
+                        setDesignPlan(undefined);
+                        setMappingEdit(undefined);
+                      }}
+                    >
+                      {text('cancelMappingEdit')}
+                    </Button>
+                  )}
+                  {!verifiedMappingsReadOnly && (
+                    <>
+                      <VersionImportDetails
+                        title={i18n.t('actions.skip', { ns: 'pluginAppSettings' })}
+                      >
+                        <p>{text('designSkipHelp')}</p>
+                        <Table
+                          size="small"
+                          pagination={{
+                            defaultPageSize: 8,
+                            showSizeChanger: true,
+                            pageSizeOptions: [8, 20, 50, 100],
+                          }}
+                          rowKey={(row) => JSON.stringify(row.objectKey)}
+                          dataSource={designSkipObjects}
+                          columns={[
+                            {
+                              title: i18n.t('package.sourceObject', { ns: 'pluginAppSettings' }),
+                              render: (_, row) => {
+                                const key = versionRecord(row.objectKey),
+                                  description = describeVersionSource(frozenSource, key);
+                                const table = versionRows(session.designs ?? []).find(
+                                  (table) =>
+                                    table.sourceTableId === versionRecord(row.sourceKey).tableId,
+                                );
+                                return `${description.kindName} · ${versionString(table?.tableName) || sourceTableNames[versionString(versionRecord(row.sourceKey).tableId)] || description.name}`;
+                              },
+                            },
+                            {
+                              title: i18n.t('actions.skip', { ns: 'pluginAppSettings' }),
+                              render: (_, row) => {
+                                const key = versionRecord(row.objectKey);
+                                return (
+                                  <Checkbox
+                                    aria-label={text('designSkipObject', {
+                                      name:
+                                        sourceTableNames[
+                                          versionString(versionRecord(row.sourceKey).tableId)
+                                        ] || describeVersionSource(frozenSource, key).name,
+                                    })}
+                                    checked={designSkips.some(
+                                      (value) =>
+                                        value.kind === key.kind &&
+                                        value.portableKey === key.portableKey,
+                                    )}
+                                    onChange={(event) => {
+                                      setDesignSkips((previous) =>
+                                        event.target.checked
+                                          ? [...previous, key]
+                                          : previous.filter(
+                                              (value) =>
+                                                value.kind !== key.kind ||
+                                                value.portableKey !== key.portableKey,
+                                            ),
+                                      );
+                                      setTableChoices([]);
+                                      setDesignPlan(undefined);
+                                    }}
+                                  />
+                                );
+                              },
+                            },
+                          ]}
+                        />
+                      </VersionImportDetails>
+                      <Button
+                        type={state === 'SOURCE_FROZEN' ? 'primary' : 'default'}
+                        loading={busy && busyAction === 'designs'}
+                        disabled={
+                          busy ||
+                          blocked ||
+                          Boolean(missingDatabaseMappings(frozenSource, targets, bindings).length)
+                        }
+                        onClick={() => void work(planDesigns, 'designs')}
+                      >
+                        {text('previewDesigns')}
+                      </Button>
+                    </>
+                  )}
                 </>
               )}
             {session.canTakeOver === true && (
@@ -602,28 +781,6 @@ export function VersionImportSessionPanel({
                   <Button disabled={busy}>{text('restoreSource')}</Button>
                 </Upload>
               )}
-            {frozenSource && state === 'WAITING_PUBLICATION' && (
-              <>
-                <Alert type="info" showIcon title={text('publishHelp')} />
-                <Button
-                  disabled={busy || blocked}
-                  onClick={() =>
-                    void work(async () => {
-                      setSession(
-                        versionRecord(
-                          await invoke(COMMANDS.verifyImportSchema, {
-                            sessionId,
-                            idempotencyKey: crypto.randomUUID(),
-                          }),
-                        ),
-                      );
-                    })
-                  }
-                >
-                  {text('verify')}
-                </Button>
-              </>
-            )}
             <PreparedSchemaDetails
               session={session}
               collapsed={
@@ -739,8 +896,7 @@ export function VersionImportSessionPanel({
               )}
               <ImportDesignDocuments value={session.designDocuments} />
             </PreparedSchemaDetails>
-            <ImportSchemaDiagnostics value={session.diagnostics} />
-            {frozenSource && state === 'METADATA_VERIFIED' && (
+            {frozenSource && state === 'METADATA_VERIFIED' && !mappingEdit && (
               <>
                 <p>{text('automaticBindingHelp')}</p>
                 <VersionImportDetails title={text('manualBindingDetails')}>
@@ -762,14 +918,6 @@ export function VersionImportSessionPanel({
                     selection={frozenSelection}
                   />
                 </VersionImportDetails>
-                <Button
-                  type="primary"
-                  loading={busy}
-                  disabled={blocked}
-                  onClick={() => void work(prepareImport)}
-                >
-                  {text('previewDrafts')}
-                </Button>
               </>
             )}
             {state === 'COMPLETED' && (
@@ -809,6 +957,7 @@ export function VersionImportSessionPanel({
       </Space>
       <Modal
         open={confirmAbandon}
+        mask={{ closable: false }}
         title={text('abandon')}
         okText={text('confirmAbandon')}
         cancelText={text('keepSession')}
@@ -834,6 +983,7 @@ export function VersionImportSessionPanel({
       </Modal>
       <Modal
         open={Boolean(publishReview)}
+        mask={{ closable: false }}
         title={text('reviewPublication')}
         onCancel={() => setPublishReview(undefined)}
         footer={null}
@@ -879,6 +1029,7 @@ export function VersionImportSessionPanel({
       </Modal>
       <Modal
         open={Boolean(designPlan)}
+        mask={{ closable: false }}
         title={text('designPreview')}
         width={1180}
         style={{ maxWidth: 'calc(100vw - 32px)', top: 24 }}
@@ -894,6 +1045,7 @@ export function VersionImportSessionPanel({
             setDesignPlan(undefined);
             await onOperation(result);
             await read(sessionId);
+            if (result.state === 'SUCCEEDED') setMappingEdit(undefined);
           })
         }
       >

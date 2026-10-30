@@ -7,7 +7,7 @@ export function VersionImportDetails({
   children,
   onExpand,
 }: {
-  title: string;
+  title: ReactNode;
   children: ReactNode;
   onExpand?: (() => void) | undefined;
 }) {

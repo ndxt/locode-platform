@@ -401,7 +401,10 @@
       "checkDependency": "Resolve this object’s referenced target binding, then run preflight again. This may follow a related binding that has not passed verification.",
       "checkConversion": "Check native identity, owning module, and reference bindings. Resolve related binding diagnostics and run preflight again; preserve advanced diagnostics if conversion still fails.",
       "flowVersion": "Import may continue with the original workflow version preserved. Check the required version before execution; an omitted version uses the latest version."
-    }
+    },
+    "station": "Station: {{code}}",
+    "rank": "Rank: {{code}}",
+    "locations": "Reference locations ({{count}})"
   },
   "bindings": {
     "databaseMappings": "Database mappings",
@@ -427,7 +430,8 @@
     "nativeKeyHelp": "Enter the target object native key. Server preflight checks the object, permissions, and references.",
     "nativeKeyLabel": "{{name}} target {{field}}",
     "nativeKeyPlaceholder": "Target {{field}}",
-    "serverVerifiedTarget": "Target object verified by the server"
+    "serverVerifiedTarget": "Target object verified by the server",
+    "verifiedDatabaseMappingHelp": "These verified database mappings are read-only. Use “Adjust database mappings” to make changes, then preview, confirm and verify them."
   },
   "selection": {
     "objectsAndSettings": "Objects and related configuration",
@@ -605,7 +609,15 @@
     "freeze": "Freeze selection and start session",
     "databaseCount": "Source application has {{count}} databases",
     "previewDesigns": "Preview database mappings and designs",
-    "publishHelp": "Table designs are prepared. Review the complete structures and publish SQL normally in the database designer. Matching existing physical structures need no repeated DDL; verify before importing dependent content.",
+    "publishHelp": "Table designs are prepared. After publishing the tables, click Verify physical tables and metadata. Once verified, preview and confirm the draft import. Done in the table publication dialog only finishes table publication, not the module import.",
+    "nextStep": "Next step",
+    "verificationBlocked": "Table verification did not pass. Resolve the remaining {{count}} issues.",
+    "verificationBlockedHelp": "The affected tables and reasons are listed below. Resolve them and verify again before previewing the draft import. Verification does not repeat table publication or import content automatically.",
+    "verifiedHelp": "Table verification passed. Click Preview draft import, then review and confirm before pages, APIs, workflows and other content are written.",
+    "adaptedTables": "Preserved target table adaptations: {{count}} tables",
+    "adaptedTablesHelp": "Keep designs adapted for the target database. Differences from the source are reported without blocking import. Continuing still requires verification of the current target designs, physical tables and metadata.",
+    "adaptationDetails": "View source and target design differences",
+    "adaptationDifference": "{{field}}: source {{source}}; target {{target}}",
     "verify": "Verify physical tables and metadata",
     "table": "Table",
     "database": "Target database",
@@ -626,7 +638,7 @@
     "action": "Action",
     "states": {
       "SOURCE_FROZEN": "Source frozen",
-      "WAITING_PUBLICATION": "Awaiting publication",
+      "WAITING_PUBLICATION": "Awaiting table publication",
       "METADATA_VERIFIED": "Metadata verified",
       "DEPENDENTS_PREVIEWED": "Dependents previewed",
       "DEPENDENTS_APPLIED": "Dependents imported",
@@ -723,6 +735,34 @@
       "runtime": "Runtime behavior",
       "comparisonCapability": "Not covered by the current structural comparison",
       "fieldType": "Field type not fully verified"
-    }
+    },
+    "editMappings": "Adjust database mappings",
+    "cancelMappingEdit": "Cancel and keep original mappings",
+    "mappingEditingHelp": "Database mappings are being edited and are not verified. Preview and confirm table designs, then verify physical tables and metadata. Cancel to retain the original verified mappings. Published tables are not undone."
+  },
+  "importRoles": {
+    "title": "Source roles ({{count}} groups)",
+    "help": "Roles without conflicts use the established rules without individual confirmation. For missing definitions, choose or create a named target role, or skip only its grants. Pages, APIs and workflows are not skipped.",
+    "source": "Source role",
+    "target": "Target role",
+    "grants": "Grant handling",
+    "missingDefinition": "The package has no role definition. Enter a name to create a role.",
+    "grantDetails": "Grant details ({{count}})",
+    "chooseTarget": "Choose a target role for {{role}}",
+    "create": "Create target role",
+    "createAndBind": "Create and bind",
+    "cancel": "Cancel",
+    "name": "Role name (required)",
+    "createHelp": "Create a project role for source role {{role}} with a generated ID. No users are assigned automatically.",
+    "skipGrants": "Skip {{count}} grants for role {{role}}",
+    "skipHelp": "Skip grants by source role. Role definitions and other dependent objects retain their own rules. Preview again after changing the selection.",
+    "missingCreatedCode": "The role was created without a returned ID. Refresh the candidates and select it; do not create it again.",
+    "adjustBindings": "Return to role mapping",
+    "summary": "{{missing}} groups lack a role definition; {{automatic}} groups use the default rules, subject to preview.",
+    "automaticRoles": "Roles using default rules ({{count}} groups; expand to adjust)"
+  },
+  "importCatalogs": {
+    "summary": "Catalogues: {{created}} new, {{updated}} updated, {{retained}} reused, {{skipped}} skipped.",
+    "builtinRule": "The five built-in catalogues (DT / PR / RT / ST / RL) preserve target configuration and target-only entries. Missing entries are added; source values replace entries with the same code. Counts refer to catalogues."
   }
 }

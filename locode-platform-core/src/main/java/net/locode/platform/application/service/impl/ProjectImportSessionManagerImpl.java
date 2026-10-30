@@ -302,6 +302,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         session.getContextJson().put("preparedBindings", prepared); session.getContextJson().put("verification", new JSONArray()); session.getContextJson().put("relationVerification", new JSONArray());
         session.getContextJson().put("verificationKeys", new JSONObject());
         session.getContextJson().put("designDocuments", plan.get("documents")); session.getContextJson().put("diagnostics", new JSONArray());
+        session.getPlanJson().remove("import");
         session.setSessionState(plan.getJSONArray("tables").isEmpty() ? "METADATA_VERIFIED" : "WAITING_PUBLICATION");
         advance(session, revision);
         return JSONObject.of("sessionId", session.getSessionId(), "designCount", writtenDrafts.size(), "writtenDocuments", plan.getJSONArray("documents").size(),
@@ -319,25 +320,35 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             JSONObject row = (JSONObject) item; String serviceId = row.getString("targetServiceId"); database(app, serviceId, user);
             String sourceId = row.getString("sourceTableId"); TableStruct intended = row.getJSONObject("draft").toJavaObject(TableStruct.class);
             TableStruct current = drafts.getObjectById(row.getString("targetDraftId"));
-            if (current == null || !serviceId.equals(current.getServiceId()) || !intended.getDraftFingerprint().equals(current.getDraftFingerprint())) { tableDiagnostic(diagnostics, "draft_changed", row, null); continue; }
+            // Publication may follow deliberate target-dialect edits. Keep the source frozen, but
+            // verify the current target design rather than overwriting those edits with the source.
+            if (current == null || !Objects.equals(row.getString("targetDraftId"), current.getTableId())
+                    || !serviceId.equals(current.getServiceId())
+                    || !TableStructureState.key(intended.getTableName()).equals(TableStructureState.key(current.getTableName()))) {
+                tableDiagnostic(diagnostics, "draft_changed", row, null); continue;
+            }
             DataService service = services.getObjectById(serviceId); DBType type = service.getDBType();
-            MetaTable actual = metadata.getMetaTableWithReferences(serviceId, intended.getTableName()); JSONObject physical;
+            MetaTable actual = metadata.getMetaTableWithReferences(serviceId, current.getTableName()); JSONObject physical;
             try {
-                if (metadata.getRealTableDetails(serviceId, intended.getTableName()) == null) { tableDiagnostic(diagnostics, "physical_missing", row, null); continue; }
-                physical = metadata.verifyRealTable(serviceId, intended.getTableName());
+                if (metadata.getRealTableDetails(serviceId, current.getTableName()) == null) { tableDiagnostic(diagnostics, "physical_missing", row, null); continue; }
+                physical = metadata.verifyRealTable(serviceId, current.getTableName());
             } catch (RuntimeException unavailable) { tableDiagnostic(diagnostics, "physical_unavailable", row, null); continue; }
             if (actual == null) { tableDiagnostic(diagnostics, "metadata_missing", row, null); continue; }
             JSONArray unverified;
             try {
-                unverified = verifyTable(intended, actual, physical, type);
+                unverified = verifyTable(current, actual, physical, type);
             } catch (ObjectException mismatch) {
                 JSONObject detail = mismatch.getObjectData() instanceof JSONObject object ? object : null;
                 if (detail == null || !detail.getBooleanValue("unsupported")) { tableDiagnostic(diagnostics, "metadata_stale", row, detail); continue; }
                 unverified = JSONArray.of("comparison-capability");
             } catch (UnsupportedOperationException | IllegalArgumentException unsupported) { unverified = JSONArray.of("comparison-capability"); }
             if (!unverified.isEmpty()) tableWarning(diagnostics, "unsupported_structure", row, JSONObject.of("unverified", unverified));
-            evidence.add(JSONObject.of("sourceTableId", sourceId, "targetServiceId", serviceId, "targetDraftId", intended.getTableId(),
-                    "draftFingerprint", intended.getDraftFingerprint(),
+            JSONArray adaptations = sourceDifferences(intended, current, type);
+            JSONObject adaptation = JSONObject.of("sourceDifferences", adaptations, "sourceDifferenceCount", adaptations.size());
+            if (!adaptations.isEmpty()) tableWarning(diagnostics, "draft_adapted", row, adaptation);
+            evidence.add(JSONObject.of("sourceTableId", sourceId, "targetServiceId", serviceId, "targetDraftId", current.getTableId(),
+                    "draftFingerprint", current.getDraftFingerprint(), "sourceDraftFingerprint", intended.getDraftFingerprint(),
+                    "sourceDifferences", adaptations, "sourceDifferenceCount", adaptations.size(),
                     "chosenSourceTableId", row.getString("chosenSourceTableId"), "targetMetadataTableId", actual.getTableId(),
                     "verificationStatus", unverified.isEmpty() ? "VERIFIED" : "PARTIALLY_VERIFIED", "unverified", unverified,
                     "metadataDigest", metadataDigest(actual), "physicalDigest", digest(physical), "verifiedAt", new Date()));
@@ -355,8 +366,9 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     private JSONArray preparedBindings(ApplicationImportSession session) {
         JSONArray result = new JSONArray(); JSONArray files = session.getContextJson().getJSONArray("preparedBindings");
         if (files != null) for (Object value : files) result.add(copy((JSONObject) value));
-        JSONArray verification = session.getContextJson().getJSONArray("verification"); if (verification == null) return result;
         ApplicationInfo app = applications.getObjectById(session.getApplicationId());
+        acceptPreparedDocumentEdits(session, app, result);
+        JSONArray verification = session.getContextJson().getJSONArray("verification"); if (verification == null) return result;
         for (Object value : verification) { JSONObject row = (JSONObject) value;
             TypedKey source = TypedKey.of("table", JSONObject.of("tableId", row.getString("sourceTableId"))), target = TypedKey.of("table", JSONObject.of("tableId", row.getString("targetMetadataTableId")));
             var actual = nativeTargets.loadNativeTargets(app, List.of(target)).get(target);
@@ -367,6 +379,47 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                     "unverified", row.getJSONArray("unverified") != null && !row.getJSONArray("unverified").isEmpty()));
         }
         return result;
+    }
+
+    /** Normal ER editing/publication may update the prepared file; freeze its current body for reuse, never rewrite it. */
+    private void acceptPreparedDocumentEdits(ApplicationImportSession session, ApplicationInfo app, JSONArray bindings) {
+        JSONArray documents = session.getContextJson().getJSONArray("designDocuments");
+        if (documents == null || documents.isEmpty()) return;
+        Map<TypedKey, JSONObject> registered = new LinkedHashMap<>();
+        for (Object value : documents) {
+            JSONObject row = (JSONObject) value;
+            if (row.getString("sourceDocId") != null) registered.put(TypedKey.of("document", JSONObject.of("docId", row.getString("sourceDocId"))), row);
+            if (row.getString("sourceNodeId") != null) registered.put(TypedKey.of("file-node", JSONObject.of("id", row.getString("sourceNodeId"))), row);
+        }
+        List<TypedKey> keys = bindings.stream().map(value -> (JSONObject) value)
+                .filter(row -> registered.containsKey(preparedKey(row.getJSONObject("source"))))
+                .map(row -> preparedKey(row.getJSONObject("target"))).distinct().toList();
+        if (keys.isEmpty()) return;
+        var actual = nativeTargets.loadNativeTargets(app, keys);
+        for (Object value : bindings) {
+            JSONObject binding = (JSONObject) value; TypedKey source = preparedKey(binding.getJSONObject("source"));
+            JSONObject registeredDocument = registered.get(source); if (registeredDocument == null) continue;
+            TypedKey target = preparedKey(binding.getJSONObject("target"));
+            var proof = actual.get(target);
+            if (proof == null || !target.equals(proof.key()) || !proof.authorized() || !proof.keyCapacityVerified()
+                    || !proof.existing() || proof.deleted() || !"W".equals(proof.allowedAccess())
+                    || proof.contentDigest() == null || proof.definitions().size() != 1 || binding.getBooleanValue("finalize")) throw error("prepared_document_changed");
+            JSONObject body = proof.definitions().get(0).body();
+            boolean document = "document".equals(source.kind());
+            String idField = document ? "docId" : "id", expectedId = registeredDocument.getString(document ? "docId" : "nodeId");
+            if (!source.kind().equals(target.kind()) || !Objects.equals(expectedId, target.key().getString(idField))
+                    || !Objects.equals(expectedId, body.getString(idField))
+                    || !ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(body.getString("docType"))
+                    || (document ? !Objects.equals(app.getApplicationId(), body.getString("applicationId"))
+                        || !Objects.equals(registeredDocument.getString("moduleId"), body.getString("moduleId"))
+                        : !"file".equals(body.getString("type")) || !Objects.equals(registeredDocument.getString("docId"), body.getString("remoteId"))))
+                throw error("prepared_document_changed");
+            binding.put("targetDigest", proof.contentDigest());
+        }
+    }
+
+    private static TypedKey preparedKey(JSONObject value) {
+        return TypedKey.of(value.getString("kind"), value.getJSONObject("key"));
     }
 
     @Override public JSONObject importPlan(String appId, String id, JSONObject command, UserInfo user) throws Exception {
@@ -383,7 +436,11 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         }
         JSONArray proofs = session.getContextJson().getJSONArray("verification"); if (proofs == null) proofs = new JSONArray();
         for (Object item : proofs) {
-            JSONObject row = (JSONObject) item; MetaTable actual = metadata.getMetaTableWithReferences(row.getString("targetMetadataTableId"));
+            JSONObject row = (JSONObject) item;
+            TableStruct draft = drafts.getObjectById(row.getString("targetDraftId"));
+            if (draft == null || !Objects.equals(row.getString("targetServiceId"), draft.getServiceId())
+                    || !Objects.equals(row.getString("draftFingerprint"), draft.getDraftFingerprint())) throw error("metadata_changed");
+            MetaTable actual = metadata.getMetaTableWithReferences(row.getString("targetMetadataTableId"));
             if (actual == null || !row.getString("targetServiceId").equals(actual.getServiceId()) || !row.getString("metadataDigest").equals(metadataDigest(actual))) throw error("metadata_changed");
             bind(bindings, "table", JSONObject.of("tableId", row.getString("sourceTableId")), JSONObject.of("tableId", actual.getTableId()));
         }
@@ -783,6 +840,28 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     }
     private static void requireStructure(String layer, JSONObject expected, JSONObject actual) {
         if (expected.equals(actual)) return;
+        throw verificationMismatch(layer, structureDifferences(expected, actual), false);
+    }
+
+    /** Source adaptation is an explanation, never a replacement for target physical verification. */
+    static JSONArray sourceDifferences(TableStruct source, TableStruct target, DBType type) {
+        if (Objects.equals(source.getDraftFingerprint(), target.getDraftFingerprint())) return new JSONArray();
+        try {
+            MetaTable sourceTable = source.toTableInfo(type), targetTable = target.toTableInfo(type);
+            JSONObject expected = comparableMetadata(sourceTable, type), actual = comparableMetadata(targetTable, type);
+            expected.put("indexes", TableStructureState.canonical(sourceTable, TableStructureState.draftSupplement(source), type, false).get("indexes"));
+            actual.put("indexes", TableStructureState.canonical(targetTable, TableStructureState.draftSupplement(target), type, false).get("indexes"));
+            expected.put("viewSql", TableStructureState.viewSql(source.extraViewSql()));
+            actual.put("viewSql", TableStructureState.viewSql(target.extraViewSql()));
+            return expected.equals(actual) ? new JSONArray() : structureDifferences(expected, actual);
+        } catch (ObjectException | UnsupportedOperationException | IllegalArgumentException unsupportedSource) {
+            // An unsupported source type may itself be what the developer repaired. Retain the
+            // original source identity without converting it into a target-verification failure.
+            return JSONArray.of(JSONObject.of("field", "definitionFingerprint", "expected", source.getDraftFingerprint(), "actual", target.getDraftFingerprint()));
+        }
+    }
+
+    private static JSONArray structureDifferences(JSONObject expected, JSONObject actual) {
         JSONArray differences = new JSONArray(); Set<String> fields = new TreeSet<>(expected.keySet()); fields.addAll(actual.keySet()); fields.remove("columns");
         for (String field : fields) if (!Objects.equals(expected.get(field), actual.get(field)))
             differences.add(JSONObject.of("field", field, "expected", expected.get(field), "actual", actual.get(field)));
@@ -796,7 +875,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         }
         // The named diff explains the existing strict equality; it must not hide duplicate/order differences.
         if (differences.isEmpty()) differences.add(JSONObject.of("field", "columns", "expected", expected.get("columns"), "actual", actual.get("columns")));
-        throw verificationMismatch(layer, differences, false);
+        return differences;
     }
     private static Map<String, JSONObject> comparisonColumns(JSONObject structure) {
         Map<String, JSONObject> result = new TreeMap<>();
@@ -807,7 +886,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     private static void tableDiagnostic(JSONArray diagnostics, String code, JSONObject table, JSONObject detail) {
         diagnostic(diagnostics, code, table.getString("sourceTableId")); JSONObject diagnostic = diagnostics.getJSONObject(diagnostics.size() - 1);
         diagnostic.put("tableName", table.getString("tableName")); diagnostic.put("targetServiceId", table.getString("targetServiceId")); diagnostic.put("targetDraftId", table.getString("targetDraftId"));
-        if (detail != null) for (String field : List.of("layer", "differences", "differenceCount")) if (detail.containsKey(field)) diagnostic.put(field, detail.get(field));
+        if (detail != null) for (String field : List.of("layer", "differences", "differenceCount", "sourceDifferences", "sourceDifferenceCount")) if (detail.containsKey(field)) diagnostic.put(field, detail.get(field));
     }
 
     private JSONArray verifyRelations(ApplicationImportSession session, JSONArray evidence, JSONArray diagnostics, UserInfo user) throws Exception {
@@ -1012,6 +1091,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             case "metadata_stale" -> List.of("review-design", "publish-table", "sync-metadata", "reverify", "abandon");
             case "physical_unavailable" -> List.of("check-database-connection", "reverify", "abandon");
             case "unsupported_structure" -> List.of("review-unverified", "continue", "reverify", "abandon");
+            case "draft_adapted" -> List.of("continue");
             case "table_source_selection_required" -> List.of("choose-table-source", "replan", "abandon");
             case "draft_changed", "draft_conflict" -> List.of("review-design", "abandon", "create-session");
             case "relation_not_ready" -> List.of("publish-relation", "reverify", "abandon");

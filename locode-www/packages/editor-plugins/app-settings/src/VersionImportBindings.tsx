@@ -11,6 +11,7 @@ import {
   type VersionSelection,
 } from './version-commands';
 import { selectedVersionObjectTokens } from './VersionSelection';
+import { VersionImportDetails } from './VersionImportDetails';
 const NATIVE_KEYS: Record<string, string[]> = {
   module: ['moduleId'],
   page: ['pageId'],
@@ -115,19 +116,29 @@ function BindingReferences({ references }: { references: VersionRecord[] }) {
   if (!references.length) return null;
   const requiredCount = references.filter((reference) => reference.required === true).length;
   return (
-    <details style={{ maxWidth: '100%' }}>
-      <summary style={{ cursor: 'pointer' }}>
-        {i18n.t('bindings.referenceLocations', {
-          ns: 'pluginAppSettings',
-          count: references.length,
-        })}
-        <span style={{ marginInlineStart: 8, color: 'var(--ant-color-text-secondary)' }}>
-          {i18n.t('bindings.requiredReferenceCount', {
+    <VersionImportDetails
+      title={
+        <>
+          {i18n.t('bindings.referenceLocations', {
             ns: 'pluginAppSettings',
-            count: requiredCount,
+            count: references.length,
           })}
-        </span>
-      </summary>
+          <span style={{ marginInlineStart: 8, color: 'var(--ant-color-text-secondary)' }}>
+            {i18n.t('bindings.requiredReferenceCount', {
+              ns: 'pluginAppSettings',
+              count: requiredCount,
+            })}
+          </span>
+        </>
+      }
+    >
+      <BindingReferenceList references={references} />
+    </VersionImportDetails>
+  );
+}
+function BindingReferenceList({ references }: { references: VersionRecord[] }) {
+  return (
+    <>
       {references.map((reference, index) => (
         <div key={index} style={{ overflowWrap: 'anywhere', marginTop: 4 }}>
           {versionString(reference.referencePath)}
@@ -136,7 +147,7 @@ function BindingReferences({ references }: { references: VersionRecord[] }) {
             : i18n.t('bindings.optional', { ns: 'pluginAppSettings' })}
         </div>
       ))}
-    </details>
+    </>
   );
 }
 function bindingNativeKeys(row: BindingSource): string[] {
@@ -394,11 +405,13 @@ export function VersionDatabaseMappings({
   targets,
   value,
   onChange,
+  readOnly = false,
 }: {
   source: VersionRecord;
   targets: VersionRecord | undefined;
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
+  readOnly?: boolean;
 }) {
   useCurrentLocale();
   const databases = importBindingSources(source).filter(
@@ -414,7 +427,10 @@ export function VersionDatabaseMappings({
         {i18n.t('bindings.databaseMappings', { ns: 'pluginAppSettings' })} ({databases.length})
       </strong>
       <p className="version-help">
-        {i18n.t('bindings.databaseMappingHelp', { ns: 'pluginAppSettings' })}
+        {i18n.t(
+          readOnly ? 'bindings.verifiedDatabaseMappingHelp' : 'bindings.databaseMappingHelp',
+          { ns: 'pluginAppSettings' },
+        )}
       </p>
       <Table
         size="small"
@@ -438,35 +454,47 @@ export function VersionDatabaseMappings({
             get title() {
               return i18n.t('bindings.targetDatabase', { ns: 'pluginAppSettings' });
             },
-            render: (_, row) => (
-              <Select
-                allowClear
-                showSearch
-                optionFilterProp="label"
-                aria-label={i18n.t('bindings.databaseTargetLabel', {
-                  ns: 'pluginAppSettings',
-                  name: row.name,
-                })}
-                style={{ minWidth: 250 }}
-                placeholder={i18n.t('bindings.selectAssociatedDatabase', {
-                  ns: 'pluginAppSettings',
-                })}
-                notFoundContent={i18n.t('bindings.noAssociatedDatabases', {
-                  ns: 'pluginAppSettings',
-                })}
-                value={value[row.token]?.target.serviceId}
-                options={options.map((target) => {
-                  const id = versionString(versionRecord(target.key).serviceId);
-                  return { value: id, label: `${versionString(target.name)} (${id})` };
-                })}
-                onChange={(id) => {
-                  const next = { ...value };
-                  if (id) next[row.token] = { target: { serviceId: id } };
-                  else delete next[row.token];
-                  onChange(next);
-                }}
-              />
-            ),
+            render: (_, row) =>
+              readOnly ? (
+                <span>
+                  {(() => {
+                    const id = value[row.token]?.target.serviceId;
+                    const target = options.find((item) => versionRecord(item.key).serviceId === id);
+                    return target
+                      ? `${versionString(target.name)} (${id})`
+                      : id ||
+                          i18n.t('bindings.selectAssociatedDatabase', { ns: 'pluginAppSettings' });
+                  })()}
+                </span>
+              ) : (
+                <Select
+                  allowClear
+                  showSearch
+                  optionFilterProp="label"
+                  aria-label={i18n.t('bindings.databaseTargetLabel', {
+                    ns: 'pluginAppSettings',
+                    name: row.name,
+                  })}
+                  style={{ minWidth: 250 }}
+                  placeholder={i18n.t('bindings.selectAssociatedDatabase', {
+                    ns: 'pluginAppSettings',
+                  })}
+                  notFoundContent={i18n.t('bindings.noAssociatedDatabases', {
+                    ns: 'pluginAppSettings',
+                  })}
+                  value={value[row.token]?.target.serviceId}
+                  options={options.map((target) => {
+                    const id = versionString(versionRecord(target.key).serviceId);
+                    return { value: id, label: `${versionString(target.name)} (${id})` };
+                  })}
+                  onChange={(id) => {
+                    const next = { ...value };
+                    if (id) next[row.token] = { target: { serviceId: id } };
+                    else delete next[row.token];
+                    onChange(next);
+                  }}
+                />
+              ),
           },
         ]}
       />

@@ -9,6 +9,35 @@ const text = (key: string, params?: Record<string, unknown>) =>
   i18n.t(`importSession.${key}`, { ns: 'pluginAppSettings', ...params });
 const wrapping: React.CSSProperties = { overflowWrap: 'anywhere', whiteSpace: 'normal' };
 
+/** Counts describe catalogue actions, not unproven counts of merged dictionary entries. */
+export function ImportCatalogSummary({ actions }: { actions: unknown }) {
+  useCurrentLocale();
+  const catalogs = React.useMemo(
+    () =>
+      versionRows(actions ?? []).filter(
+        (row) => versionRecord(row.sourceKey ?? {}).kind === 'catalog',
+      ),
+    [actions],
+  );
+  if (!catalogs.length) return null;
+  return (
+    <Alert
+      type="info"
+      showIcon
+      title={i18n.t('importCatalogs.summary', {
+        ns: 'pluginAppSettings',
+        created: catalogs.filter((row) => row.decision === 'CREATE').length,
+        updated: catalogs.filter((row) => row.decision === 'UPDATE').length,
+        retained: catalogs.filter((row) =>
+          ['KEEP_TARGET', 'REUSE'].includes(versionString(row.decision)),
+        ).length,
+        skipped: catalogs.filter((row) => row.decision === 'SKIP').length,
+      })}
+      description={i18n.t('importCatalogs.builtinRule', { ns: 'pluginAppSettings' })}
+    />
+  );
+}
+
 export const tableDraftAction = (row: VersionRecord) =>
   text(row.expectedDraftFingerprint == null ? 'createTableDraft' : 'replaceTableDraft');
 
@@ -230,7 +259,12 @@ export function ImportSchemaDiagnostics({ value }: { value: unknown }) {
   useCurrentLocale();
   const groups = new Map<VerificationCategory, VerificationGroup>();
   const individual: VersionRecord[] = [];
+  const adapted: VersionRecord[] = [];
   for (const row of versionRows(value ?? [])) {
+    if (row.code === 'import.session.draft_adapted' && row.severity !== 'ERROR') {
+      adapted.push(row);
+      continue;
+    }
     const items = importVerificationItems(row.unverified);
     if (row.severity === 'ERROR' || !items.length || versionRows(row.differences ?? []).length) {
       individual.push(row);
@@ -242,7 +276,7 @@ export function ImportSchemaDiagnostics({ value }: { value: unknown }) {
       groups.set(category, group);
     }
   }
-  if (!groups.size && !individual.length) return null;
+  if (!groups.size && !individual.length && !adapted.length) return null;
   return (
     <section aria-label={text('schemaDiagnostics')}>
       <Space orientation="vertical" style={{ width: '100%' }}>
@@ -255,6 +289,48 @@ export function ImportSchemaDiagnostics({ value }: { value: unknown }) {
             description={<DiagnosticDetail row={row} />}
           />
         ))}
+        {adapted.length > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title={text('adaptedTables', { count: adapted.length })}
+            description={
+              <>
+                <p>{text('adaptedTablesHelp')}</p>
+                <VersionImportDetails title={text('adaptationDetails')}>
+                  <Space orientation="vertical" style={{ width: '100%', ...wrapping }}>
+                    {adapted.map((row, index) => (
+                      <div key={index}>
+                        <strong>
+                          {[row.tableName, row.targetServiceId].filter(Boolean).join(' · ')}
+                        </strong>
+                        {versionRows(row.sourceDifferences ?? []).map(
+                          (difference, differenceIndex) => (
+                            <div key={differenceIndex}>
+                              {text('adaptationDifference', {
+                                field: [difference.columnName, difference.field]
+                                  .filter(Boolean)
+                                  .join('.'),
+                                source:
+                                  difference.expected === undefined
+                                    ? text('missingValue')
+                                    : JSON.stringify(difference.expected),
+                                target:
+                                  difference.actual === undefined
+                                    ? text('missingValue')
+                                    : JSON.stringify(difference.actual),
+                              })}
+                            </div>
+                          ),
+                        )}
+                      </div>
+                    ))}
+                  </Space>
+                </VersionImportDetails>
+              </>
+            }
+          />
+        )}
         {[...groups.values()].map(({ category, rows }) => {
           const scopeOnly = category === 'physicalExtras' || category === 'runtime';
           const tables = new Set(

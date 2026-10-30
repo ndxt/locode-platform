@@ -130,11 +130,17 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
         List<ProjectArchiveIO.DecodedDefinition> decoded = ProjectArchiveIO.decodeDefinitions(archive);
         JSONArray nodes = ProjectArchiveIO.workspaceNodes(archive);
         Map<String, JSONObject> serviceMetadata = new LinkedHashMap<>();
+        Map<String, String> roleNames = new LinkedHashMap<>();
         for (ProjectArchiveIO.DecodedDefinition definition : decoded) {
             if ("service".equals(definition.objectKey().getString("kind"))) {
                 JSONObject body = definition.body();
                 serviceMetadata.put(definition.sourceKey().getString("serviceId"),
                         JSONObject.of("serviceName", body.getString("serviceName"), "serviceType", body.getString("serviceType")));
+            } else if ("role".equals(definition.objectKey().getString("kind"))
+                    && definition.sourceKey().keySet().equals(Set.of("roleCode"))
+                    && !definition.body().containsKey("optApiId")
+                    && definition.body().get("roleName") instanceof String name && !name.isBlank()) {
+                roleNames.put(definition.sourceKey().getString("roleCode"), name);
             }
         }
         // Display safe database identity from the frozen package, never connection properties.
@@ -143,6 +149,10 @@ public class ProjectExchangeManagerImpl implements ProjectExchangeManager {
             if ("service".equals(object.getJSONObject("objectKey").getString("kind"))) {
                 JSONObject metadata = serviceMetadata.get(object.getJSONObject("sourceKey").getString("serviceId"));
                 if (metadata != null) object.putAll(metadata);
+            } else if ("role".equals(object.getJSONObject("objectKey").getString("kind"))
+                    && object.getJSONObject("sourceKey").keySet().equals(Set.of("roleCode"))) {
+                String name = roleNames.get(object.getJSONObject("sourceKey").getString("roleCode"));
+                if (name != null) object.put("roleName", name);
             }
         }
         JSONArray databases = ProjectArchiveDatabases.read(archive);

@@ -382,6 +382,144 @@ class ProjectImportBindingVerifierH2Test {
     }
 
     @Test
+    void aSelectedCompleteTenantDictionaryCanBeCreatedOnlyWithActualWritePermission() {
+        ProjectImportDefinition source = catalogSource("new-catalog", "D");
+        Binding fresh = catalogBinding("new-catalog", "new-catalog", "NEW", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            BindingProof proof = catalogProofs(List.of(source), List.of(fresh), false).get(fresh.source());
+            Assertions.assertTrue(proof.authorized()); Assertions.assertTrue(proof.compatible());
+            Assertions.assertTrue(proof.keyCapacityVerified()); Assertions.assertFalse(proof.existing());
+            Assertions.assertNull(proof.contentDigest()); Assertions.assertEquals("W", proof.allowedAccess());
+            authorization.verify(() -> SecurityMetadata.assertResourceAdmin("tenant", "importer"));
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_DATA_CATALOG", Integer.class), "Proof must not create a dictionary");
+
+            authorization.when(() -> SecurityMetadata.assertResourceAdmin("tenant", "importer"))
+                    .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "denied"));
+            BindingProof denied = catalogProofs(List.of(source), List.of(fresh), false).get(fresh.source());
+            Assertions.assertFalse(denied.authorized()); Assertions.assertEquals("R", denied.allowedAccess());
+        }
+    }
+
+    @Test
+    void runtimeOnlyOrIncompleteDictionaryReferencesCannotCreateResources() {
+        Binding fresh = catalogBinding("runtime-catalog", "runtime-catalog", "NEW", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertNull(catalogProofs(List.of(), List.of(fresh), false).get(fresh.source()), "No packaged definition is not permission to create an empty dictionary");
+            ProjectImportDefinition incomplete = catalogSource("runtime-catalog", "D");
+            JSONObject incompleteBody = incomplete.body(); incompleteBody.remove("dataDictionaries");
+            incomplete = ProjectImportDefinition.of("catalog", incomplete.sourceKey().key(), "CURRENT", null, "TENANT", null, incompleteBody);
+            Assertions.assertNull(catalogProofs(List.of(incomplete), List.of(fresh), false).get(fresh.source()));
+            Assertions.assertNull(catalogProofs(List.of(catalogSource("runtime-catalog", "F")), List.of(fresh), false).get(fresh.source()));
+            Binding readOnly = catalogBinding("runtime-catalog", "runtime-catalog", "RESOURCE", "R");
+            Assertions.assertNull(catalogProofs(List.of(catalogSource("runtime-catalog", "D")), List.of(readOnly), false).get(readOnly.source()));
+            Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_DATA_CATALOG", Integer.class));
+        }
+    }
+
+    @Test
+    void newDictionaryProofKeepsNativeKeyCapacityAndCaseCollisionChecks() {
+        jdbc.execute("alter table F_DATA_CATALOG alter column CATALOG_CODE varchar_ignorecase(64)");
+        jdbc.update("insert into F_DATA_CATALOG (CATALOG_CODE,TOP_UNIT,CATALOG_TYPE,CATALOG_STYLE) values ('CaseCode','tenant','L','D')");
+        Binding collision = catalogBinding("source-case", "casecode", "NEW", "W");
+        Binding longKey = catalogBinding("source-long", "x".repeat(65), "NEW", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            Map<TypedKey, BindingProof> proofs = catalogProofs(List.of(catalogSource("source-case", "D"), catalogSource("source-long", "D")), List.of(collision, longKey), false);
+            Assertions.assertNull(proofs.get(collision.source()), "A differently cased native match is an occupied key, not a missing dictionary");
+            Assertions.assertNull(proofs.get(longKey.source()), "A key exceeding actual column capacity cannot be created");
+            Binding first = catalogBinding("source-first", "new-case", "NEW", "W");
+            Binding second = catalogBinding("source-second", "NEW-CASE", "NEW", "W");
+            Assertions.assertThrows(ObjectException.class, () -> catalogProofs(List.of(catalogSource("source-first", "D"), catalogSource("source-second", "D")), List.of(first, second), false));
+        }
+    }
+
+    @Test
+    void existingDictionaryOverwriteStaysWithinTheActualTargetTenant() {
+        jdbc.update("insert into F_DATA_CATALOG (CATALOG_CODE,TOP_UNIT,CATALOG_TYPE,CATALOG_STYLE,FIELD_DESC) values ('target-catalog','tenant','L','D','{}')");
+        ProjectImportDefinition source = catalogSource("source-catalog", "D");
+        Binding overwrite = catalogBinding("source-catalog", "target-catalog", "RESOURCE", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            BindingProof own = catalogProofs(List.of(source), List.of(overwrite), false).get(overwrite.source());
+            Assertions.assertTrue(own.existing()); Assertions.assertTrue(own.authorized()); Assertions.assertTrue(own.compatible());
+            Assertions.assertEquals("W", own.allowedAccess()); Assertions.assertNotNull(own.contentDigest());
+            jdbc.update("update F_DATA_CATALOG set TOP_UNIT='other-tenant' where CATALOG_CODE='target-catalog'");
+            BindingProof foreign = catalogProofs(List.of(source), List.of(overwrite), false).get(overwrite.source());
+            Assertions.assertFalse(foreign.authorized(), "Even an administrator cannot import over another tenant's globally occupied code");
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-DT", "-PR", "-RT", "-ST", "-RL"})
+    void tenantContextDictionariesPermitEntryMergeOnlyAgainstTheirActualTargetIdentity(String suffix) {
+        String sourceCode = "source-tenant" + suffix, targetCode = "tenant" + suffix;
+        jdbc.update("insert into F_DATA_CATALOG (CATALOG_CODE,TOP_UNIT,CATALOG_TYPE,CATALOG_STYLE,FIELD_DESC) values (?,'tenant','L','F','{}')", targetCode);
+        jdbc.update("insert into F_DATA_DICTIONARY (CATALOG_CODE,DATA_CODE,DATA_VALUE) values (?,'target-entry','Keep target')", targetCode);
+        ProjectImportDefinition source = catalogSource(sourceCode, "F");
+        Binding binding = catalogBinding(sourceCode, targetCode, "RESOURCE", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            BindingProof proof = catalogProofs(List.of(source), List.of(binding), false).get(binding.source());
+            Assertions.assertTrue(proof.authorized()); Assertions.assertTrue(proof.compatible()); Assertions.assertTrue(proof.existing());
+            Assertions.assertTrue(proof.contentDigest().matches("[0-9a-f]{64}"));
+            Assertions.assertEquals("Keep target", jdbc.queryForObject("select DATA_VALUE from F_DATA_DICTIONARY where CATALOG_CODE=?", String.class, targetCode));
+            jdbc.update("update F_DATA_CATALOG set TOP_UNIT='other-tenant' where CATALOG_CODE=?", targetCode);
+            BindingProof foreign = catalogProofs(List.of(source), List.of(binding), false).get(binding.source());
+            Assertions.assertFalse(foreign.authorized()); Assertions.assertFalse(foreign.compatible());
+            jdbc.update("update F_DATA_CATALOG set TOP_UNIT='tenant',CATALOG_STYLE='D' where CATALOG_CODE=?", targetCode);
+            Assertions.assertFalse(catalogProofs(List.of(source), List.of(binding), false).get(binding.source()).compatible());
+            jdbc.update("update F_DATA_CATALOG set CATALOG_STYLE='F',CATALOG_TYPE='T' where CATALOG_CODE=?", targetCode);
+            Assertions.assertFalse(catalogProofs(List.of(source), List.of(binding), false).get(binding.source()).compatible());
+        }
+    }
+
+    @Test
+    void anOrdinarySourceCannotOverwriteAReservedTargetContextDictionary() {
+        jdbc.update("insert into F_DATA_CATALOG (CATALOG_CODE,TOP_UNIT,CATALOG_TYPE,CATALOG_STYLE) values ('tenant-DT','tenant','L','F')");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (ProjectImportDefinition source : List.of(catalogSource("ordinary", "D"), catalogSource("unrelated-DT", "F"))) {
+                Binding overwrite = catalogBinding(source.sourceKey().key().getString("catalogCode"), "tenant-DT", "RESOURCE", "W");
+                BindingProof proof = catalogProofs(List.of(source), List.of(overwrite), false).get(overwrite.source());
+                Assertions.assertTrue(!proof.authorized() || !proof.compatible() || !"W".equals(proof.allowedAccess()), "Only the matching tenant context may merge into a reserved dictionary");
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aNewDictionaryAppearingAfterPreviewInvalidatesTheFrozenCreation(boolean currentRead) {
+        ProjectImportDefinition source = catalogSource("new-catalog", "D");
+        Binding fresh = catalogBinding("new-catalog", "new-catalog", "NEW", "W");
+        try (MockedStatic<SecurityMetadata> authorization = Mockito.mockStatic(SecurityMetadata.class)) {
+            Assertions.assertFalse(catalogProofs(List.of(source), List.of(fresh), currentRead).get(fresh.source()).existing());
+            jdbc.update("insert into F_DATA_CATALOG (CATALOG_CODE,TOP_UNIT,CATALOG_TYPE,CATALOG_STYLE) values ('new-catalog','tenant','L','D')");
+            Map<TypedKey, BindingProof> proofs = catalogProofs(List.of(source), List.of(fresh), currentRead);
+            Assertions.assertTrue(proofs.get(fresh.source()).existing()); Assertions.assertNotNull(proofs.get(fresh.source()).contentDigest());
+            var preflight = new ProjectImportReferenceManagerImpl().convert(application(), List.of(source),
+                    new net.locode.platform.application.dto.ProjectImportBindingIndex(List.of(fresh)),
+                    (app, user, definitions, bindings) -> proofs, null);
+            Assertions.assertFalse(preflight.canExecute());
+            Assertions.assertTrue(preflight.diagnostics().stream().anyMatch(row -> "import.reference.binding_unverified".equals(row.code())));
+        }
+    }
+
+    private Map<TypedKey, BindingProof> catalogProofs(List<ProjectImportDefinition> definitions, List<Binding> bindings, boolean currentRead) {
+        UserInfo user = new UserInfo(); user.setUserCode("importer");
+        if (!currentRead) return verifier.proveBindings(application(), user, definitions, bindings);
+        var tx = new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(platform));
+        return tx.execute(status -> ReflectionTestUtils.invokeMethod(verifier, "proveAuthorized", application(), definitions, bindings, user, true));
+    }
+
+    private static ProjectImportDefinition catalogSource(String code, String style) {
+        return ProjectImportDefinition.of("catalog", JSONObject.of("catalogCode", code), "CURRENT", null, "TENANT", null,
+                JSONObject.of("catalogCode", code, "catalogName", "Source dictionary", "topUnit", "source-tenant", "catalogStyle", style,
+                        "catalogType", "L", "fieldDesc", JSONObject.of("dataValue", "Source values"), "dataDictionaries", JSONArray.of(
+                                JSONObject.of("catalogCode", code, "dataCode", "source-entry", "dataValue", "Source value"))));
+    }
+
+    private static Binding catalogBinding(String source, String target, String mode, String access) {
+        return new Binding(TypedKey.of("catalog", JSONObject.of("catalogCode", source)), TypedKey.of("catalog", JSONObject.of("catalogCode", target)),
+                mode, access, "NEW".equals(mode) ? null : DIGEST);
+    }
+
+    @Test
     void importedTableDraftCanBeCreatedAndImportedAgainWithoutAFormalTarget() {
         associateTableService();
         Binding service = resource("service", "serviceId", "source-db", "target-db");

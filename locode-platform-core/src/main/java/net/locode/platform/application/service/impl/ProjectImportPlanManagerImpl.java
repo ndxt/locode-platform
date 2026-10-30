@@ -103,7 +103,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             SnapshotDefinition nativeRow = new SnapshotDefinition(definition.sourceKey().kind(), definition.sourceKey().key(), definition.state(), definition.version(), definition.docType(), definition.scope(), definition.body());
             for (SnapshotReference reference : ProjectSnapshotReferences.extract(nativeRow)) if (RESOURCES.contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey()); String access = ProjectSnapshotReferences.requiredResourceAccess(nativeRow, reference);
-                requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");
+                if (access != null) requiredResources.merge(key, access, (a, b) -> "W".equals(a) || "W".equals(b) ? "W" : "R");
             } else if (Set.of("page", "api", "flow", "role").contains(reference.kind())) {
                 TypedKey key = TypedKey.of(reference.kind(), reference.sourceKey());
                 if (!definitions.containsKey(key)) requiredProjects.put(key, "R");
@@ -114,10 +114,20 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             if ("service".equals(row.objectKey().getString("kind")) && "D".equals(row.body().getString("serviceType")))
                 { TypedKey key = TypedKey.of("service", row.sourceKey()); declaredDatabases.add(key); requiredResources.putIfAbsent(key, "R"); }
         }
-        for (TypedKey key : definitions.keySet()) if (Set.of("catalog", "rule", "formula").contains(key.kind())) requiredResources.put(key, "W");
+        Map<TypedKey, TypedKey> tenantCatalogs = new LinkedHashMap<>();
+        for (TypedKey key : definitions.keySet()) if (Set.of("catalog", "rule", "formula").contains(key.kind())) {
+            String contextCode = "catalog".equals(key.kind()) ? ProjectImportCatalogs.tenantContextTarget(definitions.get(key).get(0).body(), app.getTopUnit()) : null;
+            if (contextCode != null) tenantCatalogs.put(key, TypedKey.of("catalog", JSONObject.of("catalogCode", contextCode)));
+            requiredResources.put(key, "W");
+        }
         Set<TypedKey> choiceSources = new HashSet<>(definitions.keySet()); choiceSources.addAll(requiredResources.keySet()); choiceSources.addAll(requiredProjects.keySet());
         Map<TypedKey, Choice> choices = new LinkedHashMap<>();
         choices(moduleChoices, choiceSources, true, choices); choices(resourceChoices, choiceSources, false, choices);
+        for (Map.Entry<TypedKey, TypedKey> context : tenantCatalogs.entrySet()) {
+            Choice explicit = choices.get(context.getKey());
+            if (explicit != null && !explicit.target().equals(context.getValue())) throw error("binding_conflict");
+            choices.put(context.getKey(), new Choice(context.getValue()));
+        }
         Set<TypedKey> confirmed = requestedKeys(confirmations, selected);
         if (!Collections.disjoint(confirmed, skipped)) throw error("confirmation");
         List<TypedKey> writes = definitions.keySet().stream().filter(key -> !RESOURCES.contains(key.kind())
@@ -175,6 +185,12 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
         for (Binding binding : provisional) {
             // An automatic runtime candidate is not a claimed target binding when real proof is unavailable.
             BindingProof actual = proofs.get(binding.source());
+            if ("catalog".equals(binding.source().kind()) && "W".equals(binding.requiredAccess())
+                    && actual != null && actual.authorized() && actual.keyCapacityVerified() && actual.compatible()
+                    && !actual.existing() && !actual.deleted() && "W".equals(actual.allowedAccess()) && actual.contentDigest() == null) {
+                bindings.add(new Binding(binding.source(), binding.target(), "NEW", "W", null));
+                continue;
+            }
             boolean optionalRuntime = !writes.contains(binding.source()) && !choices.containsKey(binding.source())
                     && !definitions.containsKey(binding.source()) && requiredResources.containsKey(binding.source());
             if (optionalRuntime && (actual == null || !actual.authorized() || !actual.existing() || actual.deleted() || !actual.compatible())) continue;
@@ -203,7 +219,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             if (skipped.contains(key)) { actions.add(new ObjectAction(key, Decision.SKIP, null, null, false, null)); continue; }
             Binding resourceBinding = index.get(key);
             if (Set.of("catalog", "rule", "formula").contains(key.kind()) && resourceBinding != null && "W".equals(resourceBinding.requiredAccess())) {
-                actions.add(new ObjectAction(key, Decision.UPDATE, null, null, true, null)); continue;
+                actions.add(new ObjectAction(key, "NEW".equals(resourceBinding.mode()) ? Decision.CREATE : Decision.UPDATE, null, null, true, null)); continue;
             }
             if (!writes.contains(key)) { actions.add(new ObjectAction(key, Decision.KEEP_TARGET, null, null, false, null)); continue; }
             ResolvedMapping prior = resolved.get(key); boolean common = "module".equals(key.kind()) && "C".equals(definitions.get(key).get(0).body().getString("moduleType"));
@@ -250,7 +266,11 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             actions.add(new ObjectAction(key, decision, mode, prior == null ? null : ExpectedMapping.of(prior.mapping()),
                     decision == Decision.UPDATE || prior != null && prior.targetState() != TargetState.AVAILABLE, sourceIdentity));
         }
-        for (ProjectImportReferenceManager.Diagnostic value : checked.diagnostics()) diagnostics.add(JSONObject.of("code", value.code(), "severity", value.severity(), "sourceKey", key(value.sourceKey()), "referencePath", value.referencePath(), "message", value.message()));
+        for (ProjectImportReferenceManager.Diagnostic value : checked.diagnostics()) {
+            JSONObject diagnostic = JSONObject.of("code", value.code(), "severity", value.severity(), "sourceKey", key(value.sourceKey()), "referencePath", value.referencePath(), "message", value.message());
+            if (value.referenceContext() != null) diagnostic.put("referenceContext", value.referenceContext());
+            diagnostics.add(diagnostic);
+        }
         String directory = body.getString("targetDirectoryId"), directoryDigest = null;
         if (directory != null) {
             TypedKey directoryKey = TypedKey.of("directory", JSONObject.of("id", directory)); var actual = targets.loadNativeTargets(app, List.of(directoryKey)).get(directoryKey);

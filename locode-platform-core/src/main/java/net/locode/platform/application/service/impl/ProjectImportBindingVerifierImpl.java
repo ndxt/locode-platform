@@ -192,12 +192,26 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
                 boolean fits = metadata.fits(requested);
                 List<ProjectImportDefinition> sources = sourceDefinitions.getOrDefault(binding.source(), List.of());
                 JSONObject source = sources.size() == 1 ? sources.get(0).body() : null;
+                if (matched.isEmpty() && fits && "catalog".equals(kind) && "W".equals(binding.requiredAccess())
+                        && ProjectImportCatalogs.canCreate(source)) {
+                    String contextTarget = ProjectImportCatalogs.tenantContextTarget(source, application.getTopUnit());
+                    if (contextTarget != null && !contextTarget.equals(requested)
+                            || contextTarget == null && net.locode.platform.system.utils.TenantBuiltinCatalogs.find(application.getTopUnit(), requested) != null) continue;
+                    boolean writable = writableResource(kind, JSONObject.of("topUnit", application.getTopUnit()), user);
+                    result.put(binding.source(), new BindingProof(binding.target(), application.getTopUnit(), application.getApplicationId(), application.getProjectIdentity(),
+                            writable, true, true, false, false, null, writable ? "W" : "R"));
+                    continue;
+                }
                 if (matched.size() != 1 || !requested.equals(matched.get(0))) continue;
                 Object row = nativeRows.get(matched.get(0)); if (row == null) continue;
                 JSONObject body = portable(kind, row, catalogRows.getOrDefault(requested, List.of()));
                 boolean authorized = authorized(application, kind, row, authorizedServices);
                 boolean overwrite = Set.of("catalog", "rule", "formula").contains(kind) && "W".equals(binding.requiredAccess());
-                boolean compatible = source != null && (overwrite || compatible(kind, source, body, application));
+                boolean contextCatalog = "catalog".equals(kind) && ProjectImportCatalogs.tenantContextTarget(source, application.getTopUnit()) != null;
+                if ("catalog".equals(kind) && overwrite && (!application.getTopUnit().equals(body.getString("topUnit"))
+                        || net.locode.platform.system.utils.TenantBuiltinCatalogs.find(application.getTopUnit(), body.getString("catalogCode")) != null && !contextCatalog)) authorized = false;
+                boolean compatible = contextCatalog ? ProjectImportCatalogs.tenantContextMatches(source, body, application.getTopUnit())
+                        : source != null && (overwrite || compatible(kind, source, body, application));
                 if ("service".equals(kind) && requiredServiceTypes.getOrDefault(binding.source(), Set.of()).stream().anyMatch(type -> !type.equals(body.getString("serviceType")))) compatible = false;
                 String access = "service".equals(kind) ? authorizedServices.getOrDefault(requested, "R")
                         : writableResource(kind, body, user) ? "W" : "R";

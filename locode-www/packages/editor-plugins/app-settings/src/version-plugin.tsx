@@ -76,6 +76,7 @@ export function createProjectVersionPlugin() {
       ],
       workbenchViews: VERSION_NAVIGATION_ITEMS.map((item, index) => ({
         id: item.viewId,
+        keepAlive: true,
         consolePolicy: 'close-on-enter',
         useViewLabelForTab: true,
         get label() {

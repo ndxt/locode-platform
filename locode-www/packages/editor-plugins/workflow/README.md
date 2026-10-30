@@ -148,6 +148,8 @@ together. The workspace filename/path is separate: ordinary save preserves it, a
 file rename or Move preserves the flow's business title. A new file's explicit path determines
 its filename; a saved file's path must identify its current native workspace object. Copying a
 flow creates a new identity and retains its explicit business-title rekey contract.
+The workspace file ID only keys editor state; reading, editing and saving a flow preserve the
+authored root ID (native flowCode), even when the workspace entry has a different ID.
 Workflow files authored by an Agent still supply their actual module; direct writers
 may bind an omitted attrs.moduleId from an already resolved actual owner. A supplied different
 module or flow ID is rejected. Unknown attrs stay in flowJsonDesc.attrs, rather than overriding

@@ -176,6 +176,19 @@ class RolePowerManagerImplTest {
     }
 
     @Test
+    void moduleScopeEmptyStringsAreNormalizedWithoutGrantingApiScopes() {
+        for (String blank : List.of("", "  ", "\t")) {
+            RoleApiPowerItem menu = item("module-1", blank);
+            menu.setPowerType(RolePower.POWER_TYPE_MODULE);
+            RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(), List.of(), menu);
+            request.setManagedModuleIds(List.of("module-1"));
+            manager.syncRoleApiPowers("reader", "app-1", "tester", request);
+            assertNull(rolePowerDao.get("module-1").getOptScopeCodes());
+            assertEquals(RolePower.POWER_TYPE_MODULE, rolePowerDao.get("module-1").getPowerType());
+        }
+    }
+
+    @Test
     void rejectsMenuDataScopeBeforeWritingAnyApi() {
         RoleApiPowerItem menu = item("module-1", "all");
         menu.setPowerType("M");

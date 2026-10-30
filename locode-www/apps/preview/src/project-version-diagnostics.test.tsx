@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import {
   VersionDiagnostics,
   describeVersionSource,
+  groupVersionDiagnostics,
 } from '../../../packages/editor-plugins/app-settings/src/VersionDiagnostics';
 
 afterEach(cleanup);
@@ -60,6 +61,82 @@ const source = {
 const apiKey = { kind: 'api', sourceKey: { optApiId: 'source-api' } };
 
 describe('version diagnostics', () => {
+  it('merges the two API graphs only with the same real node and reference identity', () => {
+    const row = {
+      sourceKey: apiKey,
+      code: 'import.reference.dependency_unbound',
+      severity: 'WARN',
+      message: '缺少绑定',
+      referenceContext: {
+        kind: 'api-reference',
+        nodeId: 'node-3',
+        referenceKind: 'catalog',
+        referenceValue: 'A',
+      },
+    };
+    const left = { ...row, referencePath: '$.dataOptDescJson.nodes[3].callParams.catalogCode' };
+    const right = {
+      ...row,
+      referencePath: '$.schemaProps.gatewayEditorDocument.nodes[7].config.catalogCode',
+    };
+    expect(groupVersionDiagnostics([left, right])).toHaveLength(1);
+    expect(
+      groupVersionDiagnostics([
+        left,
+        { ...right, referenceContext: { ...row.referenceContext, referenceValue: 'B' } },
+      ]),
+    ).toHaveLength(2);
+    expect(
+      groupVersionDiagnostics([
+        left,
+        { ...right, requiredTargetKey: { kind: 'catalog', key: { catalogCode: 'B' } } },
+      ]),
+    ).toHaveLength(2);
+    expect(
+      groupVersionDiagnostics([
+        { ...left, referenceContext: undefined },
+        { ...right, referenceContext: undefined },
+      ]),
+    ).toHaveLength(2);
+    render(<VersionDiagnostics source={source} value={[left, right]} />);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.queryByText(left.referencePath)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /引用位置（2 处）/ }));
+    expect(screen.getByText(left.referencePath)).toBeVisible();
+    expect(screen.getByText(right.referencePath)).toBeVisible();
+  });
+
+  it('groups workflow warnings by owner and station or rank, retaining all node paths', () => {
+    const base = {
+      sourceKey: { kind: 'flow', sourceKey: { flowCode: 'f1' } },
+      severity: 'WARN',
+      code: 'flow.assignee_missing',
+      message: '岗位缺失',
+    };
+    const rows = [1, 2].map((index) => ({
+      ...base,
+      referenceContext: {
+        kind: 'flow-assignee',
+        roleType: 'GW',
+        roleCode: 'S1',
+        nodeId: `n${index}`,
+        nodeName: `审批${index}`,
+      },
+      referencePath: `$.flowJsonDesc.nodeList[${index}].roleCode`,
+    }));
+    expect(
+      groupVersionDiagnostics([
+        ...rows,
+        { ...rows[0], sourceKey: { kind: 'flow', sourceKey: { flowCode: 'f2' } } },
+      ]),
+    ).toHaveLength(2);
+    render(<VersionDiagnostics value={rows} />);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText('岗位：S1')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: /引用位置（2 处）/ }));
+    expect(screen.getByText(/审批1/, { selector: 'strong' })).toBeVisible();
+    expect(screen.getByText(/审批2/, { selector: 'strong' })).toBeVisible();
+  });
   it('suppresses only duplicate informational retention diagnostics with the same complete identity', () => {
     const sourceKey = {
       kind: 'resource-binding',

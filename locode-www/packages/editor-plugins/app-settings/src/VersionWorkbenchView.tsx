@@ -38,6 +38,8 @@ import {
 } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
 import { VersionImportDetails } from './VersionImportDetails';
+import { VersionRoleGrantSkips } from './VersionImportRoles';
+import { ImportCatalogSummary } from './VersionImportReview';
 import {
   VersionImportRetention,
   versionImportRetentionObject,
@@ -53,6 +55,7 @@ type Plan = {
   replan?: (keys: VersionRecord[], skippedObjectKeys?: VersionRecord[]) => Promise<VersionRecord>;
   source?: VersionRecord;
   targets?: VersionRecord;
+  selection?: VersionSelection;
 };
 type Invoke = (command: string, payload?: unknown) => Promise<unknown>;
 const OPERATION_NAMES: Record<string, string> = {
@@ -322,6 +325,7 @@ export function VersionWorkbenchView({
   section: VersionSection;
 }) {
   useCurrentLocale();
+  const [modal, modalContextHolder] = Modal.useModal();
   const commands = React.useMemo(() => getPluginCommandAccess(pluginContext), [pluginContext]);
   const invoke = React.useCallback<Invoke>(
     async (id, payload) => {
@@ -731,7 +735,7 @@ export function VersionWorkbenchView({
                     <Button
                       disabled={busy}
                       onClick={() =>
-                        Modal.confirm({
+                        modal.confirm({
                           title: i18n.t('operations.isolateTracking', { ns: 'pluginAppSettings' }),
                           content: i18n.t('operations.isolateTrackingHelp', {
                             ns: 'pluginAppSettings',
@@ -765,7 +769,7 @@ export function VersionWorkbenchView({
                           versionRecord(operation.evidence ?? {}).resetCommand ?? {},
                         );
                         let reason = versionString(originalReset.reason);
-                        Modal.confirm({
+                        modal.confirm({
                           title: i18n.t('operations.resetTracking', { ns: 'pluginAppSettings' }),
                           content: (
                             <Space orientation="vertical">
@@ -802,7 +806,7 @@ export function VersionWorkbenchView({
                 <Button
                   disabled={busy}
                   onClick={() =>
-                    Modal.confirm({
+                    modal.confirm({
                       title: i18n.t('operations.resolveUnknown', { ns: 'pluginAppSettings' }),
                       content: i18n.t('operations.resolveUnknownHelp', { ns: 'pluginAppSettings' }),
                       onOk: () =>
@@ -821,7 +825,7 @@ export function VersionWorkbenchView({
                 <Button
                   disabled={busy}
                   onClick={() =>
-                    Modal.confirm({
+                    modal.confirm({
                       title: i18n.t('operations.reconcile', { ns: 'pluginAppSettings' }),
                       content: i18n.t('operations.reconcileHelp', { ns: 'pluginAppSettings' }),
                       onOk: () =>
@@ -860,7 +864,7 @@ export function VersionWorkbenchView({
                   <Button
                     disabled={busy}
                     onClick={() =>
-                      Modal.confirm({
+                      modal.confirm({
                         title: i18n.t('operations.endLocalTracking', { ns: 'pluginAppSettings' }),
                         content: i18n.t('operations.endLocalTrackingHelp', {
                           ns: 'pluginAppSettings',
@@ -922,7 +926,7 @@ export function VersionWorkbenchView({
                   danger
                   disabled={busy}
                   onClick={() =>
-                    Modal.confirm({
+                    modal.confirm({
                       title: i18n.t('git.stopManualSync', { ns: 'pluginAppSettings' }),
                       content: i18n.t('git.stopManualSyncHelp', { ns: 'pluginAppSettings' }),
                       okText: i18n.t('git.confirmStopManualSync', { ns: 'pluginAppSettings' }),
@@ -953,7 +957,7 @@ export function VersionWorkbenchView({
                   danger
                   disabled={busy}
                   onClick={() =>
-                    Modal.confirm({
+                    modal.confirm({
                       title: i18n.t('operations.abandonGitSync', { ns: 'pluginAppSettings' }),
                       content: i18n.t('operations.abandonGitSyncHelp', { ns: 'pluginAppSettings' }),
                       okText: i18n.t('operations.confirmAbandonGitSync', {
@@ -1002,7 +1006,7 @@ export function VersionWorkbenchView({
                   <Button
                     disabled={busy}
                     onClick={() =>
-                      Modal.confirm({
+                      modal.confirm({
                         get title() {
                           return i18n.t('operations.endFailedTitle', { ns: 'pluginAppSettings' });
                         },
@@ -1335,6 +1339,7 @@ export function VersionWorkbenchView({
           key={`${appId}-import`}
           invoke={invoke}
           onPlan={setPlan}
+          onInvalidatePlan={() => setPlan(undefined)}
           operation={operation}
           onAbandon={(result) => {
             if (
@@ -1351,6 +1356,7 @@ export function VersionWorkbenchView({
   );
   return (
     <main className="version-workbench">
+      {modalContextHolder}
       <header className="version-workbench__header">
         <div>
           <SectionIcon size={20} />
@@ -1415,6 +1421,7 @@ export function VersionWorkbenchView({
         <Spin spinning={busy}>{body}</Spin>
       )}
       <Modal
+        mask={{ closable: false }}
         open={Boolean(plan)}
         title={
           plan?.kind === 'sync'
@@ -1461,7 +1468,10 @@ export function VersionWorkbenchView({
               excludeKeepTarget={plan.kind === 'import'}
             />
             {plan.kind === 'import' && (
-              <VersionImportRetention value={plan.data.retention} source={plan.source} />
+              <>
+                <VersionImportRetention value={plan.data.retention} source={plan.source} />
+                <ImportCatalogSummary actions={plan.data.actions} />
+              </>
             )}
             {plan.kind === 'sync' && (
               <>
@@ -1730,6 +1740,46 @@ export function VersionWorkbenchView({
             )}
             {plan.kind === 'import' && (
               <>
+                {plan.source && (
+                  <VersionRoleGrantSkips
+                    source={plan.source}
+                    selection={plan.selection ?? ALL_VERSION_CONTENT}
+                    skipped={selectedSkips}
+                    onChange={(keys) =>
+                      setSelectedSkips([
+                        ...keys,
+                        ...(plan.designSkippedObjectKeys ?? []).filter(
+                          (locked) => !keys.some((key) => sameNativeKey(locked, key)),
+                        ),
+                      ])
+                    }
+                    disabled={busy}
+                  />
+                )}
+                <Space wrap>
+                  <Button onClick={() => setPlan(undefined)} disabled={busy}>
+                    {i18n.t('importRoles.adjustBindings', { ns: 'pluginAppSettings' })}
+                  </Button>
+                  <Button
+                    disabled={busy || !skipSelectionDirty}
+                    onClick={() =>
+                      void working(async () => {
+                        if (!plan.replan) return;
+                        const data = await plan.replan(
+                          plan.confirmedUpdateKeys ?? [],
+                          selectedSkips,
+                        );
+                        setPlan({
+                          ...plan,
+                          data,
+                          updateKeys: versionImportUpdateKeys(plan.source!, data),
+                        });
+                      })
+                    }
+                  >
+                    {i18n.t('package.replanSkips', { ns: 'pluginAppSettings' })}
+                  </Button>
+                </Space>
                 {selectedSkips.length > 0 && (
                   <Alert
                     type="warning"
@@ -1750,25 +1800,6 @@ export function VersionWorkbenchView({
                       type="info"
                       title={i18n.t('package.skipHelp', { ns: 'pluginAppSettings' })}
                     />
-                    <Button
-                      disabled={busy || !skipSelectionDirty}
-                      onClick={() =>
-                        void working(async () => {
-                          if (!plan.replan) return;
-                          const data = await plan.replan(
-                            plan.confirmedUpdateKeys ?? [],
-                            selectedSkips,
-                          );
-                          setPlan({
-                            ...plan,
-                            data,
-                            updateKeys: versionImportUpdateKeys(plan.source!, data),
-                          });
-                        })
-                      }
-                    >
-                      {i18n.t('package.replanSkips', { ns: 'pluginAppSettings' })}
-                    </Button>
                     <Table
                       size="small"
                       pagination={{
@@ -1923,6 +1954,7 @@ export function VersionWorkbenchView({
         )}
       </Modal>
       <Modal
+        mask={{ closable: false }}
         open={Boolean(diffFile)}
         title={i18n.t('git.contentComparison', { ns: 'pluginAppSettings' })}
         footer={null}
@@ -1954,6 +1986,7 @@ export function VersionWorkbenchView({
         )}
       </Modal>
       <Modal
+        mask={{ closable: false }}
         open={Boolean(commit)}
         title={i18n.t('git.commitFiles', { ns: 'pluginAppSettings' })}
         footer={null}

@@ -122,61 +122,12 @@ public class TenantManagerImpl implements TenantManager {
         userUnitDao.saveNewObject(userUnit);
     }
 
-    private void saveDataDictionary(String catalogCode, String dataCode, String dataValue) {
-        DataDictionary dataDictionary = new DataDictionary();
-        dataDictionary.setCatalogCode(catalogCode);
-        dataDictionary.setDataCode(dataCode);
-        dataDictionary.setDataValue(dataValue);
-        dataDictionary.setDataStyle("S");
-        dataDictionary.setDataStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
-        dataDictionary.setDataOrder(1);
-        dataDictionaryDao.saveNewObject(dataDictionary);
-    }
-
-    private DataCatalog defaultDataCatalog(String createUser, String topUnitCode,
-                                           String catalogCodeSuffix, String catalogName, String catalogDesc) {
-        DataCatalog dataCatalog = new DataCatalog();
-        dataCatalog.setCreator(createUser);
-        dataCatalog.setCatalogName(catalogName);
-        dataCatalog.setTopUnit(topUnitCode);
-        dataCatalog.setCatalogCode(topUnitCode + catalogCodeSuffix);
-        dataCatalog.setCatalogDesc(catalogDesc);
-        dataCatalog.setCatalogType("L");
-        dataCatalog.setCatalogStyle("F");//固定的数据字典，不可以删除
-        dataCatalog.setFieldDesc(JSONObject.parseObject("""
-                {"dataCode":{"isUse":"T","value":"编码"},
-                "dataOrder":{"isUse":"T","value":"排序"},
-                "dataValue":{"isUse":"T","value":"%s"},
-                "dataTag":{"isUse":"T","value":"启用"},
-                "dataDesc":{"isUse":"T","value":"描述"},
-                "extraCode":{"isUse":"F","value":"扩展编码"}}""".formatted(catalogName)));
-        dataCatalog.setCreateTime(DatetimeOpt.currentUtilDate());
-        dataCatalogDao.saveNewObject(dataCatalog);
-        return dataCatalog;
-    }
-
     private void initTenantDictionary(String topUnit, String userCode) {
-        //机构类型数据字典unitType
-        DataCatalog unitTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
-                ConstValueRepo.DATA_CATALOG_UNIT_TYPE_SUFFIX, "机构类别", "平台内置的字典，用于创建子机构时指定");
-        saveDataDictionary(unitTypeDataCatalog.getCatalogCode(), "A", "一般机构");
-        //用户职务类型字典 RankType
-        DataCatalog rankTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
-                ConstValueRepo.DATA_CATALOG_RANK_SUFFIX, "行政职务", "平台内置的字典，用于关联用户和单位时指定");
-        saveDataDictionary(rankTypeDataCatalog.getCatalogCode(), "YG", "普通员工");
-        //用户岗位类型字典 stationType
-        DataCatalog stationTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
-                ConstValueRepo.DATA_CATALOG_STATION_SUFFIX, "用户岗位", "平台内置的字典，用于关联用户和单位时指定");
-        saveDataDictionary(stationTypeDataCatalog.getCatalogCode(), "PT", "日常岗位");
-        //初始化职级字典 PostRank
-        DataCatalog postRankDataCatalog = defaultDataCatalog(userCode, topUnit,
-                ConstValueRepo.DATA_CATALOG_POSTRANK_SUFFIX, "职级", "平台内置的字典，用于关联用户和单位时指定");
-        saveDataDictionary(postRankDataCatalog.getCatalogCode(), "A0", "普通等级");
-        //初始化关联关系字典 REL_TYPE
-        DataCatalog relTypeDataCatalog = defaultDataCatalog(userCode, topUnit,
-                ConstValueRepo.DATA_CATALOG_REL_TYPE_SUFFIX,"用户机构关系", "平台内置的字典，用于关联用户和单位时指定");
-        saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "T", "从属关系");
-        saveDataDictionary(relTypeDataCatalog.getCatalogCode(), "F", "工作关系");
+        for (var definition : net.locode.platform.system.utils.TenantBuiltinCatalogs.DEFINITIONS) {
+            DataCatalog catalog = definition.create(topUnit, userCode);
+            dataCatalogDao.saveNewObject(catalog);
+            for (DataDictionary entry : catalog.getDataDictionaries()) dataDictionaryDao.saveNewObject(entry);
+        }
     }
 
     @Override

@@ -252,6 +252,14 @@ describe('database compare helpers', () => {
     ["'1.00'", '1', 'generic', 'DECIMAL(32, 2)', true],
     ['100000000000000000000.00', '1e20', 'generic', 'DECIMAL(32, 2)', true],
     ["'now()'", '(now())', 'mysql', 'VARCHAR(32)', false],
+    ['null', 'NULL', 'h2', 'TIMESTAMP', true],
+    [' NuLl ', 'NULL', 'h2', 'VARCHAR(32)', true],
+    ["'null'", "'NULL'", 'h2', 'VARCHAR(32)', false],
+    ["'null'", 'NULL', 'h2', 'VARCHAR(32)', false],
+    [undefined, 'NULL', 'h2', 'TIMESTAMP', false],
+    ["'NULL'", 'NULL', 'mysql', 'VARCHAR(32)', true],
+    ["'null'", 'NULL', 'mysql', 'VARCHAR(32)', false],
+    ['sysdate', 'CURRENT_TIMESTAMP', 'h2', 'TIMESTAMP', false],
   ] as const)(
     'compares SQL default kinds with dialect evidence: %s vs %s (%s)',
     (draftValue, metadataValue, databaseType, type, matches) => {

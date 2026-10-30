@@ -18,6 +18,11 @@ public class RolePower {
     public static final String POWER_TYPE_API = "A";
     public static final String POWER_TYPE_MODULE = "M";
 
+    /** An empty scope has the same native meaning as no scope, including module grants. */
+    public static String normalizeScope(String scope) {
+        return scope == null || scope.isBlank() ? null : scope;
+    }
+
     @Id
     @Column(name = "ROLE_CODE")
     @Schema(title = "角色代码")

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ImportDesignSummary,
   ImportSchemaDiagnostics,
+  ImportCatalogSummary,
 } from '../../../packages/editor-plugins/app-settings/src/VersionImportReview';
 
 beforeEach(() => {
@@ -43,6 +44,69 @@ const scopeWarning = (tableName: string) => ({
 });
 
 describe('import schema review', () => {
+  it('reports catalogue actions without pretending to know individual merged item counts', () => {
+    render(
+      <ImportCatalogSummary
+        actions={[
+          ...['CREATE', 'UPDATE', 'UPDATE', 'REUSE', 'SKIP'].map((decision) => ({
+            sourceKey: { kind: 'catalog', sourceKey: { catalogCode: decision } },
+            decision,
+          })),
+          { sourceKey: { kind: 'page' }, decision: 'CREATE' },
+        ]}
+      />,
+    );
+    expect(screen.getByText('字典：新增 1 个，更新 2 个，沿用 1 个，跳过 1 个。')).toBeVisible();
+    expect(screen.getByText(/保留目标字典配置和目标独有条目/)).toBeVisible();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+  it('summarizes target adaptations and reveals source differences without hiding actual errors', () => {
+    render(
+      <ImportSchemaDiagnostics
+        value={[
+          {
+            code: 'import.session.draft_adapted',
+            severity: 'WARN',
+            tableName: 'ORDERS',
+            targetServiceId: 'db-target',
+            sourceDifferences: [
+              {
+                columnName: 'CREATED_AT',
+                field: 'default',
+                expected: 'expression:sysdate',
+                actual: '',
+              },
+            ],
+          },
+          {
+            code: 'import.session.draft_adapted',
+            severity: 'WARN',
+            tableName: 'ITEMS',
+            targetServiceId: 'db-target',
+            sourceDifferences: [
+              { columnName: 'ID', field: 'primaryKey', expected: false, actual: true },
+            ],
+          },
+          {
+            severity: 'ERROR',
+            tableName: 'MISSING_TABLE',
+            message: '目标物理表不存在',
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText('保留目标表设计的来源适配：2 张表')).toBeVisible();
+    expect(screen.getByText('目标物理表不存在')).toBeVisible();
+    expect(screen.queryByText('ORDERS · db-target')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /查看来源与目标设计的差异/ }));
+    expect(screen.getByText('ORDERS · db-target')).toBeVisible();
+    expect(
+      screen.getByText('CREATED_AT.default：来源 "expression:sysdate"；目标 ""'),
+    ).toBeVisible();
+    expect(screen.getByText('ID.primaryKey：来源 false；目标 true')).toBeVisible();
+    expect(document.querySelectorAll('.ant-alert-error')).toHaveLength(1);
+  });
+
   it('summarizes shared verification scope once per category while retaining each table and evidence', () => {
     render(<ImportSchemaDiagnostics value={['ORDERS', 'ITEMS', 'CUSTOMERS'].map(scopeWarning)} />);
     expect(screen.getByText('检查约束与触发器：3 张表未核验')).toBeVisible();

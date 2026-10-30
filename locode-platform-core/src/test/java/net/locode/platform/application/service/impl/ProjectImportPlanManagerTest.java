@@ -379,8 +379,180 @@ class ProjectImportPlanManagerTest {
         }
     }
 
+    @Test
+    void preparedErDocumentAndEntryKeepManualTargetChangesAndFreezeCurrentDigests() {
+        LoadedProject loaded = ProjectSnapshotManagerTest.mixed();
+        String sourceContent = JSONObject.of("format", "unified", "tables", new JSONArray(),
+                "graph", JSONObject.of("relations", new JSONArray(), "name", "Source design")).toJSONString();
+        loaded.definitions().removeIf(row -> "document".equals(row.kind()) && "plan".equals(row.sourceKey().getString("docId")));
+        loaded.definitions().add(new SnapshotDefinition("document", JSONObject.of("docId", "plan"), "CURRENT", null,
+                "tableDesign", "PROJECT", JSONObject.of("docId", "plan", "applicationId", "app", "docType", "tableDesign",
+                "docName", "Source ER", "docContent", sourceContent)));
+        loaded.workspace().getJSONArray("nodes").add(JSONObject.of("id", "er-file", "parentId", null,
+                "name", "Source ER", "type", "file", "docType", "tableDesign", "remoteId", "plan"));
+        archive = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+
+        TypedKey sourceDocument = TypedKey.of("document", JSONObject.of("docId", "plan"));
+        TypedKey sourceNode = TypedKey.of("file-node", JSONObject.of("id", "er-file"));
+        TypedKey targetDocument = TypedKey.of("document", JSONObject.of("docId", "target-er"));
+        TypedKey targetNode = TypedKey.of("file-node", JSONObject.of("id", "target-er-file"));
+        String manualContent = JSONObject.of("format", "unified", "tables", new JSONArray(),
+                "graph", JSONObject.of("relations", new JSONArray(), "name", "Manually adjusted design")).toJSONString();
+        ProjectImportDefinition document = ProjectImportDefinition.of("document", targetDocument.key(), "CURRENT", null,
+                "PROJECT", "tableDesign", JSONObject.of("docId", "target-er", "applicationId", "B", "docType", "tableDesign",
+                "docName", "Adjusted ER", "docContent", manualContent));
+        ProjectImportDefinition node = ProjectImportDefinition.of("file-node", targetNode.key(), "CURRENT", null,
+                "PROJECT", "tableDesign", JSONObject.of("id", "target-er-file", "parentId", null, "name", "Adjusted ER",
+                "type", "file", "docType", "tableDesign", "remoteId", "target-er"));
+        Map<TypedKey, ProjectImportNativeTargetLoader.NativeTarget> actual = new LinkedHashMap<>();
+        for (ProjectImportDefinition definition : List.of(document, node)) {
+            TypedKey key = definition.sourceKey();
+            actual.put(key, new ProjectImportNativeTargetLoader.NativeTarget(key, true, true, true, false, "W",
+                    ProjectImportNativeTargetLoader.portableDigest(key.kind(), List.of(definition)), List.of(definition), false));
+        }
+        Mockito.when(targets.loadNativeTargets(Mockito.same(app), Mockito.anyList())).thenAnswer(call -> Map.copyOf(actual));
+        Mockito.when(targets.loadNativeTargets(Mockito.same(app), Mockito.anyList(), Mockito.anyBoolean())).thenAnswer(call -> Map.copyOf(actual));
+        Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenAnswer(call -> {
+            Map<TypedKey, BindingProof> proofs = new LinkedHashMap<>();
+            for (var binding : call.<List<ProjectImportBindingIndex.Binding>>getArgument(3)) {
+                var target = actual.get(binding.target());
+                proofs.put(binding.source(), new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(),
+                        true, true, true, !"NEW".equals(binding.mode()), false,
+                        target == null ? ("NEW".equals(binding.mode()) ? null : "a".repeat(64)) : target.contentDigest(), "W"));
+            }
+            return proofs;
+        });
+        JSONArray prepared = new JSONArray();
+        for (var pair : Map.of(sourceDocument, targetDocument, sourceNode, targetNode).entrySet())
+            prepared.add(JSONObject.of("source", JSONObject.of("kind", pair.getKey().kind(), "key", pair.getKey().key()),
+                    "target", JSONObject.of("kind", pair.getValue().kind(), "key", pair.getValue().key()),
+                    "targetDigest", actual.get(pair.getValue()).contentDigest(), "finalize", false));
+        JSONObject command = command();
+        command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", JSONArray.of("er-file"), "objectKeys", new JSONArray()));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject view = manager.planArchivePrepared("B", command, archive, prepared, user);
+            Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+            FrozenPlan frozen = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
+            for (var source : List.of(sourceDocument, sourceNode)) {
+                Assertions.assertEquals(Decision.REUSE, frozen.actions().stream().filter(row -> row.sourceKey().equals(source)).findFirst().orElseThrow().decision());
+                Assertions.assertEquals(actual.get(frozen.bindings().get(source).target()).contentDigest(), frozen.bindings().get(source).expectedTargetDigest());
+            }
+            Assertions.assertEquals(manualContent, document.body().getString("docContent"));
+            Assertions.assertEquals(sourceContent, loaded.definitions().stream().filter(row -> "plan".equals(row.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
+            Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+            var proof = ProjectImportPreparedProofs.wrap(verifier, frozen.preparedBindings(), targets, true);
+            Assertions.assertDoesNotThrow(() -> proof.proveBindings(app, user, List.of(), List.copyOf(frozen.bindings().bindings().values())));
+            // Both the saved ER body and its workspace entry remain protected after the plan has been frozen.
+            for (TypedKey changed : List.of(targetDocument, targetNode)) {
+                var before = actual.get(changed);
+                actual.put(changed, new ProjectImportNativeTargetLoader.NativeTarget(changed, true, true, true, false, "W",
+                        "b".repeat(64), before.definitions(), false));
+                Assertions.assertThrows(ObjectException.class, () -> proof.proveBindings(app, user, List.of(), List.copyOf(frozen.bindings().bindings().values())), changed.kind());
+                actual.put(changed, before);
+            }
+        }
+    }
+
+    @Test
+    void reportTemplateFilesRemainRuntimeWarningsWithoutInventingResourceAccess() {
+        JSONObject config = JSONObject.of("templateFile", JSONObject.of("__type__", "fileId", "value", "report-template"));
+        JSONObject body = JSONObject.of("optApiId", "report-api", "optName", "Report export", "moduleId", "business", "applicationId", "app",
+                "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", "report", "type", "report", "callParams", config)), "edges", new JSONArray()),
+                "schemaProps", JSONObject.of("gatewayEditorDocument", JSONObject.of("type", "api-gateway",
+                        "nodes", JSONArray.of(JSONObject.of("id", "report", "kind", "report", "config", config)), "edges", new JSONArray())));
+        assertRuntimeFilePlan(new SnapshotDefinition("api", JSONObject.of("optApiId", "report-api"), "DRAFT", "0", "api", "PROJECT", body),
+                "report-template", Set.of("$.dataOptDescJson.nodes[0].callParams.templateFile.value", "$.schemaProps.gatewayEditorDocument.nodes[0].config.templateFile.value"));
+    }
+
+    @Test
+    void pageFileReferencesRemainRuntimeWarningsWithoutInventingResourceAccess() {
+        JSONObject body = JSONObject.of("pageId", "asset-page", "pageName", "Asset page", "moduleId", "business", "applicationId", "app",
+                "pageDefinition", JSONObject.of("body", JSONObject.of("componentName", "Image",
+                        "src", JSONObject.of("__type__", "fileId", "value", "page-image"))), "dataStructure", new JSONObject());
+        assertRuntimeFilePlan(new SnapshotDefinition("page", JSONObject.of("pageId", "asset-page"), "DRAFT", "0", "page", "PROJECT", body),
+                "page-image", Set.of("$.pageDefinition.body.src.value"));
+    }
+
+    private void assertRuntimeFilePlan(SnapshotDefinition definition, String fileId, Set<String> paths) {
+        String originalBody = definition.body().toJSONString();
+        LoadedProject loaded = ProjectSnapshotManagerTest.mixed(); loaded.definitions().add(definition);
+        ProjectArchivePackage uploaded = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(
+                ProjectSnapshotRequest.SnapshotType.DRAFT, ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        JSONObject command = command();
+        command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys", JSONArray.of(
+                net.locode.platform.application.utils.ProjectArchiveSupport.objectKey(definition.kind(), definition.sourceKey()))));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject view = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertTrue(view.getBooleanValue("canExecute"), view.toJSONString());
+            FrozenPlan frozen = manager.getFrozenPlan("B", view.getString("planId"), view.getString("fingerprint"), user);
+            Assertions.assertNull(frozen.bindings().get(TypedKey.of("external-file", JSONObject.of("fileId", fileId))));
+            for (String path : paths) Assertions.assertTrue(view.getJSONArray("diagnostics").stream().map(row -> (JSONObject) row)
+                    .anyMatch(row -> "import.reference.dependency_unbound".equals(row.getString("code")) && "WARN".equals(row.getString("severity"))
+                            && path.equals(row.getString("referencePath"))), view.toJSONString());
+            Assertions.assertEquals(originalBody, definition.body().toJSONString());
+            Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
+        }
+    }
+
     private static JSONObject moduleCommand() {
         JSONObject command = command(); command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys", JSONArray.of(JSONObject.of("kind", "module", "portableKey", "business")))); return command;
+    }
+
+    @Test
+    void missingCatalogCreatesAtItsStableCodeAndTheNextPlanOverwritesTheSameTarget() {
+        LoadedProject loaded = ProjectSnapshotManagerTest.mixed();
+        loaded.definitions().add(new SnapshotDefinition("catalog", JSONObject.of("catalogCode", "business-status"), "CURRENT", null, null, "TENANT",
+                JSONObject.of("catalogCode", "business-status", "topUnit", "source-tenant", "catalogStyle", "D", "catalogType", "L", "dataDictionaries", new JSONArray())));
+        ProjectArchivePackage uploaded = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        JSONObject command = command(); command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys",
+                JSONArray.of(JSONObject.of("kind", "catalog", "portableKey", "business-status"))));
+        java.util.concurrent.atomic.AtomicBoolean exists = new java.util.concurrent.atomic.AtomicBoolean();
+        Mockito.when(verifier.proveBindings(Mockito.any(), Mockito.any(), Mockito.anyList(), Mockito.anyList())).thenAnswer(call -> {
+            Map<TypedKey, BindingProof> result = new LinkedHashMap<>();
+            for (var binding : call.<List<ProjectImportBindingIndex.Binding>>getArgument(3)) result.put(binding.source(),
+                    new BindingProof(binding.target(), app.getTopUnit(), app.getApplicationId(), app.getProjectIdentity(), true, true, true,
+                            exists.get(), false, exists.get() ? "a".repeat(64) : null, "W"));
+            return result;
+        });
+        TypedKey source = TypedKey.of("catalog", JSONObject.of("catalogCode", "business-status"));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            for (boolean present : List.of(false, true)) {
+                exists.set(present); JSONObject preview = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+                Assertions.assertTrue(preview.getBooleanValue("canExecute"), preview.toJSONString());
+                FrozenPlan plan = manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user);
+                Assertions.assertEquals(source, plan.bindings().get(source).target());
+                Assertions.assertEquals(present ? "RESOURCE" : "NEW", plan.bindings().get(source).mode());
+                Assertions.assertEquals(present ? Decision.UPDATE : Decision.CREATE, plan.actions().stream().filter(row -> row.sourceKey().equals(source)).findFirst().orElseThrow().decision());
+                Assertions.assertEquals(plan.digest(), FrozenPlan.fromFacts(plan.toFacts(), plan.archive()).digest());
+            }
+        }
+    }
+
+    @Test
+    void allTenantContextCatalogsMapToTheTargetTenantWithoutUsingTheirSourceTenantCodes() {
+        LoadedProject loaded = ProjectSnapshotManagerTest.mixed(); JSONArray keys = new JSONArray();
+        for (var builtin : net.locode.platform.system.utils.TenantBuiltinCatalogs.DEFINITIONS) {
+            String code = "source-tenant" + builtin.suffix(); keys.add(JSONObject.of("kind", "catalog", "portableKey", code));
+            var catalog = builtin.create("source-tenant", "source-user");
+            JSONObject catalogBody = ProjectSnapshotDatabaseLoader.entity(catalog);
+            catalogBody.put("dataDictionaries", catalog.getDataDictionaries());
+            loaded.definitions().add(new SnapshotDefinition("catalog", JSONObject.of("catalogCode", code), "CURRENT", null, null, "TENANT", catalogBody));
+        }
+        ProjectArchivePackage uploaded = new ProjectSnapshotManagerImpl().assemble(loaded, new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
+                ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of()), "source");
+        JSONObject command = command(); command.put("selection", JSONObject.of("mode", "SELECTED", "nodeIds", new JSONArray(), "objectKeys", keys));
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject preview = manager.planArchivePrepared("B", command, uploaded, new JSONArray(), user);
+            Assertions.assertTrue(preview.getBooleanValue("canExecute"), preview.toJSONString());
+            FrozenPlan plan = manager.getFrozenPlan("B", preview.getString("planId"), preview.getString("fingerprint"), user);
+            for (var builtin : net.locode.platform.system.utils.TenantBuiltinCatalogs.DEFINITIONS) {
+                TypedKey source = TypedKey.of("catalog", JSONObject.of("catalogCode", "source-tenant" + builtin.suffix()));
+                Assertions.assertEquals("tenant" + builtin.suffix(), plan.bindings().get(source).target().key().getString("catalogCode"));
+                Assertions.assertEquals("W", plan.bindings().get(source).requiredAccess());
+            }
+        }
     }
 
     private static JSONObject command() {

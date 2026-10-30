@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
+import net.locode.platform.migration.service.MigrationSqlRegistry;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -199,8 +200,11 @@ final class ProjectSnapshotReferences {
             switch (StringUtils.defaultString(kind)) {
                 case "call-module", "job-submit", "job-run-query" -> collector.add("api", config.get("optApiId"), path + ".optApiId");
                 case "query", "update", "record-match" -> collector.add("table", config.get("tableId"), path + ".tableId");
-                case "sql-query", "sql-run", "schema-inspect", "serial-number", "redis-read", "redis-write", "es-query", "es-write" ->
-                    collector.add("service", config.get("databaseId"), path + ".databaseId");
+                case "sql-query", "sql-run", "schema-inspect", "serial-number", "redis-read", "redis-write", "es-query", "es-write" -> {
+                    JSONObject extra = object(collector.definition.body().get("extProps"));
+                    if (!MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node))
+                        collector.add("service", config.get("databaseId"), path + ".databaseId");
+                }
                 case "commit" -> literalList("service", config.get("databaseCodes"), path + ".databaseCodes", collector);
                 case "dictionary" -> collector.add("catalog", config.get("catalog"), path + ".catalog");
                 case "create-flow" -> {
@@ -268,13 +272,14 @@ final class ProjectSnapshotReferences {
                 if (!(entries.get(i) instanceof JSONObject pair) || !field.equals(pair.getString("key"))) continue;
                 String valuePath = path + ".value[" + i + "]";
                 if (pair.get("template") != null) {
-                    if (declaredReference && (!(pair.get("template") instanceof String text) || !text.isBlank())) collector.unresolved(valuePath + ".template");
+                    // The native list-as-map resolver evaluates this field; it is not a literal identity.
                     return null;
                 }
                 return new OptionValue(pair.get("value"), valuePath + ".value");
             }
             return null;
         }
+        if (OptNodeParamUtil.isRuntimeParameter(map)) return null;
         if (OptNodeParamUtil.isOpaqueParameter(map)) { if (declaredReference) collector.unresolved(path); return null; }
         return new OptionValue(map.get(field), path + "." + field);
     }
@@ -297,7 +302,7 @@ final class ProjectSnapshotReferences {
             String roleType = StringUtils.defaultString(node.getString("roleType"));
             if ("RO".equals(roleType)) collector.add("role", node.get("roleCode"), path + ".roleCode");
             else if ("SF".equals(roleType)) collector.add("formula", node.get("roleCode"), path + ".roleCode");
-            else if (Set.of("GW", "XZ").contains(roleType) && StringUtils.isNotBlank(node.getString("roleCode"))) collector.unresolved(path + ".roleCode");
+            // GW/XZ are checked against target tenant dictionaries by import preflight, not role bindings.
             else if ("EN".equals(roleType) && StringUtils.isNotBlank(node.getString("powerExp"))) collector.unresolved(path + ".powerExp");
             if ("C".equals(node.getString("nodeType"))) {
                 collector.add("page", node.get("optCode"), path + ".optCode");
@@ -340,7 +345,14 @@ final class ProjectSnapshotReferences {
 
     private static void externalFiles(Object value, String path, RefCollector collector) {
         if (value instanceof JSONObject object) {
-            if ("fileId".equals(object.getString("__type__"))) collector.add("external-file", object.get("value"), path + ".value");
+            if ("fileId".equals(object.getString("__type__"))) {
+                Object id = object.get("value");
+                // The native Gateway file resolver evaluates fileId.value through JSONTransformer.
+                boolean runtimeFile = "api".equals(collector.definition.kind())
+                        && (path.startsWith("$.dataOptDescJson.nodes[") || path.startsWith("$.schemaProps.gatewayEditorDocument.nodes["))
+                        && id instanceof String text && !OptNodeParamUtil.isStaticReference(text);
+                if (!runtimeFile) collector.add("external-file", id, path + ".value");
+            }
             for (String field : object.keySet()) externalFiles(object.get(field), fieldPath(path, field), collector);
         } else if (value instanceof Collection<?> values) {
             int index = 0;
@@ -392,6 +404,8 @@ final class ProjectSnapshotReferences {
         private void add(String kind, Object value, String path) {
             if ("module".equals(kind) && applicationRootPaths.contains(path)) return;
             if (value == null || value instanceof String text && text.isBlank()) return;
+            if ("api".equals(definition.kind()) && (path.startsWith("$.dataOptDescJson.nodes[")
+                    || path.startsWith("$.schemaProps.gatewayEditorDocument.nodes[")) && OptNodeParamUtil.isRuntimeParameter(value)) return;
             if (!OptNodeParamUtil.isStaticReference(value)) { unresolved(path); return; }
             String id = (String) value;
             String type = "external-file".equals(kind) ? "EXTERNAL_FILE" : Set.of("service", "catalog", "rule", "formula").contains(kind) ? "RESOURCE" : "PROJECT";
@@ -410,6 +424,7 @@ final class ProjectSnapshotReferences {
             if (!importMapping) return;
             OptionValue version = option(options, "flowVersion", path, this, false);
             if (version == null || version.value() == null || String.valueOf(version.value()).isBlank()
+                    || OptNodeParamUtil.isRuntimeParameter(version.value())
                     || !warnedFlowVersions.add(String.valueOf(flowCode) + ":" + version.value())) return;
             diagnostics.add(JSONObject.of("code", "import.reference.flow_start_version_preserved", "severity", "WARN",
                     "message", net.locode.platform.framework.common.I18nSupport.getMessage("import.reference.flow_start_version_preserved"),

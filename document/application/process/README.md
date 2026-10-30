@@ -15,6 +15,8 @@
 | 导入预检与交互简化 | [2026-10-29 自动更新、批量确认、核验提示及分页复验](import-review-ux-2026-10-29.md) |
 | 导入保留项分类 | [2026-10-29 三类统计、对象原因及回执明细验收](import-retention-summary-2026-10-29.md) |
 | 导入内表结构发布 | [2026-10-30 批量发布候选方案（暂不实施）](import-schema-publication-plan-2026-10-30.md) |
+| 目标表适配与导入续办 | [2026-10-30 已发布目标结构核验、页签状态及下一步反馈](import-target-adaptation-2026-10-30.md) |
+| 角色、字典与引用提示 | [2026-10-30 角色处理、字典创建及租户内置条目合并](import-reference-resolution-2026-10-30.md) |
 | 版本合同整理 | [合同评审与历史核对](version-contract-review-notes.md) |
 | 写入入口治理 | [写边界盘点与接线评审](version-write-boundaries-review.md) |
 | 访问与运行 | [配置方案、实施步骤与验收](access-and-runtime-plan.md) |
