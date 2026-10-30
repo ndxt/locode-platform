@@ -26,6 +26,8 @@ export interface ErCanvasResourceLoadState {
   token: number;
   status: 'loading' | 'ready' | 'error';
   message?: string | undefined;
+  /** Hides only the page-level feedback. The schema remains incomplete and protected. */
+  dismissed?: boolean;
   retry?:
     | { kind: 'members' }
     | { kind: 'diff'; resourceIds?: string[]; cacheResourceIds?: string[]; tableName?: string };
@@ -85,7 +87,19 @@ export function describeIncompleteSchemaRead(
         const resourceName =
           resources?.find((resource) => resource.resourceId === resourceId)?.resourceName ??
           snapshot.name;
-        const details = [...names].slice(0, 5).join('、');
+        const details = [...names]
+          .slice(0, 5)
+          .map((name) => {
+            const table = tables.find((candidate) => candidate.tableName === name);
+            const rawError =
+              table && 'readError' in table && typeof table.readError === 'string'
+                ? table.readError.trim()
+                : '';
+            if (!rawError) return name;
+            const compactError = rawError.replace(/\s+/g, ' ').slice(0, 240);
+            return `${name}（${compactError}${rawError.length > 240 ? '…' : ''}）`;
+          })
+          .join('、');
         problems.push(
           `${resourceName} / ${erText(`ui.schemaReadSource${source}`)}：${[
             ...(sourceIncomplete ? [erText('ui.schemaReadIncompleteSource')] : []),

@@ -33,6 +33,23 @@ describe('incomplete schema read feedback', () => {
       '数据库 / 元数据（Meta）：ORDERS',
     );
   });
+  it('keeps the concrete physical read failure with the unverified table', () => {
+    const bundle = empty();
+    bundle.physical.tables = [
+      {
+        id: 'db:OPT_STUFF_INFO_copy1',
+        tableName: 'OPT_STUFF_INFO_copy1',
+        position: { x: 0, y: 0 },
+        columns: [],
+        readStatus: 'incomplete',
+        readError: '真实结构采集不完整，未执行反向工程：ORA-00942: 表或视图不存在',
+      },
+    ];
+    bundle.physical.tableReadStatus = { OPT_STUFF_INFO_COPY1: 'incomplete' };
+    const message = describeIncompleteSchemaRead(bundle, undefined);
+    expect(message).toContain('OPT_STUFF_INFO_copy1');
+    expect(message).toContain('ORA-00942');
+  });
   it('reports incomplete physical verification even when only its shared quality flag exists', () => {
     const bundle = empty();
     delete bundle.physicalDrift.physicalReadStatus;

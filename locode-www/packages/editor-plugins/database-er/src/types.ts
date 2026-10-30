@@ -357,6 +357,8 @@ export interface DatabaseIndexSnapshot {
 
 export interface PhysicalTableSnapshot {
   readStatus?: SchemaReadStatus;
+  /** Raw read failure retained for user-facing diagnostics; it is not a verification result. */
+  readError?: string;
   resourceId?: string;
   id: string;
   tableName: string;

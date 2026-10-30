@@ -2319,6 +2319,11 @@ describe('database resources adapters', () => {
       const scanOptions = { concurrency: 1, refreshMetadata: true };
       const bundle = await scanLocodeDatabaseSchemaBundle(client, resource, scanOptions);
       expect(bundle.physical.tables[0]).toMatchObject({ tableName: 'T', readStatus: 'incomplete' });
+      if (failure === 'request error') {
+        expect(bundle.physical.tables[0]?.readError).toBe('JDBC read failed');
+      } else {
+        expect(bundle.physical.tables[0]?.readError).toBeUndefined();
+      }
       expect(bundle.metadata.tables[0]?.tableState).toBe('W');
       expect(request.mock.calls.map(([url]) => url)).toEqual([
         '/res/meta/database/quality-scan',

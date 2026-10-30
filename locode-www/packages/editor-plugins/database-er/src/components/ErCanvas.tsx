@@ -5323,7 +5323,9 @@ export function ERCanvasRenderer({
           (resourceLoadState?.fileId === fileId && resourceLoadState.status === 'loading')
         }
         error={
-          resourceLoadState?.fileId === fileId && resourceLoadState.status === 'error'
+          resourceLoadState?.fileId === fileId &&
+          resourceLoadState.status === 'error' &&
+          !resourceLoadState.dismissed
             ? resourceLoadState.message
             : undefined
         }
@@ -5357,6 +5359,17 @@ export function ERCanvasRenderer({
             }
           })();
         }}
+        onDismiss={
+          displayDocument.nodes.length > 0
+            ? () => {
+                setResourceLoadState((current) =>
+                  current?.fileId === fileId && current.status === 'error'
+                    ? { ...current, dismissed: true }
+                    : current,
+                );
+              }
+            : undefined
+        }
       />
       <ReactFlow
         className="canvas-grid"

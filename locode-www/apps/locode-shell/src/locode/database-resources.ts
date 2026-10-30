@@ -4029,9 +4029,19 @@ export async function readLocodeDatabasePhysicalSchema(
         }
         reportTableRead(normalizedTable.tableName);
         return normalizedTable;
-      } catch {
+      } catch (error) {
         reportTableRead(table.tableName);
-        return { ...cloneShallowPhysicalTable(table), readStatus: 'incomplete' as const };
+        const readError =
+          error instanceof Error && error.message.trim()
+            ? error.message.trim()
+            : shellText('messages.parameterFailedToLoadTheTableStructure', {
+                value1: table.tableName,
+              });
+        return {
+          ...cloneShallowPhysicalTable(table),
+          readStatus: 'incomplete' as const,
+          readError,
+        };
       }
     },
   );
