@@ -67,6 +67,84 @@ const phaseLabels: Record<TableOperationResult['phase'], string> = {
   },
 };
 
+function TableOperationFeedback({
+  result,
+  row,
+}: {
+  result: TableOperationResult;
+  row: TableOperationRow;
+}) {
+  const receipt = result.publicationReceipt;
+  return (
+    <div className="er-table-operations__result">
+      <div className="er-table-operations__result-heading">
+        <Tag
+          color={
+            result.phase === 'success'
+              ? 'success'
+              : result.phase === 'failed'
+                ? 'error'
+                : result.phase === 'uncertain'
+                  ? 'warning'
+                  : 'default'
+          }
+        >
+          {phaseLabels[result.phase]}
+        </Tag>
+        <span>{result.message}</span>
+      </div>
+      {receipt && (
+        <details>
+          <summary>{erText('ui.publicationExecutionDetails')}</summary>
+          <div className="er-table-operations__receipt">
+            {result.phase === 'uncertain' &&
+              (receipt.status === 'unknown' || receipt.status === 'unverified') && (
+                <p>{erText('ui.publicationReceiptIncomplete')}</p>
+              )}
+            <dl>
+              <dt>{erText('ui.table')}</dt>
+              <dd>{row.tableName}</dd>
+              <dt>{erText('ui.database')}</dt>
+              <dd>{receipt.resourceId}</dd>
+              <dt>{erText('ui.publicationDraftId')}</dt>
+              <dd>{receipt.draftTableId}</dd>
+              {receipt.attemptId && (
+                <>
+                  <dt>{erText('ui.publicationAttemptId')}</dt>
+                  <dd>{receipt.attemptId}</dd>
+                </>
+              )}
+            </dl>
+            {receipt.errors.length > 0 && (
+              <section aria-label={erText('ui.publicationErrorDetails')}>
+                <strong>{erText('ui.publicationErrorDetails')}</strong>
+                {receipt.errors.map((error, index) => (
+                  <pre key={index}>{error}</pre>
+                ))}
+              </section>
+            )}
+            {(['executed', 'remaining'] as const).map((kind) => (
+              <details key={kind}>
+                <summary>
+                  {erText(
+                    kind === 'executed'
+                      ? 'ui.publicationExecutedSql'
+                      : 'ui.publicationRemainingSql',
+                    { count: receipt[kind].length },
+                  )}
+                </summary>
+                {receipt[kind].map((sql, index) => (
+                  <pre key={index}>{sql}</pre>
+                ))}
+              </details>
+            ))}
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
 export function TableOperationPanel({
   operation,
   resourceName,
@@ -253,7 +331,9 @@ export function TableOperationPanel({
           (next) => report(row, next),
         );
         report(row, result);
-        if (result.phase === 'failed' || result.phase === 'uncertain') break;
+        // Publication outcomes stay attached to their table and never cancel the other
+        // confirmed publications. Uncertain tables remain excluded from retries.
+        if (!publish && (result.phase === 'failed' || result.phase === 'uncertain')) break;
       }
       setPreviews(null);
       setSyncConfirmed(false);
@@ -302,7 +382,11 @@ export function TableOperationPanel({
         <Alert
           type="warning"
           showIcon
-          message={erText('ui.someResultsAreUnconfirmedRefreshTheStatusTheseTablesAreNotRetried')}
+          message={erText(
+            publish
+              ? 'ui.unconfirmedPublicationsContinue'
+              : 'ui.someResultsAreUnconfirmedRefreshTheStatusTheseTablesAreNotRetried',
+          )}
         />
       )}
       <div className="er-table-operations__tools">
@@ -399,8 +483,10 @@ export function TableOperationPanel({
         rowKey="key"
         dataSource={visible}
         pagination={false}
-        scroll={{ y: 320, x: 960 }}
+        tableLayout="fixed"
+        scroll={{ y: 'min(38vh, 360px)', x: 1230 }}
         rowSelection={{
+          columnWidth: 40,
           selectedRowKeys: selected,
           onChange: (keys) => {
             const visibleKeys = new Set(visible.map((row) => row.key));
@@ -417,7 +503,7 @@ export function TableOperationPanel({
           {
             title: erText('ui.table'),
             dataIndex: 'tableName',
-            width: 240,
+            width: 220,
             render: (_, row) => (
               <div className="er-table-operations__name">
                 <span title={row.tableName}>{row.tableName}</span>
@@ -426,18 +512,31 @@ export function TableOperationPanel({
             ),
           },
           {
+            title: erText('ui.currentResults'),
+            width: 340,
+            render: (_, row) =>
+              results[row.key] ? (
+                <TableOperationFeedback result={results[row.key]!} row={row} />
+              ) : (
+                '—'
+              ),
+          },
+          {
             title: erText('ui.database'),
             dataIndex: 'resourceId',
             width: 160,
-            render: (id) =>
-              resourceOptions.find((resource) => resource.serviceId === id)?.serviceName ??
-              id ??
-              resourceName,
+            render: (id) => (
+              <span className="er-table-operations__wrap">
+                {resourceOptions.find((resource) => resource.serviceId === id)?.serviceName ??
+                  id ??
+                  resourceName}
+              </span>
+            ),
           },
           {
             title: erText('ui.status'),
             dataIndex: 'structureStatus',
-            width: 155,
+            width: 140,
             render: (_, row) => (
               <span
                 className={`er-structure-status er-structure-status--${row.structureStatus ?? 'unverified'}`}
@@ -449,47 +548,23 @@ export function TableOperationPanel({
           },
           {
             title: erText('ui.structurePublicationInfo'),
-            width: 125,
-            render: (_, row) => getTablePublicationLabel(row.publicationStatus, row.pendingRebuild),
+            width: 120,
+            render: (_, row) =>
+              row.publishStatusCheckError
+                ? erText('ui.publicationStatusUnchecked')
+                : getTablePublicationLabel(row.publicationStatus, row.pendingRebuild),
           },
           {
             title: erText('ui.operationInstructions'),
-            width: 235,
+            width: 210,
             render: (_, row) =>
+              row.publishStatusCheckError ||
               row.reason ||
               (publish
                 ? erText('ui.publishableDrafts')
                 : operation === 'revert'
                   ? erText('ui.previewTheCompleteRestorationScope')
                   : erText('ui.updateMetadataAndPreserveDrafts')),
-          },
-          {
-            title: erText('ui.currentResults'),
-            render: (_, row) => {
-              const result = results[row.key];
-              if (!result) return '—';
-              return (
-                <div className="er-table-operations__result">
-                  <Tag
-                    color={
-                      result.phase === 'success'
-                        ? 'success'
-                        : result.phase === 'failed'
-                          ? 'error'
-                          : result.phase === 'uncertain'
-                            ? 'warning'
-                            : 'default'
-                    }
-                  >
-                    {phaseLabels[result.phase]}
-                  </Tag>
-                  <details>
-                    <summary title={result.message}>{result.message}</summary>
-                    <div>{result.message}</div>
-                  </details>
-                </div>
-              );
-            },
           },
         ]}
       />
@@ -559,12 +634,18 @@ export function TableOperationPanel({
           ? erText('ui.publish2')
           : erText('ui.batchTables', { value1: verb })
       }
-      width={1080}
+      width={1440}
+      style={{ maxWidth: 'calc(100vw - 32px)', top: 16, paddingBottom: 16 }}
+      styles={{
+        body: { overflowY: 'auto', minWidth: 0, minHeight: 0, flex: '1 1 auto' },
+        header: { flexShrink: 0 },
+        footer: { flexShrink: 0 },
+      }}
       className="er-table-operations"
       onCancel={() => {
         if (!locked.current && !relationBusy) onClose();
       }}
-      maskClosable={!dialogBusy}
+      maskClosable={false}
       keyboard={!dialogBusy}
       closable={!dialogBusy}
       footer={

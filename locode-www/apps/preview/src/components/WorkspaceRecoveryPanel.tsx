@@ -184,6 +184,7 @@ const recoveryFileIds = (details?: WorkspaceSyncDetails, retained: Iterable<stri
 /** One entry for failed publication, queued writes, conflicts and durable recovery copies. */
 export function WorkspaceRecoveryPanel(props: {
   open: boolean;
+  mode?: 'recovery' | 'save-conflict';
   projectId: string;
   applicationId?: string | undefined;
   fileId?: string | undefined;
@@ -210,12 +211,14 @@ export function WorkspaceRecoveryPanel(props: {
 }) {
   usePreviewLocale();
   const { vfs, projectId, open, applicationId } = props;
+  const saveConflict = props.mode === 'save-conflict';
   const [details, setDetails] = useState<WorkspaceSyncDetails>();
   const [files, setFiles] = useState<Array<{ value: string; label: string }>>([]);
   const [selected, setSelected] = useState<string>();
   const [checkedIds, setCheckedIds] = useState<string[]>([]);
   const [batchResult, setBatchResult] = useState<BatchResult>();
   const [copies, setCopies] = useState<WorkspaceSyncRecoveryBackup[]>([]);
+  const [localExportContent, setLocalExportContent] = useState<FileContent>();
   const [remoteComparison, setComparison] =
     useState<Awaited<ReturnType<typeof readWorkspaceConflictComparison>>>();
   const [localVersions, setLocalVersions] = useState<
@@ -232,6 +235,7 @@ export function WorkspaceRecoveryPanel(props: {
   const [notice, setNotice] = useDisplayMessageState();
   const [noticeType, setNoticeType] = useState<'success' | 'warning'>('success');
   const [busy, setBusy] = useState(false);
+  const actionInFlight = useRef(false);
   const [revision, setRevision] = useState(0);
   const epoch = useRef(0);
   // Messages from an earlier inspection must not replace the result of a later user action.
@@ -337,10 +341,35 @@ export function WorkspaceRecoveryPanel(props: {
     setDetails(undefined);
     setFiles([]);
     setCopies([]);
+    setLocalExportContent(undefined);
     setBusy(false);
+    actionInFlight.current = false;
     setModules([]);
     setModuleId(undefined);
     if (!open) return;
+    if (saveConflict && props.fileId) {
+      const fileId = props.fileId;
+      setSelected(fileId);
+      // Keep exporting the local body available even if the remote inspection fails.
+      void vfs.readFile(projectId, fileId).then(
+        (content) => {
+          if (current === epoch.current) setLocalExportContent(content);
+        },
+        () => undefined,
+      );
+      void vfs.getNode(projectId, fileId).then(
+        (node) => {
+          if (current === epoch.current) setFiles([{ value: fileId, label: node?.name ?? fileId }]);
+        },
+        (cause) => {
+          if (current === epoch.current)
+            readFailure(cause, () => previewText('recoveryStepReadFiles'), [fileId], feedback);
+        },
+      );
+      return () => {
+        epoch.current++;
+      };
+    }
     if (vfs.recoverWorkspace) {
       void vfs
         .listTree(projectId)
@@ -421,7 +450,7 @@ export function WorkspaceRecoveryPanel(props: {
     return () => {
       epoch.current++;
     };
-  }, [open, projectId, vfs, props.fileId, revision]);
+  }, [open, projectId, vfs, props.fileId, revision, saveConflict]);
   useEffect(() => {
     let active = true;
     const feedback = feedbackVersion.current;
@@ -492,7 +521,8 @@ export function WorkspaceRecoveryPanel(props: {
     const feedback = feedbackVersion.current;
     setLocalVersions({});
     const ids = [...new Set([...(selected ? [selected] : []), ...checkedIds])];
-    if (!open || !vfs.recoverWorkspace || !ids.length || !vfs.inspectSyncRecovery) return;
+    if (saveConflict || !open || !vfs.recoverWorkspace || !ids.length || !vfs.inspectSyncRecovery)
+      return;
     void (async () => {
       const previews = vfs.inspectSyncRecoveries
         ? await vfs.inspectSyncRecoveries(projectId, ids, { localOnly: true })
@@ -530,7 +560,7 @@ export function WorkspaceRecoveryPanel(props: {
     return () => {
       active = false;
     };
-  }, [open, selected, checkedIds, projectId, vfs, revision]);
+  }, [open, selected, checkedIds, projectId, vfs, revision, saveConflict]);
   const comparison = remoteComparison ?? (selected ? localVersions[selected] : undefined);
   const selectedIssue = details?.fileIssues?.find((issue) => issue.fileId === selected);
   const checkedMayHaveLocal = checkedIds.some(
@@ -605,6 +635,8 @@ export function WorkspaceRecoveryPanel(props: {
       syncStatusOnly?: boolean;
     } = {},
   ) => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     const current = epoch.current;
     feedbackVersion.current++;
     operationMessageActive.current = true;
@@ -643,6 +675,10 @@ export function WorkspaceRecoveryPanel(props: {
         retainedFileIds.current.add(selected);
       }
       props.onChanged();
+      if (saveConflict) {
+        if (result !== false) props.onClose();
+        return;
+      }
       if (result === false) outcome = 'unchanged';
       else if (!context.syncStatusOnly && (!batch || batch.resolvedFileIds.length > 0))
         outcome = 'applied';
@@ -714,6 +750,7 @@ export function WorkspaceRecoveryPanel(props: {
         // A failed flush may have confirmed some files. Read its remaining issues even when
         // no recovery transaction was applied, retaining the actual operation error.
         props.onChanged();
+        if (saveConflict) return;
         const [next, backups] = await Promise.allSettled([
           vfs.getSyncDetails?.(projectId),
           vfs.listSyncRecoveryBackups?.(projectId),
@@ -745,7 +782,10 @@ export function WorkspaceRecoveryPanel(props: {
         }
       }
     } finally {
-      if (current === epoch.current) setBusy(false);
+      if (current === epoch.current) {
+        actionInFlight.current = false;
+        setBusy(false);
+      }
     }
   };
   const runBatch = (resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') =>
@@ -875,10 +915,154 @@ export function WorkspaceRecoveryPanel(props: {
       comparison?.preview,
     );
   };
+  if (saveConflict) {
+    const readError = selected ? batchPreviews[selected]?.error : undefined;
+    const blocked = busy || !!error || !!readError || !comparison || comparison.unknownCount > 0;
+    const local =
+      comparison?.local ??
+      (props.fileId ? props.getWorkingContent(props.fileId) : undefined) ??
+      localExportContent;
+    return (
+      <Modal
+        title={previewText('saveConflictTitle')}
+        open={open}
+        width={800}
+        style={{ top: 24, maxWidth: 'calc(100vw - 32px)' }}
+        styles={{ body: { maxHeight: 'calc(100dvh - 240px)', overflowY: 'auto' } }}
+        mask={{ closable: false }}
+        keyboard={!busy}
+        closable={!busy}
+        onCancel={() => {
+          if (!busy) close();
+        }}
+        zIndex={1200}
+        footer={
+          <Space wrap>
+            <Button disabled={busy} onClick={close}>
+              {previewText('saveConflictLater')}
+            </Button>
+            <Button
+              disabled={
+                blocked || comparison?.remote === undefined || comparison.restore?.allowed !== true
+              }
+              onClick={() =>
+                void run(
+                  () =>
+                    props.onResolve(
+                      selected!,
+                      'accept-remote',
+                      undefined,
+                      comparison?.remoteRevisions,
+                      comparison?.preview,
+                    ),
+                  () => previewText('theRemoteVersionWasAcceptedTheLocalVersionWasBackedUp'),
+                  true,
+                )
+              }
+            >
+              {previewText('saveConflictUseServer')}
+            </Button>
+            <Button
+              type="primary"
+              disabled={blocked || comparison?.local === undefined}
+              onClick={() =>
+                void run(
+                  () =>
+                    props.onResolve(
+                      selected!,
+                      'keep-local',
+                      undefined,
+                      comparison?.remoteRevisions,
+                      comparison?.preview,
+                    ),
+                  () => previewText('localContentWasKeptAndTheBackendDraftWasConfirmed'),
+                  true,
+                )
+              }
+            >
+              {previewText('saveConflictKeepLocal')}
+            </Button>
+          </Space>
+        }
+      >
+        <Typography.Paragraph strong>
+          {fileNames(props.fileId ? [props.fileId] : [])}
+        </Typography.Paragraph>
+        <Typography.Paragraph type="secondary">{props.fileId}</Typography.Paragraph>
+        <Typography.Paragraph>{previewText('saveConflictExplanation')}</Typography.Paragraph>
+        {!comparison && !error && !readError && (
+          <Typography.Paragraph type="secondary">
+            {previewText('saveConflictReading')}
+          </Typography.Paragraph>
+        )}
+        {comparison && comparison.affected.length > 1 && (
+          <Typography.Paragraph type="secondary">
+            {previewText('affectedResources', {
+              names: comparison.affected.join(previewText('listSeparator')),
+            })}
+          </Typography.Paragraph>
+        )}
+        {(error || readError) && (
+          <Alert
+            type="error"
+            showIcon
+            title={error || readError}
+            description={previewText('saveConflictRetry')}
+          />
+        )}
+        {comparison && comparison.unknownCount > 0 && (
+          <Alert
+            type="warning"
+            showIcon
+            title={previewText('unconfirmedSubmissions', { count: comparison.unknownCount })}
+          />
+        )}
+        {comparison?.restore?.allowed === false && (
+          <Typography.Paragraph type="secondary">{comparison.restore.reason}</Typography.Paragraph>
+        )}
+        <Space wrap style={{ margin: '12px 0' }}>
+          <Button disabled={busy} onClick={() => setRevision((value) => value + 1)}>
+            {previewText('refreshStatusAndComparison')}
+          </Button>
+          <Button
+            disabled={busy || local === undefined}
+            onClick={() =>
+              downloadCopy(`${selected ?? props.fileId}-local.json`, local, () => fileNames())
+            }
+          >
+            {previewText('exportLocalCopy')}
+          </Button>
+        </Space>
+        {notice && <Alert type={noticeType} showIcon title={notice} />}
+        {comparison && (
+          <details>
+            <summary>{previewText('saveConflictCompare')}</summary>
+            {(['local', 'remote'] as const).map((version) => (
+              <div key={version}>
+                <Typography.Text strong>
+                  {previewText(
+                    version === 'local'
+                      ? 'currentLocalContentIncludingUnsavedEdits'
+                      : 'remoteDraft',
+                  )}
+                </Typography.Text>
+                <pre
+                  style={{ maxHeight: 200, overflow: 'auto', padding: 12, background: '#f5f5f5' }}
+                >
+                  {serialize(comparison[version]) ?? previewText('contentUnavailable')}
+                </pre>
+              </div>
+            ))}
+          </details>
+        )}
+      </Modal>
+    );
+  }
   return (
     <Modal
       title={previewText('draftSynchronizationRecovery')}
       open={open}
+      mask={{ closable: false }}
       width={960}
       style={{ top: 32, maxWidth: 'calc(100vw - 32px)' }}
       styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' } }}

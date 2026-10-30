@@ -181,6 +181,156 @@ async function renderNativeReloadHost(
 }
 
 describe('native single-file reload bridge', () => {
+  it('an explicit conflict choice reuses the inspected CAS and preserves the working copy for backup without a second confirmation', async () => {
+    const host = await renderNativeReloadHost();
+    const preview = {
+      fileId: host.fileId,
+      affectedFileIds: [host.fileId],
+      expectedLocalRevisions: { [host.fileId]: 7 },
+      remoteRevisions: {
+        [host.fileId]: { exists: true, nodeRevision: 'n7', contentRevision: 'r7' },
+      },
+      conflicts: [],
+      unknownOperationIds: [],
+      restore: { allowed: true, reason: 'verified' },
+    };
+    const resolveFileConflict = vi.fn(async () => undefined);
+    Object.assign(host.vfs, {
+      inspectSyncRecovery: vi.fn(async () => preview),
+      resolveFileConflict,
+    });
+    const working = { ...host.oldBody, notes: [{ id: 'unsaved' }] };
+    act(() => {
+      host.editor.sessions!.updateWorkingContent(host.fileId, working, true);
+      host.editor.eventBus.emit('file:saveConflict', { fileId: host.fileId, message: '正文冲突' });
+    });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await act(async () => {
+      await host.result.current.handleResolveFileConflict(
+        host.fileId,
+        'accept-remote',
+        undefined,
+        preview.remoteRevisions,
+        preview,
+      );
+    });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(resolveFileConflict).toHaveBeenCalledExactlyOnceWith(
+      'project-1',
+      host.fileId,
+      'accept-remote',
+      expect.objectContaining({
+        expectedLocalRevisions: preview.expectedLocalRevisions,
+        expectedRemoteRevisions: preview.remoteRevisions,
+        localContents: { [host.fileId]: working },
+      }),
+    );
+  });
+
+  it('queues only confirmed asynchronous version conflicts with an outstanding write and does not reopen dismissed ones', async () => {
+    const details: WorkspaceSyncDetails = {
+      summary: {
+        mode: 'v2',
+        revision: '1',
+        pending: 0,
+        syncing: 0,
+        failed: 0,
+        conflicts: 1,
+        online: true,
+        blocked: {
+          code: 'WORKSPACE_VERSION_CONFLICT',
+          message: '服务器正文变化',
+          operationId: 'operation-1',
+        },
+      },
+      operations: [
+        {
+          id: 'operation-1',
+          aggregateIds: ['native-api-node'],
+          state: 'conflict',
+          attempts: 1,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 2,
+        },
+      ],
+      conflicts: [
+        {
+          id: 'conflict:operation-1',
+          projectId: 'project-1',
+          fileId: 'native-api-node',
+          operationId: 'operation-1',
+          reason: '服务器正文变化',
+          createdAt: 1,
+        },
+      ],
+    };
+    const getSyncDetails = vi.fn(async (_project: string) => details);
+    const host = await renderNativeReloadHost(getSyncDetails);
+    await waitFor(() => expect(host.result.current.syncRecoveryMode).toBe('save-conflict'));
+    expect(host.result.current.syncRecoveryFileId).toBe(host.fileId);
+    act(() => host.result.current.handleCloseSyncRecovery());
+    await act(async () => {
+      await host.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    getSyncDetails.mockImplementation(async (project) =>
+      project === 'project-1'
+        ? details
+        : {
+            ...details,
+            operations: [],
+            conflicts: [],
+            summary: { ...details.summary, conflicts: 0 },
+          },
+    );
+    host.rerender({ options: { ...host.options, activeProjectId: 'new-project' } });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    await act(async () => {
+      await host.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    host.unmount();
+
+    const clean = await renderNativeReloadHost(async () => ({ ...details, operations: [] }));
+    await act(async () => {
+      await clean.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(clean.result.current.syncRecoveryOpen).toBe(false);
+    clean.unmount();
+
+    const other = await renderNativeReloadHost(async () => ({
+      ...details,
+      summary: {
+        ...details.summary,
+        blocked: {
+          code: 'WORKSPACE_PATH_CONFLICT',
+          message: '同名文件',
+          operationId: 'operation-1',
+        },
+      },
+    }));
+    await act(async () => {
+      await other.result.current.handleRefreshWorkspaceSync();
+    });
+    expect(other.result.current.syncRecoveryOpen).toBe(false);
+    other.unmount();
+  });
+
+  it('save-conflict events do not cross workspace scope or retain queued files after a project switch', async () => {
+    const host = await renderNativeReloadHost();
+    act(() => {
+      host.editor.eventBus.emit('file:saveConflict', { fileId: host.fileId, message: '正文冲突' });
+      host.editor.eventBus.emit('file:saveConflict', { fileId: 'other-file', message: '正文冲突' });
+    });
+    expect(host.result.current.syncRecoveryOpen).toBe(true);
+    host.rerender({ options: { ...host.options, activeProjectId: 'new-project' } });
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    act(() => host.result.current.handleCloseSyncRecovery());
+    expect(host.result.current.syncRecoveryOpen).toBe(false);
+    expect(host.result.current.syncRecoveryFileId).toBeUndefined();
+  });
+
   it('uses the production host and core reload command to update a clean tab without force or save', async () => {
     const host = await renderNativeReloadHost();
     const beforeRevision = host.editor.sessions!.getSession(host.fileId)!.revision;
@@ -1165,7 +1315,10 @@ describe('useWorkspaceHost', () => {
     await act(async () => {
       notify({ changedFileIds: ['flow'] });
     });
-    await waitFor(() => expect(notifications.warning).toHaveBeenCalledWith('文件有未保存修改'));
+    await waitFor(() => expect(result.current.syncRecoveryFileId).toBe('flow'));
+    expect(result.current.syncRecoveryMode).toBe('save-conflict');
+    expect(result.current.syncRecoveryOpen).toBe(true);
+    expect(notifications.warning).not.toHaveBeenCalled();
   });
 
   it('batch recovery checks host generation locks and reports skipped files after one impact confirmation', async () => {
@@ -1261,7 +1414,8 @@ describe('useWorkspaceHost', () => {
     );
     expect(result.current.syncRecoveryOpen).toBe(true);
     expect(result.current.syncRecoveryFileId).toBe('dirty-page');
-    expect(warning).toHaveBeenCalledWith('已保留本地编辑，请比较版本');
+    expect(result.current.syncRecoveryMode).toBe('save-conflict');
+    expect(warning).not.toHaveBeenCalled();
     act(() => {
       handlers.get('file:externalConflict')?.({
         fileId: 'dirty-page',
@@ -1272,12 +1426,21 @@ describe('useWorkspaceHost', () => {
         message: '已保留本地编辑，请比较版本',
       });
     });
-    expect(warning).toHaveBeenCalledTimes(1);
+    expect(warning).not.toHaveBeenCalled();
+    act(() => {
+      handlers.get('file:saveConflict')?.({ fileId: 'dirty-db', message: '表结构文件正文冲突' });
+      handlers.get('file:saveConflict')?.({ fileId: 'dirty-db', message: '表结构文件正文冲突' });
+    });
+    expect(result.current.syncRecoveryFileId).toBe('dirty-page');
     act(() => result.current.handleCloseSyncRecovery());
+    expect(result.current.syncRecoveryOpen).toBe(true);
+    expect(result.current.syncRecoveryFileId).toBe('dirty-db');
+    act(() => result.current.handleCloseSyncRecovery());
+    expect(result.current.syncRecoveryOpen).toBe(false);
     act(() =>
       handlers.get('file:externalConflict')?.({ fileId: 'dirty-page', message: '仍有未处理修改' }),
     );
-    expect(warning).toHaveBeenCalledTimes(2);
+    expect(warning).not.toHaveBeenCalled();
     expect(result.current.syncRecoveryOpen).toBe(true);
   });
 

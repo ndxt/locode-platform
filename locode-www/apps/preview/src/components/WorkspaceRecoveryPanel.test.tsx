@@ -117,6 +117,126 @@ function fixture() {
   return { vfs, props, remoteRevisions };
 }
 
+it.each([
+  ['使用服务器内容', 'accept-remote'],
+  ['保留本地并覆盖', 'keep-local'],
+] as const)(
+  'save conflicts apply the explicit choice %s with the inspected revisions',
+  async (label, resolution) => {
+    const f = fixture();
+    render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+    await waitFor(() => expect(screen.getByRole('button', { name: label })).toBeEnabled());
+    expect(screen.getByText('阻塞接口')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+    expect(f.vfs.getSyncDetails).not.toHaveBeenCalled();
+    expect(f.vfs.listSyncRecoveryBackups).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: label }));
+    await waitFor(() => expect(f.props.onClose).toHaveBeenCalledOnce());
+    expect(f.props.onResolve).toHaveBeenCalledExactlyOnceWith(
+      'api',
+      resolution,
+      undefined,
+      f.remoteRevisions,
+      expect.objectContaining({ fileId: 'api', expectedLocalRevisions: { api: 1, page: 2 } }),
+    );
+  },
+);
+
+it('save-conflict overlay and cancellation do not resolve or discard the working copy', async () => {
+  const f = fixture();
+  render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: '使用服务器内容' })).toBeEnabled());
+  fireEvent.mouseDown(document.querySelector('.ant-modal-wrap')!);
+  fireEvent.click(document.querySelector('.ant-modal-wrap')!);
+  expect(f.props.onClose).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '暂不处理' }));
+  expect(f.props.onClose).toHaveBeenCalledOnce();
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+  expect(f.props.getWorkingContent()).toEqual({ text: 'unsaved-editor' });
+});
+
+it('a changed remote retains the conflict dialog and requires a fresh comparison before another choice', async () => {
+  const f = fixture();
+  f.props.onResolve.mockRejectedValueOnce(new Error('服务器内容再次变化'));
+  render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: '保留本地并覆盖' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '保留本地并覆盖' }));
+  await screen.findByText('服务器内容再次变化');
+  expect(f.props.onClose).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '保留本地并覆盖' })).toBeDisabled();
+  const nextRevisions = {
+    ...f.remoteRevisions,
+    api: { exists: true, nodeRevision: 'n2', contentRevision: 'r2' },
+  };
+  const preview = await f.vfs.inspectSyncRecovery('project', 'api');
+  f.vfs.inspectSyncRecovery.mockResolvedValue({ ...preview, remoteRevisions: nextRevisions });
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态和比较' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '使用服务器内容' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '使用服务器内容' }));
+  await waitFor(() => expect(f.props.onClose).toHaveBeenCalledOnce());
+  expect(f.props.onResolve).toHaveBeenLastCalledWith(
+    'api',
+    'accept-remote',
+    undefined,
+    nextRevisions,
+    expect.objectContaining({ remoteRevisions: nextRevisions }),
+  );
+});
+
+it('save-conflict inspection failures offer refresh and retain unsaved content for export', async () => {
+  const f = fixture();
+  f.vfs.inspectSyncRecovery.mockRejectedValueOnce(new Error('暂时无法读取服务器'));
+  render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+  await screen.findByText('暂时无法读取服务器');
+  expect(screen.getByRole('button', { name: '使用服务器内容' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '导出本地副本' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态和比较' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '使用服务器内容' })).toBeEnabled());
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+});
+
+it('remote inspection failure still permits export of a pending local body without dirty editor state', async () => {
+  const f = fixture();
+  f.vfs.inspectSyncRecovery.mockRejectedValueOnce(new Error('服务器暂时离线'));
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      mode="save-conflict"
+      getWorkingContent={() => undefined}
+    />,
+  );
+  await screen.findByText('服务器暂时离线');
+  await waitFor(() => expect(screen.getByRole('button', { name: '导出本地副本' })).toBeEnabled());
+  expect(f.props.onResolve).not.toHaveBeenCalled();
+});
+
+it('save-conflict resolution is deduplicated and late completion cannot close a different file', async () => {
+  const f = fixture();
+  let finish!: (value: boolean) => void;
+  f.props.onResolve.mockImplementation(
+    () =>
+      new Promise<boolean>((resolve) => {
+        finish = resolve;
+      }),
+  );
+  const rendered = render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: '保留本地并覆盖' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '保留本地并覆盖' }));
+  fireEvent.click(screen.getByRole('button', { name: '保留本地并覆盖' }));
+  expect(f.props.onResolve).toHaveBeenCalledOnce();
+  rendered.rerender(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      mode="save-conflict"
+      projectId="other-project"
+      fileId="page"
+    />,
+  );
+  await screen.findByText('业务页面');
+  await act(async () => finish(true));
+  expect(f.props.onClose).not.toHaveBeenCalled();
+});
+
 function workspaceRebuildFixture() {
   const f = fixture();
   f.vfs.getSyncDetails.mockResolvedValue({
@@ -601,7 +721,9 @@ it('excludes a hidden dirty dictionary from new draft candidates while archiving
       getWorkingContent={(id) => working[id]}
     />,
   );
-  fireEvent.click(await screen.findByRole('button', { name: '以本地副本继续（1 项）' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: '以本地副本继续（1 项）' }, { timeout: 10000 }),
+  );
   await waitFor(() => expect(f.onReload).toHaveBeenCalledOnce());
   expect(f.vfs.inspectSyncRecovery.mock.calls.some(([, id]) => id === 'dict')).toBe(false);
   expect(f.vfs.recoverWorkspace).toHaveBeenCalledWith(

@@ -64,6 +64,7 @@ describe('atomic commit acknowledgments', () => {
       });
       const conflict = vi.fn();
       editor.eventBus.on('file:externalConflict', conflict);
+      editor.eventBus.on('file:saveConflict', conflict);
       const history = {
         current: JSON.stringify(working),
         undoStack: [JSON.stringify(original)],

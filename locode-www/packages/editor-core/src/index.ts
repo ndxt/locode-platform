@@ -17,6 +17,7 @@ export * from './renderer-document-provider';
 export * from './schema-tree-utils';
 export * from './workspace-sync';
 export * from './workspace-conflicts';
+export * from './file-save';
 
 export * from './resource-identity';
 

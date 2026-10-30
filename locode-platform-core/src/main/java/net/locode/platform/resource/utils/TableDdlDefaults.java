@@ -61,9 +61,7 @@ public final class TableDdlDefaults {
     private static void appendPrimaryKeySql(List<String> sqlList, TableInfo pendingTable, TableInfo metaTable) {
         List<String> pendingKeys = new ArrayList<>();
         boolean metaHasPrimaryKey = false;
-        for (TableField column : pendingTable.getColumns()) {
-            if (column.isPrimaryKey()) pendingKeys.add(column.getColumnName());
-        }
+        for (TableField column : pendingTable.getPkFields()) pendingKeys.add(column.getColumnName());
         if (pendingKeys.isEmpty()) return;
         if (metaTable.getColumns() != null) {
             for (TableField column : metaTable.getColumns()) {

@@ -500,6 +500,7 @@ export interface WorkspaceHostState {
   handleRetryWorkspaceSync: () => Promise<void>;
   syncRecoveryOpen: boolean;
   syncRecoveryFileId: string | undefined;
+  syncRecoveryMode: 'recovery' | 'save-conflict';
   handleOpenSyncRecovery: (fileId?: string) => void;
   handleCloseSyncRecovery: () => void;
   handleResolveFileConflict: (
@@ -607,17 +608,44 @@ export function useWorkspaceHost({
   useCurrentLocale();
   const [syncRecoveryOpen, setSyncRecoveryOpen] = useState(false);
   const [syncRecoveryFileId, setSyncRecoveryFileId] = useState<string>();
-  const openSyncRecoveryRef = useRef<{ fileId?: string } | undefined>(undefined);
+  const [syncRecoveryMode, setSyncRecoveryMode] = useState<'recovery' | 'save-conflict'>(
+    'recovery',
+  );
+  const pendingSaveConflicts = useRef<string[]>([]);
+  const seenSyncConflicts = useRef(new Set<string>());
+  const openSyncRecoveryRef = useRef<
+    { fileId?: string; mode: 'recovery' | 'save-conflict' } | undefined
+  >(undefined);
   const handleOpenSyncRecovery = useCallback((fileId?: string) => {
-    openSyncRecoveryRef.current = { ...(fileId ? { fileId } : {}) };
+    openSyncRecoveryRef.current = { ...(fileId ? { fileId } : {}), mode: 'recovery' };
+    setSyncRecoveryMode('recovery');
+    setSyncRecoveryFileId(fileId);
+    setSyncRecoveryOpen(true);
+  }, []);
+  const openSaveConflict = useCallback((fileId: string) => {
+    if (
+      openSyncRecoveryRef.current?.fileId === fileId ||
+      pendingSaveConflicts.current.includes(fileId)
+    )
+      return;
+    if (openSyncRecoveryRef.current) {
+      pendingSaveConflicts.current.push(fileId);
+      return;
+    }
+    openSyncRecoveryRef.current = { fileId, mode: 'save-conflict' };
+    setSyncRecoveryMode('save-conflict');
     setSyncRecoveryFileId(fileId);
     setSyncRecoveryOpen(true);
   }, []);
   const handleCloseSyncRecovery = useCallback(() => {
     openSyncRecoveryRef.current = undefined;
     setSyncRecoveryOpen(false);
-  }, []);
+    const next = pendingSaveConflicts.current.shift();
+    if (next) openSaveConflict(next);
+  }, [openSaveConflict]);
   useEffect(() => {
+    pendingSaveConflicts.current = [];
+    seenSyncConflicts.current.clear();
     openSyncRecoveryRef.current = undefined;
     setSyncRecoveryOpen(false);
     setSyncRecoveryFileId(undefined);
@@ -740,6 +768,9 @@ export function useWorkspaceHost({
     { message: () => string } | undefined
   >();
   const workspaceSyncGenerationRef = useRef(0);
+  const workspaceSyncDetailsScope = useRef<{ projectId: string; vfs: typeof vfs } | undefined>(
+    undefined,
+  );
   const workspaceSyncInFlightRef = useRef<Promise<WorkspaceSyncDetails | undefined> | undefined>(
     undefined,
   );
@@ -1059,6 +1090,7 @@ export function useWorkspaceHost({
       .getSyncDetails(activeProjectId)
       .then((details) => {
         if (workspaceSyncGenerationRef.current === generation) {
+          workspaceSyncDetailsScope.current = { projectId: activeProjectId, vfs };
           setWorkspaceSyncDetails(details);
         }
         return details;
@@ -1229,14 +1261,54 @@ export function useWorkspaceHost({
   }, [appMode, fileEditor.eventBus, setFsTreeSnapshot]);
 
   useEffect(() => {
-    return fileEditor.eventBus?.on?.('file:externalConflict', (conflict) => {
-      const { fileId, message } = conflict;
-      if (recoveryScopeRef.current.recoveringFileIds.has(fileId)) return;
-      if (openSyncRecoveryRef.current?.fileId === fileId) return;
-      notificationsRef.current.warning(getEditorCoreDisplayMessage(conflict) ?? message);
-      handleOpenSyncRecovery(fileId);
-    });
-  }, [fileEditor.eventBus, handleOpenSyncRecovery]);
+    const scope = recoveryScopeRef.current;
+    const onConflict = ({ fileId }: { fileId: string }) => {
+      if (recoveryScopeRef.current !== scope || scope.recoveringFileIds.has(fileId)) return;
+      openSaveConflict(fileId);
+    };
+    const external = fileEditor.eventBus?.on?.('file:externalConflict', onConflict);
+    const save = fileEditor.eventBus?.on?.('file:saveConflict', onConflict);
+    return () => {
+      external?.();
+      save?.();
+    };
+  }, [activeProjectId, vfs, fileEditor.eventBus, openSaveConflict]);
+
+  useEffect(() => {
+    if (
+      !workspaceSyncDetails ||
+      workspaceSyncDetailsScope.current?.projectId !== activeProjectId ||
+      workspaceSyncDetailsScope.current.vfs !== vfs
+    )
+      return;
+    const current = new Set<string>();
+    for (const conflict of workspaceSyncDetails.conflicts) {
+      // Path/identity issues need the full recovery tools. Only a competing
+      // version of this file belongs in the two-choice content dialog.
+      if (
+        conflict.observation?.kind === 'path' ||
+        (conflict.remoteFileId && conflict.remoteFileId !== conflict.fileId)
+      )
+        continue;
+      const pending = workspaceSyncDetails.operations.some((operation) =>
+        operation.aggregateIds.includes(conflict.fileId),
+      );
+      const blocked = workspaceSyncDetails.summary.blocked;
+      const versionConflict =
+        conflict.observation?.kind === 'version' ||
+        (blocked?.code === 'WORKSPACE_VERSION_CONFLICT' &&
+          blocked.operationId === conflict.operationId);
+      if (!pending || !versionConflict) continue;
+      const key = `${conflict.id}:${conflict.remoteContentRevision ?? ''}`;
+      current.add(key);
+      if (
+        !seenSyncConflicts.current.has(key) &&
+        !recoveryScopeRef.current.recoveringFileIds.has(conflict.fileId)
+      )
+        openSaveConflict(conflict.fileId);
+    }
+    seenSyncConflicts.current = current;
+  }, [workspaceSyncDetails, activeProjectId, vfs, openSaveConflict]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -2471,7 +2543,10 @@ export function useWorkspaceHost({
             );
         },
         confirm: async (message) =>
-          (await dialogs?.confirmClose?.(message)) ?? window.confirm(message),
+          (openSyncRecoveryRef.current?.mode === 'save-conflict' &&
+            openSyncRecoveryRef.current.fileId === fileId &&
+            !!preview) ||
+          ((await dialogs?.confirmClose?.(message)) ?? window.confirm(message)),
       });
       refreshFsTree();
       await handleRefreshWorkspaceSync();
@@ -3230,6 +3305,7 @@ export function useWorkspaceHost({
     handleRetryWorkspaceSync,
     syncRecoveryOpen,
     syncRecoveryFileId,
+    syncRecoveryMode,
     handleOpenSyncRecovery,
     handleCloseSyncRecovery,
     handleResolveFileConflict,

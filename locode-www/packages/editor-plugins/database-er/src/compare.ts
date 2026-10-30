@@ -211,7 +211,8 @@ function resolveDisplayTypeParts(column: ColumnTypeLike): NormalizedColumnType {
     if (length !== undefined && length > 0) {
       return {
         base: parsed.base,
-        args: scale !== undefined && scale > 0 ? [String(length), String(scale)] : [String(length)],
+        args:
+          scale !== undefined && scale !== 0 ? [String(length), String(scale)] : [String(length)],
       };
     }
     return parsed;
@@ -241,6 +242,23 @@ function formatColumnTypeParts(parts: NormalizedColumnType): string {
   return parts.args.length > 0 ? `${parts.base}(${parts.args.join(',')})` : parts.base;
 }
 
+function resolveNumericComparisonParts(column: ColumnTypeLike, databaseType?: DatabaseType) {
+  const parsed = parseNormalizedColumnType(column.type);
+  if (!DECIMAL_TYPES.has(parsed.base)) return resolveDisplayTypeParts(column);
+  const length = column.length ?? (parsed.args[0] ? Number(parsed.args[0]) : undefined);
+  const scale = column.scale ?? (parsed.args[1] ? Number(parsed.args[1]) : undefined);
+  // Compare the target H2 DDL projection without rewriting the source design.
+  const parts = resolveDisplayTypeParts({
+    ...column,
+    ...(length !== undefined ? { length } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(databaseType === 'h2' && length !== undefined && length <= 0 ? { length: 24 } : {}),
+    ...(databaseType === 'h2' && scale !== undefined && scale < 0 ? { scale: 0 } : {}),
+  });
+  if (parts.args[1] === '0') parts.args = parts.args.slice(0, 1);
+  return parts;
+}
+
 /** Project logical design codes through FieldType's current DDL mapping for comparison only. */
 function resolveComparisonTypeParts(
   column: ColumnTypeLike,
@@ -248,7 +266,7 @@ function resolveComparisonTypeParts(
 ): NormalizedColumnType {
   const logical = DATABASE_FIELD_TYPES.find((value) => value === column.type.trim());
   if (!logical || !databaseType || databaseType === 'generic') {
-    const parts = resolveDisplayTypeParts(column);
+    const parts = resolveNumericComparisonParts(column, databaseType);
     // H2 exposes its DATETIME SQL synonym as TIMESTAMP through JDBC metadata.
     if (databaseType === 'h2' && parts.base === 'DATETIME') {
       return { ...parts, base: 'TIMESTAMP' };
@@ -338,13 +356,15 @@ function resolveComparisonTypeParts(
       if (sqlserver) length = 2147483647;
       break;
   }
-  const parts = resolveDisplayTypeParts({
-    ...column,
-    type,
-    ...(length !== undefined ? { length } : {}),
-    ...(scale !== undefined ? { scale } : {}),
-  });
-  if (parts.base === 'DECIMAL' && parts.args[1] === '0') parts.args.pop();
+  const parts = resolveNumericComparisonParts(
+    {
+      ...column,
+      type,
+      ...(length !== undefined ? { length } : {}),
+      ...(scale !== undefined ? { scale } : {}),
+    },
+    databaseType,
+  );
   return parts;
 }
 

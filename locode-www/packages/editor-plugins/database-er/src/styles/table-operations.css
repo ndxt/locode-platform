@@ -1,7 +1,13 @@
+.er-table-operations .ant-modal-container {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+}
 .er-table-operations .ant-modal-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-height: 0;
 }
 .er-table-operations .ant-tabs-tabpane:not(.ant-tabs-tabpane-hidden),
 .er-relation-publish {
@@ -18,12 +24,18 @@
 .er-table-operations__footer,
 .er-table-operations__footer > div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .er-table-operations__tools .ant-input-affix-wrapper {
+  flex: 1 1 180px;
   max-width: 340px;
   margin-right: auto;
+}
+.er-table-operations__tools select {
+  max-width: 100%;
+  min-width: 0;
 }
 .er-table-operations__footer {
   justify-content: space-between;
@@ -39,34 +51,63 @@
   min-width: 0;
 }
 .er-table-operations__name > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 .er-table-operations__name small {
   color: var(--text-secondary, #6b7280);
 }
 .er-table-operations__result {
   display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 6px;
+}
+.er-table-operations__result-heading {
+  display: flex;
   align-items: start;
   gap: 4px;
 }
+.er-table-operations__result-heading > span:last-child,
+.er-table-operations__wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.er-table-operations__result .ant-tag {
+  flex-shrink: 0;
+}
 .er-table-operations__result details {
   min-width: 0;
-  flex: 1;
 }
 .er-table-operations__result summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
   cursor: pointer;
 }
-.er-table-operations__result details > div {
-  max-height: 140px;
+.er-table-operations__receipt {
+  max-height: min(40vh, 360px);
   overflow: auto;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   margin-top: 8px;
+}
+.er-table-operations__receipt dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 8px;
+  margin: 0 0 8px;
+}
+.er-table-operations__receipt dd {
+  margin: 0;
+}
+.er-table-operations__receipt pre {
+  margin: 6px 0;
+  padding: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-secondary, #f6f8fa);
+  border-radius: 4px;
 }
 .er-table-operations__sql {
   max-height: 220px;
@@ -90,10 +131,4 @@
   background: var(--bg-secondary, #f6f8fa);
   border-radius: 4px;
   padding: 10px;
-}
-@media (max-width: 680px) {
-  .er-table-operations__tools,
-  .er-table-operations__footer {
-    flex-wrap: wrap;
-  }
 }

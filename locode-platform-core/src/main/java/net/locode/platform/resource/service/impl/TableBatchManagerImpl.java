@@ -159,11 +159,14 @@ public class TableBatchManagerImpl implements TableBatchManager {
     /** 复用待发布 DDL 判据对比草稿与元数据及真实结构；表不存在或证据不可读时保守计为 W，不阻塞草稿编辑。 */
     @Override
     public String status(TableStruct draft) {
+        draft.setPublishStatusCheckError(null);
         MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
         if (meta == null) return "N";
         try {
             return status(draft, metaTableDao.getObjectWithReferences(meta.getTableId()));
         } catch (ObjectException | UnsupportedOperationException error) {
+            draft.setPublishStatusCheckError(I18nSupport.getMessage("error.metadata.status_unverified",
+                    draft.getTableName(), error.getMessage()));
             return "W";
         }
     }
@@ -191,6 +194,12 @@ public class TableBatchManagerImpl implements TableBatchManager {
     @Override
     public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
                                              Boolean physicalExists) {
+        return makeAlterTableSqlList(databaseInfo, struct, pendingMetaTable, physicalExists, null);
+    }
+
+    @Override
+    public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
+                                             Boolean physicalExists, JSONObject physicalSupplement) {
         MetaTable metaTable = metaTableDao.getMetaTableByName(struct.getServiceId(), pendingMetaTable.getTableName());
         if (metaTable != null) {
             metaTable = metaTableDao.fetchObjectReferences(metaTable);
@@ -204,6 +213,13 @@ public class TableBatchManagerImpl implements TableBatchManager {
         DBType dbType = databaseInfo.getDBType();
         MetaTable pendingDdl = TableStructureState.ddlProjection(pendingMetaTable, dbType);
         MetaTable existingDdl = TableStructureState.ddlProjection(metaTable, dbType);
+        if (!rebuild && existingDdl != null && existingDdl.getColumns().stream().filter(MetaColumn::isPrimaryKey).count() > 1) {
+            JSONObject evidence = physicalSupplement == null
+                    ? captureTable(struct.getServiceId(), struct.getTableName()) : physicalSupplement;
+            if (evidence == null) throw invalid("physical_changed");
+            TableStructureState.applyPrimaryKeyOrder(existingDdl, evidence.getJSONArray("primaryKeys"), false);
+            TableStructureState.applyPrimaryKeyOrder(pendingDdl, evidence.getJSONArray("primaryKeys"), true);
+        }
         DDLOperations ddlOpt = TableDdlDefaults.wrap(GeneralDDLOperations.createDDLOperations(dbType), dbType);
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {

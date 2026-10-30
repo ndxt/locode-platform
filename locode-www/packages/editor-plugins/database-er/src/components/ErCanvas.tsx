@@ -2863,10 +2863,17 @@ export function ERCanvasRenderer({
       )
         .then((value) => {
           const result = value as
-            | { localRevision?: number; content?: Record<string, unknown> }
+            | {
+                localRevision?: number;
+                content?: Record<string, unknown>;
+                adoptedCurrent?: boolean;
+              }
             | undefined;
           const savedDocument = {
             ...documentForPersist,
+            ...(result?.adoptedCurrent && result.content
+              ? normalizeDatabaseDocument(result.content, fallbackName)
+              : {}),
             ...(result?.localRevision !== undefined ? { localRevision: result.localRevision } : {}),
             ...(result?.content ? { tableDesignSource: result.content } : {}),
           };
@@ -2881,6 +2888,10 @@ export function ERCanvasRenderer({
                 ...(result?.content ? { tableDesignSource: result.content } : {}),
               }
             : savedDocument;
+          if (result?.adoptedCurrent && !changedDuringSave) {
+            latestCanvasNodesRef.current = [];
+            pendingCanvasViewportRef.current = nextDocument.viewport ?? null;
+          }
           setDocument(fileId, nextDocument);
           latestDocumentRef.current = nextDocument;
           const content = JSON.stringify(workingDesignContent(nextDocument));
@@ -2911,6 +2922,7 @@ export function ERCanvasRenderer({
     commandAccess,
     context.document,
     feedbackAccess,
+    fallbackName,
     fileId,
     getCurrentDesignDocument,
     getWorkingHistory,

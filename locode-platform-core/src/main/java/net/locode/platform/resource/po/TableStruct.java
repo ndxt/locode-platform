@@ -75,6 +75,11 @@ public class TableStruct {
     @Schema(title = "发布状态", description = "发布状态：新建 N 待发布 W、已发布 S")
     private String publishStatus;
 
+    @Transient
+    @JSONField(deserialize = false)
+    @Schema(title = "本次发布状态核验未完成的原因，不持久化")
+    private String publishStatusCheckError;
+
     @Column(name = "last_updator")
     @Schema(title = "修改人", description = "修改人")
     private String lastUpdator;

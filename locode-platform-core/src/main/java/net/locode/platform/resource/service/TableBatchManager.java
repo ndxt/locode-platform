@@ -28,6 +28,10 @@ public interface TableBatchManager {
     List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
                                      Boolean physicalExists);
 
+    /** Reuse the caller's current KEY_SEQ evidence instead of another physical inspection. */
+    List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable,
+                                     Boolean physicalExists, JSONObject physicalSupplement);
+
     JSONArray previewRevert(JSONArray targets, String user);
 
     JSONArray revert(JSONArray targets, String user);

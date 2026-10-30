@@ -7,6 +7,12 @@ import {
 import { createRootContainerPageSchema, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import { CommandManager } from './command';
 import { DocumentSessionManager } from './document-session';
+import {
+  createFileSaveConflict,
+  getFileSaveAction,
+  isFileSaveConflict,
+  sameFileContent as sameContent,
+} from './file-save';
 import { EditorState } from './editor-state';
 import { EventBus } from './event-bus';
 import { History } from './history';
@@ -1904,37 +1910,16 @@ function registerTabCommands(
   const resolvers = new Map<string, () => Promise<{ fileId: string; content?: FileContent }>>();
   const writingContent = new Map<string, FileContent>();
   const saves = new Map<string, Promise<{ saved: boolean; fileId?: string }>>();
-  const sameContent = (left: unknown, right: unknown): boolean => {
-    if (Object.is(left, right)) return true;
-    if (Array.isArray(left) || Array.isArray(right)) {
-      return (
-        Array.isArray(left) &&
-        Array.isArray(right) &&
-        left.length === right.length &&
-        left.every((value, index) => sameContent(value, right[index]))
-      );
-    }
-    if (!isRecord(left) || !isRecord(right)) return false;
-    const keys = Object.keys(left).filter((key) => left[key] !== undefined);
-    return (
-      keys.length === Object.keys(right).filter((key) => right[key] !== undefined).length &&
-      keys.every(
-        (key) =>
-          Object.prototype.hasOwnProperty.call(right, key) && sameContent(left[key], right[key]),
-      )
-    );
-  };
-  const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
+  const fileConflict = (fileId: string) => {
     const tab = tabManager.getTab(fileId);
     const file = tab && isFileTabState(tab) ? tab.filePath || tab.fileName || fileId : fileId;
-    const message = `文件「${file}」版本冲突：当前已保存内容或版本与编辑会话的基线不一致。未保存修改已保留。请在同步恢复中比较版本；保存仍受阻时，可先导出当前内容。`;
-    const error = Object.assign(
-      createEditorCoreDisplayError(message, 'save.externalConflict', { file }),
-      { code: 'WORKSPACE_SESSION_STALE', fileId },
-    );
+    return createFileSaveConflict(fileId, file);
+  };
+  const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
+    const error = fileConflict(fileId);
     eventBus.emit(
       'file:externalConflict',
-      copyEditorCoreDisplayMessage({ fileId, message }, error),
+      copyEditorCoreDisplayMessage({ fileId, message: error.message }, error),
     );
     return error;
   };
@@ -2925,54 +2910,71 @@ function registerTabCommands(
     }
 
     const savingRevision = session.revision;
-    const savingSavedRevision = session.savedRevision;
+    let baselineContent = session.persistedContent;
+    const submittedContent = content;
     let persistedContent = content;
+    let adoptedCurrent = false;
     if (vfs.readFileVersioned && vfs.writeFileAtomic) {
-      // Read the body and revision together. A fresh remote revision alone is
-      // not a valid baseline for a session still showing an older draft.
-      let before;
-      try {
-        before = await vfs.readFileVersioned(projectId, tab.fileId);
-      } catch (error) {
-        if (error instanceof Error && /^File (?:content )?not found:/i.test(error.message)) {
-          throw externalConflict(tab.fileId);
+      // Re-read after a CAS race, but never merge divergent bodies or retry indefinitely.
+      for (let attempt = 0; ; attempt++) {
+        let before;
+        try {
+          before = await vfs.readFileVersioned(projectId, tab.fileId);
+        } catch (error) {
+          if (error instanceof Error && /^File (?:content )?not found:/i.test(error.message))
+            throw fileConflict(tab.fileId);
+          throw error;
         }
-        throw error;
-      }
-      if (sessions.getSession(tab.fileId) !== session) return { saved: false };
-      if (before.acknowledgedNormalization)
-        sessions.acknowledgeNormalizedContent(
-          tab.fileId,
-          before.acknowledgedNormalization.submittedContent,
-          before.content,
-        );
-      if (
-        session.savedRevision !== savingSavedRevision ||
-        !sameContent(before.content, session.persistedContent)
-      ) {
-        throw externalConflict(tab.fileId);
-      }
-      writingContent.set(tab.fileId, content);
-      try {
-        const written = await vfs.writeFileAtomic(projectId, tab.fileId, content, {
-          expectedLocalRevision: before.localRevision,
-        });
-        persistedContent = written.content;
-      } catch (error) {
-        // CAS rejection must expose a recovery entry even when save callers
-        // consume the exception. Other persistence failures keep their details.
+        if (sessions.getSession(tab.fileId) !== session) return { saved: false };
         if (
-          (isRecord(error) &&
-            (error.code === 'AGENT_WRITE_CONFLICT' ||
-              error.code === 'WORKSPACE_LOCAL_REVISION_CHANGED')) ||
-          (error instanceof Error &&
-            /(?:File revision changed|local revision changed)/i.test(error.message))
+          before.acknowledgedNormalization &&
+          sameContent(baselineContent, before.acknowledgedNormalization.submittedContent)
         ) {
-          throw externalConflict(tab.fileId);
+          if (sameContent(content, baselineContent)) {
+            content = before.content;
+            adoptedCurrent = true;
+          }
+          baselineContent = before.content;
+          sessions.acknowledgeNormalizedContent(
+            tab.fileId,
+            before.acknowledgedNormalization.submittedContent,
+            before.content,
+          );
         }
-        throw error;
-      } finally {
-        writingContent.delete(tab.fileId);
+        const action = getFileSaveAction(baselineContent, content, before.content);
+        if (action === 'conflict') throw fileConflict(tab.fileId);
+        if (action === 'adopt-current') {
+          if (
+            !sameContent(before.content, submittedContent) &&
+            !sameContent(session.workingContent, submittedContent) &&
+            !sameContent(session.workingContent, before.content)
+          ) {
+            // Edits made during the read still belong to the original baseline.
+            // Advancing it here would allow the next save to overwrite the newer body.
+            throw fileConflict(tab.fileId);
+          }
+          persistedContent = before.content;
+          adoptedCurrent = true;
+          break;
+        }
+        if (attempt >= 2)
+          throw createEditorCoreDisplayError(
+            'The file kept changing while saving. Please retry.',
+            'save.concurrentUpdate',
+            {},
+          );
+        writingContent.set(tab.fileId, content);
+        try {
+          const written = await vfs.writeFileAtomic(projectId, tab.fileId, content, {
+            expectedLocalRevision: before.localRevision,
+          });
+          persistedContent = written.content;
+          break;
+        } catch (error) {
+          if (!isFileSaveConflict(error)) throw error;
+        } finally {
+          writingContent.delete(tab.fileId);
+        }
       }
     } else {
       await vfs.writeFile(projectId, tab.fileId, content);
@@ -2982,9 +2984,23 @@ function registerTabCommands(
       tab.fileId,
       persistedContent,
       savingRevision,
-      content,
+      submittedContent,
     );
     const remainsDirty = acknowledged?.dirty ?? true;
+    if (
+      adoptedCurrent &&
+      !remainsDirty &&
+      session.owner === 'page-editor' &&
+      tabManager.getActiveTabId() === tab.fileId
+    ) {
+      // Update the active schema before dirty-state notifications can echo the old page body.
+      currentState.restoreSnapshot({
+        ...currentState.getSnapshot(),
+        schema: session.workingContent as PageSchema,
+        isDirty: false,
+      });
+      eventBus.emit('schema:changed', { schema: session.workingContent as PageSchema });
+    }
     tabManager.markDirty(tab.fileId, remainsDirty);
     if (tabManager.getActiveTabId() === tab.fileId) {
       // The host EditorState mirrors the active tab's dirty flag for renderer
@@ -3007,9 +3023,20 @@ function registerTabCommands(
     source: NonNullable<EditorEventMap['file:saved']['source']>,
   ): Promise<{ saved: boolean; fileId?: string }> => {
     const previous = saves.get(fileId);
-    const saving = previous
-      ? previous.catch(() => undefined).then(() => persistFileTab(currentState, fileId, source))
-      : persistFileTab(currentState, fileId, source);
+    const saving = (
+      previous
+        ? previous.catch(() => undefined).then(() => persistFileTab(currentState, fileId, source))
+        : persistFileTab(currentState, fileId, source)
+    ).catch((error: unknown) => {
+      if (!disposed && isFileSaveConflict(error)) {
+        const conflict = error instanceof Error ? error : fileConflict(fileId);
+        eventBus.emit(
+          'file:saveConflict',
+          copyEditorCoreDisplayMessage({ fileId, message: conflict.message }, conflict),
+        );
+      }
+      throw error;
+    });
     saves.set(fileId, saving);
     void saving
       .finally(() => {

@@ -713,6 +713,138 @@ describe('createEditor', () => {
     expect(tabManager.getTab('demo')?.isDirty).toBe(false);
   });
   it.each([createSchema, createGatewaySchema])(
+    'adopts a newer body when local content has not changed, including a stale dirty flag (%#)',
+    async (schema) => {
+      for (const dirty of [false, true]) {
+        const vfs = createVersionedMemoryVFS(schema('base'));
+        const tabs = new TabManager();
+        const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+        await editor.commands.execute('tab.open', { fileId: 'demo' });
+        if (dirty)
+          await editor.commands.execute('tab.syncState', {
+            fileId: 'demo',
+            schema: schema('base'),
+            isDirty: true,
+          });
+        await vfs.writeFile('p', 'demo', schema('newer'));
+        const write = vi.spyOn(vfs, 'writeFileAtomic');
+        const conflict = vi.fn();
+        editor.eventBus.on('file:saveConflict', conflict);
+        editor.eventBus.on('file:externalConflict', conflict);
+        await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+        expect(write).not.toHaveBeenCalled();
+        expect(conflict).not.toHaveBeenCalled();
+        expect(editor.sessions.getSession('demo')).toMatchObject({
+          workingContent: schema('newer'),
+          persistedContent: schema('newer'),
+          dirty: false,
+        });
+        expect(tabs.getTab('demo')?.isDirty).toBe(false);
+        if (schema === createSchema) expect(editor.state.getSchema()).toEqual(schema('newer'));
+        editor.destroy();
+      }
+    },
+  );
+
+  it.each([createSchema, createGatewaySchema])(
+    'preserves the original baseline when editing starts while a clean save reads a newer body (%#)',
+    async (schema) => {
+      const vfs = createVersionedMemoryVFS(schema('base'));
+      const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo' });
+      await vfs.writeFile('p', 'demo', schema('external-edit'));
+      const entered = deferred<void>();
+      const resume = deferred<void>();
+      const read = vfs.readFileVersioned!.bind(vfs);
+      vi.spyOn(vfs, 'readFileVersioned').mockImplementationOnce(async (...args) => {
+        entered.resolve();
+        await resume.promise;
+        return read(...args);
+      });
+      const write = vi.spyOn(vfs, 'writeFileAtomic');
+      const conflict = vi.fn();
+      const external = vi.fn();
+      editor.eventBus.on('file:saveConflict', conflict);
+      editor.eventBus.on('file:externalConflict', external);
+      const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+      const rejected = expect(saving).rejects.toMatchObject({ code: 'WORKSPACE_SESSION_STALE' });
+      await entered.promise;
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: schema('new-local-edit'),
+        isDirty: true,
+      });
+      resume.resolve();
+      await rejected;
+      expect(write).not.toHaveBeenCalled();
+      expect(editor.sessions.getSession('demo')).toMatchObject({
+        persistedContent: schema('base'),
+        workingContent: schema('new-local-edit'),
+        dirty: true,
+      });
+      expect(conflict).toHaveBeenCalledTimes(1);
+      expect(external).not.toHaveBeenCalled();
+      expect(await vfs.readFile('p', 'demo')).toEqual(schema('external-edit'));
+      editor.destroy();
+    },
+  );
+
+  it('retries a revision-only CAS race with the current revision without reporting a body conflict', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('my-edit') });
+    await vfs.writeFile('p', 'demo', createSchema('base'));
+    const atomic = vfs.writeFileAtomic!.bind(vfs);
+    const write = vi.spyOn(vfs, 'writeFileAtomic').mockImplementationOnce(async (...args) => {
+      await vfs.writeFile('p', 'demo', createSchema('base'));
+      return atomic(...args);
+    });
+    const conflict = vi.fn();
+    editor.eventBus.on('file:saveConflict', conflict);
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(write.mock.calls[0]?.[3]?.expectedLocalRevision).toBe(2);
+    expect(write.mock.calls[1]?.[3]?.expectedLocalRevision).toBe(3);
+    expect(conflict).not.toHaveBeenCalled();
+    expect(await vfs.readFile('p', 'demo')).toEqual(createSchema('my-edit'));
+  });
+
+  it('acknowledges converged contents without overwriting the current VFS body', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('same-edit') });
+    await vfs.writeFile('p', 'demo', createSchema('same-edit'));
+    const write = vi.spyOn(vfs, 'writeFileAtomic');
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(write).not.toHaveBeenCalled();
+    expect(editor.sessions.getSession('demo')?.dirty).toBe(false);
+  });
+
+  it('adopts an identified normalization for a clean page without reverting its normalized body', async () => {
+    const submitted = createSchema('base');
+    const vfs = createVersionedMemoryVFS(submitted);
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const normalized = { ...submitted, version: 'server-assigned' };
+    await vfs.writeFile('p', 'demo', normalized);
+    const read = vfs.readFileVersioned!.bind(vfs);
+    vi.spyOn(vfs, 'readFileVersioned').mockImplementation(async (...args) => ({
+      ...(await read(...args)),
+      acknowledgedNormalization: { submittedContent: submitted },
+    }));
+    await editor.commands.execute('tab.saveFile', { fileId: 'demo' });
+    expect(await vfs.readFile('p', 'demo')).toEqual(normalized);
+    expect(editor.state.getSchema()).toEqual(normalized);
+    expect(editor.sessions.getSession('demo')).toMatchObject({
+      workingContent: normalized,
+      persistedContent: normalized,
+      dirty: false,
+    });
+  });
+
+  it.each([createSchema, createGatewaySchema])(
     'rejects a stale session save even when the other-tab broadcast was missed (%#)',
     async (schema) => {
       const vfs = createVersionedMemoryVFS(schema('base'));
@@ -726,7 +858,9 @@ describe('createEditor', () => {
       });
       await vfs.writeFile('p', 'demo', schema('recovered-in-other-tab'));
       const conflict = vi.fn();
-      editor.eventBus.on('file:externalConflict', conflict);
+      editor.eventBus.on('file:saveConflict', conflict);
+      const external = vi.fn();
+      editor.eventBus.on('file:externalConflict', external);
       const atomic = vi.spyOn(vfs, 'writeFileAtomic');
       const history = editor.history.getSize();
 
@@ -740,6 +874,7 @@ describe('createEditor', () => {
       expect(tabs.getTab('demo')?.isDirty).toBe(true);
       expect(editor.history.getSize()).toBe(history);
       expect(conflict).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'demo' }));
+      expect(external).not.toHaveBeenCalled();
     },
   );
 
@@ -756,7 +891,7 @@ describe('createEditor', () => {
     });
     await vfs.writeFile('locale-conflict', 'demo', createGatewaySchema('external-change'));
     const event = vi.fn();
-    editor.eventBus.on('file:externalConflict', event);
+    editor.eventBus.on('file:saveConflict', event);
     const atomic = vi.spyOn(vfs, 'writeFileAtomic');
     const read = vi.spyOn(vfs, 'readFileVersioned');
     const history = editor.history.getSize();
@@ -771,14 +906,14 @@ describe('createEditor', () => {
     const reads = read.mock.calls.length;
     expect(getEditorCoreDisplayMessage(failure)).toContain('未保存');
     expect(getEditorCoreDisplayMessage(failure)).toContain('/demo');
-    expect(getEditorCoreDisplayMessage(failure)).toContain('编辑会话的基线');
-    expect(getEditorCoreDisplayMessage(failure)).toContain('导出当前内容');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('本地编辑与最新已保存内容不同');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('选择本地或服务器内容');
     expect(getEditorCoreDisplayMessage(failure)).not.toContain('已被其他标签页');
 
     await i18n.changeLanguage('en-US');
     expect(getEditorCoreDisplayMessage(failure)).toContain('Your unsaved changes are retained');
-    expect(getEditorCoreDisplayMessage(failure)).toContain('editor session baseline');
-    expect(getEditorCoreDisplayMessage(failure)).toContain('export the current content');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('local edits differ');
+    expect(getEditorCoreDisplayMessage(failure)).toContain('choose the local or server content');
     expect(getEditorCoreDisplayMessage(payload)).toBe(getEditorCoreDisplayMessage(failure));
     expect((failure as Error).message).toBe(canonicalMessage);
     expect(payload.message).toBe(canonicalMessage);

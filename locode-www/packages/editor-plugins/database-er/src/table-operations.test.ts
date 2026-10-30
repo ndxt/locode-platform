@@ -7,7 +7,11 @@ import {
   type TableOperationService,
 } from './table-operations';
 import { compareDatabaseSchemas, computePhysicalDrift } from './compare';
-import type { DatabaseERDocument, DatabaseSchemaBundle } from './types';
+import type {
+  DatabaseERDocument,
+  DatabaseSchemaBundle,
+  DatabaseTablePublishReceipt,
+} from './types';
 
 const pending: TableOperationRow = {
   key: 'ORDERS',
@@ -246,6 +250,89 @@ describe('table operations', () => {
     expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS?.phase).toBe(
       'success',
     );
+  });
+
+  it('preserves an explicit SQL failure and partial execution even if coarse readback looks complete', async () => {
+    const receipt: DatabaseTablePublishReceipt = {
+      status: 'failed',
+      resourceId: 'db',
+      draftTableId: pending.tableId!,
+      attemptId: 'attempt-1',
+      errors: [
+        'Column "SYSDATE" not found;\nSQL statement: ALTER TABLE orders ADD created_at TIMESTAMP DEFAULT sysdate',
+      ],
+      executed: ['ALTER TABLE orders ADD note TEXT'],
+      remaining: ['ALTER TABLE orders ADD created_at TIMESTAMP DEFAULT sysdate'],
+    };
+    const host = service({
+      write: vi.fn(async () => {
+        throw Object.assign(new Error('发布失败！'), {
+          status: 1,
+          publicationReceipt: receipt,
+        });
+      }),
+      read: vi.fn(async () => [published]),
+    });
+    const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+    expect(result).toEqual({
+      phase: 'failed',
+      message: 'Column "SYSDATE" not found;',
+      publicationReceipt: receipt,
+    });
+    expect(host.write).toHaveBeenCalledOnce();
+    expect(host.read).not.toHaveBeenCalled();
+    expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS).toEqual(result);
+  });
+
+  it.each(['unknown', 'unverified'] as const)(
+    'retains a %s publication receipt until real readback verifies completion',
+    async (status) => {
+      const receipt: DatabaseTablePublishReceipt = {
+        status,
+        resourceId: 'db',
+        draftTableId: pending.tableId!,
+        attemptId: 'attempt-2',
+        errors: ['Connection lost'],
+        executed: [],
+        remaining: preview.sql,
+      };
+      const host = service({
+        write: vi.fn(async () => {
+          throw Object.assign(new Error('发布结果未知'), {
+            status: 701,
+            publicationReceipt: receipt,
+          });
+        }),
+      });
+      const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+      expect(result).toEqual({
+        phase: 'uncertain',
+        message: 'Connection lost',
+        publicationReceipt: receipt,
+      });
+      expect(host.write).toHaveBeenCalledOnce();
+      expect(host.read).toHaveBeenCalledOnce();
+      expect(reconcileTableOperationResults({ ORDERS: result }, [pending]).ORDERS).toEqual(result);
+      expect(reconcileTableOperationResults({ ORDERS: result }, [published]).ORDERS).toMatchObject({
+        phase: 'success',
+        publicationReceipt: receipt,
+      });
+    },
+  );
+
+  it('does not classify a minimal rollback response as a safe-to-retry rejection', async () => {
+    const host = service({
+      write: vi.fn(async () => {
+        throw Object.assign(new Error('发布结果未核实'), {
+          status: 400,
+          publicationOutcomeUnknown: true,
+        });
+      }),
+    });
+    const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
+    expect(result).toEqual({ phase: 'uncertain', message: '发布结果未核实' });
+    expect(host.write).toHaveBeenCalledOnce();
+    expect(host.read).toHaveBeenCalledOnce();
   });
 
   it.each([400, 701])(

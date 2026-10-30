@@ -1893,6 +1893,7 @@ describe('database resource host helpers', () => {
     filesystem.files.set('bound-design-file', { name: resource.serviceName, content: { ...body } });
     const readDesignFile = vi.fn(async () => ({
       content: filesystem.files.get('bound-design-file')!.content,
+      editorBaseline: body,
       localRevision: 4,
     }));
     const writeDesignFile = vi.fn(
@@ -1950,7 +1951,7 @@ describe('database resource host helpers', () => {
   });
 
   it.each([undefined, 10])(
-    'uses an authoritative save version only when runtime version %s is absent and preserves stale CAS rejection',
+    'uses the latest CAS revision when the held design body is unchanged (runtime revision %s)',
     async (runtimeVersion) => {
       const filesystem = createMemoryFilesystem();
       const resource = {
@@ -1974,7 +1975,6 @@ describe('database resource host helpers', () => {
         ...(runtimeVersion !== undefined ? { localRevision: runtimeVersion } : {}),
       };
       document.nodes[0]!.position = { x: 500, y: 600 };
-      const before = JSON.stringify(filesystem.files.get('versioned-file'));
       const readDesignFile = vi.fn(async () => ({ content: body, localRevision: 11 }));
       const writeDesignFile = vi.fn(
         async (fileId: string, content: Record<string, unknown>, expectedVersion: number) => {
@@ -1997,22 +1997,105 @@ describe('database resource host helpers', () => {
         fileId: 'versioned-file',
         document,
       });
-      if (runtimeVersion === undefined) {
-        expect(await save).toMatchObject({ localRevision: 12 });
-        expect(
-          normalizeDatabaseDocument(filesystem.files.get('versioned-file')!.content).nodes[0]
-            ?.position,
-        ).toEqual({ x: 500, y: 600 });
-      } else {
-        await expect(save).rejects.toMatchObject({ code: 'WORKSPACE_LOCAL_REVISION_CHANGED' });
-        expect(JSON.stringify(filesystem.files.get('versioned-file'))).toBe(before);
-      }
+      expect(await save).toMatchObject({ localRevision: 12 });
+      expect(
+        normalizeDatabaseDocument(filesystem.files.get('versioned-file')!.content).nodes[0]
+          ?.position,
+      ).toEqual({ x: 500, y: 600 });
       expect(writeDesignFile).toHaveBeenCalledWith(
         'versioned-file',
         expect.anything(),
-        runtimeVersion ?? 11,
+        11,
+        expect.any(Object),
       );
       expect(readDesignFile).toHaveBeenCalledWith('versioned-file');
+    },
+  );
+
+  it.each([
+    'unchanged',
+    'converged',
+    'divergent',
+    'normalization',
+    'imported-working-copy',
+  ] as const)(
+    'checks the design body before advancing a stale runtime revision: %s',
+    async (change) => {
+      const filesystem = createMemoryFilesystem();
+      const resource = { serviceId: 'body-save-db', serviceName: '业务库' };
+      const body = createLocodeDatabaseModuleTableDesignContent(
+        resource,
+        createSchemaBundle(resource, {
+          draftTables: [
+            {
+              id: 'body-shared-draft',
+              tableName: 'ORDERS',
+              publishStatus: 'N',
+              position: { x: 0, y: 0 },
+              columns: [],
+            },
+          ],
+        }),
+      );
+      const document = { ...normalizeDatabaseDocument(body), localRevision: 3 };
+      const latest = structuredClone(body);
+      if (change !== 'imported-working-copy') latest.graph.tables[0]!.position = { x: 40, y: 50 };
+      if (change === 'converged') document.nodes[0]!.position = { x: 40, y: 50 };
+      if (change === 'divergent') document.nodes[0]!.position = { x: 500, y: 600 };
+      if (change === 'imported-working-copy') {
+        const imported = structuredClone(body);
+        imported.graph.tables[0]!.position = { x: 500, y: 600 };
+        Object.assign(document, normalizeDatabaseDocument(imported));
+      }
+      filesystem.files.set('body-file', { name: '表设计.db.json', content: { ...latest } });
+      const writeDesignFile = vi.fn(async () => 5);
+      const acceptDesignFile = vi.fn();
+      const onSaveConflict = vi.fn();
+      const context = {
+        applicationId: 'body-save-app',
+        filesystem,
+        persistence: createMemoryPersistence(),
+        readDesignFile: vi.fn(async () => ({
+          content: latest,
+          localRevision: 4,
+          ...(change === 'imported-working-copy' ? { editorBaseline: body } : {}),
+          ...(change === 'normalization'
+            ? { acknowledgedNormalization: { submittedContent: body } }
+            : {}),
+        })),
+        writeDesignFile,
+        acceptDesignFile,
+        onSaveConflict,
+      };
+      const saving = persistLocodeDatabaseResourceTableDesign(context, createApi(), {
+        fileId: 'body-file',
+        document,
+      });
+      if (change === 'divergent') {
+        await expect(saving).rejects.toMatchObject({
+          code: 'WORKSPACE_SESSION_STALE',
+          fileId: 'body-file',
+        });
+        expect(onSaveConflict).toHaveBeenCalledTimes(1);
+        expect(acceptDesignFile).not.toHaveBeenCalled();
+      } else if (change === 'imported-working-copy') {
+        await expect(saving).resolves.toMatchObject({ localRevision: 5 });
+        expect(writeDesignFile).toHaveBeenCalledTimes(1);
+        expect(acceptDesignFile).not.toHaveBeenCalled();
+        expect(onSaveConflict).not.toHaveBeenCalled();
+      } else {
+        await expect(saving).resolves.toMatchObject({
+          localRevision: 4,
+          content: latest,
+          adoptedCurrent: true,
+        });
+        expect(acceptDesignFile).toHaveBeenCalledWith('body-file', latest, expect.any(Object), {
+          acknowledgedSubmission: change === 'normalization' || change === 'converged',
+        });
+        expect(onSaveConflict).not.toHaveBeenCalled();
+      }
+      if (change !== 'imported-working-copy') expect(writeDesignFile).not.toHaveBeenCalled();
+      expect(filesystem.files.get('body-file')!.content).toEqual(latest);
     },
   );
 
@@ -2084,6 +2167,7 @@ describe('database resource host helpers', () => {
       persistence: createMemoryPersistence(),
       readDesignFile: vi.fn(async (fileId) => ({
         content: filesystem.files.get(fileId)!.content,
+        editorBaseline: filesystem.files.get(fileId)!.content,
         localRevision,
       })),
       writeDesignFile: vi.fn(async (fileId, content, revision) => {

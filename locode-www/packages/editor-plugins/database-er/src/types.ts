@@ -331,6 +331,7 @@ export interface DraftTableSnapshot extends TableBusinessProperties {
   position: { x: number; y: number };
   columns: DraftColumnSnapshot[];
   publishStatus?: DraftPublishStatus;
+  publishStatusCheckError?: string;
 }
 
 export interface MetadataTableSnapshot extends TableBusinessProperties {
@@ -684,6 +685,17 @@ export interface DatabaseTablePublishPreview {
   sql: string[];
   metadataBefore?: unknown;
   metadataAfter?: unknown;
+}
+
+/** Server execution receipt for the requested database and draft; never inferred from a timeout. */
+export interface DatabaseTablePublishReceipt {
+  status: 'published' | 'failed' | 'unknown' | 'unverified';
+  resourceId: string;
+  draftTableId: string;
+  attemptId?: string;
+  errors: string[];
+  executed: string[];
+  remaining: string[];
 }
 
 export interface DatabaseTableRevertInput extends DatabaseSchemaBundleReadInput {

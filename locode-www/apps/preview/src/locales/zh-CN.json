@@ -449,5 +449,13 @@
   "recoveryDownloadStarted": "已发起下载，请在浏览器下载列表中确认并保存文件。",
   "recoverySyncStillPending": "同步检查已完成，仍有待处理内容。涉及文件：{{files}}。{{reason}}",
   "recoverySyncCheckRemaining": "请查看下方待同步、失败或冲突状态，处理具体文件后重试。",
-  "openExistingOntology": "打开已有本体"
+  "openExistingOntology": "打开已有本体",
+  "saveConflictTitle": "文件内容冲突",
+  "saveConflictLater": "暂不处理",
+  "saveConflictUseServer": "使用服务器内容",
+  "saveConflictKeepLocal": "保留本地并覆盖",
+  "saveConflictExplanation": "此文件已有更新内容，请选择使用哪一份。本地未保存修改仍保留；应用选择前会备份原内容，并再次核对版本。",
+  "saveConflictRetry": "本地修改仍保留。请刷新状态与比较后重新选择。",
+  "saveConflictCompare": "比较本地与服务器内容",
+  "saveConflictReading": "正在读取并核对文件内容…"
 }

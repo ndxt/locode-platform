@@ -48,7 +48,14 @@ function Fixture() {
                 });
                 const value = await response.json();
                 if (!response.ok)
-                  throw Object.assign(new Error(value.message), { status: response.status });
+                  throw Object.assign(new Error(value.message), {
+                    status: response.status,
+                    // Mirrors the production host's normalized error contract; never publishes
+                    // through a real API. Tests control every response at this fixture route.
+                    ...(value.publicationReceipt
+                      ? { publicationReceipt: value.publicationReceipt }
+                      : {}),
+                  });
                 return value;
               },
             },

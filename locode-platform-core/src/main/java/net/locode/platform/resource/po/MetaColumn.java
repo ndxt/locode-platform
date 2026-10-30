@@ -121,6 +121,11 @@ public class MetaColumn  implements TableField {
     @Schema(hidden = true)
     private DBType databaseType;
 
+    /** JDBC KEY_SEQ / explicit draft key order; independent of display columnOrder. */
+    @Transient
+    @Schema(title = "联合主键内顺序，0 表示未指定")
+    private int primaryKeyOrder;
+
     public MetaColumn() {
         this.accessType = "N";
         this.mandatory = false;
@@ -154,6 +159,7 @@ public class MetaColumn  implements TableField {
         this.scale = tableField.getScale();
         this.mandatory = tableField.isMandatory();
         this.primaryKey = tableField.isPrimaryKey();
+        this.primaryKeyOrder = tableField.getPrimaryKeyOrder();
         this.defaultValue = tableField.getDefaultValue();
         if (null == this.lazyFetch){
             this.lazyFetch = tableField.isLazyFetch();

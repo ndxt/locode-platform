@@ -56,6 +56,10 @@ import {
   getSchemaNodeByTreeId,
   isFileTabState,
   isFileTabUnavailable,
+  isFileSaveConflict,
+  createFileSaveConflict,
+  sameFileContent,
+  getEditorCoreDisplayMessage,
   isPageSchemaDocType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
@@ -2118,6 +2122,50 @@ function PreviewShellAppContent({
       stableLocodeDatabaseHost
         ? {
             isActive: () => activeDatabaseWorkspaceScopeRef.current === databaseWorkspaceScope,
+            onSaveConflict: (fileId, error) => {
+              if (
+                activeDatabaseWorkspaceScopeRef.current !== databaseWorkspaceScope ||
+                !isFileSaveConflict(error)
+              )
+                return;
+              fileEditor.eventBus?.emit('file:saveConflict', {
+                fileId,
+                message: error.message,
+                get displayMessage() {
+                  return getEditorCoreDisplayMessage(error) ?? error.message;
+                },
+              });
+            },
+            acceptDesignFile: (fileId, content, submittedContent, options) => {
+              if (activeDatabaseWorkspaceScopeRef.current !== databaseWorkspaceScope) return;
+              const session = fileEditor.sessions?.getSession(fileId);
+              if (!session) return;
+              if (
+                !options.acknowledgedSubmission &&
+                !sameFileContent(session.workingContent, submittedContent) &&
+                !sameFileContent(content, submittedContent) &&
+                !sameFileContent(session.workingContent, content)
+              ) {
+                const error = createFileSaveConflict(fileId);
+                fileEditor.eventBus?.emit('file:saveConflict', {
+                  fileId,
+                  message: error.message,
+                  get displayMessage() {
+                    return getEditorCoreDisplayMessage(error) ?? error.message;
+                  },
+                });
+                throw error;
+              }
+              const revision = session.revision;
+              const saved = fileEditor.sessions?.acknowledgeSavedContent(
+                fileId,
+                content as FileContent,
+                sameFileContent(session.workingContent, submittedContent) ? revision : revision - 1,
+                submittedContent as FileContent,
+              );
+              tabManager.markDirty(fileId, saved?.dirty ?? true);
+              fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });
+            },
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
@@ -2138,8 +2186,17 @@ function PreviewShellAppContent({
               : {}),
             ...(vfs.readFileVersioned
               ? {
-                  readDesignFile: (fileId: string) =>
-                    vfs.readFileVersioned!(workspaceProjectId, fileId),
+                  readDesignFile: async (fileId: string) => {
+                    const session = fileEditor.sessions?.getSession(fileId);
+                    const editorBaseline = session?.persistedContent;
+                    const editorWorkingContent = session?.workingContent;
+                    const current = await vfs.readFileVersioned!(workspaceProjectId, fileId);
+                    return {
+                      ...current,
+                      ...(editorBaseline !== undefined ? { editorBaseline } : {}),
+                      ...(editorWorkingContent !== undefined ? { editorWorkingContent } : {}),
+                    };
+                  },
                 }
               : {}),
             ...(vfs.writeFileAtomic
@@ -2148,6 +2205,7 @@ function PreviewShellAppContent({
                     fileId: string,
                     content: Record<string, unknown>,
                     expectedLocalRevision: number,
+                    submittedContent = content,
                   ) => {
                     const session = fileEditor.sessions?.getSession(fileId);
                     const revision = session?.revision;
@@ -2159,13 +2217,16 @@ function PreviewShellAppContent({
                     );
                     if (
                       revision !== undefined &&
+                      activeDatabaseWorkspaceScopeRef.current === databaseWorkspaceScope &&
                       fileEditor.sessions?.getSession(fileId) === session
                     ) {
                       const saved = fileEditor.sessions?.acknowledgeSavedContent(
                         fileId,
                         result.content,
-                        revision,
-                        content,
+                        sameFileContent(session?.workingContent, submittedContent)
+                          ? revision
+                          : revision - 1,
+                        submittedContent,
                       );
                       tabManager.markDirty(fileId, saved?.dirty ?? true);
                       fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });
@@ -3977,6 +4038,7 @@ function PreviewShellAppContent({
 
       <WorkspaceRecoveryPanel
         open={workspaceState.syncRecoveryOpen}
+        mode={workspaceState.syncRecoveryMode}
         fileId={workspaceState.syncRecoveryFileId}
         projectId={runtimeProjectId}
         applicationId={locodeDatabaseHost?.applicationId}

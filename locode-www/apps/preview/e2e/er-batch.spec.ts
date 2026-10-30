@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { erBatchFixture, erMultiBatchFixture, updateFixtureDrift } from './fixtures/er-batch-data';
 
 test.setTimeout(60_000);
@@ -22,6 +22,8 @@ async function backend(page: Page, multi = false, configure?: (bundle: FixtureBu
       payload: CommandPayload;
     }[],
     failOutside: true,
+    failOrders: false,
+    publicationStatus: 'failed' as 'failed' | 'unknown',
     bundle,
     scanError: undefined as string | undefined,
     onCommand: undefined as
@@ -76,10 +78,28 @@ async function backend(page: Page, multi = false, configure?: (bundle: FixtureBu
       });
     if (command === 'locode.database.publishTable') {
       if (multi) return route.fulfill({ json: bundle });
-      if (payload.tableName === 'OUTSIDE' && state.failOutside)
+      if (
+        (payload.tableName === 'OUTSIDE' && state.failOutside) ||
+        (payload.tableName === 'ORDERS' && state.failOrders)
+      )
         return route.fulfill({
           status: 400,
-          json: { message: '字段校验失败；请修复后重试。'.repeat(30) },
+          json: {
+            message: '发布失败！',
+            publicationReceipt: {
+              status: state.publicationStatus,
+              resourceId: payload.resourceId,
+              draftTableId: payload.tableId,
+              attemptId: `attempt-${payload.tableId}`,
+              errors: [
+                `Column "SYSDATE" not found; SQL statement:\nALTER TABLE ${payload.tableName} ADD CREATED_AT TIMESTAMP DEFAULT sysdate`,
+              ],
+              executed: [`CREATE TABLE ${payload.tableName} (ID INT PRIMARY KEY)`],
+              remaining: [
+                `ALTER TABLE ${payload.tableName} ADD CREATED_AT TIMESTAMP DEFAULT sysdate`,
+              ],
+            },
+          },
         });
       const draft = bundle.draft.tables.find((t) => t.id === payload.tableId)!;
       draft.publishStatus = 'S';
@@ -120,6 +140,21 @@ async function canvasPositions(page: Page) {
       }))
       .sort((a, b) => String(a.id).localeCompare(String(b.id))),
   );
+}
+
+async function expectDialogInsideViewport(page: Page, panel: Locator, button: Locator) {
+  await expect(button).toBeInViewport();
+  const viewport = page.viewportSize()!;
+  const bounds = await panel.boundingBox();
+  const buttonBounds = await button.boundingBox();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+  expect(buttonBounds!.y + buttonBounds!.height).toBeLessThanOrEqual(viewport.height);
+  // The table may scroll horizontally, but it must not expand the modal or its body.
+  const bodyOverflow = await panel
+    .locator('.ant-modal-body')
+    .evaluate((body) => Math.max(0, body.scrollWidth - body.clientWidth));
+  expect(bodyOverflow).toBeLessThanOrEqual(1);
 }
 
 test('panning and moving a hydrated design survives host echo without rereading structures', async ({
@@ -407,7 +442,7 @@ test('toolbar publishes across groups, keeps search selection, and retries only 
   const errorRow = panel
     .getByRole('row')
     .filter({ has: page.getByRole('checkbox', { name: '选择表 OUTSIDE', exact: true }) });
-  expect((await errorRow.boundingBox())!.height).toBeLessThan(100);
+  expect((await errorRow.boundingBox())!.height).toBeLessThan(160);
   await panel.getByRole('button', { name: '仅重试失败项（1）' }).click();
   await panel.getByRole('button', { name: '确认发布（1）' }).click();
   await expect(panel).toContainText('成功 2 · 跳过 0 · 失败 0 · 待核实 0');
@@ -418,6 +453,93 @@ test('toolbar publishes across groups, keeps search selection, and retries only 
   ).toEqual(['remote-orders', 'remote-outside', 'remote-outside']);
   await panel.getByRole('button', { name: '关闭批量操作', exact: true }).click();
   await expect(page.getByRole('textbox', { name: '搜索表', exact: true })).toHaveValue('orders');
+});
+
+for (const viewport of [
+  { width: 1024, height: 768 },
+  { width: 560, height: 720 },
+]) {
+  test(`SQL failure details and partial receipts remain usable at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize(viewport);
+    const state = await backend(page);
+    state.failOrders = true;
+    state.failOutside = false;
+    await page.goto('/er-batch-e2e.html');
+    await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: '发布', exact: true });
+    await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
+    await panel.getByRole('button', { name: '预览变更（2）' }).click();
+    const confirm = panel.getByRole('button', { name: '确认发布（2）' });
+    await expectDialogInsideViewport(page, panel, confirm);
+    await confirm.click();
+    await expect(panel).toContainText('成功 1 · 跳过 0 · 失败 1 · 待核实 0');
+    expect(
+      state.calls
+        .filter((call) => call.command === 'locode.database.publishTable')
+        .map((call) => call.payload.tableId),
+    ).toEqual(['remote-orders', 'remote-outside']);
+    await page.screenshot({ path: testInfo.outputPath(`sql-results-${viewport.width}.png`) });
+    const failedRow = panel
+      .getByRole('row')
+      .filter({ has: page.getByRole('checkbox', { name: '选择表 ORDERS', exact: true }) });
+    await expect(failedRow).toContainText('Column "SYSDATE" not found; SQL statement:');
+    await failedRow.getByText('查看执行详情', { exact: true }).click();
+    const details = failedRow.locator('.er-table-operations__receipt');
+    await expect(details).toContainText('fixture-db');
+    await expect(details).toContainText('remote-orders');
+    await expect(details).toContainText('attempt-remote-orders');
+    await expect(details.getByLabel('数据库错误详情')).toContainText(
+      'ALTER TABLE ORDERS ADD CREATED_AT TIMESTAMP DEFAULT sysdate',
+    );
+    await details.getByText('已执行 SQL（1）', { exact: true }).click();
+    await expect(
+      details.getByText('CREATE TABLE ORDERS (ID INT PRIMARY KEY)', { exact: true }),
+    ).toBeVisible();
+    await details.getByText('未完成 SQL（1）', { exact: true }).click();
+    await expect(details.locator('details').filter({ hasText: '未完成 SQL（1）' })).toContainText(
+      'ALTER TABLE ORDERS ADD CREATED_AT TIMESTAMP DEFAULT sysdate',
+    );
+    await expectDialogInsideViewport(
+      page,
+      panel,
+      panel.getByRole('button', { name: '关闭批量操作', exact: true }),
+    );
+    await panel.locator('.ant-table-body').evaluate((body) => {
+      body.scrollTop = 0;
+    });
+    await details.evaluate((receipt) => {
+      receipt.scrollTop = 0;
+    });
+    await page.screenshot({ path: testInfo.outputPath(`sql-receipt-${viewport.width}.png`) });
+  });
+}
+
+test('an unknown publication allows later tables to finish but is excluded from another selection', async ({
+  page,
+}) => {
+  const state = await backend(page);
+  state.failOrders = true;
+  state.failOutside = false;
+  state.publicationStatus = 'unknown';
+  await page.goto('/er-batch-e2e.html');
+  await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: '发布', exact: true });
+  await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
+  await panel.getByRole('button', { name: '预览变更（2）' }).click();
+  await panel.getByRole('button', { name: '确认发布（2）' }).click();
+  await expect(panel).toContainText('成功 1 · 跳过 0 · 失败 0 · 待核实 1');
+  await expect(panel.getByRole('checkbox', { name: '选择表 ORDERS', exact: true })).toBeDisabled();
+  await panel.getByRole('button', { name: '刷新状态', exact: true }).click();
+  await expect(panel.getByRole('checkbox', { name: '选择表 ORDERS', exact: true })).toBeDisabled();
+  await panel.getByRole('button', { name: '选择全部待发布表', exact: true }).click();
+  await expect(panel.getByRole('button', { name: '预览变更（0）' })).toBeDisabled();
+  expect(
+    state.calls
+      .filter((call) => call.command === 'locode.database.publishTable')
+      .map((call) => call.payload.tableId),
+  ).toEqual(['remote-orders', 'remote-outside']);
 });
 
 test('reverse engineering includes physical-only tables without overwriting drafts', async ({

@@ -10,6 +10,7 @@ import type {
   DatabaseCompareResult,
   DatabaseSchemaBundle,
   DatabaseTablePublishPreview,
+  DatabaseTablePublishReceipt,
   DraftPublishStatus,
   TableStructureStatus,
 } from './types';
@@ -29,6 +30,7 @@ export interface TableOperationRow {
   status: string;
   structureStatus?: TableStructureStatus;
   publicationStatus?: DraftPublishStatus;
+  publishStatusCheckError?: string;
   pendingRebuild?: boolean;
   eligible: boolean;
   reason: string;
@@ -45,6 +47,7 @@ export type TableOperationPhase =
 export interface TableOperationResult {
   phase: TableOperationPhase;
   message: string;
+  publicationReceipt?: DatabaseTablePublishReceipt;
 }
 export const tableOperationKey = (name: string, resourceId?: string) =>
   resourceId ? tableIdentityKey(resourceId, name) : normalizeDatabaseIdentifier(name);
@@ -171,6 +174,9 @@ export function buildTableOperationRows(
       pendingDraft,
       structureStatus,
       ...(publishStatus ? { publicationStatus: publishStatus } : {}),
+      ...(draft?.publishStatusCheckError
+        ? { publishStatusCheckError: draft.publishStatusCheckError }
+        : {}),
       pendingRebuild,
       get status() {
         return status();
@@ -284,6 +290,23 @@ export async function executeTableOperation(
       },
     };
   } catch (error) {
+    // The host attaches only the server receipt matching the requested database and draft.
+    // Keep partial execution evidence instead of reducing a SQL failure to a generic message.
+    const publicationReceipt =
+      operation === 'publish'
+        ? (error as { publicationReceipt?: DatabaseTablePublishReceipt } | null)?.publicationReceipt
+        : undefined;
+    const details = publicationReceipt ? { publicationReceipt } : {};
+    const publicationOutcomeUnknown =
+      operation === 'publish' &&
+      (error as { publicationOutcomeUnknown?: boolean } | null)?.publicationOutcomeUnknown === true;
+    const message = publicationReceipt?.errors.length
+      ? publicationReceipt.errors[0]!.split(/\r?\n/, 1)[0]!
+      : errorMessage(error);
+    if (publicationReceipt?.status === 'failed')
+      // An explicit failure can include completed DDL. It is neither an unknown timeout nor
+      // proof of rollback; retain the receipt and require a fresh preview for any retry.
+      return { phase: 'failed', message, ...details };
     // Metadata readback cannot confirm that a physical table was added to this design/group.
     if (row.associate || (error as { code?: string })?.code === 'DATABASE_IMPORT_INCOMPLETE')
       return { phase: 'failed', message: errorMessage(error) };
@@ -308,7 +331,7 @@ export async function executeTableOperation(
           });
         },
       };
-    if (!writeStarted) return { phase: 'failed', message: errorMessage(error) };
+    if (!writeStarted) return { phase: 'failed', message, ...details };
     report({
       phase: 'checking',
       get message() {
@@ -320,6 +343,7 @@ export async function executeTableOperation(
       if (completed(rows, row))
         return {
           phase: 'success',
+          ...details,
           get message() {
             return erText('ui.serverOperationSuccessVerified');
           },
@@ -328,8 +352,15 @@ export async function executeTableOperation(
       /* Keep the write outcome uncertain if readback is unavailable. */
     }
     return {
-      phase: !writeReturned && isDefiniteRejection(error) ? 'failed' : 'uncertain',
-      message: errorMessage(error),
+      phase:
+        !publicationReceipt &&
+        !publicationOutcomeUnknown &&
+        !writeReturned &&
+        isDefiniteRejection(error)
+          ? 'failed'
+          : 'uncertain',
+      message,
+      ...details,
     };
   }
 }
@@ -345,6 +376,7 @@ export function reconcileTableOperationResults(
         key,
         result.phase === 'uncertain' && row && completed(rows, row)
           ? {
+              ...result,
               phase: 'success',
               get message() {
                 return erText('ui.serverOperationSuccessVerified');

@@ -37,6 +37,11 @@ vi.mock('@shenbi/editor-ui', () => ({
   useBackgroundTaskStore: (selector: (state: { tasks: Record<string, unknown> }) => unknown) =>
     selector({ tasks: {} }),
 }));
+vi.mock('./er-canvas-startup', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./er-canvas-startup')>()),
+  // This suite verifies working-document state, independently of browser frame scheduling.
+  waitForErCanvasPaint: () => Promise.resolve(),
+}));
 
 function design(fileId = 'file'): DatabaseERDocument {
   const body = normalizeDatabaseDocument({
@@ -131,6 +136,39 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('ER working document bridge', () => {
+  it('shows the adopted newer design after a save without restoring stale canvas positions', async () => {
+    const source = design();
+    useDatabaseErStore.getState().setDocument('file', source);
+    const bridge = host(source);
+    const current = serializeDesignDocument({
+      ...source,
+      nodes: source.nodes.map((node) => ({ ...node, position: { x: 120, y: 160 } })),
+      viewport: { x: 8, y: 9, zoom: 0.6 },
+    });
+    bridge.execute.mockImplementation((command: string) =>
+      command === 'locode.database.persistTableDesign'
+        ? { localRevision: 9, content: current, adoptedCurrent: true }
+        : undefined,
+    );
+    render(<ERCanvasRenderer context={bridge.context} />);
+    await waitFor(() => expect(canvas.props?.nodes as unknown[]).toHaveLength(1));
+    await act(async () => {
+      await bridge.save();
+    });
+    expect(useDatabaseErStore.getState().documentsByFileId.file).toMatchObject({
+      docId: source.docId,
+      localRevision: 9,
+      protectionScope: source.protectionScope,
+      nodes: [{ position: { x: 120, y: 160 } }],
+      viewport: { x: 8, y: 9, zoom: 0.6 },
+    });
+    expect(normalizeDatabaseDocument(bridge.working.get()).nodes[0]?.position).toEqual({
+      x: 120,
+      y: 160,
+    });
+    expect(bridge.context.document?.markDirty).toHaveBeenLastCalledWith(false);
+  });
+
   it('reads the fitted live viewport before the deferred move-end event without changing source fields', async () => {
     const source = design();
     useDatabaseErStore.getState().setDocument('file', source);

@@ -3,11 +3,14 @@ package net.locode.platform.resource.utils;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.framework.common.I18nSupport;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -50,8 +53,66 @@ public final class TableStructureState {
     public static MetaTable ddlProjection(MetaTable source, DBType dbType) {
         if (source == null) return null;
         MetaTable projected = snapshot(source).toJavaObject(MetaTable.class);
-        for (var column : projected.getColumns()) column.setFieldType(physicalFieldType(column, dbType));
+        for (var column : projected.getColumns()) {
+            column.setFieldType(physicalFieldType(column, dbType));
+            column.setColumnLength(targetLength(column, dbType));
+            column.setScale(targetScale(column, dbType));
+        }
         return projected;
+    }
+
+    // H2 DDL emits DECIMAL(p) for nonpositive source scales. Its actual scale is zero;
+    // Oracle/JDBC sentinels must not survive as target precision. Other dialects retain
+    // negative scales, which can carry real rounding semantics (e.g. Oracle/PostgreSQL).
+    private static boolean h2Decimal(TableField column, DBType dbType) {
+        return dbType == DBType.H2 && FieldType.NUMBER.equals(physicalFieldType(column, dbType));
+    }
+
+    private static int targetLength(TableField column, DBType dbType) {
+        int length = column.getMaxLength() == null ? 0 : column.getMaxLength();
+        return h2Decimal(column, dbType) && length <= 0 ? 24 : length;
+    }
+
+    private static int targetScale(TableField column, DBType dbType) {
+        int scale = column.getScale() == null ? 0 : column.getScale();
+        return h2Decimal(column, dbType) && scale < 0 ? 0 : scale;
+    }
+
+    /** Attach real KEY_SEQ without interpreting display order as a primary-key change. */
+    public static void applyPrimaryKeyOrder(MetaTable table, JSONArray primaryKeys, boolean preserveExplicit) {
+        if (table == null || table.getColumns() == null) return;
+        List<MetaColumn> columns = table.getColumns().stream().filter(MetaColumn::isPrimaryKey).toList();
+        if (columns.isEmpty()) return;
+        if (preserveExplicit && columns.stream().anyMatch(column -> column.getPrimaryKeyOrder() > 0)) {
+            Set<Integer> specified = new HashSet<>();
+            for (MetaColumn column : columns)
+                if (column.getPrimaryKeyOrder() <= 0 || column.getPrimaryKeyOrder() > columns.size()
+                        || !specified.add(column.getPrimaryKeyOrder())) throw primaryKeyOrderUnavailable(table);
+            return;
+        }
+        if (primaryKeys == null) throw primaryKeyOrderUnavailable(table);
+        Map<String, Integer> sequence = new HashMap<>();
+        Set<Integer> positions = new HashSet<>();
+        for (Object value : primaryKeys) {
+            JSONObject item = (JSONObject) value;
+            int order = item.getIntValue("sequence");
+            String name = key(item.getString("columnName"));
+            if (name.isEmpty() || order < 1 || !positions.add(order) || sequence.put(name, order) != null)
+                throw primaryKeyOrderUnavailable(table);
+        }
+        for (int i = 1; i <= positions.size(); i++)
+            if (!positions.contains(i)) throw primaryKeyOrderUnavailable(table);
+        // Changed membership must still reach the DDL planner's explicit rejection.
+        if (columns.size() != sequence.size() || columns.stream().anyMatch(c -> !sequence.containsKey(key(c.getColumnName())))) {
+            if (!preserveExplicit) throw primaryKeyOrderUnavailable(table);
+            return;
+        }
+        for (MetaColumn column : columns) column.setPrimaryKeyOrder(sequence.get(key(column.getColumnName())));
+    }
+
+    private static ObjectException primaryKeyOrderUnavailable(MetaTable table) {
+        return new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.metadata.primary_key_order_unverified", table.getTableName()));
     }
 
     public static boolean sameDatabaseType(TableField left, TableField right, DBType dbType) {
@@ -59,8 +120,8 @@ public final class TableStructureState {
         if (!Objects.equals(type, physicalFieldType(right, dbType))) return false;
         boolean boundedBinary = boundedBinary(left, dbType);
         if (boundedBinary != boundedBinary(right, dbType)) return false;
-        return !(FieldType.precisionMatters(type) || boundedBinary) || Objects.equals(left.getMaxLength(), right.getMaxLength())
-                && Objects.equals(left.getScale(), right.getScale());
+        return !(FieldType.precisionMatters(type) || boundedBinary) || targetLength(left, dbType) == targetLength(right, dbType)
+                && targetScale(left, dbType) == targetScale(right, dbType);
     }
 
     private static boolean boundedBinary(TableField field, DBType dbType) {
@@ -121,6 +182,7 @@ public final class TableStructureState {
         JSONObject value = persistentFields(column);
         value.put("maxLength", column.getMaxLength());
         value.put("index", column.getColumnOrder());
+        if (column.getPrimaryKeyOrder() > 0) value.put("primaryKeyOrder", column.getPrimaryKeyOrder());
         return value;
     }
 
@@ -160,8 +222,8 @@ public final class TableStructureState {
             // 定长类型的长度与标度不参与结构对比（与 DDLUtils 的差异判据保持同一规则）：
             // 驱动报告的 COLUMN_SIZE 与设计侧缺省长度不一致，会让发布状态永远无法收敛。
             if (FieldType.precisionMatters(column.getFieldType()) || boundedBinary(column, dbType)) {
-                if (item.get("columnLength") == null) item.put("columnLength", 0);
-                if (item.get("scale") == null) item.put("scale", 0);
+                item.put("columnLength", targetLength(column, dbType));
+                item.put("scale", targetScale(column, dbType));
             } else {
                 item.remove("columnLength");
                 item.remove("scale");
@@ -207,8 +269,8 @@ public final class TableStructureState {
                     "mandatory", field.isMandatory(), "primaryKey", field.isPrimaryKey(),
                     "default", TableDdlDefaults.normalizeDefaultValue(field.getDefaultValue(), type, dbType, true));
             if (FieldType.precisionMatters(type) || boundedBinary(field, dbType)) {
-                column.put("length", field.getMaxLength() == null ? 0 : field.getMaxLength());
-                column.put("scale", field.getScale() == null ? 0 : field.getScale());
+                column.put("length", targetLength(field, dbType));
+                column.put("scale", targetScale(field, dbType));
             }
             columns.add(column);
         }
@@ -227,7 +289,9 @@ public final class TableStructureState {
         if (table == null || supplement == null) throw new IllegalArgumentException("physical_missing");
         TableStruct result = new TableStruct();
         // Deep-copy metadata: copyMetaTable must never change objects retained in runtime caches.
-        result.copyMetaTable(snapshot(table).toJavaObject(MetaTable.class));
+        MetaTable restored = snapshot(table).toJavaObject(MetaTable.class);
+        applyPrimaryKeyOrder(restored, supplement.getJSONArray("primaryKeys"), false);
+        result.copyMetaTable(restored);
         if (original != null) { result.setTableId(original.getTableId()); result.setSourceId(original.getSourceId()); }
         JSONObject extra = JSON.parseObject(supplement.toJSONString());
         result.getMetadataJson().put("indexes", extra.getJSONArray("indexes"));

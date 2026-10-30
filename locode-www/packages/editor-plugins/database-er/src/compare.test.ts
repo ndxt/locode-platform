@@ -903,6 +903,51 @@ describe('database compare helpers', () => {
     expect(typesByName.get('AMOUNT')).toBe('DECIMAL(18,2)');
   });
 
+  it.each([
+    ['h2', 'NUMBER', 0, -127, 24, 0, 'synced'],
+    ['h2', 'decimal', 0, -127, 24, 0, 'synced'],
+    ['h2', 'DECIMAL(24,0)', undefined, undefined, 24, 0, 'synced'],
+    ['h2', 'DECIMAL(24,-2)', undefined, undefined, 24, 0, 'synced'],
+    ['h2', 'decimal', 24, 2, 24, 0, 'different'],
+    ['oracle', 'NUMBER', 24, -2, 24, 0, 'different'],
+    ['oracle', 'decimal', 24, -2, 24, -2, 'synced'],
+    ['postgresql', 'decimal', 24, -2, 24, 0, 'different'],
+  ] as const)(
+    'compares %s numeric type %s(%s,%s) using target DDL semantics',
+    (databaseType, type, length, scale, targetLength, targetScale, status) => {
+      const column = { name: 'AMOUNT', type, length, scale, fieldType: 'decimal' };
+      const table = {
+        id: 'draft',
+        tableName: 'NUMERIC_TABLE',
+        position: { x: 0, y: 0 },
+        columns: [column],
+      };
+      const document = {
+        ...createEmptyDatabaseDocument('numeric-comparison'),
+        databaseType,
+        nodes: [{ id: 'table', type: 'table' as const, position: table.position, data: table }],
+      };
+      const metadata = {
+        id: 'metadata',
+        name: 'metadata',
+        databaseType,
+        tables: [
+          {
+            ...table,
+            id: 'meta',
+            columns: [{ ...column, type: 'DECIMAL', length: targetLength, scale: targetScale }],
+          },
+        ],
+      };
+      const result = compareDatabaseSchemas(document, metadata, {
+        draftSnapshot: { id: 'draft', name: 'draft', databaseType, tables: [table] },
+        physicalDrift: computePhysicalDrift(metadata, metadata),
+      });
+      expect(result.tables[0]?.columns[0]?.status).toBe(status);
+      expect(column.scale).toBe(scale);
+    },
+  );
+
   it('does not mark draft metadata columns different only because metadata decimal precision is missing', () => {
     const document = {
       ...createEmptyDatabaseDocument('demo'),

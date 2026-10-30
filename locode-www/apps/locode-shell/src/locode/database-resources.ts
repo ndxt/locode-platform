@@ -16,6 +16,7 @@ import {
   normalizeDatabaseIdentifier,
   aggregateResourceBundles,
   type DatabaseTablePublishPreview,
+  type DatabaseTablePublishReceipt,
   type DatabaseTableRemovalInput,
   type DatabaseTableRemovalPreview,
   type DatabaseTableRevertInput,
@@ -67,7 +68,11 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import { resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
+import {
+  getLocodeErrorDetails,
+  resolveLocodeRequestTimeoutMs,
+  type LocodeApiClient,
+} from './client';
 import { encodeLocodeSecret } from './security';
 
 const clientIdentities = new WeakMap<LocodeApiClient, number>();
@@ -892,6 +897,7 @@ interface TableStructListItem {
   tableName: string;
   tableLabelName?: string;
   publishStatus?: DraftPublishStatus;
+  publishStatusCheckError?: string;
 }
 
 function normalizeTableStructListItem(value: unknown): TableStructListItem | null {
@@ -906,12 +912,14 @@ function normalizeTableStructListItem(value: unknown): TableStructListItem | nul
   }
   const tableLabelName = pickString(value, ['tableLabelName']);
   const publishStatus = pickString(value, ['publishStatus']);
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
 
   return {
     tableId,
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
   };
 }
 
@@ -972,6 +980,7 @@ function normalizeTableStructDetail(
   const publishStatus = (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as
     | DraftPublishStatus
     | undefined;
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
   const definition = pickRecord(value, ['metadataJson']) ?? {};
   const orm = isRecord(definition.orm) ? definition.orm : {};
 
@@ -998,6 +1007,7 @@ function normalizeTableStructDetail(
     columns,
     definitionIssues,
     ...(publishStatus ? { publishStatus } : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
   };
 }
 
@@ -2415,6 +2425,7 @@ function parseDraftTableDesignContent(
   const tableLabelName = pickString(value, ['tableLabelName']);
   const tableComment = pickString(value, ['tableComment']);
   const publishStatus = pickString(value, ['publishStatus']);
+  const publishStatusCheckError = pickString(value, ['publishStatusCheckError']);
   return {
     id,
     tableName,
@@ -2424,6 +2435,7 @@ function parseDraftTableDesignContent(
     ...(publishStatus === 'N' || publishStatus === 'W' || publishStatus === 'S'
       ? { publishStatus }
       : {}),
+    ...(publishStatusCheckError ? { publishStatusCheckError } : {}),
     columns: parseTableDesignColumns<DraftColumnSnapshot>(value.columns, 'draft'),
   };
 }
@@ -3351,6 +3363,48 @@ export async function syncLocodeDatabaseMetadataTables(
   return normalizeSyncTablesResult(payload, databaseId, tableNames);
 }
 
+function publicationReceipt(
+  value: unknown,
+  input: PublishLocodeDatabaseTableInput,
+): DatabaseTablePublishReceipt | undefined {
+  if (
+    !isRecord(value) ||
+    !input.databaseId ||
+    value.resourceId !== input.databaseId ||
+    value.draftTableId !== input.tableId.trim() ||
+    !['published', 'failed', 'unknown', 'unverified'].includes(String(value.status))
+  )
+    return undefined;
+  const strings = (items: unknown): items is string[] =>
+    Array.isArray(items) && items.every((item) => typeof item === 'string');
+  if (
+    (value.errors !== undefined && !strings(value.errors)) ||
+    !strings(value.executed) ||
+    !strings(value.remaining)
+  )
+    return undefined;
+  // An exception before runDdlSql returns has only `error`; the arrays still record the
+  // attempt's execution boundary. Later readback failures may contain both error fields.
+  const errors = strings(value.errors) ? [...value.errors] : [];
+  if (typeof value.error === 'string' && value.error && !errors.includes(value.error))
+    errors.push(value.error);
+  if (
+    typeof value.publishStatusCheckError === 'string' &&
+    value.publishStatusCheckError &&
+    !errors.includes(value.publishStatusCheckError)
+  )
+    errors.push(value.publishStatusCheckError);
+  return {
+    status: value.status as DatabaseTablePublishReceipt['status'],
+    resourceId: input.databaseId,
+    draftTableId: input.tableId.trim(),
+    ...(typeof value.attemptId === 'string' ? { attemptId: value.attemptId } : {}),
+    errors,
+    executed: [...value.executed],
+    remaining: [...value.remaining],
+  };
+}
+
 export async function publishLocodeDatabaseTable(
   client: LocodeApiClient,
   input: PublishLocodeDatabaseTableInput,
@@ -3371,8 +3425,8 @@ export async function publishLocodeDatabaseTable(
         timeoutMs: Math.max(180_000, resolveLocodeRequestTimeoutMs()),
       },
     );
-    if (result?.status !== 'published')
-      throw shellError(() =>
+    if (result?.status !== 'published') {
+      const error = shellError(() =>
         shellText(
           'messages.publicationResultParameterParameterCheckTheStatusBeforeRunningItAgain',
           {
@@ -3381,6 +3435,27 @@ export async function publishLocodeDatabaseTable(
           },
         ),
       );
+      const receipt = publicationReceipt(result, input);
+      if (receipt) Object.assign(error, { publicationReceipt: receipt });
+      if (result?.status === 'unknown' || result?.status === 'unverified')
+        Object.assign(error, { publicationOutcomeUnknown: true });
+      throw error;
+    }
+  } catch (error) {
+    // Business errors are thrown before request() returns; their execution receipt remains
+    // inside LocodeApiError.payload.data. Keep the original error and recovery codes intact.
+    const data = getLocodeErrorDetails(error);
+    const receipt = publicationReceipt(data, input);
+    // A platform transaction rollback can return only status + attemptId. It is not a
+    // complete execution receipt, but its unknown outcome must never authorize a retry.
+    if (error instanceof Error && (data?.status === 'unknown' || data?.status === 'unverified'))
+      Object.assign(error, { publicationOutcomeUnknown: true });
+    if (error instanceof Error && receipt) {
+      Object.assign(error, { publicationReceipt: receipt });
+      const details = receipt.errors.filter((detail) => detail && !error.message.includes(detail));
+      if (details.length > 0) error.message = [error.message, ...details].join('\n');
+    }
+    throw error;
   } finally {
     clearMetadataTableListCache(input.databaseId);
   }

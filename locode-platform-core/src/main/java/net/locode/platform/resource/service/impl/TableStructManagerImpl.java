@@ -320,11 +320,18 @@ public class TableStructManagerImpl implements TableStructManager {
         if (meta != null && physical != null && !TableStructureState.physical(meta, dbType).equals(TableStructureState.physical(physical, dbType)))
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
         // 缺表直接按已保存草稿规划重建；规划器严格确认缺失，不写入 W/N，也不重复探测已读存在性。
-        List<String> sql = tableBatchManager.makeAlterTableSqlList(database, draft, draft.toTableInfo(dbType), physical != null);
+        JSONObject supplement = physical == null ? null : tableBatchManager.captureTable(draft.getServiceId(), draft.getTableName());
+        List<String> sql;
+        try {
+            sql = tableBatchManager.makeAlterTableSqlList(database, draft, draft.toTableInfo(dbType), physical != null, supplement);
+        } catch (UnsupportedOperationException error) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.metadata.publish_unsupported", draft.getTableName(), error.getMessage()), error);
+        }
         Map<String, Object> state = new LinkedHashMap<>();
         state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta));
         // 已支持的索引/视图仍按现有规则规划；预览后实时定义变化必须重新确认。
-        state.put("physicalSupplement", physical == null ? null : tableBatchManager.captureTable(draft.getServiceId(), draft.getTableName()));
+        state.put("physicalSupplement", supplement);
         state.put("sql", sql);
         JSONObject result = JSONObject.of("resourceId", draft.getServiceId(), "draftTableId", draft.getTableId(),
                 "metadataTableId", meta == null ? null : meta.getTableId(), "tableName", draft.getTableName(),
@@ -569,6 +576,8 @@ public class TableStructManagerImpl implements TableStructManager {
             String status = tableBatchManager.status(struct);
             tableStructDao.updatePublishStatus(struct.getTableId(), status);
             execution.put("status", "S".equals(status) ? "published" : "unverified");
+            if (struct.getPublishStatusCheckError() != null)
+                execution.put("publishStatusCheckError", struct.getPublishStatusCheckError());
             execution.put("metadataTableId", pending.getTableId());
             finishPublishAttempt(attemptId, execution);
             if (!"S".equals(status)) return ResponseData.makeErrorMessageWithData(execution, 1, I18nSupport.getMessage("error.metadata.publish_unverified"));

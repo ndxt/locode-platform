@@ -1,5 +1,13 @@
 import { shellText, shellError } from './i18n';
-import { assertWorkspaceWritable, registerWorkspaceProtection } from '@shenbi/editor-core';
+import {
+  assertWorkspaceWritable,
+  registerWorkspaceProtection,
+  createFileSaveConflict,
+  createEditorCoreDisplayError,
+  getFileSaveAction,
+  isFileSaveConflict,
+  sameFileContent,
+} from '@shenbi/editor-core';
 import { clearLocodeDatabaseReadCaches } from './database-resources';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
@@ -13,6 +21,7 @@ import {
   cloneDatabaseSchemaBundle,
   aggregateResourceBundles,
   normalizeDatabaseDocument,
+  serializeDesignDocument,
   normalizeDatabaseIdentifier,
   readTableBusinessProperties,
   tableIdentityKey,
@@ -119,12 +128,28 @@ export interface LocodeDatabaseCommandContext {
     targets: Array<{ resourceId: string; tableName: string }>,
     work: (blocked: Record<string, string>) => Promise<T>,
   ) => Promise<T>;
-  readDesignFile?: (fileId: string) => Promise<{ content: unknown; localRevision: number }>;
+  readDesignFile?: (fileId: string) => Promise<{
+    content: unknown;
+    localRevision: number;
+    /** The open editor's saved body, captured before the asynchronous VFS read. */
+    editorBaseline?: unknown;
+    /** Working buffer captured with the baseline, for acknowledging only this save's edits. */
+    editorWorkingContent?: unknown;
+    acknowledgedNormalization?: { submittedContent: unknown };
+  }>;
   writeDesignFile?: (
     fileId: string,
     content: Record<string, unknown>,
     expectedLocalRevision: number,
+    submittedContent?: Record<string, unknown>,
   ) => Promise<number>;
+  acceptDesignFile?: (
+    fileId: string,
+    content: Record<string, unknown>,
+    submittedContent: Record<string, unknown>,
+    options: { acknowledgedSubmission: boolean },
+  ) => void;
+  onSaveConflict?: (fileId: string, error: Error) => void;
   topUnit?: string;
   userCode?: string;
   filesystem?: PluginFileSystemService;
@@ -3323,7 +3348,11 @@ export async function persistLocodeDatabaseResourceTableDesign(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   input: DatabaseResourceTableDesignPersistInput,
-): Promise<{ localRevision?: number; content?: Record<string, unknown> } | void> {
+): Promise<{
+  localRevision?: number;
+  content?: Record<string, unknown>;
+  adoptedCurrent?: boolean;
+} | void> {
   const documentForFile = input.document;
   const filesystem = documentForFile && input.fileId ? context.filesystem : undefined;
   const fileId =
@@ -3335,27 +3364,30 @@ export async function persistLocodeDatabaseResourceTableDesign(
     originalVersioned?.content ?? (fileId ? await filesystem!.readFile(fileId) : undefined);
   const original = parseLocodeDatabaseModuleTableDesignContent(originalContent);
   if (documentForFile && fileId && original) {
-    const expectedLocalRevision = documentForFile.localRevision ?? originalVersioned?.localRevision;
+    const expectedLocalRevision = originalVersioned?.localRevision ?? documentForFile.localRevision;
     const document = { ...documentForFile, docId: documentForFile.docId ?? fileId };
-    const byResource = Object.fromEntries(
-      (document.resources ?? []).map((ref) => {
-        const resource = { serviceId: ref.resourceId, serviceName: ref.resourceName };
-        const bundle =
-          readCachedSchemaBundle(context, resource) ?? original.byResource[ref.resourceId];
-        if (!bundle)
-          throw shellError(() =>
-            shellText('messages.databaseParameterHasNoSnapshot', { value1: ref.resourceName }),
-          );
-        return [ref.resourceId, bundle];
-      }),
-    );
-    const bundle = aggregateResourceBundles(document.id, document.name, byResource);
-    const content = createLocodeDatabaseModuleTableDesignContent(
-      { serviceId: '', serviceName: document.name },
-      bundle,
-      document,
-    );
-    const record = content as unknown as Record<string, unknown>;
+    const createRecord = () => {
+      const byResource = Object.fromEntries(
+        (document.resources ?? []).map((ref) => {
+          const resource = { serviceId: ref.resourceId, serviceName: ref.resourceName };
+          const bundle =
+            readCachedSchemaBundle(context, resource) ?? original.byResource[ref.resourceId];
+          if (!bundle)
+            throw shellError(() =>
+              shellText('messages.databaseParameterHasNoSnapshot', { value1: ref.resourceName }),
+            );
+          return [ref.resourceId, bundle];
+        }),
+      );
+      const bundle = aggregateResourceBundles(document.id, document.name, byResource);
+      const content = createLocodeDatabaseModuleTableDesignContent(
+        { serviceId: '', serviceName: document.name },
+        bundle,
+        document,
+      );
+      return content as unknown as Record<string, unknown>;
+    };
+    let record: Record<string, unknown> | undefined;
     const migrationKey = `${requireApplicationId(context)}:${fileId}`;
     if (isRecord(originalContent) && originalContent.version === 1) {
       await context.persistence?.setJSON('database-design-migrations', migrationKey, {
@@ -3372,8 +3404,99 @@ export async function persistLocodeDatabaseResourceTableDesign(
         throw shellError(() =>
           shellText('messages.theDesignFileVersionIsMissingReopenItBeforeSaving'),
         );
-      localRevision = await context.writeDesignFile(fileId, record, expectedLocalRevision);
+      const submitted = serializeDesignDocument(documentForFile) as unknown as Record<
+        string,
+        unknown
+      >;
+      const submittedBuffer = isRecord(originalVersioned?.editorWorkingContent)
+        ? originalVersioned.editorWorkingContent
+        : submitted;
+      const canonical = (value: unknown) => {
+        const normalized = normalizeDatabaseDocument(value, documentForFile.name);
+        // A missing display identity must not generate a different ID on every comparison.
+        const graph = isRecord(value) && isRecord(value.graph) ? value.graph : undefined;
+        if (!graph?.id) normalized.id = documentForFile.id;
+        if (!graph?.name) normalized.name = documentForFile.name;
+        return serializeDesignDocument(normalized);
+      };
+      let baseline = isRecord(originalVersioned?.editorBaseline)
+        ? originalVersioned.editorBaseline
+        : documentForFile.tableDesignSource;
+      if (
+        !baseline &&
+        (documentForFile.localRevision === undefined ||
+          documentForFile.localRevision === originalVersioned?.localRevision)
+      )
+        baseline = isRecord(originalContent) ? originalContent : undefined;
+      let current = originalVersioned ?? {
+        content: originalContent,
+        localRevision: expectedLocalRevision,
+      };
+      const rejectConflict = () => {
+        const error = createFileSaveConflict(fileId, documentForFile.name || fileId);
+        context.onSaveConflict?.(fileId, error);
+        return error;
+      };
+      for (let attempt = 0; ; attempt++) {
+        assertDatabaseContextActive(context);
+        if (!baseline || !isRecord(current.content)) throw rejectConflict();
+        if (
+          current.acknowledgedNormalization &&
+          sameFileContent(
+            canonical(baseline),
+            canonical(current.acknowledgedNormalization.submittedContent),
+          )
+        ) {
+          if (sameFileContent(submitted, canonical(baseline))) {
+            context.acceptDesignFile?.(fileId, current.content, submittedBuffer, {
+              acknowledgedSubmission: true,
+            });
+            return {
+              localRevision: current.localRevision,
+              content: current.content,
+              adoptedCurrent: true,
+            };
+          }
+          baseline = current.content;
+        }
+        const action = getFileSaveAction(
+          canonical(baseline),
+          submitted,
+          canonical(current.content),
+        );
+        if (action === 'conflict') throw rejectConflict();
+        if (action === 'adopt-current') {
+          context.acceptDesignFile?.(fileId, current.content, submittedBuffer, {
+            acknowledgedSubmission: sameFileContent(submitted, canonical(current.content)),
+          });
+          return {
+            localRevision: current.localRevision,
+            content: current.content,
+            adoptedCurrent: true,
+          };
+        }
+        if (attempt >= 2)
+          throw createEditorCoreDisplayError(
+            'The file kept changing while saving. Please retry.',
+            'save.concurrentUpdate',
+            {},
+          );
+        try {
+          record ??= createRecord();
+          localRevision = await context.writeDesignFile(
+            fileId,
+            record,
+            current.localRevision,
+            submittedBuffer,
+          );
+          break;
+        } catch (error) {
+          if (!isFileSaveConflict(error) || !context.readDesignFile) throw error;
+          current = await context.readDesignFile(fileId);
+        }
+      }
     } else {
+      record = createRecord();
       await filesystem!.writeFile(fileId, record);
     }
     if (isRecord(originalContent) && originalContent.version === 1) {
