@@ -16,7 +16,6 @@ const mocks = vi.hoisted(() => ({
   auth: undefined as any,
   closeCustom: vi.fn(),
   custom: vi.fn(),
-  ensureLocodeInternalModules: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
   getLocodeApplicationDetail: vi.fn(),
   getLocodePersonalAppSet: vi.fn(),
@@ -77,7 +76,6 @@ vi.mock('./auth', () => ({
 }));
 
 vi.mock('./application', () => ({
-  ensureLocodeInternalModules: (...args: unknown[]) => mocks.ensureLocodeInternalModules(...args),
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -251,7 +249,6 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.mcpStatusToken = undefined;
     mocks.auth = createAuth('user-unit');
     mocks.request.mockResolvedValue({});
-    mocks.ensureLocodeInternalModules.mockResolvedValue([]);
     mocks.getLocodeApplicationDetail.mockResolvedValue({ raw: {} });
     mocks.getLocodePersonalAppSet.mockResolvedValue({});
     mocks.listLocodeApplications.mockResolvedValue([]);
@@ -390,7 +387,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     });
 
     expect(mocks.request).not.toHaveBeenCalledWith(
-      '/app/module/tableDesign/app-1_files',
+      '/app/module/tableDesign/business-module',
       expect.anything(),
     );
 
@@ -1056,7 +1053,6 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
       expect(host.result.previewShellProps.resolvedApplicationTopUnit).toBe('Tudaelci');
-      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
@@ -1171,7 +1167,6 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('user-unit');
-      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('user-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
@@ -1267,7 +1262,6 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('list-unit');
-      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
       'list-unit',
@@ -1283,7 +1277,6 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
-      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('url-unit');

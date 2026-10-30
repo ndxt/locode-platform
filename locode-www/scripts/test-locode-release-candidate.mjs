@@ -404,12 +404,6 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     false,
   );
   const contractChecks = await checkVersionFourContracts(rpc, backend);
-  assert.equal(
-    backend.requests.some((request) =>
-      /_files|_flow|replaceManifest/.test(`${request.path} ${JSON.stringify(request.body)}`),
-    ),
-    false,
-  );
   assert.deepEqual(backend.unexpected, []);
   t.diagnostic(
     JSON.stringify({

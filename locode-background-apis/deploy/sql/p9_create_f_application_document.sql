@@ -46,43 +46,14 @@ SELECT MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'tableDesign', MODULE_NAME)
  WHERE TABLE_DESIGN_JSON IS NOT NULL AND TABLE_DESIGN_JSON <> ''
    AND JSON_REMOVE(TABLE_DESIGN_JSON, '$.locodeIde') <> JSON_OBJECT();
 
--- 5. 应用级工作区状态（_files 模块 locodeIde 剥离 applicationMap → workspace）
---    若 locodeIde 中没有 fileTree，再从同模块 MODULE_CONFIG 的 legacy 位置补齐
-INSERT INTO F_APPLICATION_DOCUMENT
-  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
-SELECT MD5(CONCAT_WS('/', APPLICATION_ID, APPLICATION_ID, 'workspace', '')),
-       APPLICATION_ID, APPLICATION_ID, 'workspace', NULL,
-       NULL,
-       JSON_REMOVE(
-         IF(JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.fileTree'),
-            JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'),
-            JSON_SET(IFNULL(JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde'), JSON_OBJECT()),
-                     '$.fileTree',
-                     JSON_EXTRACT(MODULE_CONFIG, '$.locodeIde.fileTree'))),
-         '$.applicationMap'),
-       last_updator, LAST_UPDATE_TIME
-  FROM F_MODULE_INFO
- WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
-   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde');
-
--- 6. 应用级应用地图（_files 模块 locodeIde.applicationMap → applicationMap）
-INSERT INTO F_APPLICATION_DOCUMENT
-  (DOC_ID, APPLICATION_ID, MODULE_ID, DOC_TYPE, DOC_NAME, DOC_SUMMARY, DOC_CONTENT, LAST_UPDATOR, LAST_UPDATE_TIME)
-SELECT MD5(CONCAT_WS('/', APPLICATION_ID, APPLICATION_ID, 'applicationMap', '')),
-       APPLICATION_ID, APPLICATION_ID, 'applicationMap', NULL,
-       NULL, JSON_EXTRACT(TABLE_DESIGN_JSON, '$.locodeIde.applicationMap'), last_updator, LAST_UPDATE_TIME
-  FROM F_MODULE_INFO
- WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
-   AND JSON_CONTAINS_PATH(TABLE_DESIGN_JSON, 'one', '$.locodeIde.applicationMap');
-
--- 7.1 约定修正：应用级文档由 MODULE_ID='' 改为 MODULE_ID=APPLICATION_ID。
+-- 5.1 约定修正：应用级文档由 MODULE_ID='' 改为 MODULE_ID=APPLICATION_ID。
 --     已按旧约定迁移过的库执行下面语句修正（重算 DOC_ID）；全新迁移执行结果为 0 行，无副作用。
 UPDATE F_APPLICATION_DOCUMENT
    SET DOC_ID = MD5(CONCAT_WS('/', APPLICATION_ID, APPLICATION_ID, DOC_TYPE, '')),
        MODULE_ID = APPLICATION_ID
  WHERE MODULE_ID = '';
 
--- 7.2 命名修正：requirement/tableDesign 的 DOC_NAME 取属主名（模块名/应用名）并重算 DOC_ID。
+-- 5.2 命名修正：requirement/tableDesign 的 DOC_NAME 取属主名（模块名/应用名）并重算 DOC_ID。
 --     已按旧口径（DOC_NAME IS NULL）迁移过的库执行下面语句修正；全新迁移执行结果为 0 行，无副作用。
 --     注意：单例类型（workspace/applicationMap）不受影响。
 UPDATE F_APPLICATION_DOCUMENT d
@@ -101,12 +72,6 @@ UPDATE F_APPLICATION_DOCUMENT d
    AND d.MODULE_ID = d.APPLICATION_ID
    AND d.DOC_NAME IS NULL;
 
--- 8. 可选：清理 _files 模块 MODULE_CONFIG 中的 legacy 文件树（前端回退代码删除后执行）
--- UPDATE F_MODULE_INFO
---    SET MODULE_CONFIG = JSON_REMOVE(MODULE_CONFIG, '$.locodeIde.fileTree')
---  WHERE MODULE_ID = CONCAT(APPLICATION_ID, '_files')
---    AND JSON_CONTAINS_PATH(MODULE_CONFIG, 'one', '$.locodeIde.fileTree');
-
--- 9. 旧列废弃（代码稳定运行一个版本周期后再执行）
+-- 6. 旧列废弃（代码稳定运行一个版本周期后再执行）
 -- ALTER TABLE F_APPLICATION_INFO DROP COLUMN REQUIREMENT_DESC;
 -- ALTER TABLE F_MODULE_INFO DROP COLUMN REQUIREMENT_DESC, DROP COLUMN TABLE_DESIGN_JSON;

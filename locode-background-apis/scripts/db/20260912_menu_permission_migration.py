@@ -55,15 +55,14 @@ def migrate(data, columns):
         if row["OPT_API_ID"] in menus:
             assert row["POWER_TYPE"] == "A" and not row["OPT_SCOPE_CODES"], "占位授权存在额外范围配置"
             row.update(OPT_API_ID=menus[row["OPT_API_ID"]], POWER_TYPE="M")
-    for table, field in (("f_application_document", "DOC_CONTENT"), ("f_module_info", "TABLE_DESIGN_JSON")):
-        for row in result[table]:
-            if not row.get(field):
-                continue
-            content = json.loads(row[field])
-            before = encode(content)
-            remove_menu_nodes(content.get("locodeIde", content), menus)
-            if encode(content) != before:
-                row[field] = encode(content)
+    for row in result["f_application_document"]:
+        if not row.get("DOC_CONTENT"):
+            continue
+        content = json.loads(row["DOC_CONTENT"])
+        before = encode(content)
+        remove_menu_nodes(content.get("locodeIde", content), menus)
+        if encode(content) != before:
+            row["DOC_CONTENT"] = encode(content)
     return result, menus
 
 
@@ -83,8 +82,8 @@ def main():
         document_ids = ",".join(dev.escape(row["DOC_ID"]) for row in documents) or "NULL"
         filters = {"f_opt_api_info": f"OPT_API_ID IN ({ids})", "f_opt_api_draft": f"OPT_API_ID IN ({ids})",
                    "f_role_power": "1", "f_module_info": "1", "f_application_document": f"DOC_ID IN ({document_ids})"}
-        # 模块仅校验归属，并整理 C 类型内部模块的旧目录；不复制无关业务模块设计正文。
-        projections = {"f_module_info": "MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE,CASE WHEN MODULE_TYPE='C' THEN TABLE_DESIGN_JSON ELSE NULL END AS TABLE_DESIGN_JSON"}
+        # 模块只用于校验占位 API 的归属，不读取或改写模块设计正文。
+        projections = {"f_module_info": "MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE"}
         metadata = query(dev, "SELECT TABLE_NAME,COLUMN_NAME,COLUMN_KEY FROM information_schema.columns WHERE table_schema=DATABASE() ORDER BY ORDINAL_POSITION")
         columns = {table: [row for row in metadata if row["TABLE_NAME"] == table] for table in filters}
         common["run_verified"](dev, config, args.output, filters, columns, migrate, args.apply, "menu_apis", projections)

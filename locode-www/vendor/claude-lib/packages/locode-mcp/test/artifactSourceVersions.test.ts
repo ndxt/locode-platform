@@ -16,7 +16,7 @@ test('artifact commits retain source versions when staging reads a later workspa
         name: '页面',
         parentId: null,
         remoteId: 'page-resource',
-        remoteModuleId: 'app1_files',
+        remoteModuleId: 'business-documents',
         nodeRevision: '4',
         contentRevision: '3',
         createdAt: 1,

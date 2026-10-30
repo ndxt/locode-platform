@@ -319,7 +319,7 @@ describe('WorkspaceSyncOutbox', () => {
     record.aggregateIds.push('bad-api');
     records.set(record.id, record);
     const commit = vi.fn(async () => {
-      throw new LocodeApiError('内部文件模块已停用，请选择业务模块', 611, {
+      throw new LocodeApiError('模块不存在，请选择有效业务模块', 611, {
         code: 611,
         data: { object: { code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED', nodeId: 'bad-api' } },
       });

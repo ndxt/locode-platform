@@ -970,7 +970,7 @@ test('server extracts invoice image attachments as structured text', async () =>
   assert.match(result.text, /"taxAmount": 72.4/);
 });
 
-test('server lists Locode Gateway APIs from application file module', async () => {
+test('server lists Locode Gateway APIs from every module in the application', async () => {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init });
@@ -1025,7 +1025,10 @@ test('server lists Locode Gateway APIs from application file module', async () =
     },
   ]);
   assert.equal(calls.length, 1);
-  assert.equal(calls[0]?.url, 'https://locode.example/api/dde/info/draft/module/demo-app_files');
+  assert.equal(
+    calls[0]?.url,
+    'https://locode.example/api/dde/info/draft/query?applicationId=demo-app&pageNo=1&pageSize=500',
+  );
   assert.equal(
     calls[0]?.init?.headers instanceof Headers
       ? calls[0].init.headers.get('authorization')
@@ -1092,7 +1095,9 @@ test('server resolves the runtime Locode API base using the configured precedenc
       assert.deepEqual(apis, [], scenario.name);
       assert.deepEqual(
         calls,
-        [`${scenario.expectedBaseUrl}/dde/info/draft/module/demo-app_files`],
+        [
+          `${scenario.expectedBaseUrl}/dde/info/draft/query?applicationId=demo-app&pageNo=1&pageSize=500`,
+        ],
         scenario.name,
       );
     }

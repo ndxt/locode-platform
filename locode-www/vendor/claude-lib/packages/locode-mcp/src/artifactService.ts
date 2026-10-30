@@ -1203,240 +1203,10 @@ export class LocodeArtifactService {
     );
   }
 
-  private async validateExistingArtifactModules(
-    artifacts: LocodeArtifactInput[],
-  ): Promise<LocodeArtifactValidationIssue[]> {
-    const candidates = artifacts.flatMap((artifact, index) => {
-      if (artifact.docType !== 'api' && artifact.docType !== 'flow') return [];
-      const explicit =
-        normalizeString(artifact.moduleId) ??
-        firstString(
-          parseOptionalJsonObject(
-            artifact.docType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
-          ),
-          ['moduleId'],
-        );
-      const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-      return !explicit && fileId ? [{ artifact, index, fileId }] : [];
-    });
-    if (!candidates.length || this.applicationId === '__validation__') return [];
-    const context = await this.getContext().catch(() => undefined);
-    return (
-      await Promise.all(
-        candidates.map(async ({ artifact, index, fileId }) => {
-          const existing = context?.artifacts.find((item) => item.fileId === fileId);
-          if (context) return this.validateArtifactModule(artifact, index, existing);
-          const endpoint = artifact.docType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/';
-          const draft = await this.client
-            .request<unknown>(`${endpoint}${encodeURIComponent(fileId)}`)
-            .catch((error: unknown) => {
-              // A caller may supply the ID of a new draft. Only an explicit absence is safe
-              // to treat as new; authorization and transport failures cannot prove that.
-              if (
-                error instanceof LocodeBackendError &&
-                (error.httpStatus === 404 ||
-                  (error.failureKind === 'business' && error.businessCode === 404))
-              )
-                return undefined;
-              throw error;
-            });
-          const issue = this.legacyModuleIssue(
-            artifact.docType,
-            firstString(isRecord(draft) ? draft : undefined, ['moduleId']),
-            index,
-          );
-          return issue ? [issue] : [];
-        }),
-      )
-    ).flat();
-  }
-
-  private async repairLegacyArtifactModules(
-    artifacts: LocodeArtifactInput[],
-    validateStatic: typeof validateArtifactInput,
-  ): Promise<{
-    artifacts: LocodeArtifactInput[];
-    issues: LocodeArtifactValidationIssue[];
-  }> {
-    const issues: LocodeArtifactValidationIssue[] = [];
-    if (this.applicationId === '__validation__') return { artifacts, issues };
-    if (
-      artifacts.some((artifact, index) =>
-        validateStatic(artifact, index).some((issue) => issue.severity === 'error'),
-      )
-    )
-      return { artifacts, issues };
-    const candidates = artifacts.filter((artifact) => {
-      if (artifact.docType !== 'api' && artifact.docType !== 'flow') return false;
-      const moduleId = this.resolveArtifactModule(artifact);
-      return (
-        this.isRetiredArtifactModule(moduleId) ||
-        (!artifact.moduleId &&
-          !firstString(
-            parseOptionalJsonObject(
-              artifact.docType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
-            ),
-            ['moduleId'],
-          ) &&
-          Boolean(artifact.fileId ?? artifactIdFromContent(artifact)))
-      );
-    });
-    if (!candidates.length) return { artifacts, issues };
-    const context = await this.getContext().catch(() => undefined);
-    let modules: LocodeModuleInfo[] | undefined;
-    const repaired = [...artifacts];
-    for (const artifact of candidates) {
-      const index = artifacts.indexOf(artifact);
-      const reference = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-      let existing = context?.artifacts.find((item) => item.fileId === reference);
-      let moduleId = this.resolveArtifactModule(artifact, existing);
-      const originalModuleId = moduleId;
-      // Read the current draft when repairing an alias; cached inventory cannot establish
-      // the latest business ownership. A failed read must never be treated as a new file.
-      if (this.isRetiredArtifactModule(moduleId) || !context) {
-        if (reference) {
-          try {
-            const state = await this.readSharedFileTreeManifest();
-            const fileId = resolveWorkspaceArtifactId(
-              state.manifest.nodes,
-              reference,
-              artifact.docType,
-            );
-            const draft = await this.readArtifactDraft(
-              artifact.docType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/',
-              fileId,
-            );
-            existing = isRecord(draft)
-              ? {
-                  fileId,
-                  docType: artifact.docType,
-                  name: fileId,
-                  moduleId: firstString(draft, ['moduleId']),
-                  raw: draft,
-                }
-              : undefined;
-          } catch (error) {
-            if (
-              !(
-                error instanceof LocodeBackendError &&
-                (error.httpStatus === 404 ||
-                  (error.failureKind === 'business' && error.businessCode === 404))
-              )
-            )
-              throw error;
-            existing = undefined;
-          }
-        }
-        moduleId = this.resolveArtifactModule(artifact, existing);
-      }
-      if (
-        !this.isRetiredArtifactModule(moduleId) &&
-        !this.isRetiredArtifactModule(originalModuleId)
-      )
-        continue;
-      modules ??= await this.listModules();
-      const valid = (id: string | undefined) =>
-        id &&
-        modules!.some(
-          (module) =>
-            module.moduleId === id &&
-            module.applicationId === this.applicationId &&
-            !this.isRetiredArtifactModule(id),
-        );
-      const commonModuleId = this.commonModuleId(modules);
-      const replacement = valid(existing?.moduleId)
-        ? existing!.moduleId
-        : valid(commonModuleId)
-          ? commonModuleId
-          : undefined;
-      if (!replacement || (artifact.docType === 'flow' && !existing)) {
-        issues.push({
-          artifactIndex: index,
-          severity: 'error',
-          target: 'moduleId',
-          code: !replacement ? 'ARTIFACT_COMMON_MODULE_MISSING' : 'ARTIFACT_MODULE_REQUIRED',
-          message: '无法确认可用的业务模块，请从当前应用选择 moduleId 后重新暂存。',
-        });
-        continue;
-      }
-      const field = artifact.docType === 'api' ? 'meta' : 'attrs';
-      repaired[index] = {
-        ...artifact,
-        moduleId: replacement,
-        ...(artifact.content
-          ? {
-              content: {
-                ...artifact.content,
-                [field]: {
-                  ...parseOptionalJsonObject(artifact.content[field]),
-                  moduleId: replacement,
-                },
-              },
-            }
-          : {}),
-      };
-      issues.push({
-        artifactIndex: index,
-        severity: 'warning',
-        target: 'moduleId',
-        code: 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED',
-        message: `已将停用的内部模块 ${this.isRetiredArtifactModule(originalModuleId) ? originalModuleId : moduleId} 修复为 ${replacement}；文件身份和业务内容保持不变。`,
-      });
-    }
-    return { artifacts: repaired, issues };
-  }
-
-  private isRetiredArtifactModule(moduleId: string | undefined): boolean {
-    return moduleId === `${this.applicationId}_files` || moduleId === `${this.applicationId}_flow`;
-  }
-
-  private legacyModuleIssue(
-    docType: unknown,
-    moduleId: string | undefined,
-    artifactIndex: number,
-  ): LocodeArtifactValidationIssue | undefined {
-    if (
-      this.applicationId === '__validation__' ||
-      (docType !== 'api' && docType !== 'flow') ||
-      (moduleId !== `${this.applicationId}_files` && moduleId !== `${this.applicationId}_flow`)
-    )
-      return undefined;
-    return {
-      artifactIndex,
-      severity: 'error',
-      code: 'LOCODE_LEGACY_INTERNAL_MODULE',
-      target: 'moduleId',
-      message: `moduleId ${moduleId} 是已停用的内部文件模块，请显式选择当前应用的业务模块${docType === 'api' ? '（通用接口可选择当前通用模块）' : ''}；不会自动修改权限归属。`,
-    };
-  }
-
-  private validateArtifactModule(
-    artifact: LocodeArtifactInput,
-    artifactIndex: number,
-    existing?: LocodeArtifactRef,
-  ): LocodeArtifactValidationIssue[] {
-    const issue = this.legacyModuleIssue(
-      artifact.docType,
-      this.resolveArtifactModule(artifact, existing),
-      artifactIndex,
-    );
-    return issue ? [issue] : [];
-  }
-
-  private assertSupportedArtifactModule(
-    docType: unknown,
-    moduleId: string | undefined,
-    index: number,
-  ): void {
-    const issue = this.legacyModuleIssue(docType, moduleId, index);
-    if (issue) throw new Error(`${issue.code}: ${issue.message}`);
-  }
-
   validateArtifacts(artifacts: LocodeArtifactInput[]): LocodeArtifactValidationResult {
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
     });
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
@@ -1494,17 +1264,15 @@ export class LocodeArtifactService {
           if (!modules.has(moduleId)) {
             modules.set(
               moduleId,
-              this.isRetiredArtifactModule(moduleId)
-                ? Promise.resolve(false)
-                : this.client
-                    .request<unknown>(`/app/module/${encodeURIComponent(moduleId)}`)
-                    .then(
-                      (module) =>
-                        isRecord(module) &&
-                        module.moduleId === moduleId &&
-                        module.applicationId === this.applicationId,
-                    )
-                    .catch(() => false),
+              this.client
+                .request<unknown>(`/app/module/${encodeURIComponent(moduleId)}`)
+                .then(
+                  (module) =>
+                    isRecord(module) &&
+                    module.moduleId === moduleId &&
+                    module.applicationId === this.applicationId,
+                )
+                .catch(() => false),
             );
           }
           if (await modules.get(moduleId)) {
@@ -1624,18 +1392,22 @@ export class LocodeArtifactService {
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
     const validateInput = createArtifactInputValidator();
-    const repaired = await this.repairLegacyArtifactModules(artifacts, validateInput);
-    artifacts = repaired.artifacts;
-    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    const issues: LocodeArtifactValidationIssue[] = [];
     let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateInput(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      // Revalidate caller-owned inputs after the async boundary so mutations made immediately
+      // after validateArtifactsWithContext returns cannot diverge from the validated operation.
+      await Promise.resolve();
+      artifacts.forEach((artifact, index) => {
+        issues.push(...validateInput(artifact, index));
+      });
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
-      issues.push(...(await this.validateExistingArtifactModules(artifacts)));
     }
     if (!issues.some((issue) => issue.severity === 'error')) {
       const native = await this.validateNativeTableDesignSources(artifacts);
@@ -1988,14 +1760,20 @@ export class LocodeArtifactService {
       );
     }
     const validateStatic = createArtifactInputValidator();
-    const repaired = await this.repairLegacyArtifactModules(artifacts, validateStatic);
-    artifacts = repaired.artifacts;
-    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
+    const issues: LocodeArtifactValidationIssue[] = [];
     let normalizedContents: LocodeArtifactValidationResult['normalizedContents'];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateStatic(artifact, index));
-      issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      // Keep the mutable caller input guarded across the async stage boundary. The second pass
+      // reuses the operation-local validator and catches metadata changed after stageArtifacts
+      // returned its promise, before any native lookup or write is allowed.
+      await Promise.resolve();
+      artifacts.forEach((artifact, index) => {
+        issues.push(...validateStatic(artifact, index));
+      });
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateDocumentArtifactModules(artifacts)));
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
@@ -2091,22 +1869,6 @@ export class LocodeArtifactService {
         context?.artifacts.find((item) => item.fileId === fileId) ??
         directExistingArtifacts.get(fileId);
       const moduleId = this.resolveArtifactModule(artifact, existing);
-      const moduleIssues = this.validateArtifactModule(
-        artifact,
-        artifacts.indexOf(artifact),
-        existing,
-      );
-      for (const issue of moduleIssues) {
-        if (
-          !issues.some(
-            (current) =>
-              current.artifactIndex === issue.artifactIndex && current.code === issue.code,
-          )
-        ) {
-          issues.push(issue);
-        }
-      }
-      if (moduleIssues.length) validation.ok = false;
       if (artifact.docType === 'flow' && !moduleId) {
         issues.push({
           artifactIndex: artifacts.indexOf(artifact),
@@ -2489,7 +2251,7 @@ export class LocodeArtifactService {
                 result.remoteId === artifact.fileId && result.docType === artifact.input.docType,
             ),
           ['moduleId'],
-        ) ?? (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined);
+        ) ?? artifact.moduleId;
       return {
         fileId: artifact.fileId,
         ...(artifact.path ? { path: artifact.path } : {}),
@@ -3101,7 +2863,6 @@ export class LocodeArtifactService {
     });
     const api = describeGatewayApi(ref, document);
     const moduleId = ref.moduleId ?? firstString(draft, ['moduleId']);
-    this.assertSupportedArtifactModule('api', moduleId, 0);
     const nodes = state.manifest.nodes.filter(
       (node) =>
         node.type === 'file' &&
@@ -3785,9 +3546,7 @@ export class LocodeArtifactService {
     const common = modules.filter(
       (module) => module.applicationId === this.applicationId && module.moduleType === 'C',
     );
-    return common.length === 1 && !this.isRetiredArtifactModule(common[0]!.moduleId)
-      ? common[0]!.moduleId
-      : undefined;
+    return common.length === 1 ? common[0]!.moduleId : undefined;
   }
 
   private async listModules(): Promise<LocodeModuleInfo[]> {
@@ -4048,7 +3807,6 @@ export class LocodeArtifactService {
     application: LocodeApplicationInfo,
     previousApiFlow?: unknown,
   ): Record<string, unknown> {
-    this.assertSupportedArtifactModule(artifact.input.docType, artifact.moduleId, 0);
     const common = {
       applicationId: this.applicationId,
       ...(application.topUnit ? { topUnit: application.topUnit } : {}),
@@ -5060,12 +4818,6 @@ function normalizeFlowRef(
   };
 }
 
-const INTERNAL_DISPLAY_ROOT_NAMES = new Set([
-  '内部文件模块（勿删）',
-  '内部流程模块（勿删）',
-  '内部资源模块（勿删）',
-]);
-
 function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<string, string> {
   const directories = new Map<string, SharedFileTreeDirectoryNode>();
   for (const node of nodes) {
@@ -5133,27 +4885,19 @@ function resolveStagedArtifactDisplayPath(
   return normalizeArtifactDisplayPath(artifact.input.path)?.path;
 }
 
-function normalizeArtifactDisplayPath(
-  path: string | undefined,
-): { path: string; strippedInternalRoot: boolean } | undefined {
+function normalizeArtifactDisplayPath(path: string | undefined): { path: string } | undefined {
   const normalized = normalizeString(path)
     ?.replace(/\\/g, '/')
     .replace(/^\/+|\/+$/g, '');
   if (!normalized) return undefined;
   const parts = normalized.split('/').filter(Boolean);
   if (parts.length === 0) return undefined;
-  const strippedInternalRoot = INTERNAL_DISPLAY_ROOT_NAMES.has(parts[0] ?? '');
-  if (strippedInternalRoot) parts.shift();
-  if (parts.length === 0) return undefined;
-  return { path: parts.join('/'), strippedInternalRoot };
+  return { path: parts.join('/') };
 }
 
-function shouldUseDefaultDirectory(
-  normalizedPath: { path: string; strippedInternalRoot: boolean } | undefined,
-): boolean {
+function shouldUseDefaultDirectory(normalizedPath: { path: string } | undefined): boolean {
   if (!normalizedPath?.path) return true;
-  const hasDirectory = normalizedPath.path.split('/').filter(Boolean).length > 1;
-  return normalizedPath.strippedInternalRoot || !hasDirectory;
+  return normalizedPath.path.split('/').filter(Boolean).length <= 1;
 }
 
 function isDocumentArtifact(docType: string): boolean {

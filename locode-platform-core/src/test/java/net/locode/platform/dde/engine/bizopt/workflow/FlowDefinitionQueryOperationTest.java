@@ -63,13 +63,11 @@ class FlowDefinitionQueryOperationTest {
         Mockito.verify(definitions, Mockito.never()).getFlowDefineWithReferencesById(Mockito.anyString(), Mockito.anyInt());
     }
 
-    @Test void crossModuleQueryUsesRealResolverWithThreeRetiredContainers() throws Exception {
+    @Test void crossModuleQueryUsesTheSinglePersistedCommonModule() throws Exception {
         Mockito.doCallRealMethod().when(modules).getCommonModule("app");
         var rows = new java.util.ArrayList<ModuleInfo>();
-        for (String id : java.util.List.of("app_db", "app_files", "app_flow", "common-real-id")) {
-            ModuleInfo row = new ModuleInfo(); row.setModuleId(id);
-            row.setApplicationId("app"); row.setModuleType("C"); rows.add(row);
-        }
+        ModuleInfo row = new ModuleInfo(); row.setModuleId("common-real-id");
+        row.setApplicationId("app"); row.setModuleType("C"); rows.add(row);
         Mockito.when(modules.listObjectsByProperties(java.util.Map.of("applicationId", "app", "moduleType", "C")))
                 .thenReturn(rows);
         Mockito.when(definitions.getFlowDefineById("f1", 4)).thenReturn(definition("B"));
@@ -77,7 +75,7 @@ class FlowDefinitionQueryOperationTest {
         Assertions.assertEquals(ResponseData.RESULT_OK, operation.runOpt(model,
                 node(JSONObject.of("flowCode", "f1", "flowVersion", 4)), context).getCode());
         Assertions.assertEquals(4, ((JSONArray) model.getDataSet("definition")).getJSONObject(0).getIntValue("flowVersion"));
-        Assertions.assertEquals(4, rows.size());
+        Assertions.assertEquals(1, rows.size());
         Mockito.verify(definitions, Mockito.never()).getLastVersionFlowByCode(Mockito.anyString());
     }
 

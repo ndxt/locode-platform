@@ -36,17 +36,6 @@ public class ArtifactModuleResolver {
             throw invalid("ARTIFACT_APPLICATION_REQUIRED", "application_required", applicationId, moduleId);
         }
         String candidate = StringUtils.defaultIfBlank(moduleId, existingModuleId);
-        // Old offline clients can replay the retired storage-module identity even after
-        // the server migrated the artifact. Never overwrite an existing business owner.
-        if (isLegacyModule(applicationId, candidate)) {
-            if (StringUtils.isNotBlank(existingModuleId) && !isLegacyModule(applicationId, existingModuleId)) {
-                ModuleInfo existing = moduleInfoDao.getModuleById(existingModuleId);
-                if (existing != null && applicationId.equals(existing.getApplicationId())) {
-                    return existing.getModuleId();
-                }
-            }
-            return commonModule(applicationId, candidate);
-        }
         ModuleInfo module;
         if (StringUtils.isBlank(candidate)) {
             if (!useCommon) {
@@ -60,10 +49,6 @@ public class ArtifactModuleResolver {
             throw invalid("ARTIFACT_MODULE_INVALID", "module_invalid", applicationId, candidate);
         }
         return module.getModuleId();
-    }
-
-    private boolean isLegacyModule(String applicationId, String moduleId) {
-        return (applicationId + "_files").equals(moduleId) || (applicationId + "_flow").equals(moduleId);
     }
 
     private String commonModule(String applicationId, String requestedModuleId) {

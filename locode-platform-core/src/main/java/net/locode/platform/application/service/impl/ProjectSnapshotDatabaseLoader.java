@@ -141,9 +141,7 @@ public class ProjectSnapshotDatabaseLoader {
         List<ModuleInfo> projectModules = safe(modules.listObjectsByProperties(Map.of("applicationId", id)));
         addRows(definitions, "module", projectModules, "moduleId");
         List<String> moduleIds = projectModules.stream().map(ModuleInfo::getModuleId).toList();
-        if (projectModules.stream().filter(module -> "C".equals(module.getModuleType())
-                && id.equals(module.getApplicationId())).count() != 1)
-            diagnostic(diagnostics, "common_module_missing", "ERROR", id);
+        diagnoseCommonModules(diagnostics, id, projectModules);
         addRows(definitions, "flow-role", byModules(flowRoles, moduleIds), "moduleId", "roleCode");
         addRows(definitions, "flow-organize", byModules(flowOrganizes, moduleIds), "moduleId", "roleCode");
         addRows(definitions, "flow-stage", byModules(flowStages, moduleIds), "moduleId", "stageCode");
@@ -179,7 +177,7 @@ public class ProjectSnapshotDatabaseLoader {
                 unavailable(diagnostics, "definition_deleted", "INFO", "flow", "flowCode", value.getFlowCode()); continue;
             }
             int version = value.getFlowVersion() == null ? -1 : value.getFlowVersion();
-            if (version < 0) { diagnostic(diagnostics, "flow_version_invalid", "ERROR", value.getFlowCode()); continue; }
+            if (version < 0) { diagnostic(diagnostics, "flow_version_invalid", "ERROR", "flow", "flowCode", value.getFlowCode()); continue; }
             if (snapshotType != ProjectSnapshotRequest.SnapshotType.RELEASE && version != 0) continue;
             FlowInfo selected = selectedFlows.get(value.getFlowCode());
             if (selected == null || selected.getFlowVersion() < version) selectedFlows.put(value.getFlowCode(), value);
@@ -187,7 +185,7 @@ public class ProjectSnapshotDatabaseLoader {
         for (FlowInfo value : selectedFlows.values()) {
             int version = value.getFlowVersion();
             FlowInfo full = flows.getFlowDefineWithReferencesById(value.getFlowCode(), version);
-            if (full == null) { diagnostic(diagnostics, "flow_definition_missing", "ERROR", value.getFlowCode()); continue; }
+            if (full == null) { diagnostic(diagnostics, "flow_definition_missing", "ERROR", "flow", "flowCode", value.getFlowCode()); continue; }
             JSONObject body = flowBody(full);
             add(definitions, "flow", version == 0 ? "DRAFT" : "PUBLISHED", Integer.toString(version), "flow", "PROJECT", body, "flowCode");
         }
@@ -198,19 +196,24 @@ public class ProjectSnapshotDatabaseLoader {
         Set<String> metadataRelationIds = new LinkedHashSet<>();
         for (ApplicationDocument value : safe(documents.listDocumentsWithContent(id, null))) {
             if (Boolean.TRUE.equals(value.isDeleted())) {
-                unavailable(diagnostics, "definition_deleted", "INFO", "document", "docId", value.getDocId()); continue;
+                unavailable(diagnostics, "definition_deleted", "INFO", "document",
+                        JSONObject.of("docId", value.getDocId()),
+                        JSONObject.of("docType", value.getDocType(), "docId", value.getDocId()));
+                continue;
             }
             if (!ApplicationDocument.isFileDocType(value.getDocType())
                     && !ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.getDocType())) continue;
             JSONObject body = entity(value);
             if (ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.getDocType())) {
-                JSONObject stored = parse(value.getDocContent(), diagnostics, value.getDocId());
+                JSONObject stored = parse(value.getDocContent(), diagnostics, value.getDocType(), value.getDocId());
                 JSONObject tree = stored == null ? null : stored.getJSONObject("fileTree");
                 if (tree != null) {
                     workspace = JSON.parseObject(JSON.toJSONString(tree, JSONWriter.Feature.WriteMapNullValue));
                     if (workspace.getJSONArray("nodes") == null) workspace.put("nodes", new JSONArray());
                     // 仅读取路径索引；原生docContent（含原outer封套和字符串空白）保持不变。
-                } else diagnostic(diagnostics, "workspace_invalid", "ERROR", value.getDocId());
+                } else diagnostic(diagnostics, "workspace_invalid", "ERROR",
+                        "document", JSONObject.of("docId", value.getDocId()),
+                        "document", JSONObject.of("docType", value.getDocType(), "docId", value.getDocId()));
                 add(definitions, "document", "CURRENT", null, null, "PROJECT", body, "docId");
             } else {
                 String docType = value.getDocType();
@@ -219,7 +222,9 @@ public class ProjectSnapshotDatabaseLoader {
         }
         if (definitions.stream().noneMatch(value -> "document".equals(value.kind())
                 && ApplicationDocument.DOC_TYPE_WORKSPACE.equals(value.body().getString("docType")))) {
-            diagnostic(diagnostics, "workspace_missing", "WARN", id);
+            diagnostic(diagnostics, "workspace_missing", "WARN",
+                    "application", JSONObject.of("applicationId", id),
+                    "document", JSONObject.of("docType", ApplicationDocument.DOC_TYPE_WORKSPACE));
         }
 
         List<RoleInfo> projectRoles = safe(roles.listObjectsBySql("select * from F_ROLE_INFO where APPLICATION_ID=? and (TOP_UNIT=? or TOP_UNIT is null)",
@@ -246,12 +251,19 @@ public class ProjectSnapshotDatabaseLoader {
         for (ApplicationResources binding : safe(bindings.listObjectsByProperties(Map.of("applicationId", id)))) {
             add(definitions, "resource-binding", "CURRENT", null, null, "PROJECT", entity(binding), "applicationId", "resourceId");
             String resourceId = binding.getResourceId();
+            JSONObject bindingKey = JSONObject.of("applicationId", id, "resourceId", resourceId);
             switch (StringUtils.defaultString(binding.getResourceType())) {
                 case "1" -> {
                     DataService service = services.getObjectById(resourceId);
-                    if (service == null) { diagnostic(diagnostics, "resource_missing", "ERROR", resourceId); break; }
+                    if (service == null) {
+                        diagnostic(diagnostics, "resource_missing", "ERROR", "resource-binding", bindingKey,
+                                "service", JSONObject.of("serviceId", resourceId));
+                        break;
+                    }
                     if (!Objects.equals(application.getTopUnit(), service.getTopUnit())) {
-                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", resourceId); break;
+                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", "resource-binding", bindingKey,
+                                "service", JSONObject.of("serviceId", resourceId));
+                        break;
                     }
                     authorizedServices.add(resourceId);
                     // URL/用户名/extProps也可能含凭据，只允许明确的非敏感描述字段。
@@ -263,18 +275,27 @@ public class ProjectSnapshotDatabaseLoader {
                 }
                 case "2" -> {
                     DataCatalog catalog = catalogs.getObjectById(resourceId);
-                    if (catalog == null) { diagnostic(diagnostics, "resource_missing", "ERROR", resourceId); break; }
+                    if (catalog == null) {
+                        diagnostic(diagnostics, "resource_missing", "ERROR", "resource-binding", bindingKey,
+                                "catalog", JSONObject.of("catalogCode", resourceId));
+                        break;
+                    }
                     if (!Objects.equals(application.getTopUnit(), catalog.getTopUnit())
                             && !("system".equals(catalog.getTopUnit()) && Set.of("F", "S").contains(StringUtils.defaultString(catalog.getCatalogStyle())))) {
-                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", resourceId); break;
+                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", "resource-binding", bindingKey,
+                                "catalog", JSONObject.of("catalogCode", resourceId));
+                        break;
                     }
                     JSONObject body = entity(catalog);
                     body.put("dataDictionaries", orderedRows(dictionaries.listObjectsByProperties(Map.of("catalogCode", resourceId)), "dataOrder", "dataCode"));
                     add(definitions, "catalog", "CURRENT", null, null, "TENANT", body, "catalogCode");
                 }
-                case "3" -> addResource(definitions, diagnostics, "rule", rules.getObjectById(resourceId), "ruleId", resourceId, application.getTopUnit());
-                case "4" -> addResource(definitions, diagnostics, "formula", formulas.getObjectById(resourceId), "formulaCode", resourceId, application.getTopUnit());
-                default -> diagnostic(diagnostics, "resource_type_invalid", "ERROR", resourceId);
+                case "3" -> addResource(definitions, diagnostics, "rule", rules.getObjectById(resourceId), "ruleId",
+                        resourceId, application.getTopUnit(), "resource-binding", bindingKey);
+                case "4" -> addResource(definitions, diagnostics, "formula", formulas.getObjectById(resourceId), "formulaCode",
+                        resourceId, application.getTopUnit(), "resource-binding", bindingKey);
+                default -> diagnostic(diagnostics, "resource_type_invalid", "ERROR", "resource-binding", bindingKey,
+                        "resource-binding", JSONObject.of("resourceId", resourceId));
             }
         }
 
@@ -298,20 +319,20 @@ public class ProjectSnapshotDatabaseLoader {
         // 只读取本项目ER显式声明的正式关联；不能从表反向扫描整个共享服务的关联图。
         for (String relationId : metadataRelationIds) {
             MetaRelation relation = relations.getObjectById(relationId);
-            if (relation == null) { diagnostic(diagnostics, "relation_missing", "ERROR", relationId); continue; }
+            if (relation == null) { diagnostic(diagnostics, "relation_missing", "ERROR", "relation", "relationId", relationId); continue; }
             MetaTable parent = tables.getObjectById(relation.getParentTableId());
             MetaTable child = tables.getObjectById(relation.getChildTableId());
             if (parent == null || child == null || !authorizedServices.contains(parent.getServiceId())
                     || !authorizedServices.contains(child.getServiceId())) {
-                diagnostic(diagnostics, "relation_unauthorized", "ERROR", relationId); continue;
+                diagnostic(diagnostics, "relation_unauthorized", "ERROR", "relation", "relationId", relationId); continue;
             }
             add(definitions, "relation", "FORMAL_BASELINE", null, null, "PROJECT", entity(relation), "relationId");
             metadataTableIds.add(parent.getTableId()); metadataTableIds.add(child.getTableId());
         }
         for (String tableId : draftTableIds) {
             TableStruct table = tableDrafts.getObjectById(tableId);
-            if (table == null) { diagnostic(diagnostics, "table_missing", "ERROR", tableId); continue; }
-            if (!authorizedServices.contains(table.getServiceId())) { diagnostic(diagnostics, "table_unauthorized", "ERROR", tableId); continue; }
+            if (table == null) { diagnostic(diagnostics, "table_missing", "ERROR", "table", "tableId", tableId); continue; }
+            if (!authorizedServices.contains(table.getServiceId())) { diagnostic(diagnostics, "table_unauthorized", "ERROR", "table", "tableId", tableId); continue; }
             add(definitions, "table", "DRAFT", "0", null, "PROJECT", entity(table), "tableId");
         }
         Set<String> visitedTables = new HashSet<>();
@@ -320,8 +341,8 @@ public class ProjectSnapshotDatabaseLoader {
             String tableId = pendingTables.removeFirst();
             if (!visitedTables.add(tableId)) continue;
             MetaTable table = tables.getObjectById(tableId);
-            if (table == null) { diagnostic(diagnostics, "table_missing", "ERROR", tableId); continue; }
-            if (!authorizedServices.contains(table.getServiceId())) { diagnostic(diagnostics, "table_unauthorized", "ERROR", tableId); continue; }
+            if (table == null) { diagnostic(diagnostics, "table_missing", "ERROR", "table", "tableId", tableId); continue; }
+            if (!authorizedServices.contains(table.getServiceId())) { diagnostic(diagnostics, "table_unauthorized", "ERROR", "table", "tableId", tableId); continue; }
             JSONObject body = entity(table);
             body.put("columns", orderedRows(columns.listObjectsByProperties(Map.of("tableId", tableId)), "columnOrder", "columnName"));
             add(definitions, "table", "FORMAL_BASELINE", null, null, "PROJECT", body, "tableId");
@@ -335,17 +356,25 @@ public class ProjectSnapshotDatabaseLoader {
                 String resourceId = reference.sourceKey().values().iterator().next().toString();
                 if ("catalog".equals(reference.kind())) {
                     DataCatalog catalog = catalogs.getObjectById(resourceId);
-                    if (catalog == null) { diagnostic(diagnostics, "resource_missing", "ERROR", resourceId); continue; }
+                    if (catalog == null) {
+                        diagnostic(diagnostics, "resource_missing", "ERROR", definition.kind(), definition.sourceKey(),
+                                "catalog", JSONObject.of("catalogCode", resourceId));
+                        continue;
+                    }
                     if (!Objects.equals(application.getTopUnit(), catalog.getTopUnit())
                             && !("system".equals(catalog.getTopUnit()) && Set.of("F", "S").contains(StringUtils.defaultString(catalog.getCatalogStyle())))) {
-                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", resourceId); continue;
+                        diagnostic(diagnostics, "resource_unauthorized", "ERROR", definition.kind(), definition.sourceKey(),
+                                "catalog", JSONObject.of("catalogCode", resourceId));
+                        continue;
                     }
                     JSONObject body = entity(catalog);
                     body.put("dataDictionaries", orderedRows(dictionaries.listObjectsByProperties(Map.of("catalogCode", resourceId)), "dataOrder", "dataCode"));
                     add(definitions, "catalog", "CURRENT", null, null, "TENANT", body, "catalogCode");
                 } else if ("rule".equals(reference.kind()))
-                    addResource(definitions, diagnostics, "rule", rules.getObjectById(resourceId), "ruleId", resourceId, application.getTopUnit());
-                else addResource(definitions, diagnostics, "formula", formulas.getObjectById(resourceId), "formulaCode", resourceId, application.getTopUnit());
+                    addResource(definitions, diagnostics, "rule", rules.getObjectById(resourceId), "ruleId", resourceId,
+                            application.getTopUnit(), definition.kind(), definition.sourceKey());
+                else addResource(definitions, diagnostics, "formula", formulas.getObjectById(resourceId), "formulaCode", resourceId,
+                        application.getTopUnit(), definition.kind(), definition.sourceKey());
             }
         }
         // 流程RO办理角色可能没有RolePower；仅按已声明ID载入可授权角色描述，不扫租户角色/成员。
@@ -383,9 +412,12 @@ public class ProjectSnapshotDatabaseLoader {
                 JSONObject projected = ProjectExchangeTableDesign.project(parsed instanceof JSONObject value ? value : null,
                         metadata, capturedRelations, capturedServices);
                 definition.body().put("docContent", JSON.toJSONString(projected, JSONWriter.Feature.WriteMapNullValue));
-                diagnostic(diagnostics, "table_design_metadata_projection", "INFO", definition.sourceKey().getString("docId"));
+                diagnostic(diagnostics, "table_design_metadata_projection", "INFO",
+                        "document", definition.sourceKey(), "document",
+                        JSONObject.of("docType", ApplicationDocument.DOC_TYPE_TABLE_DESIGN,
+                                "docId", definition.sourceKey().getString("docId")));
             }
-            diagnostic(diagnostics, "metadata_reference_scope", "INFO", id);
+            diagnostic(diagnostics, "metadata_reference_scope", "INFO", "application", "applicationId", id);
         }
         return new LoadedProject(application, workspace, definitions, diagnostics);
     }
@@ -398,13 +430,15 @@ public class ProjectSnapshotDatabaseLoader {
         return result;
     }
 
-    private static void addResource(List<SnapshotDefinition> target, JSONArray diagnostics, String kind, Object value, String key, String id, String topUnit) {
-        if (value == null) diagnostic(diagnostics, "resource_missing", "ERROR", id);
+    private static void addResource(List<SnapshotDefinition> target, JSONArray diagnostics, String kind, Object value,
+                                    String key, String id, String topUnit, String ownerKind, JSONObject ownerKey) {
+        if (value == null)
+            diagnostic(diagnostics, "resource_missing", "ERROR", ownerKind, ownerKey, kind, JSONObject.of(key, id));
         else {
             JSONObject body = entity(value);
             // 既有DataCheckRuleManager.listRulesByIdsForExecution明确允许system公共规则；表达式仍限真实租户。
             if (!Objects.equals(topUnit, body.getString("topUnit")) && !("rule".equals(kind) && "system".equals(body.getString("topUnit"))))
-                diagnostic(diagnostics, "resource_unauthorized", "ERROR", id);
+                diagnostic(diagnostics, "resource_unauthorized", "ERROR", ownerKind, ownerKey, kind, JSONObject.of(key, id));
             else add(target, kind, "CURRENT", null, null, "TENANT", body, key);
         }
     }
@@ -444,9 +478,11 @@ public class ProjectSnapshotDatabaseLoader {
     private static void excludeSchedulingReceipts(JSONObject body, String kind, String keyField, JSONArray diagnostics) {
         for (String field : List.of("lastRunTime", "nextRunTime")) {
             if (body.get(field) != null) {
+                JSONObject sourceKey = JSONObject.of(keyField, body.getString(keyField));
                 JSONObject diagnostic = JSONObject.of("code", "snapshot.scheduling_runtime_receipt_excluded", "severity", "INFO",
                         "message", I18nSupport.getMessage("snapshot.diagnostic.scheduling_runtime_receipt_excluded"),
-                        "objectKey", ProjectArchiveSupport.objectKey(kind, JSONObject.of(keyField, body.getString(keyField))), "referencePath", "$." + field);
+                        "objectKey", ProjectArchiveSupport.objectKey(kind, sourceKey), "sourceKey", sourceKey,
+                        "subject", subject(kind, sourceKey), "referencePath", "$." + field);
                 if (!diagnostics.contains(diagnostic)) diagnostics.add(diagnostic);
             }
             body.remove(field);
@@ -463,19 +499,61 @@ public class ProjectSnapshotDatabaseLoader {
                 .thenComparing(value -> ((JSONObject) value).getString(key), Comparator.nullsLast(String::compareTo)));
         return rows;
     }
-    private static JSONObject parse(String text, JSONArray diagnostics, String id) {
+    private static JSONObject parse(String text, JSONArray diagnostics, String docType, String id) {
         try { return JSON.parseObject(text); }
-        catch (RuntimeException error) { diagnostic(diagnostics, "document_invalid", "ERROR", id); return null; }
+        catch (RuntimeException error) {
+            diagnostic(diagnostics, "document_invalid", "ERROR",
+                    "document", JSONObject.of("docId", id),
+                    "document", JSONObject.of("docType", docType, "docId", id));
+            return null;
+        }
     }
-    static void diagnostic(JSONArray target, String code, String severity, String id) {
+
+    static void diagnoseCommonModules(JSONArray diagnostics, String applicationId, List<ModuleInfo> modules) {
+        List<ModuleInfo> commonModules = safe(modules).stream().filter(module -> "C".equals(module.getModuleType())
+                        && applicationId.equals(module.getApplicationId()))
+                .toList();
+        if (commonModules.isEmpty()) {
+            diagnostic(diagnostics, "common_module_missing", "ERROR",
+                    "application", JSONObject.of("applicationId", applicationId),
+                    "module", JSONObject.of("moduleId", ModuleInfo.commonModuleId(applicationId)));
+        } else if (commonModules.size() > 1) {
+            diagnostic(diagnostics, "common_module_ambiguous", "ERROR",
+                    "application", JSONObject.of("applicationId", applicationId),
+                    "module", JSONObject.of("moduleIds", commonModules.stream()
+                            .map(ModuleInfo::getModuleId).sorted().toList()));
+        }
+    }
+
+    static void diagnostic(JSONArray target, String code, String severity, String kind, String field, String id) {
+        JSONObject sourceKey = JSONObject.of(field, id);
+        diagnostic(target, code, severity, kind, sourceKey, kind, sourceKey);
+    }
+
+    private static void diagnostic(JSONArray target, String code, String severity,
+                                   String ownerKind, JSONObject ownerKey, String subjectKind, JSONObject subjectKey) {
         JSONObject diagnostic = JSONObject.of("code", "snapshot." + code, "severity", severity,
-                "message", I18nSupport.getMessage("snapshot.diagnostic." + code), "sourceId", id);
+                "message", I18nSupport.getMessage("snapshot.diagnostic." + code),
+                "objectKey", ProjectArchiveSupport.objectKey(ownerKind, ownerKey), "sourceKey", ownerKey,
+                "subject", subject(subjectKind, subjectKey));
         if (!target.contains(diagnostic)) target.add(diagnostic);
     }
+
+    private static JSONObject subject(String kind, JSONObject key) {
+        return JSONObject.of("kind", kind, "key", key);
+    }
+
     private static void unavailable(JSONArray target, String code, String severity, String kind, String field, String id) {
+        JSONObject sourceKey = JSONObject.of(field, id);
+        unavailable(target, code, severity, kind, sourceKey, sourceKey);
+    }
+
+    private static void unavailable(JSONArray target, String code, String severity, String kind,
+                                    JSONObject sourceKey, JSONObject subjectKey) {
         JSONObject value = JSONObject.of("code", "snapshot." + code, "severity", severity,
-                "message", I18nSupport.getMessage("snapshot.diagnostic." + code), "sourceId", id,
-                "objectKey", ProjectArchiveSupport.objectKey(kind, JSONObject.of(field, id)), "unavailableDefinition", true);
+                "message", I18nSupport.getMessage("snapshot.diagnostic." + code),
+                "objectKey", ProjectArchiveSupport.objectKey(kind, sourceKey), "sourceKey", sourceKey,
+                "subject", subject(kind, subjectKey), "unavailableDefinition", true);
         if (!target.contains(value)) target.add(value);
     }
     private static <T> List<T> safe(List<T> values) { return values == null ? List.of() : values; }

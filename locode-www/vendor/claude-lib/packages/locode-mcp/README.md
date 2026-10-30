@@ -530,7 +530,7 @@ Workspace paths are independent of business modules. Page modules remain optiona
 selected module or the existing page's recorded owner is retained in its native draft. APIs keep their
 selected business module and new unclassified APIs use the application's common module. Flows require
 an explicit business module for variables, roles, organizations and stages. Context inventory queries
-are application-wide. No `_files` or `_flow` modules are created or used as file containers.
+are application-wide. Workspace directories and files are not modeled as business modules.
 
 Markdown files use `source` with `docType: requirement` or `docType: plan`. New plain Markdown uses `requirement`; an existing artifact must retain its observed `docType`. The host resolves the selected file identity and type together. Copy and rename retain the text and document type. JSON
 documents continue to use `content`; table design documents require `docType: tableDesign`, and a stable existing `fileId`. The `locode-db` Skill provides guidance
@@ -581,11 +581,6 @@ publication, metadata sync, revert, column behavior and relation writes send the
 shared resource. Confirmed writes without a resource baseline fail before backend IO. Dispatch does
 not obtain a newer map; conflicting epochs across resource baselines close further session writes.
 This does not change runtime row-data operations into project configuration writes.
-
-Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current application's retired
-`_files`/`_flow` ownership, including an existing API's inherited module. Choose a real business module
-explicitly (or the application's common module for a general API); the service never silently changes
-permission ownership. Validation without an application does not guess module identity from a suffix.
 
 ### Database structure layers (V2)
 

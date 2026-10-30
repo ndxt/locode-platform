@@ -294,7 +294,7 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                 objects.put(token, new ArrayList<>(List.of(new SnapshotDefinition("application", JSONObject.of("applicationId", loaded.application().getApplicationId()), "CURRENT", null, null, "PROJECT", applicationContext))));
             }
         }
-        if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included, objects);
+        if (request.mode() == ProjectSnapshotRequest.SelectionMode.SELECTED) diagnostics = partialDiagnostics(diagnostics, included);
         putJson(files, mediaTypes, ".locode/application.json", applicationContext);
         JSONArray manifestObjects = new JSONArray();
         for (String token : included) {
@@ -321,7 +321,11 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
                             : designArtifact && definition == primary ? ".locode/orphans/" + kind + "/" + safeKey(token) + "/definition.json"
                             : designArtifact ? ".locode/design/published/" + kind + "/" + safeKey(token) + "-" + safeKey(definition.state() + ":" + definition.version()) + ".json"
                             : systemPath(definition);
-                    if (designArtifact && nodeId == null && definition == primary) diagnostic(diagnostics, "object_without_node", "WARN", definition.objectKey(), path);
+                    if (designArtifact && nodeId == null && definition == primary) {
+                        JSONObject subjectKey = JSON.parseObject(JSON.toJSONString(definition.sourceKey(), JSONWriter.Feature.WriteMapNullValue));
+                        if ("document".equals(kind) && definition.docType() != null) subjectKey.put("docType", definition.docType());
+                        diagnostic(diagnostics, "object_without_node", "WARN", kind, definition.sourceKey(), subjectKey, path);
+                    }
                     if (!"application".equals(kind)) putJson(files, mediaTypes, path, definition.body());
                     locations.add(JSONObject.of("path", path, "role", "BODY"));
                 }
@@ -422,23 +426,22 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     private static void put(Map<String, byte[]> files, Map<String, String> media, String path, byte[] value, String type) {
         if (files.putIfAbsent(path, value) != null) throw invalid("file_path_collision"); media.put(path, type);
     }
-    private static void diagnostic(JSONArray target, String code, String severity, JSONObject key, String path) {
-        target.add(JSONObject.of("code", "snapshot." + code, "severity", severity, "message", I18nSupport.getMessage("snapshot.diagnostic." + code), "objectKey", key, "referencePath", path));
+    private static void diagnostic(JSONArray target, String code, String severity, String kind,
+                                   JSONObject sourceKey, JSONObject subjectKey, String path) {
+        target.add(JSONObject.of("code", "snapshot." + code, "severity", severity,
+                "message", I18nSupport.getMessage("snapshot.diagnostic." + code),
+                "objectKey", ProjectArchiveSupport.objectKey(kind, sourceKey), "sourceKey", sourceKey,
+                "subject", JSONObject.of("kind", kind, "key", subjectKey), "referencePath", path));
     }
     private static void addDependency(Map<String, JSONObject> target, JSONObject from, JSONObject to, String path) {
         JSONObject edge = JSONObject.of("fromObjectKey", from, "toObjectKey", to, "referencePath", path, "dependencyType", "PROJECT", "required", true);
         target.put(JSON.toJSONString(edge, JSONWriter.Feature.WriteMapNullValue), edge);
     }
-    private static JSONArray partialDiagnostics(JSONArray source, Set<String> included, Map<String, List<SnapshotDefinition>> objects) {
-        Set<String> sourceIds = new HashSet<>();
-        for (String token : included) for (SnapshotDefinition value : objects.getOrDefault(token, List.of()))
-            sourceIds.addAll(value.sourceKey().values().stream().map(String::valueOf).toList());
+    private static JSONArray partialDiagnostics(JSONArray source, Set<String> included) {
         JSONArray result = new JSONArray();
         for (Object item : source) {
             JSONObject diagnostic = (JSONObject) item;
             if (diagnostic.getJSONObject("objectKey") != null && !included.contains(keyToken(diagnostic.getJSONObject("objectKey")))) continue;
-            if (diagnostic.getString("sourceId") != null && !sourceIds.contains(diagnostic.getString("sourceId"))
-                    && !Set.of("snapshot.workspace_invalid", "snapshot.workspace_missing", "snapshot.metadata_reference_scope").contains(diagnostic.getString("code"))) continue;
             result.add(diagnostic);
         }
         return result;

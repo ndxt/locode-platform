@@ -290,11 +290,11 @@ compare, then stage the chosen content with the original file ID. Module/validat
 identify the affected file and require repair before restaging. Backend payload bodies are not
 included in these diagnostics.
 
-When validating/staging, known historical same-application `_files` / `_flow` aliases are
-normalized to the current remote business module, otherwise a verified application `_common`
-module. The stage reports the repair; arbitrary or foreign ownership is never silently replaced.
-New flows still require a business module. Previously frozen atomic requests retain their original
-identity and generation; uncertain outcomes are resolved by receipt reads, never a replay POST.
+When validating or staging, artifact ownership must resolve to an existing module in the current
+application. Arbitrary, missing or foreign ownership is never silently replaced. New flows still
+require a business module. Previously frozen
+atomic requests retain their original identity and generation; uncertain outcomes are resolved by
+receipt reads, never a replay POST.
 Commit receipts report the resolved module when supplied by the backend. This does not publish a
 runtime version.
 

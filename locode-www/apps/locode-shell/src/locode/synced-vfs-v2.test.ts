@@ -1330,19 +1330,19 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         if (path === '/app/module/list/app-bootstrap-error') {
           return [
             {
-              moduleId: 'app-bootstrap-error_files',
+              moduleId: 'app-bootstrap-error-module-a',
               applicationId: 'app-bootstrap-error',
-              moduleName: '文件',
+              moduleName: '业务模块 A',
             },
             {
-              moduleId: 'app-bootstrap-error_flow',
+              moduleId: 'app-bootstrap-error-module-b',
               applicationId: 'app-bootstrap-error',
-              moduleName: '流程',
+              moduleName: '业务模块 B',
             },
             {
-              moduleId: 'app-bootstrap-error_db',
+              moduleId: 'app-bootstrap-error-module-c',
               applicationId: 'app-bootstrap-error',
-              moduleName: '数据资源',
+              moduleName: '业务模块 C',
             },
           ];
         }
@@ -1411,9 +1411,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           calls.push({ path, ...(options ? { options } : {}) });
           if (path === '/app/module/list/app-v2') {
             return [
-              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+              { moduleId: 'app-v2-module-a', applicationId: 'app-v2', moduleName: '业务模块 A' },
+              { moduleId: 'app-v2-module-b', applicationId: 'app-v2', moduleName: '业务模块 B' },
+              { moduleId: 'app-v2-module-c', applicationId: 'app-v2', moduleName: '业务模块 C' },
             ];
           }
           if (path === '/app/workspace/app-v2/snapshot') {
@@ -1436,7 +1436,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                     name: '远端页面',
                     parentId: null,
                     remoteId: 'draft-remote',
-                    remoteModuleId: 'app-v2_files',
+                    remoteModuleId: 'app-v2-module-a',
                     createdAt: now,
                     updatedAt: now,
                     nodeRevision: '12',
@@ -1450,7 +1450,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                     name: `未打开文件-${index}`,
                     parentId: null,
                     remoteId: `draft-unopened-${index}`,
-                    remoteModuleId: 'app-v2_files',
+                    remoteModuleId: 'app-v2-module-a',
                     createdAt: now,
                     updatedAt: now,
                     nodeRevision: '12',
@@ -1539,9 +1539,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           restartCalls.push(path);
           if (path === '/app/module/list/app-v2') {
             return [
-              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+              { moduleId: 'app-v2-module-a', applicationId: 'app-v2', moduleName: '业务模块 A' },
+              { moduleId: 'app-v2-module-b', applicationId: 'app-v2', moduleName: '业务模块 B' },
+              { moduleId: 'app-v2-module-c', applicationId: 'app-v2', moduleName: '业务模块 C' },
             ];
           }
           if (path === '/app/workspace/app-v2/changes') {
@@ -1638,7 +1638,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         name: '待修改页面',
         parentId: null,
         remoteId: 'draft-write',
-        remoteModuleId: `${applicationId}_files`,
+        remoteModuleId: `${applicationId}-module-a`,
         createdAt: originalUpdatedAt,
         updatedAt: originalUpdatedAt,
         nodeRevision: '1',
@@ -1670,9 +1670,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           }
           if (path === `/app/module/list/${applicationId}`) {
             return [
-              { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-              { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-              { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+              { moduleId: `${applicationId}-module-a`, applicationId, moduleName: '业务模块 A' },
+              { moduleId: `${applicationId}-module-b`, applicationId, moduleName: '业务模块 B' },
+              { moduleId: `${applicationId}-module-c`, applicationId, moduleName: '业务模块 C' },
             ];
           }
           if (path === `/app/workspace/${applicationId}/snapshot`) {
@@ -1718,7 +1718,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                         nodeId: remoteNode.id,
                         docType,
                         remoteId: remoteNode.remoteId,
-                        moduleId: `${applicationId}_common`,
+                        moduleId: 'server-business-module',
                       },
                     ],
                   }
@@ -1762,7 +1762,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                       },
                     ],
                     edges: [],
-                    meta: { moduleId: `${applicationId}_files` },
+                    meta: { moduleId: `${applicationId}-module-a` },
                   }
                 : {}),
             },
@@ -1824,7 +1824,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           string,
           unknown
         >;
-        expect(previousBody.meta).toMatchObject({ moduleId: `${applicationId}_files` });
+        expect(previousBody.meta).toMatchObject({ moduleId: `${applicationId}-module-a` });
         expect(committed?.operations[0]?.draft?.schemaProps).toHaveProperty(
           'gatewayEditorDocument',
           { ...previousBody, id: 'draft-write' },
@@ -1839,7 +1839,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           },
         );
         await adapter.flushPendingChanges(projectId);
-        expect(committed?.operations[0]?.draft?.moduleId).toBe(`${applicationId}_common`);
+        expect(committed?.operations[0]?.draft?.moduleId).toBe('server-business-module');
         await adapter.writeFile(projectId, remoteNode.id, {
           ...previousBody,
           meta: { moduleId: 'selected-business-module' },
@@ -1881,7 +1881,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       name: '远端页面',
       parentId: null,
       remoteId: 'draft-missing-content',
-      remoteModuleId: `${applicationId}_files`,
+      remoteModuleId: `${applicationId}-module-a`,
       createdAt: now,
       updatedAt: now,
       nodeRevision: '1',
@@ -1892,9 +1892,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path === `/app/module/list/${applicationId}`) {
           return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+            { moduleId: `${applicationId}-module-a`, applicationId, moduleName: '业务模块 A' },
+            { moduleId: `${applicationId}-module-b`, applicationId, moduleName: '业务模块 B' },
+            { moduleId: `${applicationId}-module-c`, applicationId, moduleName: '业务模块 C' },
           ];
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
@@ -2034,7 +2034,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       name: '同名页面',
       parentId: null,
       remoteId: 'remote-draft',
-      remoteModuleId: `${applicationId}_files`,
+      remoteModuleId: `${applicationId}-module-a`,
       createdAt: now,
       updatedAt: now,
       nodeRevision: '1',
@@ -2045,9 +2045,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path === `/app/module/list/${applicationId}`) {
           return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+            { moduleId: `${applicationId}-module-a`, applicationId, moduleName: '业务模块 A' },
+            { moduleId: `${applicationId}-module-b`, applicationId, moduleName: '业务模块 B' },
+            { moduleId: `${applicationId}-module-c`, applicationId, moduleName: '业务模块 C' },
           ];
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
@@ -2205,7 +2205,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       name: `页面 ${index}`,
       parentId: null,
       remoteId: `draft-${index}`,
-      remoteModuleId: `${applicationId}_files`,
+      remoteModuleId: `${applicationId}-module-a`,
       createdAt: now,
       updatedAt: now,
       nodeRevision: '1',
@@ -2218,19 +2218,19 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         if (path === `/app/module/list/${applicationId}`) {
           return [
             {
-              moduleId: `${applicationId}_files`,
+              moduleId: `${applicationId}-module-a`,
               applicationId,
-              moduleName: '文件',
+              moduleName: '业务模块 A',
             },
             {
-              moduleId: `${applicationId}_flow`,
+              moduleId: `${applicationId}-module-b`,
               applicationId,
-              moduleName: '流程',
+              moduleName: '业务模块 B',
             },
             {
-              moduleId: `${applicationId}_db`,
+              moduleId: `${applicationId}-module-c`,
               applicationId,
-              moduleName: '数据资源',
+              moduleName: '业务模块 C',
             },
           ];
         }
@@ -2323,7 +2323,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       name: `搜索页面 ${String(index).padStart(3, '0')}`,
       parentId: null,
       remoteId: `search-draft-${index}`,
-      remoteModuleId: `${applicationId}_files`,
+      remoteModuleId: `${applicationId}-module-a`,
       createdAt: now,
       updatedAt: now,
       nodeRevision: '1',
@@ -2334,9 +2334,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path === `/app/module/list/${applicationId}`) {
           return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+            { moduleId: `${applicationId}-module-a`, applicationId, moduleName: '业务模块 A' },
+            { moduleId: `${applicationId}-module-b`, applicationId, moduleName: '业务模块 B' },
+            { moduleId: `${applicationId}-module-c`, applicationId, moduleName: '业务模块 C' },
           ];
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {
@@ -2464,7 +2464,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         name: `待删除页面 ${index + 1}`,
         parentId: null,
         remoteId: `delete-draft-${suffix}`,
-        remoteModuleId: `${applicationId}_files`,
+        remoteModuleId: `${applicationId}-module-a`,
         createdAt: now,
         updatedAt: now,
         nodeRevision: revision,
@@ -2476,9 +2476,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
         if (path === `/app/module/list/${applicationId}`) {
           return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+            { moduleId: `${applicationId}-module-a`, applicationId, moduleName: '业务模块 A' },
+            { moduleId: `${applicationId}-module-b`, applicationId, moduleName: '业务模块 B' },
+            { moduleId: `${applicationId}-module-c`, applicationId, moduleName: '业务模块 C' },
           ];
         }
         if (path === `/app/workspace/${applicationId}/snapshot`) {

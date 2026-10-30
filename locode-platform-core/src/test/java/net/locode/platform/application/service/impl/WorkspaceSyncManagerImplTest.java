@@ -770,10 +770,10 @@ class WorkspaceSyncManagerImplTest {
         var operation = request.getOperations().get(0);
         operation.setDocType("api");
         operation.getNode().put("docType", "api");
-        operation.setDraft(JSONObject.of("moduleId", "app_files"));
+        operation.setDraft(JSONObject.of("moduleId", "requested-module"));
         JSONObject committed = manager.commit("app", request, user);
         Assertions.assertEquals("app_common", committed.getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));
-        Assertions.assertEquals("app_files", operation.getDraft().getString("moduleId"));
+        Assertions.assertEquals("requested-module", operation.getDraft().getString("moduleId"));
         Assertions.assertTrue(manager.commit("app", request, user).getBooleanValue("idempotentReplay"));
         Assertions.assertEquals("app_common", manager.getOperationReceipt("app", request.getOperationId())
             .getJSONObject("result").getJSONArray("artifacts").getJSONObject(0).getString("moduleId"));

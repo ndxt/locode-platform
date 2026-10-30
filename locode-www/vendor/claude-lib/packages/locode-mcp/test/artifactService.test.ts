@@ -2117,7 +2117,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
         data: [{ moduleId: 'mod1', applicationId: 'app1', moduleName: '接口模块' }],
       });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
     }
     if (parsed.pathname.endsWith('/page/info/draft/query')) {
@@ -2583,7 +2583,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
             name: '首页',
             parentId: 'dir1',
             remoteId: 'page1',
-            remoteModuleId: 'app1_files',
+            remoteModuleId: 'business-documents',
             createdAt: 2,
             updatedAt: 2,
           },
@@ -2608,8 +2608,8 @@ test('Locode file tree tools list and commit staged rename operations', async ()
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -2762,7 +2762,7 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
         name: '首页',
         parentId: 'dir1',
         remoteId: 'page1',
-        remoteModuleId: 'app1_files',
+        remoteModuleId: 'business-documents',
         createdAt: 2,
         updatedAt: 2,
       },
@@ -2785,8 +2785,8 @@ test('Locode V2 staged copy retry does not duplicate an already committed copy',
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -2950,8 +2950,8 @@ test('Locode V2 artifact commit reports the backend workspace revision', async (
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1' },
-          { moduleId: 'app1_flow', applicationId: 'app1' },
+          { moduleId: 'business-documents', applicationId: 'app1' },
+          { moduleId: 'business-workflows', applicationId: 'app1' },
         ],
       });
     }
@@ -3200,7 +3200,7 @@ test('Locode file tree rejects unavailable Workspace endpoints without legacy fa
             headers: { 'content-type': 'application/json' },
           });
         }
-        if (path.endsWith('/app/module/tableDesign/app1_files')) {
+        if (path.endsWith('/app/module/tableDesign/business-documents')) {
           legacyReads += 1;
           return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
         }
@@ -3224,7 +3224,10 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, pathname: parsed.pathname, body });
 
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -3271,7 +3274,8 @@ test('LocodeArtifactService no longer stores MCP heartbeat in tableDesign', asyn
   assert.equal(
     requests.some(
       (request) =>
-        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+        request.method === 'PUT' &&
+        request.pathname.endsWith('/app/module/tableDesign/business-documents'),
     ),
     false,
   );
@@ -3287,7 +3291,10 @@ test('LocodeArtifactService posts realtime MCP status when configured', async ()
       statusPosts.push({ body, headers: new Headers(init?.headers) });
       return jsonResponse({ ok: true });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: { locodeIde: {} } });
     }
     return jsonResponse({ code: 0, data: body ?? {} });
@@ -3412,8 +3419,8 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -3695,12 +3702,13 @@ test('LocodeArtifactService stages and saves supported react-page drafts', async
     if (parsed.pathname.endsWith('/app/module/list/app1')) {
       return jsonResponse({
         code: 0,
-        data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-        ],
+        data: [{ moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' }],
       });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
     }
     if (parsed.pathname.endsWith('/page/info/draft/react-page-1')) {
@@ -3730,7 +3738,7 @@ test('LocodeArtifactService stages and saves supported react-page drafts', async
         data: { ...(body as Record<string, unknown>), lastUpdateTime: '2026-06-30 10:00:00' },
       });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: body });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/page/info/publish/react-page-1')) {
@@ -3991,12 +3999,15 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -4039,7 +4050,7 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
     if (parsed.pathname.endsWith('/page/info/publish/page1')) {
       return jsonResponse({ code: 0, data: { published: true } });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (parsed.pathname.endsWith('/app/module/tableDesign/business-documents')) {
       return jsonResponse({ code: 0, data: body });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -4158,8 +4169,8 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }
@@ -4174,7 +4185,10 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
         ? jsonResponse({ code: 500, message: '发布失败', data: null })
         : jsonResponse({ code: 0, data: { published: true } });
     }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'GET' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({
         code: 0,
         data: {
@@ -4190,7 +4204,10 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
         },
       });
     }
-    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+    if (
+      method === 'PUT' &&
+      parsed.pathname.endsWith('/app/module/tableDesign/business-documents')
+    ) {
       return jsonResponse({ code: 0, data: body });
     }
     return jsonResponse({ code: 0, data: [] });
@@ -4212,7 +4229,8 @@ test('LocodeArtifactService keeps staged artifacts when workspace commit fails',
   assert.equal(
     requests.some(
       (request) =>
-        request.method === 'PUT' && request.pathname.endsWith('/app/module/tableDesign/app1_files'),
+        request.method === 'PUT' &&
+        request.pathname.endsWith('/app/module/tableDesign/business-documents'),
     ),
     false,
   );
@@ -4722,7 +4740,7 @@ function testFileNode(
     name,
     parentId,
     remoteId: id,
-    remoteModuleId: 'app1_files',
+    remoteModuleId: 'business-documents',
     createdAt: 1,
     updatedAt: 1,
   };
@@ -4755,8 +4773,8 @@ function createV2FileOperationHarness(initialNodes: TestManifestNode[]) {
       return jsonResponse({
         code: 0,
         data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
+          { moduleId: 'business-documents', applicationId: 'app1', moduleName: '业务文档' },
+          { moduleId: 'business-workflows', applicationId: 'app1', moduleName: '业务流程' },
         ],
       });
     }

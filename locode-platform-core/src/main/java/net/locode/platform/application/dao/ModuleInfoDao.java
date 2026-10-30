@@ -51,13 +51,6 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         List<ModuleInfo> modules = this.listObjectsByProperties(Map.of(
                 "applicationId", applicationId, "moduleType", "C"));
         if (modules == null || modules.isEmpty()) return null;
-        // Retired storage containers are not business common modules. Keep their rows intact.
-        modules = modules.stream()
-                .filter(module -> !(applicationId + "_db").equals(module.getModuleId())
-                        && !(applicationId + "_files").equals(module.getModuleId())
-                        && !(applicationId + "_flow").equals(module.getModuleId()))
-                .toList();
-        if (modules.isEmpty()) return null;
         if (modules.size() != 1) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.common_module_ambiguous", applicationId));

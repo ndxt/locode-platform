@@ -912,19 +912,32 @@ export async function listLocodeGatewayApis(
   );
   const headers = buildForwardedLocodeHeaders(input.requestHeaders);
   headers.set('Accept', 'application/json');
-  const moduleId = `${applicationId}_files`;
-  const response = await fetcher(
-    buildLocodeApiUrl(baseUrl, `/dde/info/draft/module/${encodeURIComponent(moduleId)}`),
-    { headers },
-  );
-  if (!response.ok) {
-    const text = await response.text().catch(() => '');
-    throw new Error(
-      `读取 Gateway API 列表失败 (${moduleId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+  const rows: unknown[] = [];
+  const pageSize = 500;
+  for (let pageNo = 1; pageNo <= 1000; pageNo += 1) {
+    const query = new URLSearchParams({
+      applicationId,
+      pageNo: String(pageNo),
+      pageSize: String(pageSize),
+    });
+    const response = await fetcher(
+      buildLocodeApiUrl(baseUrl, `/dde/info/draft/query?${query.toString()}`),
+      { headers },
     );
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      throw new Error(
+        `读取 Gateway API 列表失败 (${applicationId}): HTTP ${response.status}${text ? ` ${text}` : ''}`,
+      );
+    }
+    const pageRows = extractLocodeGatewayApiRows(await readResponseJson(response));
+    rows.push(...pageRows);
+    if (pageRows.length < pageSize) break;
+    if (pageNo === 1000)
+      throw new Error(`读取 Gateway API 列表失败 (${applicationId}): 分页结果不完整`);
   }
 
-  return extractLocodeGatewayApiRows(await readResponseJson(response))
+  return rows
     .map(normalizeLocodeGatewayApiSummary)
     .filter((api): api is RuntimeAgentGatewayApiSummary => Boolean(api))
     .sort((left, right) =>

@@ -179,4 +179,22 @@ for (const [label, artifact, mutate, code] of [
     );
     assert.equal(result.stageId, undefined);
   });
+
+  test(`context validation detects a changed ${label} outside the content body`, async () => {
+    const candidate = { ...artifact } as LocodeArtifactInput;
+    const service = new LocodeArtifactService({
+      applicationId: 'app1',
+      fetchImpl: async () => {
+        throw new Error('Changed invalid metadata must be rejected before native IO');
+      },
+    });
+    const pending = service.validateArtifactsWithContext([candidate]);
+    mutate(candidate);
+    const result = await pending;
+    assert.equal(result.ok, false);
+    assert.ok(
+      result.issues.some((issue) => issue.code === code),
+      JSON.stringify(result.issues),
+    );
+  });
 }

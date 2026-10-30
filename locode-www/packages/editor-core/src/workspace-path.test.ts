@@ -7,7 +7,7 @@ describe('project-relative workspace paths', () => {
     ['每日打卡/打卡录入.api.json', '每日打卡/打卡录入.api.json'],
     ['/workspace/计划.md', 'workspace/计划.md'],
     ['workspace/计划.md', 'workspace/计划.md'],
-    ['/内部文件模块（勿删）/说明.md', '内部文件模块（勿删）/说明.md'],
+    ['/业务模块/说明.md', '业务模块/说明.md'],
     ['\\目录\\说明.md', '目录/说明.md'],
     ['/README.md', 'README.md'],
     ['/', ''],

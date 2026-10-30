@@ -339,7 +339,7 @@ test('ordinary document module cannot move to another same-application module', 
   assert.equal(requests.filter((request) => request.path.endsWith('/commit')).length, 0);
 });
 
-for (const moduleId of ['', 'app1_files', 'app1_flow']) {
+for (const moduleId of ['', 'missing-module', 'unknown-module']) {
   test(`ordinary document rejects unusable explicit module ${JSON.stringify(moduleId)}`, async () => {
     const { service, requests } = fixture();
     const result = await service.stageArtifacts([

@@ -67,9 +67,8 @@ class ModuleManagerImplTest {
     }
 
     @Test
-    void ordinaryModuleCreationCannotReintroduceInternalModules() {
-        for (ModuleInfo input : new ModuleInfo[]{module("entry", "A"), module("common", "C"),
-                module("app_files", "O"), module("app_flow", "O")}) {
+    void ordinaryModuleCreationCannotCreateReservedModuleTypes() {
+        for (ModuleInfo input : new ModuleInfo[]{module("entry", "A"), module("common", "C")}) {
             Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
         }
         Mockito.verifyNoInteractions(moduleDao);

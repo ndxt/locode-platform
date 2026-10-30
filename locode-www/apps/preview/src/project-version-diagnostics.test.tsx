@@ -255,7 +255,7 @@ describe('version diagnostics', () => {
       />,
     );
     expect(screen.getByText('来源错误提示 · 不阻断读取，执行以预检为准')).toBeVisible();
-    expect(screen.getByText('文档 · 研发模块/业务数据库')).toBeVisible();
+    expect(screen.getByText('表结构设计 · 研发模块/业务数据库')).toBeVisible();
     rerender(
       <VersionDiagnostics
         canExecute={false}
@@ -271,6 +271,90 @@ describe('version diagnostics', () => {
     expect(screen.getByText('错误 · 阻断当前操作')).toBeVisible();
     expect(screen.getByText('真实操作错误')).toBeVisible();
     expect(screen.getByText('对象 · 当前项目或操作')).toBeVisible();
+  });
+
+  it('uses an explicit diagnostic subject for the category and native id', () => {
+    render(
+      <VersionDiagnostics
+        source={source}
+        sourceOnly
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'snapshot.resource_missing',
+            objectKey: { kind: 'resource-binding', portableKey: 'binding-key' },
+            sourceKey: { applicationId: 'P5r46zx8', resourceId: 'powerDepartment' },
+            subject: { kind: 'catalog', key: { catalogCode: 'powerDepartment' } },
+            message: '引用或分配的资源不存在。',
+          },
+          {
+            severity: 'ERROR',
+            code: 'snapshot.common_module_ambiguous',
+            objectKey: { kind: 'application', portableKey: 'application-key' },
+            sourceKey: { applicationId: 'P5r46zx8' },
+            subject: {
+              kind: 'module',
+              key: {
+                moduleIds: ['primary-common-module', 'secondary-common-module'],
+              },
+            },
+            message: '项目存在多个通用模块。',
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText('数据字典 · catalogCode: powerDepartment')).toBeVisible();
+    expect(
+      screen.getByText('通用模块 · moduleIds: primary-common-module, secondary-common-module'),
+    ).toBeVisible();
+    expect(screen.queryByText(/applicationId: P5r46zx8/)).not.toBeInTheDocument();
+    const advanced = screen.getAllByText('高级诊断：代码与原生标识')[1]!.closest('details')!;
+    expect(advanced.textContent).toContain('P5r46zx8');
+  });
+
+  it('uses the workspace document type as the concrete diagnostic category', () => {
+    const typedSource = {
+      nodes: [
+        { id: 'requirement-entry', name: '需求说明', docType: 'requirement', remoteId: 'req' },
+        { id: 'workspace-entry', name: '工作区', docType: 'workspace', remoteId: 'workspace' },
+      ],
+      objects: [
+        {
+          objectKey: { kind: 'document', portableKey: 'req' },
+          sourceKey: { docId: 'req' },
+        },
+        {
+          objectKey: { kind: 'document', portableKey: 'workspace' },
+          sourceKey: { docId: 'workspace' },
+        },
+      ],
+    };
+    expect(
+      describeVersionSource(typedSource, { kind: 'document', portableKey: 'req' }),
+    ).toMatchObject({ kindName: '需求', name: '需求说明' });
+    expect(
+      describeVersionSource(typedSource, { kind: 'document', portableKey: 'workspace' }),
+    ).toMatchObject({ kindName: '工作区配置', name: '工作区' });
+  });
+
+  it('uses the diagnostic subject document type before manifest inference', () => {
+    render(
+      <VersionDiagnostics
+        sourceOnly
+        value={[
+          {
+            severity: 'ERROR',
+            code: 'snapshot.document_invalid',
+            subject: {
+              kind: 'document',
+              key: { docId: 'missing-requirement', docType: 'requirement' },
+            },
+            message: '需求文档内容异常',
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByText('需求 · docId: missing-requirement')).toBeVisible();
   });
 
   it('gives rebinding an explicit confirmation action and preserves both native targets for review', () => {

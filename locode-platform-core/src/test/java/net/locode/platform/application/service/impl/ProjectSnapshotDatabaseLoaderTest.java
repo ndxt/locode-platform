@@ -10,6 +10,7 @@ import net.locode.platform.application.dto.ProjectSnapshotRequest;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.po.OptApiDraft;
@@ -98,6 +99,67 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "service".equals(value.kind())));
         Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.resource_unauthorized".equals(((JSONObject) value).getString("code"))));
         assertNoWritesOrRuntimeDaos();
+    }
+
+    @Test
+    void commonModuleDiagnosticsDistinguishMissingFromAmbiguousAndExposeEveryModuleId() {
+        ModuleInfo common = module("app_common", "C");
+        JSONArray diagnostics = new JSONArray();
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of(common));
+        Assertions.assertTrue(diagnostics.isEmpty());
+
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of());
+        JSONObject missing = diagnostics.stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.common_module_missing".equals(value.getString("code"))).findFirst().orElseThrow();
+        assertIdentity(missing, "application", JSONObject.of("applicationId", "app"),
+                "module", JSONObject.of("moduleId", ModuleInfo.commonModuleId("app")));
+
+        diagnostics.clear();
+        ProjectSnapshotDatabaseLoader.diagnoseCommonModules(diagnostics, "app", List.of(
+                common, module("common-one", "C"), module("common-two", "C"), module("common-three", "C")));
+        JSONObject ambiguous = diagnostics.stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.common_module_ambiguous".equals(value.getString("code"))).findFirst().orElseThrow();
+        Assertions.assertEquals(List.of("app_common", "common-one", "common-three", "common-two"),
+                ambiguous.getJSONObject("subject").getJSONObject("key").getJSONArray("moduleIds").toJavaList(String.class));
+        Assertions.assertFalse(ambiguous.containsKey("sourceId"));
+    }
+
+    @Test
+    void missingAllocatedResourcesExposeTheirConcreteKindsAndNativeIds() {
+        ApplicationInfo app = application();
+        List<ApplicationResources> rows = List.of(binding("service", "1"), binding("catalog", "2"),
+                binding("rule", "3"), binding("formula", "4"));
+        Mockito.when(mock("bindings", ApplicationResourcesDao.class)
+                .listObjectsByProperties(Map.of("applicationId", "app"))).thenReturn(rows);
+        LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
+        Map<String, String> fields = Map.of("service", "serviceId", "catalog", "catalogCode",
+                "rule", "ruleId", "formula", "formulaCode");
+        List<JSONObject> diagnostics = loaded.diagnostics().stream().map(value -> (JSONObject) value)
+                .filter(value -> "snapshot.resource_missing".equals(value.getString("code"))).toList();
+        Assertions.assertEquals(4, diagnostics.size());
+        for (JSONObject diagnostic : diagnostics) {
+            JSONObject subject = diagnostic.getJSONObject("subject");
+            String kind = subject.getString("kind");
+            assertIdentity(diagnostic, "resource-binding",
+                    JSONObject.of("applicationId", "app", "resourceId", kind), kind,
+                    JSONObject.of(fields.get(kind), kind));
+            Assertions.assertFalse(diagnostic.containsKey("sourceId"));
+        }
+    }
+
+    @Test
+    void documentDiagnosticsExposeDocumentTypeAndId() {
+        ApplicationDocument workspace = new ApplicationDocument();
+        workspace.setDocId("workspace-doc"); workspace.setApplicationId("app");
+        workspace.setDocType(ApplicationDocument.DOC_TYPE_WORKSPACE); workspace.setDocContent("not-json");
+        Mockito.when(mock("documents", ApplicationDocumentDao.class).listDocumentsWithContent("app", null))
+                .thenReturn(List.of(workspace));
+        LoadedProject loaded = loader.load(application(), ProjectSnapshotRequest.SnapshotType.DRAFT);
+        for (String code : List.of("snapshot.document_invalid", "snapshot.workspace_invalid")) {
+            JSONObject diagnostic = diagnostic(loaded, code);
+            assertIdentity(diagnostic, "document", JSONObject.of("docId", "workspace-doc"),
+                    "document", JSONObject.of("docType", ApplicationDocument.DOC_TYPE_WORKSPACE, "docId", "workspace-doc"));
+        }
     }
 
     @Test
@@ -302,6 +364,28 @@ class ProjectSnapshotDatabaseLoaderTest {
         DataService service = new DataService(); service.setServiceId("service"); service.setTopUnit(topUnit); service.setServiceType("W");
         service.setServiceUrl("https://example.invalid/?token=credential-marker"); service.setUsername("credential-marker"); service.setPassword("credential-marker"); service.setExtProps(JSONObject.of("token", "credential-marker"));
         Mockito.when(mock("services", DataServiceDao.class).getObjectById("service")).thenReturn(service);
+    }
+    private static ApplicationResources binding(String resourceId, String resourceType) {
+        ApplicationResources binding = new ApplicationResources();
+        binding.setApplicationId("app"); binding.setResourceId(resourceId); binding.setResourceType(resourceType);
+        return binding;
+    }
+    private static ModuleInfo module(String moduleId, String moduleType) {
+        ModuleInfo module = new ModuleInfo();
+        module.setModuleId(moduleId); module.setApplicationId("app"); module.setModuleType(moduleType);
+        return module;
+    }
+    private static JSONObject diagnostic(LoadedProject loaded, String code) {
+        return loaded.diagnostics().stream().map(value -> (JSONObject) value)
+                .filter(value -> code.equals(value.getString("code"))).findFirst().orElseThrow();
+    }
+    private static void assertIdentity(JSONObject diagnostic, String ownerKind, JSONObject ownerSourceKey,
+                                       String subjectKind, JSONObject subjectKey) {
+        Assertions.assertEquals(ownerKind, diagnostic.getJSONObject("objectKey").getString("kind"));
+        Assertions.assertEquals(ownerSourceKey, diagnostic.getJSONObject("sourceKey"));
+        Assertions.assertEquals(subjectKind, diagnostic.getJSONObject("subject").getString("kind"));
+        Assertions.assertEquals(subjectKey, diagnostic.getJSONObject("subject").getJSONObject("key"));
+        Assertions.assertFalse(diagnostic.containsKey("sourceId"));
     }
     private void assertNoWritesOrRuntimeDaos() {
         for (Object mock : mocks.values()) for (var invocation : Mockito.mockingDetails(mock).getInvocations())

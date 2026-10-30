@@ -279,10 +279,9 @@ public class ModuleManagerImpl implements ModuleManager {
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
-        if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())
-                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_files")
-                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
+        if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.module_type_create_forbidden"));
         }
         moduleInfo.setPageCode(validatePageBinding(moduleInfo.getApplicationId(), moduleInfo.getPageCode()));
         ModuleInfo existing = StringUtils.isBlank(moduleInfo.getModuleId()) ? null

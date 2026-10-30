@@ -584,14 +584,7 @@ export function WorkspaceRecoveryPanel(props: {
     if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
     void listLocodeModules(new LocodeApiClient(), { applicationId, force: true })
       .then((items) => {
-        if (active)
-          setModules(
-            items.filter(
-              (item) =>
-                item.applicationId === applicationId &&
-                ![`${applicationId}_files`, `${applicationId}_flow`].includes(item.moduleId),
-            ),
-          );
+        if (active) setModules(items.filter((item) => item.applicationId === applicationId));
       })
       .catch((cause) => {
         if (active)

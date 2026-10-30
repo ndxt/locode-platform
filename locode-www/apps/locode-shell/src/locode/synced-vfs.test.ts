@@ -6,7 +6,6 @@ import type { LocodeDraftLink } from './draft-link-store';
 import { __resetLocodeSyncedVfsCachesForTests, LocodeSyncedVfsAdapter } from './synced-vfs';
 
 const {
-  ensureLocodeInternalModulesMock,
   listLocodeDraftLinksMock,
   loadLocodeDraftLinkMock,
   saveLocodeDraftLinkMock,
@@ -14,10 +13,6 @@ const {
   removeLocodeDraftLinkMock,
   removeLocodeDraftLinksMock,
 } = vi.hoisted(() => ({
-  ensureLocodeInternalModulesMock: vi.fn(async (...args: unknown[]) => {
-    void args;
-    return [];
-  }),
   loadLocodeDraftLinkMock: vi.fn(
     async (...args: unknown[]): Promise<LocodeDraftLink | undefined> => {
       void args;
@@ -42,14 +37,6 @@ const {
     return undefined;
   }),
 }));
-
-vi.mock('./application', async () => {
-  const actual = await vi.importActual<typeof import('./application')>('./application');
-  return {
-    ...actual,
-    ensureLocodeInternalModules: (...args: unknown[]) => ensureLocodeInternalModulesMock(...args),
-  };
-});
 
 vi.mock('./draft-link-store', () => ({
   configureLocodeDraftLinkScope: vi.fn(() => () => undefined),
@@ -214,11 +201,6 @@ function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
 describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     __resetLocodeSyncedVfsCachesForTests();
-    ensureLocodeInternalModulesMock.mockClear();
-    ensureLocodeInternalModulesMock.mockImplementation(async (...args: unknown[]) => {
-      void args;
-      return [];
-    });
     loadLocodeDraftLinkMock.mockReset();
     loadLocodeDraftLinkMock.mockResolvedValue(undefined);
     listLocodeDraftLinksMock.mockReset();

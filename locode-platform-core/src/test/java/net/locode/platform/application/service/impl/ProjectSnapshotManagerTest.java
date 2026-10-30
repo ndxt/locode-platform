@@ -466,19 +466,49 @@ class ProjectSnapshotManagerTest {
         // 此fixture是合法的无节点来源；不能同时留下指向已经移除节点的gatewayFileId。
         for (SnapshotDefinition definition : loaded.definitions()) if ("page-desktop".equals(definition.sourceKey().getString("pageId")))
             definition.body().getJSONObject("pageDefinition").remove("actions");
-        loaded.diagnostics().add(JSONObject.of("code", "snapshot.workspace_missing", "severity", "WARN", "message", "Synthetic missing singleton", "sourceId", "app"));
+        JSONObject applicationKey = JSONObject.of("applicationId", "app");
+        loaded.diagnostics().add(JSONObject.of("code", "snapshot.workspace_missing", "severity", "WARN",
+                "message", "Synthetic missing singleton", "objectKey", ProjectArchiveSupport.objectKey("application", applicationKey),
+                "sourceKey", applicationKey, "subject", JSONObject.of("kind", "document",
+                        "key", JSONObject.of("docType", ApplicationDocument.DOC_TYPE_WORKSPACE))));
         ProjectArchivePackage archive = manager.assemble(loaded, all(ProjectSnapshotRequest.SnapshotType.DRAFT), "developer");
         ProjectArchiveIO.validate(archive);
         Assertions.assertFalse(archive.files().containsKey(".locode/workspace.json"));
         Assertions.assertTrue(has(archive, "page", "pageId", "page-desktop"));
         Assertions.assertTrue(archive.files().keySet().stream().anyMatch(path -> path.startsWith(".locode/orphans/page/") && path.endsWith(".json")));
         Assertions.assertTrue(hasDiagnostic(archive, "snapshot.workspace_missing", "WARN"));
+        JSONObject orphan = archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
+                .map(value -> (JSONObject) value).filter(value -> "snapshot.object_without_node".equals(value.getString("code")))
+                .filter(value -> "page".equals(value.getJSONObject("subject").getString("kind"))).findFirst().orElseThrow();
+        Assertions.assertEquals(JSONObject.of("pageId", "page-desktop"), orphan.getJSONObject("sourceKey"));
+        Assertions.assertEquals(JSONObject.of("pageId", "page-desktop"), orphan.getJSONObject("subject").getJSONObject("key"));
+        Assertions.assertFalse(orphan.containsKey("sourceId"));
         Assertions.assertTrue(ProjectArchiveIO.decodeDefinitions(archive).stream().anyMatch(value -> "page".equals(value.objectKey().getString("kind"))));
     }
 
     @Test
     void selectedWorkspaceSingletonCannotSmuggleFullSourceTreeIntoPartialPackage() {
         Assertions.assertThrows(ObjectException.class, () -> manager.assemble(mixed(), selectedObject(key("document", "docId", "workspace-document")), "developer"));
+    }
+
+    @Test
+    void selectedDiagnosticsFilterByOwningObjectKeyRatherThanMissingSubjectIdentity() {
+        LoadedProject loaded = mixed();
+        for (String pageId : List.of("page-desktop", "page-unrelated")) {
+            JSONObject sourceKey = JSONObject.of("pageId", pageId);
+            loaded.diagnostics().add(JSONObject.of("code", "snapshot.resource_missing", "severity", "ERROR",
+                    "message", "Synthetic missing catalog", "objectKey", ProjectArchiveSupport.objectKey("page", sourceKey),
+                    "sourceKey", sourceKey, "subject", JSONObject.of("kind", "catalog",
+                            "key", JSONObject.of("catalogCode", pageId + "-catalog"))));
+        }
+        ProjectArchivePackage archive = manager.assemble(loaded,
+                selectedObject(key("page", "pageId", "page-desktop")), "developer");
+        List<JSONObject> diagnostics = archive.manifest().getJSONObject("coverage").getJSONArray("diagnostics").stream()
+                .map(value -> (JSONObject) value).filter(value -> "snapshot.resource_missing".equals(value.getString("code"))).toList();
+        Assertions.assertEquals(1, diagnostics.size());
+        Assertions.assertEquals("page-desktop", diagnostics.get(0).getJSONObject("sourceKey").getString("pageId"));
+        Assertions.assertEquals("page-desktop-catalog", diagnostics.get(0).getJSONObject("subject")
+                .getJSONObject("key").getString("catalogCode"));
     }
 
     @Test

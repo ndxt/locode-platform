@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
-import { LocodeBackendError } from '../src/client.js';
 import { MemoryStageRepository, createStageRecord } from '../src/stageRepository.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
@@ -42,7 +41,6 @@ function fixture() {
   let revision = 0;
   let loseNextReceipt = false;
   let failInventory = false;
-  let draftReadFailure: number | 'network' | undefined;
   let blockedList:
     | { started: ReturnType<typeof deferred<void>>; gate: ReturnType<typeof deferred<void>> }
     | undefined;
@@ -103,10 +101,6 @@ function fixture() {
       } else if (path.endsWith('/dde/info/draft/query')) {
         data = [...drafts.values()].filter((draft) => draft.optApiId);
       } else if (path.endsWith('/dde/info/draft/api1')) {
-        if (draftReadFailure === 'network') throw new Error('draft lookup unavailable');
-        if (typeof draftReadFailure === 'number') {
-          return Response.json({ message: 'draft lookup failed' }, { status: draftReadFailure });
-        }
         if (!drafts.has('api1'))
           return Response.json({ message: 'Native draft not found' }, { status: 404 });
         data = drafts.get('api1');
@@ -196,9 +190,6 @@ function fixture() {
     },
     failInventory() {
       failInventory = true;
-    },
-    failDraftRead(failure: number | 'network') {
-      draftReadFailure = failure;
     },
     seedPlan(id = 'plan1') {
       nodes.push({
@@ -454,120 +445,6 @@ test('menu commits invalidate context and completed replay skips outer map bindi
   assert.equal(f.requests.length, count);
 });
 
-test('unconfirmed retired module ownership is rejected without automatic mapping or writes', async () => {
-  const f = fixture();
-  const api: LocodeArtifactInput = apiInput();
-  for (const moduleId of ['app1_files', 'app1_flow']) {
-    for (const input of [
-      { ...api, moduleId },
-      { ...api, content: { ...api.content, meta: { moduleId } } },
-    ]) {
-      const original = structuredClone(input);
-      const validated = await f.service.validateArtifactsWithContext([input]);
-      assert.equal(validated.ok, false, JSON.stringify(validated));
-      assert.ok(validated.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'));
-      assert.equal(
-        validated.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED'),
-        false,
-      );
-      const stage = await f.service.stageArtifacts([input]);
-      assert.equal(stage.ok, false, JSON.stringify(stage));
-      assert.equal(stage.stageId, undefined);
-      assert.deepEqual(input, original);
-    }
-  }
-  assert.equal(f.writes().length, 0);
-  const selected = {
-    ...api,
-    moduleId: 'business_files',
-    content: { ...api.content, meta: { moduleId: 'app1_files' } },
-  };
-  assert.equal(
-    f.service
-      .validateArtifacts([selected])
-      .issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'),
-    false,
-  );
-  const foreign = await f.service.stageArtifacts([{ ...api, moduleId: 'other_files' }]);
-  assert.equal(foreign.artifacts[0]?.moduleId, 'other_files');
-  assert.equal(
-    foreign.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED'),
-    false,
-  );
-  await assert.rejects(
-    f.prepare('unreviewed-stage', { ...api, moduleId: 'app1_files' }),
-    /LOCODE_LEGACY_INTERNAL_MODULE/,
-  );
-  assert.equal((await f.repository.get('unreviewed-stage'))?.preparedRequest, undefined);
-  assert.equal(f.writes().length, 0);
-});
-
-test('only a verified native common module can supply current API repair ownership', async () => {
-  for (const moduleId of ['app1_files', 'app1_flow']) {
-    for (const inherited of [false, true]) {
-      const f = fixture();
-      Object.assign(f.modules[0]!, { moduleId: 'native-common-id', moduleType: 'C' });
-      if (inherited)
-        f.drafts.set('api1', { optApiId: 'api1', optName: 'API', applicationId: 'app1', moduleId });
-      else f.drafts.delete('api1');
-      const input = inherited ? apiInput() : { ...apiInput(), moduleId };
-      const original = structuredClone(input);
-      const validated = await f.service.validateArtifactsWithContext([input]);
-      assert.equal(validated.ok, true, JSON.stringify(validated));
-      assert.equal(
-        validated.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
-          ?.severity,
-        'warning',
-        JSON.stringify({ moduleId, inherited, validated }),
-      );
-      const stage = await f.service.stageArtifacts([input]);
-      assert.equal(stage.ok, true, JSON.stringify(stage));
-      assert.equal(stage.artifacts[0]?.moduleId, 'native-common-id');
-      assert.equal(stage.artifacts[0]?.fileId, 'api1');
-      assert.deepEqual(input, original);
-      assert.equal(f.writes().length, 0);
-    }
-  }
-});
-
-function apiInput(): LocodeArtifactInput {
-  return {
-    docType: 'api',
-    fileId: 'api1',
-    content: {
-      id: 'api1',
-      name: 'API',
-      type: 'api-gateway',
-      meta: { taskType: 'G', routeUrl: '/test/list' },
-      nodes: [
-        {
-          id: 'start',
-          kind: 'start',
-          label: '开始',
-          position: { x: 0, y: 0 },
-          config: { httpMethod: 'GET', path: '/test/list' },
-        },
-        {
-          id: 'end',
-          kind: 'end',
-          label: '结束',
-          position: { x: 240, y: 0 },
-          config: { resultType: 'data', returnData: { __type__: 'variable', value: 'start' } },
-        },
-      ],
-      edges: [
-        {
-          id: 'edge1',
-          source: 'start',
-          sourceHandle: 'request',
-          target: 'end',
-          targetHandle: 'result',
-        },
-      ],
-    },
-  };
-}
-
 test('plan update keeps docType when inventory discovery fails', async () => {
   const f = fixture();
   f.seedPlan();
@@ -580,162 +457,3 @@ test('plan update keeps docType when inventory discovery fails', async () => {
   assert.equal(f.writes()[0]!.body.operations[0].node.docType, 'plan');
   assert.equal(f.writes()[0]!.body.operations[0].draft.docType, 'plan');
 });
-
-test('unconfirmed inherited retired ownership requires explicit current business ownership', async () => {
-  const f = fixture();
-  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
-  f.drafts.set('api1', {
-    optApiId: 'api1',
-    optName: 'API',
-    applicationId: 'app1',
-    moduleId: 'app1_files',
-  });
-  const input = apiInput();
-  const original = structuredClone(input);
-  const inherited = await f.service.validateArtifactsWithContext([input]);
-  assert.equal(inherited.ok, false, JSON.stringify(inherited));
-  assert.ok(
-    inherited.issues.some(
-      (issue) =>
-        issue.code === 'ARTIFACT_COMMON_MODULE_MISSING' &&
-        issue.target === 'moduleId' &&
-        issue.severity === 'error',
-    ),
-    JSON.stringify(inherited),
-  );
-  const rejected = await f.service.stageArtifacts([input]);
-  assert.equal(rejected.ok, false, JSON.stringify(rejected));
-  assert.equal(rejected.stageId, undefined);
-  assert.deepEqual(input, original);
-  const selected = { ...input, moduleId: 'business' };
-  const selectedOriginal = structuredClone(selected);
-  const explicit = await f.service.validateArtifactsWithContext([selected]);
-  assert.equal(explicit.ok, true, JSON.stringify(explicit));
-  assert.equal(
-    explicit.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'),
-    false,
-  );
-  const stage = await f.service.stageArtifacts([selected]);
-  assert.equal(stage.ok, true, JSON.stringify(stage));
-  assert.equal(stage.artifacts[0]?.moduleId, 'business');
-  assert.equal(stage.artifacts[0]?.fileId, 'api1');
-  assert.deepEqual(selected, selectedOriginal);
-  assert.equal(f.drafts.get('api1')?.moduleId, 'app1_files');
-  assert.equal(f.writes().length, 0);
-});
-
-test('legacy repair prefers current remote business ownership and retains artifact content and identity', async () => {
-  const f = fixture();
-  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
-  f.drafts.set('api1', {
-    optApiId: 'api1',
-    optName: 'API',
-    applicationId: 'app1',
-    moduleId: 'business',
-  });
-  const input = { ...apiInput(), moduleId: 'app1_files' };
-  const original = structuredClone(input);
-  const stage = await f.service.stageArtifacts([input]);
-  assert.equal(stage.ok, true, JSON.stringify(stage));
-  assert.equal(stage.artifacts[0]?.moduleId, 'business');
-  assert.equal(stage.artifacts[0]?.fileId, 'api1');
-  assert.deepEqual(input, original);
-  const record = await f.repository.get(stage.stageId!);
-  const operation = (record!.preparedRequest!.operations as WorkspaceTestOperation[]).at(-1);
-  assert.equal(operation.draft.moduleId, 'business');
-  assert.equal(operation.remoteId, 'api1');
-  assert.equal(f.writes().length, 0);
-});
-
-test('legacy repair refuses missing or foreign common modules and unreadable remote ownership', async () => {
-  for (const foreign of [false, true]) {
-    const f = fixture();
-    f.modules.splice(0);
-    if (foreign)
-      f.modules.push({ moduleId: 'app1_common', applicationId: 'other', moduleName: '外部' });
-    const stage = await f.service.stageArtifacts([{ ...apiInput(), moduleId: 'app1_files' }]);
-    assert.equal(stage.ok, false);
-    assert.equal(stage.stageId, undefined);
-    assert.ok(stage.issues.some((issue) => issue.code === 'ARTIFACT_COMMON_MODULE_MISSING'));
-    assert.equal(f.writes().length, 0);
-  }
-  const f = fixture();
-  f.failDraftRead(403);
-  await assert.rejects(
-    f.service.stageArtifacts([{ ...apiInput(), moduleId: 'app1_files' }]),
-    /draft lookup failed/,
-  );
-  assert.equal(f.writes().length, 0);
-});
-
-test('legacy compatibility does not give a new flow an implicit business module', async () => {
-  const f = fixture();
-  const content = {
-    id: 'new-flow',
-    name: 'Flow',
-    type: 'workflow-flow',
-    attrs: { flowName: 'Flow' },
-    nodes: [
-      { id: 'start', type: 'start', x: 0, y: 0, properties: { nodeName: '开始' } },
-      { id: 'end', type: 'end', x: 100, y: 0, properties: { nodeName: '结束' } },
-    ],
-    edges: [
-      { id: 'edge', startNodeId: 'start', endNodeId: 'end', type: 'customLine', properties: {} },
-    ],
-  };
-  for (const moduleId of [undefined, 'app1_flow']) {
-    const stage = await f.service.stageArtifacts([
-      { docType: 'flow', content, ...(moduleId ? { moduleId } : {}) },
-    ]);
-    assert.equal(stage.ok, false, JSON.stringify(stage));
-    assert.equal(stage.stageId, undefined);
-  }
-  assert.equal(f.writes().length, 0);
-});
-
-test('legacy repair rereads ownership instead of adopting stale cached inventory', async () => {
-  const f = fixture();
-  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
-  f.drafts.set('api1', {
-    optApiId: 'api1',
-    optName: 'API',
-    applicationId: 'app1',
-    moduleId: 'app1_files',
-  });
-  await f.service.getContext();
-  f.drafts.set('api1', {
-    optApiId: 'api1',
-    optName: 'API',
-    applicationId: 'app1',
-    moduleId: 'business',
-  });
-  const stage = await f.service.stageArtifacts([apiInput()]);
-  assert.equal(stage.ok, true, JSON.stringify(stage));
-  assert.equal(stage.artifacts[0]?.moduleId, 'business');
-});
-
-test('context validation allows a new draft ID only when fallback lookup explicitly returns 404', async () => {
-  const f = fixture();
-  f.failInventory();
-  f.failDraftRead(404);
-  const validation = await f.service.validateArtifactsWithContext([apiInput()]);
-  assert.equal(validation.ok, true, JSON.stringify(validation.issues));
-  const stage = await f.service.stageArtifacts([apiInput()]);
-  assert.equal(stage.ok, true, JSON.stringify(stage.issues));
-  assert.ok(stage.stageId);
-  assert.equal(f.writes().length, 0);
-});
-
-for (const failure of [403, 'network'] as const) {
-  test(`context validation preserves fallback draft lookup ${failure} failures`, async () => {
-    const f = fixture();
-    f.failInventory();
-    f.failDraftRead(failure);
-    await assert.rejects(f.service.validateArtifactsWithContext([apiInput()]), (error: unknown) =>
-      failure === 403
-        ? error instanceof LocodeBackendError && error.httpStatus === 403
-        : error instanceof Error && error.message === 'draft lookup unavailable',
-    );
-    assert.equal(f.writes().length, 0);
-  });
-}

@@ -14,6 +14,11 @@ const KIND_KEYS: Record<string, string> = {
   'flow-stage': 'flowStage',
   'flow-variable': 'flowVariable',
 };
+const DOCUMENT_KIND_KEYS: Record<string, string> = {
+  requirement: 'requirement',
+  tableDesign: 'tableDesign',
+  workspace: 'workspaceConfig',
+};
 const record = (value: unknown): VersionRecord =>
   value && typeof value === 'object' && !Array.isArray(value) ? versionRecord(value) : {};
 const sameKey = (left: VersionRecord, right: VersionRecord) =>
@@ -69,7 +74,18 @@ export function describeVersionSource(source: VersionRecord | undefined, key: Ve
   );
   const fileEntry = kind === 'file-node';
   const rolePower = kind === 'role' && Boolean(native.optApiId);
-  const kindKey = rolePower ? 'rolePower' : (KIND_KEYS[kind] ?? kind);
+  const documentType =
+    kind === 'document'
+      ? versionString(native.docType) ||
+        versionString(node?.docType) ||
+        versionString(object?.docType) ||
+        versionString(record(object?.body).docType)
+      : '';
+  const kindKey = rolePower
+    ? 'rolePower'
+    : kind === 'document'
+      ? (DOCUMENT_KIND_KEYS[documentType] ?? kind)
+      : (KIND_KEYS[kind] ?? kind);
   const kindName = i18n.t(`kinds.${kindKey || 'object'}`, {
     ns: 'pluginAppSettings',
     defaultValue: kind || i18n.t('kinds.object', { ns: 'pluginAppSettings' }),
@@ -89,7 +105,11 @@ export function describeVersionSource(source: VersionRecord | undefined, key: Ve
     name =
       versionString(object?.serviceName) ||
       Object.entries(native)
-        .map(([field, value]) => `${field}: ${String(value)}`)
+        .filter(([field]) => field !== 'applicationId' && field !== 'docType')
+        .map(
+          ([field, value]) =>
+            `${field}: ${Array.isArray(value) ? value.map(String).join(', ') : String(value)}`,
+        )
         .join(', ') ||
       i18n.t('diagnostics.projectScope', { ns: 'pluginAppSettings' });
   return { kind, kindName, name, fileEntry, pairedFile: fileEntry && node?.remoteId ? name : '' };
@@ -109,6 +129,8 @@ function actionHint(code: string, kind: string) {
 }
 
 function diagnosticSourceKey(row: VersionRecord, source: VersionRecord | undefined) {
+  const subject = record(row.subject);
+  if (subject.kind && Object.keys(record(subject.key)).length > 0) return subject;
   if (row.sourceKey || row.objectKey) return record(row.sourceKey ?? row.objectKey);
   if (row.sourceDocId) return { kind: 'document', sourceKey: { docId: row.sourceDocId } };
   if (row.sourceTableId) return { kind: 'table', sourceKey: { tableId: row.sourceTableId } };
@@ -195,6 +217,9 @@ export function VersionDiagnostics({
     <Space orientation="vertical" style={{ width: '100%' }}>
       {rows.map((row, index) => {
         const description = describeVersionSource(source, diagnosticSourceKey(row, source));
+        const code = versionString(row.code);
+        if (['snapshot.common_module_missing', 'snapshot.common_module_ambiguous'].includes(code))
+          description.kindName = i18n.t('kinds.commonModule', { ns: 'pluginAppSettings' });
         if (row.fileName) description.name = versionString(row.fileName);
         const error = row.severity === 'ERROR';
         const severity = error ? 'error' : row.severity === 'WARN' ? 'warning' : 'info';
@@ -208,7 +233,7 @@ export function VersionDiagnostics({
             ? 'warning'
             : 'info';
         const position = versionString(row.referencePath) || versionString(row.path);
-        const hint = actionHint(versionString(row.code), description.kind);
+        const hint = actionHint(code, description.kind);
         return (
           <Alert
             key={index}

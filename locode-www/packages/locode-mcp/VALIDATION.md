@@ -95,7 +95,7 @@ tarball 中。
 - 两次提交分别只产生一次原子 Workspace commit；立即回读成功，幂等重放无额外写入，
   没有自动发布请求。
 - 显式 draft 使用 `/dde/runDraft/{id}`；默认 published 使用 `/dde/run/{id}`。
-- 菜单创建与删除没有生成隐藏权限 API、级联删除业务文件或使用旧内部模块。
+- 菜单创建与删除没有生成隐藏权限 API、级联删除业务文件或隐式创建、改写模块归属。
 - 既有超过 64 KiB 的真实 stdio Validate、Diff、Stage 回归通过。
 
 这些测试使用模拟后端，不能替代部署后的真实业务权限验收。

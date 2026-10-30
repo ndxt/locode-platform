@@ -379,7 +379,7 @@ function createTwoApplicationRuntime(
         });
       }
       if (/\/app\/module\/list\/app-[ab]$/.test(parsed.pathname)) return jsonResponse([]);
-      if (/\/app\/module\/tableDesign\/app-[ab]_files$/.test(parsed.pathname)) {
+      if (/\/app\/module\/tableDesign\/app-[ab]-documents$/.test(parsed.pathname)) {
         return jsonResponse({});
       }
       return jsonResponse({});

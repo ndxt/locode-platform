@@ -16,13 +16,11 @@ import org.mockito.Mockito;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class FlowStartDefinitionGuardTest {
-    @Test void crossModuleRetryResolvesCommonWithoutMovingAnExistingInstance() {
+    @Test void crossModuleRetryResolvesTheSingleCommonWithoutMovingAnExistingInstance() {
         ModuleInfoDao modules = Mockito.mock(ModuleInfoDao.class, Mockito.CALLS_REAL_METHODS);
         var rows = new java.util.ArrayList<ModuleInfo>();
-        for (String id : java.util.List.of("a1_db", "a1_files", "a1_flow", "common-native-id")) {
-            ModuleInfo row = new ModuleInfo(); row.setModuleId(id);
-            row.setApplicationId("a1"); row.setModuleType("C"); rows.add(row);
-        }
+        ModuleInfo row = new ModuleInfo(); row.setModuleId("common-native-id");
+        row.setApplicationId("a1"); row.setModuleType("C"); rows.add(row);
         Mockito.doReturn(rows).when(modules).listObjectsByProperties(
                 java.util.Map.of("applicationId", "a1", "moduleType", "C"));
         ReflectionTestUtils.setField(service, "moduleInfoDao", modules);

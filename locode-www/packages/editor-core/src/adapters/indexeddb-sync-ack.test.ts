@@ -32,7 +32,7 @@ function record(id: string, revision: number, attempts = 0): WorkspaceOutboxReco
           docType: 'api',
           expectedNodeRevision: '1',
           expectedContentRevision: '1',
-          draft: { moduleId: 'app_files' },
+          draft: { moduleId: 'business-module' },
         },
       ],
     },
@@ -622,7 +622,7 @@ describe('atomic commit acknowledgments', () => {
       null,
       'API',
       'api',
-      { meta: { moduleId: 'app_files' }, nodes: [{ id: 'newer-edit' }] },
+      { meta: { moduleId: 'business-module' }, nodes: [{ id: 'newer-edit' }] },
       { id: 'api' },
     );
     await vfs.putFileSyncState('ack', {
@@ -645,11 +645,11 @@ describe('atomic commit acknowledgments', () => {
       { modules: { api: 'app_common' } },
     );
     expect(await vfs.readFile('ack', 'api')).toEqual({
-      meta: { moduleId: 'app_files' },
+      meta: { moduleId: 'business-module' },
       nodes: [{ id: 'newer-edit' }],
     });
     expect(await vfs.getWorkspaceMeta('ack', 'workspace-sync:module:api')).toEqual({
-      from: 'app_files',
+      from: 'business-module',
       to: 'app_common',
     });
     expect(await vfs.getFileSyncState('ack', 'api')).toMatchObject({
