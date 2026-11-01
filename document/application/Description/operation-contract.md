@@ -221,12 +221,16 @@ DB_APPLIED之后从该不可变树生成原operation的restore.zip，记录内�
 | POST designs | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 原IMPORT操作stage=IMPORT_DESIGN；同事务保存共享草稿、tableDesign、workspace及阶段回执，不执行DDL/写正式metadata |
 | POST verifications | idempotencyKey | 从WAITING_PUBLICATION核验正常发布后的设计指纹、物理结构、metadata及关系；记录真实metadataId和摘要；通过为METADATA_VERIFIED，未通过继续等待 |
 | POST import-plans | moduleBindings、resourceBindings、confirmedUpdateKeys、可选skippedObjectKeys、expectedRevision、expectedGeneration | 从固定来源及真实已核验绑定规划剩余开发工件；不把draftId充作metadataId |
-| POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容/映射/workspace及DB_APPLIED同事务，成功后会话读取派生COMPLETED |
+| POST imports | 与designs相同五个冻结字段 | 原IMPORT操作stage=IMPORT_CONTENT；内容/映射/workspace、后续发布候选及DB_APPLIED同事务，提交后独立逐项发布；导入完成与发布结果分开记录 |
+| POST decisions | expectedSessionRevision、moduleBindings、resourceBindings、skippedObjectKeys、confirmedUpdateKeys | 保存绑定、跳过及覆盖确认，旧内容计划失效；不代替实际目标核验 |
+| POST publication-retries | expectedSessionRevision | 对本次导入未完成发布项调用原领域发布服务，使用当前修复后的草稿；成功项不重复发布 |
 | POST abandon | expectedSessionRevision | 可核对原操作后ABANDONED；不撤销已写设计/用户DDL，不允许未知操作换键绕过 |
 | POST takeovers | expectedSessionRevision、reason | 项目管理员/租户管理员接管续办；保留creator与原事实，reviewOperator成为唯一有效操作者 |
 | POST source-restorations | multipart file | 仅恢复与会话冻结manifest摘要及contentDigest均相同的原包，不重新采样或改变已接受意图 |
 
 设计写入使用CONTENT/共享资源门禁，增加相关projectRevision而不制造版本恢复generation；剩余工件使用既有VERSION门禁。设计无表时仍完成全部来源库映射，可直接进入METADATA_VERIFIED；零表来源库不能隐藏。FULL与PARTIAL均冻结完整原包的数据库清单并逐源显式映射。多个源库汇入同一目标时按serviceId+规范表名分组，`tableChoices:[{targetServiceId,tableName,sourceTableId}]`必须为冲突组选择一个来源；该组统一引用真实目标表，仅被选来源提供结构。已有同名共享草稿以来源覆盖，保持draftId并核对旧fingerprint；不执行DDL。
+
+草稿导入提交后，只发布本次实际 CREATE/UPDATE 的页面、接口和流程。候选与导入内容同事务写入现有会话，发布及每项结果在独立领域事务内保存；单项失败继续后续对象，失败不撤销导入。首次发布核对导入后的草稿基线，显式重试使用当前草稿并保持权限及项目身份核验。本体不加入发布列表，表结构仍手动发布。会话列表只读取摘要，选中会话才读取冻结包和详情。
 
 设计文档按来源文件保留名称和身份，预检检查目标同父目录的大小写折叠重名及完整目录结构。冲突报告来源文件、目标节点和目录，可正常改名、重新选择目标目录或结束会话后重建范围；不能按名称覆盖无关文档。拟写名称和目录在计划中展示并冻结。执行通过正常workspace增量提交并核对projectRevision/generation；冻结后并发占名或修订变化须重新预检，不在执行或重试中自动改名，也不改变已接受的原意图。
 

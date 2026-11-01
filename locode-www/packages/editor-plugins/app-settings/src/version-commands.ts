@@ -23,6 +23,8 @@ export const PROJECT_VERSION_COMMANDS = {
   import: 'locode.projectVersion.import',
   importSessions: 'locode.projectVersion.importSessions',
   importSession: 'locode.projectVersion.importSession',
+  saveImportDecisions: 'locode.projectVersion.saveImportDecisions',
+  retryImportPublication: 'locode.projectVersion.retryImportPublication',
   createImportSession: 'locode.projectVersion.createImportSession',
   importDesignPlan: 'locode.projectVersion.importDesignPlan',
   importDesign: 'locode.projectVersion.importDesign',

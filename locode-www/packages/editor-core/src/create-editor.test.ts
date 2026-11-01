@@ -2882,13 +2882,13 @@ describe('createEditor', () => {
   });
 
   it.each(['getNode', 'readFile'] as const)(
-    'guards forced reload when renderer dirty changes without a revision during %s',
+    'guards forced reload when renderer content changes during %s',
     async (readMethod) => {
       const vfs = createMemoryVFS(createGatewaySchema('base'));
       const tabs = new TabManager();
       const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
       await editor.commands.execute('tab.open', { fileId: 'demo' });
-      const revision = editor.sessions.getSession('demo')!.revision;
+      const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
       const entered = deferred<void>();
       const finish = deferred<void>();
       if (readMethod === 'getNode') {
@@ -2908,52 +2908,61 @@ describe('createEditor', () => {
       const reload = editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: revision,
-        expectedSessionDirty: false,
+        expectedSessionContent: compared,
       });
       await entered.promise;
-      // Renderers can signal editing before delivering their next schema snapshot.
-      await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
-      expect(editor.sessions.getSession('demo')!.revision).toBe(revision);
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: createGatewaySchema('new edit'),
+        isDirty: true,
+      });
       finish.resolve();
       await expect(reload).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
-      expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'base' });
+      expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({
+        name: 'new edit',
+      });
       expect(tabs.getTab('demo')?.isDirty).toBe(true);
       await expect(
         editor.commands.execute('tab.close', {
           fileId: 'demo',
-          expectedSessionRevision: revision,
-          expectedSessionDirty: false,
+          expectedSessionContent: compared,
         }),
       ).resolves.toEqual({ closed: false, reason: 'session-changed' });
       expect(tabs.getTab('demo')).toBeDefined();
     },
   );
 
-  it('allows explicitly compared dirty sessions to reload or close and validates dirty guard types', async () => {
+  it('allows compared content to reload despite revision and dirty mirror echoes', async () => {
     const vfs = createMemoryVFS(createGatewaySchema('base'));
     const tabs = new TabManager();
     const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
     await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
     await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
+    editor.sessions.updateWorkingContent('demo', structuredClone(compared), false);
+    // The tab and active shell can still carry an old dirty signal after the
+    // session has been marked clean. They do not represent different content.
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
     await vfs.writeFile('p', 'demo', createGatewaySchema('recovered'));
     await expect(
       editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
-        expectedSessionDirty: true,
+        expectedSessionContent: compared,
       }),
     ).resolves.toEqual({ reloaded: true });
     expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'recovered' });
     for (const command of ['tab.reloadFromVfs', 'tab.close']) {
       await expect(
-        editor.commands.execute(command, { fileId: 'demo', expectedSessionDirty: 'false' }),
-      ).rejects.toThrow('expectedSessionDirty must be a boolean');
+        editor.commands.execute(command, { fileId: 'demo', expectedSessionContent: false }),
+      ).rejects.toThrow('expectedSessionContent must be file content');
     }
     await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
     await expect(
-      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionDirty: true }),
+      editor.commands.execute('tab.close', {
+        fileId: 'demo',
+        expectedSessionContent: createGatewaySchema('recovered'),
+      }),
     ).resolves.toEqual({ closed: true });
   });
 
@@ -2967,7 +2976,7 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
     await editor.commands.execute('tab.open', { fileId: 'demo' });
-    const compared = editor.sessions.getSession('demo')!.revision;
+    const compared = structuredClone(editor.sessions.getSession('demo')!.workingContent);
     await editor.commands.execute('tab.syncState', {
       fileId: 'demo',
       schema: createSchema('new-edit'),
@@ -2977,18 +2986,18 @@ describe('createEditor', () => {
       editor.commands.execute('tab.reloadFromVfs', {
         fileId: 'demo',
         force: true,
-        expectedSessionRevision: compared,
+        expectedSessionContent: compared,
       }),
     ).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
     await expect(
-      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionRevision: compared }),
+      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionContent: compared }),
     ).resolves.toEqual({ closed: false, reason: 'session-changed' });
     expect(tabManager.getTab('demo')).toBeDefined();
     expect(editor.state.getSchema()).toMatchObject({ name: 'new-edit' });
     await expect(
       editor.commands.execute('tab.close', {
         fileId: 'demo',
-        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
+        expectedSessionContent: editor.sessions.getSession('demo')!.workingContent,
       }),
     ).resolves.toEqual({ closed: true });
   });

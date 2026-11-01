@@ -195,6 +195,30 @@ it('save-conflict inspection failures offer refresh and retain unsaved content f
   expect(f.props.onResolve).not.toHaveBeenCalled();
 });
 
+it('reports an applied local resolution with its actual synchronization failure and permits a fresh choice', async () => {
+  const f = fixture();
+  f.props.onResolve.mockRejectedValueOnce(
+    Object.assign(new Error('服务器暂时离线，所选本地内容尚未同步'), {
+      code: 'WORKSPACE_RECOVERY_PENDING',
+      applied: true,
+    }),
+  );
+  render(<WorkspaceRecoveryPanel {...f.props} mode="save-conflict" />);
+  await waitFor(() => expect(screen.getByRole('button', { name: '保留本地并覆盖' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '保留本地并覆盖' }));
+  await screen.findByText('服务器暂时离线，所选本地内容尚未同步');
+  expect(screen.getByText('本地更改已应用，远端同步结果仍需核对。')).toBeInTheDocument();
+  expect(
+    screen.queryByText('本地修改仍保留。请刷新状态与比较后重新选择。'),
+  ).not.toBeInTheDocument();
+  expect(f.props.onClose).not.toHaveBeenCalled();
+  expect(f.props.onResolve).toHaveBeenCalledOnce();
+  fireEvent.click(screen.getByRole('button', { name: '刷新状态和比较' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: '使用服务器内容' })).toBeEnabled());
+  fireEvent.click(screen.getByRole('button', { name: '使用服务器内容' }));
+  await waitFor(() => expect(f.props.onClose).toHaveBeenCalledOnce());
+});
+
 it('remote inspection failure still permits export of a pending local body without dirty editor state', async () => {
   const f = fixture();
   f.vfs.inspectSyncRecovery.mockRejectedValueOnce(new Error('服务器暂时离线'));

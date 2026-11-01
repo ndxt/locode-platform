@@ -44,6 +44,8 @@ const endpointRoutes = {
   operationReconciliation: 'POST /app/version/{applicationId}/operations/{operationId}/reconciliations',
   trackingReset: 'POST /app/version/{applicationId}/operations/tracking-resets',
   importSessionTakeover: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/takeovers',
+  importSessionDecisions: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/decisions',
+  importPublicationRetry: 'POST /app/version/{applicationId}/import-sessions/{sessionId}/publication-retries',
   retry: 'POST /app/version/{applicationId}/operations/{operationId}/retries',
   operationAbandon: 'POST /app/version/{applicationId}/operations/{operationId}/abandon',
 };
@@ -382,6 +384,19 @@ for (const mutate of [(body) => { body.expectedHead = null; }, (body) => { body.
 }
 for (const command of commands) pass(`Request ${command.endpoint} (${command.requestSchema})`,
   checkCommand(command));
+for (const requestSchema of ['importSessionDecisions', 'importPublicationRetry']) {
+  for (const mutate of [
+    (body) => { delete body.expectedSessionRevision; },
+    (body) => { body.expectedSessionRevision = 4; },
+    (body) => { body.expectedSessionRevision = '9223372036854775808'; },
+    (body) => { body.topUnit = 'forged'; },
+  ]) {
+    const command = clone(commands.find((item) => item.requestSchema === requestSchema));
+    mutate(command.body);
+    assert(!checkCommand(command), `${requestSchema} preserves session revision and route scope`);
+    negative++;
+  }
+}
 for (const [label, mutate, index] of [
   ['No namespace/copy switch', (c) => { c.importNamespace = 'copy'; }, 2],
   ['No client topUnit', (c) => { c.topUnit = 'forged'; }, 2],

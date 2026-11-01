@@ -73,6 +73,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
     @Autowired private PlatformTransactionManager transactions;
     @Autowired private ProjectImportErPreparationManager erPreparation;
     @Autowired private ProjectImportNativeTargetLoader nativeTargets;
+    @Autowired private ProjectImportPublicationRunner publications;
     private static final long TTL = 30 * 60 * 1000L;
     private static final Set<String> WRITE_FIELDS = Set.of("planId", "fingerprint", "expectedRevision", "expectedGeneration", "idempotencyKey");
 
@@ -118,12 +119,58 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 new Object[]{appId, app.getProjectIdentity(), app.getTopUnit()});
         for (ApplicationImportSession value : rows == null ? List.<ApplicationImportSession>of() : rows) {
             if (idempotencyKey != null && !idempotencyKey.equals(value.getIdempotencyKey())) continue;
-            if (user.getUserCode().equals(operator(value))) values.add(view(value, user));
+            if (user.getUserCode().equals(operator(value))) values.add(summary(value, false));
             else if (value.getCreator().equals(user.getUserCode()) || canReview(app, user)) values.add(summary(value, canReview(app, user)));
         }
         return values;
     }
     @Override public JSONObject get(String appId, String id, UserInfo user) { return view(owned(appId, id, user, false), user); }
+
+    @Override public JSONObject saveDecisions(String appId, String id, JSONObject command, UserInfo user) {
+        fields(command, Set.of("expectedSessionRevision", "resourceBindings", "moduleBindings", "skippedObjectKeys", "confirmedUpdateKeys"));
+        long expected = revision(command.get("expectedSessionRevision"));
+        JSONObject choices = copy(command); choices.remove("expectedSessionRevision");
+        for (Object value : choices.values()) if (!(value instanceof JSONArray rows) || rows.size() > 10000) throw error("input");
+        if (ProjectArchiveSupport.canonicalBytes(choices).length > 2 * 1024 * 1024) throw error("input");
+        ApplicationImportSession session = owned(appId, id, user, false);
+        mutate(session, expected, user, locked -> {
+            idle(locked, user);
+            // These are user choices, not target proofs. The normal preflight still verifies every binding.
+            locked.getContextJson().put("contentDecisions", choices);
+            locked.getPlanJson().remove("import");
+        });
+        ApplicationImportSession saved = owned(appId, id, user, false);
+        return JSONObject.of("sessionId", saved.getSessionId(), "sessionRevision", saved.getSessionRevision().toString(),
+                "contentDecisions", saved.getContextJson().get("contentDecisions"));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void preparePublicationsWithinImport(String appId, String operationId, UserInfo user) {
+        ApplicationVersionOperation operation = operations.getInternal(appId, operationId, user);
+        if (operation.getState() != ApplicationVersionOperation.State.RUNNING
+                || operation.getPhase() != ApplicationVersionOperation.Phase.ARTIFACT_READY
+                || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) throw error("stage");
+        publications.prepare(operation, user);
+    }
+
+    @Override public void publishImported(String appId, String operationId, UserInfo user) {
+        ApplicationVersionOperation operation = operations.getInternal(appId, operationId, user);
+        if (operation.getState() != ApplicationVersionOperation.State.SUCCEEDED
+                || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) return;
+        owned(appId, operation.getFrozenInputJson().getString("sessionId"), user, false);
+        publications.run(operation, user, false);
+    }
+
+    @Override public JSONObject retryPublications(String appId, String id, JSONObject command, UserInfo user) {
+        fields(command, Set.of("expectedSessionRevision"));
+        ApplicationImportSession session = owned(appId, id, user, false);
+        if (session.getSessionRevision() != revision(command.get("expectedSessionRevision"))) throw error("stale");
+        String operationId = session.getContextJson().getString("activeOperationId");
+        if (operationId == null || !"IMPORT_CONTENT".equals(session.getContextJson().getString("activeStage"))) throw error("stage");
+        publications.run(operations.getInternal(appId, operationId, user), user, true);
+        return view(owned(appId, id, user, false), user);
+    }
 
     @Override public JSONObject designPlan(String appId, String id, JSONObject command, UserInfo user) throws Exception {
         optionalFields(command, Set.of("databaseMappings", "tableChoices", "expectedSessionRevision", "expectedRevision", "expectedGeneration"), Set.of("skippedObjectKeys"));
@@ -454,7 +501,11 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
             String selectedArtifact = artifacts.write(UuidOpt.getUuidAsString22(), "import", plan.archive());
             facts.put("applyPlan", plan.toFacts()); facts.put("artifactKey", selectedArtifact); facts.put("expiresAtMillis", response.getDate("expiresAt").getTime());
         }
-        mutate(session, session.getSessionRevision(), user, value -> value.getPlanJson().put("import", facts)); response.put("sessionId", id); return response;
+        JSONObject choices = JSONObject.of("moduleBindings", command.get("moduleBindings"), "resourceBindings", command.get("resourceBindings"),
+                "confirmedUpdateKeys", command.get("confirmedUpdateKeys"), "skippedObjectKeys", command.getJSONArray("skippedObjectKeys") == null ? new JSONArray() : command.getJSONArray("skippedObjectKeys"));
+        mutate(session, session.getSessionRevision(), user, value -> {
+            value.getPlanJson().put("import", facts); value.getContextJson().put("contentDecisions", copy(choices));
+        }); response.put("sessionId", id); return response;
     }
 
     @Override public JSONObject execute(String appId, String id, JSONObject command, UserInfo user) throws Exception {
@@ -463,7 +514,6 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         if (prior != null) return withOperation(session, prior, user);
         idle(session, user); if (!"METADATA_VERIFIED".equals(session.getSessionState())) throw error("stage");
         source(session);
-        verifyContentEvidence(session, user);
         JSONObject stage = frozenStage(session, "import", command);
         ProjectArchivePackage archive = artifacts.read(stage.getString("artifactKey"), stage.getString("contentDigest"));
         FrozenPlan plan = FrozenPlan.fromFacts(stage.getJSONObject("applyPlan"), archive);
@@ -565,14 +615,6 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
         ApplicationVersionOperation operation = operations.getInternal(session.getApplicationId(), id, user);
         if (operation.getState() != ApplicationVersionOperation.State.SUCCEEDED) throw error("review_required");
         if ("IMPORT_CONTENT".equals(session.getContextJson().getString("activeStage"))) throw error("stage");
-    }
-
-    private void verifyContentEvidence(ApplicationImportSession session, UserInfo user) {
-        verifyContentEvidence(session, user, false);
-    }
-
-    private void verifyContentEvidence(ApplicationImportSession session, UserInfo user, boolean currentRead) {
-        verifyContentEvidence(session, user, currentRead, session.getContextJson().getJSONArray("verification"));
     }
 
     private void verifyContentEvidence(ApplicationImportSession session, UserInfo user, boolean currentRead, JSONArray proofs) {
@@ -985,6 +1027,7 @@ public class ProjectImportSessionManagerImpl implements ProjectImportSessionMana
                 "databaseCount", frozenSource == null ? null : frozenSource.getIntValue("databaseCount"), "usedDatabaseCount", context.getIntValue("usedDatabaseCount"),
                 "databaseMappings", context.get("databaseMappings"), "designs", context.get("designs"), "designDocuments", publicDocuments(context.getJSONArray("designDocuments")), "diagnostics", diagnostics, "verification", context.get("verification"),
                 "tableChoices", context.get("tableChoices"), "tableGroups", context.get("tableGroups"), "skippedObjectKeys", context.get("skippedObjectKeys"),
+                "contentDecisions", context.get("contentDecisions"), "publication", ProjectImportPublicationRunner.publicReport(session.getResultJson().getJSONObject("publication")),
                 "verificationStatus", verificationStatus(context),
                 "creator", session.getCreator(), "reviewOperator", context.get("reviewOperator"), "canTakeOver", false,
                 "abandonmentVerified", context.getBooleanValue("abandonmentVerified"), "abandonedOperationId", context.get("abandonedOperationId"),

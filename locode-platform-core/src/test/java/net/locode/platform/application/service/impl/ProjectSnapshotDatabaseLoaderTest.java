@@ -83,7 +83,7 @@ class ProjectSnapshotDatabaseLoaderTest {
                 .allMatch(value -> value.size() == 1 && value.containsKey("metadata")));
         Assertions.assertEquals(er.getDocContent(), loaded.definitions().stream().filter(value -> "er".equals(value.sourceKey().getString("docId")))
                 .findFirst().orElseThrow().body().getString("docContent"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -98,7 +98,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject denied = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertFalse(denied.definitions().stream().anyMatch(value -> "service".equals(value.kind())));
         Assertions.assertTrue(denied.diagnostics().stream().anyMatch(value -> "snapshot.resource_unauthorized".equals(((JSONObject) value).getString("code"))));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -182,7 +182,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertEquals(List.of("2"), release.stream().map(SnapshotDefinition::version).toList());
         Assertions.assertEquals("D", release.get(0).body().getString("flowState"));
         Assertions.assertEquals("missing", release.get(0).body().getString("firstNodeId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -200,7 +200,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         SnapshotDefinition definition = loader.loadObject(application(), "flow", "flow");
         Assertions.assertEquals("DRAFT", definition.state()); Assertions.assertEquals("0", definition.version());
         Assertions.assertEquals("missing", definition.body().getString("firstNodeId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -226,7 +226,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         Mockito.verify(roleDao).getObjectById("role-version-2");
         Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-0");
         Mockito.verify(roleDao, Mockito.never()).getObjectById("role-version-1");
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -259,7 +259,7 @@ class ProjectSnapshotDatabaseLoaderTest {
             Assertions.assertEquals(document.getDocContent(), captured.body().getString("docContent"));
         }
         Mockito.verify(mock("tableDrafts", TableStructDao.class)).getObjectById("draft-one");
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -319,7 +319,7 @@ class ProjectSnapshotDatabaseLoaderTest {
             Assertions.assertFalse(definition.body().containsKey("lastRunTime")); Assertions.assertFalse(definition.body().containsKey("nextRunTime"));
         }
         Assertions.assertEquals(2, loaded.diagnostics().stream().filter(value -> "snapshot.scheduling_runtime_receipt_excluded".equals(((JSONObject) value).getString("code")) && "INFO".equals(((JSONObject) value).getString("severity"))).count());
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -344,7 +344,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertFalse(denied.diagnostics().stream().anyMatch(value -> "snapshot.external_role_invalid".equals(((JSONObject) value).getString("code"))));
         Assertions.assertEquals("tenant-reviewer", denied.definitions().stream().filter(value -> "flow".equals(value.kind()))
                 .findFirst().orElseThrow().body().getJSONArray("nodeList").getJSONObject(0).getString("roleCode"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     @Test
@@ -355,7 +355,7 @@ class ProjectSnapshotDatabaseLoaderTest {
         LoadedProject loaded = loader.load(app, ProjectSnapshotRequest.SnapshotType.DRAFT);
         Assertions.assertEquals(design.getDocContent(), loaded.definitions().stream().filter(value -> "test-design".equals(value.sourceKey().getString("docId"))).findFirst().orElseThrow().body().getString("docContent"));
         Assertions.assertEquals("logo-reference", loaded.definitions().stream().filter(value -> "application".equals(value.kind())).findFirst().orElseThrow().body().getString("logoFileId"));
-        assertNoWritesOrRuntimeDaos();
+        assertOnlySourceIdentityWritesAndNoRuntimeDaos();
     }
 
     private void bindService(String topUnit) {
@@ -387,9 +387,10 @@ class ProjectSnapshotDatabaseLoaderTest {
         Assertions.assertEquals(subjectKey, diagnostic.getJSONObject("subject").getJSONObject("key"));
         Assertions.assertFalse(diagnostic.containsKey("sourceId"));
     }
-    private void assertNoWritesOrRuntimeDaos() {
+    private void assertOnlySourceIdentityWritesAndNoRuntimeDaos() {
         for (Object mock : mocks.values()) for (var invocation : Mockito.mockingDetails(mock).getInvocations())
-            Assertions.assertTrue(invocation.getMethod().getName().startsWith("get") || invocation.getMethod().getName().startsWith("list"), invocation.toString());
+            Assertions.assertTrue(invocation.getMethod().getName().startsWith("get") || invocation.getMethod().getName().startsWith("list")
+                    || invocation.getMethod().getName().equals("updateSourceId"), invocation.toString());
         for (Field field : ProjectSnapshotDatabaseLoader.class.getDeclaredFields())
             Assertions.assertFalse(field.getType().getSimpleName().matches(".*(UserInfo|UserRole|FlowInstance|NodeInstance|FileInfo|ImMessage)Dao"));
     }

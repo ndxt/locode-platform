@@ -1908,12 +1908,7 @@
     },
     {
       "file": "packages/editor-core/src/create-editor.ts",
-      "text": "expectedSessionDirty must be a boolean",
-      "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
-    },
-    {
-      "file": "packages/editor-core/src/create-editor.ts",
-      "text": "expectedSessionRevision must be a finite number",
+      "text": "expectedSessionContent must be file content",
       "reason": "内部命令参数/Schema 类型契约断言，仅诊断插件或执行调用参数错误；不是固定页面控件文案，保留技术字段与命令语法原值。"
     },
     {

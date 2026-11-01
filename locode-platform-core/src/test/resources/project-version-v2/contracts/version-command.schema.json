@@ -75,6 +75,12 @@
     },
     {
       "$ref": "#/definitions/importSessionTakeover"
+    },
+    {
+      "$ref": "#/definitions/importSessionDecisions"
+    },
+    {
+      "$ref": "#/definitions/importPublicationRetry"
     }
   ],
   "definitions": {
@@ -1055,6 +1061,66 @@
         "expectedSessionRevision",
         "reason"
       ]
+    },
+    "importSessionDecisions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "moduleBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "resourceBindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/binding"
+          }
+        },
+        "confirmedUpdateKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "skippedObjectKeys": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "$ref": "#/definitions/objectKey"
+          }
+        },
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
+        "moduleBindings",
+        "resourceBindings",
+        "confirmedUpdateKeys",
+        "skippedObjectKeys",
+        "expectedSessionRevision"
+      ],
+      "$comment": "Persist user choices only; changing them invalidates the content preflight. Target proofs remain mandatory in preflight and execution."
+    },
+    "importPublicationRetry": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expectedSessionRevision": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]*)$",
+          "$comment": "Also check <= signed BIGINT max (9223372036854775807) without converting to JS Number."
+        }
+      },
+      "required": [
+        "expectedSessionRevision"
+      ],
+      "$comment": "Retry pending/failed publications using current repaired drafts; completed items are not repeated."
     }
   }
 }

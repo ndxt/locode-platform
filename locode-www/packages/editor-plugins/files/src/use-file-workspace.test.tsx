@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useFileWorkspace, type FileCommandExecutor } from './use-file-workspace';
 import { i18n } from '@shenbi/i18n';
 import { createEditorCoreDisplayError } from '../../../editor-core/src/i18n';
+import { createFileSaveConflict } from '../../../editor-core/src/file-save';
 
 vi.unmock('@shenbi/i18n');
 
@@ -44,6 +45,53 @@ describe('useFileWorkspace', () => {
     vi.clearAllMocks();
     await i18n.changeLanguage('zh-CN');
   });
+
+  it.each([false, true])(
+    'identifies a non-page file and displays save conflicts once (%s)',
+    async (conflict) => {
+      const commands = createCommands();
+      const failure = conflict
+        ? createFileSaveConflict('database', '商务厅行政审批库')
+        : new Error('存储空间不足');
+      const onError = vi.fn();
+      const { result } = renderHook(() =>
+        useFileWorkspace({
+          mode: 'shell',
+          snapshot: {
+            currentFileId: 'database',
+            fileName: '商务厅行政审批库',
+            activeDocType: 'database',
+            schemaName: 'page',
+            isDirty: true,
+            canUndo: true,
+            canRedo: false,
+          },
+          commands,
+          onError,
+          documentActions: {
+            save: async () => {
+              throw failure;
+            },
+            undo: vi.fn(),
+            redo: vi.fn(),
+          },
+        }),
+      );
+      await waitFor(() => expect(commands.execute).toHaveBeenCalledWith('file.listSchemas'));
+      await act(() => result.current.handleSave());
+      expect(result.current.activeFileName).toBe('商务厅行政审批库');
+      expect(result.current.fileStatus.match(/商务厅行政审批库/g)).toHaveLength(1);
+      expect(result.current.fileStatus).not.toContain('page');
+      expect(result.current.fileStatus).not.toContain('。。');
+      if (conflict) {
+        expect(result.current.fileStatus).toContain('保存冲突');
+        expect(result.current.fileStatus).not.toContain('请先核对该文件');
+      } else {
+        expect(result.current.fileStatus).toContain('存储空间不足');
+      }
+      expect(onError).toHaveBeenCalledExactlyOnceWith(result.current.fileStatus);
+    },
+  );
 
   it('identifies the file whose save failed even when selection changes during the save', async () => {
     const commands = createCommands({

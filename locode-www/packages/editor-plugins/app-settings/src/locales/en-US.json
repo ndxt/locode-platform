@@ -738,7 +738,14 @@
     },
     "editMappings": "Adjust database mappings",
     "cancelMappingEdit": "Cancel and keep original mappings",
-    "mappingEditingHelp": "Database mappings are being edited and are not verified. Preview and confirm table designs, then verify physical tables and metadata. Cancel to retain the original verified mappings. Published tables are not undone."
+    "mappingEditingHelp": "Database mappings are being edited and are not verified. Preview and confirm table designs, then verify physical tables and metadata. Cancel to retain the original verified mappings. Published tables are not undone.",
+    "openDesignFile": "Open table design file",
+    "manageDatabases": "Manage associated databases",
+    "noDatabaseTargetsHelp": "No database is associated with this application. Add one in Data and resources, then refresh the options here. Selected mappings are retained.",
+    "saveDecisions": "Save mappings and omissions",
+    "skipGroup": "Choose an issue or object type",
+    "skipGroupObjects": "Skip group ({{count}})",
+    "clearGroupSkips": "Clear group selection"
   },
   "importRoles": {
     "title": "Source roles ({{count}} groups)",
@@ -764,5 +771,21 @@
   "importCatalogs": {
     "summary": "Catalogues: {{created}} new, {{updated}} updated, {{retained}} reused, {{skipped}} skipped.",
     "builtinRule": "The five built-in catalogues (DT / PR / RT / ST / RL) preserve target configuration and target-only entries. Missing entries are added; source values replace entries with the same code. Counts refer to catalogues."
+  },
+  "importPublication": {
+    "title": "Imported object publication",
+    "object": "Object",
+    "result": "Result",
+    "reason": "Reason",
+    "summary": "Published {{succeeded}}, failed or pending {{failed}}, skipped {{skipped}}",
+    "retryHelp": "Retry failed or pending items using their current drafts. Successful items are not published again. Publish table structures manually in the table designer.",
+    "retry": "Retry unpublished items ({{count}})",
+    "allResults": "All publication results ({{count}})",
+    "states": {
+      "SUCCEEDED": "Succeeded",
+      "FAILED": "Failed",
+      "PENDING": "Pending",
+      "SKIPPED": "Skipped"
+    }
   }
 }

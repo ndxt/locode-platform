@@ -222,7 +222,7 @@ public class ProjectImportDraftWriter {
                     SecurityMetadata.assertResourceAdmin(application.getTopUnit(), user.getUserCode());
                     DataCatalog created = builtin == null ? body.toJavaObject(DataCatalog.class) : builtin.create(application.getTopUnit(), user.getUserCode());
                     created.setTopUnit(application.getTopUnit());
-                    created.setSourceId(definition.sourceKey().key().getString("catalogCode"));
+                    created.setSourceId(sourceCatalog.getString("sourceId") == null ? definition.sourceKey().key().getString("catalogCode") : sourceCatalog.getString("sourceId"));
                     created.setCreator(user.getUserCode()); created.setCreateTime(now);
                     created.setLastUpdator(user.getUserCode()); created.setLastUpdateTime(now);
                     dictionaryManager.saveNewDataCatalog(created);
@@ -240,6 +240,7 @@ public class ProjectImportDraftWriter {
                 DataCatalog replacement = builtin == null ? body.toJavaObject(DataCatalog.class) : actual;
                 if (builtin != null) replacement.setDataDictionaries(mergeCatalogEntries(targetCode, dictionaries.listDataDictionaryForUpdate(targetCode),
                         body.toJavaObject(DataCatalog.class).getDataDictionaries()));
+                replacement.setSourceId(builtin == null ? sourceCatalog.getString("sourceId") == null ? definition.sourceKey().key().getString("catalogCode") : sourceCatalog.getString("sourceId") : actual.getSourceId());
                 replacement.setTopUnit(actual.getTopUnit());
                 replacement.setCatalogStyle(actual.getCatalogStyle());
                 replacement.setCreator(actual.getCreator()); replacement.setCreateTime(actual.getCreateTime());

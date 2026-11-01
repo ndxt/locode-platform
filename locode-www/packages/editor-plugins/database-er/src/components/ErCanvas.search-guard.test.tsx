@@ -2298,7 +2298,13 @@ describe('ER canvas search guard', () => {
       ]),
     );
     expect(markDirty).toHaveBeenCalledWith(true);
-    expect(replaceDocument).not.toHaveBeenCalled();
+    expect(replaceDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        nodes: expect.arrayContaining([
+          expect.objectContaining({ id: 'table-1', position: { x: 128, y: 112 } }),
+        ]),
+      }),
+    );
   });
 
   it('persists current canvas positions during explicit Locode save', async () => {
@@ -2347,6 +2353,8 @@ describe('ER canvas search guard', () => {
       expect(new Set(nodes.map((node) => node.position.x)).size).toBeGreaterThan(1);
     });
 
+    expect(replaceDocument).toHaveBeenCalledOnce();
+    replaceDocument.mockClear();
     const saveCallback = saveCallbacks.at(-1);
     expect(saveCallback).toBeDefined();
     const savePromise = Promise.resolve(saveCallback?.());

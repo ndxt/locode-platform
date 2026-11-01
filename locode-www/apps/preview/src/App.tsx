@@ -2288,6 +2288,7 @@ function PreviewShellAppContent({
         reloadWorkspace: async (beforeReload) => {
           await workspaceState.reloadWorkspace(() => window.location.reload(), beforeReload);
         },
+        onPublicationChanged: publication.refresh,
         withProjectReplacement: async (generation, action, options) => {
           const receipt = await workspaceState.withProjectReplacement(generation, action, options);
           if (
@@ -2313,6 +2314,7 @@ function PreviewShellAppContent({
       locodeFlowCommandContext,
       workspaceState.withProjectReplacement,
       workspaceState.reloadWorkspace,
+      publication.refresh,
     ],
   );
 
@@ -4045,7 +4047,12 @@ function PreviewShellAppContent({
         vfs={vfs}
         getWorkingContent={(fileId) => {
           const session = fileEditor.sessions?.getSession(fileId);
-          return session?.dirty ? session.workingContent : undefined;
+          const selectedConflict =
+            workspaceState.syncRecoveryMode === 'save-conflict' &&
+            workspaceState.syncRecoveryFileId === fileId;
+          return session && (selectedConflict || session.dirty)
+            ? session.workingContent
+            : undefined;
         }}
         getWorkingFileIds={() => fileEditor.sessions?.getDirtyFileIds() ?? []}
         onReload={(backup) =>

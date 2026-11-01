@@ -17,12 +17,14 @@
 | 导入内表结构发布 | [2026-10-30 批量发布候选方案（暂不实施）](import-schema-publication-plan-2026-10-30.md) |
 | 目标表适配与导入续办 | [2026-10-30 已发布目标结构核验、页签状态及下一步反馈](import-target-adaptation-2026-10-30.md) |
 | 角色、字典与引用提示 | [2026-10-30 角色处理、字典创建及租户内置条目合并](import-reference-resolution-2026-10-30.md) |
+| 导入映射与发布优化 | [2026-11-01 来源身份持久化、选择恢复、分阶段加载及自动发布](import-optimization-2026-11-01.md) |
 | 版本合同整理 | [合同评审与历史核对](version-contract-review-notes.md) |
 | 写入入口治理 | [写边界盘点与接线评审](version-write-boundaries-review.md) |
 | 访问与运行 | [配置方案、实施步骤与验收](access-and-runtime-plan.md) |
 | 业务日志 | [旧机制分析与修正清单](business-logs-review.md) |
 | 版本运行维护 | [部署、凭据与一次性环境操作说明](application-operations-notes.md) |
 | 工作区恢复 | [同步修复与验证说明](sync-recovery-validation.md) |
+| 文件冲突处理 | [2026-11-01 单人编辑状态、两种选择与数据库画布回写修正](file-conflict-resolution-2026-11-01.md) |
 | 遗留事项整理 | [整理前条目、关闭事实和恢复线索](application-backlog-review.md) |
 
 同一主题的新记录应说明来源基线、实际执行范围和未执行项。测试计数、环境、操作 ID、原始失败与成功回执应记录在这里；`Description/testing.md` 只维护可复用方法和覆盖要求。

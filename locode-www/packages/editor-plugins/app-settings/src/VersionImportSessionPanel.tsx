@@ -32,6 +32,8 @@ import { VersionDiagnostics, describeVersionSource } from './VersionDiagnostics'
 import { VersionImportDetails } from './VersionImportDetails';
 import { VersionImportRetention } from './VersionImportRetention';
 import { VersionImportRoles } from './VersionImportRoles';
+import { VersionImportSkipActions } from './VersionImportSkipActions';
+import { VersionImportPublication } from './VersionImportPublication';
 import {
   VersionDatabaseMappings,
   VersionImportBindings,
@@ -55,6 +57,7 @@ type ImportPreview = {
   targets: VersionRecord;
   selection: VersionSelection;
   updateKeys: VersionRecord[];
+  confirmedUpdateKeys?: VersionRecord[];
   designSkippedObjectKeys?: VersionRecord[];
   replan: (keys: VersionRecord[], skippedObjectKeys?: VersionRecord[]) => Promise<VersionRecord>;
 };
@@ -132,6 +135,7 @@ export function VersionImportSessionPanel({
     nextAction?: string;
   }>();
   const [busy, setBusy] = React.useState(false);
+  const pendingWork = React.useRef(0);
   const [busyAction, setBusyAction] = React.useState<
     'verify' | 'designs' | 'content' | 'refresh'
   >();
@@ -170,7 +174,28 @@ export function VersionImportSessionPanel({
       );
     });
   }, [frozenSource, selectedObjectTokens]);
+  const sessionRef = React.useRef(session);
+  sessionRef.current = session;
   const sessionId = versionString(session?.sessionId);
+  const targetRequest = (
+    value: VersionRecord | undefined = frozenSource,
+    content = state === 'METADATA_VERIFIED',
+  ) => ({
+    stage: content ? 'content' : 'design',
+    ...(content
+      ? {
+          kinds: [
+            ...new Set(
+              importBindingSources(value ?? {})
+                .map((row) => row.source.kind)
+                .filter((kind) =>
+                  ['module', 'service', 'catalog', 'rule', 'formula', 'role'].includes(kind),
+                ),
+            ),
+          ],
+        }
+      : {}),
+  });
   const databaseName = (id: unknown) => {
     const resource = versionRows(targets?.resources ?? []).find(
       (row) => row.kind === 'service' && versionRecord(row.key).serviceId === id,
@@ -181,6 +206,7 @@ export function VersionImportSessionPanel({
     action: () => Promise<void>,
     name?: 'verify' | 'designs' | 'content' | 'refresh',
   ) => {
+    pendingWork.current++;
     setBusy(true);
     setBusyAction(name);
     setError(() => '');
@@ -195,15 +221,28 @@ export function VersionImportSessionPanel({
         /* Preserve the original failure and durable host tracking. */
       }
     } finally {
-      setBusy(false);
-      setBusyAction(undefined);
+      pendingWork.current--;
+      if (!pendingWork.current) {
+        setBusy(false);
+        setBusyAction(undefined);
+      }
     }
   };
   const list = async () => setSessions(versionRows(await invoke(COMMANDS.importSessions)));
   const read = async (id: string) => {
     const request = ++sequence.current;
     const value = versionRecord(await invoke(COMMANDS.importSession, { sessionId: id }));
-    if (request === sequence.current) setSession(value);
+    const current = sessionRef.current;
+    if (
+      current &&
+      current.sessionId === value.sessionId &&
+      BigInt(versionString(current.sessionRevision)) > BigInt(versionString(value.sessionRevision))
+    )
+      return current;
+    if (request === sequence.current) {
+      sessionRef.current = value;
+      setSession(value);
+    }
     return value;
   };
   React.useEffect(() => {
@@ -226,14 +265,14 @@ export function VersionImportSessionPanel({
     if (state !== 'METADATA_VERIFIED') setMappingEdit(undefined);
   }, [state]);
   const loadSessionTargets = async (value: VersionRecord) => {
-    setGrantSkips([]);
+    const decisions = versionRecord(value.contentDecisions ?? {});
+    setGrantSkips(versionRows(decisions.skippedObjectKeys ?? []));
     setTableChoices(versionRows(value.tableChoices ?? []));
     setDesignSkips(versionRows(value.skippedObjectKeys ?? []));
     if (value.sourceAvailable !== true) {
       setTargets(undefined);
       return;
     }
-    setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
     const mapped: ImportBindingDrafts = {};
     for (const row of importBindingSources(versionRecord(value.source))) {
       const mapping = versionRows(value.databaseMappings ?? []).find(
@@ -244,12 +283,30 @@ export function VersionImportSessionPanel({
           target: { serviceId: versionString(mapping.targetServiceId) },
         };
     }
+    for (const choice of [
+      ...versionRows(decisions.resourceBindings ?? []),
+      ...versionRows(decisions.moduleBindings ?? []),
+    ]) {
+      const key = versionRecord(choice.source);
+      mapped[JSON.stringify([key.kind, key.portableKey])] = {
+        target: versionRecord(choice.target) as Record<string, string>,
+      };
+    }
     setBindings(mapped);
+    setTargets(
+      versionRecord(
+        await invoke(
+          COMMANDS.targetOptions,
+          targetRequest(versionRecord(value.source), value.state === 'METADATA_VERIFIED'),
+        ),
+      ),
+    );
   };
   const openSession = async (id: string) => {
     setMappingEdit(undefined);
     setDesignPlan(undefined);
     setBindings({});
+    setTargets(undefined);
     setTableChoices([]);
     setSourceTableNames({});
     const summary = sessions.find((row) => row.sessionId === id);
@@ -275,18 +332,21 @@ export function VersionImportSessionPanel({
     await list();
   };
   const verifySchema = async () => {
-    setSession(
-      versionRecord(
-        await invoke(COMMANDS.verifyImportSchema, {
-          sessionId,
-          idempotencyKey: crypto.randomUUID(),
-        }),
-      ),
+    const value = versionRecord(
+      await invoke(COMMANDS.verifyImportSchema, {
+        sessionId,
+        idempotencyKey: crypto.randomUUID(),
+      }),
     );
+    setSession(value);
+    if (value.state === 'METADATA_VERIFIED')
+      setTargets(
+        versionRecord(await invoke(COMMANDS.targetOptions, targetRequest(frozenSource, true))),
+      );
   };
   const planDesigns = async () => {
     if (!session || !frozenSource || !targets) return;
-    const currentTargets = versionRecord(await invoke(COMMANDS.targetOptions));
+    const currentTargets = versionRecord(await invoke(COMMANDS.targetOptions, { stage: 'design' }));
     setTargets(currentTargets);
     const databaseMappings = importBindingSources(frozenSource)
       .filter((row) => row.source.kind === 'service' && row.serviceType === 'D')
@@ -316,20 +376,59 @@ export function VersionImportSessionPanel({
     setSourceTableNames(names);
     await read(sessionId);
   };
+  const contentBindingChoices = (value: ImportBindingDrafts) => {
+    if (!frozenSource) return [];
+    const databases = new Set(
+      importBindingSources(frozenSource)
+        .filter((row) => row.serviceType === 'D')
+        .map((row) => row.source.portableKey),
+    );
+    return importBindingChoices(frozenSource, value, frozenSelection).filter(
+      (row) => row.source.kind !== 'service' || !databases.has(row.source.portableKey),
+    );
+  };
+  const saveDecisions = async (
+    nextBindings = bindings,
+    skippedObjectKeys = grantSkips,
+    confirmedUpdateKeys = versionRows(
+      versionRecord(sessionRef.current?.contentDecisions ?? {}).confirmedUpdateKeys ?? [],
+    ),
+  ) => {
+    if (!sessionRef.current || !frozenSource) return;
+    const choices = contentBindingChoices(nextBindings);
+    const saved = versionRecord(
+      await invoke(COMMANDS.saveImportDecisions, {
+        sessionId,
+        expectedSessionRevision: sessionRef.current.sessionRevision,
+        moduleBindings: choices.filter((row) => row.source.kind === 'module'),
+        resourceBindings: choices.filter((row) => row.source.kind !== 'module'),
+        skippedObjectKeys,
+        confirmedUpdateKeys,
+      }),
+    );
+    sessionRef.current = { ...sessionRef.current, ...saved };
+    setSession(sessionRef.current);
+    onInvalidatePlan?.();
+    return choices;
+  };
+  const changeBindings = (value: ImportBindingDrafts) => {
+    setBindings(value);
+    void work(async () => {
+      await saveDecisions(value);
+    });
+  };
+  const changeGrantSkips = (value: VersionRecord[]) => {
+    setGrantSkips(value);
+    void work(async () => {
+      await saveDecisions(bindings, value);
+    });
+  };
   const prepareImport = async () => {
     if (!session || !frozenSource || mappingEdit) return;
     // This is a new reviewed stage after publication, not a retry with replaced counters.
-    const target = versionRecord(await invoke(COMMANDS.targetOptions));
+    const target = versionRecord(await invoke(COMMANDS.targetOptions, targetRequest()));
     setTargets(target);
-    const choices = importBindingChoices(frozenSource, bindings, frozenSelection).filter(
-      (row) =>
-        row.source.kind !== 'service' ||
-        !importBindingSources(frozenSource).some(
-          (sourceRow) =>
-            sourceRow.source.portableKey === row.source.portableKey &&
-            sourceRow.serviceType === 'D',
-        ),
-    );
+    const choices = contentBindingChoices(bindings);
     const command = {
       sessionId,
       moduleBindings: choices.filter((row) => row.source.kind === 'module'),
@@ -340,11 +439,17 @@ export function VersionImportSessionPanel({
     const replan = async (
       confirmedUpdateKeys: VersionRecord[],
       skippedObjectKeys: VersionRecord[] = [],
-    ) =>
-      versionRecord(
+    ) => {
+      await saveDecisions(bindings, skippedObjectKeys, confirmedUpdateKeys);
+      setGrantSkips(skippedObjectKeys);
+      return versionRecord(
         await invoke(COMMANDS.importPlan, { ...command, confirmedUpdateKeys, skippedObjectKeys }),
       );
-    const data = await replan([], grantSkips);
+    };
+    const confirmedUpdateKeys = versionRows(
+      versionRecord(session.contentDecisions ?? {}).confirmedUpdateKeys ?? [],
+    );
+    const data = await replan(confirmedUpdateKeys, grantSkips);
     onPlan({
       kind: 'import',
       data,
@@ -352,6 +457,7 @@ export function VersionImportSessionPanel({
       targets: target,
       selection: frozenSelection,
       updateKeys: versionImportUpdateKeys(frozenSource, data),
+      confirmedUpdateKeys,
       designSkippedObjectKeys: versionRows(session.skippedObjectKeys ?? []),
       replan,
     });
@@ -371,12 +477,14 @@ export function VersionImportSessionPanel({
         if (!roleCode)
           throw new Error(i18n.t('importRoles.missingCreatedCode', { ns: 'pluginAppSettings' }));
         // A new role changes the project context; every later preview reads these fresh counters.
-        setBindings((previous) => ({
-          ...previous,
+        const nextBindings = {
+          ...bindings,
           [JSON.stringify([sourceKey.kind, sourceKey.portableKey])]: { target: { roleCode } },
-        }));
+        };
+        setBindings(nextBindings);
         created = true;
-        setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
+        await saveDecisions(nextBindings);
+        setTargets(versionRecord(await invoke(COMMANDS.targetOptions, targetRequest())));
       });
     } finally {
       roleCreationPending.current = false;
@@ -441,7 +549,9 @@ export function VersionImportSessionPanel({
                   setDirectory(undefined);
                   createRequest.current = undefined;
                   setSource(versionRecord(await invoke(COMMANDS.upload, { file })));
-                  setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
+                  setTargets(
+                    versionRecord(await invoke(COMMANDS.targetOptions, { stage: 'design' })),
+                  );
                 });
                 return false;
               }}
@@ -544,15 +654,25 @@ export function VersionImportSessionPanel({
                     selection={frozenSelection}
                     targets={targets}
                     value={bindings}
-                    onChange={setBindings}
+                    onChange={changeBindings}
                     skipped={grantSkips}
-                    onSkippedChange={setGrantSkips}
+                    onSkippedChange={changeGrantSkips}
                     onCreate={createRole}
                     disabled={busy || blocked || Boolean(mappingEdit)}
                     error={error}
                     selectedObjectTokens={selectedObjectTokens}
                   />
                   <Space wrap>
+                    <Button
+                      disabled={busy || blocked || Boolean(mappingEdit)}
+                      onClick={() =>
+                        void work(async () => {
+                          await saveDecisions();
+                        })
+                      }
+                    >
+                      {text('saveDecisions')}
+                    </Button>
                     <Button
                       type="primary"
                       loading={busy && busyAction === 'content'}
@@ -609,10 +729,38 @@ export function VersionImportSessionPanel({
             {frozenSource &&
               ['SOURCE_FROZEN', 'WAITING_PUBLICATION', 'METADATA_VERIFIED'].includes(state) && (
                 <>
+                  <Space wrap>
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void work(async () => {
+                          setTargets(
+                            versionRecord(await invoke(COMMANDS.targetOptions, targetRequest())),
+                          );
+                        }, 'refresh')
+                      }
+                    >
+                      {text('refreshTargets')}
+                    </Button>
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void work(async () => {
+                          await invoke('workbench.openView', { viewId: 'dictionary.resources' });
+                        })
+                      }
+                    >
+                      {text('manageDatabases')}
+                    </Button>
+                  </Space>
+                  {!versionRows(targets?.resources ?? []).some(
+                    (row) => row.kind === 'service' && row.serviceType === 'D',
+                  ) && <Alert type="info" showIcon title={text('noDatabaseTargetsHelp')} />}
                   <VersionDatabaseMappings
                     source={frozenSource}
                     targets={targets}
                     value={bindings}
+                    disabled={busy || blocked}
                     readOnly={verifiedMappingsReadOnly}
                     onChange={(value) => {
                       setBindings(value);
@@ -656,6 +804,18 @@ export function VersionImportSessionPanel({
                         title={i18n.t('actions.skip', { ns: 'pluginAppSettings' })}
                       >
                         <p>{text('designSkipHelp')}</p>
+                        <VersionImportSkipActions
+                          source={frozenSource}
+                          objects={designSkipObjects}
+                          diagnostics={session.diagnostics}
+                          value={designSkips}
+                          disabled={busy || blocked}
+                          onChange={(keys) => {
+                            setDesignSkips(keys);
+                            setTableChoices([]);
+                            setDesignPlan(undefined);
+                          }}
+                        />
                         <Table
                           size="small"
                           pagination={{
@@ -894,27 +1054,27 @@ export function VersionImportSessionPanel({
                   ]}
                 />
               )}
-              <ImportDesignDocuments value={session.designDocuments} />
+              <ImportDesignDocuments
+                value={session.designDocuments}
+                disabled={busy}
+                onOpen={(fileId) =>
+                  void work(async () => {
+                    await invoke('file.openSchema', { fileId });
+                  })
+                }
+              />
             </PreparedSchemaDetails>
             {frozenSource && state === 'METADATA_VERIFIED' && !mappingEdit && (
               <>
                 <p>{text('automaticBindingHelp')}</p>
                 <VersionImportDetails title={text('manualBindingDetails')}>
-                  <Button
-                    disabled={busy || blocked}
-                    onClick={() =>
-                      void work(async () => {
-                        setTargets(versionRecord(await invoke(COMMANDS.targetOptions)));
-                      })
-                    }
-                  >
-                    {text('refreshTargets')}
-                  </Button>
                   <VersionImportBindings
                     source={frozenSource}
                     targets={targets}
                     value={bindings}
                     onChange={setBindings}
+                    onCommit={changeBindings}
+                    disabled={busy || blocked}
                     selection={frozenSelection}
                   />
                 </VersionImportDetails>
@@ -934,6 +1094,25 @@ export function VersionImportSessionPanel({
                         ),
                       })
                     : text('completed')
+                }
+              />
+            )}
+            {state === 'COMPLETED' && Boolean(session.publication) && (
+              <VersionImportPublication
+                value={session.publication}
+                busy={busy}
+                onRetry={() =>
+                  void work(async () => {
+                    if (!(await beforeWrite())) return;
+                    setSession(
+                      versionRecord(
+                        await invoke(COMMANDS.retryImportPublication, {
+                          sessionId,
+                          expectedSessionRevision: session.sessionRevision,
+                        }),
+                      ),
+                    );
+                  })
                 }
               />
             )}

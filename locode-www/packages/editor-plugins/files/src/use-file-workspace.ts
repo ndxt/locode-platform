@@ -1,7 +1,7 @@
 import { createElement, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PrimaryPanelContribution, SidebarTabContribution } from '@shenbi/editor-plugin-api';
 import { createDisplayError, i18n, useCurrentLocale, useTranslation } from '@shenbi/i18n';
-import { getEditorCoreDisplayMessage } from '@shenbi/editor-core';
+import { getEditorCoreDisplayMessage, isFileSaveConflict } from '@shenbi/editor-core';
 import type { FilePanelFileItem } from './FilePanel';
 import { FilePanel } from './FilePanel';
 import { createFilesSidebarTab, type CreateFilesSidebarTabOptions } from './sidebar-tab';
@@ -11,6 +11,7 @@ export type EditorMode = 'shell' | 'scenarios';
 
 export interface FileWorkspaceSnapshot {
   currentFileId: string | undefined;
+  fileName?: string | undefined;
   activeDocType?: string | undefined;
   schemaName: string | undefined;
   isDirty: boolean;
@@ -162,7 +163,10 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   const reportError = useCallback((translationKey: string, error: unknown, file?: string) => {
     const nextStatus: FileStatusState = {
       kind: 'error',
-      translationKey,
+      translationKey:
+        translationKey === 'status.saveFailed' && isFileSaveConflict(error)
+          ? 'status.saveConflict'
+          : translationKey,
       message: () => getErrorMessage(error),
       ...(file ? { file } : {}),
     };
@@ -228,6 +232,7 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
   const handleSave = useCallback(async () => {
     const savingFileId = activeFileIdRef.current;
     const savingFile =
+      snapshotRef.current.fileName ||
       storedFilesRef.current.find((file) => file.id === savingFileId)?.name ||
       snapshotRef.current.schemaName ||
       savingFileId ||
@@ -383,8 +388,8 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
     if (!activeFileId) {
       return undefined;
     }
-    return storedFiles.find((file) => file.id === activeFileId)?.name;
-  }, [activeFileId, storedFiles]);
+    return snapshot.fileName || storedFiles.find((file) => file.id === activeFileId)?.name;
+  }, [activeFileId, snapshot.fileName, storedFiles]);
 
   const filesSidebarTab = useMemo<SidebarTabContribution | undefined>(() => {
     if (mode !== 'shell') {

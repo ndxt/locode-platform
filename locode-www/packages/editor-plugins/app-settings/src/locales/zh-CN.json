@@ -738,7 +738,14 @@
     },
     "editMappings": "重新调整数据库映射",
     "cancelMappingEdit": "取消调整，保留原映射",
-    "mappingEditingHelp": "正在调整数据库映射，当前编辑内容尚未核验。请重新预检并确认表设计，再核验物理表和元数据；取消可保留原已核验映射。已发布表不会撤销。"
+    "mappingEditingHelp": "正在调整数据库映射，当前编辑内容尚未核验。请重新预检并确认表设计，再核验物理表和元数据；取消可保留原已核验映射。已发布表不会撤销。",
+    "openDesignFile": "打开表结构文件",
+    "manageDatabases": "管理关联数据库",
+    "noDatabaseTargetsHelp": "当前应用没有可选数据库。请先在“数据与资源”中关联数据库，再返回刷新候选；已选映射会保留。",
+    "saveDecisions": "保存映射与跳过选择",
+    "skipGroup": "选择问题或对象类别",
+    "skipGroupObjects": "跳过此组（{{count}}）",
+    "clearGroupSkips": "清除此组选择"
   },
   "importRoles": {
     "title": "来源角色（{{count}} 组）",
@@ -764,5 +771,21 @@
   "importCatalogs": {
     "summary": "字典：新增 {{created}} 个，更新 {{updated}} 个，沿用 {{retained}} 个，跳过 {{skipped}} 个。",
     "builtinRule": "五类内置字典（DT / PR / RT / ST / RL）保留目标字典配置和目标独有条目；来源新增条目自动补充，同码条目采用来源值覆盖。数量按字典统计。"
+  },
+  "importPublication": {
+    "title": "导入对象发布结果",
+    "object": "对象",
+    "result": "结果",
+    "reason": "原因",
+    "summary": "发布成功 {{succeeded}} 项，失败或未执行 {{failed}} 项，跳过 {{skipped}} 项",
+    "retryHelp": "重试失败或未执行项，发布这些对象的当前草稿；已成功项不重复发布。表结构仍在表设计器中手动发布。",
+    "retry": "重试未发布项（{{count}}）",
+    "allResults": "全部发布结果（{{count}}）",
+    "states": {
+      "SUCCEEDED": "成功",
+      "FAILED": "失败",
+      "PENDING": "未执行",
+      "SKIPPED": "跳过"
+    }
   }
 }

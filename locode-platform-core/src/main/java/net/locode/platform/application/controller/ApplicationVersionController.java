@@ -158,6 +158,22 @@ public class ApplicationVersionController extends BaseController {
         return importSessions.get(applicationId, sessionId, SessionDataUtils.assertGetSessionUser(request));
     }
 
+    @Operation(summary = "保存导入角色映射与跳过选择", description = "只保存会话选择；目标授权与绑定在导入预检中核验")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/decisions")
+    @WrapUpResponseBody
+    public JSONObject importDecisions(@PathVariable String applicationId, @PathVariable String sessionId,
+                                     @RequestBody JSONObject body, HttpServletRequest request) {
+        return importSessions.saveDecisions(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @Operation(summary = "重试未发布的导入草稿", description = "只处理发布失败或尚未执行项；每项独立提交，失败不会回滚导入")
+    @PostMapping("/{applicationId}/import-sessions/{sessionId}/publication-retries")
+    @WrapUpResponseBody
+    public JSONObject retryImportPublications(@PathVariable String applicationId, @PathVariable String sessionId,
+                                             @RequestBody JSONObject body, HttpServletRequest request) {
+        return importSessions.retryPublications(applicationId, sessionId, body, SessionDataUtils.assertGetSessionUser(request));
+    }
+
     @Operation(summary = "预览逐来源数据库映射及真实设计草稿计划")
     @PostMapping("/{applicationId}/import-sessions/{sessionId}/design-plans")
     @WrapUpResponseBody

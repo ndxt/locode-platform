@@ -69,6 +69,6 @@ public class RoleInfo {
         }
         return Objects.equals(targetTopUnit, topUnit)
                 && ("S".equals(roleType) && Objects.equals(targetApplicationId, applicationId)
-                    || "D".equals(roleType) && unbound);
+                    || "D".equals(roleType));
     }
 }

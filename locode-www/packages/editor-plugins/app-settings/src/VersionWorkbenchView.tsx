@@ -37,6 +37,7 @@ import {
   versionSourceObjectKey,
 } from './VersionDiagnostics';
 import { VersionImportSessionPanel } from './VersionImportSessionPanel';
+import { VersionImportSkipActions, importActionObjects } from './VersionImportSkipActions';
 import { VersionImportDetails } from './VersionImportDetails';
 import { VersionRoleGrantSkips } from './VersionImportRoles';
 import { ImportCatalogSummary } from './VersionImportReview';
@@ -1754,6 +1755,17 @@ export function VersionWorkbenchView({
                       ])
                     }
                     disabled={busy}
+                  />
+                )}
+                {plan.source && (
+                  <VersionImportSkipActions
+                    source={plan.source}
+                    objects={importActionObjects(plan.source, plan.data.actions)}
+                    diagnostics={plan.data.diagnostics}
+                    value={selectedSkips}
+                    locked={plan.designSkippedObjectKeys ?? []}
+                    disabled={busy}
+                    onChange={setSelectedSkips}
                   />
                 )}
                 <Space wrap>

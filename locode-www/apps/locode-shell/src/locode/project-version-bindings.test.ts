@@ -860,6 +860,95 @@ describe('version host commands', () => {
     ).toBe(true);
   });
 
+  it('persists import choices and retries publication against the selected session revision', async () => {
+    const api = client();
+    const onPublicationChanged = vi.fn(async () => undefined);
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      onPublicationChanged,
+    });
+    const decisions = {
+      sessionId: 'session-1',
+      expectedSessionRevision: '6',
+      moduleBindings: [],
+      resourceBindings: [
+        {
+          source: { kind: 'role', portableKey: 'source-role' },
+          target: { roleCode: 'tenant-role' },
+        },
+      ],
+      skippedObjectKeys: [],
+    };
+    await bindings[IDS.saveImportDecisions]!(decisions);
+    const { sessionId, ...body } = decisions;
+    expect(api.request).toHaveBeenLastCalledWith(
+      `/app/version/B/import-sessions/${sessionId}/decisions`,
+      {
+        method: 'POST',
+        body,
+      },
+    );
+    await bindings[IDS.retryImportPublication]!({
+      sessionId: 'session-1',
+      expectedSessionRevision: '7',
+    });
+    expect(api.request).toHaveBeenLastCalledWith(
+      '/app/version/B/import-sessions/session-1/publication-retries',
+      {
+        method: 'POST',
+        body: { expectedSessionRevision: '7' },
+      },
+    );
+    expect(localStorage.length).toBe(0);
+    expect(onPublicationChanged).toHaveBeenCalledOnce();
+  });
+
+  it('preserves a publication retry receipt when indicator refresh fails and never replays the request', async () => {
+    const api = client();
+    const receipt = { sessionId: 'session-1', publication: { state: 'PARTIAL' } };
+    vi.mocked(api.request).mockResolvedValue(receipt);
+    const onPublicationChanged = vi.fn(async () => {
+      throw new Error('status refresh unavailable');
+    });
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      onPublicationChanged,
+    });
+    await expect(
+      bindings[IDS.retryImportPublication]!({
+        sessionId: 'session-1',
+        expectedSessionRevision: '7',
+      }),
+    ).resolves.toBe(receipt);
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(onPublicationChanged).toHaveBeenCalledOnce();
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('refreshes indicators after an uncertain retry response without hiding the original failure', async () => {
+    const api = client();
+    const failure = new Error('publication reply lost');
+    vi.mocked(api.request).mockRejectedValue(failure);
+    const onPublicationChanged = vi.fn(async () => {
+      throw new Error('status refresh unavailable');
+    });
+    const bindings = createProjectVersionCommandBindings({
+      client: api,
+      applicationId: 'B',
+      onPublicationChanged,
+    });
+    await expect(
+      bindings[IDS.retryImportPublication]!({
+        sessionId: 'session-1',
+        expectedSessionRevision: '7',
+      }),
+    ).rejects.toBe(failure);
+    expect(api.request).toHaveBeenCalledOnce();
+    expect(onPublicationChanged).toHaveBeenCalledOnce();
+  });
+
   it('uses actual snapshot fileTree directories and project counters for import targets', async () => {
     const api = client();
     vi.mocked(api.request).mockImplementation(async (path) => {
@@ -878,11 +967,54 @@ describe('version host commands', () => {
       return { objList: [] };
     });
     const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
-    expect(await bindings[IDS.targetOptions]!()).toEqual({
+    expect(await bindings[IDS.targetOptions]!({ stage: 'content', kinds: ['module'] })).toEqual({
       generation: '4',
       projectRevision: '9',
       directories: [{ id: 'target-dir', name: '已有功能' }],
       resources: [{ kind: 'module', key: { moduleId: 'module-b' }, name: '目标模块' }],
+    });
+  });
+
+  it('loads only databases for design and the authorized role directory when content needs roles', async () => {
+    const api = client();
+    vi.mocked(api.request).mockImplementation(async (path) => {
+      if (path.endsWith('/snapshot'))
+        return { generation: '4', projectRevision: '9', fileTree: { nodes: [] } };
+      if (path === '/sys/power/application/B/roles')
+        return [
+          { roleCode: 'tenant-role', roleName: '租户角色', roleType: 'D' },
+          { roleCode: 'project-role', roleName: '应用角色', roleType: 'S', applicationId: 'B' },
+          { roleCode: 'anonymous', roleName: '匿名角色', roleType: 'F', topUnit: 'system' },
+          { roleCode: 'public', roleName: '公共角色', roleType: 'F', topUnit: 'system' },
+          {
+            roleCode: 'other-project',
+            roleName: '其他项目角色',
+            roleType: 'S',
+            applicationId: 'A',
+          },
+          { roleCode: 'unscoped', roleName: '未绑定应用的角色', roleType: 'S' },
+          { roleCode: 'global-role', roleName: '全局角色', roleType: 'G' },
+        ];
+      if (path.includes('/services/'))
+        return [{ serviceId: 'db', serviceName: '目标数据库', serviceType: 'D' }];
+      throw new Error(`Unexpected candidate read: ${path}`);
+    });
+    const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
+    await bindings[IDS.targetOptions]!({ stage: 'design' });
+    expect(api.request).toHaveBeenCalledTimes(2);
+    expect(api.request).not.toHaveBeenCalledWith(
+      '/sys/power/application/B/roles',
+      expect.anything(),
+    );
+    vi.mocked(api.request).mockClear();
+    const target = await bindings[IDS.targetOptions]!({ stage: 'content', kinds: ['role'] });
+    expect(api.request).toHaveBeenCalledTimes(3);
+    expect(target).toMatchObject({
+      resources: [
+        { kind: 'service', key: { serviceId: 'db' } },
+        { kind: 'role', key: { roleCode: 'tenant-role' }, name: '租户角色' },
+        { kind: 'role', key: { roleCode: 'project-role' }, name: '应用角色' },
+      ],
     });
   });
 
@@ -904,7 +1036,7 @@ describe('version host commands', () => {
       return [];
     });
     const bindings = createProjectVersionCommandBindings({ client: api, applicationId: 'B' });
-    const target = await bindings[IDS.targetOptions]!();
+    const target = await bindings[IDS.targetOptions]!({ stage: 'content', kinds: ['rule'] });
     expect(target).toMatchObject({
       generation: '4',
       projectRevision: '9',
@@ -916,9 +1048,12 @@ describe('version host commands', () => {
           serviceType: 'D',
         },
         { kind: 'rule', key: { ruleId: 'rule-native' }, name: '姓名校验' },
-        { kind: 'table', key: { tableId: 'table-native' }, name: '开发数据库 / 用户表' },
       ],
     });
+    expect(api.request).not.toHaveBeenCalledWith(
+      '/res/meta/tables/service-native',
+      expect.anything(),
+    );
     const frozen = {
       sessionId: 'session-1',
       uploadId: 'upload',

@@ -208,7 +208,8 @@ public class FlowDefineImpl implements FlowDefine {
                 }
             }
         }
-        resetNodeTransIdToJSON(flowDef.getFlowJsonDesc(), newFlowDef, flowData);
+        // Runtime IDs belong to the released version; publication must not rewrite the draft identities.
+        resetNodeTransIdToJSON(JSON.parseObject(flowDef.getFlowJsonDesc().toJSONString()), newFlowDef, flowData);
         // 保存新版本的流程,状态设置为正常
         newFlowDef.setFlowDesc(flowDef.getFlowDesc());
         newFlowDef.setFlowName(flowDef.getFlowName());

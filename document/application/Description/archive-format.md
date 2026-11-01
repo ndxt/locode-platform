@@ -49,11 +49,13 @@ workspace 在线请求与采集目录只使用 `docType`。数据库存量由独
 
 同对象的草稿/正式定义不建立两个可变身份。表只有在真实 draft↔metadata 对应关系可证明时配对；否则独立身份并报告未配对，不按物理表名称猜测。正式定义或 metadata 作为导入来源说明，不伪造目标正式索引/物理数据库事实。
 
-module/page/api/flow及TableStruct草稿的原生sourceId若为null，实时采集导出仅在BODY内存中补为自身标量主键；非空追溯值原样保留，不回写源库。固定Git提交及已冻结定义保留原字节，不为下载补值或重算原提交正文。sourceId不进入manifest sourceKey或HTTP命令的新封套，objectKey/portableKey及文件完整性仍按真实主键/原生BODY计算。导入项目对象先核typed映射，再在实际目标租户/项目内按同sourceId唯一匹配复用ID；无匹配时原ID全库未占用则保留，已占用则新分配，写入仍保留来源sourceId。该决定冻结并在锁内重核完整归属/tuple/摘要和CAS；同lineage多来源映射须有真实sourceId证据，内容差异仍明确确认更新。没有原生字段的对象不造sourceId，FULL Git/Restore原键及共享资源REUSE保护不变。
+实时项目采集时，page/api/flow/catalog 的原生 sourceId 若为 null，以自身原生 ID 初始化并持久化到来源数据库，catalog 使用 catalogCode；已有非 null 来源值原样保留。条件更新与采集共用事务，字典包括实际授权读取的关联和引用字典。module 和 TableStruct 草稿仅在 BODY 内存中补值。固定 Git 提交及已冻结定义保留原字节，不为下载补值或重算原提交正文。单对象当前版本查看仍为只读投影。
+
+sourceId 不进入 manifest sourceKey 或 HTTP 命令的新封套，objectKey/portableKey 及文件完整性仍按真实主键/原生 BODY 计算。导入项目对象先核 typed 映射，再在实际目标租户/项目内按同 sourceId 唯一匹配复用 ID；普通字典按目标租户内 SOURCE_ID 定位。无匹配时原 ID 全库未占用则保留，已占用则新分配，写入仍保留来源 sourceId。该决定冻结并在锁内重核完整归属/tuple/摘要和 CAS；同 lineage 多来源映射须有真实 sourceId 证据，内容差异仍明确确认更新。没有原生字段的对象不造 sourceId，FULL Git/Restore 原键及共享资源 REUSE 保护不变。
 
 按对象 kind/portableKey、文件路径、定义 state/version 和引用键排序；业务数组顺序保持。归档产生的原生对象正文和 manifest.json 统一使用 `JSON.toJSONString(..., JSONWriter.Feature.PrettyFormat, JSONWriter.Feature.WriteMapNullValue)`，UTF-8 多行文本便于逐行比较，保留普通 null 与原字符串内容。源码、Markdown 等保留在原生字段中，字段内 CRLF 不归一化。Git/ZIP 层对已经形成的 BODY byte[] 原样保存与读取，不再次解析或格式化。此次捕获时间/操作者只进入清单封套，来源已有审计列仍按原生属性保留。摘要封套继续采用紧凑规范 JSON（UTF-8、键排序），`canonicalBytes` 只用于摘要/键/指纹，不作为归档对象文件的格式；实际文件 SHA 与 bytes 取 PrettyFormat 后保存字节，换行或缩进变化属于内容变化。FULL 与 PARTIAL 的范围/selection 纳入摘要，不复用原全包摘要。
 
-页面的 `pageDefinition`、`appPageDefinition`、`dataStructure` 在 `PageDraft` 和 `PageDefine` 中统一使用 Fastjson2 `JSONObject`，与接口和流程定义一致。HTTP 草稿创建/更新及新采集的页面正文使用 JSON 对象或 null，以现有 PrettyFormat 生成可逐行比较的文件，不为页面添加另一套归档转换。数据库表和列保持原有 JSON 文本存储，DAO 负责对象与文本转换，页面写入显式使用 `WriteMapNullValue` 保留嵌套 null。读取/导出不回写已有行；后续保存/导入/恢复保持 JSON 数据语义、业务数组顺序及源码字符串中的 CRLF，但不保证原 JSON 外层空白、缩进或属性顺序的字节形式。已有固定 Git 提交、冻结包与下载字节仍保持不变，不重写历史提交。
+页面的 `pageDefinition`、`appPageDefinition`、`dataStructure` 在 `PageDraft` 和 `PageDefine` 中统一使用 Fastjson2 `JSONObject`，与接口和流程定义一致。HTTP 草稿创建/更新及新采集的页面正文使用 JSON 对象或 null，以现有 PrettyFormat 生成可逐行比较的文件，不为页面添加另一套归档转换。数据库表和列保持原有 JSON 文本存储，DAO 负责对象与文本转换，页面写入显式使用 `WriteMapNullValue` 保留嵌套 null。除上文 SOURCE_ID 初始化外，读取/导出不回写已有正文；后续保存/导入/恢复保持 JSON 数据语义、业务数组顺序及源码字符串中的 CRLF，但不保证原 JSON 外层空白、缩进或属性顺序的字节形式。已有固定 Git 提交、冻结包与下载字节仍保持不变，不重写历史提交。
 
 路径拒绝绝对地址、盘符、反斜杠、空段、`.`/`..`、符号链接、重复 entry、Windows 大小写折叠碰撞及保留名称冲突。只允许清单里的文件；全部侧文件必须校验。未知清单 kind/版本或文件完整性错误阻断 Git 操作。导入时另行验证原生字段与必需引用，不能跳过对象后报告成功；不增加业务格式转换封套。
 
@@ -107,8 +109,10 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 | ImportDesignCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | 只写冻结共享表草稿与tableDesign，非metadata/DDL；回执后等待正常发布 |
 | ImportVerification | idempotencyKey | 核验设计指纹、真实物理结构及真实metadata并持久证据；无DDL，不分配新IMPORT操作 |
 | SessionImportPlan | moduleBindings、resourceBindings、confirmedUpdateKeys、expectedRevision、expectedGeneration | skippedObjectKeys可选；仅METADATA_VERIFIED阶段；服务端从会话固定来源/选择及真实metadata证明补数据库绑定 |
-| SessionImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | APPEND，页面/API草稿及流程0；不接受新正文/选择/绑定，不删除/发布正式对象 |
+| SessionImportCommand | planId、fingerprint、expectedRevision、expectedGeneration、idempotencyKey | APPEND，事务先写页面/API草稿及流程0；不接受新正文/选择/绑定，不删除正式对象；提交后独立发布本次新建/更新的页面/API/流程 |
 | ImportSessionAbandon | expectedSessionRevision | 只在原操作结果可核对时放弃；不回滚已写设计、DDL或元数据 |
+| ImportSessionDecisions | expectedSessionRevision、moduleBindings、resourceBindings、skippedObjectKeys、confirmedUpdateKeys | 保存用户选择并使旧内容预检失效；保存选择不等于证明目标有效，预检和执行仍核对实际目标 |
+| ImportPublicationRetry | expectedSessionRevision | 对已提交导入的未完成发布项显式重试，使用当前修复后的草稿，成功项不重复发布 |
 | Retry | 路径中的 operationId；无请求 body | SNAPSHOT、RESTORE、RELEASE、IMPORT；原 creator 核对原操作，只补确切缺项，不接收重复幂等键或新输入；RESTORE DB_APPLIED后不再落库或采当前正文 |
 | AutomaticGitAbandon | expectedState、expectedPhase、confirmStopGitSync=true | FAILED/NEEDS_REVIEW且原phase按类型匹配：SNAPSHOT为ARTIFACT_READY/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED；RELEASE另含TAG_CREATED/TAG_PUSHED；两者非dbApplied。RESTORE须dbApplied且为DB_APPLIED/LOCAL_COMMITTED/BRANCH_PUSHED/REMOTE_VERIFIED。保留全部已完成/未知事实，终态ABANDONED并非同步成功；手动GIT_SYNC使用独立入口 |
 
@@ -131,6 +135,7 @@ DTO 使用专用字段白名单；不接受 ApplicationVersion/ApplicationInfo P
 - `export-sources` GET、`export-plans` POST、`exports/{planId}/archive` GET：CURRENT/RELEASE 共用，开发交换无 Git 配置门禁。
 - `uploads` POST只暂存并预览；`import-sessions` POST冻结持久来源，GET可按创建idempotencyKey核对，`import-sessions/{sessionId}` GET恢复会话。
 - `import-sessions/{sessionId}/design-plans`、`designs`、`verifications`、`import-plans`、`imports`、`abandon` POST：依次规划/写设计、核验真实metadata、规划/执行剩余草稿及明确放弃。没有项目级直接`import-plans/imports`公开写入口。
+- `import-sessions/{sessionId}/decisions` POST 保存该会话的角色/模块/资源绑定、跳过及确认覆盖选择；`publication-retries` POST 重试导入后的未完成领域发布。二者使用会话修订条件，不接受客户端提供来源正文、目标身份上下文或发布成功标记。发布候选随导入事务保存，发布结果记录在现有会话中，不新建控制表。
 - `operations?idempotencyKey=...` 和 `operations/{operationId}` GET，`operations/{operationId}/retries` POST：所有版本/Git/导入操作共用状态查询，仍授权原用户/目标。
 - `operations/{operationId}/abandon` POST：SNAPSHOT/RELEASE从ARTIFACT_READY起按各自矩阵、RESTORE从DB_APPLIED起按其矩阵，且原状态FAILED/NEEDS_REVIEW时，核对事实后明确停止自动Git后续动作；PREPARED/RUNNING及手动GIT_SYNC不可用。返回ABANDONED及checkpoint.gitSyncAbandoned=true后才解除该原跟踪；保留未知结果，不改草稿、项目计数、commit/ref/tag或远端。RELEASE保持未完成状态及label/tag预留，不能标为RELEASED；后续正常Git保存或发布重新预检。
 

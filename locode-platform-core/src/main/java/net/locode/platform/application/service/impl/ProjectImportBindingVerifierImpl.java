@@ -240,7 +240,8 @@ public class ProjectImportBindingVerifierImpl implements ProjectImportBindingVer
         }
         if ("role".equals(binding.source().kind()) && binding.source().key().size() == 1) {
             String type = source.getString("roleType"); if ("NEW".equals(binding.mode())) return "S".equals(type);
-            return target.definitions().size() == 1 && java.util.Objects.equals(type, target.definitions().get(0).body().getString("roleType"));
+            return target.definitions().size() == 1 && target.definitions().get(0).body().toJavaObject(net.locode.platform.system.po.RoleInfo.class)
+                    .isAssignableToApplication(application.getApplicationId(), application.getTopUnit());
         }
         if ("role".equals(binding.source().kind()) && binding.source().key().size() == 2 && !"NEW".equals(binding.mode()))
             return target.definitions().size() == 1 && java.util.Objects.equals(source.get("powerType"), target.definitions().get(0).body().get("powerType"));

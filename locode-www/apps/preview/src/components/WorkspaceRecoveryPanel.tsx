@@ -1007,7 +1007,14 @@ export function WorkspaceRecoveryPanel(props: {
             type="error"
             showIcon
             title={error || readError}
-            description={previewText('saveConflictRetry')}
+            description={
+              <>
+                {failureContext?.outcome === 'applied' && (
+                  <div>{previewText('recoveryOutcomeApplied')}</div>
+                )}
+                <div>{previewText('saveConflictRetry')}</div>
+              </>
+            }
           />
         )}
         {comparison && comparison.unknownCount > 0 && (

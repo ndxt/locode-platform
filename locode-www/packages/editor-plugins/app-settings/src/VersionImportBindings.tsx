@@ -237,12 +237,16 @@ export function VersionImportBindings({
   targets,
   value,
   onChange,
+  onCommit,
+  disabled = false,
   selection,
 }: {
   source: VersionRecord;
   targets: VersionRecord | undefined;
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
+  onCommit?: (value: ImportBindingDrafts) => void;
+  disabled?: boolean;
   selection: VersionSelection;
 }) {
   useCurrentLocale();
@@ -264,11 +268,12 @@ export function VersionImportBindings({
       (row.source.kind !== 'service' || row.serviceType !== 'D'),
   );
   const options = versionRows(targets?.resources ?? []);
-  const update = (row: BindingSource, draft?: ImportBindingDraft) => {
+  const update = (row: BindingSource, draft?: ImportBindingDraft, commit = false) => {
     const next = { ...value };
     if (draft) next[row.token] = draft;
     else delete next[row.token];
     onChange(next);
+    if (commit) onCommit?.(next);
   };
   if (!sources.length) return null;
   return (
@@ -307,6 +312,7 @@ export function VersionImportBindings({
                 <Space orientation="vertical" style={{ width: '100%' }}>
                   {!draft?.manual && (
                     <Select
+                      disabled={disabled}
                       allowClear
                       showSearch
                       optionFilterProp="label"
@@ -344,6 +350,7 @@ export function VersionImportBindings({
                                 target: JSON.parse(selected) as Record<string, string>,
                               }
                             : undefined,
+                          true,
                         )
                       }
                     />
@@ -353,9 +360,14 @@ export function VersionImportBindings({
                       {i18n.t('bindings.advancedNativeKey', { ns: 'pluginAppSettings' })}
                     </summary>
                     <Checkbox
+                      disabled={disabled}
                       checked={draft?.manual === true}
                       onChange={(event) =>
-                        update(row, event.target.checked ? { target: {}, manual: true } : undefined)
+                        update(
+                          row,
+                          event.target.checked ? { target: {}, manual: true } : undefined,
+                          !event.target.checked,
+                        )
                       }
                     >
                       {i18n.t('bindings.bindExisting', { ns: 'pluginAppSettings' })}
@@ -368,6 +380,7 @@ export function VersionImportBindings({
                         </p>
                         {fields.map((field) => (
                           <Input
+                            disabled={disabled}
                             key={field}
                             aria-label={i18n.t('bindings.nativeKeyLabel', {
                               ns: 'pluginAppSettings',
@@ -379,6 +392,10 @@ export function VersionImportBindings({
                               field: field,
                             })}
                             value={draft.target[field] ?? ''}
+                            onBlur={() => {
+                              if (fields.every((key) => draft.target[key]?.trim()))
+                                onCommit?.(value);
+                            }}
                             onChange={(event) =>
                               update(row, {
                                 ...draft,
@@ -406,12 +423,14 @@ export function VersionDatabaseMappings({
   value,
   onChange,
   readOnly = false,
+  disabled = false,
 }: {
   source: VersionRecord;
   targets: VersionRecord | undefined;
   value: ImportBindingDrafts;
   onChange: (value: ImportBindingDrafts) => void;
   readOnly?: boolean;
+  disabled?: boolean;
 }) {
   useCurrentLocale();
   const databases = importBindingSources(source).filter(
@@ -468,6 +487,7 @@ export function VersionDatabaseMappings({
                 </span>
               ) : (
                 <Select
+                  disabled={disabled}
                   allowClear
                   showSearch
                   optionFilterProp="label"

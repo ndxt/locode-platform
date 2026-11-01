@@ -13,7 +13,7 @@ import java.util.Map;
 /** SOURCE_ID is native provenance, independent of actual typed primary keys and reference paths. */
 final class ProjectImportSourceIdentity {
     private static final Map<String, String> FIELDS = Map.of("module", "moduleId", "page", "pageId",
-            "api", "optApiId", "flow", "flowCode", "table", "tableId");
+            "api", "optApiId", "flow", "flowCode", "table", "tableId", "catalog", "catalogCode");
 
     private ProjectImportSourceIdentity() { }
 

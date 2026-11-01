@@ -5,6 +5,7 @@ import {
   createEditorCoreDisplayError,
   getEditorCoreDisplayMessage,
   resolveFileIdentity,
+  sameFileContent,
   cloneSchema,
   EDITOR_UNSAVED_TAB_REASON,
   EDITOR_UNSAVED_SESSION_REASON,
@@ -1139,7 +1140,7 @@ export function useWorkspaceHost({
             await fileEditor.commands.execute('tab.reloadFromVfs', { fileId, source: 'external' });
             return;
           }
-          const expectedSessionRevision = session?.revision;
+          const expectedSessionContent = structuredClone(session?.workingContent);
           const node = unavailable.has(fileId)
             ? undefined
             : await vfs.getNode(activeProjectId, fileId);
@@ -1159,7 +1160,7 @@ export function useWorkspaceHost({
           await fileEditor.commands.execute('tab.reloadFromVfs', {
             fileId,
             ...(node ? { source: 'external' } : {}),
-            ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
+            ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
           });
         }),
       );
@@ -1355,6 +1356,12 @@ export function useWorkspaceHost({
             )?.docType
           : undefined,
       schemaName: (appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema).name,
+      fileName:
+        appMode === 'shell'
+          ? tabSnapshot.tabs.find(
+              (tab) => tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
+            )?.fileName
+          : undefined,
       isDirty: appMode === 'shell' ? shellSnapshot.isDirty : activeScenarioSnapshot.isDirty,
       canUndo: appMode === 'shell' ? shellSnapshot.canUndo : activeScenarioSnapshot.canUndo,
       canRedo: appMode === 'shell' ? shellSnapshot.canRedo : activeScenarioSnapshot.canRedo,
@@ -1637,9 +1644,9 @@ export function useWorkspaceHost({
               }
               const scope = recoveryScopeRef.current;
               const initialSession = fileEditor.sessions?.getSession(nodeId);
-              const expectedSessionRevision = initialSession?.revision;
+              const expectedSessionContent = structuredClone(initialSession?.workingContent);
               const initiallyOpen = tabManager.getTab(nodeId);
-              const assertSafe = (checkCapturedRevision = true) => {
+              const assertSafe = (checkCapturedContent = true) => {
                 assertScope();
                 const tab = tabManager.getTab(nodeId);
                 const session = fileEditor.sessions?.getSession(nodeId);
@@ -1652,7 +1659,8 @@ export function useWorkspaceHost({
                   tab?.isGenerating ||
                   (tab?.kind === 'file' && tab.loadState === 'loading') ||
                   session !== initialSession ||
-                  (checkCapturedRevision && session?.revision !== expectedSessionRevision) ||
+                  (checkCapturedContent &&
+                    !sameFileContent(session?.workingContent, expectedSessionContent)) ||
                   session?.dirty ||
                   (state.currentFileId === nodeId && state.shellDirty) ||
                   (state.documentFileId === nodeId && state.documentDirty)
@@ -1679,8 +1687,7 @@ export function useWorkspaceHost({
                       fileId: nodeId,
                       content,
                       source: 'external',
-                      ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
-                      expectedSessionDirty: false,
+                      ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
                     });
                     if (!isRecord(result) || result.reloaded !== true)
                       throw createEditorCoreDisplayError(
@@ -1689,7 +1696,7 @@ export function useWorkspaceHost({
                         { fileId: nodeId },
                       );
                   }
-                  // Core adoption advances the captured session revision itself.
+                  // Core adoption replaces the captured working content itself.
                   // Scope and dirty checks still apply until all readers receive it.
                   assertSafe(false);
                   return content as Record<string, unknown> | string;
@@ -3053,7 +3060,7 @@ export function useWorkspaceHost({
       if (projectReplacementBusyRef.current)
         throw createDisplayError(() => i18n.t('workspaceHost.workspaceBusy', { ns: 'editorUi' }));
       const archived = new Map(backup.files.map((file) => [file.fileId, file.working]));
-      const expected = new Map<string, number>();
+      const expected = new Map<string, FileContent>();
       const assertArchived = (capture = false) => {
         if (
           scope !== recoveryScopeRef.current ||
@@ -3086,11 +3093,11 @@ export function useWorkspaceHost({
           if (
             !session ||
             archived.get(id) === undefined ||
-            JSON.stringify(session.workingContent) !== JSON.stringify(archived.get(id)) ||
-            (!capture && expected.get(id) !== session.revision)
+            !sameFileContent(session.workingContent, archived.get(id)) ||
+            (!capture && !sameFileContent(expected.get(id), session.workingContent))
           )
             throw changed();
-          if (capture) expected.set(id, session.revision);
+          if (capture) expected.set(id, structuredClone(session.workingContent));
         }
       };
       // Never clear an editor buffer just because rebuilding the persisted cache succeeded.
@@ -3106,8 +3113,7 @@ export function useWorkspaceHost({
           assertArchived();
           const closed = await fileEditor.commands.execute('tab.close', {
             fileId,
-            expectedSessionRevision: expected.get(fileId),
-            expectedSessionDirty: true,
+            expectedSessionContent: expected.get(fileId),
           });
           if (isRecord(closed) && closed.closed === false) throw changed();
         }
@@ -3192,7 +3198,8 @@ export function useWorkspaceHost({
             for (const tab of openFiles) {
               const closed = await fileEditor.commands.execute('tab.close', {
                 fileId: tab.fileId,
-                expectedSessionDirty: false,
+                expectedSessionContent: fileEditor.sessions?.getSession(tab.fileId)
+                  ?.persistedContent,
               });
               if (isRecord(closed) && closed.closed === false)
                 throw createDisplayError(() =>

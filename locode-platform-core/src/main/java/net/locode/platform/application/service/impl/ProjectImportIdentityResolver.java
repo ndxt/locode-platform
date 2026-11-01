@@ -61,6 +61,23 @@ public class ProjectImportIdentityResolver {
         return new ResolvedIdentity(target, bound, evidence, restore);
     }
 
+    /** Dictionaries are tenant resources: provenance wins, while a safe original code remains readable and stable. */
+    public TypedKey resolveCatalog(ApplicationInfo app, TypedKey source, List<ProjectImportDefinition> definitions, TypedKey explicitTarget) {
+        var lineage = targets.sourceIdentityTarget(app, source, definitions, false);
+        if (lineage != null && lineage.target() != null) {
+            if (explicitTarget != null && !explicitTarget.equals(lineage.target())) throw invalid();
+            return lineage.target();
+        }
+        if (explicitTarget != null) return explicitTarget;
+        var original = targets.loadNativeTargets(app, List.of(source)).get(source);
+        if (original == null) throw invalid();
+        if (!original.existing()) return source;
+        String originalSourceId = ProjectImportSourceIdentity.actualSourceId("catalog", original.definitions());
+        String sourceId = ProjectImportSourceIdentity.sourceId(source, definitions);
+        if (original.authorized() && (originalSourceId == null || originalSourceId.equals(sourceId))) return source;
+        return TypedKey.of("catalog", JSONObject.of("catalogCode", UuidOpt.getUuidAsString22()));
+    }
+
     public static boolean ordinaryFile(String kind) { return Set.of("page", "api", "flow", "document", "directory", "file-node").contains(kind); }
     private static ObjectException invalid() { return new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.project_import_plan.binding_conflict")); }
 }

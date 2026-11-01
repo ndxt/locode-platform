@@ -128,14 +128,28 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             if (explicit != null && !explicit.target().equals(context.getValue())) throw error("binding_conflict");
             choices.put(context.getKey(), new Choice(context.getValue()));
         }
+        Set<String> catalogSourceIds = new HashSet<>();
+        for (TypedKey key : definitions.keySet()) if ("catalog".equals(key.kind()) && !tenantCatalogs.containsKey(key)) {
+            if (!catalogSourceIds.add(ProjectImportSourceIdentity.sourceId(key, definitions.get(key)))) throw error("binding_conflict");
+            Choice explicit = choices.get(key);
+            choices.put(key, new Choice(identities.resolveCatalog(app, key, definitions.get(key), explicit == null ? null : explicit.target())));
+        }
         Set<TypedKey> confirmed = requestedKeys(confirmations, selected);
         if (!Collections.disjoint(confirmed, skipped)) throw error("confirmation");
         List<TypedKey> writes = definitions.keySet().stream().filter(key -> !RESOURCES.contains(key.kind())
                 && !ProjectImportDraftSource.context(definitions.get(key).get(0))).toList();
         List<ResolvedMapping> known = mappings.resolveMappings(appId, app.getProjectIdentity(), archive.manifest().getString("sourceProjectIdentity"),
-                writes.stream().map(TypedKey::projectMappingKey).toList(), targets);
+                java.util.stream.Stream.concat(writes.stream(), requiredProjects.keySet().stream().filter(ProjectImportPlanManagerImpl::roleDefinition))
+                        .distinct().map(TypedKey::projectMappingKey).toList(), targets);
         Map<TypedKey, ResolvedMapping> resolved = new LinkedHashMap<>();
         known.forEach(value -> resolved.put(new TypedKey(value.sourceKey().kind(), value.sourceKey().keyJson()), value));
+        for (TypedKey key : requiredProjects.keySet()) if (roleDefinition(key) && resolved.containsKey(key)) {
+            ResolvedMapping prior = resolved.get(key);
+            Choice explicit = choices.get(key);
+            TypedKey mapped = new TypedKey("role", prior.mapping().getTargetKeyJson());
+            if (explicit != null && !explicit.target().equals(mapped) && prior.targetState() == TargetState.AVAILABLE) throw error("binding_conflict");
+            choices.putIfAbsent(key, new Choice(mapped));
+        }
         JSONArray diagnostics = new JSONArray();
         Map<TypedKey, TypedKey> targetKeys = new LinkedHashMap<>(); Set<TypedKey> bound = new HashSet<>();
         Map<TypedKey, SourceIdentity> sourceIdentities = new LinkedHashMap<>(); Set<String> sourceIdentityKeys = new HashSet<>();
@@ -199,7 +213,9 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             bindings.add(new Binding(binding.source(), binding.target(), binding.mode(), binding.requiredAccess(), digest));
         }
         ProjectImportBindingIndex index = new ProjectImportBindingIndex(bindings);
-        ProjectImportReferenceManager.Preflight checked = references.prepareReferences(appId, app.getProjectIdentity(), ProjectImportDraftSource.forPreflight(candidates, index), index, sourceVerifier, user);
+        Map<TypedKey, BindingProof> planProofs = Map.copyOf(proofs);
+        ProjectImportReferenceManager.Preflight checked = references.prepareReferences(appId, app.getProjectIdentity(), ProjectImportDraftSource.forPreflight(candidates, index), index,
+                (verifiedApp, verifiedUser, verifiedDefinitions, verifiedBindings) -> planProofs, user);
         Map<TypedKey, ProjectImportReferenceManager.ConvertedDefinition> converted = new LinkedHashMap<>();
         checked.definitions().forEach(value -> converted.put(value.sourceKey(), value));
         Map<TypedKey, Boolean> convertedDraftChanges = new LinkedHashMap<>();
@@ -244,9 +260,14 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 }
             }
             else if (prior.targetState() != TargetState.AVAILABLE) {
-                if (!ProjectImportIdentityResolver.ordinaryFile(key.kind())) throw error("binding_conflict");
-                decision = prior.targetState() == TargetState.MISSING ? Decision.CREATE : Decision.UPDATE;
-                mode = prior.mapping().getMappingMode();
+                if (roleDefinition(key) && choices.containsKey(key)
+                        && !prior.mapping().getTargetKeyJson().equals(index.get(key).target().keyJson())) {
+                    decision = Decision.REUSE; mode = ApplicationImportMapping.MODE_BOUND;
+                } else {
+                    if (!ProjectImportIdentityResolver.ordinaryFile(key.kind())) throw error("binding_conflict");
+                    decision = prior.targetState() == TargetState.MISSING ? Decision.CREATE : Decision.UPDATE;
+                    mode = prior.mapping().getMappingMode();
+                }
             } else {
                 mode = prior.mapping().getMappingMode();
                 // 当前引用转换可能改变正文，即使来源及上次映射的目标都未漂移。
@@ -254,9 +275,9 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 boolean changed = prior.targetChanged()
                         || !ProjectImportNativeTargetLoader.sourceDefinitionDigest(definitions.get(key)).equals(prior.mapping().getLastSourceDigest())
                         || convertedContentChanged;
-                boolean referenceOnly = ApplicationImportMapping.MODE_BOUND.equals(mode) && Set.of("table", "relation").contains(key.kind());
+                boolean referenceOnly = ApplicationImportMapping.MODE_BOUND.equals(mode) && (Set.of("table", "relation").contains(key.kind()) || roleDefinition(key));
                 decision = changed && !referenceOnly ? Decision.UPDATE : Decision.REUSE;
-                if (referenceOnly && prior.targetChanged()) diagnostic(diagnostics, "binding_target_changed", key);
+                if (referenceOnly && prior.targetChanged() && !roleDefinition(key)) diagnostic(diagnostics, "binding_target_changed", key);
                 // 未偏离上次导入的目标允许按来源/引用转换自动更新；目标已有变化时才需人工确认覆盖。
                 if (decision == Decision.UPDATE && prior.targetChanged() && !confirmed.contains(key)) {
                     updateDiagnostic(diagnostics, key, "TARGET_CHANGED", "update_confirmation_required"); decision = Decision.REUSE;
@@ -264,7 +285,7 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
             }
             if (confirmed.contains(key) && (common || prior == null && (sourceIdentity == null || !sourceIdentity.matchedExisting()))) throw error("confirmation");
             actions.add(new ObjectAction(key, decision, mode, prior == null ? null : ExpectedMapping.of(prior.mapping()),
-                    decision == Decision.UPDATE || prior != null && prior.targetState() != TargetState.AVAILABLE, sourceIdentity));
+                    decision == Decision.UPDATE || prior != null && (prior.targetState() != TargetState.AVAILABLE || roleDefinition(key) && ApplicationImportMapping.MODE_BOUND.equals(mode)), sourceIdentity));
         }
         for (ProjectImportReferenceManager.Diagnostic value : checked.diagnostics()) {
             JSONObject diagnostic = JSONObject.of("code", value.code(), "severity", value.severity(), "sourceKey", key(value.sourceKey()), "referencePath", value.referencePath(), "message", value.message());
@@ -301,6 +322,8 @@ public class ProjectImportPlanManagerImpl implements ProjectImportPlanManager {
                 "scope", skipped.isEmpty() ? archive.manifest().getString("packageScope") : "PARTIAL", "skippedObjects", skipped.size(),
                 "skippedObjectKeys", skipped.stream().map(value -> JSONObject.of("kind", value.kind(), "portableKey", value.portableKey())).toList());
     }
+
+    private static boolean roleDefinition(TypedKey key) { return "role".equals(key.kind()) && key.key().size() == 1; }
 
     private Map<TypedKey, JSONObject> prepared(ApplicationInfo app, Map<TypedKey, List<ProjectImportDefinition>> definitions, JSONArray rows) {
         if (rows == null || rows.size() > 10000) throw error("input");

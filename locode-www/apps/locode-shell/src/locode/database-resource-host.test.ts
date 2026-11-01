@@ -3,7 +3,9 @@ import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
   assertWorkspaceWritable,
+  DocumentSessionManager,
   readWorkspaceProtection,
+  sameFileContent,
   withWorkspaceMaintenance,
 } from '@shenbi/editor-core';
 import {
@@ -13,6 +15,8 @@ import {
   createEmptyDraftDatabaseSnapshot,
   createEmptyMetadataDatabaseSnapshot,
   normalizeDatabaseDocument,
+  serializeDesignDocument,
+  syncDocumentWithSchemaBundle,
   tableIdentityKey,
   type ColumnDef,
   type DatabaseSchemaBundle,
@@ -942,6 +946,106 @@ function createSharedDesignScenario(applicationId: string) {
 }
 
 describe('shared design workflows through the database host', () => {
+  it('saves an imported design after editing and publishing shared tables without conflicting with its own baseline', async () => {
+    const { resources, filesystem, context, api } = createSharedDesignScenario('published-save');
+    const fileId = 'design-a';
+    const original = structuredClone(await filesystem.readFile(fileId));
+    const untouched = structuredClone(await filesystem.readFile('design-b'));
+    const sessions = new DocumentSessionManager();
+    sessions.ensureSession({ fileId, docType: 'tableDesign', content: original });
+    const read = context.readDesignFile!;
+    const write = context.writeDesignFile!;
+    // Use the same session acknowledgement as the App database command context,
+    // rather than treating the runtime document's revision as the saved baseline.
+    context.readDesignFile = async (id) => {
+      const session = sessions.getSession(id);
+      return {
+        ...(await read(id)),
+        editorBaseline: session?.persistedContent,
+        editorWorkingContent: session?.workingContent,
+      };
+    };
+    context.writeDesignFile = vi.fn(async (id, content, expected, submitted = content) => {
+      const session = sessions.getSession(id)!;
+      const revision = session.revision;
+      const localRevision = await write(id, content, expected, submitted);
+      sessions.acknowledgeSavedContent(
+        id,
+        await filesystem.readFile(id),
+        sameFileContent(session.workingContent, submitted) ? revision : revision - 1,
+        submitted,
+      );
+      return localRevision;
+    });
+    context.onSaveConflict = vi.fn();
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: fileId,
+      openTab: false,
+    });
+    let document = opened!.document;
+    for (let round = 1; round <= 2; round++) {
+      const savedBefore = structuredClone(await filesystem.readFile(fileId));
+      const table = document.nodes[0]!;
+      const columns = [
+        ...table.data.columns,
+        { name: `MANUAL_${round}`, type: 'VARCHAR', length: 40 },
+      ];
+      await saveLocodeDatabaseDraftTableColumns(context, api, {
+        fileId,
+        resourceId: resources[0]!.serviceId,
+        tableName: table.data.tableName,
+        expectedFingerprint: table.data.draftFingerprint!,
+        columns,
+      });
+      await publishLocodeDatabaseDraftTable(context, api, {
+        fileId,
+        resourceId: resources[0]!.serviceId,
+        tableName: table.data.tableName,
+        tableId: table.data.draftTableId!,
+        fingerprint: 'review',
+      });
+      const bundle = await readCachedLocodeDatabaseSchemaBundle(context, api, {
+        fileId,
+        resourceIds: document.resources!.map((resource) => resource.resourceId),
+      });
+      document = syncDocumentWithSchemaBundle(document, bundle!);
+      // Publication updates the displayed source snapshots, not this file's saved body.
+      sessions.updateWorkingContent(fileId, serializeDesignDocument(document), false);
+      expect(await filesystem.readFile(fileId)).toEqual(savedBefore);
+      expect(sessions.getSession(fileId)?.persistedContent).toEqual(savedBefore);
+      document = {
+        ...document,
+        nodes: document.nodes.map((node, index) =>
+          index === 0 ? { ...node, position: { x: 500 + round * 20, y: 300 } } : node,
+        ),
+      };
+      sessions.updateWorkingContent(fileId, serializeDesignDocument(document), true);
+      const saved = await persistLocodeDatabaseResourceTableDesign(context, api, {
+        fileId,
+        document,
+      });
+      expect(saved?.localRevision).toBe(1 + round);
+      expect(context.onSaveConflict).not.toHaveBeenCalled();
+      const stored = await filesystem.readFile(fileId);
+      expect(sessions.getSession(fileId)).toMatchObject({
+        persistedContent: stored,
+        workingContent: stored,
+        dirty: false,
+      });
+      document = {
+        ...document,
+        ...(saved?.localRevision !== undefined ? { localRevision: saved.localRevision } : {}),
+        ...(saved?.content ? { tableDesignSource: saved.content } : {}),
+      };
+      const persisted = normalizeDatabaseDocument(stored);
+      expect(persisted.nodes[0]!.data.columns).toMatchObject(columns);
+      expect(persisted.nodes[0]!.position).toEqual(document.nodes[0]!.position);
+    }
+    expect(context.writeDesignFile).toHaveBeenCalledTimes(2);
+    expect(api.publishTable).toHaveBeenCalledTimes(2);
+    expect(await filesystem.readFile('design-b')).toEqual(untouched);
+  });
+
   it('publishes and reverse-engineers the two same-name tables in one mixed group, preserving the other group', async () => {
     const { resources, state, context, api } = createSharedDesignScenario('mixed-host');
     const opened = await openLocodeTableDesignDocumentDraft(context, api, {

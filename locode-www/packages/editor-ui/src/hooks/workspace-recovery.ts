@@ -1,4 +1,5 @@
 import { i18n, createDisplayError } from '@shenbi/i18n/core';
+import { sameFileContent } from '@shenbi/editor-core';
 import type {
   DocumentSession,
   FileContent,
@@ -151,8 +152,7 @@ export async function recoverWorkspaceFile(options: {
         session
           ? {
               session,
-              revision: session.revision,
-              content: session.workingContent,
+              content: structuredClone(session.workingContent),
               dirty: session.dirty,
             }
           : undefined,
@@ -161,7 +161,11 @@ export async function recoverWorkspaceFile(options: {
   );
   const localContents: Record<string, FileContent> = {};
   for (const [id, capture] of captures) {
-    if (capture?.dirty) localContents[id] = structuredClone(capture.content);
+    if (
+      capture &&
+      (capture.dirty || (!options.batch && id === fileId && resolution === 'keep-local'))
+    )
+      localContents[id] = structuredClone(capture.content);
   }
   if (typeof options.localContent === 'function') {
     const current = localContents[fileId] ?? (await vfs.readFile(projectId, fileId));
@@ -198,8 +202,7 @@ export async function recoverWorkspaceFile(options: {
       const current = editor.sessions?.getSession(id);
       if (
         current !== capture?.session ||
-        current?.revision !== capture?.revision ||
-        current?.dirty !== capture?.dirty
+        !sameFileContent(current?.workingContent, capture?.content)
       ) {
         throw createDisplayError(() =>
           i18n.t('workspace.recovery.errors.changedDuringRecovery', { ns: 'editorUi' }),
@@ -229,37 +232,39 @@ export async function recoverWorkspaceFile(options: {
     }
     options.assertScope();
     for (const [id, capture] of captures) {
-      const current = editor.sessions?.getSession(id);
-      // The background pull may already have refreshed a clean tab. Never replace newer editing.
-      if (
-        current &&
-        (current !== capture?.session ||
-          (current.dirty && (current.revision !== capture?.revision || !capture?.dirty)))
-      ) {
-        throw createDisplayError(() =>
-          i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
-        );
-      }
-      const sessionRevision = current?.revision;
-      const sessionDirty = current?.dirty;
       const node = await vfs.getNode(projectId, id);
+      const content =
+        node && editor.sessions?.getSession(id) ? await vfs.readFile(projectId, id) : undefined;
       options.assertScope();
-      if (editor.sessions?.getSession(id) !== current)
+      const current = editor.sessions?.getSession(id);
+      if (current && current !== capture?.session)
         throw createDisplayError(() =>
           i18n.t('workspace.recovery.errors.reopened', { ns: 'editorUi' }),
         );
       if (current) {
+        const newEditsRetained = () =>
+          pendingError ??
+          Object.assign(
+            createDisplayError(() =>
+              i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
+            ),
+            { applied: true, code: 'WORKSPACE_RECOVERY_LOCAL_EDIT_RETAINED' },
+          );
+        // Renderer echoes may change revision/dirty while keeping the same body. A
+        // background refresh may also already have adopted the chosen content.
+        if (
+          !sameFileContent(current.workingContent, capture?.content) &&
+          !sameFileContent(current.workingContent, content)
+        )
+          throw newEditsRetained();
         const result = (await editor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
           fileId: id,
+          ...(content !== undefined ? { content } : {}),
           source: 'external',
           force: true,
-          expectedSessionRevision: sessionRevision,
-          expectedSessionDirty: sessionDirty,
+          expectedSessionContent: structuredClone(current.workingContent),
         })) as { reloaded?: boolean; reason?: string } | undefined;
-        if (result?.reason === 'session-changed')
-          throw createDisplayError(() =>
-            i18n.t('workspace.recovery.errors.newEditsRetained', { ns: 'editorUi' }),
-          );
+        if (result?.reason === 'session-changed') throw newEditsRetained();
       }
     }
     if (pendingError) throw pendingError;
@@ -322,7 +327,7 @@ export async function recoverWorkspaceFiles(
   const sessions = new Map(
     affectedIds.map((id) => {
       const session = options.editor.sessions?.getSession(id);
-      return [id, { session, revision: session?.revision, dirty: session?.dirty }];
+      return [id, { session, content: structuredClone(session?.workingContent) }];
     }),
   );
   const names = await Promise.all(
@@ -360,8 +365,7 @@ export async function recoverWorkspaceFiles(
       const current = options.editor.sessions?.getSession(id);
       if (
         current !== captured?.session ||
-        current?.revision !== captured?.revision ||
-        current?.dirty !== captured?.dirty
+        !sameFileContent(current?.workingContent, captured?.content)
       )
         throw Object.assign(
           createDisplayError(() =>

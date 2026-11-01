@@ -116,8 +116,10 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                     ProjectImportNativeTargetLoader.sourceDefinitionDigest(sourceRows.get(definition.sourceKey())), proof.contentDigest(), action.expectedMapping(), action.confirmedUpdate(),
                     ProjectImportSourceIdentity.sourceId(definition.sourceKey(), sourceRows.get(definition.sourceKey()))));
         }
+        recordReferenceRoleMappings(application, plan, sourceRows, definitions.keySet(), mappingWrites);
         String sourceIdentity = plan.archive().manifest().getString("sourceProjectIdentity");
         mappings.recordMappings(applicationId, plan.expectedProjectIdentity(), sourceIdentity, plan.operationId(), mappingWrites, targets);
+        if (sessionContent) sessions.getObject().preparePublicationsWithinImport(applicationId, plan.operationId(), user);
         JSONObject result = JSONObject.of("operationId", plan.operationId(), "contentDigest", plan.archive().manifest().getString("contentDigest"), "applyPlanDigest", plan.digest(),
                 "changed", !writes.isEmpty() || directoryChanged, "objects", actions.size(), "counts", actionCounts(plan.actions()),
                 "retention", ProjectImportRetentionReport.summaryOf(plan),
@@ -126,6 +128,37 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                 "warningCount", preflight.diagnostics().stream().filter(value -> "WARN".equals(value.severity())).count());
         if (sessionContent) result.put("sessionId", operation.getFrozenInputJson().getString("sessionId"));
         return result;
+    }
+
+    /** Existing tenant/external roles are kept intact, but their chosen identities must survive the next import. */
+    private void recordReferenceRoleMappings(ApplicationInfo app, FrozenPlan plan,
+                                             Map<TypedKey, List<ProjectImportDefinition>> sourceRows,
+                                             Set<TypedKey> converted, List<MappingWrite> writes) {
+        List<Binding> roles = plan.bindings().bindings().values().stream()
+                .filter(binding -> "role".equals(binding.source().kind()) && binding.source().key().size() == 1
+                        && !converted.contains(binding.source()) && "EXISTING".equals(binding.mode())).toList();
+        if (roles.isEmpty()) return;
+        Map<ImportMappingObjectKey, ResolvedMapping> previous = new LinkedHashMap<>();
+        for (ResolvedMapping row : mappings.resolveMappings(app.getApplicationId(), app.getProjectIdentity(),
+                plan.archive().manifest().getString("sourceProjectIdentity"), roles.stream().map(binding -> binding.source().projectMappingKey()).toList(), targets))
+            previous.put(row.sourceKey(), row);
+        var actual = targets.loadTargets(app, roles.stream().map(binding -> binding.target().projectMappingKey()).distinct().toList(), true);
+        for (Binding binding : roles) {
+            ImportMappingObjectKey source = binding.source().projectMappingKey(), target = binding.target().projectMappingKey();
+            var proof = actual.get(target);
+            if (proof == null || !proof.authorized() || !proof.existing() || proof.deleted()
+                    || !Objects.equals(binding.expectedTargetDigest(), proof.contentDigest())) throw invalid("target_changed");
+            ResolvedMapping prior = previous.get(source);
+            if (prior != null && prior.targetState() == ProjectImportMappingManager.TargetState.AVAILABLE
+                    && !prior.mapping().getTargetKeyJson().equals(target.keyJson())) throw invalid("mapping_changed");
+            List<ProjectImportDefinition> rows = sourceRows.get(binding.source());
+            String sourceDigest = rows == null || rows.isEmpty()
+                    ? net.locode.platform.application.utils.ProjectArchiveSupport.sha256(net.locode.platform.application.utils.ProjectArchiveSupport.canonicalBytes(
+                            JSONObject.of("kind", "role", "sourceKey", binding.source().key())))
+                    : ProjectImportNativeTargetLoader.sourceDefinitionDigest(rows);
+            writes.add(new MappingWrite(source, target, "BOUND", sourceDigest, proof.contentDigest(),
+                    prior == null ? null : ProjectImportMappingManager.ExpectedMapping.of(prior.mapping()), true, null));
+        }
     }
 
     /** 每项证明已在冻结计划/映射保存；journal仅存有界执行摘要，不重复整份对象清单。 */
@@ -163,7 +196,8 @@ public class ProjectImportApplyManagerImpl implements ProjectImportApplyManager 
                     if (actualSourceId != null && !actualSourceId.equals(action.sourceIdentity().sourceId())) throw invalid("mapping_changed");
                 }
             }
-            if (Set.of("table", "relation").contains(definition.sourceKey().kind()) && "BOUND".equals(action.mappingMode()) && action.decision() != Decision.REUSE) throw invalid("domain_invalid");
+            if ((Set.of("table", "relation").contains(definition.sourceKey().kind()) || "role".equals(definition.sourceKey().kind()) && definition.sourceKey().key().size() == 1)
+                    && "BOUND".equals(action.mappingMode()) && action.decision() != Decision.REUSE) throw invalid("domain_invalid");
             if ("BIND_ONLY".equals(definition.disposition()) && action.decision() != Decision.REUSE
                     || "relation".equals(definition.sourceKey().kind()) && action.decision() != Decision.REUSE) throw invalid("domain_invalid");
             if ("NEW".equals(binding.mode()) && action.decision() != Decision.CREATE || !"NEW".equals(binding.mode()) && "CREATED".equals(action.mappingMode()) && action.expectedMapping() == null) throw invalid("plan_invalid");

@@ -137,6 +137,7 @@ class FlowDefineImplTest {
         assertNotEquals(originalJson, published.getFlowJsonDesc().toJSONString());
         assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
         assertEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(draft));
+        assertEquals(originalJson, draft.getFlowJsonDesc().toJSONString(), "Publication must retain the imported draft node/transition IDs");
         published.getFlowJsonDesc().getJSONArray("transList").getJSONObject(0).put("condition", "changed");
         assertNotEquals(digest, net.locode.platform.workflow.service.FlowPublicationDigest.digest(published));
     }

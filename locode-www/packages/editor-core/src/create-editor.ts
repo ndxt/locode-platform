@@ -609,13 +609,20 @@ function extractTabSyncStateArgs(
   return result;
 }
 
+function extractExpectedSessionContent(args: Record<string, unknown>): FileContent | undefined {
+  const content = args.expectedSessionContent;
+  if (content === undefined) return undefined;
+  if (typeof content !== 'string' && !isRecord(content))
+    throw new Error('expectedSessionContent must be file content');
+  return structuredClone(content) as FileContent;
+}
+
 function extractTabReloadFromVfsArgs(args: unknown): {
   fileId: string;
   content?: FileContent;
   source?: 'agent' | 'external';
   force: boolean;
-  expectedSessionRevision?: number;
-  expectedSessionDirty?: boolean;
+  expectedSessionContent?: FileContent;
 } {
   const fileId = extractFileIdFromArgs(args);
   if (!isRecord(args)) {
@@ -631,10 +638,7 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   if (Object.prototype.hasOwnProperty.call(args, 'force') && typeof args.force !== 'boolean') {
     throw new Error('tab.reloadFromVfs force must be a boolean');
   }
-  if (args.expectedSessionRevision !== undefined && !Number.isFinite(args.expectedSessionRevision))
-    throw new Error('expectedSessionRevision must be a finite number');
-  if (args.expectedSessionDirty !== undefined && typeof args.expectedSessionDirty !== 'boolean')
-    throw new Error('expectedSessionDirty must be a boolean');
+  const expectedSessionContent = extractExpectedSessionContent(args);
   return {
     fileId,
     ...(isRecord(args.content) || typeof args.content === 'string'
@@ -642,12 +646,7 @@ function extractTabReloadFromVfsArgs(args: unknown): {
       : {}),
     ...(args.source === 'agent' || args.source === 'external' ? { source: args.source } : {}),
     force: args.force === true,
-    ...(typeof args.expectedSessionRevision === 'number'
-      ? { expectedSessionRevision: args.expectedSessionRevision }
-      : {}),
-    ...(typeof args.expectedSessionDirty === 'boolean'
-      ? { expectedSessionDirty: args.expectedSessionDirty }
-      : {}),
+    ...(expectedSessionContent !== undefined ? { expectedSessionContent } : {}),
   };
 }
 
@@ -2466,23 +2465,12 @@ function registerTabCommands(
         throw new Error('tab.close expects args: { fileId }');
       }
       const fileId = args.fileId;
-      if (args.expectedSessionRevision !== undefined) {
-        if (!Number.isFinite(args.expectedSessionRevision))
-          throw new Error('expectedSessionRevision must be a finite number');
-        if (sessions.getSession(fileId)?.revision !== args.expectedSessionRevision)
-          return { closed: false, reason: 'session-changed' };
-      }
-      if (args.expectedSessionDirty !== undefined) {
-        if (typeof args.expectedSessionDirty !== 'boolean')
-          throw new Error('expectedSessionDirty must be a boolean');
-        const dirty = Boolean(
-          sessions.getSession(fileId)?.dirty ||
-          tabManager.getTab(fileId)?.isDirty ||
-          (currentState.getCurrentFileId() === fileId && currentState.getIsDirty()),
-        );
-        if (dirty !== args.expectedSessionDirty)
-          return { closed: false, reason: 'session-changed' };
-      }
+      const expectedSessionContent = extractExpectedSessionContent(args);
+      if (
+        expectedSessionContent !== undefined &&
+        !sameContent(sessions.getSession(fileId)?.workingContent, expectedSessionContent)
+      )
+        return { closed: false, reason: 'session-changed' };
       const wasActive = tabManager.getActiveTabId() === fileId;
       if (wasActive) activationVersion += 1;
 
@@ -2498,8 +2486,7 @@ function registerTabCommands(
           await restoreEmptyEditor();
         }
       }
-      if (args.expectedSessionRevision !== undefined || args.expectedSessionDirty !== undefined)
-        return { closed: true };
+      if (expectedSessionContent !== undefined) return { closed: true };
     },
   });
 
@@ -2641,8 +2628,7 @@ function registerTabCommands(
         content: suppliedContent,
         source,
         force,
-        expectedSessionRevision,
-        expectedSessionDirty,
+        expectedSessionContent,
       } = extractTabReloadFromVfsArgs(args);
       const existingTab = tabManager.getTab(fileId);
       if (!existingTab || !isFileTabState(existingTab)) {
@@ -2656,7 +2642,7 @@ function registerTabCommands(
         );
       }
       const initialSession = sessions.getSession(fileId);
-      const initialRevision = initialSession?.revision;
+      const initialContent = structuredClone(initialSession?.workingContent);
       const isDirty = () =>
         Boolean(
           tabManager.getTab(fileId)?.isDirty ||
@@ -2664,8 +2650,8 @@ function registerTabCommands(
           (state.getCurrentFileId() === fileId && state.getIsDirty()),
         );
       if (
-        (expectedSessionRevision !== undefined && initialRevision !== expectedSessionRevision) ||
-        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty)
+        expectedSessionContent !== undefined &&
+        !sameContent(initialContent, expectedSessionContent)
       ) {
         return { reloaded: false, reason: 'session-changed' };
       }
@@ -2694,9 +2680,8 @@ function registerTabCommands(
       if (
         !tabManager.getTab(fileId) ||
         sessions.getSession(fileId) !== initialSession ||
-        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty) ||
-        (expectedSessionRevision !== undefined &&
-          sessions.getSession(fileId)?.revision !== expectedSessionRevision)
+        ((force || expectedSessionContent !== undefined) &&
+          !sameContent(sessions.getSession(fileId)?.workingContent, initialContent))
       ) {
         return { reloaded: false, reason: 'session-changed' };
       }
@@ -2720,8 +2705,7 @@ function registerTabCommands(
             if (
               pendingSave &&
               suppliedContent === undefined &&
-              expectedSessionRevision === undefined &&
-              expectedSessionDirty === undefined
+              expectedSessionContent === undefined
             ) {
               // A normalized local echo is identifiable after its save returns.
               // Keep identical echoes immediate; recheck different bodies without losing the notification.
@@ -2737,9 +2721,8 @@ function registerTabCommands(
           }
           return { reloaded: false, reason: 'dirty' };
         }
-        if (sessions.getSession(fileId)?.revision !== initialRevision) {
+        if (!sameContent(sessions.getSession(fileId)?.workingContent, initialContent))
           return { reloaded: false, reason: 'session-changed' };
-        }
       }
 
       const currentTab = tabManager.getActiveTab();

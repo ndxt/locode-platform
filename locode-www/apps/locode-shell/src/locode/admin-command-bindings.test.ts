@@ -4,7 +4,10 @@ import { LOCODE_ADMIN_AUTHORIZATION_COMMAND_IDS } from '../../../preview/src/fea
 import { LOCODE_ADMIN_APPLICATION_COMMAND_IDS } from '../../../preview/src/features/admin/application-admin-host';
 import { LOCODE_ADMIN_TENANT_COMMAND_IDS } from '../../../preview/src/features/admin/tenant-admin-host';
 import { MEMBER_COMMAND_IDS } from '@shenbi/editor-plugin-im';
-import { APP_SETTINGS_GIT_COMMAND_IDS } from '@shenbi/editor-plugin-app-settings';
+import {
+  APP_SETTINGS_GIT_COMMAND_IDS,
+  PROJECT_VERSION_COMMANDS,
+} from '@shenbi/editor-plugin-app-settings';
 import { LOCODE_PROJECT_FILE_COMMAND_IDS } from '../../../preview/src/features/project-files/project-files-host';
 import { createLocodeAdminCommandBindings } from './admin-command-bindings';
 import { clearLocodeAuthCache, setAccessToken } from './client';
@@ -12,6 +15,29 @@ import type { LocodeApiClient } from './client';
 import type { LocodeFlowModuleApi } from './flow-module-resources';
 
 describe('createLocodeAdminCommandBindings', () => {
+  it('refreshes workspace publication indicators after retrying imported publications', async () => {
+    const receipt = { sessionId: 'session-1', publication: { state: 'SUCCEEDED' } };
+    const request = vi.fn(async () => receipt);
+    const onPublicationChanged = vi.fn(async () => undefined);
+    const bindings = createLocodeAdminCommandBindings({
+      locodeDatabaseApiClient: { request } as unknown as LocodeApiClient,
+      locodeDatabaseHost: { applicationId: 'app-1', topUnit: 'tenant-a' },
+      onPublicationChanged,
+    });
+
+    const result = await bindings[PROJECT_VERSION_COMMANDS.retryImportPublication]!({
+      sessionId: 'session-1',
+      expectedSessionRevision: '7',
+    });
+
+    expect(result).toBe(receipt);
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/app/version/app-1/import-sessions/session-1/publication-retries',
+      { method: 'POST', body: { expectedSessionRevision: '7' } },
+    );
+    expect(onPublicationChanged).toHaveBeenCalledOnce();
+  });
+
   it('loads Gateway flow options for the API module passed by the inspector', async () => {
     const listModuleFlows = vi.fn(async () => [{ flowCode: 'flow-1', flowName: '审批流程' }]);
     const bindings = createLocodeAdminCommandBindings({

@@ -28,6 +28,7 @@
 - `VERSION` 用于受控开发态替换。实际改变时同时推进 projectRevision 与 generation，使旧编辑会话不能写回替换前的内容。
 - 内部批量写入加入同一事务、同一用户及已验证项目的 scope。`requireScope` 与 `scopeGeneration` 只继承已验证条件，不从数据库当前状态构造外部请求依据。
 - 无变化、纯读取和幂等回执重读不能伪造一次内容变更；异常与计数更新随平台事务一起回滚。
+- 实时项目采集允许在同一事务内将页面、接口、流程、字典的空 SOURCE_ID 初始化为自身原生 ID。仅补来源追溯字段，保留已有值，不修改正文、发布态或修订计数；固定 Git/冻结包读取仍无数据库写入。采集与领域写入采用一致的项目及字典锁顺序。
 - 项目开发者/管理员按实际项目权限校验；资源配置路径保留实际租户的资源管理员权限，并继续检查具体资源权限。
 
 [ProjectWriteTargetResolver](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/ProjectWriteTargetResolver.java) 负责从原生对象定位写入目标。HTTP Controller 的初次定位不是最后授权，进入事务后仍须检查原键、归属和请求基线。

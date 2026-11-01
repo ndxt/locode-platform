@@ -35,7 +35,7 @@ class ProjectSnapshotManagerTest {
         LoadedProject loaded = mixed(); ApplicationInfo app = loaded.application(); app.setAppStatus("T");
         UserInfo user = new UserInfo(); user.setUserCode("developer");
         ProjectSnapshotRequest request = all(ProjectSnapshotRequest.SnapshotType.DRAFT);
-        Mockito.when(applicationDao.getObjectById("app")).thenReturn(app);
+        Mockito.when(applicationDao.getApplicationForUpdate("app")).thenReturn(app);
         Mockito.when(loader.load(app, request.snapshotType())).thenReturn(loaded);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             ProjectArchiveIO.validate(manager.capture("app", request, user));
@@ -50,7 +50,7 @@ class ProjectSnapshotManagerTest {
                     .thenThrow(new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "Synthetic permission denial"));
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("app", request, user));
             Mockito.verifyNoInteractions(loader);
-            Mockito.when(applicationDao.getObjectById("missing")).thenReturn(null);
+            Mockito.when(applicationDao.getApplicationForUpdate("missing")).thenReturn(null);
             Assertions.assertThrows(ObjectException.class, () -> manager.capture("missing", request, user));
             Mockito.verifyNoInteractions(loader);
         }

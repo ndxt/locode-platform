@@ -52,6 +52,50 @@ class ProjectImportSessionStagesH2Test {
     @TempDir Path storage;
 
     @Test
+    void contentChoicesSurviveReloadAndInvalidateOnlyThePreviousContentPlan() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject created = env.manager.create("app", env.create("saved-content-choices"), env.base.user);
+            String id = created.getString("sessionId");
+            ApplicationImportSession stored = env.sessions.getObjectById(id);
+            stored.getPlanJson().put("design", JSONObject.of("planId", "keep-design"));
+            stored.getPlanJson().put("import", JSONObject.of("planId", "stale-content"));
+            env.sessions.updateObject(stored);
+            JSONObject choices = JSONObject.of("expectedSessionRevision", "0",
+                    "resourceBindings", JSONArray.of(JSONObject.of("source", JSONObject.of("kind", "role", "portableKey", "source-role"), "target", JSONObject.of("roleCode", "existing-role"))),
+                    "moduleBindings", new JSONArray(), "skippedObjectKeys", JSONArray.of("role-grant-key"), "confirmedUpdateKeys", JSONArray.of("page-key"));
+            JSONObject saved = env.manager.saveDecisions("app", id, choices, env.base.user);
+            Assertions.assertEquals("1", saved.getString("sessionRevision"));
+            Assertions.assertNull(env.sessions.getObjectById(id).getPlanJson().get("import"));
+            Assertions.assertEquals("keep-design", env.sessions.getObjectById(id).getPlanJson().getJSONObject("design").getString("planId"));
+            JSONObject reopened = env.manager().get("app", id, env.base.user);
+            Assertions.assertEquals(saved.getJSONObject("contentDecisions"), reopened.getJSONObject("contentDecisions"));
+            Assertions.assertThrows(ObjectException.class, () -> env.manager.saveDecisions("app", id, choices, env.base.user));
+            Assertions.assertEquals("existing-role", reopened.getJSONObject("contentDecisions").getJSONArray("resourceBindings").getJSONObject(0).getJSONObject("target").getString("roleCode"));
+            env.base.assertCounters(3, 7);
+        }
+    }
+
+    @Test
+    void sessionListDoesNotReadArchivesAndCompletedDetailsDoNotPublishDrafts() throws Exception {
+        Environment env = new Environment(storage);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject created = env.manager.create("app", env.create("list-summary-only"), env.base.user);
+            ApplicationImportSession stored = env.sessions.getObjectById(created.getString("sessionId"));
+            stored.setSessionState("COMPLETED"); env.sessions.updateObject(stored);
+            ProjectVersionArtifactManager archives = Mockito.spy(env.artifacts);
+            ProjectImportPublicationRunner publications = Mockito.mock(ProjectImportPublicationRunner.class);
+            ReflectionTestUtils.setField(env.manager, "artifacts", archives);
+            ReflectionTestUtils.setField(env.manager, "publications", publications);
+            Assertions.assertEquals("COMPLETED", env.manager.list("app", null, env.base.user).getJSONObject(0).getString("state"));
+            Mockito.verifyNoInteractions(archives, publications);
+            Assertions.assertEquals("COMPLETED", env.manager.get("app", stored.getSessionId(), env.base.user).getString("state"));
+            Mockito.verifyNoInteractions(publications);
+            env.base.assertCounters(3, 7);
+        }
+    }
+
+    @Test
     void publishedTargetAdaptationsBecomeDurableEvidenceWithoutReplacingSourceOrDraft() throws Exception {
         Environment env = new Environment(storage);
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
@@ -238,7 +282,8 @@ class ProjectImportSessionStagesH2Test {
             JSONArray listed = env.manager.list("app", null, env.base.user); Assertions.assertEquals(3, listed.size());
             Map<String, JSONObject> rows = new java.util.HashMap<>();
             for (Object item : listed) { JSONObject row = (JSONObject) item; rows.put(row.getString("sessionId"), row); }
-            JSONObject completed = rows.get(completedId), stopped = rows.get(abandonedId);
+            for (JSONObject row : rows.values()) { Assertions.assertNull(row.get("source")); Assertions.assertNull(row.get("sourceAvailable")); }
+            JSONObject completed = env.manager.get("app", completedId, env.base.user), stopped = env.manager.get("app", abandonedId, env.base.user);
             Assertions.assertEquals("COMPLETED", completed.getString("state"));
             Assertions.assertEquals(operationId, completed.getJSONObject("operation").getString("operationId"));
             Assertions.assertEquals("SUCCEEDED", completed.getJSONObject("operation").getString("state"));
@@ -249,9 +294,8 @@ class ProjectImportSessionStagesH2Test {
                 Assertions.assertEquals("MISSING", historical.getJSONArray("diagnostics").getJSONObject(0).getString("reasonCode"));
                 Assertions.assertFalse(historical.getJSONArray("nextActions").contains("abandon"));
             }
-            Assertions.assertTrue(rows.get(current.getString("sessionId")).getBooleanValue("sourceAvailable"));
-            Assertions.assertNotNull(rows.get(current.getString("sessionId")).getJSONObject("source"));
-            Assertions.assertEquals("METADATA_VERIFIED", env.sessions.getObjectById(completedId).getSessionState(), "Read views must not rewrite durable facts");
+            Assertions.assertTrue(env.manager.get("app", current.getString("sessionId"), env.base.user).getBooleanValue("sourceAvailable"));
+            Assertions.assertEquals("COMPLETED", env.sessions.getObjectById(completedId).getSessionState());
             Assertions.assertEquals(2, env.base.jdbc.queryForObject("select count(*) from F_APPLICATION_VERSION_OPERATION", Integer.class));
             env.base.assertCounters(3, 7); Mockito.verifyNoInteractions(env.drafts, env.metadata);
         }
@@ -305,7 +349,7 @@ class ProjectImportSessionStagesH2Test {
         try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject session = env.manager.create("app", env.create("invalid-source"), env.base.user); String id = session.getString("sessionId");
             Files.write(sourcePath(env, id), new byte[]{1, 2, 3});
-            JSONObject invalid = env.manager.list("app", null, env.base.user).getJSONObject(0);
+            JSONObject invalid = env.manager.get("app", id, env.base.user);
             Assertions.assertFalse(invalid.getBooleanValue("sourceAvailable"));
             Assertions.assertEquals("INVALID", invalid.getJSONArray("diagnostics").getJSONObject(0).getString("reasonCode"));
             ProjectVersionArtifactManager artifacts = Mockito.mock(ProjectVersionArtifactManager.class);
@@ -560,6 +604,10 @@ class ProjectImportSessionStagesH2Test {
             Mockito.when(er.plan(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(JSONObject.of("identities", new JSONArray(), "documents", new JSONArray()));
             Mockito.when(er.apply(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any())).thenReturn(new JSONArray());
             ReflectionTestUtils.setField(value, "erPreparation", er);
+            ProjectImportPublicationRunner publication = new ProjectImportPublicationRunner();
+            ReflectionTestUtils.setField(publication, "applications", base.applications); ReflectionTestUtils.setField(publication, "sessions", sessions);
+            ReflectionTestUtils.setField(publication, "transactions", base.transactions); ReflectionTestUtils.setField(publication, "mappings", Mockito.mock(ApplicationImportMappingDao.class));
+            ReflectionTestUtils.setField(value, "publications", publication);
             ReflectionTestUtils.setField(value, "snapshots", new ProjectSnapshotManagerImpl()); ReflectionTestUtils.setField(value, "drafts", drafts); ReflectionTestUtils.setField(value, "metadata", metadata); return value;
         }
         void wireImport() {

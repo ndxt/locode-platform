@@ -981,7 +981,7 @@ describe('project version workbench', () => {
       [],
     ];
     let planNumber = 0;
-    const execute = vi.fn(async (command: string, payload?: unknown): Promise<unknown> => {
+    const execute = vi.fn(async (command: string): Promise<unknown> => {
       if (command === IDS.pending) return null;
       if (command === IDS.status) return { enabled: false };
       if (command === IDS.history) return [];
@@ -998,6 +998,7 @@ describe('project version workbench', () => {
         };
       if (command === IDS.targetOptions)
         return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.saveImportDecisions) return { sessionRevision: '2' };
       if (command === IDS.importPlan) {
         const index = planNumber++;
         return {
@@ -1155,6 +1156,7 @@ describe('project version workbench', () => {
         };
       if (command === IDS.targetOptions)
         return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.saveImportDecisions) return { sessionRevision: '2' };
       if (command === IDS.importPlan) {
         const skipped = (payload as { skippedObjectKeys: unknown[] }).skippedObjectKeys;
         return {
@@ -1255,6 +1257,7 @@ describe('project version workbench', () => {
           };
         if (command === IDS.targetOptions)
           return { projectRevision: '7', generation: '3', resources: [] };
+        if (command === IDS.saveImportDecisions) return { sessionRevision: '2' };
         if (command === IDS.importPlan) {
           const keys = (payload as { confirmedUpdateKeys: unknown[] }).confirmedUpdateKeys;
           const needsConfirmation = hasConflicts && keys.length !== pendingKeys.length;
@@ -1352,7 +1355,9 @@ describe('project version workbench', () => {
       const table = within(dialog).getByRole('table');
       expect(within(table).getAllByRole('row')).toHaveLength(9);
       expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
-      fireEvent.mouseDown(within(dialog).getByRole('combobox').closest('.ant-select')!);
+      fireEvent.mouseDown(
+        within(dialog).getByRole('combobox', { name: 'Page Size' }).closest('.ant-select')!,
+      );
       fireEvent.click(await screen.findByText(/^100\s/));
       await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(19));
       expect(execute.mock.calls.filter(([command]) => command === IDS.importPlan)).toHaveLength(
@@ -1460,6 +1465,7 @@ describe('project version workbench', () => {
         };
       if (command === IDS.targetOptions)
         return { projectRevision: '7', generation: '3', resources: [] };
+      if (command === IDS.saveImportDecisions) return { sessionRevision: '2' };
       if (command === IDS.importPlan) return plan;
       if (command === IDS.import) {
         imported = true;

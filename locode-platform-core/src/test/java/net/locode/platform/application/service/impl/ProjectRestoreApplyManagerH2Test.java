@@ -535,11 +535,12 @@ class ProjectRestoreApplyManagerH2Test {
             PageDefine published = new PageDefine(); published.setPageId("original-page"); published.setApplicationId("B");
             published.setPageName("Actual published baseline"); published.setTopUnit(null); published.setModuleId(null);
             published.setPageDefinition(JSONObject.of("formal", true, "nullable", null)); env.pages.saveNewObject(published);
-            JSONObject formalBefore = ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page"));
             ProjectSnapshotRequest request = new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,
                     ProjectSnapshotRequest.SelectionMode.ALL, List.of(), List.of());
             try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
                 ProjectArchivePackage source = env.snapshotCollector().capture("B", request, env.user);
+                // Capture initializes provenance; restoring a draft must not alter the formal row afterwards.
+                JSONObject formalBefore = ProjectImportNativeKeys.entity(env.pages.getObjectById("original-page"));
                 TypedKey key = key("page", "pageId", "original-page");
                 var strict = env.targets.loadNativeTargets(env.application(), List.of(key)).get(key);
                 Assertions.assertEquals(2, strict.definitions().size()); Assertions.assertFalse(strict.authorized());
@@ -911,7 +912,7 @@ class ProjectRestoreApplyManagerH2Test {
 
     @Test
     void apiBusinessProjectionStillRejectsNativeDesignAndSourceIdentityDriftAtApply() {
-        for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='original-api'")) {
+        for (String mutation : List.of("OPT_DESC='Concurrent design edit'", "SOURCE_ID='changed-origin-api'")) {
             Environment env = new Environment(); env.addApiDraft();
             try (var security = Mockito.mockStatic(SecurityMetadata.class)) {
                 ProjectArchivePackage protection = env.snapshotCollector().capture("B", new ProjectSnapshotRequest(ProjectSnapshotRequest.SnapshotType.DRAFT,

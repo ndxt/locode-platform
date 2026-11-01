@@ -45,7 +45,7 @@ import org.springframework.stereotype.Component;
 import java.lang.reflect.Field;
 import java.util.*;
 
-/** 仅平台库读取，不连接业务库，不调用getSnapshot等可能创建/修复文档的接口。事务由capture管理。 */
+/** 仅采集平台库并初始化空来源ID，不连接业务库或创建/修复文档。事务由capture管理。 */
 @Component
 public class ProjectSnapshotDatabaseLoader {
     @Autowired private ApplicationDocumentDao documents;
@@ -132,6 +132,12 @@ public class ProjectSnapshotDatabaseLoader {
 
     LoadedProject load(ApplicationInfo application, ProjectSnapshotRequest.SnapshotType snapshotType) {
         String id = application.getApplicationId();
+        // Provenance is initialized once in storage, before capturing either draft or published rows.
+        pageDrafts.updateSourceId(id);
+        pages.updateSourceId(id);
+        apiDrafts.updateSourceId(id);
+        apis.updateSourceId(id);
+        flows.updateSourceId(id);
         List<SnapshotDefinition> definitions = new ArrayList<>();
         JSONArray diagnostics = new JSONArray();
         JSONObject applicationBody = JSONObject.of("applicationId", id, "topUnit", application.getTopUnit(),
@@ -419,7 +425,28 @@ public class ProjectSnapshotDatabaseLoader {
             }
             diagnostic(diagnostics, "metadata_reference_scope", "INFO", "application", "applicationId", id);
         }
+        initializeCatalogSourceIds(application, definitions);
         return new LoadedProject(application, workspace, definitions, diagnostics);
+    }
+
+    /** Shared catalogs use the same database ordering as import, regardless of discovery order. */
+    private void initializeCatalogSourceIds(ApplicationInfo application, List<SnapshotDefinition> definitions) {
+        Map<String, SnapshotDefinition> missing = new TreeMap<>();
+        for (SnapshotDefinition definition : definitions) if ("catalog".equals(definition.kind()) && definition.body().get("sourceId") == null)
+            missing.put(definition.sourceKey().getString("catalogCode"), definition);
+        if (missing.isEmpty()) return;
+        List<DataCatalog> locked = catalogs.lockCatalogs(new ArrayList<>(missing.keySet()));
+        if (locked.size() != missing.size()) throw objectError("object_unavailable");
+        for (DataCatalog catalog : locked) {
+            if (!Objects.equals(application.getTopUnit(), catalog.getTopUnit())
+                    && !("system".equals(catalog.getTopUnit()) && Set.of("F", "S").contains(StringUtils.defaultString(catalog.getCatalogStyle()))))
+                throw objectError("object_unavailable");
+            if (catalog.getSourceId() == null) {
+                catalogs.initializeSourceId(catalog.getCatalogCode());
+                catalog.setSourceId(catalog.getCatalogCode());
+            }
+            missing.get(catalog.getCatalogCode()).body().put("sourceId", catalog.getSourceId());
+        }
     }
 
     private static List<SnapshotDefinition> discoveryDefinitions(List<SnapshotDefinition> values, ProjectSnapshotRequest.SnapshotType type) {

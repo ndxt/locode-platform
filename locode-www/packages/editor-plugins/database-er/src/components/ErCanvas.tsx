@@ -24,7 +24,9 @@ import {
   assertWorkspaceWritable,
   EDITOR_UNSAVED_TAB_REASON,
   History,
+  isFileSaveConflict,
   registerWorkspaceProtection,
+  sameFileContent,
 } from '@shenbi/editor-core';
 import {
   TableBatchPatchPanel,
@@ -2847,9 +2849,9 @@ export function ERCanvasRenderer({
         return tableDesignPersistPromiseRef.current;
       }
 
-      const sourceDocument = latestDocumentRef.current;
       const lifecycleAtSave = rendererLifecycleRef.current;
       const documentForPersist = getCurrentDesignDocument();
+      const submittedContent = workingDesignContent(documentForPersist);
       const positions = isTableSearchActive
         ? []
         : collectProjectionPositionPersistItems(latestCanvasNodesRef.current);
@@ -2878,7 +2880,10 @@ export function ERCanvasRenderer({
             ...(result?.content ? { tableDesignSource: result.content } : {}),
           };
           if (rendererLifecycleRef.current !== lifecycleAtSave) return;
-          const changedDuringSave = latestDocumentRef.current !== sourceDocument;
+          const changedDuringSave = !sameFileContent(
+            workingDesignContent(getCurrentDesignDocument()),
+            submittedContent,
+          );
           const nextDocument = changedDuringSave
             ? {
                 ...latestDocumentRef.current,
@@ -2904,11 +2909,13 @@ export function ERCanvasRenderer({
           context.document?.markDirty(changedDuringSave);
         })
         .catch((error) => {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? erText('ui.failedToSaveLayout', { value1: error.message })
-              : erText('ui.failedToSaveTheLayout'),
-          );
+          if (!isFileSaveConflict(error)) {
+            feedbackAccess?.notifications?.warning?.(
+              error instanceof Error && error.message
+                ? erText('ui.failedToSaveLayout', { value1: error.message })
+                : erText('ui.failedToSaveTheLayout'),
+            );
+          }
           throw error;
         })
         .finally(() => {
@@ -3148,13 +3155,7 @@ export function ERCanvasRenderer({
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
         if (options?.markDirty ?? true) {
-          if (!isLocodeResourceFile) {
-            context.document?.replaceDocument?.(
-              nextDocument.docId || nextDocument.tableDesignSource
-                ? serializeDesignDocument(nextDocument)
-                : (nextDocument as unknown as Record<string, unknown>),
-            );
-          }
+          context.document?.replaceDocument?.(workingDesignContent(nextDocument));
           latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
@@ -5455,11 +5456,13 @@ export function ERCanvasRenderer({
             setIsViewportPanning(true);
           }
         }}
-        onMoveEnd={(_, nextViewport) => {
+        onMoveEnd={(event, nextViewport) => {
           isCanvasInteractingRef.current = isNodeDraggingRef.current;
           setIsViewportPanning(false);
           setViewportImmediately(nextViewport);
-          if (isTableSearchActive) {
+          // Programmatic viewport callbacks can arrive after a newer host body.
+          // Keep them in the view; save/getWorkingDocument read the live viewport.
+          if (!event || isTableSearchActive) {
             return;
           }
           replaceDocument(

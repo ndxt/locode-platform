@@ -42,6 +42,8 @@ type Context = {
     | undefined;
   /** Reopen a clean editor after rechecking the original operation tracker. */
   reloadWorkspace?: ((beforeReload: () => void | Promise<void>) => Promise<void>) | undefined;
+  /** Refresh existing publication indicators without reloading or changing workspace contents. */
+  onPublicationChanged?: (() => Promise<void>) | undefined;
 };
 
 function record(value: unknown): RecordValue {
@@ -78,6 +80,7 @@ export function createProjectVersionCommandBindings({
   getTrackingScope,
   withProjectReplacement,
   reloadWorkspace,
+  onPublicationChanged,
 }: Context): Record<string, (payload?: unknown) => Promise<unknown>> {
   const encodedId = encodeURIComponent(applicationId);
   const git = `/app/git/${encodedId}`,
@@ -444,25 +447,48 @@ export function createProjectVersionCommandBindings({
     }
     return send();
   };
-  const targetOptions = async () => {
-    const [snapshotValue, modules, services, catalogs, rules, formulas] = await Promise.all([
+  const targetOptions = async (payload?: unknown) => {
+    const input = record(payload);
+    if (input.stage !== 'design' && input.stage !== 'content')
+      throw shellError(() => shellText('messages.invalidVersionRequestFormat'));
+    const kinds = new Set(
+      input.stage === 'design'
+        ? ['service']
+        : ['service', ...(Array.isArray(input.kinds) ? input.kinds : []).map(string)],
+    );
+    const catalogs = [
+      ['module', `/app/module/list/${encodedId}`, 'moduleId', 'moduleName'],
+      ['service', `/app/info/resources/services/${encodedId}`, 'serviceId', 'serviceName'],
+      ['catalog', `/app/info/resources/dictionaries/${encodedId}`, 'catalogCode', 'catalogName'],
+      ['rule', `/app/info/resources/checkRules/${encodedId}`, 'ruleId', 'ruleName'],
+      ['formula', `/app/info/resources/roleFormulas/${encodedId}`, 'formulaCode', 'formulaName'],
+      ['role', `/sys/power/application/${encodedId}/roles`, 'roleCode', 'roleName'],
+    ] as const;
+    const [snapshotValue, candidates] = await Promise.all([
       client.request(`/app/workspace/${encodedId}/snapshot`),
-      client.request(`/app/module/list/${encodedId}`),
-      client.request(`/app/info/resources/services/${encodedId}`, { query: { pageSize: -1 } }),
-      client.request(`/app/info/resources/dictionaries/${encodedId}`, { query: { pageSize: -1 } }),
-      client.request(`/app/info/resources/checkRules/${encodedId}`, { query: { pageSize: -1 } }),
-      client.request(`/app/info/resources/roleFormulas/${encodedId}`, { query: { pageSize: -1 } }),
+      Promise.all(
+        catalogs
+          .filter(([kind]) => kinds.has(kind))
+          .map(async ([kind, path, id, name]) => ({
+            kind,
+            id,
+            name,
+            value: await client.request(path, { query: { pageSize: -1 } }),
+          })),
+      ),
     ]);
     const snapshot = record(snapshotValue);
     const resources: RecordValue[] = [];
-    for (const [kind, value, id, name] of [
-      ['module', modules, 'moduleId', 'moduleName'],
-      ['service', services, 'serviceId', 'serviceName'],
-      ['catalog', catalogs, 'catalogCode', 'catalogName'],
-      ['rule', rules, 'ruleId', 'ruleName'],
-      ['formula', formulas, 'formulaCode', 'formulaName'],
-    ] as const)
-      for (const row of rows(value))
+    for (const { kind, value, id, name } of candidates)
+      for (const row of rows(value)) {
+        // The application role endpoint enforces tenant scope but also serves built-in
+        // roles for authorization management. Import mapping only offers D/current S.
+        if (
+          kind === 'role' &&
+          row.roleType !== 'D' &&
+          !(row.roleType === 'S' && row.applicationId === applicationId)
+        )
+          continue;
         if (string(row[id]))
           resources.push({
             kind,
@@ -470,23 +496,7 @@ export function createProjectVersionCommandBindings({
             name: row[name] ?? row[id],
             ...(kind === 'service' ? { serviceType: string(row.serviceType) } : {}),
           });
-    const tables = await Promise.all(
-      resources
-        .filter((row) => row.kind === 'service' && row.serviceType === 'D')
-        .map(async (service) => {
-          const value = await client.request(
-            `/res/meta/tables/${encodeURIComponent(string(record(service.key).serviceId))}`,
-            { query: { pageSize: -1 } },
-          );
-          return rows(value).map((row) => ({
-            kind: 'table',
-            key: { tableId: string(row.tableId) },
-            serviceId: string(record(service.key).serviceId),
-            name: `${String(service.name)} / ${String(row.tableLabelName ?? row.tableName)}`,
-          }));
-        }),
-    );
-    resources.push(...tables.flat());
+      }
     return {
       generation: revision(snapshot.generation),
       projectRevision: revision(snapshot.projectRevision),
@@ -754,6 +764,28 @@ export function createProjectVersionCommandBindings({
       ),
     [IDS.createImportSession]: (payload) =>
       client.request(`${version}/import-sessions`, { method: 'POST', body: record(payload) }),
+    [IDS.saveImportDecisions]: (payload) => {
+      const { sessionId, ...body } = record(payload);
+      return client.request(
+        `${version}/import-sessions/${encodeURIComponent(string(sessionId))}/decisions`,
+        { method: 'POST', body },
+      );
+    },
+    [IDS.retryImportPublication]: async (payload) => {
+      const { sessionId, expectedSessionRevision } = record(payload);
+      const path = `${version}/import-sessions/${encodeURIComponent(string(sessionId))}/publication-retries`;
+      const body = { expectedSessionRevision: revision(expectedSessionRevision) };
+      try {
+        return await client.request(path, { method: 'POST', body });
+      } finally {
+        try {
+          await onPublicationChanged?.();
+        } catch {
+          // The status view owns refresh errors. Keep the original publication receipt/error;
+          // a failed status read must never turn a committed publication into a retry request.
+        }
+      }
+    },
     [IDS.takeOverImportSession]: (payload) => {
       const { sessionId, expectedSessionRevision, reason } = record(payload);
       return client.request(

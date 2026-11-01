@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VersionImportSkipActions } from '../../../packages/editor-plugins/app-settings/src/VersionImportSkipActions';
 import { VersionImportSessionPanel } from '../../../packages/editor-plugins/app-settings/src/VersionImportSessionPanel';
 import { PROJECT_VERSION_COMMANDS as IDS } from '../../../packages/editor-plugins/app-settings/src/version-commands';
 import * as versionSelection from '../../../packages/editor-plugins/app-settings/src/VersionSelection';
@@ -126,6 +127,22 @@ function host(
     if (command === IDS.importSession) return session;
     if (command === IDS.resumeTracking) return session.operation;
     if (command === IDS.targetOptions) return targets;
+    if (command === 'file.openSchema' || command === 'workbench.openView') return undefined;
+    if (command === IDS.saveImportDecisions) {
+      const contentDecisions = { ...(payload as Record<string, unknown>) };
+      delete contentDecisions.sessionId;
+      delete contentDecisions.expectedSessionRevision;
+      session = {
+        ...session,
+        sessionRevision: String(Number(session.sessionRevision) + 1),
+        contentDecisions,
+      };
+      return {
+        sessionId: session.sessionId,
+        sessionRevision: session.sessionRevision,
+        contentDecisions,
+      };
+    }
     if (command === IDS.importDesignPlan)
       return {
         sessionId: 'session-1',
@@ -169,7 +186,7 @@ function host(
     if (command === IDS.pending) return null;
     throw new Error(command);
   });
-  render(
+  const rendered = render(
     <VersionImportSessionPanel
       invoke={invoke}
       onPlan={onPlan}
@@ -179,7 +196,7 @@ function host(
       onInvalidatePlan={onInvalidatePlan}
     />,
   );
-  return { invoke, onPlan, onOperation, beforeWrite, onInvalidatePlan };
+  return { invoke, onPlan, onOperation, beforeWrite, onInvalidatePlan, rendered };
 }
 async function resume() {
   const select = await screen.findByRole('combobox', { name: '继续已有导入会话' });
@@ -214,6 +231,259 @@ describe('durable module import', () => {
       { sourceServiceId: 'B', targetServiceId: 'X' },
     ],
   };
+
+  it('opens the prepared ER document through standard navigation and retains the import session', async () => {
+    const { invoke } = host({
+      ...baseSession,
+      state: 'WAITING_PUBLICATION',
+      designs: [plannedDesign],
+      designDocuments: [plannedDocument],
+    });
+    await resume();
+    fireEvent.click(await screen.findByRole('button', { name: '打开表结构文件' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('file.openSchema', { fileId: 'new-design-node' }),
+    );
+    expect(screen.getByRole('button', { name: '核验物理表和元数据' })).toBeVisible();
+    expect(
+      invoke.mock.calls.some(
+        ([command]) => command === IDS.importDesign || command.includes('pin'),
+      ),
+    ).toBe(false);
+  });
+
+  it('refreshes database candidates without discarding selections and opens the resource repair page', async () => {
+    const { invoke } = host();
+    await resume();
+    await mapDatabase('来源库A');
+    fireEvent.click(screen.getByRole('button', { name: '刷新目标资源与绑定选项' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenLastCalledWith(IDS.targetOptions, { stage: 'design' }),
+    );
+    expect(
+      screen.getByRole('combobox', { name: '来源库A目标数据库' }).closest('.ant-select'),
+    ).toHaveTextContent('目标库X');
+    fireEvent.click(screen.getByRole('button', { name: '管理关联数据库' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith('workbench.openView', { viewId: 'dictionary.resources' }),
+    );
+  });
+
+  it('shows actionable empty database options and re-reads only the current stage', async () => {
+    const { invoke } = host();
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.targetOptions ? { ...targets, resources: [] } : original(command, payload),
+    );
+    await resume();
+    expect(await screen.findByText(/当前应用没有可选数据库/)).toBeVisible();
+    expect(screen.getByRole('button', { name: '管理关联数据库' })).toBeEnabled();
+    expect(invoke).toHaveBeenCalledWith(IDS.targetOptions, { stage: 'design' });
+  });
+
+  it('restores saved bindings and skipped grants and uses the latest session revision when saving', async () => {
+    const key = { kind: 'role', portableKey: 'source-role' };
+    const confirmedUpdateKeys = [{ kind: 'page', sourceKey: { pageId: 'page-a' } }];
+    const { invoke, onPlan } = host({
+      ...verifiedSession,
+      source: {
+        ...source,
+        objects: [...source.objects, { objectKey: key, sourceKey: { roleCode: 'source-role' } }],
+        dependencies: [],
+      },
+      selection: { mode: 'ALL', nodeIds: [], objectKeys: [] },
+      contentDecisions: {
+        resourceBindings: [{ source: key, target: { roleCode: 'existing-role' } }],
+        skippedObjectKeys: [{ kind: 'role', portableKey: 'grant-1' }],
+        confirmedUpdateKeys,
+      },
+    });
+    await resume();
+    fireEvent.click(screen.getByRole('button', { name: '保存映射与跳过选择' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.saveImportDecisions,
+        expect.objectContaining({
+          expectedSessionRevision: '1',
+          resourceBindings: [{ source: key, target: { roleCode: 'existing-role' } }],
+          skippedObjectKeys: [{ kind: 'role', portableKey: 'grant-1' }],
+          confirmedUpdateKeys,
+        }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '保存映射与跳过选择' })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存映射与跳过选择' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.saveImportDecisions,
+        expect.objectContaining({ expectedSessionRevision: '2' }),
+      ),
+    );
+    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled());
+    fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
+    await waitFor(() => expect(onPlan).toHaveBeenCalled());
+    expect(invoke).toHaveBeenCalledWith(
+      IDS.importPlan,
+      expect.objectContaining({ confirmedUpdateKeys }),
+    );
+    expect(onPlan.mock.calls[0]![0]).toMatchObject({ confirmedUpdateKeys });
+  });
+
+  it('shows publication failures with per-object reasons and retries only through the session command', async () => {
+    const publication = {
+      state: 'PARTIAL',
+      results: [
+        { kind: 'page', targetId: 'published-page', name: '已发布页面', status: 'SUCCEEDED' },
+        {
+          kind: 'api',
+          targetId: 'bad-api',
+          name: '待修正接口',
+          status: 'FAILED',
+          message: '目标接口缺少参数定义',
+        },
+      ],
+    };
+    const initial = { ...verifiedSession, state: 'COMPLETED', publication };
+    const { invoke, beforeWrite } = host(initial);
+    const original = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command, payload) =>
+      command === IDS.retryImportPublication
+        ? {
+            ...initial,
+            publication: {
+              state: 'COMPLETED',
+              results: publication.results.map((row) => ({ ...row, status: 'SUCCEEDED' })),
+            },
+          }
+        : original(command, payload),
+    );
+    await resume();
+    expect(await screen.findByText('目标接口缺少参数定义')).toBeVisible();
+    expect(screen.queryByText('已发布页面')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '重试未发布项（1）' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.retryImportPublication, {
+        sessionId: 'session-1',
+        expectedSessionRevision: '1',
+      }),
+    );
+    expect(beforeWrite).toHaveBeenCalledOnce();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: '重试未发布项（1）' })).not.toBeInTheDocument(),
+    );
+  });
+
+  it('keeps controls busy until concurrent work settles and ignores a late older session revision', async () => {
+    const setup = host(verifiedSession);
+    const { invoke, rendered, ...props } = setup;
+    const original = invoke.getMockImplementation()!;
+    await resume();
+    let releaseSave!: () => void;
+    let releaseRead!: () => void;
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    const readGate = new Promise<void>((resolve) => {
+      releaseRead = resolve;
+    });
+    let lateRead = true;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.saveImportDecisions) await saveGate;
+      if (command === IDS.importSession && lateRead) {
+        await readGate;
+        return verifiedSession;
+      }
+      return original(command, payload);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '保存映射与跳过选择' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(IDS.saveImportDecisions, expect.anything()),
+    );
+    rendered.rerender(
+      <VersionImportSessionPanel
+        {...props}
+        invoke={invoke}
+        operation={{ operationId: 'completed-operation', state: 'SUCCEEDED' }}
+      />,
+    );
+    await waitFor(() =>
+      expect(invoke.mock.calls.filter(([command]) => command === IDS.importSession)).toHaveLength(
+        2,
+      ),
+    );
+    await act(async () => {
+      releaseSave();
+    });
+    expect(screen.getByRole('button', { name: '保存映射与跳过选择' })).toBeDisabled();
+    await act(async () => {
+      lateRead = false;
+      releaseRead();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '保存映射与跳过选择' })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: '保存映射与跳过选择' }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        IDS.saveImportDecisions,
+        expect.objectContaining({ expectedSessionRevision: '2' }),
+      ),
+    );
+  });
+
+  it('disables database mappings while refreshed candidates are loading without losing the selected target', async () => {
+    const { invoke } = host();
+    await resume();
+    await mapDatabase('来源库A');
+    const original = invoke.getMockImplementation()!;
+    let releaseTargets!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      releaseTargets = resolve;
+    });
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.targetOptions) await pending;
+      return original(command, payload);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '刷新目标资源与绑定选项' }));
+    expect(screen.getByRole('combobox', { name: '来源库A目标数据库' })).toBeDisabled();
+    await act(async () => {
+      releaseTargets();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '来源库A目标数据库' })).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole('combobox', { name: '来源库A目标数据库' }).closest('.ant-select'),
+    ).toHaveTextContent('目标库X');
+  });
+
+  it('retains persisted mappings when candidate loading fails and retries without reselecting targets', async () => {
+    const { invoke } = host({ ...baseSession, databaseMappings: verifiedSession.databaseMappings });
+    const original = invoke.getMockImplementation()!;
+    let fail = true;
+    invoke.mockImplementation(async (command, payload) => {
+      if (command === IDS.targetOptions && fail) throw new Error('候选资源读取失败');
+      return original(command, payload);
+    });
+    await resume();
+    expect(await screen.findByText('候选资源读取失败')).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: '刷新目标资源与绑定选项' })).toBeEnabled(),
+    );
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '刷新目标资源与绑定选项' }));
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '来源库A目标数据库' })).toBeEnabled(),
+    );
+    expect(
+      screen.getByRole('combobox', { name: '来源库A目标数据库' }).closest('.ant-select'),
+    ).toHaveTextContent('目标库X');
+    expect(
+      screen.getByRole('combobox', { name: '来源库B目标数据库' }).closest('.ant-select'),
+    ).toHaveTextContent('目标库X');
+  });
 
   it('makes verified mappings read-only and cancels an explicit edit without any server write', async () => {
     const { invoke, onInvalidatePlan } = host(verifiedSession);
@@ -435,6 +705,11 @@ describe('durable module import', () => {
     fireEvent.click(
       await screen.findByRole('checkbox', { name: '跳过角色 source-role 的 41 条授权' }),
     );
+    await waitFor(() => expect(screen.getByRole('button', { name: '预览导入草稿' })).toBeEnabled());
+    expect(invoke).toHaveBeenCalledWith(
+      IDS.saveImportDecisions,
+      expect.objectContaining({ skippedObjectKeys: grants.map((grant) => grant.objectKey) }),
+    );
     fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
     await waitFor(() =>
       expect(invoke).toHaveBeenCalledWith(
@@ -626,9 +901,7 @@ describe('durable module import', () => {
     expect(
       screen.getByText('默认按 ID 映射规则预检；出现冲突或需要指定目标时，再展开手动调整。'),
     ).toBeVisible();
-    expect(
-      screen.queryByRole('button', { name: '刷新目标资源与绑定选项' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '刷新目标资源与绑定选项' })).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: '预览导入草稿' }));
     await waitFor(() => expect(onPlan).toHaveBeenCalled());
     expect(invoke).toHaveBeenCalledWith(
@@ -1215,6 +1488,26 @@ describe('durable module import', () => {
     ]);
   });
 
+  it('commits a complete manual binding on blur and leaves incomplete edits local', () => {
+    const onCommit = vi.fn();
+    const onChange = vi.fn();
+    const token = JSON.stringify(['page', 'page-a']);
+    const props = { source, targets, onCommit, onChange, selection };
+    const rendered = render(
+      <VersionImportBindings {...props} value={{ [token]: { manual: true, target: {} } }} />,
+    );
+    fireEvent.click(screen.getByText('高级：明确绑定原键'));
+    const input = screen.getByRole('textbox');
+    fireEvent.change(input, { target: { value: 'target-page' } });
+    expect(onCommit).not.toHaveBeenCalled();
+    fireEvent.blur(input);
+    expect(onCommit).not.toHaveBeenCalled();
+    const draft = { [token]: { manual: true, target: { pageId: 'target-page' } } };
+    rendered.rerender(<VersionImportBindings {...props} value={draft} />);
+    fireEvent.blur(screen.getByRole('textbox'));
+    expect(onCommit).toHaveBeenCalledWith(draft);
+  });
+
   it('collapses long database references without hiding required counts or target mapping', async () => {
     const onChange = vi.fn();
     const paths = Array.from({ length: 20 }, (_, index) => `$.nodes[${index}].config.databaseId`);
@@ -1275,8 +1568,8 @@ describe('durable module import', () => {
       .closest<HTMLElement>('.ant-collapse-item')!;
     expect(within(skip).getAllByRole('checkbox')).toHaveLength(8);
     fireEvent.click(within(skip).getAllByRole('checkbox')[0]!);
-    const pageSize = within(skip).getByRole('combobox');
-    fireEvent.mouseDown(pageSize.closest('.ant-select')!);
+    const pageSize = skip.querySelector('.ant-pagination-options .ant-select')!;
+    fireEvent.mouseDown(pageSize);
     fireEvent.click(
       await screen.findByText('20 / page', { selector: '.ant-select-item-option-content' }),
     );
@@ -1343,5 +1636,37 @@ describe('durable module import', () => {
     expect(
       missingDatabaseMappings(source, targets, drafts).map((row) => row.nativeKey?.serviceId),
     ).toEqual(['B']);
+  });
+});
+
+describe('import issue batches', () => {
+  it('skips and clears the selected issue group across pages, preserving frozen design omissions', () => {
+    const keys = Array.from({ length: 25 }, (_, index) => ({
+      kind: 'api',
+      portableKey: `api-${index}`,
+    }));
+    const locked = [keys[0]!];
+    const objects = keys.map((objectKey, index) => ({
+      objectKey,
+      sourceKey: { optApiId: `native-${index}` },
+    }));
+    const diagnostics = objects.slice(0, 20).map((object) => ({
+      severity: 'ERROR',
+      code: 'missing_role',
+      message: '角色需要映射',
+      sourceKey: { kind: 'api', sourceKey: object.sourceKey },
+    }));
+    const packageSource = { objects, dependencies: [], nodes: [] };
+    const onChange = vi.fn();
+    const props = { source: packageSource, objects, diagnostics, locked, onChange };
+    const rendered = render(<VersionImportSkipActions {...props} value={locked} />);
+    fireEvent.click(screen.getByRole('button', { name: '跳过此组（19）' }));
+    const selected = onChange.mock.calls[0]![0];
+    expect(selected).toHaveLength(20);
+    expect(selected).toContainEqual(keys[0]);
+    expect(selected).not.toContainEqual(keys[24]);
+    rendered.rerender(<VersionImportSkipActions {...props} value={selected} />);
+    fireEvent.click(screen.getByRole('button', { name: '清除此组选择' }));
+    expect(onChange).toHaveBeenLastCalledWith(locked);
   });
 });

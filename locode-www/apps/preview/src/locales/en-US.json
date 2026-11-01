@@ -455,7 +455,7 @@
   "saveConflictUseServer": "Use server content",
   "saveConflictKeepLocal": "Keep local and overwrite",
   "saveConflictExplanation": "This file has competing updates. Choose which content to use. Unsaved edits are retained; the original content is backed up and revisions are checked again before applying your choice.",
-  "saveConflictRetry": "Local edits are retained. Refresh status and comparison, then choose again.",
+  "saveConflictRetry": "Review the error above, then refresh status and comparison to read the current content before choosing again.",
   "saveConflictCompare": "Compare local and server content",
   "saveConflictReading": "Reading and checking file content…"
 }

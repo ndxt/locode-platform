@@ -132,8 +132,34 @@ class ProjectImportCatalogApplyH2Test {
             JSONObject source = catalog("ordinary-DT", "D", "L", entry("x", "Source", null));
             f.apply(f.plan(source)); Assertions.assertNotNull(f.catalogs.getObjectById("ordinary-DT")); Assertions.assertNull(f.catalogs.getObjectById("tenant-DT"));
             f.env.jdbc.update("update F_DATA_CATALOG set TOP_UNIT='another-tenant' where CATALOG_CODE='ordinary-DT'");
-            JSONObject preview = f.preview(source); Assertions.assertFalse(preview.getBooleanValue("canExecute"));
-            Assertions.assertTrue(preview.getJSONArray("diagnostics").stream().anyMatch(value -> "import.reference.binding_unverified".equals(((JSONObject) value).getString("code"))));
+            FrozenPlan plan = f.plan(source);
+            String allocated = plan.bindings().get(key("ordinary-DT")).target().key().getString("catalogCode");
+            Assertions.assertNotEquals("ordinary-DT", allocated);
+            f.apply(plan);
+            Assertions.assertEquals("another-tenant", f.catalogs.getObjectById("ordinary-DT").getTopUnit());
+            Assertions.assertEquals("ordinary-DT", f.catalogs.getObjectById(allocated).getSourceId());
+            FrozenPlan repeat = f.plan(source);
+            Assertions.assertEquals(allocated, repeat.bindings().get(key("ordinary-DT")).target().key().getString("catalogCode"));
+        }
+    }
+
+    @Test
+    void catalogUsesOriginalSourceIdAcrossRenamedSourceAndTargetCodes() {
+        Fixture f = new Fixture(false);
+        try (var security = Mockito.mockStatic(SecurityMetadata.class); var cache = Mockito.mockStatic(CodeRepositoryCache.class)) {
+            JSONObject source = catalog("source-copy", "D", "L", entry("x", "First", null)); source.put("sourceId", "original-code");
+            f.apply(f.plan(source));
+            Assertions.assertEquals("original-code", f.catalogs.getObjectById("source-copy").getSourceId());
+            source.put("catalogCode", "second-copy"); source.put("dataDictionaries", JSONArray.of(entry("x", "Updated", null)));
+            FrozenPlan repeat = f.plan(source);
+            Assertions.assertEquals("source-copy", repeat.bindings().get(key("second-copy")).target().key().getString("catalogCode"));
+            f.apply(repeat);
+            Assertions.assertEquals(Map.of("x", "Updated"), f.values("source-copy"));
+            Assertions.assertEquals("original-code", f.catalogs.getObjectById("source-copy").getSourceId());
+            Assertions.assertEquals(1, f.env.jdbc.queryForObject("select count(*) from F_DATA_CATALOG", Integer.class));
+            DataCatalog duplicate = f.catalogs.getObjectById("source-copy"); duplicate.setCatalogCode("duplicate");
+            f.catalogs.saveNewObject(duplicate);
+            Assertions.assertThrows(ObjectException.class, () -> f.preview(source));
         }
     }
 
@@ -151,6 +177,9 @@ class ProjectImportCatalogApplyH2Test {
             ProjectImportApplyManagerH2Test.schema(env.jdbc, DataCatalog.class); ProjectImportApplyManagerH2Test.schema(env.jdbc, DataDictionary.class);
             if (ignoreCase) env.jdbc.execute("alter table F_DATA_DICTIONARY alter column DATA_CODE varchar_ignorecase(2000)");
             catalogs.setDataSource(env.applications.getDataSource()); entries.setDataSource(env.applications.getDataSource());
+            ReflectionTestUtils.setField(env.targets, "catalogs", catalogs);
+            var identities = new ProjectImportIdentityResolver(); ReflectionTestUtils.setField(identities, "targets", env.targets);
+            ReflectionTestUtils.setField(planner, "identities", identities);
             ReflectionTestUtils.setField(manager, "dataCatalogDao", catalogs); ReflectionTestUtils.setField(manager, "dataDictionaryDao", entries);
             Object writer = ReflectionTestUtils.getField(env.apply, "drafts"); ReflectionTestUtils.setField(writer, "catalogs", catalogs);
             ReflectionTestUtils.setField(writer, "dictionaries", entries); ReflectionTestUtils.setField(writer, "dictionaryManager", manager);

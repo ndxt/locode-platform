@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
-/** 平台库一致性读→不可变manifest2；无数据库写入、业务库查询或网络Git操作。 */
+/** 平台库一致性采集→不可变manifest2；仅初始化空来源ID，不连接业务库或执行网络Git操作。 */
 @Service("projectSnapshotManager")
 public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     @Autowired private ApplicationInfoDao applicationInfoDao;
@@ -37,9 +37,9 @@ public class ProjectSnapshotManagerImpl implements ProjectSnapshotManager {
     @Autowired private ProjectWriteGateManager writeGate;
 
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
+    @Transactional(isolation = Isolation.REPEATABLE_READ, propagation = Propagation.REQUIRES_NEW)
     public ProjectArchivePackage capture(String applicationId, ProjectSnapshotRequest request, UserInfo user) {
-        ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        ApplicationInfo application = applicationInfoDao.getApplicationForUpdate(applicationId);
         return capture(application, request, user);
     }
 

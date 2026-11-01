@@ -63,13 +63,14 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
         if (operation.getType() != ApplicationVersionOperation.Type.IMPORT) throw invalid("operation_type");
         if (operation.getFrozenInputJson() != null && "IMPORT_DESIGN".equals(operation.getFrozenInputJson().getString("stage")))
             return sessions.getObject().retryDesign(appId, id, user);
-        if (operation.getState() == ApplicationVersionOperation.State.SUCCEEDED) return operations.getOperation(appId, id, user);
+        if (operation.getState() == ApplicationVersionOperation.State.SUCCEEDED) {
+            publishImported(appId, operation, user);
+            return operations.getOperation(appId, id, user);
+        }
         boolean sessionPrepared = operation.getPhase() == ApplicationVersionOperation.Phase.PREPARED && operation.getFrozenInputJson() != null
                 && "IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"));
         if (operation.getState() == ApplicationVersionOperation.State.RUNNING
                 || !sessionPrepared && !Set.of(ApplicationVersionOperation.Phase.ARTIFACT_READY, ApplicationVersionOperation.Phase.DB_APPLIED).contains(operation.getPhase())) throw invalid("review_required");
-        if ("IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage")) && operation.getPhase() != ApplicationVersionOperation.Phase.DB_APPLIED)
-            sessions.getObject().verifyAcceptedContent(appId, id, user);
         // DB_APPLIED已经在同一事务中持久化结果；即使目标后来有改动也只能补齐成功收据。
         ProjectArchivePackage archive = null;
         if (sessionPrepared) {
@@ -94,7 +95,6 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
             if (operation.getPhase() == ApplicationVersionOperation.Phase.ARTIFACT_READY) {
                 // 仅使用持久包，执行不会回采源项目或依赖内存计划仍存在。
                 archive = artifacts.read(operation.getArtifactKey(), operation.getContentDigest());
-                if ("IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) sessions.getObject().verifyAcceptedContent(appId, operation.getOperationId(), user);
                 applyManager.apply(appId, frozen(operation, archive).withOperationId(operation.getOperationId()), user);
                 operation = operations.getInternal(appId, operation.getOperationId(), user);
             }
@@ -114,7 +114,18 @@ public class ProjectImportManagerImpl implements ProjectImportManager {
                 }
             } catch (Exception journalUnavailable) { throw invalid("review_required"); }
         }
+        publishImported(appId, operations.getInternal(appId, operation.getOperationId(), user), user);
         return operations.getOperation(appId, operation.getOperationId(), user);
+    }
+
+    private void publishImported(String appId, ApplicationVersionOperation operation, UserInfo user) {
+        if (operation.getState() != ApplicationVersionOperation.State.SUCCEEDED
+                || operation.getFrozenInputJson() == null || !"IMPORT_CONTENT".equals(operation.getFrozenInputJson().getString("stage"))) return;
+        // Import has committed. Publication failures cannot change its durable success receipt.
+        try { sessions.getObject().publishImported(appId, operation.getOperationId(), user); }
+        catch (RuntimeException failure) {
+            logger.error("Imported drafts await publication: applicationId={}, operationId={}", appId, operation.getOperationId(), failure);
+        }
     }
 
     @Override

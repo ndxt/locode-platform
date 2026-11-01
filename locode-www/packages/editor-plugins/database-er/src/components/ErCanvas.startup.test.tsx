@@ -330,7 +330,7 @@ describe('ER canvas startup feedback', () => {
       ),
     );
     const viewport = { x: 245.794, y: 190.336, zoom: 0.83 };
-    act(() => flowEvents.moveEnd!(undefined, viewport));
+    act(() => flowEvents.moveEnd!(new MouseEvent('mouseup'), viewport));
     const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
     const persisted = echo as ReturnType<typeof serializeDesignDocument>;
     expect(persisted.graph.viewport).toEqual(viewport);
@@ -386,7 +386,7 @@ describe('ER canvas startup feedback', () => {
       expect(useDatabaseErStore.getState().compareResultsByFileId.file).not.toBe(cachedComparison),
     );
     const viewport = { x: 90, y: 239.64577039274926, zoom: 0.68202416918429 };
-    act(() => flowEvents.moveEnd!(undefined, viewport));
+    act(() => flowEvents.moveEnd!(new MouseEvent('mouseup'), viewport));
     const echo = vi.mocked(renderContext.document!.replaceDocument!).mock.calls.at(-1)![0];
     expect(echo).toMatchObject({ graph: { viewport } });
     view.rerender(<ERCanvasRenderer context={{ ...renderContext, content: echo }} />);

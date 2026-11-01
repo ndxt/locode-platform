@@ -132,17 +132,17 @@ class ProjectImportBindingVerifierH2Test {
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void explicitRoleBindingPreservesTheNativeRoleType(boolean currentRead) {
+    void explicitRoleBindingAllowsAuthorizedTenantAndCurrentApplicationRoles(boolean currentRead) {
         jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('tenant-role','D','tenant',null),('project-role','S','tenant','B')");
         List<Binding> bindings = List.of(roleBinding("public", "tenant-role", false), roleBinding("source-tenant-role", "project-role", false));
         Map<TypedKey, BindingProof> proofs = nativeProofs(roleSources().subList(0, 2), bindings, currentRead);
         Assertions.assertTrue(proofs.values().stream().allMatch(BindingProof::authorized));
-        Assertions.assertTrue(proofs.values().stream().noneMatch(BindingProof::compatible), "An authorized role of a different native type is not a valid binding");
+        Assertions.assertTrue(proofs.values().stream().allMatch(BindingProof::compatible), "A bound target keeps its native type; source and target role types need not match");
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
-    void onlyUnboundReservedSystemRolesAndUnboundTenantRolesMayBeBound(boolean currentRead) {
+    void tenantRolesRemainAssignableRegardlessOfApplicationFieldWhileSystemRolesStayRestricted(boolean currentRead) {
         jdbc.update("insert into F_ROLE_INFO(ROLE_CODE,ROLE_TYPE,TOP_UNIT,APPLICATION_ID) values('public','F','system','B'),('anonymous','F','system','C'),('arbitrary-system','F','system',null),('bound-tenant','D','tenant','B'),('bound-other-project','D','tenant','C')");
         List<ProjectImportDefinition> definitions = List.of(roleSource("public", "F"), roleSource("anonymous", "F"),
                 roleSource("source-arbitrary", "F"), roleSource("source-tenant-role", "D"), roleSource("source-other-tenant-role", "D"));
@@ -150,7 +150,8 @@ class ProjectImportBindingVerifierH2Test {
                 roleBinding("source-arbitrary", "arbitrary-system", false), roleBinding("source-tenant-role", "bound-tenant", false),
                 roleBinding("source-other-tenant-role", "bound-other-project", false));
         Map<TypedKey, BindingProof> proofs = nativeProofs(definitions, bindings, currentRead);
-        Assertions.assertTrue(proofs.values().stream().noneMatch(BindingProof::authorized));
+        for (Binding binding : bindings.subList(0, 3)) Assertions.assertFalse(proofs.get(binding.source()).authorized());
+        for (Binding binding : bindings.subList(3, 5)) Assertions.assertTrue(proofs.get(binding.source()).authorized());
     }
 
     private static List<ProjectImportDefinition> roleSources() {

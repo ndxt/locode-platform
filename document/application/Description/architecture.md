@@ -12,7 +12,7 @@
 
 稳定 `projectIdentity` 区分同代码项目的不同实体；projectRevision、generation、gitConfigRevision、workspaceRevision 各自表达不同并发事实，计数通过 HTTP 十进制字符串传输。已接受操作保留原冻结来源和计数，不能换成后来读取的 generation 继续重放；未知结果先核对原 operation。
 
-Git 开发分支记录平台开发态快照，发布分支从数据库发布内容采集，二者不直接合并。全量 Git 保存、发布和恢复使用 FULL；当前文档提交为 PARTIAL。内容交换支持 ALL/FULL 与 SELECTED/PARTIAL，CURRENT 直接读取已保存开发内容，RELEASE 使用固定发布快照。跨应用模块导入落页面/接口草稿、流程 0，表元数据通过设计、正常 DDL 和实际元数据核验建立目标绑定，不自动发布。详见[概念与操作边界](workspace-exchange.md)、[归档格式](archive-format.md)和[操作合同](operation-contract.md)。
+Git 开发分支记录平台开发态快照，发布分支从数据库发布内容采集，二者不直接合并。全量 Git 保存、发布和恢复使用 FULL；当前文档提交为 PARTIAL。内容交换支持 ALL/FULL 与 SELECTED/PARTIAL，CURRENT 直接读取已保存开发内容，RELEASE 使用固定发布快照。跨应用模块导入先落页面/接口草稿、流程 0，提交后逐项自动发布本次新建/更新对象，失败独立报告并继续。表元数据通过设计、正常 DDL 和实际元数据核验建立目标绑定，表结构仍由用户手动发布。详见[概念与操作边界](workspace-exchange.md)、[归档格式](archive-format.md)和[操作合同](operation-contract.md)。
 
 ## 运行与协作
 

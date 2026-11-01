@@ -333,7 +333,9 @@ describe('native single-file reload bridge', () => {
 
   it('uses the production host and core reload command to update a clean tab without force or save', async () => {
     const host = await renderNativeReloadHost();
-    const beforeRevision = host.editor.sessions!.getSession(host.fileId)!.revision;
+    const beforeContent = structuredClone(
+      host.editor.sessions!.getSession(host.fileId)!.workingContent,
+    );
     let content: unknown;
     await act(async () => {
       content = await host.result.current.filesystemService!.reloadFile!(host.fileId);
@@ -346,8 +348,7 @@ describe('native single-file reload bridge', () => {
       fileId: host.fileId,
       content: host.freshBody,
       source: 'external',
-      expectedSessionRevision: beforeRevision,
-      expectedSessionDirty: false,
+      expectedSessionContent: beforeContent,
     });
     expect(host.editor.sessions!.getSession(host.fileId)?.workingContent).toEqual(host.freshBody);
     expect(host.tabManager.getTab(host.fileId)?.isDirty).toBe(false);
@@ -1303,7 +1304,11 @@ describe('useWorkspaceHost', () => {
     );
     expect(execute).toHaveBeenCalledWith(
       'tab.reloadFromVfs',
-      expect.objectContaining({ fileId: 'flow', force: true, expectedSessionDirty: true }),
+      expect.objectContaining({
+        fileId: 'flow',
+        force: true,
+        expectedSessionContent: { text: 'unsaved' },
+      }),
     );
     expect(sessions.getSession('flow')).toMatchObject({
       dirty: false,
@@ -3494,7 +3499,7 @@ describe('useWorkspaceHost', () => {
       expect(execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
         fileId: 'clean-page',
         source: 'external',
-        expectedSessionRevision: 0,
+        expectedSessionContent: createSchema('clean-page'),
       });
       expect(execute).not.toHaveBeenCalledWith(
         'tab.close',

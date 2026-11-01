@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Space, Table } from 'antd';
+import { Alert, Button, Space, Table } from 'antd';
 import { useCurrentLocale } from '@shenbi/i18n';
 import { i18n } from './i18n';
 import { VersionImportDetails } from './VersionImportDetails';
@@ -56,7 +56,15 @@ export function ImportIdentityDetails({ values }: { values: [string, unknown][] 
   );
 }
 
-export function ImportDesignDocuments({ value }: { value: unknown }) {
+export function ImportDesignDocuments({
+  value,
+  onOpen,
+  disabled,
+}: {
+  value: unknown;
+  onOpen?: (fileId: string) => void;
+  disabled?: boolean;
+}) {
   const documents = versionRows(value ?? []);
   if (!documents.length) return null;
   return (
@@ -86,13 +94,22 @@ export function ImportDesignDocuments({ value }: { value: unknown }) {
             width: 180,
             fixed: 'right',
             render: (_, row) => (
-              <span style={wrapping}>
+              <Space orientation="vertical" style={wrapping}>
                 {row.action === 'CREATE'
                   ? text('createDesignFile')
                   : row.action === 'UPDATE'
                     ? text('replaceDesignFile')
                     : versionString(row.action)}
-              </span>
+                {onOpen && Boolean(row.targetNodeId) && (
+                  <Button
+                    size="small"
+                    disabled={Boolean(disabled)}
+                    onClick={() => onOpen(versionString(row.targetNodeId))}
+                  >
+                    {text('openDesignFile')}
+                  </Button>
+                )}
+              </Space>
             ),
           },
         ]}

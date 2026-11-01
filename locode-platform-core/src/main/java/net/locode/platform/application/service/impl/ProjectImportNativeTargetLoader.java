@@ -70,9 +70,10 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
     @Autowired private MetaRelationDao relations;
     @Autowired private OntologyDefineDao ontologies;
     @Autowired private ApplicationResourcesDao resources;
+    @Autowired private DataCatalogDao catalogs;
 
     private static final Map<String, List<String>> FIELDS = Map.ofEntries(
-            Map.entry("module", List.of("moduleId")), Map.entry("page", List.of("pageId")), Map.entry("api", List.of("optApiId")),
+            Map.entry("catalog", List.of("catalogCode")), Map.entry("module", List.of("moduleId")), Map.entry("page", List.of("pageId")), Map.entry("api", List.of("optApiId")),
             Map.entry("flow", List.of("flowCode")), Map.entry("document", List.of("docId")), Map.entry("ontology", List.of("ontologyId")),
             Map.entry("table", List.of("tableId")), Map.entry("relation", List.of("relationId")), Map.entry("role", List.of("roleCode")),
             Map.entry("data-scope", List.of("optScopeCode")), Map.entry("i18n", List.of("applicationId", "msgKey")),
@@ -123,9 +124,9 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             if (!ProjectImportNativeKeys.fits(dao, "sourceId", sourceId)) throw invalid();
             if ("table".equals(source.kind())) continue; // Global/shared table staging is resolved only by proved bindings.
             String table = dao.getPoClass().getAnnotation(jakarta.persistence.Table.class).name();
-            String sql = "select * from " + table + " where APPLICATION_ID=? and SOURCE_ID=?";
-            List<Object> parameters = new ArrayList<>(List.of(application.getApplicationId(), sourceId));
-            if (!"module".equals(source.kind())) { sql += " and TOP_UNIT=?"; parameters.add(application.getTopUnit()); }
+            String sql = "select * from " + table + ("catalog".equals(source.kind()) ? " where TOP_UNIT=? and SOURCE_ID=?" : " where APPLICATION_ID=? and SOURCE_ID=?");
+            List<Object> parameters = new ArrayList<>(List.of("catalog".equals(source.kind()) ? application.getTopUnit() : application.getApplicationId(), sourceId));
+            if (!Set.of("module", "catalog").contains(source.kind())) { sql += " and TOP_UNIT=?"; parameters.add(application.getTopUnit()); }
             String primary = columnName(dao, field);
             for (Object row : ProjectImportNativeKeys.safe(dao.listObjectsBySql(sql + (currentRead ? " order by " + primary + " for update" : ""), parameters.toArray()))) {
                 JSONObject body = ProjectImportNativeKeys.entity(row);
@@ -217,7 +218,8 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
             List<ProjectImportDefinition> current = currentDefinitions(values); boolean deleted = current.stream().anyMatch(value -> Boolean.TRUE.equals(value.body().get("deleted")) || "ontology".equals(key.kind()) && "deprecated".equals(value.body().getString("publishState")));
             String access = "table".equals(key.kind()) || "relation".equals(key.kind()) ? tableAccess(key, values, definitions, serviceAccess) : "W";
             boolean multiple = mode == ProjectImportNativeKeys.ReadMode.DEFAULT && owned && (
-                    "table".equals(key.kind()) && values.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state()))
+                    "role".equals(key.kind()) && !power(key)
+                    || "table".equals(key.kind()) && values.stream().anyMatch(value -> "FORMAL_BASELINE".equals(value.state()))
                     || "module".equals(key.kind()) && current.size() == 1 && "C".equals(current.get(0).body().getString("moduleType"))
                     && modules.requireCommonModuleId(application.getApplicationId()).equals(key.key().getString("moduleId")));
             result.put(key, new NativeTarget(key, owned, fits.contains(key), existing.contains(key), deleted, access,
@@ -310,7 +312,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
 
     private List<BaseDaoImpl<?, ?>> daos(String group) {
         return switch (group) {
-            case "module" -> List.of(modules); case "page" -> List.of(pageDrafts, pages); case "api" -> List.of(apiDrafts, apis); case "flow" -> List.of(flows);
+            case "catalog" -> List.of(catalogs); case "module" -> List.of(modules); case "page" -> List.of(pageDrafts, pages); case "api" -> List.of(apiDrafts, apis); case "flow" -> List.of(flows);
             case "document" -> List.of(documents); case "ontology" -> List.of(ontologies); case "table" -> List.of(tableDrafts, tables); case "relation" -> List.of(relations);
             case "role" -> List.of(roles); case "role-power" -> List.of(powers); case "data-scope" -> List.of(scopes); case "i18n" -> List.of(messages);
             case "flow-role" -> List.of(flowRoles); case "flow-organize" -> List.of(flowOrganizes); case "flow-stage" -> List.of(flowStages); case "flow-variable" -> List.of(flowVariables); default -> throw invalid();
@@ -335,6 +337,7 @@ public class ProjectImportNativeTargetLoader implements ProjectImportMappingTarg
                     && (body.get("topUnit") == null || app.getTopUnit().equals(body.getString("topUnit")));
         if (restoreOwnership && "role".equals(kind) && !power(definition.sourceKey()) && StringUtils.isNotBlank(body.getString("applicationId")))
             return projectRoleOwned(app, definition);
+        if ("catalog".equals(kind)) return app.getTopUnit().equals(body.getString("topUnit"));
         if ("module".equals(kind)) return app.getApplicationId().equals(body.getString("applicationId"));
         if ("role".equals(kind) && !power(definition.sourceKey()))
             return body.toJavaObject(RoleInfo.class).isAssignableToApplication(app.getApplicationId(), app.getTopUnit());

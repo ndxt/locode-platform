@@ -226,8 +226,8 @@ class ProjectImportPlanManagerTest {
             Assertions.assertEquals("NEW", frozen.bindings().get(project).mode()); Assertions.assertNotEquals(project, frozen.bindings().get(project).target());
             Assertions.assertEquals(Decision.CREATE, frozen.actions().stream().filter(value -> project.equals(value.sourceKey())).findFirst().orElseThrow().decision());
             Assertions.assertEquals(frozen.digest(), FrozenPlan.fromFacts(frozen.toFacts(), frozen.archive()).digest());
-            Mockito.verify(mappings).resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.argThat(keys -> !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "public")).projectMappingKey())
-                    && !keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "tenant-role")).projectMappingKey())), Mockito.same(targets));
+            Mockito.verify(mappings).resolveMappings(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.argThat(keys -> keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "public")).projectMappingKey())
+                    && keys.contains(TypedKey.of("role", JSONObject.of("roleCode", "tenant-role")).projectMappingKey())), Mockito.same(targets));
         }
     }
 
