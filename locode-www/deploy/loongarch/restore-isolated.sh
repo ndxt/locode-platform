@@ -46,15 +46,24 @@ for index in "${!sources[@]}"; do
   temporary=$(runuser -u vastbase -- mktemp /home/vastbase/locode-restore.XXXXXX)
   install -o vastbase -g vastbase -m 600 "$backup/$source.dump" "$temporary"
   runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vb_restore --exit-on-error --no-owner --no-privileges --no-password -d "$1" "$2"' bash "$database" "$temporary"
-  sql "$database" "SELECT 'ALTER ' || CASE relkind WHEN 'S' THEN 'SEQUENCE' WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END || ' public.' || quote_ident(relname) || ' OWNER TO $role;' FROM pg_class WHERE relnamespace=(SELECT oid FROM pg_namespace WHERE nspname='public') AND relkind IN ('r','S','v') AND oid>=16384" | runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vsql -v ON_ERROR_STOP=1 -d "$1"' bash "$database"
-  sql "$database" "GRANT USAGE, CREATE ON SCHEMA public TO $role"
+  schemas=(public)
+  if [[ -f "$backup/database-schemas.tsv" ]]; then
+    mapfile -t schemas < <(awk -F '\t' -v database="$source" '$1 == database {print $2}' "$backup/database-schemas.tsv")
+    ((${#schemas[@]})) || { echo 'Missing schema inventory' >&2; exit 2; }
+  fi
+  for schema in "${schemas[@]}"; do
+    [[ "$schema" =~ ^[a-z][a-z0-9_]{0,62}$ ]] || exit 2
+    sql "$database" "ALTER SCHEMA $schema OWNER TO $role; GRANT USAGE, CREATE ON SCHEMA $schema TO $role"
+    sql "$database" "SELECT 'ALTER ' || CASE relkind WHEN 'S' THEN 'SEQUENCE' WHEN 'v' THEN 'VIEW' ELSE 'TABLE' END || ' ' || quote_ident('$schema') || '.' || quote_ident(relname) || ' OWNER TO $role;' FROM pg_class WHERE relnamespace=(SELECT oid FROM pg_namespace WHERE nspname='$schema') AND relkind IN ('r','S','v') AND oid>=16384" | runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vsql -v ON_ERROR_STOP=1 -d "$1"' bash "$database"
+    sql "$database" "SELECT 'ALTER ' || CASE WHEN prokind='p' THEN 'PROCEDURE' ELSE 'FUNCTION' END || ' ' || quote_ident('$schema') || '.' || quote_ident(proname) || '(' || pg_get_function_identity_arguments(oid) || ') OWNER TO $role;' FROM pg_proc WHERE pronamespace=(SELECT oid FROM pg_namespace WHERE nspname='$schema') AND NOT proisagg AND oid>=16384 AND NOT EXISTS(SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=pg_proc.oid AND d.deptype='e')" | runuser -u vastbase -- bash -c 'source /home/vastbase/.Vastbase; exec vsql -v ON_ERROR_STOP=1 -d "$1"' bash "$database"
+  done
   rm -f -- "$temporary"
   printf '%s\t%s\t%s\n' "$source" "$database" "$role" >> "$target/database-map.tsv"
 done
 # Only loopback resources naming a backed-up database are redirected; cloud URLs are untouched.
 for index in "${!sources[@]}"; do
   source=${sources[$index]}; database=${targets[$index]}
-  sql "$platform" "UPDATE f_data_service SET service_url='jdbc:postgresql://127.0.0.1:5432/$database' WHERE service_url='jdbc:postgresql://127.0.0.1:5432/$source'"
+  sql "$platform" "UPDATE f_data_service SET service_url='jdbc:postgresql://127.0.0.1:5432/$database' || CASE WHEN position('?' in service_url)>0 THEN substring(service_url from position('?' in service_url)) ELSE '' END WHERE service_url ~ '^jdbc:postgresql://(127[.]0[.]0[.]1|localhost|192[.]168[.]137[.]12):5432/$source([?].*)?$'"
 done
 release=$(basename "$(cat "$backup/release.txt")")
 ln -sfn "$target/releases/$release" "$target/current"
