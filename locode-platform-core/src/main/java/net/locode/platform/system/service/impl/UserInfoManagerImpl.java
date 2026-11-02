@@ -167,6 +167,12 @@ public class UserInfoManagerImpl implements UserInfoManager {
     }
 
     @Override
+    public void updateUserInfo(UserInfo userInfo, Collection<String> fields) {
+        userInfoDao.updateUserInfo(userInfo, fields);
+        evictUserInfoByUser(userInfo.getUserCode());
+    }
+
+    @Override
     public void changeLoginName(String userCode, String loginName) {
         if(StringUtils.isBlank(loginName) || userInfoDao.isExistsLoginName(userCode, loginName)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,

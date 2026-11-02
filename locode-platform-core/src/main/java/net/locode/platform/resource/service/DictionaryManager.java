@@ -9,6 +9,22 @@ import java.util.Map;
 
 public interface DictionaryManager {
 
+    /** Create directory metadata only; nested entries are not written. */
+    DataCatalog createDataCatalog(DataCatalog catalog);
+
+    /** Update only explicitly supplied metadata fields, including explicit nulls. */
+    DataCatalog updateDataCatalog(DataCatalog catalog, String[] fields);
+
+    /** Delete a directory and its entries; the count refers to the directory itself. */
+    int deleteDataCatalog(String topUnit, String catalogCode);
+
+    DataDictionary createDataDictionary(String topUnit, DataDictionary dictionary);
+
+    DataDictionary updateDataDictionary(String topUnit, DataDictionary dictionary, String[] fields);
+
+    /** Delete only the named entry; the directory and sibling entries remain. */
+    int deleteDataDictionary(String topUnit, String catalogCode, String dataCode);
+
     /** Incremental import: upsert only the supplied item; never delete omitted siblings. */
     void upsertDataDictionary(DataDictionary dictionary);
 
@@ -67,9 +83,8 @@ public interface DictionaryManager {
     List<DataCatalog> appendRelativeAppInfo(List<DataCatalog> listObjects);
 
     /**
-     * 删除数据字典项
-     * @param dictionaryCode 数据字典项代码
-     * @return 数据字典项
+     * 删除整个字典目录及其全部条目
+     * @param dictionaryCode 字典目录代码
      */
     void deleteDataDictionary(String dictionaryCode);
 }

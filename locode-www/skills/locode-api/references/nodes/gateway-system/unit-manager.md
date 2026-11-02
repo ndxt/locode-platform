@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=create | update | delete; setter=enum - 操作类型：create(创建机构) | update(更新机构) | delete(删除机构)
-- `unitInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template -  创建机构时必须包含： - unitInfo: 机构基本信息（unitName, parentUnit, unitType等）  更新机构时必须包含： - unitInfo.unitCode: 机构代码  unitInfo中其他要更新的字段  删除机构时必须包含： - unitInfo.unitCode: 机构代码
+- `unitInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template -  创建机构时必须包含： - unitInfo: 机构基本信息（unitName, parentUnit, unitType等）  更新机构时必须包含： - unitInfo.unitCode: 机构代码  unitInfo中其他要更新的字段；明确改变 parentUnit 时同步维护自身及后代路径，parentUnit=null 调整为顶层，省略时保持层级  删除机构时必须包含： - unitInfo.unitCode: 机构代码
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

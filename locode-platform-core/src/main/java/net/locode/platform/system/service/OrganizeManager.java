@@ -18,6 +18,9 @@ public interface OrganizeManager {
 
     void updateUnit(UnitInfo unitInfo);
 
+    /** 区分未提供上级机构与显式传 null 调整为顶层。 */
+    void updateUnit(UnitInfo unitInfo, boolean parentUnitProvided);
+
     void deleteUnit(String unitCode);
 
     UnitInfo getUnitByCode(String unitCode);

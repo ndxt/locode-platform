@@ -235,6 +235,7 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
       buildGatewayNodeAsset(gatewayContractByKind['user-role-q']!, 'system'),
       buildGatewayNodeAsset(gatewayContractByKind['user-unit-q']!, 'system'),
       buildGatewayNodeAsset(gatewayContractByKind['dictionary']!, 'system'),
+      buildGatewayNodeAsset(gatewayContractByKind['dict-manager']!, 'system'),
       buildGatewayNodeAsset(gatewayContractByKind['notice']!, 'system'),
       buildGatewayNodeAsset(gatewayContractByKind['log-write']!, 'system'),
       buildGatewayNodeAsset(gatewayContractByKind['log-query']!, 'system'),

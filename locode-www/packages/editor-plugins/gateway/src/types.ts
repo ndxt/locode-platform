@@ -123,6 +123,7 @@ export type GatewayNodeKind =
   | 'user-role-q'
   | 'user-unit-q'
   | 'dictionary'
+  | 'dict-manager'
   | 'notice'
   | 'log-write'
   | 'log-query'

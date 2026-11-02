@@ -52,6 +52,7 @@ public class UnitManagerOperation implements BizOperation {
      * 更新机构时必须包含：
      * - unitInfo.unitCode: 机构代码
      * - unitInfo中其他要更新的字段
+     * - 明确提供 parentUnit 时同步维护当前机构及后代路径；显式 null 表示调整为顶层
      * 删除机构时必须包含：
      * - unitInfo.unitCode: 机构代码
      *
@@ -90,7 +91,7 @@ public class UnitManagerOperation implements BizOperation {
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));
                 }
-                organizeManager.updateUnit(unitInfo);
+                organizeManager.updateUnit(unitInfo, unitInfoJson.containsKey("parentUnit"));
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(unitInfo));
                 //logger.debug("Unit updated successfully: {}", unitInfo.getUnitCode());
                 yield BizOptUtil.createResponseSuccessData(1);

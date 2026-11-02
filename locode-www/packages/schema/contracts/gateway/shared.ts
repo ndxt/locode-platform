@@ -124,6 +124,7 @@ export type GatewayComponentType =
   | 'Gateway.UserRoleQ'
   | 'Gateway.UserUnitQ'
   | 'Gateway.Dictionary'
+  | 'Gateway.DictManager'
   | 'Gateway.Notice'
   | 'Gateway.LogWrite'
   | 'Gateway.LogQuery'

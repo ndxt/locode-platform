@@ -552,6 +552,12 @@
     "path": "displayNameKey"
   },
   {
+    "id": "gateway/Gateway.DictManager",
+    "kind": "dict-manager",
+    "text": "DictManager",
+    "path": "displayNameKey"
+  },
+  {
     "id": "gateway/Gateway.Notice",
     "kind": "notice",
     "text": "通知",

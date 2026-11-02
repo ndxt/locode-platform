@@ -22,6 +22,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
+import java.util.List;
+
 
 /**
  * type: userManager
@@ -59,6 +62,7 @@ public class UserManagerOperation implements BizOperation {
      * 更新用户时必须包含：
      * - userInfo.userCode: 用户代码
      * - userInfo中其他要更新的字段（注意：userPin 会被剥离，密码变更只能走 resetPassword/changePassword）
+     * - 只保存明确提供的非 null 持久化字段，省略 userOrder 不写入 getter 的默认排序值
      * 删除用户时必须包含：
      * - userInfo.userCode: 用户代码
      * - force: 是否物理删除
@@ -128,7 +132,16 @@ public class UserManagerOperation implements BizOperation {
                             messageSource.getMessage("error.701.field_is_blank", new String[]{"userCode"}, dataOptContext.getLocale()));
                 }
                 userInfo.setLastUpdator(dataOptContext.getCurrentUserCode());
-                userInfoManager.updateUserInfo(userInfo);
+                List<String> fields = new ArrayList<>();
+                userInfoJson.forEach((field, value) -> {
+                    if (value != null && !"userCode".equals(field) && !"lastUpdator".equals(field)) {
+                        fields.add(field);
+                    }
+                });
+                if (userInfo.getLastUpdator() != null) {
+                    fields.add("lastUpdator");
+                }
+                userInfoManager.updateUserInfo(userInfo, fields);
                 bizModel.putDataSet(bizOptNode.getId(), JSON.toJSON(userInfo));
                 yield BizOptUtil.createResponseSuccessData(1);
             }

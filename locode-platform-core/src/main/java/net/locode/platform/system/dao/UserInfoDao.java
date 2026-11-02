@@ -4,6 +4,8 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.database.orm.JpaMetadata;
+import com.centit.support.database.orm.OrmUtils;
 import com.centit.support.database.utils.PageDesc;
 import com.centit.support.security.SecurityOptUtils;
 import net.locode.platform.system.po.UserInfo;
@@ -12,6 +14,7 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
@@ -44,6 +47,16 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     @Transactional
     public void updateUserInfo(UserInfo userInfo) {
         super.updateObject(userInfo);
+    }
+
+    @Transactional
+    public void updateUserInfo(UserInfo userInfo, Collection<String> fields) {
+        if (fields == null || fields.isEmpty()) { return; }
+        var metadata = JpaMetadata.fetchTableMapInfo(UserInfo.class);
+        Map<String, Object> values = OrmUtils.fetchObjectDatabaseField(userInfo, metadata);
+        List<String> updates = fields.stream().filter(values::containsKey)
+                .filter(field -> !metadata.findFieldByName(field).isPrimaryKey()).toList();
+        if (!updates.isEmpty()) { super.updateObject(updates, userInfo); }
     }
 
     @Transactional

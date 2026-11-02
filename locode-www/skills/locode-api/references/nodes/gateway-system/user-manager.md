@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=create | update | delete | changeStatus | resetPassword | changePassword; setter=enum - 操作类型：create(创建用户) | update(更新用户) | delete(删除用户) | changeStatus(启用/禁用用户) | resetPassword(重置密码) | changePassword(修改密码)
-- `userInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 用户信息JSON：各 optType 均通过此变量传入对应用户字段（userCode、userName、userStatus[T正常/F禁用]、userPin[新密码明文]、oldUserPin[旧密码明文] 等）
+- `userInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 用户信息JSON：各 optType 传入对应字段（userCode、userName、userStatus、userPin、oldUserPin 等）；普通更新只写入明确提供的非 null 属性，省略 userOrder 时保留原排序；密码仍使用专门动作
 - `userUnit`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"optType","value":"create"} - 用户机构关系（unitCode, topUnit等）
 - `force`: boolean; default=false; dependsOn={"field":"optType","value":"delete"} - true | false 删除类型：true 物理删除 | false 逻辑删除，默认false，仅 optType=delete 时有效
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

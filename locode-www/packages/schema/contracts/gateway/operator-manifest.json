@@ -59,13 +59,13 @@
     "gatewayFixtures": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams"
   },
   "counts": {
-    "backendConcrete": 90,
+    "backendConcrete": 91,
     "controlTypes": 7,
-    "backendRuntime": 97,
-    "gatewayContractFiles": 98,
-    "gatewayContractRecords": 98,
-    "gatewayUniqueTypes": 97,
-    "fixtures": 97
+    "backendRuntime": 98,
+    "gatewayContractFiles": 99,
+    "gatewayContractRecords": 99,
+    "gatewayUniqueTypes": 98,
+    "fixtures": 98
   },
   "drift": {
     "backendMissingGateway": [],
@@ -449,6 +449,28 @@
       "fixture": {
         "type": "dictionary",
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/dictionary.json"
+      }
+    },
+    {
+      "type": "dictManager",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "dictManagerContract",
+          "type": "dictManager",
+          "nodeType": "dict-manager",
+          "componentType": "Gateway.DictManager",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/dict-manager.ts"
+        }
+      ],
+      "fixture": {
+        "type": "dictManager",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/dictManager.json"
       }
     },
     {

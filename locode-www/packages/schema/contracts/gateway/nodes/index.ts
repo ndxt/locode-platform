@@ -1,4 +1,5 @@
 import { type ContractProps, defineContractProps } from '../../../types/contract';
+import { dictManagerContract, dictManagerProps } from './dict-manager';
 import type { GatewayComponentType, GatewayNodeContract } from '../shared';
 import { startContract, startProps } from './start';
 import { endContract, endProps } from './end';
@@ -291,6 +292,7 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   userRoleQContract,
   userUnitQContract,
   dictionaryContract,
+  dictManagerContract,
   noticeContract,
   logWriteContract,
   logQueryContract,
@@ -392,6 +394,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.UserRoleQ': userRoleQProps,
   'Gateway.UserUnitQ': userUnitQProps,
   'Gateway.Dictionary': dictionaryProps,
+  'Gateway.DictManager': dictManagerProps,
   'Gateway.Notice': noticeProps,
   'Gateway.LogWrite': logWriteProps,
   'Gateway.LogQuery': logQueryProps,

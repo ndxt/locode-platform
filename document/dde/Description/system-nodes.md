@@ -3,7 +3,7 @@
 所属领域：dde。更新日期：2026-10-14；当前Java/Gateway合同为真源。保留调用表和阅读示例，原运行实现叙述由源码替代；算子全集不由旧章节数量限定。
 
 
-系统功能节点提供平台内置的业务能力,包括数据字典、通知、日志、序列号、会话管理、工作日历、组织架构和用户管理等。所有节点实现均位于 `bizopt/system/` 目录下,对应的节点类型(nodeType)分别为: dictionary、notice、logWrite、logQuery、serialNumber、sessionData、workCalendar、unitFilter、userFilter、userManager、unitManager、userRoleM、userUnitM、userRoleQ、userUnitQ。
+系统功能节点提供平台内置的业务能力,包括数据字典、通知、日志、序列号、会话管理、工作日历、组织架构和用户管理等。所有节点实现均位于 `bizopt/system/` 目录下,对应的节点类型(nodeType)分别为: dictionary、dictManager、notice、logWrite、logQuery、serialNumber、sessionData、workCalendar、unitFilter、userFilter、userManager、unitManager、userRoleM、userUnitM、userRoleQ、userUnitQ。
 
 ---
 
@@ -335,11 +335,13 @@ userFilter 节点用于根据条件查询和过滤用户列表,支持属性过�
 
 userManager 节点用于用户的创建、更新和删除操作。创建用户时需提供用户基本信息和机构关系,更新时需指定 userCode,删除时支持物理删除和逻辑删除。
 
+`update` 只保存 `userInfo` 中明确提供的非 null 字段及原有更新人等字段，避免实体 getter 的默认值参与未提交字段的写入。例如只修改姓名不会把原有排序号改为默认的 1000；明确提供 `userOrder` 才会修改排序。null 仍沿用原有跳过语义，不表示清空。
+
 ### 调用参数
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
 |------|------|------|--------|------|
-| `optType` | string | 是 | -- | 操作类型: `create` / `update` / `delete` |
+| `optType` | string | 是 | -- | 操作类型: `create` / `update` / `delete` / `changeStatus` / `resetPassword` / `changePassword` |
 | `force` | boolean | 否 | false | 删除类型:true 物理删除 / false 逻辑删除,仅 optType=delete 时有效 |
 | `userInfo` | variable | 是 | -- | 用户基本信息数据 |
 | `userUnit` | variable | 条件 | -- | 用户机构关系数据,创建用户时必填 |
@@ -391,6 +393,8 @@ userManager 节点用于用户的创建、更新和删除操作。创建用户�
 
 unitManager 节点用于机构的创建、更新和删除操作。
 
+`update` 明确修改 `unitInfo.parentUnit` 时，同事务更新当前机构的父编码、路径和所有后代路径，不新增 move 动作。未提供 `parentUnit` 时保持原层级；明确传 null 表示调整为顶层。新父机构必须存在且属于同一租户，不能是自身或后代。普通名称、说明等更新仍沿用现有行为。
+
 ### 调用参数
 
 | 参数 | 类型 | 必填 | 默认值 | 说明 |
@@ -421,6 +425,8 @@ unitManager 节点用于机构的创建、更新和删除操作。
 ### 功能说明
 
 userRoleM 节点用于管理用户与角色的关联关系,支持创建和删除用户角色关系。
+
+`create` 继续使用保存关系的语义：已有同一 `userCode + roleCode` 时可更新备注，但保留原创建者、创建时间。`delete` 对不存在的关系直接返回，不因重复撤销而抛出空指针异常。节点仍只有 create/delete，不增加角色定义维护或新的返回包装。
 
 ### 调用参数
 
@@ -529,6 +535,75 @@ userUnitQ 节点用于查询用户的机构关系或机构下的用户列表。�
   "callParams": {
     "queryType": "userUnit",
     "userCode": "U001"
+  }
+}
+```
+
+---
+
+## 4.9.16 dictManager -- 数据字典维护节点
+
+### 功能说明
+
+`dictManager` 维护字典条目或目录。Gateway kind 为 `dict-manager`，操作对象 `optObject` 默认 `item`；选择 `catalog` 时维护目录。原 `dictionary` 节点仍只负责查询。
+
+接口是否允许用户操作目录由开发人员在 API 中配置，不增加开发者专属开关、审批或另一套权限角色。
+
+### 调用参数
+
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+| --- | --- | --- | --- | --- |
+| `optObject` | string | 否 | item | `item` 字典条目，`catalog` 字典目录 |
+| `optType` | string | 是 | -- | `create` / `update` / `delete` |
+| `catalogCode` | string | 条件 | -- | item 操作及 catalog 的 update/delete 必填；catalog/create 可指定或由平台生成 |
+| `dataCode` | string | 条件 | -- | item 操作必填；catalog 不使用 |
+| `data` | object | 条件 | -- | create/update 的属性对象；delete 不需要 |
+
+`catalogCode`、`dataCode` 在顶层确定目标，`data` 中只提供需要写入的属性。新组件 update 未提供字段时保持原值，显式 null 可清空可空字段，例如 `parentCode=null` 调整为树根。create 不覆盖已有条目，update 不隐式创建。
+
+item/update 可提供 `parentCode`、`extraCode`、`dataStatus`、`dataValue`、`dataStyle`、`dataDesc`、`dataOrder`；catalog/update 可提供 `catalogName`、`catalogType`、`catalogDesc`、`fieldDesc`、`needCache`、`optType`。租户和更新信息由执行上下文及 Manager 填写，主键不能通过 data 修改。
+
+### 六种操作
+
+| optObject | optType | 行为及返回 |
+| --- | --- | --- |
+| item | create | 在指定目录新增单条，返回实际条目对象 |
+| item | update | 修改指定条目的已提供属性，返回实际条目对象；兄弟条目保持 |
+| item | delete | 只删除指定条目，返回删除数量 0 或 1 |
+| catalog | create | 新增目录属性，返回含实际 catalogCode 的目录对象 |
+| catalog | update | 只修改目录属性，返回实际目录对象，不替换条目集合 |
+| catalog | delete | 沿用已有规则同事务删除目录和全部条目，成功返回 1，数量按目录计，不包含条目数量 |
+
+目录维护不处理嵌套 `dataDictionaries`，不自动关联应用资源。条目维护使用单条增量写入，不使用会删除遗漏条目的整目录合并。当前租户来自运行上下文，沿用现有字典维护规则。
+
+### 示例
+
+默认操作 item，新增一个条目。以下为后端节点格式：
+
+```json
+{
+  "id": "create_dictionary_item",
+  "type": "dictManager",
+  "callParams": {
+    "optType": "create",
+    "catalogCode": "app-status",
+    "dataCode": "OPEN",
+    "data": { "dataValue": "启用", "dataStatus": "T" }
+  }
+}
+```
+
+显式维护目录：
+
+```json
+{
+  "id": "update_dictionary_catalog",
+  "type": "dictManager",
+  "callParams": {
+    "optObject": "catalog",
+    "optType": "update",
+    "catalogCode": "app-status",
+    "data": { "catalogName": "状态" }
   }
 }
 ```

@@ -20,6 +20,9 @@ public interface UserInfoManager {
 
     void updateUserInfo(UserInfo userInfo);
 
+    /** 仅更新调用方实际提交的字段，不采用实体 getter 的缺省值补齐其他字段。 */
+    void updateUserInfo(UserInfo userInfo, Collection<String> fields);
+
     void changeLoginName(String userCode, String loginName);
 
     void changePhoneNumber(String userCode, String phoneNumber);

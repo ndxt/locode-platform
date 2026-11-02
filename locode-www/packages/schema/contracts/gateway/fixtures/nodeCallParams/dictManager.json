@@ -1,0 +1,10 @@
+{
+  "dictManager": "DictManager",
+  "callParams": {
+    "optObject": "item",
+    "optType": "create",
+    "catalogCode": "example-status",
+    "dataCode": "OPEN",
+    "data": { "dataValue": "启用", "dataStatus": "T" }
+  }
+}

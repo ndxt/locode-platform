@@ -47,6 +47,9 @@ public class ASystemOperationRegister {
     protected DictionaryOperation dictionaryOperation;
 
     @Autowired
+    protected DictionaryManagerOperation dictionaryManagerOperation;
+
+    @Autowired
     protected NotificationOperation notificationOperation;
 
     @Autowired
@@ -75,6 +78,7 @@ public class ASystemOperationRegister {
         bizOptFlow.registerOperation("userRoleQ", userRoleQueryOperation);
         bizOptFlow.registerOperation("userUnitQ", userUnitQueryOperation);
         bizOptFlow.registerOperation("dictionary", dictionaryOperation);
+        bizOptFlow.registerOperation("dictManager", dictionaryManagerOperation);
         bizOptFlow.registerOperation("notice", notificationOperation);
         bizOptFlow.registerOperation("logWrite", logWriteOperation);
         bizOptFlow.registerOperation("logQuery", logQueryOperation);
