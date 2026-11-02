@@ -1,0 +1,14 @@
+{
+  "origin": "https://192.168.137.12:8088",
+  "passed": [
+    "approved order",
+    "exact decimal",
+    "published list and pagination",
+    "published AI page",
+    "published React definition",
+    "completed workflow",
+    "native Graal JS",
+    "SQLite roundtrip and assignment",
+    "persistent file"
+  ]
+}

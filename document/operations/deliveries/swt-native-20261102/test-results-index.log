@@ -1,0 +1,67 @@
+attachment-tests.log
+Test Files  2 passed (2)
+Tests  5 passed (5)
+
+bootstrap-final-tests-fixed.log
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.212 s -- in net.locode.installation.BootstrapSqlTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.154 s -- in net.locode.installation.InstallationCredentialsTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+clob-stream-int-tests.log
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.389 s -- in net.locode.platform.dde.engine.bizopt.data.RunSqlOperationClobTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+core-adaptation-tests.log
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.351 s -- in net.locode.platform.application.service.impl.ProjectImportSessionManagerTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.919 s -- in net.locode.platform.application.service.impl.ProjectImportSessionStagesH2Test
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.248 s -- in net.locode.platform.dde.engine.bizopt.data.WriteSqlDecimalH2Test
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.010 s -- in net.locode.platform.dde.engine.bizopt.logic.AssignmentPropertyTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.624 s -- in net.locode.platform.resource.utils.JdbcTableVerificationTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.107 s -- in net.locode.platform.resource.utils.TableDdlDefaultsTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.085 s -- in net.locode.platform.system.service.impl.PersonalSettingManagerImplTest
+[INFO] Tests run: 55, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+large-import-session-tests.log
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.653 s -- in net.locode.platform.application.dao.ApplicationImportSessionListTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.574 s -- in net.locode.platform.application.service.impl.ProjectImportSessionManagerTest
+[INFO] Tests run: 16, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.496 s -- in net.locode.platform.application.service.impl.ProjectImportSessionStagesH2Test
+[INFO] Tests run: 26, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+native-final-publication-tests.log
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.120 s -- in net.locode.platform.resource.service.impl.KeylessTablePublicationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.668 s -- in net.locode.platform.resource.service.impl.MetadataPublishReceiptTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.134 s -- in net.locode.platform.resource.service.impl.NativeMetadataCatalogTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.275 s -- in net.locode.platform.resource.utils.JdbcTableVerificationTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.241 s -- in net.locode.platform.resource.utils.TableDdlDefaultsTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s -- in net.locode.platform.resource.utils.TableStructureStateTest
+[INFO] Tests run: 37, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+resource-schema-cache-tests.log
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.621 s -- in net.locode.platform.resource.service.impl.DataServiceManagerRuntimeRefreshTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+runtime-dictionary-authorization-final-tests.log
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.591 s -- in net.locode.platform.resource.controller.OptionsControllerTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.597 s -- in net.locode.platform.resource.service.impl.OptionQueryManagerImplTest
+[INFO] Tests run: 20, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+runtime-gateway-dual-identity-tests.log
+Test Files  1 passed (1)
+Tests  76 passed (76)
+
+runtime-gateway-reference-scope-tests.log
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.100 s -- in net.locode.platform.application.service.ResourceIdentityManagerTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+tasks-redis-core-tests.log
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.049 s -- in net.locode.platform.agent.integration.AgentRedisSessionConfigurationTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS

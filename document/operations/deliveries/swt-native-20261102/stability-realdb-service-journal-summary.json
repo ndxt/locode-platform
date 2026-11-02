@@ -1,0 +1,19 @@
+{
+  "units": {
+    "locode-backend.service": {
+      "entries": 24638,
+      "messageUTF8Bytes": 3232118,
+      "errorLevelMessages": 7022,
+      "warningLevelMessages": 0,
+      "exceptionMentions": 0,
+      "authorizationGuardErrorMessages": 7022,
+      "unclassifiedErrorMessages": 0
+    }
+  },
+  "messageBodiesExcluded": true,
+  "bytesAreMessageTextNotJournalDiskStorage": true,
+  "started": "2026-11-02T10:21:08.503Z",
+  "ended": "2026-11-02T10:51:09.456Z",
+  "includesReadonlyCrossTenantDenialProbe": true,
+  "hostJournalBoundaryCountsMayDifferFromClientCounters": true
+}

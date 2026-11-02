@@ -1,0 +1,74 @@
+{
+  "at": "2026-11-02T09:33:41.750Z",
+  "applicationId": "swt_native",
+  "topUnit": "swtlab",
+  "caseId": "SP895df430e274666c9fea234cec7930",
+  "flowInstId": "cea7e5d467cb45058d585137f7ea1733",
+  "flowCode": "001692",
+  "flowVersion": 1,
+  "instState": "C",
+  "activeTaskCount": 0,
+  "completedHandlingNodeCodes": [
+    "58436",
+    "58434",
+    "58435",
+    "58437",
+    "58433"
+  ],
+  "forms": [
+    {
+      "nodeCode": "58436",
+      "nodeInstId": "d25c8be1570e4b3899dc532a156ab48b",
+      "submitState": "SUBMITTED",
+      "version": 1,
+      "updator": "Ud6fbfar",
+      "actionCode": "route_58441"
+    },
+    {
+      "nodeCode": "58434",
+      "nodeInstId": "0fa0d66de25544f18e8ff388a8062900",
+      "submitState": "SUBMITTED",
+      "version": 1,
+      "updator": "Ud6fbfar",
+      "actionCode": "route_58439"
+    },
+    {
+      "nodeCode": "58435",
+      "nodeInstId": "e6cf1259fd34429e943ada10487e86f1",
+      "submitState": "SUBMITTED",
+      "version": 1,
+      "updator": "Ua4myke7",
+      "actionCode": "route_58442"
+    },
+    {
+      "nodeCode": "58437",
+      "nodeInstId": "b3a2275e6ef04b6588d10dcb8f9d6edf",
+      "submitState": "SUBMITTED",
+      "version": 1,
+      "updator": "U5hlhj5t",
+      "actionCode": "route_58443"
+    },
+    {
+      "nodeCode": "58433",
+      "nodeInstId": "70e286ac53f4419fb1fca0a338204205",
+      "submitState": "SUBMITTED",
+      "version": 1,
+      "updator": "Ud6fbfar",
+      "actionCode": "route_58438"
+    }
+  ],
+  "attachmentLinks": [
+    {
+      "fileId": "fab4695ff90d412f93afeed320e0a5f7",
+      "djId": "SP895df430e274666c9fea234cec7930"
+    }
+  ],
+  "detailFields": {
+    "djId": "SP895df430e274666c9fea234cec7930",
+    "bizstate": "0"
+  },
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "sourceSchema": "jsswtsp",
+  "syntheticCase": true,
+  "historicalRecordsModified": false
+}

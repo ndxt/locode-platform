@@ -1,0 +1,20 @@
+{
+  "origin": "https://192.168.137.12:18088",
+  "isolated": true,
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "targetDatabase": "locode_restore_swtfinal1102_d3",
+  "passed": 9,
+  "results": [
+    "new database synthetic completed case and five handling records",
+    "completed workflow and no active task",
+    "same completed import session and source digest",
+    "independent resource URLs and preserved currentSchema",
+    "non-public schema physical metadata: 192 tables and 45 views",
+    "published AI page persisted",
+    "synthetic attachment bytes and checksum",
+    "historical detail remains readonly",
+    "restored application web"
+  ],
+  "historicalRecordsModified": false,
+  "credentialsExcluded": true
+}

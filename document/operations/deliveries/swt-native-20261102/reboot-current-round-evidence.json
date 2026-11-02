@@ -1,0 +1,15 @@
+{
+  "beforeBootId": "6364c68f-fb7a-4588-a17a-2ab2d623c90f",
+  "requestAtClientUTC": "2026-11-02T10:19:32.520010+00:00",
+  "previousCheckpoint": "/home/locode/backups/20261102T175812",
+  "isolatedRestorePassed": 9,
+  "allFiveServicesAndVastbaseEnabled": true,
+  "afterBootId": "c9feae8c-a822-49ca-9a05-ce07f5e00ee9",
+  "readyAtClientUTC": "2026-11-02T10:21:07.691678+00:00",
+  "allFiveServicesAndVastbaseActive": true,
+  "backendHeartbeat": true,
+  "agentHealth": true,
+  "tasksHeartbeat": true,
+  "syntheticCaseCompletedAfterReboot": true,
+  "sameImportStateRetained": true
+}

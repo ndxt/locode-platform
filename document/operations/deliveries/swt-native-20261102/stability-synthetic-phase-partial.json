@@ -1,0 +1,12 @@
+{
+  "scope": "Previous synthetic swt_business database only",
+  "completed30Minutes": false,
+  "stoppedBecause": "User selected complete migrated jsswtsp_oracle_mig database; old run is not new-database acceptance",
+  "firstRequest": "2026-11-02T07:55:22.085Z",
+  "lastRequest": "2026-11-02T08:14:38.592Z",
+  "concurrentUsers": 5,
+  "requests": 16326,
+  "unexpectedErrors": 0,
+  "p95Ms": 43.53,
+  "writes": false
+}

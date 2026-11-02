@@ -1,0 +1,27 @@
+{"status":"ok"}LISTEN  0       511               127.0.0.1:13100        0.0.0.0:*
+LISTEN  0       511               127.0.0.1:16379        0.0.0.0:*
+LISTEN  0       511               127.0.0.1:18088        0.0.0.0:*
+{
+  "origin": "https://192.168.137.12:18088",
+  "isolated": true,
+  "passed": 12,
+  "results": [
+    "restored approved order",
+    "restored decimal precision",
+    "restored pagination",
+    "restored AI/React definitions",
+    "restored completed workflow",
+    "restored Graal JS",
+    "restored SQLite",
+    "restored file",
+    "restored same import session and 29 table proofs",
+    "both SWT resources redirected to independent restored databases",
+    "restored business table physical readback",
+    "trusted HTTPS restored web"
+  ]
+}
+active
+active
+active
+active
+active

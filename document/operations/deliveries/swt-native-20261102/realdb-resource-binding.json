@@ -1,0 +1,21 @@
+{
+  "at": "2026-11-02T10:02:40.958365+00:00",
+  "applicationId": "swt_native",
+  "topUnit": "swtlab",
+  "resource": "swt_vastbase_business",
+  "serviceUrl": "jdbc:postgresql://127.0.0.1:5432/jsswtsp_oracle_mig?currentSchema=jsswtsp",
+  "username": "jsswtsp_mig",
+  "metadataSchema": "jsswtsp",
+  "physicalTables": 192,
+  "physicalViews": 45,
+  "syntheticCaseOnlyInNewDatabase": true,
+  "previousSyntheticDatabaseRetained": true,
+  "sourceMigrationSnapshot": {
+    "tables": 192,
+    "rows": 754523,
+    "fields": 2686,
+    "views": 45,
+    "sequences": 104
+  },
+  "snapshotCountsPrecedeSyntheticWrites": true
+}

@@ -1,0 +1,162 @@
+[
+  {
+    "sourceRoleCode": "G-SHENJI",
+    "sourceRoleName": "审计",
+    "targetRoleCode": "Rdwog97xqk",
+    "targetRoleName": "审计",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-SJRY",
+    "sourceRoleName": "市局人员",
+    "targetRoleCode": "R2snedgwnt",
+    "targetRoleName": "市局人员",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-SYSADMIN",
+    "sourceRoleName": "系统管理员",
+    "targetRoleCode": "R7lx4l61sx",
+    "targetRoleName": "系统管理员",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-TZCX",
+    "sourceRoleName": "厅长查询",
+    "targetRoleCode": "R5j75r33p6",
+    "targetRoleName": "厅长查询",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-ZMSYQ",
+    "sourceRoleName": "自贸试验区",
+    "targetRoleCode": "R4oafkxd05",
+    "targetRoleName": "自贸试验区",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-ckry",
+    "sourceRoleName": "窗口人员",
+    "targetRoleCode": "Rswydzk59x",
+    "targetRoleName": "窗口人员",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-czsh",
+    "sourceRoleName": "处长审核",
+    "targetRoleCode": "R7tvia30r5",
+    "targetRoleName": "处长审核",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-fgcz",
+    "sourceRoleName": "分管处长",
+    "targetRoleCode": "Rewvvdk4q5",
+    "targetRoleName": "分管处长",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-spry",
+    "sourceRoleName": "审批人员A",
+    "targetRoleCode": "Rnu7418ixt",
+    "targetRoleName": "审批人员A",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-spryb",
+    "sourceRoleName": "审批人员B",
+    "targetRoleCode": "Rb89k0caju",
+    "targetRoleName": "审批人员B",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-tzsh",
+    "sourceRoleName": "厅长审核",
+    "targetRoleCode": "Re0wu75vf0",
+    "targetRoleName": "厅长审核",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "G-yzfgw",
+    "sourceRoleName": "扬州发改委",
+    "targetRoleCode": "Rq7pdxyqjz",
+    "targetRoleName": "扬州发改委",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "P-16",
+    "sourceRoleName": "超级管理员",
+    "targetRoleCode": "Rckqjx7xiv",
+    "targetRoleName": "超级管理员",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "Rutyhklal7",
+    "sourceRoleName": "业务管理员",
+    "targetRoleCode": "Ree36k8unp",
+    "targetRoleName": "业务管理员",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "anonymous",
+    "sourceRoleName": "匿名角色",
+    "targetRoleCode": "R29lsmzuq7",
+    "targetRoleName": "迁移来源·匿名角色（受限）",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  },
+  {
+    "sourceRoleCode": "public",
+    "sourceRoleName": "公共角色",
+    "targetRoleCode": "Rmdd5t4gmv",
+    "targetRoleName": "迁移来源·公共角色（受限）",
+    "targetRoleType": "S",
+    "targetTopUnit": "swtlab",
+    "targetApplicationId": "swt_native",
+    "membersMigrated": false
+  }
+]

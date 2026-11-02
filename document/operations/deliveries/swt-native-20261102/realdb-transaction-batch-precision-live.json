@@ -1,0 +1,23 @@
+{
+  "database": "jsswtsp_oracle_mig",
+  "temporaryTableOnly": true,
+  "historicalRecordsModified": false,
+  "requestedNumeric": "12345.6700",
+  "observedJdbcValue": "12345.67",
+  "observedJdbcScale": 2,
+  "fixedTrailingZeroFormattingPassed": false,
+  "passed": 11,
+  "checks": [
+    "batch insert",
+    "sorted pagination",
+    "exact decimal value",
+    "Chinese and supplementary Unicode",
+    "timestamp roundtrip",
+    "SQL null",
+    "20-digit numeric precision",
+    "PG empty string remains distinct from null",
+    "constraint failure",
+    "all batch writes rolled back after failure",
+    "connection usable after rollback"
+  ]
+}

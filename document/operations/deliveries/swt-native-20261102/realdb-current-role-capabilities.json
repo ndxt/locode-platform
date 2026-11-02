@@ -1,0 +1,57 @@
+{
+  "at": "2026-11-02T10:30:26.272Z",
+  "roleChecks": [
+    {
+      "user": "swt-admin",
+      "http": 200,
+      "code": 0,
+      "authorizedAPIcount": 0,
+      "canCallDetail": false,
+      "handlingSubmitEntryListed": false,
+      "handlingCommonSaveEntryListed": false
+    },
+    {
+      "user": "swt-window",
+      "http": 200,
+      "code": 0,
+      "authorizedAPIcount": 53,
+      "canCallDetail": true,
+      "handlingSubmitEntryListed": true,
+      "handlingCommonSaveEntryListed": false
+    },
+    {
+      "user": "swt-review-a",
+      "http": 200,
+      "code": 0,
+      "authorizedAPIcount": 53,
+      "canCallDetail": true,
+      "handlingSubmitEntryListed": true,
+      "handlingCommonSaveEntryListed": false
+    },
+    {
+      "user": "swt-review-b",
+      "http": 200,
+      "code": 0,
+      "authorizedAPIcount": 53,
+      "canCallDetail": true,
+      "handlingSubmitEntryListed": true,
+      "handlingCommonSaveEntryListed": false
+    },
+    {
+      "user": "swt-viewer",
+      "http": 200,
+      "code": 0,
+      "authorizedAPIcount": 53,
+      "canCallDetail": true,
+      "handlingSubmitEntryListed": true,
+      "handlingCommonSaveEntryListed": false
+    }
+  ],
+  "authenticatedOtherTenantPowerRead": {
+    "http": 200,
+    "code": 403
+  },
+  "mutations": false,
+  "entryGrantDoesNotAuthorizeHandlingAnyNode": true,
+  "nodeHandlingScope": "Actual assigned window/A/B accounts completed the five-node case. This entry-list probe does not test forged node submissions."
+}

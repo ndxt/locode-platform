@@ -1,0 +1,96 @@
+{
+  "automatedPassed": 212,
+  "javaClasses": {
+    "net.locode.platform.application.service.impl.ProjectImportSessionManagerTest": {
+      "passed": 9,
+      "log": "large-import-session-tests.log"
+    },
+    "net.locode.platform.application.service.impl.ProjectImportSessionStagesH2Test": {
+      "passed": 16,
+      "log": "large-import-session-tests.log"
+    },
+    "net.locode.platform.dde.engine.bizopt.data.WriteSqlDecimalH2Test": {
+      "passed": 2,
+      "log": "core-adaptation-tests.log"
+    },
+    "net.locode.platform.dde.engine.bizopt.logic.AssignmentPropertyTest": {
+      "passed": 3,
+      "log": "core-adaptation-tests.log"
+    },
+    "net.locode.platform.resource.utils.JdbcTableVerificationTest": {
+      "passed": 12,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.resource.utils.TableDdlDefaultsTest": {
+      "passed": 11,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.system.service.impl.PersonalSettingManagerImplTest": {
+      "passed": 3,
+      "log": "core-adaptation-tests.log"
+    },
+    "net.locode.installation.BootstrapSqlTest": {
+      "passed": 4,
+      "log": "bootstrap-final-tests-fixed.log"
+    },
+    "net.locode.installation.InstallationCredentialsTest": {
+      "passed": 3,
+      "log": "bootstrap-final-tests-fixed.log"
+    },
+    "net.locode.platform.resource.service.impl.KeylessTablePublicationTest": {
+      "passed": 2,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.resource.service.impl.MetadataPublishReceiptTest": {
+      "passed": 3,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.resource.service.impl.NativeMetadataCatalogTest": {
+      "passed": 1,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.resource.utils.TableStructureStateTest": {
+      "passed": 8,
+      "log": "native-final-publication-tests.log"
+    },
+    "net.locode.platform.agent.integration.AgentRedisSessionConfigurationTest": {
+      "passed": 2,
+      "log": "tasks-redis-core-tests.log"
+    },
+    "net.locode.platform.application.dao.ApplicationImportSessionListTest": {
+      "passed": 1,
+      "log": "large-import-session-tests.log"
+    },
+    "net.locode.platform.resource.controller.OptionsControllerTest": {
+      "passed": 13,
+      "log": "runtime-dictionary-authorization-final-tests.log"
+    },
+    "net.locode.platform.resource.service.impl.OptionQueryManagerImplTest": {
+      "passed": 7,
+      "log": "runtime-dictionary-authorization-final-tests.log"
+    },
+    "net.locode.platform.dde.engine.bizopt.data.RunSqlOperationClobTest": {
+      "passed": 20,
+      "log": "clob-stream-int-tests.log"
+    },
+    "net.locode.platform.application.service.ResourceIdentityManagerTest": {
+      "passed": 4,
+      "log": "runtime-gateway-reference-scope-tests.log"
+    },
+    "net.locode.platform.resource.service.impl.DataServiceManagerRuntimeRefreshTest": {
+      "passed": 7,
+      "log": "resource-schema-cache-tests.log"
+    }
+  },
+  "attachmentVitestPassed": 5,
+  "rootQualityNotClaimed": true,
+  "applicationAppVitestPassed": 76,
+  "liveTemporaryJdbcAssertions": 4,
+  "scope": "Targeted tests at recorded revisions; not whole-repository checks",
+  "applicationAppVitestLog": "runtime-gateway-dual-identity-tests.log",
+  "externalMigrationPythonPassed": 7,
+  "liveNewBusinessDatabaseAssertions": 11,
+  "fixedTrailingZeroFormattingPassed": false,
+  "restoreFullTableCountsCompared": 192,
+  "unitLogIndex": "test-results-index.log"
+}

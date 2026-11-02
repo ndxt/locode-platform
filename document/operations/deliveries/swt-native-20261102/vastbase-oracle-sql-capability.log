@@ -1,0 +1,28 @@
+ nvl_probe
+-----------
+         1
+(1 行记录)
+
+ dual_probe
+------------
+          1
+(1 行记录)
+
+    sysdate_probe
+---------------------
+ 2026-11-02 13:03:31
+(1 行记录)
+
+ decode_probe
+--------------
+ A
+(1 行记录)
+
+ format_probe
+--------------
+ 2026-11-02
+(1 行记录)
+
+错误:  字段 "rownum" 不存在
+第1行SELECT 1 AS rownum_probe WHERE rownum <= 1;
+                                    ^

@@ -1,0 +1,18 @@
+{
+  "at": "2026-11-02T09:21:47.047Z",
+  "http": 200,
+  "contentType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "bytes": 195858,
+  "sourceDatabase": "jsswtsp_oracle_mig",
+  "realRecordModified": false,
+  "sha256": "027b4449190c51a542b21f6c0c1a2267123136d9a31c65a9b13d384237d192d8",
+  "crossTenantHttp": 401,
+  "independentDatabaseBlobMatch": true,
+  "independentBlobReadOnly": true,
+  "authenticatedNonMember": {
+    "topUnit": "system",
+    "http": 200,
+    "code": 403
+  },
+  "expiredOtherTenantSessionNotCounted": true
+}
