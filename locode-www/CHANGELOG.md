@@ -1,5 +1,135 @@
 # CHANGELOG
 
+## cloud-v0.1.70 - 2026-11-02
+
+- Version: 0.1.70
+- Previous tag: cloud-v0.1.69
+- Source commit: 1317ea391003b212c2e326ae9cb6ca7d0c44473c
+
+### Notes
+
+- 同步最新主线前后台配套：应用多页签、工作区同步与项目导入导出能力
+
+### Changes
+
+- 1317ea391 merge: 同步 origin/master 以开始导入导出测试
+- d6bfe9a04 整理代码
+- 8488d2b88 refactor: remove basic data migration module and DDE component
+- 5f3a88f07 chore(sdd): 纳入 SDD 项目脚手架并忽略临时工作区
+- 8537426d7 fix: unify file save acknowledgements and conflict recovery
+- 242481e4c fix: streamline imports and resolve workspace save conflicts
+- e7100ce95 fix(import): resolve references and preserve workflow identities
+- 373001278 fix: resolve workspace save conflicts and table publication verification
+- f2a59782f fix(application): clarify diagnostics and remove obsolete fixed modules
+- f6a7d4eb2 fix(database-er): allow continuing after partial schema read failures
+- 9077a53af fix: restore missing tables and confirm shared definition removal
+- 10c1aee9c fix: refresh table design snapshots and bound local recovery backups
+- 48943c5cb 提交文件重构文档
+- 09173425c fix(page): resolve draft tenant from owning application
+- 602bc1ed1 refactor(workspace): unify docType and simplify sync recovery
+- e2d098db5 fix(i18n): preserve plugin translations during hot reload
+- a10348bfb fix(editor): compact file resource toolbar
+- aa3c0c108 feat(file): unify uploads and path references with ZIP resource management
+- d895af0ba feat(application): 按实际行为展示导入保留项
+- 9f918b83d fix(application): 简化模块导入预检与批量确认
+- db7ca88e9 filePath优先
+- 7238b4351 docs(application): 记录两次界面导入及目标ID一致性验收
+- d03ecf59f fix(ui): 版本工作台沿用单击预览双击固定
+- afab86c8a docs(application): 分离现行规范与实施评审记录
+- 58250204a refactor(ui): 版本管理入口使用独立工作台页签
+- df64d2193 refactor(ui): 统一版本管理与运行配置侧栏
+- 9fbdfcd66 refactor(application): remove obsolete compile problem storage
+- 317e9769f fix(application): 落实导入阻塞整改与操作恢复
+- f2e8d28c3 docs: 补充 ShenBi 重启记录与 SOP 试点说明
+- 0fe354ac7 fix(application): 调整导入约束并保存阻塞评审检查点
+- 6b761949b fix(session): 将 Redis 会话配置迁移到共享 core
+- fbcd7fe14 Merge remote-tracking branch 'origin/master'
+- 5bf7ef175 feat(application): 重构版本管理、模块导入导出与历史 tag 恢复
+- ed06bc47a 修复节点期限继承逻辑：指定节点无实例时NPE问题，继承时间换算为工作日时间
+- f2585d72e docs(deploy): 记录后台 55 上线与配套验证
+- 2ddf52b61 test(application): 按长文本类型创建工作区文档测试列
+- b4e269831 docs(release): 记录 5.0.0 配套发布与云端实机验收
+- 4e2cc5db0 fix(deploy): 整体同步云端 Skills 并归档废弃指引
+- 548775cb4 feat(files): 文件夹汇总显示未保存与发布同步状态圆点
+- 88e46c720 build(skills): regenerate ontology validator with root dependencies
+- bb87cafda docs(workspace): record SC6FB2 recovery UI verification
+- 7b8c0050e refactor(shenbi): 完成 N01-N04 知识校准与子代理交接
+- 44bb8350f fix(admin): 用户管理支持模糊查询并精简搜索项
+- 442d91534 feat(admin): 用户机构列表增加搜索与重置
+- 0988a6848 fix(admin): 修复机构用户姓名筛选与分页
+- f17fb19a7 fix(publication): 发布完成后保留百分之百进度展示
+- ee9138e6c fix(dde): 修复草稿嵌套循环与断点停止判断
+- e470dafd9 fix(workflow): 稳定画布运行状态并记录服务加载验证
+- daf7f8390 docs(shenbi): 记录必要测试复核和真实遗留问题结论
+- 46572a7d3 test(shenbi): 删除废弃约束断言并迁移必要行为验收
+- 8c5747400 test(workflow): 修正视口尺寸替身并清理无效代码
+- 8f13a685b fix(agent): 补齐终端排队输入状态事件渲染
+- c1f6ce391 fix(shenbi): 共用内部提示识别并修复摘要与历史展示
+- e7ca1add5 docs(shenbi): 收口R10与R11限定验收并记录测试债务
+- d0b39aa09 refactor(workflow): 编辑器与Agent共用审批宏构造
+- fcf603a96 fix(shenbi): 按实际终态恢复当前会话结果
+- cc8091f43 docs(shenbi): reprioritize remaining improvements after acceptance
+- 9876265f2 refactor(shenbi): simplify convergence rules and close goal-based acceptance
+- 9b51bd430 fix(agent-ui): 调整助手模式文案与筛选布局
+- 83b403be3 docs(shenbi): 独立登记集中验收失败与改进顺序
+- ab1be7ea4 docs(shenbi): 更新七项实施收尾与集中验收入口
+- 96bd4df6e refactor(shenbi): 统一最近诊断与累计运行观测
+- 82f7bb04a fix(shenbi): 补齐共享目标关联与累计运行观测
+- 260fba041 docs(shenbi): 分开实施收尾与验收问题整改
+- 982c7fa0f fix(shenbi): 收尾待办示例与接口编排指导
+- 621cd5bdd docs(gateway): 明确 SQL 查询数据集与输出端口边界
+- f44bb547b docs(shenbi): 更新身份简化与原生复验进度
+- 3901a29cc fix(shenbi): 统一工件身份归一及草稿运行合同
+- 8b8056be7 fix(dde): 将空集合筛选参数规范为空 Map
+- 696f839a7 docs(shenbi): 补齐流程节点结果与脚本数据集合同
+- 1cd9f1d6a fix(shenbi): 排除搜索回显假进展并保留真实能力证据
+- 7b44c86bd refactor(shenbi): 删除冗余公开API骨架入口并保留内部编译器
+- ca4a6f037 docs(shenbi): 澄清模块资源字段并记录组织验收结果
+- be68633a1 docs(shenbi): 记录范围权限负例与最终构建检查
+- 5934d4b74 fix(shenbi): 按严格可选类型装配范围适配器
+- ce5ee742c fix(shenbi): 精简骨架合同并提前拒绝越界写入
+- ce37b7556 fix(shenbi): 在端口问题中给出当前合法值
+- 7b3dad62a docs(shenbi): 记录Mini协作验收失败及真实预算
+- 5e3ff9ab4 fix(editor): 同步实际保存正文的预览调用与类型
+- a85efa622 fix(shenbi): 移除模块ID的额外长度与字符集限制
+- 7180b1064 fix(shenbi): 统一保存正文与原子写回执
+- 6affc6d80 docs(workflow): 明确待办同步子模块参数来源
+- f6e55ff97 docs(shenbi): 记录协作复验缺口并澄清报告保存来源
+- 534cbb86c fix(workflow): 对齐子模块执行输入并澄清增量同步
+- d6fa86ee9 fix(shenbi): 保留调试工具结果并过滤逐字事件
+- 638eb076e fix(shenbi): 对齐工作流合同并删除冗余发现与核验限制
+- 84a3452eb docs(shenbi): 记录对象合同CRUD复验与编辑误拒修复
+- ba4b31382 fix(shenbi): 支持带完整快照的局部读取编辑
+- 875b134f0 refactor(shenbi): 简化运行约束并统一对象请求正文
+- 953963704 docs(shenbi): 记录正文类型修复与真实协议探针
+- b0dd2dd96 fix(shenbi): 明确运行工具正文的JSON类型
+- 06a7fd7c0 docs(shenbi): 记录二轮验收归因与修复边界
+- c4d76b204 fix(shenbi): 修复业务验收暴露的合同与结果边界
+- b3dac5799 refactor(shenbi): 统一三类子代理并实施首批能力改进
+- 011f93da4 docs(shenbi): 扩展首批七项范围并明确问题工具引擎影响
+- 7c4f25c58 docs(shenbi): 完善三类子代理合同并更新改进优先级
+- 091518f74 docs(shenbi): 比较子代理三类职责与测试中心关系
+- 2e15438c5 docs(shenbi): 补充文件问题读取与子代理影响分析
+- 4667939f1 feat(editor): expose native file problems to AI
+- 78cc80260 fix(workspace): clarify recovery failures and check ontology restore scopes
+- 80e3f858a feat(editor): unify advisory document validation
+- 950ab9e59 fix(database-er): preserve viewport on host content echo
+- 69b685932 feat(database-er): group console problems by table
+- 7a2b65f14 fix(database-er): remove duplicate schema status displays
+- 6178e2bc2 docs(shenbi): 梳理 Agent 架构与能力复核改进方案
+- e38004ed4 docs(resource): close schema state review and defer read optimization
+- 1602287eb fix(database-er): preserve Diff retry feedback across member refreshes
+- 15bfc1873 fix(database-er): expose schema read failures and scoped retry
+- 29fd3c9fa feat(database-er): unify schema states and remove obsolete code
+- 35f5b4af3 fix(workspace): complete safe recovery and preserve original sync requests
+- de5d0bff1 merge: integrate workspace sync recovery with latest master
+- 544bfa8da Simplify workspace recovery and remove synchronization lock cycles
+- e097f0dde Clarify local backups and restore complete React drafts
+- 6bbeb0e10 refactor(workspace): 合并相同恢复阻断提示
+- b4647c140 fix(workspace): 明确区分未下载正文和远端目录缺席
+- a369703f7 fix(workspace): 统一同步恢复入口并保护各类文档本地内容
+
+
 ## cloud-v0.1.69 - 2026-10-27
 
 - Version: 0.1.69
