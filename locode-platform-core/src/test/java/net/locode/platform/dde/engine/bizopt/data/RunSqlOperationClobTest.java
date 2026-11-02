@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.data;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryAndParams;
 import net.locode.platform.dde.model.BizModel;
@@ -69,6 +70,7 @@ public class RunSqlOperationClobTest {
         final List<Long> lengths = new ArrayList<>();
 
         Fixture() throws Exception {
+            Mockito.when(database.getDatabaseUrl()).thenReturn("jdbc:oracle:thin:@localhost:1521:test");
             Mockito.when(connection.prepareStatement(Mockito.anyString())).thenReturn(statement);
             Mockito.when(statement.executeUpdate()).thenReturn(1);
             Mockito.doAnswer(call -> {
@@ -87,6 +89,53 @@ public class RunSqlOperationClobTest {
                 return (JSONObject) model.getDataSet("save");
             }
         }
+    }
+
+    @Test
+    void postgresTextStreamsPreserveUnicodeThroughExecutionAndCloseAfterwards() throws Exception {
+        var f = new Fixture();
+        Mockito.when(f.database.getDatabaseUrl()).thenReturn("jdbc:postgresql://localhost:5432/test");
+        String text = "中文审批😀".repeat(20000);
+        f.config.getJSONObject("runParams").put("formJson", text);
+        Mockito.doAnswer(call -> {
+            f.positions.add(call.getArgument(0)); f.readers.add(call.getArgument(1));
+            f.lengths.add(call.getArgument(2)); return null;
+        }).when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
+        Mockito.when(f.statement.executeUpdate()).thenAnswer(call -> {
+            Assertions.assertEquals(6, f.readers.size());
+            for (int i = 0; i < f.readers.size(); i++) {
+                String expected = f.positions.get(i) == 2 || f.positions.get(i) >= 6 ? "测试意见" : text;
+                Assertions.assertEquals(expected, read(f.readers.get(i)));
+                Assertions.assertEquals((long) expected.length(), f.lengths.get(i));
+            }
+            return 1;
+        });
+        Assertions.assertEquals(1, f.run(context()).getIntValue("affectedRows"));
+        Mockito.verify(f.statement, Mockito.never()).setClob(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
+        for (Reader reader : f.readers) Assertions.assertThrows(IOException.class, reader::read);
+    }
+
+    @Test
+    void postgresNullAndEmptyClobsUseTextNullWithoutUnsupportedClobCalls() throws Exception {
+        var f = new Fixture();
+        Mockito.when(f.database.getDatabaseUrl()).thenReturn("jdbc:postgresql://localhost:5432/test");
+        f.config.getJSONObject("runParams").put("formJson", null);
+        f.config.getJSONObject("runParams").put("opinion", "");
+        Assertions.assertEquals(1, f.run(context()).getIntValue("affectedRows"));
+        for (int i : new int[]{1, 2, 4, 5, 6, 7}) Mockito.verify(f.statement).setNull(i, Types.VARCHAR);
+        Mockito.verify(f.statement, Mockito.never()).setNull(Mockito.anyInt(), Mockito.eq(Types.CLOB));
+    }
+
+    @Test
+    void postgresStreamBindingFailureClosesReadersAndPreservesFailure() throws Exception {
+        var f = new Fixture();
+        Mockito.when(f.database.getDatabaseUrl()).thenReturn("jdbc:postgresql://localhost:5432/test");
+        SQLException exact = new SQLException("text bind failed", "08006");
+        Mockito.doAnswer(call -> { f.readers.add(call.getArgument(1)); throw exact; })
+                .when(f.statement).setCharacterStream(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
+        Assertions.assertSame(exact, Assertions.assertThrows(SQLException.class, () -> f.run(context())));
+        for (Reader reader : f.readers) Assertions.assertThrows(IOException.class, reader::read);
+        Mockito.verify(f.statement, Mockito.never()).executeUpdate();
     }
 
     @Test
@@ -120,7 +169,7 @@ public class RunSqlOperationClobTest {
         Assertions.assertEquals(original.getQuery(), planned.query().getQuery());
         Assertions.assertArrayEquals(original.getParams(), planned.query().getParams());
         var statement = Mockito.mock(PreparedStatement.class);
-        try (var readers = planned.bind(statement)) {
+        try (var readers = planned.bind(statement, DBType.Oracle)) {
             for (int position : new int[]{1, 2, 5, 6}) Mockito.verify(statement).setClob(Mockito.eq(position), Mockito.any(Reader.class), Mockito.eq(1L));
             Mockito.verify(statement).setObject(3, 5); Mockito.verify(statement).setObject(4, 6);
         }
@@ -130,7 +179,7 @@ public class RunSqlOperationClobTest {
     void identicalClobValuesDoNotConfuseNamesAndQuotedNamesDoNotCountAsBindings() throws Exception {
         var values = Map.<String, Object>of("f", "same", "o", "same");
         var statement = Mockito.mock(PreparedStatement.class);
-        try (var readers = binding("update t set f=:f,o=:o where f=:f and o=:o", values, Set.of("f", "o")).bind(statement)) {
+        try (var readers = binding("update t set f=:f,o=:o where f=:f and o=:o", values, Set.of("f", "o")).bind(statement, DBType.Oracle)) {
             for (int i = 1; i <= 4; i++) Mockito.verify(statement).setClob(Mockito.eq(i), Mockito.any(Reader.class), Mockito.eq(4L));
         }
         Assertions.assertThrows(ObjectException.class, () -> binding("update t set f=':f' where id=:id", Map.of("f", "text", "id", 1), Set.of("f")));
@@ -140,7 +189,7 @@ public class RunSqlOperationClobTest {
     void ordinaryNullBooleanObjectAndDateKeepDatabaseAccessSemantics() throws Exception {
         var values = new LinkedHashMap<String, Object>(); values.put("f", "text"); values.put("flag", true); values.put("obj", Map.of("a", 1)); values.put("nil", null); values.put("date", new java.util.Date(1000));
         var statement = Mockito.mock(PreparedStatement.class);
-        try (var readers = binding("update t set f=:f,b=:flag,o=:obj,n=:nil,d=:date", values, Set.of("f")).bind(statement)) {
+        try (var readers = binding("update t set f=:f,b=:flag,o=:obj,n=:nil,d=:date", values, Set.of("f")).bind(statement, DBType.Oracle)) {
             Mockito.verify(statement).setObject(2, "T"); Mockito.verify(statement).setObject(3, "{\"a\":1}");
             Mockito.verify(statement).setNull(4, Types.NULL); Mockito.verify(statement).setObject(5, new java.sql.Timestamp(1000));
             Mockito.verify(statement, Mockito.never()).setObject(Mockito.eq(1), Mockito.any());
@@ -151,7 +200,7 @@ public class RunSqlOperationClobTest {
     void nullAndEmptyClobsBindExplicitNullWithNoReaders() throws Exception {
         var values = new LinkedHashMap<String, Object>(); values.put("f", null); values.put("o", "");
         var statement = Mockito.mock(PreparedStatement.class);
-        try (var readers = binding("update t set f=:f,o=:o where f=:f and o=:o", values, Set.of("f", "o")).bind(statement)) {
+        try (var readers = binding("update t set f=:f,o=:o where f=:f and o=:o", values, Set.of("f", "o")).bind(statement, DBType.Oracle)) {
             for (int i = 1; i <= 4; i++) Mockito.verify(statement).setNull(i, Types.CLOB);
             Mockito.verify(statement, Mockito.never()).setClob(Mockito.anyInt(), Mockito.any(Reader.class), Mockito.anyLong());
         }
