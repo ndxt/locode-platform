@@ -551,7 +551,7 @@ describe('applications App', () => {
       applicationId: 'app-from-page',
       topUnit: 'app-unit',
       reactPageSource: 'React 业务表单',
-      schema: { id: 'react-page-1', name: '基础数据迁移工作台', body: [] },
+      schema: { id: 'react-page-1', name: '业务管理工作台', body: [] },
       raw: {},
     });
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({

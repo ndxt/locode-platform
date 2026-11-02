@@ -6,7 +6,6 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.utils.ApplicationConfigurationFields;
 import net.locode.platform.dde.utils.OptNodeParamUtil;
-import net.locode.platform.migration.service.MigrationSqlRegistry;
 import org.apache.commons.lang3.StringUtils;
 
 import java.io.IOException;
@@ -201,9 +200,7 @@ final class ProjectSnapshotReferences {
                 case "call-module", "job-submit", "job-run-query" -> collector.add("api", config.get("optApiId"), path + ".optApiId");
                 case "query", "update", "record-match" -> collector.add("table", config.get("tableId"), path + ".tableId");
                 case "sql-query", "sql-run", "schema-inspect", "serial-number", "redis-read", "redis-write", "es-query", "es-write" -> {
-                    JSONObject extra = object(collector.definition.body().get("extProps"));
-                    if (!MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node))
-                        collector.add("service", config.get("databaseId"), path + ".databaseId");
+                    collector.add("service", config.get("databaseId"), path + ".databaseId");
                 }
                 case "commit" -> literalList("service", config.get("databaseCodes"), path + ".databaseCodes", collector);
                 case "dictionary" -> collector.add("catalog", config.get("catalog"), path + ".catalog");

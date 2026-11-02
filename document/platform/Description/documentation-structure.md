@@ -54,7 +54,7 @@ document/
 | 目标目录             | 纳入内容和主要实现位置                                                             | 边界                                                                                           |
 | -------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `platform`           | 总体架构、跨工件依赖、通用权限分层、工程规范、共同生命周期                         | 只汇总并链接领域规则，不维护第二份领域合同                                                     |
-| `system`             | `system`、认证过滤链、租户/机构/用户/角色；基础数据迁移能力说明                    | 资源授权的实施细节归 resource/DDE；特定租户数据处置不当作平台当前事实                          |
+| `system`             | `system`、认证过滤链、租户/机构/用户/角色                                         | 资源授权的实施细节归 resource/DDE；特定租户数据处置不当作平台当前事实                          |
 | `application`        | `application`、workspace、ModuleInfo、项目研发管理、版本/导出/导入/恢复/发布       | workspace 管对象身份和目录；业务模块管权限与业务关联；不把文件目录重新解释成模块               |
 | `resource`           | `resource`、数据服务、TableStruct、MetaTable/Column/Relation、字典、规则、资源事务 | ER 插件也在此说明；物理库隔离与逻辑租户隔离分别描述                                            |
 | `page`               | 后端 page、前端 schema/engine、page-canvas/react-page/mobile、ActionChain          | 宿主插件装配归 frontend；独立工作流引擎归 workflow                                             |
@@ -89,7 +89,6 @@ document/
 | `metadata/`                                     | 改为 `resource/`，补齐数据服务、ER、字典、规则和资源事务范围                                    |
 | `model-design/`                                 | 改为 `ontology/`，以实现与检索词命名                                                            |
 | `delopAndVersion/`                              | 并入 `application/` 的版本与发布专题；机器 Schema/夹具/校验脚本移代码                           |
-| `migration/`                                    | 领域说明并入 `system/`；被测试读取的 Gateway/页面工件移代码测试或交付源码位置；阅读示例按需保留 |
 | `im/` 的业务助手内容                            | 拆入 `business-assistant/`；IM 仅维护仍有效的消息与会话能力                                     |
 | `shenbi/Description` 的领域语法和模板           | 说明归 dde/resource/page/workflow；机器输入归对应代码位置                                       |
 | `dde/BestPractice/`                             | 阅读说明统一为 `dde/examples/`；自动执行的 flow/SQL/fixture 移测试代码，不复制模板              |

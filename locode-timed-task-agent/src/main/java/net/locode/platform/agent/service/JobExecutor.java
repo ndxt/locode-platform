@@ -306,7 +306,6 @@ public class JobExecutor {
             long staleMs = Math.max(60L, agentConfig.getJobStaleSeconds()) * 1000L;
             int candidates = 0;
             for (JobRun run : running) {
-                if (run != null && run.getProgressJson() != null && "tenant-migration".equals(com.alibaba.fastjson2.JSON.parseObject(run.getProgressJson()).getString("executorType"))) { continue; }
                 if (run.getBeginTime() == null || activeTokens.containsKey(run.getRunId())) {
                     continue;
                 }

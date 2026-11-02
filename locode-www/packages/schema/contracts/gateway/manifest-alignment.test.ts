@@ -16,8 +16,8 @@ describe('DDE operator manifest alignment', () => {
       cwd: repoRoot,
     });
     expect(output).toContain('DDE operator manifest is up to date.');
-    // 数据中台 M2 四个作业编排算子注册后，加上基础数据迁移算子，后端具体算子数为 91、运行时类型 98。
-    expect(output).toContain('backend=91');
-    expect(output).toContain('runtime=98');
+    // 后端具体算子与七种控制类型共同构成当前运行时算子清单。
+    expect(output).toContain('backend=90');
+    expect(output).toContain('runtime=97');
   });
 });

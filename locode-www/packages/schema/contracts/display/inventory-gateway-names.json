@@ -540,12 +540,6 @@
     "path": "displayNameKey"
   },
   {
-    "id": "gateway/Gateway.BasicDataMigration",
-    "kind": "basic-data-migration",
-    "text": "基础数据迁移",
-    "path": "displayNameKey"
-  },
-  {
     "id": "gateway/Gateway.UserUnitQ",
     "kind": "user-unit-q",
     "text": "用户单位查询",

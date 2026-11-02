@@ -61,7 +61,7 @@ sourceId 不进入 manifest sourceKey 或 HTTP 命令的新封套，objectKey/po
 
 Git 保存、历史读取、同项目恢复、版本标记和 ZIP 文件交换共用 ProjectArchiveIO 的单一格式入口，校验清单 schema、路径、文件 bytes/SHA256、完整 JSON、BODY 位置、正文原主键、来源项目身份与 docContent/工作区形状；不检查业务字段值、依赖是否齐全、配置分类或运行字段类型，也不以 coverage 中的历史 ERROR 阻断文件读写。FULL 直接序列化 ApplicationInfo.appSetUp 的完整 JSONObject（包括空对象或 null），未知扩展和旧字段类型原样保留。引用提取只记录明确静态引用，不影响版本合法性。FULL 表示采集范围，不是跨项目导入的可执行凭证。RELEASE只允许流程的真实DRAFT/0例外：该flow对象仅此定义，原生flowVersion也是数字0；其他DRAFT正文拒绝。创建tag不代替领域发布。模块导入的主键冲突、目标绑定、权限和真实身份引用转换由导入会话及ProjectImport统一处理，上传读取归档不执行这些目标检查。文件损坏、非法身份和无法解释的 JSON 始终阻断读写。
 
-默认引用提取仅收集明确静态路径，不发动态、未知节点、必填值或参数语法诊断，不执行表达式。`OptNodeParamUtil` 的共享静态判定复用实际运行包装类型，variable/template/variable-template/json-string-template 等包装保留原文，constant/function/expression 不作为运行包装展开；list-as-map 以最后同key值生效且template优先。跨项目导入独立使用 extractForImport，正常已识别的运行表达式不报静态 ID 缺失，未知引用形态仍记录不能自动重写的迁移事实；它不检查表达式合法性。受限迁移定义中已声明的平台事务标记不是业务数据库 ID，普通 SQL 节点不能仅凭相同字符串获得豁免。Git保存、恢复和发布计划不展示接口开发诊断。
+默认引用提取仅收集明确静态路径，不发动态、未知节点、必填值或参数语法诊断，不执行表达式。`OptNodeParamUtil` 的共享静态判定复用实际运行包装类型，variable/template/variable-template/json-string-template 等包装保留原文，constant/function/expression 不作为运行包装展开；list-as-map 以最后同key值生效且template优先。跨项目导入独立使用 extractForImport，正常已识别的运行表达式不报静态 ID 缺失，未知引用形态仍记录不能自动重写的迁移事实；它不检查表达式合法性。Git保存、恢复和发布计划不展示接口开发诊断。
 
 `create-flow` 的 `optParams.flowVersion` 原样保存，包括 plain/list-as-map 中的显式值及表达式。省略或 null 时运行引擎使用最新正式版本，显式正数则使用指定版本；导入导出不查询或核对这个精确运行版本，不提供精确版本映射绑定，缺版本仅可给出非阻断 warning。目标 `flowCode` 的真实身份、归属及授权仍需核对，不能用版本提示替代身份或权限证明。
 

@@ -11,7 +11,7 @@
 | 领域                                               | 功能与实现范围                                                         |
 | -------------------------------------------------- | ---------------------------------------------------------------------- |
 | [platform](platform/README.md)                     | 总体架构、跨工件模型/引用/权限/生命周期和工程规则                      |
-| [system](system/README.md)                         | 登录、租户/机构/角色、企业SSO、M2M/PAT、基础数据迁移                   |
+| [system](system/README.md)                         | 登录、租户/机构/角色、企业SSO、M2M/PAT                                 |
 | [application](application/README.md)               | 应用/业务模块、workspace、目录与身份、Git/版本/导入恢复/发布、问题日志 |
 | [resource](resource/README.md)                     | 数据服务、ER、共享表草稿、元数据、字典/规则、权限表达式和资源事务      |
 | [page](page/README.md)                             | PageSchema、上下文/动作、PC/移动/React、草稿发布和运行                 |

@@ -1,4 +1,3 @@
-import { basicDataMigrationContract, basicDataMigrationProps } from './basic-data-migration';
 import { type ContractProps, defineContractProps } from '../../../types/contract';
 import type { GatewayComponentType, GatewayNodeContract } from '../shared';
 import { startContract, startProps } from './start';
@@ -290,7 +289,6 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   userRoleMContract,
   userUnitMContract,
   userRoleQContract,
-  basicDataMigrationContract,
   userUnitQContract,
   dictionaryContract,
   noticeContract,
@@ -392,7 +390,6 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.UserRoleM': userRoleMProps,
   'Gateway.UserUnitM': userUnitMProps,
   'Gateway.UserRoleQ': userRoleQProps,
-  'Gateway.BasicDataMigration': basicDataMigrationProps,
   'Gateway.UserUnitQ': userUnitQProps,
   'Gateway.Dictionary': dictionaryProps,
   'Gateway.Notice': noticeProps,
@@ -406,5 +403,3 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
 export function getFocusedProps(componentType: GatewayComponentType): ContractProps {
   return defineContractProps(gatewayFocusedProps[componentType]);
 }
-
-export { basicDataMigrationContract, basicDataMigrationProps } from './basic-data-migration';

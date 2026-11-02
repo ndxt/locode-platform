@@ -2,49 +2,12 @@ package net.locode.platform.application.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.migration.service.MigrationSqlRegistry;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 class ProjectSnapshotDynamicReferencesTest {
-    @Test void malformedMigrationDeclarationCannotThrowOrExemptAnOrdinarySqlReference() {
-        JSONObject extra = JSONObject.of("migration", JSONObject.of("schemaVersion", 2));
-        JSONObject node = JSONObject.of("id", "target_CATALOG", "kind", "sql-query", "config", JSONObject.of("databaseId", "PLATFORM_TRANSACTION"));
-        JSONObject graph = JSONObject.of("type", "api-gateway", "nodes", "not-an-array");
-        Assertions.assertFalse(MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node));
-        graph.put("nodes", JSONArray.of(JSONObject.of("kind", "basic-data-migration", "config", "not-an-object")));
-        Assertions.assertFalse(MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node));
-        graph.put("nodes", JSONArray.of(JSONObject.of("kind", "basic-data-migration", "config", JSONObject.of("action", "script-definition"))));
-        node.put("config", 42);
-        Assertions.assertFalse(MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node));
-        extra.put("migration", "not-an-object");
-        Assertions.assertFalse(MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node));
-        extra.put("migration", JSONObject.of("schemaVersion", "invalid"));
-        Assertions.assertFalse(MigrationSqlRegistry.isPlatformTransactionReference(extra, graph, node));
-    }
-    @Test void platformTransactionIsContextOnlyInsideDeclaredGuardedMigrationSqlDefinitions() {
-        for (boolean editor : List.of(false, true)) {
-            String config = editor ? "config" : "callParams";
-            JSONObject node = JSONObject.of("id", "target_CATALOG", editor ? "kind" : "type", editor ? "sql-query" : "sqlQuery",
-                    config, JSONObject.of("databaseId", "PLATFORM_TRANSACTION", "querySql", "select catalog_code from F_DATA_CATALOG"));
-            JSONObject guard = JSONObject.of("id", "guard", editor ? "kind" : "type", editor ? "basic-data-migration" : "basicDataMigration",
-                    config, JSONObject.of("action", "script-definition"));
-            JSONObject graph = JSONObject.of("nodes", JSONArray.of(guard, node));
-            if (editor) graph.put("type", "api-gateway");
-            JSONObject body = JSONObject.of("optApiId", "api", "extProps", JSONObject.of("migration", JSONObject.of("schemaVersion", 2)));
-            if (editor) body.put("schemaProps", JSONObject.of("gatewayEditorDocument", graph)); else body.put("dataOptDescJson", graph);
-            Assertions.assertTrue(ProjectSnapshotReferences.extract(definition(body)).isEmpty());
-            guard.getJSONObject(config).put("action", "preview");
-            Assertions.assertEquals("PLATFORM_TRANSACTION", ProjectSnapshotReferences.extract(definition(body)).get(0).sourceKey().getString("serviceId"));
-            guard.getJSONObject(config).put("action", "script-definition"); body.remove("extProps");
-            Assertions.assertEquals(1, ProjectSnapshotReferences.extract(definition(body)).size());
-            body.put("extProps", JSONObject.of("migration", JSONObject.of("schemaVersion", 2))); node.put("id", "ordinary_sql");
-            Assertions.assertEquals(1, ProjectSnapshotReferences.extract(definition(body)).size());
-        }
-    }
-
     @Test void dynamicFlowCatalogVersionAndMapTemplatesKeepTheirExactNativeValuesWithoutStaticWarnings() {
         JSONObject expression = JSONObject.of("__type__", "variable", "value", "selectedFlow");
         JSONObject body = JSONObject.of("optApiId", "api", "dataOptDescJson", JSONObject.of("nodes", JSONArray.of(

@@ -10,6 +10,5 @@
 | SYS-04 | 条件型建设 | 企业微信/钉钉私有企业协议不一定符合标准OIDC | 取得厂商实际协议后判断是否需要专用适配器，验证签名/token/userinfo与异常响应 |
 | SYS-05 | 环境部署核对 | DDL、M2M/USBKey开关及安全默认值需逐环境确认 | 目标部署前核查数据库约束、Redis、密钥注入、Cookie/代理/CSRF/限流；源码有配置不证明远端启用 |
 | SYS-07 | 环境联调：消费级第三方登录 | 代码已有WX/DD/QQ/FS适配，客户app注册/回调/审核与真实授权仍需实际环境 | 由应用所有者提供合法client配置，验证取消、过期state、绑定冲突、扫码一次性与回调白名单，不把模拟回归当厂商现场通过 |
-| SYS-06 | 租户业务待处理 | 基础数据迁移的冲突/初始关系属于管理员当前预检，不是平台代码缺陷 | 管理员重新预检并确认决议，先小批量；严禁用2026-09快照数量推断当前待迁移数 |
 
-来源：Git `b9177d40d` 下原 `document/system/process/auth-refactor` 和 `document/migration/README.md`。恢复具体租户工作须查询现有任务/私有映射，不重放历史同步。
+来源：Git `b9177d40d` 下原 `document/system/process/auth-refactor`。
