@@ -17,8 +17,8 @@ import java.nio.file.*;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.locks.ReentrantLock;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Service("projectVersionArtifactManager")
 public class ProjectVersionArtifactManagerImpl implements ProjectVersionArtifactManager {

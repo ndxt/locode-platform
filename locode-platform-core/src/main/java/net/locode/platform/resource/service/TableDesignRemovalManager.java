@@ -15,23 +15,14 @@ import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.MetaRelationDao;
 import net.locode.platform.resource.dao.MetaTableDao;
 import net.locode.platform.resource.dao.TableStructDao;
-import net.locode.platform.resource.po.DataService;
-import net.locode.platform.resource.po.MetaColumn;
-import net.locode.platform.resource.po.MetaRelation;
-import net.locode.platform.resource.po.MetaTable;
-import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.utils.TableStructureState;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Comparator;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /** Explicit removal of shared definitions whose physical table is confirmed absent; never executes DDL. */

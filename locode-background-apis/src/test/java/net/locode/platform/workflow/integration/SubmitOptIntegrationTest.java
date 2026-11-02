@@ -5,12 +5,12 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.FieldType;
 import net.locode.platform.config.IdePlatformApplication;
-import net.locode.platform.dde.engine.bizopt.workflow.CreateFlowOperation;
-import net.locode.platform.dde.engine.bizopt.workflow.SubmitFlowOperation;
-import net.locode.platform.dde.engine.bizopt.workflow.ViewFlowOperation;
 import net.locode.platform.dde.engine.bizopt.data.RunSqlOperation;
 import net.locode.platform.dde.engine.bizopt.data.WriteSqlOperation;
 import net.locode.platform.dde.engine.bizopt.logic.DefineDataOperation;
+import net.locode.platform.dde.engine.bizopt.workflow.CreateFlowOperation;
+import net.locode.platform.dde.engine.bizopt.workflow.SubmitFlowOperation;
+import net.locode.platform.dde.engine.bizopt.workflow.ViewFlowOperation;
 import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -44,20 +44,15 @@ import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.support.ResourceBundleMessageSource;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.UUID;
+import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
 

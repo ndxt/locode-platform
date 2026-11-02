@@ -9,12 +9,7 @@ import com.centit.support.database.utils.FieldType;
 import net.locode.platform.framework.common.I18nSupport;
 
 import java.math.BigDecimal;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /** Pure native-source projection. It never reads or writes shared tables. */
 public final class TableDesignSourceProjection {

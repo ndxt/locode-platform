@@ -8,7 +8,9 @@ import net.locode.platform.application.service.ProjectImportBindingVerifier;
 import net.locode.platform.application.service.ProjectImportBindingVerifier.BindingProof;
 import net.locode.platform.framework.common.I18nSupport;
 
-import java.util.*;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /** Server-frozen design-stage facts; never accepted as HTTP target proofs. */
 final class ProjectImportPreparedProofs {
