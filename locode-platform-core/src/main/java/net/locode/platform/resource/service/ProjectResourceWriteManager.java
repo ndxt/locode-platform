@@ -90,7 +90,7 @@ public class ProjectResourceWriteManager {
                 @Override public void afterCompletion(int status) {
                     // Existing metadata managers may populate the shared cache from this transaction.
                     // A rollback must evict those values as well as a committed native change.
-                    if (evict.get()) cache.evictAll();
+                    if (evict.get()) targets.serviceIds().forEach(cache::evictDataServiceMetadata);
                 }
             });
             T result = mutation.get();

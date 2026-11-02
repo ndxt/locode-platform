@@ -418,7 +418,7 @@ describe('TableNode', () => {
     );
   });
 
-  it('renders the metadata sync action for physical-only tables', () => {
+  it('keeps physical-only tables visible without a single-table metadata sync action', () => {
     const onSyncMetadata = vi.fn();
     renderTableNode({
       id: 'table-physical',
@@ -441,9 +441,30 @@ describe('TableNode', () => {
       },
     } as Parameters<typeof TableNode>[0]);
 
-    fireEvent.click(screen.getByRole('button', { name: '同步到元数据' }));
+    expect(screen.getByLabelText('AI_LOG')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '同步到元数据' })).not.toBeInTheDocument();
+    expect(onSyncMetadata).not.toHaveBeenCalled();
+  });
 
-    expect(onSyncMetadata).toHaveBeenCalledTimes(1);
+  it('allows metadata repair for a real draft with missing metadata', () => {
+    const onSyncMetadata = vi.fn();
+    renderTableNode({
+      id: 'draft-metadata-missing',
+      selected: false,
+      data: {
+        tableName: 'DRAFTED_ORDERS',
+        columns: [],
+        schemaStatus: 'physical_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'physical',
+        structureStatus: 'metadata_missing',
+        hasDraftTable: true,
+        physicalDriftStatus: 'physical_only',
+        onSyncMetadata,
+      },
+    } as Parameters<typeof TableNode>[0]);
+    fireEvent.click(screen.getByRole('button', { name: '同步到元数据' }));
+    expect(onSyncMetadata).toHaveBeenCalledOnce();
   });
 
   it('renders the metadata sync action for physical and metadata column drift', () => {

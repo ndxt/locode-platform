@@ -10,11 +10,14 @@ interface CommandPayload {
   resourceId?: string;
   resourceIds?: string[];
   force?: boolean;
+  targets?: Array<{ resourceId: string; tableName: string }>;
 }
 
 async function backend(page: Page, multi = false, configure?: (bundle: FixtureBundle) => void) {
   await page.route('**/apis/**', (route) => route.abort());
   const { bundle, document } = multi ? erMultiBatchFixture() : erBatchFixture();
+  bundle.draft.source = 'shared';
+  for (const part of Object.values(bundle.byResource ?? {})) part.draft.source = 'shared';
   configure?.(bundle);
   const state = {
     calls: [] as {
@@ -63,9 +66,10 @@ async function backend(page: Page, multi = false, configure?: (bundle: FixtureBu
           label: table.tableLabelName,
         })),
       });
-    if (command === 'locode.database.enqueueDiffScan')
-      return route.fulfill({ json: { status: 'success', message: 'ok' } });
-    if (command === 'locode.database.readCachedSchemaBundle')
+    if (
+      command === 'locode.database.refreshTables' ||
+      command === 'locode.database.readCachedSchemaBundle'
+    )
       return route.fulfill({ json: bundle });
     if (command === 'locode.database.previewPublishTableSql')
       return route.fulfill({
@@ -179,7 +183,7 @@ test('panning and moving a hydrated design survives host echo without rereading 
     state.calls.filter((call) =>
       [
         'locode.database.openResourceDraft',
-        'locode.database.enqueueDiffScan',
+        'locode.database.refreshTables',
         'locode.database.readCachedSchemaBundle',
       ].includes(call.command),
     );
@@ -244,7 +248,7 @@ test('Problems groups current members and locates a hidden table without a struc
     state.calls.filter((call) =>
       [
         'locode.database.openResourceDraft',
-        'locode.database.enqueueDiffScan',
+        'locode.database.refreshTables',
         'locode.database.readCachedSchemaBundle',
         'locode.database.listPhysicalTables',
       ].includes(call.command),
@@ -313,7 +317,7 @@ test('partial opening reports its concrete read error and retries once without a
     state.calls.filter((call) =>
       [
         'locode.database.openResourceDraft',
-        'locode.database.enqueueDiffScan',
+        'locode.database.refreshTables',
         'locode.database.readCachedSchemaBundle',
       ].includes(call.command),
     );
@@ -350,7 +354,7 @@ test('partial Diff retry preserves its resource scope and does not reopen or ret
     state.calls.filter((call) => call.command === 'locode.database.openResourceDraft').length;
   const opensBeforeDiff = openCount();
   state.onCommand = (command, _payload, bundle) => {
-    if (command === 'locode.database.enqueueDiffScan')
+    if (command === 'locode.database.refreshTables')
       markPhysicalReadIncomplete(bundle, 'ORDERS', 'db-b');
   };
   await page.getByRole('button', { name: 'Diff', exact: true }).click();
@@ -361,14 +365,16 @@ test('partial Diff retry preserves its resource scope and does not reopen or ret
   await expect(node).toHaveAttribute('aria-description', /^未核验\n/);
   const positions = await canvasPositions(page);
   const scans = () =>
-    state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan');
+    state.calls.filter((call) => call.command === 'locode.database.refreshTables');
   expect(scans()).toHaveLength(1);
-  expect(scans()[0]!.payload).toMatchObject({ resourceIds: ['db-a', 'db-b'], force: true });
+  expect(scans()[0]!.payload).toMatchObject({
+    targets: [{ resourceId: 'db-b', tableName: 'ORDERS' }],
+  });
   await page.waitForTimeout(600);
   expect(scans()).toHaveLength(1);
   expect(openCount()).toBe(opensBeforeDiff);
   state.onCommand = (command, _payload, bundle) => {
-    if (command === 'locode.database.enqueueDiffScan')
+    if (command === 'locode.database.refreshTables')
       Object.assign(bundle, structuredClone(cleanBundle));
   };
   await alert.getByRole('button', { name: '重试', exact: true }).click();
@@ -403,19 +409,20 @@ test('physical drift keeps canvas and operation status consistent without a repe
   await expect(node).toHaveAttribute('aria-description', /^库与元数据不一致\n/);
   await expect(node).toHaveClass(/er-table-node--structure-db_meta_different/);
   const scanCount = () =>
-    state.calls.filter((call) => call.command === 'locode.database.enqueueDiffScan').length;
+    state.calls.filter((call) => call.command === 'locode.database.refreshTables').length;
   const scansBeforeInspecting = scanCount();
   await expect(node).toHaveAttribute('aria-description', /草稿.*元数据.*一致/);
   await node.locator('.er-table-node__title-main').click();
   await expect(page.getByRole('region', { name: '表详情' })).toBeVisible();
   expect(scanCount()).toBe(scansBeforeInspecting);
-  await page.getByRole('button', { name: '反向工程 (3)', exact: true }).click();
+  await page.getByRole('button', { name: '反向工程 (2)', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '批量反向工程表' });
   const row = panel
     .getByRole('row')
     .filter({ has: page.getByRole('checkbox', { name: '选择表 ALREADY', exact: true }) });
   await expect(row).toContainText('库与元数据不一致');
   await expect(row).toContainText('已发布');
+  expect(scanCount()).toBe(scansBeforeInspecting);
   await page.screenshot({ path: 'test-results/er-state-consistency.png' });
 });
 
@@ -542,17 +549,62 @@ test('an unknown publication allows later tables to finish but is excluded from 
   ).toEqual(['remote-orders', 'remote-outside']);
 });
 
+test('database-only members are excluded from group repairs and remain selectable for database import', async ({
+  page,
+}) => {
+  const state = await backend(page, false, (bundle) => {
+    bundle.draft.tables = bundle.draft.tables.filter((table) => table.tableName !== 'ALREADY');
+    bundle.metadata.tables = bundle.metadata.tables.filter(
+      (table) => table.tableName !== 'ALREADY',
+    );
+    updateFixtureDrift(bundle);
+  });
+  await page.goto('/er-batch-e2e.html');
+  const member = page.locator('.er-table-node[aria-label="ALREADY"]');
+  await expect(member).toHaveAttribute('aria-description', /^仅数据库存在\n/);
+  await member.locator('.er-table-node__title-main').click();
+  await expect(
+    page.getByRole('region', { name: '表详情' }).getByRole('button', { name: /同\s*步/ }),
+  ).toHaveCount(0);
+  const before = state.calls.length;
+  await page.getByRole('button', { name: '反向工程 (1)', exact: true }).click();
+  const panel = page.getByRole('dialog', { name: '批量反向工程表' });
+  await expect(panel.getByRole('combobox', { name: '操作范围' })).toHaveValue('view');
+  await expect(panel.getByRole('checkbox', { name: '选择表 ALREADY', exact: true })).toHaveCount(0);
+  await panel.getByRole('combobox', { name: '操作范围' }).selectOption('selected');
+  await expect(panel.getByRole('checkbox', { name: '选择表 ALREADY', exact: true })).toHaveCount(0);
+  expect(
+    state.calls.slice(before).some((call) => call.command === 'locode.database.refreshTables'),
+  ).toBe(false);
+  await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
+  const candidate = panel.getByRole('checkbox', { name: '选择表 ALREADY', exact: true });
+  await expect(candidate).toBeEnabled();
+  await expect(candidate).not.toBeChecked();
+  await candidate.check();
+  await expect(candidate).toBeChecked();
+  await expect(panel.getByRole('button', { name: '确认反向工程（1）' })).toBeDisabled();
+  expect(
+    state.calls.filter((call) => call.command === 'locode.database.listPhysicalTables').at(-1)
+      ?.payload.resourceId,
+  ).toBe('fixture-db');
+});
+
 test('reverse engineering includes physical-only tables without overwriting drafts', async ({
   page,
 }) => {
   const state = await backend(page);
   await page.goto('/er-batch-e2e.html');
-  await page.getByRole('button', { name: '反向工程 (3)', exact: true }).click();
+  await page.getByRole('button', { name: '反向工程 (2)', exact: true }).click();
   const panel = page.getByRole('dialog', { name: '批量反向工程表' });
+  await expect(
+    panel.getByRole('checkbox', { name: '选择表 PHYSICAL_ONLY', exact: true }),
+  ).toHaveCount(0);
   await panel.getByRole('combobox', { name: '操作范围' }).selectOption('database');
   await expect(
     panel.getByRole('checkbox', { name: '选择表 PHYSICAL_ONLY', exact: true }),
-  ).toBeChecked();
+  ).not.toBeChecked();
+  await expect(panel.getByRole('button', { name: '确认反向工程（0）' })).toBeDisabled();
+  await panel.getByRole('button', { name: '选择全部待反向工程表', exact: true }).click();
   await expect(panel.getByRole('button', { name: '确认反向工程（3）' })).toBeDisabled();
   await panel.getByRole('checkbox', { name: '已了解：按物理结构更新元数据，保留草稿正文' }).check();
   await panel.getByRole('button', { name: '确认反向工程（3）' }).click();
@@ -581,9 +633,9 @@ test('active field edits block toolbar refresh and remain intact', async ({ page
   await page.getByRole('button', { name: '发布 (2)', exact: true }).click();
   await expect(page.getByRole('status')).toContainText('请先在下方保存草稿');
   await expect(page.getByRole('dialog', { name: '发布', exact: true })).toHaveCount(0);
-  expect(
-    state.calls.slice(before).some((c) => c.command === 'locode.database.enqueueDiffScan'),
-  ).toBe(false);
+  expect(state.calls.slice(before).some((c) => c.command === 'locode.database.refreshTables')).toBe(
+    false,
+  );
   await expect(page.getByRole('gridcell', { name: 'UNSAVED_FIELD', exact: true })).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TableBatchPatchPanel } from './TableBatchPatchPanel';
 import type { TableOperationRow } from '../table-operations';
@@ -18,6 +18,36 @@ const rows: TableOperationRow[] = [
 ];
 
 describe('TableBatchPatchPanel field types', () => {
+  it('refreshes only the selected targets submitted in the completed batch', async () => {
+    const execute = vi.fn(async () => ({ written: 1 }));
+    const onWritten = vi.fn(async () => {});
+    render(
+      <TableBatchPatchPanel
+        action="addColumn"
+        rows={[
+          ...rows,
+          { ...rows[0]!, key: 'other:OTHER', resourceId: 'other', tableName: 'OTHER' },
+        ]}
+        execute={execute}
+        onClose={() => {}}
+        onWritten={onWritten}
+      />,
+    );
+    fireEvent.click(within(screen.getByText('OTHER').closest('tr')!).getByRole('checkbox'));
+    fireEvent.change(screen.getByRole('textbox', { name: '字段名' }), {
+      target: { value: 'NOTE' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '确认修改' }));
+    await waitFor(() =>
+      expect(onWritten).toHaveBeenCalledExactlyOnceWith([{ resourceId: 'db', tableName: 'T' }]),
+    );
+    expect(execute).toHaveBeenCalledWith({
+      action: 'addColumn',
+      targets: rows,
+      props: { columnName: 'NOTE', fieldType: 'string' },
+    });
+  });
+
   it.each([
     ['decimal', '定点数', { maxLength: 20, scale: 5 }],
     ['money', '金额', { maxLength: 24, scale: 4 }],

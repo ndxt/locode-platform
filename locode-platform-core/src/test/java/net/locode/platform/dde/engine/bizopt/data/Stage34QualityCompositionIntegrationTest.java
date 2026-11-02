@@ -394,6 +394,7 @@ class Stage34QualityCompositionIntegrationTest extends DdeMysqlIntegrationTestBa
             public void evictTableInfo(String id) { }
             public void evictDataService(String id) { }
             public void evictAll() { }
+            public void evictDataServiceMetadata(String serviceId) { }
         };
     }
 

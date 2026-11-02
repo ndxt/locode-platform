@@ -135,13 +135,20 @@ public class TableBatchManagerImpl implements TableBatchManager {
     /** 反向工程收尾：重算相关草稿的发布状态。 */
     @Override
     public void record(String resourceId, String[] selectedNames) {
-        Set<String> selected = selectedNames == null ? null : new HashSet<>();
-        if (selected != null) for (String name : selectedNames) selected.add(TableStructureState.key(name));
-        for (TableStruct shallow : tableStructDao.listObjectsByProperties(Map.of("serviceId", resourceId))) {
-            if (selected == null || selected.contains(TableStructureState.key(shallow.getTableName()))) {
-                TableStruct draft = tableStructDao.lockById(shallow.getTableId());
-                tableStructDao.updatePublishStatus(draft.getTableId(), status(draft));
+        Collection<TableStruct> selected;
+        if (selectedNames == null) {
+            selected = tableStructDao.listObjectsByProperties(Map.of("serviceId", resourceId));
+        } else {
+            Map<String, TableStruct> drafts = new LinkedHashMap<>();
+            for (String name : selectedNames) {
+                TableStruct draft = tableStructDao.getTableByName(resourceId, name);
+                if (draft != null) drafts.put(draft.getTableId(), draft);
             }
+            selected = drafts.values();
+        }
+        for (TableStruct shallow : selected) {
+            TableStruct draft = tableStructDao.lockById(shallow.getTableId());
+            tableStructDao.updatePublishStatus(draft.getTableId(), status(draft));
         }
     }
 

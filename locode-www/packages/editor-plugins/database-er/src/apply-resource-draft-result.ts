@@ -1,7 +1,12 @@
 import { erText } from './i18n';
 import { compareDatabaseSchemas } from './compare';
 import { useDatabaseErStore } from './store';
-import type { DatabaseResourceDraftOpenResult, DatabaseResourceSummary } from './types';
+import type {
+  DatabaseResourceDraftOpenResult,
+  DatabaseResourceSummary,
+  DatabaseSchemaBundle,
+} from './types';
+import { describeIncompleteSchemaRead } from './components/er-canvas-startup';
 
 export interface ApplyResourceDraftResultOptions {
   /**
@@ -71,6 +76,7 @@ export function applyResourceDraftResultToStore(
 }
 
 export interface RefreshLocodeResourceDraftOptions {
+  fileId: string;
   execute: (commandId: string, payload?: unknown) => unknown | Promise<unknown>;
   /** Whether the editor request still belongs to the active workspace. */
   isActive: () => boolean;
@@ -81,9 +87,8 @@ export interface RefreshLocodeResourceDraftOptions {
 }
 
 /**
- * Re-opens a resource draft without opening a tab, applies the refreshed
- * result to the store, and enqueues a forced diff scan. Used after a
- * database resource connection is updated while its draft is active.
+ * Refreshes the active design's members of the updated resource. Resource-only
+ * contexts retain their complete resource read without a duplicate diff scan.
  */
 export async function refreshLocodeResourceDraftAfterResourceUpdate(
   options: RefreshLocodeResourceDraftOptions,
@@ -91,27 +96,72 @@ export async function refreshLocodeResourceDraftAfterResourceUpdate(
   if (!options.isActive()) {
     return;
   }
-  const refreshedDraft = (await options.execute('locode.database.openResourceDraft', {
-    resource: options.resource,
-    openTab: false,
-    refreshSchemaBundle: true,
-  })) as DatabaseResourceDraftOpenResult | undefined;
+  try {
+    const store = useDatabaseErStore.getState();
+    const document = store.documentsByFileId[options.fileId];
+    if (document?.docId || document?.resources?.length) {
+      const resourceId = options.resource.serviceId;
+      const defaultResourceId =
+        document.resources?.length === 1
+          ? document.resources[0]!.resourceId
+          : document.locodeResource?.serviceId;
+      const bundle = (await options.execute('locode.database.refreshTables', {
+        fileId: options.fileId,
+        resourceIds: document.resources?.map((ref) => ref.resourceId) ?? [resourceId],
+        targets: document.nodes
+          .filter((node) => (node.data.resourceId ?? defaultResourceId) === resourceId)
+          .map((node) => ({ resourceId, tableName: node.data.tableName })),
+      })) as DatabaseSchemaBundle | undefined;
+      const current = useDatabaseErStore.getState();
+      const currentDocument = current.documentsByFileId[options.fileId];
+      if (
+        !options.isActive() ||
+        current.activeDatabaseId !== options.fileId ||
+        !currentDocument ||
+        currentDocument.docId !== document.docId
+      )
+        return;
+      if (!bundle) {
+        options.onWarning?.(erText('ui.failedToLoadDatabaseComparisonResults2'));
+        return;
+      }
+      current.setCompareResult(
+        options.fileId,
+        compareDatabaseSchemas(currentDocument, bundle.metadata, {
+          draftSnapshot: bundle.draft,
+          physicalDrift: bundle.physicalDrift,
+          scannedAt: bundle.scannedAt,
+          debugDifferences: true,
+          debugSource: `${options.debugSourcePrefix ?? 'resourceEditor.refreshDraft'}:refreshTables`,
+        }),
+      );
+      const warning = describeIncompleteSchemaRead(bundle, currentDocument.resources);
+      if (warning) options.onWarning?.(warning);
+      return;
+    }
+    const refreshedDraft = (await options.execute('locode.database.openResourceDraft', {
+      resource: options.resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    })) as DatabaseResourceDraftOpenResult | undefined;
 
-  if (!options.isActive() || !refreshedDraft) {
-    return;
+    if (
+      !options.isActive() ||
+      !refreshedDraft ||
+      useDatabaseErStore.getState().activeDatabaseId !== store.activeDatabaseId
+    ) {
+      return;
+    }
+
+    const warning = applyResourceDraftResultToStore(refreshedDraft, {
+      ...(options.debugSourcePrefix ? { debugSourcePrefix: options.debugSourcePrefix } : {}),
+    });
+    if (warning) {
+      options.onWarning?.(warning);
+    }
+  } catch (cause) {
+    if (options.isActive()) {
+      options.onWarning?.(cause instanceof Error ? cause.message : String(cause));
+    }
   }
-
-  const warning = applyResourceDraftResultToStore(refreshedDraft, {
-    ...(options.debugSourcePrefix ? { debugSourcePrefix: options.debugSourcePrefix } : {}),
-  });
-  if (warning) {
-    options.onWarning?.(warning);
-  }
-
-  void Promise.resolve(
-    options.execute('locode.database.enqueueDiffScan', {
-      fileId: refreshedDraft.fileId,
-      force: true,
-    }),
-  ).catch(() => undefined);
 }

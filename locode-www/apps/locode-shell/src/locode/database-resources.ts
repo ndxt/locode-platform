@@ -1316,6 +1316,8 @@ export interface SyncLocodeDatabaseMetadataInput {
 
 export interface ReadLocodeDatabaseSingleTableSchemaInput {
   tableName: string;
+  /** Complete draft already read and ownership-checked during this file-open request. */
+  verifiedDraft?: DraftTableSnapshot;
 }
 
 export interface LocodeDatabaseSingleTableSchemaResult {
@@ -4020,7 +4022,11 @@ export async function readLocodeDatabaseSingleTableSchema(
   const [physical, metadata, draft] = await Promise.all([
     readLocodeDatabasePhysicalTableSchema(client, resource, input),
     readLocodeDatabaseMetadataTableSnapshot(client, resource, input),
-    readLocodeDatabaseDraftTableSchema(client, resource, input),
+    input.verifiedDraft &&
+    normalizeDatabaseIdentifier(input.verifiedDraft.tableName) ===
+      normalizeDatabaseIdentifier(input.tableName)
+      ? Promise.resolve(input.verifiedDraft)
+      : readLocodeDatabaseDraftTableSchema(client, resource, input),
   ]);
   return {
     ...(physical ? { physical } : {}),

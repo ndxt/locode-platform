@@ -91,7 +91,7 @@ sequenceDiagram
 
 ### 3.2 后台权威链路
 
-用途：资源上下文的权威扫描或用户显式点击 `Diff`；普通 V2 设计文件首开按 3.3 的成员路径读取，不因状态修正改为全库扫描。
+用途：资源级 AI 上下文的权威扫描。设计文档首开按 3.3 读取成员，文档 Diff 和操作核对使用 3.4 的定向读取，不调用此全资源扫描。
 
 ```mermaid
 sequenceDiagram
@@ -140,6 +140,14 @@ sequenceDiagram
 `persistResourceTableDesign` 经 `writeDesignFile` 做 CAS 保存，只修改该文件的包含表集合、资源、布局、关系与来源快照。表草稿保存使用独立接口。非活动标签通过相同 V2 序列化器保存，不落盘 renderer 临时数据。旧文档保存前写 prepared 迁移记录，成功后写 complete；中断后读取有效 V2 只补记完成，不重放写入。
 
 资源扫描的快照只用于共享表数据与按数据库组织的 AI 上下文。扫描不创建、覆盖或自动选取布局文件。设计文档增删使用 VFS 和标签生命周期，不删除数据库资源、共享表草稿或物理表。
+
+### 3.4 文档目标读取
+
+`locode.database.refreshTables({ fileId, targets, resourceIds? })` 复用当前文件来源与资源缓存。`targets` 唯一决定远端结构读取范围，去重后最多 8 张表并发，复用单表三层读取及编辑/代次保护；`resourceIds` 仅补齐脏文档其它资源的内存来源。空目标不访问资源 API。
+
+画布 Diff 冻结当前数据库/分组/搜索视图内的表，单表入口只传目标。操作面板打开使用已有状态；反向工程默认仅选库与元数据不一致、元数据缺失。按数据库范围选库时只读物理表名，默认空选，确认后只处理勾选表。成功复用三层回执，不在批次末尾重扫，未知结果仅核对原目标。
+
+激活已有共享来源的文档和窗口 focus 不发起结构读取；真正的外部文件变化仍刷新成员。首开身份阶段取得的完整草稿复用于详情阶段。
 
 ## 4. 请求目录
 
@@ -361,13 +369,13 @@ Draft↔Meta 延用现有字段结构、名称说明及表业务属性比较；D
 3. 远端表始终提供数据页签；无法读取时检查 `resolveTableDataSource` 查询的当前资源元数据目录及真实表 ID，不以旧 `selectedCompareTable.metadataTableId` 决定入口是否存在
 4. 如果点“同步”后节点没刷新，先看：
    - `locode.database.syncTables`
-   - `enqueueDiffScan(force=true)`
+   - 三层回执合并与 `refreshTables({ fileId, targets })`
    - authoritative 缓存有没有被更新
 
 ## 9. 当前默认行为与限制
 
 - 设计文件首开按 docId 只读取成员表，成员身份/三层详情分别最多 8 张表并发；资源上下文的 shallow/authoritative 路径另行保留
-- 同一 `serviceId` 的 Diff 任务会去重
+- 文档 Diff 只读冻结目标；独立资源扫描仍按 `serviceId` 去重
 - authoritative 成功后覆盖 shallow 成功缓存
 - authoritative 任一阶段失败时，不用半成品覆盖旧 bundle
 - 隐藏 `.db` 文件仍然存在，但它不是业务真相来源

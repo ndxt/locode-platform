@@ -107,7 +107,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     resetStore();
   });
 
-  it('re-opens the draft without a tab, applies it, and enqueues a forced diff scan', async () => {
+  it('re-opens a resource context once without a tab or duplicate diff scan', async () => {
     const execute = vi.fn(async (commandId: string) => {
       if (commandId === 'locode.database.openResourceDraft') {
         return createDraftResult({ fileId: 'file-9' });
@@ -117,6 +117,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     const onWarning = vi.fn();
 
     await refreshLocodeResourceDraftAfterResourceUpdate({
+      fileId: 'file-9',
       execute,
       isActive: () => true,
       resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
@@ -131,12 +132,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     expect(useDatabaseErStore.getState().documentsByFileId['file-9']).toBeDefined();
     expect(useDatabaseErStore.getState().activeDatabaseId).toBe('file-9');
 
-    await vi.waitFor(() => {
-      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
-        fileId: 'file-9',
-        force: true,
-      });
-    });
+    expect(execute).toHaveBeenCalledOnce();
     expect(onWarning).not.toHaveBeenCalled();
   });
 
@@ -144,6 +140,7 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     const execute = vi.fn(async () => undefined);
 
     await refreshLocodeResourceDraftAfterResourceUpdate({
+      fileId: 'file-1',
       execute,
       isActive: () => true,
       resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
@@ -153,23 +150,83 @@ describe('refreshLocodeResourceDraftAfterResourceUpdate', () => {
     expect(useDatabaseErStore.getState().documentsByFileId).toEqual({});
   });
 
-  it('swallows enqueueDiffScan failures', async () => {
-    const execute = vi.fn(async (commandId: string) => {
-      if (commandId === 'locode.database.openResourceDraft') {
-        return createDraftResult();
-      }
-      if (commandId === 'locode.database.enqueueDiffScan') {
-        throw new Error('scan failed');
-      }
-      return undefined;
+  it('refreshes only the updated database members and retains the latest working document', async () => {
+    const document = {
+      ...createEmptyDatabaseDocument('多库设计', 'mysql'),
+      docId: 'design-doc',
+      resources: [
+        { resourceId: 'svc-1', resourceName: '数据库一' },
+        { resourceId: 'svc-2', resourceName: '数据库二' },
+      ],
+      nodes: ['svc-1', 'svc-2'].map((resourceId) => ({
+        id: resourceId,
+        type: 'table' as const,
+        position: { x: 10, y: 20 },
+        data: { resourceId, tableName: 'ORDERS', columns: [{ name: 'ID', type: 'BIGINT' }] },
+      })),
+    };
+    const latestDocument = {
+      ...document,
+      nodes: document.nodes.map((node) => ({ ...node, position: { x: 900, y: 700 } })),
+    };
+    useDatabaseErStore.getState().setDocument('design-file', document);
+    useDatabaseErStore.getState().setActiveDatabaseId('design-file');
+    useDatabaseErStore.getState().setFocusedCompareTable('design-file', 'ORDERS');
+    const bundle = createDatabaseSchemaBundle({
+      draft: createEmptyDraftDatabaseSnapshot({ id: 'svc-1', name: '数据库一' }),
+      metadata: createEmptyMetadataDatabaseSnapshot({ id: 'svc-1', name: '数据库一' }),
+      physical: createEmptyPhysicalDatabaseSnapshot({ id: 'svc-1', name: '数据库一' }),
     });
+    const execute = vi.fn(async () => {
+      useDatabaseErStore.getState().setDocument('design-file', latestDocument);
+      return bundle;
+    });
+    await refreshLocodeResourceDraftAfterResourceUpdate({
+      fileId: 'design-file',
+      execute,
+      isActive: () => true,
+      resource: { serviceId: 'svc-1', serviceName: '数据库一' },
+    });
+    expect(execute).toHaveBeenCalledExactlyOnceWith('locode.database.refreshTables', {
+      fileId: 'design-file',
+      resourceIds: ['svc-1', 'svc-2'],
+      targets: [{ resourceId: 'svc-1', tableName: 'ORDERS' }],
+    });
+    const state = useDatabaseErStore.getState();
+    expect(state.documentsByFileId['design-file']).toBe(latestDocument);
+    expect(state.compareResultsByFileId['design-file']).toBeDefined();
+    expect(state.focusedCompareTableByFileId['design-file']).toBe('ORDERS');
+    expect(state.activeDatabaseId).toBe('design-file');
+  });
 
-    await expect(
-      refreshLocodeResourceDraftAfterResourceUpdate({
-        execute,
-        isActive: () => true,
-        resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
-      }),
-    ).resolves.toBeUndefined();
+  it('does not apply a late design refresh after switching to another active document', async () => {
+    const document = {
+      ...createEmptyDatabaseDocument('Design', 'mysql'),
+      docId: 'design-doc',
+      resources: [{ resourceId: 'svc-1', resourceName: 'Database' }],
+    };
+    useDatabaseErStore.getState().setDocument('design-file', document);
+    useDatabaseErStore.getState().setActiveDatabaseId('design-file');
+    const execute = vi.fn(async () => {
+      useDatabaseErStore.getState().setActiveDatabaseId('another-file');
+      return createDatabaseSchemaBundle({
+        draft: createEmptyDraftDatabaseSnapshot({ id: 'svc-1', name: 'Database' }),
+        metadata: createEmptyMetadataDatabaseSnapshot({ id: 'svc-1', name: 'Database' }),
+        physical: createEmptyPhysicalDatabaseSnapshot({ id: 'svc-1', name: 'Database' }),
+      });
+    });
+    await refreshLocodeResourceDraftAfterResourceUpdate({
+      fileId: 'design-file',
+      execute,
+      isActive: () => true,
+      resource: { serviceId: 'svc-1', serviceName: 'Database' },
+    });
+    expect(execute).toHaveBeenCalledExactlyOnceWith('locode.database.refreshTables', {
+      fileId: 'design-file',
+      resourceIds: ['svc-1'],
+      targets: [],
+    });
+    expect(useDatabaseErStore.getState().compareResultsByFileId['design-file']).toBeUndefined();
+    expect(useDatabaseErStore.getState().documentsByFileId['design-file']).toBe(document);
   });
 });

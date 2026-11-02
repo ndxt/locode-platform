@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Alert, Checkbox, Input, InputNumber, Modal, Select, Table } from 'antd';
 import { DATABASE_FIELD_TYPE_OPTIONS, getDatabaseFieldTypeSizing } from '@shenbi/schema';
 import type { TableOperationRow } from '../table-operations';
+import type { DatabaseTableTarget } from '../types';
 import { normalizeDatabaseIdentifier } from '../table-identity';
 
 export type TableBatchAction = 'tableProps' | 'columnProps' | 'addColumn' | 'deleteColumn';
@@ -55,7 +56,7 @@ export function TableBatchPatchPanel({
     props: Record<string, unknown>;
   }): Promise<unknown>;
   onClose(): void;
-  onWritten(): Promise<void>;
+  onWritten(targets: DatabaseTableTarget[]): Promise<void>;
 }) {
   useErLocale();
   const metadata = action === 'tableProps' || action === 'columnProps';
@@ -110,7 +111,12 @@ export function TableBatchPatchPanel({
       const written = await execute({ action, targets, props });
       setResult(written);
       try {
-        await onWritten();
+        await onWritten(
+          targets.map((target) => ({
+            resourceId: target.resourceId!,
+            tableName: target.tableName,
+          })),
+        );
       } catch (cause) {
         setError(erMessage('ui.changesSucceededButRefreshingFailed', { value1: String(cause) }));
       }

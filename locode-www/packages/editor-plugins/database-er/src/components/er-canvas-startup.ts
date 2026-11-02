@@ -1,6 +1,11 @@
 import { isMockDatabaseDocument } from '../mock-data';
 import { erText } from '../i18n';
-import type { DatabaseCompareResult, DatabaseERDocument, DatabaseSchemaBundle } from '../types';
+import type {
+  DatabaseCompareResult,
+  DatabaseERDocument,
+  DatabaseSchemaBundle,
+  DatabaseTableTarget,
+} from '../types';
 
 /** Let loading feedback reach a painted frame before preparing a large ER graph. */
 export function waitForErCanvasPaint(): Promise<void> {
@@ -30,7 +35,7 @@ export interface ErCanvasResourceLoadState {
   dismissed?: boolean;
   retry?:
     | { kind: 'members' }
-    | { kind: 'diff'; resourceIds?: string[]; cacheResourceIds?: string[]; tableName?: string };
+    | { kind: 'diff'; targets: DatabaseTableTarget[]; tableName?: string };
 }
 
 /** Describe only the quality of existing responses; never infer absence or request more data. */

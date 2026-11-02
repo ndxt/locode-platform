@@ -101,14 +101,18 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public JSONArray syncDb(String databaseCode, String recorder, String[] tableNames) {
+        boolean fullDatabase = tableNames == null;
         List<SimpleTableInfo> dbTables;
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            Set<String> selected = new HashSet<>();
-            for (String name : tableNames) selected.add(net.locode.platform.resource.utils.TableStructureState.key(name));
-            metaTables = new ArrayList<>(metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode)));
-            metaTables.removeIf(t -> !selected.contains(net.locode.platform.resource.utils.TableStructureState.key(t.getTableName())));
+            metaTables = new ArrayList<>();
+            for (String tableName : new LinkedHashSet<>(Arrays.asList(tableNames))) {
+                MetaTable table = metaTableDao.getMetaTableByName(databaseCode, tableName);
+                if (table != null && metaTables.stream().noneMatch(existing -> existing.getTableId().equals(table.getTableId()))) {
+                    metaTables.add(table);
+                }
+            }
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
             metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
@@ -127,23 +131,33 @@ public class MetaDataManagerImpl implements MetaDataManager {
         if (triple.getMiddle() != null && !triple.getMiddle().isEmpty()) {
             updateSyncData(recorder, triple.getMiddle());
         }
-        // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
         tableBatchManager.record(databaseCode, tableNames);
-        metaDataCache.evictAll();
         if (tableNames == null) {
             Set<String> names = new java.util.LinkedHashSet<>();
             dbTables.forEach(table -> names.add(table.getTableName()));
             metaTables.forEach(table -> names.add(table.getTableName()));
             tableNames = names.toArray(String[]::new);
         }
-        return buildSyncDbResult(databaseCode, tableNames, dbTables);
+        JSONArray result = buildSyncDbResult(databaseCode, tableNames, dbTables, fullDatabase);
+        metaDataCache.evictDataServiceMetadata(databaseCode);
+        return result;
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
         DataService sourceInfo = metaDataCache.getDataService(databaseCode);
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             JdbcMetadata jdbcMetadata = jdbcMetadata(sourceInfo, conn);
-            List<SimpleTableInfo> tables = jdbcMetadata.listTables(withColumn, tableNames);
+            List<SimpleTableInfo> tables;
+            if (tableNames == null) {
+                tables = jdbcMetadata.listTables(withColumn, null);
+            } else {
+                tables = new ArrayList<>();
+                Set<String> resolvedNames = new HashSet<>();
+                for (String tableName : tableNames) {
+                    SimpleTableInfo table = jdbcMetadata.getTableMetadata(tableName);
+                    if (table != null && resolvedNames.add(table.getTableName())) tables.add(table);
+                }
+            }
             // 只读元数据查询：显式结束事务，避免连接带未提交事务归还池后被下一个借用者继承。
             conn.commit();
             return tables;
@@ -175,7 +189,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private JSONArray buildSyncDbResult(String databaseCode, String[] tableNames,
-                                        List<SimpleTableInfo> physicalTables) {
+                                        List<SimpleTableInfo> physicalTables, boolean fullDatabase) {
         JSONArray result = new JSONArray();
         Map<String, SimpleTableInfo> physicalTableMap = new LinkedHashMap<>();
         if (physicalTables != null) {
@@ -186,13 +200,11 @@ public class MetaDataManagerImpl implements MetaDataManager {
             }
         }
 
-        Map<String, MetaTable> currentMetaTableMap = new LinkedHashMap<>();
-        List<MetaTable> currentMetaTables = metaTableDao.listObjectsByProperties(
-            CollectionsOpt.createHashMap("serviceId", databaseCode));
-        if (currentMetaTables != null) {
-            for (MetaTable metaTable : currentMetaTables) {
-                if (metaTable != null && StringUtils.isNotBlank(metaTable.getTableName())) {
-                    currentMetaTableMap.put(normalizeTableNameKey(metaTable.getTableName()), metaTable);
+        Map<String, MetaTable> currentMetaTables = new LinkedHashMap<>();
+        if (fullDatabase) {
+            for (MetaTable table : metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode))) {
+                if (table != null && StringUtils.isNotBlank(table.getTableName())) {
+                    currentMetaTables.put(normalizeTableNameKey(table.getTableName()), table);
                 }
             }
         }
@@ -205,7 +217,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         for (String tableName : resultTableNames) {
             String tableKey = normalizeTableNameKey(tableName);
             SimpleTableInfo physicalTable = physicalTableMap.get(tableKey);
-            MetaTable metaTable = currentMetaTableMap.get(tableKey);
+            MetaTable metaTable = fullDatabase ? currentMetaTables.get(tableKey)
+                    : metaTableDao.getMetaTableByName(databaseCode, tableName);
             TableStruct tableStruct = tableStructDao.getTableByName(databaseCode, tableName);
             if (tableStruct != null) {
                 tableStruct = tableStructDao.getObjectById(tableStruct.getTableId());
@@ -332,10 +345,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         DataService resource = metaDataCache.getDataService(databaseCode);
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(resource)) {
             JdbcMetadata metadata = jdbcMetadata(resource, connection);
-            String tableType = TableBaselineReader.tableType(connection, metadata.getDBSchema(), tableName);
-            if (tableType == null) return null;
             SimpleTableInfo table = metadata.getTableMetadata(tableName);
-            table.setTableType(tableType);
+            if (table == null) return null;
             // 只投影数据库字段；SimpleTableField 的 BeanField/JavaType 是运行时反射对象。
             JSONObject result = JSONObject.of("tableName", table.getTableName(), "tableType", table.getTableType(),
                     "tableLabelName", table.getTableLabelName(), "tableComment", table.getTableComment(),
@@ -351,7 +362,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
                         "defaultValue", column.getDefaultValue(), "lazyFetch", column.isLazyFetch()));
             }
             result.put("columns", fields);
-            result.putAll(TableBaselineReader.read(connection, metadata.getDBSchema(), tableName, tableType));
+            result.putAll(TableBaselineReader.read(connection, table.getSchema(), table.getTableName(), table.getTableType()));
             result.put("databaseType", resource.getDBType().name());
             connection.commit();
             return result;

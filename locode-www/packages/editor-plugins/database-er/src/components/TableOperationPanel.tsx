@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   executeTableOperation,
+  defaultTableOperationSelection,
   reconcileTableOperationResults,
   type TableOperation,
   type TableOperationResult,
@@ -160,9 +161,13 @@ export function TableOperationPanel({
   useErLocale();
   const [rows, setRows] = useState(initialRows);
   const [selected, setSelected] = useState<string[]>(() =>
-    initialRows
-      .filter((r) => r.eligible && (!initialTableKey || r.key === initialTableKey))
-      .map((r) => r.key),
+    defaultTableOperationSelection(
+      initialRows.filter(
+        (row) => !viewKeys || Boolean(initialTableKey) || viewKeys.includes(row.key),
+      ),
+      operation,
+      initialTableKey,
+    ),
   );
   const [scope, setScope] = useState(initialTableKey ? 'selected' : 'view');
   const [resourceId, setResourceId] = useState(
@@ -174,14 +179,15 @@ export function TableOperationPanel({
     [...new Set(initialRows.flatMap((row) => (row.resourceId ? [row.resourceId] : [])))].map(
       (serviceId) => ({ serviceId, serviceName: serviceId }),
     );
-  const inScope = (row: TableOperationRow) =>
-    scope === 'database'
-      ? !resourceId || row.resourceId === resourceId
-      : scope === 'view'
-        ? (viewKeys ?? initialRows.map((item) => item.key)).includes(row.key)
-        : initialTableKey
+  const inNamedScope = (row: TableOperationRow, nextScope: string) =>
+    nextScope === 'view'
+      ? (viewKeys ?? initialRows.map((item) => item.key)).includes(row.key)
+      : nextScope === 'selected'
+        ? initialTableKey
           ? row.key === initialTableKey
-          : (selectedKeys ?? []).includes(row.key);
+          : (selectedKeys ?? []).includes(row.key)
+        : !resourceId || row.resourceId === resourceId;
+  const inScope = (row: TableOperationRow) => inNamedScope(row, scope);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
   const [relationBusy, setRelationBusy] = useState(false);
@@ -262,8 +268,17 @@ export function TableOperationPanel({
       if (!resourceId || !service.readDatabase) return [];
       return service.readDatabase(resourceId);
     }
-    const fresh = await service.read();
-    groupRows.current = fresh;
+    const fresh = await service.read(rows.filter(inScope));
+    acceptRows(fresh);
+    return mergeRows(rows, fresh);
+  }
+  function mergeRows(current: TableOperationRow[], fresh: TableOperationRow[]) {
+    const updates = new Map(fresh.map((row) => [row.key, row]));
+    return current.map((row) => ({ ...row, ...updates.get(row.key) }));
+  }
+  function acceptRows(fresh: TableOperationRow[]) {
+    groupRows.current = mergeRows(groupRows.current, fresh);
+    setRows((current) => mergeRows(current, fresh));
     return fresh;
   }
   async function changeScope(nextScope: string, nextResourceId = resourceId) {
@@ -273,7 +288,13 @@ export function TableOperationPanel({
     choose([]);
     if (operation !== 'sync' || nextScope !== 'database') {
       setRows(groupRows.current);
-      choose(groupRows.current.filter((row) => row.eligible).map((row) => row.key));
+      choose(
+        defaultTableOperationSelection(
+          groupRows.current.filter((row) => inNamedScope(row, nextScope)),
+          operation,
+          nextScope === 'selected' ? initialTableKey : undefined,
+        ),
+      );
       return;
     }
     setRows([]);
@@ -281,7 +302,6 @@ export function TableOperationPanel({
       if (!nextResourceId || !service.readDatabase) return;
       const fresh = await service.readDatabase(nextResourceId);
       setRows(fresh);
-      choose(fresh.filter((row) => row.eligible).map((row) => row.key));
     });
   }
   async function preview(scope = chosen) {
@@ -322,31 +342,29 @@ export function TableOperationPanel({
     const scope = [...chosen];
     if (!scope.length || (review ? !ready : !syncConfirmed)) return;
     await task(async () => {
+      const operationService: TableOperationService = {
+        ...service,
+        read: async (targets) => acceptRows(await service.read(targets)),
+        accept: (bundle) => acceptRows(service.accept(bundle)),
+      };
+      const successful = new Set<string>();
       for (const row of scope) {
         const result = await executeTableOperation(
-          service,
+          operationService,
           operation,
           row,
           previews?.[row.key],
           (next) => report(row, next),
         );
         report(row, result);
+        if (result.phase === 'success') successful.add(row.key);
         // Publication outcomes stay attached to their table and never cancel the other
         // confirmed publications. Uncertain tables remain excluded from retries.
         if (!publish && (result.phase === 'failed' || result.phase === 'uncertain')) break;
       }
       setPreviews(null);
       setSyncConfirmed(false);
-      try {
-        const fresh = await readRows();
-        setRows(fresh);
-        setResults((current) => reconcileTableOperationResults(current, fresh));
-        setSelected((current) =>
-          current.filter((key) => fresh.some((row) => row.key === key && row.eligible)),
-        );
-      } catch {
-        setError(erMessage('ui.theOperationFinishedButTheListCouldNotBeRefreshedRefreshThe'));
-      }
+      setSelected((current) => current.filter((key) => !successful.has(key)));
     });
   }
   const tableContent = (

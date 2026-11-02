@@ -133,6 +133,7 @@ import {
   normalizeTablePublishPreview,
   tableOperationKey,
   type TableOperation,
+  type TableOperationRow,
 } from '../table-operations';
 import {
   buildRelationNodeHighlightStateForEdges,
@@ -144,7 +145,7 @@ import type {
   ColumnDef,
   DatabaseCompareResult,
   DatabaseSchemaBundle,
-  DatabaseDiffScanResult,
+  DatabaseTableTarget,
   DatabaseERDisplayDocument,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
@@ -380,7 +381,7 @@ function isDatabaseAiContextContent(
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  return Boolean(node && canSyncMetadata(node.data.physicalDriftStatus, node.data.publishStatus));
+  return Boolean(node && canSyncMetadata(node.data));
 }
 
 function buildFallbackComparison(
@@ -617,6 +618,14 @@ export function ERCanvasRenderer({
   const workingHistoryRef = useRef<{ fileId: string; history: History<string> } | null>(null);
   const lastHostEchoRef = useRef<{ fileId: string; content: string } | null>(null);
   const workingReplacementTokenRef = useRef(0);
+  const publishWorkingContent = useCallback(
+    (content: Record<string, unknown>) => {
+      lastHostEchoRef.current = { fileId, content: JSON.stringify(content) };
+      workingReplacementTokenRef.current += 1;
+      context.document?.replaceDocument?.(content);
+    },
+    [context.document, fileId],
+  );
   const getWorkingHistory = useCallback(
     (content: string) => {
       if (workingHistoryRef.current?.fileId !== fileId) {
@@ -965,11 +974,7 @@ export function ERCanvasRenderer({
     setCompareResult(fileId, compareDatabaseSchemas(nextDocument, remoteSnapshot));
     setFocusedCompareTable(fileId, undefined);
     autoDiffFileIdsRef.current.add(fileId);
-    context.document?.replaceDocument?.(
-      nextDocument.docId
-        ? serializeDesignDocument(nextDocument)
-        : (nextDocument as unknown as Record<string, unknown>),
-    );
+    publishWorkingContent(workingDesignContent(nextDocument));
   }, [
     context.document,
     currentDocument,
@@ -978,6 +983,7 @@ export function ERCanvasRenderer({
     setCompareResult,
     setDocument,
     setFocusedCompareTable,
+    publishWorkingContent,
   ]);
 
   useEffect(() => {
@@ -1364,20 +1370,26 @@ export function ERCanvasRenderer({
       } else {
         history.replaceCurrent(content);
       }
-      lastHostEchoRef.current = { fileId, content };
-      workingReplacementTokenRef.current += 1;
       latestDocumentRef.current = nextDocument;
       setDocument(fileId, nextDocument);
       // 数据库设计文档在 hydrate 未完成时 docId 可能缺失，但 tableDesignSource 仍在：
       // 依据二者任一走标准序列化，避免把运行时画布文档原样写盘后失去设计文档身份。
-      context.document?.replaceDocument?.(persistContent);
+      publishWorkingContent(persistContent);
       reportWorkingHistory(history);
       if (options?.markDirty ?? true) {
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
     },
-    [context.document, fileId, getWorkingHistory, hasFileId, reportWorkingHistory, setDocument],
+    [
+      context.document,
+      fileId,
+      getWorkingHistory,
+      hasFileId,
+      publishWorkingContent,
+      reportWorkingHistory,
+      setDocument,
+    ],
   );
 
   const hydrateResourceDraft = useCallback(
@@ -1401,7 +1413,13 @@ export function ERCanvasRenderer({
 
       const force = options?.force === true;
       const preserveDocument = options?.preserveDocument ?? latestFileDirtyRef.current;
-      if (!force && currentDocument?.locodeResource?.serviceId && compareResult) {
+      if (
+        !force &&
+        (currentDocument?.docId ||
+          currentDocument?.resources?.length ||
+          currentDocument?.locodeResource?.serviceId) &&
+        compareResult
+      ) {
         locodeResourceFileIdsRef.current.add(fileId);
         setIsLocodeResourceFile(true);
         return {
@@ -1696,13 +1714,11 @@ export function ERCanvasRenderer({
     isLocodeResourceFile,
   ]);
 
-  const enqueueResourceDiffScan = useCallback(
+  const refreshResourceTables = useCallback(
     async (options?: {
       resourceId?: string;
-      resourceIds?: string[];
-      cacheResourceIds?: string[];
       tableName?: string;
-      force?: boolean;
+      targets?: DatabaseTableTarget[];
       notifyOnFailure?: boolean;
       updateFocus?: boolean;
       syncDocument?: boolean;
@@ -1719,20 +1735,29 @@ export function ERCanvasRenderer({
       resourceDiffRequestRef.current = request;
       const isCurrentRequest = () =>
         rendererLifecycleRef.current === lifecycle && resourceDiffRequestRef.current === request;
-      const cacheResourceIds =
-        options?.cacheResourceIds ??
-        latestDocumentRef.current.resources?.map((ref) => ref.resourceId);
-      const resourceIds =
-        options?.resourceIds ?? (options?.resourceId ? [options.resourceId] : cacheResourceIds);
-      const boundResourceIds = latestDocumentRef.current.locodeResource?.serviceId
-        ? [latestDocumentRef.current.locodeResource.serviceId]
-        : undefined;
-      const retryResourceIds = resourceIds ?? boundResourceIds;
-      const retryCacheResourceIds = cacheResourceIds ?? boundResourceIds;
+      const current = latestDocumentRef.current;
+      const defaultResourceId =
+        current.resources?.length === 1
+          ? current.resources[0]!.resourceId
+          : current.locodeResource?.serviceId;
+      const targets =
+        options?.targets ??
+        (options?.tableName && (options.resourceId ?? defaultResourceId)
+          ? [
+              {
+                resourceId: (options.resourceId ?? defaultResourceId)!,
+                tableName: options.tableName,
+              },
+            ]
+          : visibleGraphRef.current.nodes
+              .filter((node) => !options?.tableName || node.data.tableName === options.tableName)
+              .map((node) => ({
+                resourceId: node.data.resourceId ?? defaultResourceId ?? '',
+                tableName: node.data.tableName,
+              })));
       const retry: ErCanvasResourceLoadState['retry'] = {
         kind: 'diff',
-        ...(retryResourceIds ? { resourceIds: [...retryResourceIds] } : {}),
-        ...(retryCacheResourceIds ? { cacheResourceIds: [...retryCacheResourceIds] } : {}),
+        targets: targets.map((target) => ({ ...target })),
         ...(options?.tableName ? { tableName: options.tableName } : {}),
       };
       const updateReadState = (message?: string | (() => string | undefined)) => {
@@ -1756,44 +1781,20 @@ export function ERCanvasRenderer({
       };
       setResourceLoadState({ fileId, token, status: 'loading', retry });
 
-      let scanResult: DatabaseDiffScanResult | undefined;
+      let schemaBundle: DatabaseSchemaBundle | undefined;
       try {
-        scanResult = (await commandAccess.execute('locode.database.enqueueDiffScan', {
+        schemaBundle = (await commandAccess.execute('locode.database.refreshTables', {
           fileId,
-          resourceIds,
-          ...(options?.force ? { force: true } : {}),
-        })) as DatabaseDiffScanResult | undefined;
+          targets,
+          resourceIds:
+            current.resources?.map((resource) => resource.resourceId) ??
+            (current.locodeResource?.serviceId ? [current.locodeResource.serviceId] : []),
+        })) as DatabaseSchemaBundle | undefined;
       } catch (error) {
         fail(
           error instanceof Error && error.message
             ? erText('ui.databaseComparisonFailed', { value1: error.message })
             : erText('ui.databaseComparisonFailed2'),
-        );
-        return undefined;
-      }
-      if (!isCurrentRequest()) return undefined;
-
-      if (!scanResult) {
-        fail(erText('ui.databaseComparisonFailed2'));
-        return undefined;
-      }
-
-      if (scanResult.status !== 'success') {
-        fail(erText('ui.databaseComparisonFailed', { value1: scanResult.message }));
-        return undefined;
-      }
-
-      let schemaBundle: DatabaseSchemaBundle | undefined;
-      try {
-        schemaBundle = (await commandAccess.execute('locode.database.readCachedSchemaBundle', {
-          fileId,
-          resourceIds: cacheResourceIds,
-        })) as DatabaseSchemaBundle | undefined;
-      } catch (error) {
-        fail(
-          error instanceof Error && error.message
-            ? erText('ui.failedToLoadDatabaseComparisonResults', { value1: error.message })
-            : erText('ui.failedToLoadDatabaseComparisonResults2'),
         );
         return undefined;
       }
@@ -1825,9 +1826,7 @@ export function ERCanvasRenderer({
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
         debugDifferences: true,
-        debugSource: options?.force
-          ? 'enqueueDiffScan(force=true)->readCachedSchemaBundle'
-          : 'enqueueDiffScan(cache-or-scan)->readCachedSchemaBundle',
+        debugSource: 'refreshTables',
       });
       if (!canCommitResult) {
         updateReadState();
@@ -1860,7 +1859,7 @@ export function ERCanvasRenderer({
   );
 
   useEffect(() => {
-    // Each activation reads shared drafts again, including files with a cached graph.
+    // Reuse verified state on activation; explicit Diff refreshes the current view.
     autoDiffFileIdsRef.current.delete(fileId);
   }, [commandAccess, fileId]);
 
@@ -1877,6 +1876,11 @@ export function ERCanvasRenderer({
 
     const syncCompareResult = async () => {
       if (!isMockDatabaseDocument(currentDocument)) {
+        if (compareResultRef.current?.draftSnapshot.source === 'shared') {
+          autoDiffFileIdsRef.current.add(fileId);
+          setIsLocodeResourceFile(true);
+          return;
+        }
         const busyToken = beginCanvasBusy(erMessage('ui.loadingDatabaseStructure'));
         try {
           const hydrated = await hydrateResourceDraft({ force: true });
@@ -1920,17 +1924,8 @@ export function ERCanvasRenderer({
     setFocusedCompareTable,
   ]);
 
-  const hydrateResourceDraftRef = useRef(hydrateResourceDraft);
-  hydrateResourceDraftRef.current = hydrateResourceDraft;
-  useEffect(() => {
-    if (!hasFileId || !isLocodeResourceFile) return;
-    const refresh = () => void hydrateResourceDraftRef.current({ force: true });
-    window.addEventListener('focus', refresh);
-    return () => window.removeEventListener('focus', refresh);
-  }, [fileId, hasFileId, isLocodeResourceFile]);
-
   const runDiff = useCallback(
-    async (tableName?: string, options?: { forceRemoteScan?: boolean; resourceId?: string }) => {
+    async (tableName?: string, options?: { resourceId?: string }) => {
       if (!hasFileId) {
         return undefined;
       }
@@ -1958,9 +1953,8 @@ export function ERCanvasRenderer({
                 ? erMessage('ui.scanningDifferencesForTable', { value1: tableName })
                 : erMessage('ui.scanningDatabaseDifferences'),
             );
-            const nextResult = await enqueueResourceDiffScan({
+            const nextResult = await refreshResourceTables({
               ...(tableName ? { tableName } : {}),
-              ...(options?.forceRemoteScan ? { force: true } : {}),
               ...(options?.resourceId ? { resourceId: options.resourceId } : {}),
             });
             if (!isCurrentFile()) return undefined;
@@ -1987,7 +1981,7 @@ export function ERCanvasRenderer({
       compareResult?.scannedAt,
       document,
       endCanvasBusy,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       fileId,
       hasFileId,
       hydrateResourceDraft,
@@ -2135,13 +2129,23 @@ export function ERCanvasRenderer({
           ? latestDocumentRef.current.resources[0]!.resourceId
           : latestDocumentRef.current.locodeResource?.serviceId;
       const operationRows = (result: DatabaseCompareResult) =>
-        buildTableOperationRows(result, operation).map((row) => {
-          const owner = row.resourceId ?? defaultResourceId;
-          return {
-            ...row,
-            ...(owner ? { resourceId: owner, key: tableOperationKey(row.tableName, owner) } : {}),
-          };
-        });
+        buildTableOperationRows(result, operation)
+          .map((row) => {
+            const owner = row.resourceId ?? defaultResourceId;
+            return {
+              ...row,
+              ...(owner ? { resourceId: owner, key: tableOperationKey(row.tableName, owner) } : {}),
+            };
+          })
+          .filter((row) =>
+            latestDocumentRef.current.nodes.some(
+              (node) =>
+                tableOperationKey(
+                  node.data.tableName,
+                  node.data.resourceId ?? defaultResourceId,
+                ) === row.key,
+            ),
+          );
       const assertReady = () => {
         if (activeResourceRef.current !== identity)
           throw new ErDisplayError(
@@ -2164,15 +2168,24 @@ export function ERCanvasRenderer({
           );
         preparingTableOperationRef.current = true;
         setPreparingTableOperation(true);
-        const read = async () => {
+        const viewTargets = visibleGraphRef.current.nodes.map((node) => ({
+          resourceId: node.data.resourceId ?? defaultResourceId ?? '',
+          tableName: node.data.tableName,
+        }));
+        const read = async (rows?: TableOperationRow[]) => {
           assertReady();
           if (
             !latestDocumentRef.current.resources?.length &&
             !latestDocumentRef.current.locodeResource
           )
             return [];
-          const result = await enqueueResourceDiffScan({
-            force: true,
+          const result = await refreshResourceTables({
+            targets: rows
+              ? rows.map((row) => ({
+                  resourceId: row.resourceId ?? defaultResourceId ?? '',
+                  tableName: row.tableName,
+                }))
+              : viewTargets,
             updateFocus: false,
             preserveView: true,
             syncDocument: true,
@@ -2189,7 +2202,7 @@ export function ERCanvasRenderer({
             );
           return operationRows(result);
         };
-        const initialRows = await read();
+        const initialRows = compareResultRef.current ? operationRows(compareResultRef.current) : [];
         const resources =
           (
             (await commandAccess.execute('locode.database.listResources')) as
@@ -2354,7 +2367,7 @@ export function ERCanvasRenderer({
     },
     [
       commandAccess,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       feedbackAccess,
       fileId,
       hasFileId,
@@ -2631,7 +2644,6 @@ export function ERCanvasRenderer({
 
   const handleDiffTable = useCallback((tableName: string, resourceId?: string) => {
     void runDiffRef.current(tableName, {
-      forceRemoteScan: true,
       ...(resourceId ? { resourceId } : {}),
     });
   }, []);
@@ -3155,7 +3167,7 @@ export function ERCanvasRenderer({
       if (nextDocument !== document) {
         setDocument(fileId, nextDocument);
         if (options?.markDirty ?? true) {
-          context.document?.replaceDocument?.(workingDesignContent(nextDocument));
+          publishWorkingContent(workingDesignContent(nextDocument));
           latestFileDirtyRef.current = true;
           context.document?.markDirty(true);
         }
@@ -3197,6 +3209,7 @@ export function ERCanvasRenderer({
       hasFileId,
       isLocodeResourceFile,
       isTableSearchActive,
+      publishWorkingContent,
       setCompareResult,
       setDocument,
     ],
@@ -3326,11 +3339,7 @@ export function ERCanvasRenderer({
 
       setDocument(fileId, nextDocument);
       if (hasPersistentEdgeChanges(nonSelectionChanges)) {
-        context.document?.replaceDocument?.(
-          nextDocument.docId || nextDocument.tableDesignSource
-            ? serializeDesignDocument(nextDocument)
-            : (nextDocument as unknown as Record<string, unknown>),
-        );
+        publishWorkingContent(workingDesignContent(nextDocument));
         latestFileDirtyRef.current = true;
         context.document?.markDirty(true);
       }
@@ -3341,6 +3350,7 @@ export function ERCanvasRenderer({
       editableVisibleGraph.edges,
       fileId,
       isTableSearchActive,
+      publishWorkingContent,
       replaceDocument,
       setDocument,
     ],
@@ -3465,10 +3475,9 @@ export function ERCanvasRenderer({
             target.resourceId,
           )
         ) {
-          await enqueueResourceDiffScan({
+          await refreshResourceTables({
             tableName: target.tableName,
             ...(target.resourceId ? { resourceId: target.resourceId } : {}),
-            force: true,
             notifyOnFailure: false,
             updateFocus: false,
             syncDocument: true,
@@ -3571,7 +3580,7 @@ export function ERCanvasRenderer({
     },
     [
       fileId,
-      enqueueResourceDiffScan,
+      refreshResourceTables,
       focusTableNodeInVisibleArea,
       hasFileId,
       hydrateResourceDraft,
@@ -5116,7 +5125,7 @@ export function ERCanvasRenderer({
               className="canvas-chrome-button"
               disabled={preparingTableOperation || Boolean(tableOperation)}
               onClick={() => {
-                void runDiff(undefined, { forceRemoteScan: true });
+                void runDiff();
               }}
             >
               <GitCompareArrows size={16} />
@@ -5356,11 +5365,9 @@ export function ERCanvasRenderer({
               const retry =
                 resourceLoadState?.fileId === fileId ? resourceLoadState.retry : undefined;
               if (retry?.kind === 'diff') {
-                await enqueueResourceDiffScan({
-                  ...(retry.resourceIds ? { resourceIds: retry.resourceIds } : {}),
-                  ...(retry.cacheResourceIds ? { cacheResourceIds: retry.cacheResourceIds } : {}),
+                await refreshResourceTables({
+                  targets: retry.targets,
                   ...(retry.tableName ? { tableName: retry.tableName } : {}),
-                  force: true,
                   preserveView: true,
                 });
               } else {
@@ -5595,8 +5602,8 @@ export function ERCanvasRenderer({
           )}
           execute={async (payload) => commandAccess.execute('locode.database.batchPatch', payload)}
           onClose={() => setBatchAction(undefined)}
-          onWritten={async () => {
-            await enqueueResourceDiffScan({ force: true, syncDocument: true, preserveView: true });
+          onWritten={async (targets) => {
+            await refreshResourceTables({ targets, syncDocument: true, preserveView: true });
           }}
         />
       )}

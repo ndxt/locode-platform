@@ -471,6 +471,7 @@ class Stage34CompositionIntegrationTest extends DdeMysqlIntegrationTestBase {
             @Override public void evictTableInfo(String tableId) { }
             @Override public void evictDataService(String serviceId) { }
             @Override public void evictAll() { }
+            @Override public void evictDataServiceMetadata(String serviceId) { }
         };
     }
 

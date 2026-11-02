@@ -30,6 +30,7 @@ import {
 } from '@shenbi/editor-plugin-workflow';
 import type {
   DatabaseDiffScanEnqueueInput,
+  DatabaseTablesRefreshInput,
   DatabaseDraftTableCreateInput,
   DatabaseMetadataSyncInput,
   DatabaseDraftTableColumnsSaveInput,
@@ -121,6 +122,7 @@ import {
   deleteLocodeTableDefinition,
   resolveLocodeDatabaseTableDataSource,
   readCachedLocodeDatabaseSchemaBundle,
+  refreshLocodeDatabaseTables,
   saveLocodeDatabaseDraftTableColumns,
   saveLocodeDatabaseTableProperties,
   saveLocodeDatabaseMetadataRelation,
@@ -2986,6 +2988,12 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseDiffScanEnqueueInput,
+            ),
+          'locode.database.refreshTables': (payload: unknown) =>
+            refreshLocodeDatabaseTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTablesRefreshInput,
             ),
           'locode.database.readCachedSchemaBundle': (payload: unknown) =>
             readCachedLocodeDatabaseSchemaBundle(

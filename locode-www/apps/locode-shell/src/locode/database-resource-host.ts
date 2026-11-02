@@ -54,6 +54,7 @@ import {
   type DatabaseTableDdlReadResult,
   type DatabaseTableRevertInput,
   type DatabaseTableBatchInput,
+  type DatabaseTablesRefreshInput,
   type DatabaseMetadataSyncInput,
   type DatabaseSingleTableMetadataSyncInput,
   type DatabaseSchemaBundle,
@@ -2489,6 +2490,13 @@ async function openWorkspaceTableDesign(
   localRevision?: number,
 ): Promise<DatabaseResourceDraftOpenResult> {
   const available = await api.listResources({ applicationId: requireApplicationId(context) });
+  assertDatabaseContextActive(context);
+  const versions = new Map(
+    available.map((resource) => [
+      resource.serviceId,
+      getSchemaVersion(context, resource.serviceId),
+    ]),
+  );
   const resources = tableDesign.resources.map((ref) => {
     const resource = available.find((item) => item.serviceId === ref.resourceId);
     const databaseType = resource && resolveDatabaseResourceBackendType(resource);
@@ -2508,6 +2516,7 @@ async function openWorkspaceTableDesign(
   const byResource = { ...tableDesign.byResource };
   const warnings: string[] = [];
   const relocatedDrafts = new Map<string, { resourceId: string; tableName: string }>();
+  const verifiedDrafts = new Map<string, { resourceId: string; draft: DraftTableSnapshot }>();
   if (api.readDraftTableById) {
     const readDraftTableById = api.readDraftTableById.bind(api);
     const identities = await readDesignTables(context, document.nodes, async (node) => {
@@ -2525,6 +2534,14 @@ async function openWorkspaceTableDesign(
     });
     const nodes = [];
     for (const { node, identity, warning } of identities) {
+      const version = versions.get(node.data.resourceId ?? '');
+      if (version !== undefined) assertSchemaVersion(context, node.data.resourceId!, version);
+      if (identity) {
+        const ownerVersion = versions.get(identity.resourceId);
+        if (ownerVersion !== undefined)
+          assertSchemaVersion(context, identity.resourceId, ownerVersion);
+        verifiedDrafts.set(identity.draft.id, identity);
+      }
       let current = node;
       if (warning) {
         warnings.push(warning);
@@ -2576,7 +2593,7 @@ async function openWorkspaceTableDesign(
           )
         : undefined);
     if (!stored) continue;
-    const version = getSchemaVersion(context, resource.serviceId);
+    const version = versions.get(resource.serviceId)!;
     let part = readCachedSchemaBundle(context, resource) ?? stored;
     const dialect = resolveDatabaseResourceBackendType(resource, part.physical.databaseType);
     const databaseType = dialect ? mapBackendDatabaseTypeToDatabaseType(dialect) : undefined;
@@ -2605,7 +2622,13 @@ async function openWorkspaceTableDesign(
     // Shared table drafts are authoritative, but only included table bodies are read on open.
     const tableReads = await readDesignTables(context, members, async (node) => {
       try {
-        const table = await api.readSingleTableSchema(resource, { tableName: node.data.tableName });
+        const verified = node.data.draftTableId
+          ? verifiedDrafts.get(node.data.draftTableId)
+          : undefined;
+        const table = await api.readSingleTableSchema(resource, {
+          tableName: node.data.tableName,
+          ...(verified?.resourceId === resource.serviceId ? { verifiedDraft: verified.draft } : {}),
+        });
         return { node, table, warning: undefined };
       } catch (error) {
         return {
@@ -4647,10 +4670,134 @@ export async function listLocodePhysicalTables(
   if (!resource) throw shellError(() => shellText('messages.selectADatabase'));
   // Bypass diff caches: the database selector always shows the current JDBC table list.
   const physical = await api.readPhysicalSchema(resource, { includeColumns: false });
-  return physical.tables.map((table) => ({
-    tableName: table.tableName,
-    ...(table.tableLabelName ? { label: table.tableLabelName } : {}),
-  }));
+  return physical.tables
+    .filter((table) => table.tableType !== 'Z')
+    .map((table) => ({
+      tableName: table.tableName,
+      ...(table.tableLabelName ? { label: table.tableLabelName } : {}),
+    }));
+}
+
+export async function refreshLocodeDatabaseTables(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTablesRefreshInput,
+): Promise<DatabaseSchemaBundle> {
+  assertDatabaseContextActive(context);
+  const filesystem = requireFilesystem(context);
+  const fileId = resolveDatabaseWorkspaceFileId(filesystem, input.fileId);
+  const versioned = await context.readDesignFile?.(fileId);
+  const raw = versioned?.content ?? (await filesystem.readFile(fileId));
+  assertDatabaseContextActive(context);
+  const design = parseLocodeDatabaseModuleTableDesignContent(raw);
+  if (!design)
+    throw shellError(() =>
+      shellText('messages.theDesignDocumentDoesNotExistOrHasAnUnsupportedFormat'),
+    );
+
+  const targets = new Map<string, { resourceId: string; tableName: string }>();
+  for (const target of input.targets) {
+    const resourceId = target.resourceId.trim();
+    const tableName = target.tableName.trim();
+    if (!resourceId || !tableName)
+      throw shellError(() => shellText('messages.missingDatabaseResourceOrTableName'));
+    const key = tableIdentityKey(resourceId, tableName);
+    if (!targets.has(key)) targets.set(key, { resourceId, tableName });
+  }
+  const byResource = { ...design.byResource };
+  const retainedResourceIds = new Set([
+    ...design.resources.map((ref) => ref.resourceId),
+    ...(input.resourceIds ?? []).map((resourceId) => resourceId.trim()).filter(Boolean),
+  ]);
+  const retainCurrentCachedSources = () => {
+    for (const resourceId of retainedResourceIds) {
+      const resource = {
+        serviceId: resourceId,
+        serviceName:
+          design.resources.find((ref) => ref.resourceId === resourceId)?.resourceName ?? resourceId,
+      };
+      const cached = readCachedSchemaBundle(context, resource);
+      if (cached) byResource[resourceId] = cached;
+    }
+  };
+  retainCurrentCachedSources();
+  if (!targets.size) return aggregateResourceBundles(fileId, design.resourceName, byResource);
+
+  const resources = await api.listResources({ applicationId: requireApplicationId(context) });
+  assertDatabaseContextActive(context);
+  const selectedResources = new Map<string, DatabaseResourceSummary>();
+  for (const target of targets.values()) {
+    const resource = resources.find((item) => item.serviceId === target.resourceId);
+    if (!resource)
+      throw shellError(() => shellText('messages.theDatabaseIsNotBoundToThisApplication'));
+    selectedResources.set(resource.serviceId, resource);
+    retainedResourceIds.add(resource.serviceId);
+  }
+
+  const refresh = async (blocked: Record<string, string>) => {
+    assertDatabaseContextActive(context);
+    const readable = [...targets.values()].filter(
+      (target) => !blocked['*'] && !blocked[tableIdentityKey(target.resourceId, target.tableName)],
+    );
+    const versions = new Map<string, number>();
+    for (const target of readable) {
+      if (!versions.has(target.resourceId)) {
+        // A newer explicit refresh invalidates older reads of this resource.
+        bumpSchemaVersion(context, target.resourceId);
+        versions.set(target.resourceId, getSchemaVersion(context, target.resourceId));
+      }
+    }
+    const reads = await readDesignTables(context, readable, async (target) => {
+      const table = await api.readSingleTableSchema(selectedResources.get(target.resourceId)!, {
+        tableName: target.tableName,
+      });
+      assertSchemaVersion(context, target.resourceId, versions.get(target.resourceId)!);
+      return { target, table };
+    });
+    for (const [resourceId, version] of versions) assertSchemaVersion(context, resourceId, version);
+    // Merge into the latest cache so unrelated tables refreshed meanwhile are retained.
+    for (const [resourceId, resource] of selectedResources) {
+      if (!versions.has(resourceId)) continue;
+      byResource[resourceId] =
+        readCachedSchemaBundle(context, resource) ??
+        byResource[resourceId] ??
+        buildSchemaBundleFromSnapshots(
+          resource,
+          createResourceBlankDocument(requireApplicationId(context), resource),
+        );
+    }
+    for (const { target, table } of reads) {
+      byResource[target.resourceId] = applySingleTableSchemaToBundle(
+        selectedResources.get(target.resourceId)!,
+        byResource[target.resourceId]!,
+        target.tableName,
+        table,
+      );
+    }
+    for (const resourceId of versions.keys())
+      cacheSchemaBundle(context, selectedResources.get(resourceId)!, byResource[resourceId]!);
+    retainCurrentCachedSources();
+    for (const target of targets.values()) {
+      if (!blocked['*'] && !blocked[tableIdentityKey(target.resourceId, target.tableName)])
+        continue;
+      const resource = selectedResources.get(target.resourceId)!;
+      const source =
+        byResource[target.resourceId] ??
+        buildSchemaBundleFromSnapshots(
+          resource,
+          createResourceBlankDocument(requireApplicationId(context), resource),
+        );
+      // Preserve the last known facts in cache, but do not present a skipped read as verified.
+      byResource[target.resourceId] = markSingleTableSchemaIncomplete(
+        cloneDatabaseSchemaBundle(source),
+        target.tableName,
+      );
+    }
+    return aggregateResourceBundles(fileId, design.resourceName, byResource);
+  };
+  return context.withDatabaseProtection
+    ? context.withDatabaseProtection([...targets.values()], refresh)
+    : refresh({});
 }
 
 export async function loadLocodeDesignTables(
