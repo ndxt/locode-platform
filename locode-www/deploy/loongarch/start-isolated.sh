@@ -26,7 +26,7 @@ systemd-run --unit="locode-restore-$suffix-redis" --uid=locode --gid=locode --wo
 systemd-run --unit="locode-restore-$suffix-backend" --uid=locode --gid=locode --working-directory="$target/current" \
   --property=SuccessExitStatus=143 \
   --property="EnvironmentFile=$target/config/backend.env" --setenv=TZ=Asia/Shanghai \
-  /usr/local/jdk17/bin/java -Xms128m -Xmx768m -Djava.awt.headless=true -jar "$target/current/backend.jar" --platform.timed-tasks.flow-enabled=false
+  /usr/local/jdk17/bin/java -Xms128m -Xmx768m -Djava.awt.headless=true -jar "$target/current/backend.jar" --platform.timed-tasks.flow-enabled=false --spring.quartz.auto-startup=false
 systemd-run --unit="locode-restore-$suffix-agent" --uid=locode --gid=locode --working-directory="$target/current" \
   --property="EnvironmentFile=$target/config/agent.env" --setenv=TZ=Asia/Shanghai \
   "$target/tools/node" "$target/current/agent/server.cjs"
